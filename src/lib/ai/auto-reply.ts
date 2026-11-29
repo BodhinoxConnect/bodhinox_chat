@@ -4,6 +4,7 @@ import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
+import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, matchHandoffKeyword, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
@@ -63,7 +64,21 @@ interface DispatchArgs {
   /** The inbound's messages.id. Required to defer it: the retry job runs under
    *  that message's inbound stage checkpoint, so it is never sent twice. */
   inboundRowId?: string
+  /** Set by the webhook worker: wait AI_BURST_WAIT_MS for the customer's next
+   *  message before answering, so a burst of short messages gets one reply. */
+  waitForBurst?: boolean
+  /** Told the activity-log outcome this dispatch recorded (none when it stood down before the gate). */
+  onRecorded?: (outcome: ReplyEventOutcome, reason: ReplyEventReason) => void
 }
+
+/** The delayed AI reply to the newest message of a burst. */
+export const AI_AUTO_REPLY_BURST_JOB = 'ai.auto_reply_burst'
+/** How long the agent waits for more messages before it answers. */
+export const AI_BURST_WAIT_MS = 7_000
+/** Sent once when the AI fails to answer, before the chat goes to a person. */
+export const AI_HOLDING_MESSAGE = "Sorry, I couldn't answer that just now. I've passed your message to our team and they'll reply here shortly."
+/** What dispatchInboundToAiReply returns when it queued the burst wait instead of answering. */
+export const AI_REPLY_DEFERRED = 'deferred'
 
 /**
  * AI auto-reply for a freshly-arrived inbound message.
@@ -85,7 +100,7 @@ interface DispatchArgs {
  */
 export async function dispatchInboundToAiReply(
   args: DispatchArgs,
-): Promise<void> {
+): Promise<typeof AI_REPLY_DEFERRED | void> {
   const {
     accountId,
     conversationId,
@@ -144,6 +159,7 @@ export async function dispatchInboundToAiReply(
   const record = async (outcome: ReplyEventOutcome, reason: ReplyEventReason, extra: Partial<ReplyEventInput> = {}) => {
     if (recorded) return
     recorded = true
+    args.onRecorded?.(outcome, reason)
     await recordReplyEvent({ ...event, ...extra, outcome, reason, latencyMs: Date.now() - started })
   }
   let gatePassed = false
@@ -153,10 +169,27 @@ export async function dispatchInboundToAiReply(
   let sentReply: { text: string; reason: ReplyEventReason } | null = null
   // The conversation's channel, from its row (never the caller): Instagram replies use the Instagram sender.
   let instagram = false
+  // Set when the model call itself failed (provider down, bad key, timeout).
+  let modelFailed = false
+  // The configured handoff person, once the config is read.
+  let handoffAgentId: string | null | undefined
+  const sendHoldingMessage = async () => {
+    try {
+      const stillOwned = async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') }
+      await stillOwned()
+      await engineSendText({
+        accountId, userId: configOwnerUserId, conversationId, contactId,
+        text: AI_HOLDING_MESSAGE, aiGenerated: true, beforeSend: stillOwned,
+      })
+    } catch (holdError) {
+      console.error('[ai auto-reply] holding message failed', { error: holdError instanceof Error ? holdError.name : 'unknown' })
+    }
+  }
   let instagramSend: typeof import('./instagram-send') | null = null
 
   try {
     const config = await loadAiConfig(db, accountId)
+    handoffAgentId = config?.handoffAgentId
     // Each channel has its own switch (checked below, from the conversation row).
     if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) { await unavailable(); return }
 
@@ -210,6 +243,12 @@ export async function dispatchInboundToAiReply(
     }
     observedCustomerTimestamp = conv.last_customer_message_at
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) { await unavailable(); await record('skipped', 'reply_cap'); return }
+    // Customers type in fragments ("hi", "i want", "to know about..."). Answer
+    // once: a delayed job re-runs this dispatch for the inbound after a short
+    // wait. A message arriving meanwhile queues its own job, and eligible()
+    // drops this one then, so the newest message answers every turn since the
+    // last reply. A failed enqueue answers now, as before.
+    if (args.waitForBurst && !instagram && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
@@ -388,6 +427,7 @@ export async function dispatchInboundToAiReply(
         messages: redactChat(messages).messages,
       })
     } catch (error) {
+      modelFailed = true
       await failAi(reservation, error, promptCharsOf(systemPrompt, messages))
       throw error
     }
@@ -419,7 +459,9 @@ export async function dispatchInboundToAiReply(
       threshold: autoReplyThreshold(rules?.confidence_threshold ?? 0, retrieval),
     })
     event.confidence = confidence.score
-    let text = confidence.text
+    // Chat-ready text: one copy of a repeated answer, and WhatsApp's own
+    // formatting instead of markdown (guards below then check the final text).
+    let text = instagram ? dedupeRepeatedReply(confidence.text) : toWhatsAppText(confidence.text)
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
     // The question the agent could not answer goes to the Learnings list
@@ -527,12 +569,24 @@ export async function dispatchInboundToAiReply(
     await record('replied', repliedReason, { replyText: text })
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
+    const reply = sentReply as { text: string; reason: ReplyEventReason } | null
+    // The model failed (provider down, bad key, timeout) on a WhatsApp chat the
+    // AI owns: the customer is not left in silence. One holding message (no
+    // reply was sent or started, so it never follows an uncertain send), then
+    // the chat goes to a person.
+    if (modelFailed && !instagram) {
+      await sendHoldingMessage()
+      try {
+        await pauseForHuman('AI agent handed off: the AI reply failed and the customer was told the team will reply. A human should review the latest customer message.', handoffAgentId)
+      } catch (handoffError) {
+        console.error('[ai auto-reply] failure handoff failed', { error: handoffError instanceof Error ? handoffError.name : 'unknown' })
+      }
+    }
     try { await unavailable() } catch (handoffError) {
       console.error('[ai auto-reply] unavailable handoff failed', { error: handoffError instanceof Error ? handoffError.name : 'unknown' })
     }
     // Never the error message: a reason code only. An agent pausing the bot
     // during the send is an ownership change, like the sender's last check.
-    const reply = sentReply as { text: string; reason: ReplyEventReason } | null
     if (!gatePassed) return
     if (reply) await record('replied', reply.reason, { replyText: reply.text })
     else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', 'stale')
@@ -614,7 +668,83 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
   }
 }
 
+/**
+ * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now. True when
+ * queued; false without inbound ids or when the enqueue failed (logged as a
+ * reason code only), and the caller answers straight away.
+ */
+async function deferForBurst(args: DispatchArgs): Promise<boolean> {
+  if (!args.inboundMessageId || !args.inboundRowId) return false
+  try {
+    await enqueueJob(AI_AUTO_REPLY_BURST_JOB, {
+      conversationId: args.conversationId,
+      contactId: args.contactId,
+      configOwnerUserId: args.configOwnerUserId,
+      inboundMessageId: args.inboundMessageId,
+      messageId: args.inboundRowId,
+      requireHandoffOnUnavailable: args.requireHandoffOnUnavailable === true,
+    }, {
+      tenantId: args.accountId,
+      runAt: new Date(Date.now() + AI_BURST_WAIT_MS),
+      dedupeKey: `ai-autoreply-burst:${args.inboundMessageId}`,
+      maxAttempts: 3,
+    })
+    return true
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'burst_enqueue_failed', accountId: args.accountId, error })
+    return false
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The job payload's ids, or an error naming the job. */
+function inboundJobIds(payload: Record<string, unknown>, job: string) {
+  const { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId } = payload
+  if (typeof conversationId !== 'string' || !UUID.test(conversationId)
+    || typeof contactId !== 'string' || !UUID.test(contactId)
+    || typeof configOwnerUserId !== 'string' || !UUID.test(configOwnerUserId)
+    || typeof messageId !== 'string' || !UUID.test(messageId)
+    || typeof inboundMessageId !== 'string' || !inboundMessageId || inboundMessageId.length > 256) throw new Error(`Invalid AI auto-reply ${job} payload`)
+  return { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId }
+}
+
+/**
+ * The 'ai.auto_reply_burst' job: answer the inbound after the burst wait. The
+ * dispatch runs under the inbound's stage checkpoint `ai_reply_burst` (a
+ * re-leased job never sends twice) and drops itself when a newer message came
+ * in. What the webhook worker did after an immediate reply happens here
+ * instead: an answered chat is marked as bot-owned (no first-reply clock), and
+ * a chat the AI left for a person gets the away message when it is out of
+ * hours (the same once-only `away_message` stage). A superseded or failed
+ * dispatch does neither: the newer message's job, or the holding message, speaks.
+ */
+export async function handleAutoReplyBurstJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
+  const ids = inboundJobIds(payload, 'burst')
+  const { runInboundStage } = await import('@/lib/whatsapp/ingest')
+  const result = await runInboundStage(accountId, ids.messageId, 'ai_reply_burst', async () => {
+    let recorded: { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null = null
+    await dispatchInboundToAiReply({
+      accountId, conversationId: ids.conversationId, contactId: ids.contactId,
+      configOwnerUserId: ids.configOwnerUserId, inboundMessageId: ids.inboundMessageId,
+      inboundRowId: ids.messageId,
+      routingChecked: true,
+      requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
+      onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
+    })
+    return recorded as { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
+  }, assertLease)
+  if (!result || result.reason === 'stale' || result.outcome === 'error') return
+  const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
+  if (result.outcome === 'replied') {
+    // Routing text is not needed: a chat the AI answered returns before any routing rule.
+    const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
+    await applyInboundLifecycle({ ...input, text: '' })
+    return
+  }
+  const { sendAwayMessage } = await import('@/lib/inbox/away-message')
+  await runInboundStage(accountId, ids.messageId, 'away_message', () => sendAwayMessage({ ...input, userId: ids.configOwnerUserId }), assertLease)
+}
 
 /**
  * The 'ai.auto_reply_retry' job: re-run the dispatch for the deferred inbound.
@@ -623,13 +753,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * reconciliation instead of sending the reply a second time.
  */
 export async function handleAutoReplyRetryJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
-  const { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId, attempt } = payload
-  if (typeof conversationId !== 'string' || !UUID.test(conversationId)
-    || typeof contactId !== 'string' || !UUID.test(contactId)
-    || typeof configOwnerUserId !== 'string' || !UUID.test(configOwnerUserId)
-    || typeof messageId !== 'string' || !UUID.test(messageId)
-    || typeof inboundMessageId !== 'string' || !inboundMessageId || inboundMessageId.length > 256
-    || typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
+  const { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId } = inboundJobIds(payload, 'retry')
+  const { attempt } = payload
+  if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
   await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, () => dispatchInboundToAiReply({
     accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,

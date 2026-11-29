@@ -17,6 +17,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.assess_conversation', 'ai.insight_run', 'ai.retention_sweep',
   // An inbound AI auto-reply deferred by the account-wide rate limit.
   'ai.auto_reply_retry',
+  // An inbound AI auto-reply waiting a few seconds for the rest of a burst of messages.
+  'ai.auto_reply_burst',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).

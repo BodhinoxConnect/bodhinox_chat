@@ -321,7 +321,9 @@ describe('auto-reply with the agent profile', () => {
   it('logs no customer text when generation fails with it in the error', async () => {
     h.generateReply.mockRejectedValue(new Error(`provider echoed: ${QUESTION}`))
     await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+    // Only the fixed holding message goes out; nothing from the failed generation.
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(h.engineSendText.mock.calls)).not.toContain(QUESTION)
     noCustomerContentLogged()
   })
 })

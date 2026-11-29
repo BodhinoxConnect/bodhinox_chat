@@ -384,8 +384,21 @@ describe.skipIf(!database || !authDatabase)(
           expect(row.error).toBeNull();
           return { kind: 'message' as const, accountId: accountA, userId: userA, contactId, conversationId, messageId: String(row.data!.id), metaMessageId, contentType: 'text', contentText, interactiveReplyId: null, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: false };
         };
+        // The AI reply waits for the rest of a burst in an 'ai.auto_reply_burst' job: run what is
+        // queued the way the worker would after the wait (twice, so a re-leased job sends nothing more).
+        const runBurstJobs = async () => {
+          const { handleAutoReplyBurstJob } = await import('@/lib/ai/auto-reply');
+          const { withJobScope } = await import('@/lib/jobs/scope');
+          const jobs = await getWorkerPrisma().$queryRaw<{ id: string; payload: Record<string, unknown> }[]>`SELECT id::text,payload FROM jobs
+            WHERE type='ai.auto_reply_burst' AND tenant_id=${accountA}::uuid AND status='pending'`;
+          for (const job of jobs) for (let run = 0; run < 2; run++) await withJobScope({ accountId: accountA, role: 'owner' }, () => handleAutoReplyBurstJob(accountA, job.payload));
+          await getWorkerPrisma().$executeRaw`DELETE FROM jobs WHERE type='ai.auto_reply_burst' AND tenant_id=${accountA}::uuid`;
+          return jobs.length;
+        };
         const inbound = await customer('What are your opening hours?');
         await processInboundActions(inbound); await processInboundActions(inbound);
+        expect((await db.from('messages').select('id').eq('conversation_id', conversationId).eq('ai_generated', true)).data).toHaveLength(0);
+        expect(await runBurstJobs()).toBe(1);
         const sent = await db.from('messages').select('id,content_text').eq('conversation_id', conversationId).eq('ai_generated', true);
         expect(sent.error).toBeNull(); expect(sent.data).toHaveLength(1); expect(sent.data![0].content_text).toBe(answer);
         expect(providerBodies).toHaveLength(1);
@@ -395,6 +408,7 @@ describe.skipIf(!database || !authDatabase)(
         expect(preserved.data).toMatchObject({ current_node_key: 'menu', reprompt_count: 0, status: 'active' });
         answer = '[[HANDOFF]]';
         await processInboundActions(await customer('Write an unrelated poem about aliens.'));
+        expect(await runBurstJobs()).toBe(1);
         const paused = await db.from('conversations').select('bot_paused,ai_autoreply_disabled,ai_handoff_summary,ai_handoff_at').eq('id', conversationId).single();
         expect(paused.data).toMatchObject({ bot_paused: true, ai_autoreply_disabled: true });
         expect(paused.data!.ai_handoff_summary).toBeTruthy();

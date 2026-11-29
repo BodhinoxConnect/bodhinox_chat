@@ -587,6 +587,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.assess_conversation')
       // Advisory intent and lead assessment; writes only ai_assessments, never sends.
       await (await import('@/lib/ai/assess/job')).handleAssessConversationJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.auto_reply_burst')
+      // The AI reply to an inbound text, a few seconds after it arrived; a newer message
+      // supersedes it, so a burst of short messages gets one answer. Runs under the
+      // inbound's stage checkpoint, so a re-leased job never sends twice.
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease);
     else if (job.type === 'ai.auto_reply_retry')
       // An inbound text the account-wide AI rate limit deferred; the dispatch re-checks
       // that it is still the newest readable message and that no person took over,

@@ -192,6 +192,14 @@ it.each([[{ botOwned: true, botReplied: false }], [{ botOwned: false, botReplied
   await processInboundActions(text('Hello'));
   expect(h.away).not.toHaveBeenCalled();
 });
+it('leaves the away message to the AI burst job when the AI reply waits for more messages', async () => {
+  h.explicit.mockResolvedValue({ handled: false });
+  h.ai.mockResolvedValueOnce('deferred');
+  h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null });
+  await processInboundActions(text('Hello'));
+  expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
+  expect(h.away).not.toHaveBeenCalled();
+});
 it('neither routes nor sends an away message to a blocked contact or a STOP keyword', async () => {
   await processInboundActions(text('STOP'));
   h.contact = { blocked_at: '2026-11-01T00:00:00Z' };
