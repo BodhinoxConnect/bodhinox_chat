@@ -61,6 +61,10 @@ vi.mock('./budget', async () => {
 })
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueueJob }))
+// The burst job's follow-ups (loaded on demand by handleAutoReplyBurstJob).
+const burst = vi.hoisted(() => ({ applyInboundLifecycle: vi.fn(), sendAwayMessage: vi.fn() }))
+vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: burst.applyInboundLifecycle }))
+vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: burst.sendAwayMessage }))
 vi.mock('@/lib/whatsapp/ingest', () => ({
   runInboundStage: async (accountId: string, messageId: string, stage: string, action: () => Promise<unknown>, assertLease: () => void) => {
     assertLease()
@@ -132,7 +136,7 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { dispatchInboundToAiReply, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
+import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
 
 const RESERVATION = { reservation: true }
 const ROW_ID = '44444444-4444-4444-8444-444444444444'
@@ -224,12 +228,21 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.settleAi).toHaveBeenCalledWith(RESERVATION, expect.objectContaining({ log: expect.objectContaining({ mode: 'auto_reply', conversationId: 'conv-1' }) }))
   })
 
-  it('hands a failed generation to failAi and sends nothing', async () => {
+  it('hands a failed generation to failAi, sends only the holding message and hands off', async () => {
     h.generateReply.mockRejectedValueOnce(new Error('provider down'))
     await dispatchInboundToAiReply(ARGS)
     expect(h.failAi).toHaveBeenCalledWith(RESERVATION, expect.any(Error), expect.any(Number))
     expect(h.settleAi).not.toHaveBeenCalled()
-    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE, aiGenerated: true }))
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+  })
+
+  it('sends no holding message when the holding send loses the conversation to a person', async () => {
+    h.generateReply.mockRejectedValueOnce(new Error('provider down'))
+    h.engineSendText.mockImplementationOnce(async () => { throw new Error('bot replies paused') })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })
 
   it('stands down without calling the model when the plan has no AI messages left', async () => {
@@ -931,5 +944,88 @@ describe('recordUnreadableInbound (audit 27)', () => {
     h.loadAiConfig.mockRejectedValue(new Error('db down'))
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     try { await expect(recordUnreadableInbound(MEDIA)).resolves.toBeUndefined() } finally { quiet.mockRestore() }
+  })
+})
+
+describe('chat-ready reply text', () => {
+  it('sends WhatsApp formatting, not markdown, and one copy of a repeated answer', async () => {
+    h.generateReply.mockResolvedValueOnce({ text: 'Tell me more about **Matah**. Tell me more about **Matah**.', handoff: false })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: 'Tell me more about *Matah*.' }))
+  })
+})
+
+describe('burst wait', () => {
+  const ids = { conversationId: '11111111-1111-4111-8111-111111111111', contactId: '22222222-2222-4222-8222-222222222222', configOwnerUserId: '33333333-3333-4333-8333-333333333333' }
+  const job = { ...ids, messageId: ROW_ID, inboundMessageId: 'wamid.inbound-1' }
+  beforeEach(async () => {
+    (await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    Object.assign(h.state.conv!, { id: ids.conversationId, contact_id: ids.contactId })
+    burst.applyInboundLifecycle.mockReset().mockResolvedValue({})
+    burst.sendAwayMessage.mockReset().mockResolvedValue('sent')
+  })
+
+  it('queues the reply a few seconds out instead of answering, keyed to the inbound', async () => {
+    const before = Date.now()
+    const result = await dispatchInboundToAiReply({ ...ARGS, ...ids, inboundRowId: ROW_ID, routingChecked: true, waitForBurst: true })
+    expect(result).toBe('deferred')
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    const [type, payload, options] = h.enqueueJob.mock.calls[0]
+    expect(type).toBe(AI_AUTO_REPLY_BURST_JOB)
+    expect(payload).toEqual({ ...ids, inboundMessageId: 'wamid.inbound-1', messageId: ROW_ID, requireHandoffOnUnavailable: false })
+    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: 'ai-autoreply-burst:wamid.inbound-1' })
+    expect(options.runAt.getTime()).toBeGreaterThanOrEqual(before + AI_BURST_WAIT_MS)
+  })
+
+  it('does not wait in a chat the AI would not answer', async () => {
+    h.state.conv!.bot_paused = true
+    expect(await dispatchInboundToAiReply({ ...ARGS, ...ids, inboundRowId: ROW_ID, waitForBurst: true })).toBeUndefined()
+    expect(h.enqueueJob).not.toHaveBeenCalled()
+  })
+
+  it('answers straight away when the wait cannot be queued', async () => {
+    h.enqueueJob.mockRejectedValueOnce(new Error('queue down'))
+    expect(await dispatchInboundToAiReply({ ...ARGS, ...ids, inboundRowId: ROW_ID, routingChecked: true, waitForBurst: true })).toBeUndefined()
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('the job answers under its stage checkpoint, once, and marks the chat bot-owned', async () => {
+    await handleAutoReplyBurstJob('acct-1', job)
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.stageCalls.map((c) => c.stage)).toEqual(['ai_reply_burst', 'ai_reply_burst'])
+    expect(burst.applyInboundLifecycle).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acct-1', conversationId: ids.conversationId, messageId: ROW_ID }))
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+  })
+
+  it('a newer message supersedes the job: no reply, no away message', async () => {
+    h.state.latestMessageId = 'wamid.newer'
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+    expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+  })
+
+  it('a chat the AI hands to a person gets the away message through its once-only stage', async () => {
+    h.generateReply.mockResolvedValueOnce({ text: '', handoff: true })
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.stageCalls.map((c) => c.stage)).toEqual(['ai_reply_burst', 'away_message'])
+    expect(burst.sendAwayMessage).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acct-1', messageId: ROW_ID, userId: ids.configOwnerUserId }))
+  })
+
+  it('after a failed model call only the holding message goes out, never the away message too', async () => {
+    h.generateReply.mockRejectedValueOnce(new Error('provider down'))
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE }))
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+  })
+
+  it('rejects a malformed payload', async () => {
+    await expect(handleAutoReplyBurstJob('acct-1', { ...job, messageId: 'row-1' })).rejects.toThrow('Invalid AI auto-reply burst payload')
+    expect(h.generateReply).not.toHaveBeenCalled()
   })
 })

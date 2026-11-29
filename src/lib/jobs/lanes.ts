@@ -7,7 +7,7 @@
  *   (rules, flows, away messages and AI replies started by a message), instagram.webhook,
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
- *   flow.replay, ai.auto_reply_retry, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
+ *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes and Graph API batches: BULK_JOB_TYPES.

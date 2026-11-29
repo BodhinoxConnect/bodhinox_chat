@@ -164,7 +164,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const reminderTap=!holdCode&&input.interactiveReplyId&&parseReminderActionId(input.interactiveReplyId)
         ? await handleReminderAction({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("appointment_reminder_reply",send)) : {handled:false};
-      if(!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review) await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order));
+      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review
+        ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order)) : false;
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
         conversationId:input.conversationId,contactId:input.contactId,order}));
@@ -173,7 +174,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
         contactId:input.contactId,messageId:input.messageId,text});
       // Out of hours and nobody automatic answered: the away message, once per window.
-      if(!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
     await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -499,7 +500,8 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
 }
 
 /** Quick-reply actions, flows, automations and the AI fallback, in that order. */
-async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<void> {
+/** True when the AI reply was deferred to its burst job. */
+async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<boolean> {
     const explicit=await stage("quick_reply_action",()=>dispatchQuickReplyAction(db,input));
     // The stored-message reads run before the flow stage claims its checkpoint: a DB blip there
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
@@ -537,14 +539,17 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
       // unknown, so do not introduce a second responder during replay.
       automationMatched=automationMatched||matched!==false;
     }
-    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+    // The AI waits a few seconds for the rest of a burst ("deferred"): its job then answers once,
+    // and takes over the away message for this inbound.
+    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
-      routingChecked:true,requireHandoffOnUnavailable:aiFallback,
-    }));
+      routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
+    })))==="deferred";
     // A photo, voice note or location the AI cannot read: logged in the AI activity log, never answered.
     else if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
+    return false;
 }
