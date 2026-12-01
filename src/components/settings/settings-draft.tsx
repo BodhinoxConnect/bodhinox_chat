@@ -91,7 +91,10 @@ export function SettingsSaveBar({ className }: { className?: string }) {
   const entry = Object.entries(ctx?.flags ?? {}).find(([, f]) => f.dirty);
   if (!ctx || !entry) return null;
   const [section, { saving }] = entry;
-  const handlers = ctx.handlers.current[section];
+  // Read the handlers when a button is pressed, never at render: this bar re-renders only when a
+  // section's dirty or saving flag changes, so handlers captured here would save the draft as it
+  // was at the first keystroke.
+  const handlers = () => ctx.handlers.current[section];
   return (
     <div
       role="region"
@@ -105,10 +108,10 @@ export function SettingsSaveBar({ className }: { className?: string }) {
       <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
       <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{t('unsaved')}</span>
       <div className="flex shrink-0 gap-2">
-        <Button type="button" variant="ghost" disabled={saving} onClick={() => handlers?.discard()}>
+        <Button type="button" variant="ghost" disabled={saving} onClick={() => handlers()?.discard()}>
           {t('discard')}
         </Button>
-        <Button type="button" disabled={saving} onClick={() => void handlers?.save()}>
+        <Button type="button" disabled={saving} onClick={() => void handlers()?.save()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           {t('save')}
         </Button>

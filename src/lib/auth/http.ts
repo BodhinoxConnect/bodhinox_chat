@@ -323,6 +323,8 @@ export async function handleAuthPost(
               email,
               password,
               fullName: z.string().min(1).max(200),
+              // The business name: becomes the new workspace's name (and its link name). Ignored with an invite.
+              workspaceName: z.string().max(200).optional(),
               next: z.string().max(2048).optional(),
               // Any string: signup() answers a malformed link with the same 410 as a dead one.
               invite: z.string().max(256).optional(),

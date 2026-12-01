@@ -6666,6 +6666,8 @@
     "desc": "Empieza a usar la Plantilla de CRM para WhatsApp",
     "fullNameLabel": "Nombre completo",
     "fullNamePlaceholder": "Juan Pérez",
+    "workspaceNameLabel": "Nombre de la empresa",
+    "workspaceNamePlaceholder": "Bloom Boutique",
     "emailLabel": "Correo electrónico",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "Contraseña",

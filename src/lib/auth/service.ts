@@ -26,6 +26,7 @@ import { storableUserAgent } from './user-agent';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { insertAccountWithSlug } from '@/lib/account/account-slug';
+import { normalizeWorkspaceName } from '@/lib/account/workspaces';
 import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
 
 export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -179,14 +180,15 @@ export async function joinInvitedWorkspace(
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${invite.account_id}::uuid,${user.id}::uuid,'invitation.redeemed',${invite.id},${JSON.stringify({ role: invite.role, via })}::jsonb)`;
 }
-/** Creates "<name>'s workspace" owned by the user (email signup, and sign-in with no membership left). */
+/** Creates the user's own workspace (email signup, and sign-in with no membership left): the business name given at signup, else "<name>'s workspace". */
 async function createPersonalWorkspace(
   tx: AuthTransaction,
-  user: { id: string; fullName: string; email: string }
+  user: { id: string; fullName: string; email: string },
+  workspaceName?: string
 ): Promise<string> {
   const accountId = randomUUID();
   await tx.$executeRaw`SELECT set_config('app.user_id',${user.id},true),set_config('app.account_id',${accountId},true),set_config('app.account_role','owner',true)`;
-  await insertAccountWithSlug(tx, { id: accountId, name: `${user.fullName}'s workspace`, ownerUserId: user.id });
+  await insertAccountWithSlug(tx, { id: accountId, name: workspaceName ?? `${user.fullName}'s workspace`, ownerUserId: user.id });
   await tx.$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${accountId}::uuid,${user.id}::uuid,'owner')`;
   await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${user.id}::uuid,${user.fullName},${user.email},${accountId}::uuid,'owner')
     ON CONFLICT(user_id) DO NOTHING`;
@@ -198,6 +200,8 @@ export async function signup(input: {
   email: string;
   password: string;
   fullName?: string;
+  /** The business name: names the new workspace. Ignored with an invite. */
+  workspaceName?: string;
   next?: string;
   /** Invitation link token: join that workspace instead of creating one. */
   invite?: string;
@@ -212,6 +216,9 @@ export async function signup(input: {
   const fullName = (input.fullName ?? '').trim().slice(0, 200);
   if (!fullName) throw new AuthError('Enter your name', 400);
   const invite = input.invite;
+  // Optional for API callers and older forms; an invited person joins a workspace that already has a name.
+  const workspaceName = invite || !input.workspaceName?.trim() ? undefined : normalizeWorkspaceName(input.workspaceName);
+  if (workspaceName === null) throw new AuthError('Enter a business name of up to 100 characters', 400);
   if (invite !== undefined && !INVITE_TOKEN_PATTERN.test(invite))
     throw inviteUnavailable();
   const userId = randomUUID();
@@ -235,7 +242,7 @@ export async function signup(input: {
     }
     // Invited people get no personal owner workspace: verifying the email joins the invited one.
     if (!invite)
-      await createPersonalWorkspace(tx, { id: userId, fullName, email });
+      await createPersonalWorkspace(tx, { id: userId, fullName, email }, workspaceName);
     return { ...inserted[0], verified: false };
   });
   if (user?.verified) {

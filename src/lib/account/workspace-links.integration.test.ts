@@ -172,6 +172,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('workspace link 
     expect(sent[0].text).toContain(`https://links.integration.test/w/${personal[0].slug}`);
   });
 
+  it('names the sign-up workspace after the business name and refuses one that is too long', async () => {
+    const address = `biz-${seed}-${randomUUID().slice(0, 6)}@example.invalid`;
+    await signup({ email: address, password: 'A-long-test-password-42', fullName: 'Biz Owner', workspaceName: '  Bloom   Boutique ' });
+    const user = (await q('SELECT id FROM auth_users WHERE email=$1', [address])).rows[0].id as string;
+    users.push(user);
+    const made = (await q('SELECT name, slug FROM accounts WHERE owner_user_id=$1', [user])).rows;
+    expect(made).toHaveLength(1);
+    expect(made[0].name).toBe('Bloom Boutique');
+    expect(made[0].slug).toMatch(/^bloom-boutique(-\d+)?$/);
+    const long = `long-${seed}-${randomUUID().slice(0, 6)}@example.invalid`;
+    await expect(signup({ email: long, password: 'A-long-test-password-42', fullName: 'Biz Owner', workspaceName: 'x'.repeat(101) })).rejects.toMatchObject({ status: 400 });
+    expect((await q('SELECT 1 FROM auth_users WHERE email=$1', [long])).rows).toHaveLength(0);
+  });
+
   it('never fails creation when the welcome email cannot be sent, and skips it without SMTP', async () => {
     const ctx = await session(creator, A, 'agent');
     mail.send.mockRejectedValueOnce(Object.assign(new Error('smtp down'), { code: 'ECONNECTION' }));

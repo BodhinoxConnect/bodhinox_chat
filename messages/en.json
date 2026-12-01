@@ -6666,6 +6666,8 @@
     "desc": "Get started with Bodhinox Chat",
     "fullNameLabel": "Full name",
     "fullNamePlaceholder": "John Doe",
+    "workspaceNameLabel": "Business name",
+    "workspaceNamePlaceholder": "Bloom Boutique",
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "Password",
