@@ -41,17 +41,24 @@ export async function changeLifecycle(admin: PlatformAdmin, change: LifecycleCha
 }
 
 /**
- * Whether a platform admin blocked manual replies for this workspace, or it is the demo workspace
- * (which never sends), in the caller's tenant transaction.
+ * Why manual replies are refused in this workspace, in the caller's tenant transaction: 'demo' for
+ * the demo workspace (which never sends; refused as 'demo_workspace'), 'blocked' when a platform
+ * admin blocked them ('workspace_manual_blocked'), else null.
  */
-export async function manualRepliesBlockedIn(tx: TenantTransaction, accountId: string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ block_manual: boolean | null }[]>`
-    SELECT (SELECT a.is_demo FROM accounts a WHERE a.id=${accountId}::uuid)
-      OR COALESCE((SELECT l.block_manual FROM account_lifecycle l WHERE l.account_id=${accountId}::uuid), false) AS block_manual`;
-  return rows[0]?.block_manual === true;
+export async function manualReplyBlockIn(tx: TenantTransaction, accountId: string): Promise<'demo' | 'blocked' | null> {
+  const rows = await tx.$queryRaw<{ is_demo: boolean | null; block_manual: boolean | null }[]>`
+    SELECT (SELECT a.is_demo FROM accounts a WHERE a.id=${accountId}::uuid) AS is_demo,
+      (SELECT l.block_manual FROM account_lifecycle l WHERE l.account_id=${accountId}::uuid) AS block_manual`;
+  if (rows[0]?.is_demo === true) return 'demo';
+  return rows[0]?.block_manual === true ? 'blocked' : null;
 }
 
-/** The inbox send route's check: true refuses the manual reply (403 'workspace_manual_blocked'). */
-export async function manualRepliesBlocked(tenant: TenantContext): Promise<boolean> {
-  return withTenant(tenant, (tx) => manualRepliesBlockedIn(tx, tenant.accountId));
+/** Whether manual replies are refused (demo workspace or blocked), in the caller's tenant transaction. */
+export async function manualRepliesBlockedIn(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  return (await manualReplyBlockIn(tx, accountId)) !== null;
+}
+
+/** The send routes' check: 'demo' answers 403 'demo_workspace', 'blocked' 403 'workspace_manual_blocked'. */
+export async function manualReplyBlock(tenant: TenantContext): Promise<'demo' | 'blocked' | null> {
+  return withTenant(tenant, (tx) => manualReplyBlockIn(tx, tenant.accountId));
 }

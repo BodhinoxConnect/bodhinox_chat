@@ -2,8 +2,13 @@ vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: 'u
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const claimOnAgentReply = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('@/lib/inbox/lifecycle', () => ({ claimOnAgentReply }))
-const manualBlock = vi.hoisted(() => ({ blocked: false }))
-vi.mock('@/lib/platform/lifecycle', () => ({ manualRepliesBlocked: async () => manualBlock.blocked }))
+const manualBlock = vi.hoisted(() => ({ block: null as null | 'blocked' | 'demo' }))
+vi.mock('@/lib/platform/lifecycle', () => ({ manualReplyBlock: async () => manualBlock.block }))
+const storeDemoReply = vi.hoisted(() => vi.fn(async (): Promise<{ messageId: string } | null> => ({ messageId: 'demo-msg-1' })))
+vi.mock('@/lib/platform/demo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/platform/demo')>()),
+  storeDemoReply,
+}))
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 
@@ -393,7 +398,7 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
 
   it('refuses a manual reply with 403 while a platform admin blocks manual replies, before anything is sent', async () => {
     callerRole = 'agent'
-    manualBlock.blocked = true
+    manualBlock.block = 'blocked'
     try {
       const res = await postContactTemplate()
       expect(res.status).toBe(403)
@@ -401,9 +406,75 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
       expect(sendTemplateMessage).not.toHaveBeenCalled()
       expect(conversationInserts).toHaveLength(0)
       expect(messageInserts).toHaveLength(0)
+      expect(storeDemoReply).not.toHaveBeenCalled()
     } finally {
-      manualBlock.blocked = false
+      manualBlock.block = null
     }
+  })
+})
+
+describe('POST /api/whatsapp/send — demo workspace', () => {
+  const CONVERSATION = '00000000-0000-4000-8000-0000000000c1'
+  const REPLY_TO = '00000000-0000-4000-8000-0000000000d1'
+  const post = (body: Record<string, unknown>) => POST(new Request('http://localhost/api/whatsapp/send', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }))
+
+  beforeEach(() => {
+    callerRole = 'agent'
+    manualBlock.block = 'demo'
+    conversationInserts.length = 0
+    messageInserts.length = 0
+    dbMock = makeDbMock()
+  })
+  afterEach(() => {
+    manualBlock.block = null
+    vi.clearAllMocks()
+  })
+
+  it('stores a text reply as sent and answers like a real send, with no Meta call', async () => {
+    const res = await post({ conversation_id: CONVERSATION, message_type: 'text', content_text: 'Hello there', reply_to_message_id: REPLY_TO })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, message_id: 'demo-msg-1', whatsapp_message_id: null })
+    expect(storeDemoReply).toHaveBeenCalledWith({ accountId: 'acct-1', userId: 'user-1', role: 'agent' },
+      { conversationId: CONVERSATION, text: 'Hello there', replyToMessageId: REPLY_TO })
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+    expect(messageInserts).toHaveLength(0)
+    // No number, conversation or window lookup on the request's client.
+    const tables = (dbMock.from as unknown as { mock: { calls: string[][] } }).mock.calls.map(([table]) => table)
+    expect(tables.filter((table) => table !== 'accounts')).toEqual([])
+  })
+
+  it('answers 404 when the conversation is not a WhatsApp conversation of the workspace', async () => {
+    storeDemoReply.mockResolvedValueOnce(null)
+    const res = await post({ conversation_id: CONVERSATION, message_type: 'text', content_text: 'Hi' })
+    expect(res.status).toBe(404)
+  })
+
+  it.each([
+    ['a template', { conversation_id: CONVERSATION, message_type: 'template', template_name: 'order_update' }],
+    ['an image', { conversation_id: CONVERSATION, message_type: 'image', media_url: 'https://example.com/a.png' }],
+    ['a location', { conversation_id: CONVERSATION, message_type: 'location', location: { latitude: 1, longitude: 2 } }],
+    ['a form', { conversation_id: CONVERSATION, message_type: 'form', form_id: REPLY_TO }],
+    ['a contact_id template', { contact_id: 'contact-1', message_type: 'template', template_name: 'order_update' }],
+    ['an empty text', { conversation_id: CONVERSATION, message_type: 'text', content_text: '   ' }],
+    ['an over-long text', { conversation_id: CONVERSATION, message_type: 'text', content_text: 'x'.repeat(4097) }],
+  ])('refuses %s with 403 demo_workspace and a truthful message, sending and storing nothing', async (_label, body) => {
+    const res = await post(body)
+    expect(res.status).toBe(403)
+    const json = await res.json()
+    expect(json).toMatchObject({ code: 'demo_workspace', error: 'This is a demo workspace, so this is not sent.' })
+    expect(storeDemoReply).not.toHaveBeenCalled()
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+    expect(conversationInserts).toHaveLength(0)
+    expect(messageInserts).toHaveLength(0)
+  })
+
+  it('never takes the demo path outside the demo workspace', async () => {
+    manualBlock.block = null
+    await postContactTemplate()
+    expect(storeDemoReply).not.toHaveBeenCalled()
+    expect(sendTemplateMessage).toHaveBeenCalled()
   })
 })
 

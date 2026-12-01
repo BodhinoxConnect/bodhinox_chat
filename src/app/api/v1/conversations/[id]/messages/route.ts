@@ -24,7 +24,7 @@ import {
 import { serializeMessage } from '@/lib/api/v1/conversations';
 import { apiText, sendApiConversationText } from '@/lib/api/v1/conversation-send';
 import { idempotencyKeyOf } from '@/lib/api/v1/start-flow';
-import { manualRepliesBlocked } from '@/lib/platform/lifecycle';
+import { manualReplyBlock } from '@/lib/platform/lifecycle';
 import type { Message } from '@/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,7 +93,9 @@ export async function POST(
     if (!text) return fail('bad_request', "'text' is required (1-4096 characters)", 400);
 
     // A platform admin may block manual replies for a workspace; an API key is refused the same way.
-    if (await manualRepliesBlocked({ accountId: ctx.accountId, role: 'owner' })) {
+    const block = await manualReplyBlock({ accountId: ctx.accountId, role: 'owner' });
+    if (block === 'demo') return fail('demo_workspace', 'This is a demo workspace, so nothing is sent', 403);
+    if (block) {
       return fail('workspace_manual_blocked', 'Sending from this workspace is paused by Bodhinox support', 403);
     }
 

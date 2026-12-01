@@ -326,6 +326,13 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
 
       if (!user) return;
 
+      // The demo workspace never connects a number and its banner already says so: no strip.
+      const demo = await authFetch('/api/auth/session', { cache: 'no-store' })
+        .then((r) => (r.ok ? (r.json() as Promise<{ session?: { demo?: unknown } | null }>) : null))
+        .then((body) => body?.session?.demo === true)
+        .catch(() => false);
+      if (demo) return;
+
       // whatsapp_config is one-row-per-account post-multi-user, so
       // the previous `.eq('user_id', user.id)` would miss the row
       // for any teammate who didn't personally save the config —

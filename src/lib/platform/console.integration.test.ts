@@ -14,7 +14,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { assertOutboundAllowed, suspensionReason, WorkspaceSuspendedError } from '@/lib/billing/suspension';
 import { platformSupportDiagnostics, platformSupportGrants, platformSupportRequest } from './db';
 import { loadIntegrationHealth } from './health';
-import { changeLifecycle, manualRepliesBlocked } from './lifecycle';
+import { changeLifecycle, manualReplyBlock } from './lifecycle';
 import { createProactiveGrant, decideSupportGrant, listSupportGrants } from './support';
 import { getTenant, listTenants } from './tenants';
 import { listReconciliation } from './billing';
@@ -177,14 +177,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Platform co
   it('suspends and blocks through the platform with their own codes, independent of billing suspension', async () => {
     expect(await withTenant(ownerB_, (tx) => suspensionReason(tx, accountB))).toBeNull();
     await assertOutboundAllowed(accountB);
-    expect(await manualRepliesBlocked(ownerB_)).toBe(false);
+    expect(await manualReplyBlock(ownerB_)).toBe(null);
 
     await changeLifecycle(ops, { accountId: accountB, status: 'admin_suspended', blockManual: true, reason: 'Abuse report under review' });
     const refusal = await assertOutboundAllowed(accountB).catch((e) => e);
     expect(refusal).toBeInstanceOf(WorkspaceSuspendedError);
     expect(refusal).toMatchObject({ status: 402, code: 'workspace_admin_suspended', reason: 'admin' });
-    expect(await manualRepliesBlocked(ownerB_)).toBe(true);
-    expect(await manualRepliesBlocked(adminA_)).toBe(false);
+    expect(await manualReplyBlock(ownerB_)).toBe('blocked');
+    expect(await manualReplyBlock(adminA_)).toBe(null);
     // Notified and audited in the workspace.
     expect((await owner.query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='billing'", [accountB])).rows[0].n).toBe(1);
     expect((await owner.query("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='lifecycle.admin_suspended'", [accountB])).rows[0].n).toBe(1);
@@ -196,9 +196,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Platform co
     // Manual block without suspension: automatic sending allowed, manual replies refused.
     await changeLifecycle(ops, { accountId: accountB, status: 'active', blockManual: true, reason: 'Sending allowed, inbox replies paused' });
     await assertOutboundAllowed(accountB);
-    expect(await manualRepliesBlocked(ownerB_)).toBe(true);
+    expect(await manualReplyBlock(ownerB_)).toBe('blocked');
     await changeLifecycle(ops, { accountId: accountB, status: 'active', blockManual: false, reason: 'Review finished, all clear' });
-    expect(await manualRepliesBlocked(ownerB_)).toBe(false);
+    expect(await manualReplyBlock(ownerB_)).toBe(null);
 
     // Suspending a billing-suspended workspace and reactivating it leaves billing suspension in place.
     await changeLifecycle(ops, { accountId: accountC, status: 'admin_suspended', blockManual: false, reason: 'Chargeback investigation' });
@@ -211,9 +211,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Platform co
     await owner.query("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,deletion_requested_by,purge_after) VALUES($1,'closing',now(),$2,now()-interval '1 day')",
       [accountA, ownerA]);
     expect(await assertOutboundAllowed(accountA).catch((e) => e)).toMatchObject({ code: 'workspace_closing', reason: 'closing' });
-    expect(await manualRepliesBlocked(adminA_)).toBe(false);
+    expect(await manualReplyBlock(adminA_)).toBe(null);
     await changeLifecycle(ops, { accountId: accountA, status: 'admin_suspended', blockManual: true, reason: 'Abuse while the deletion is pending' });
-    expect(await manualRepliesBlocked(adminA_)).toBe(true);
+    expect(await manualReplyBlock(adminA_)).toBe('blocked');
     const heldRow = (await owner.query('SELECT status, suspend_reason, purge_after IS NOT NULL AS purge FROM account_lifecycle WHERE account_id=$1', [accountA])).rows[0];
     expect(heldRow).toEqual({ status: 'closing', suspend_reason: 'Abuse while the deletion is pending', purge: true });
     await changeLifecycle(ops, { accountId: accountA, status: 'active', blockManual: false, reason: 'Hold lifted, deletion continues' });
@@ -233,12 +233,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Platform co
     const noticesBefore = (await notices()).length;
     // Suspend with the box unticked: manual replies stay allowed, and reactivating leaves nothing blocked.
     await changeLifecycle(ops, { accountId: accountB, status: 'admin_suspended', blockManual: false, reason: 'Second abuse report' });
-    expect(await manualRepliesBlocked(ownerB_)).toBe(false);
+    expect(await manualReplyBlock(ownerB_)).toBe(null);
     const first = (await owner.query('SELECT suspended_at, suspend_reason, suspended_by_email FROM account_lifecycle WHERE account_id=$1', [accountB])).rows[0];
     // Toggling the block on a suspended workspace keeps who suspended it, when and why.
     await changeLifecycle(ops, { accountId: accountB, status: 'admin_suspended', blockManual: true, reason: 'Inbox abuse seen as well' });
     expect((await owner.query('SELECT suspended_at, suspend_reason, suspended_by_email FROM account_lifecycle WHERE account_id=$1', [accountB])).rows[0]).toEqual(first);
-    expect(await manualRepliesBlocked(ownerB_)).toBe(true);
+    expect(await manualReplyBlock(ownerB_)).toBe('blocked');
     // The same request again changes nothing and writes nothing.
     await changeLifecycle(ops, { accountId: accountB, status: 'admin_suspended', blockManual: true, reason: 'Inbox abuse seen as well' });
     await changeLifecycle(ops, { accountId: accountB, status: 'active', blockManual: false, reason: 'All clear after review' });

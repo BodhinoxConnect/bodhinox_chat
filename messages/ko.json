@@ -995,7 +995,8 @@
         "notFound": "이 예약 답장은 더 이상 존재하지 않습니다.",
         "notPending": "이미 전송되었거나 취소되었습니다.",
         "failed": "답장을 예약하지 못했습니다. 다시 시도하세요.",
-        "forbidden": "현재 역할로는 답장을 예약할 수 없습니다."
+        "forbidden": "현재 역할로는 답장을 예약할 수 없습니다.",
+        "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
       }
     },
     "pause": {
@@ -8494,7 +8495,8 @@
       "rejected_window": "WhatsApp이 거부했습니다. 고객의 마지막 메시지가 24시간 이상 지났습니다. 먼저 승인된 템플릿을 보내거나 고객의 메시지를 기다리세요.",
       "rejected_product": "WhatsApp이 이 상품을 보낼 수 없습니다. Commerce Manager에서 상품이 승인되었는지(검토 중이나 거부 아님), 재고가 있는지, 이 번호에 연결된 카탈로그에 있는지 확인한 뒤 지금 동기화를 누르세요.",
       "rejected_recipient": "WhatsApp이 이 고객에게 상품 메시지를 전달할 수 없습니다(오래된 WhatsApp 버전 또는 지원되지 않는 기기).",
-      "metaCode": "WhatsApp 코드 {code}"
+      "metaCode": "WhatsApp 코드 {code}",
+      "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
     },
     "commerce": {
       "catalogIdInvalid": "올바른 카탈로그를 선택하세요.",
@@ -8540,7 +8542,8 @@
       "link_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 링크가 있습니다. 먼저 해당 링크를 취소하거나 확인하세요.",
       "platformKeyReuse": "이 Razorpay 키는 플랫폼 자체 결제 계정의 키입니다. 대신 비즈니스의 Razorpay 계정을 연결하세요.",
       "workspace_manual_blocked": "Bodhinox 지원팀이 이 워크스페이스의 답장을 일시 중지했습니다. 자세한 내용은 Bodhinox 지원팀에 문의하세요.",
-      "cash_on_delivery": "착불 주문입니다. 결제 링크 대신 주문에서 현금 결제를 기록하세요."
+      "cash_on_delivery": "착불 주문입니다. 결제 링크 대신 주문에서 현금 결제를 기록하세요.",
+      "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -8691,7 +8694,8 @@
       "over_shipped": "이 상품의 남은 배송 수량보다 많습니다."
     },
     "demo": {
-      "noConnect": "데모 워크스페이스이므로 WhatsApp 번호, Instagram 계정, Meta Ads 계정을 연결할 수 없습니다."
+      "noConnect": "데모 워크스페이스이므로 WhatsApp 번호, Instagram 계정, Meta Ads 계정을 연결할 수 없습니다.",
+      "notSent": "데모 워크스페이스이므로 전송되지 않습니다."
     }
   },
   "Api": {

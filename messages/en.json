@@ -995,7 +995,8 @@
         "notFound": "This scheduled reply no longer exists.",
         "notPending": "It has already been sent or cancelled.",
         "failed": "Could not schedule the reply. Try again.",
-        "forbidden": "Your role cannot schedule replies."
+        "forbidden": "Your role cannot schedule replies.",
+        "demo_workspace": "This is a demo workspace, so this is not sent."
       }
     },
     "pause": {
@@ -8494,7 +8495,8 @@
       "rejected_window": "WhatsApp refused it: the customer last wrote more than 24 hours ago. Send an approved template first, or wait for them to message you.",
       "rejected_product": "WhatsApp could not send this product. In Commerce Manager, check that it is approved (not \"In review\" or rejected), in stock, and in the catalogue connected to this number, then press Sync now.",
       "rejected_recipient": "WhatsApp could not deliver product messages to this customer (an old WhatsApp version or an unsupported device).",
-      "metaCode": "WhatsApp code {code}"
+      "metaCode": "WhatsApp code {code}",
+      "demo_workspace": "This is a demo workspace, so this is not sent."
     },
     "commerce": {
       "catalogIdInvalid": "Choose a valid catalogue.",
@@ -8540,7 +8542,8 @@
       "link_exists": "This order or appointment already has an open payment link. Cancel or check that link first.",
       "platformKeyReuse": "This Razorpay key belongs to the platform's own billing account. Connect your business's Razorpay account instead.",
       "workspace_manual_blocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
-      "cash_on_delivery": "This is a cash-on-delivery order: record the cash on the order instead of sending a payment link."
+      "cash_on_delivery": "This is a cash-on-delivery order: record the cash on the order instead of sending a payment link.",
+      "demo_workspace": "This is a demo workspace, so this is not sent."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -8691,7 +8694,8 @@
       "over_shipped": "That is more than is left to ship for this item."
     },
     "demo": {
-      "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected."
+      "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
+      "notSent": "This is a demo workspace, so this is not sent."
     }
   },
   "Api": {

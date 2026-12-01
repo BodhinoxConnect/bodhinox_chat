@@ -23,7 +23,7 @@ describe('inbound paths never consult suspension or the manual block', () => {
 
   it('the manual block is checked only by the inbox send route', () => {
     const route = readFileSync('src/app/api/whatsapp/send/route.ts', 'utf8');
-    expect(route).toMatch(/manualRepliesBlocked\(/);
+    expect(route).toMatch(/manualReplyBlock\(/);
     expect(route).toMatch(/workspace_manual_blocked/);
   });
 });

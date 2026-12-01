@@ -11,7 +11,8 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
-import { manualRepliesBlocked } from '@/lib/platform/lifecycle';
+import { manualReplyBlock } from '@/lib/platform/lifecycle';
+import { demoNotSentResponse } from '@/lib/platform/demo';
 import { INSTAGRAM_REACTION, instagramReactionIntent } from '@/lib/instagram/reaction-emoji';
 
 const t = getT('Api');
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
     }
 
     // A reaction is a manual agent message: refused while a platform admin blocks manual replies.
-    if (await manualRepliesBlocked({ accountId, userId, role })) {
+    const block = await manualReplyBlock({ accountId, userId, role });
+    if (block === 'demo') return demoNotSentResponse();
+    if (block) {
       return NextResponse.json({ error: t('send.manualBlocked'), code: 'workspace_manual_blocked' }, { status: 403 });
     }
 
