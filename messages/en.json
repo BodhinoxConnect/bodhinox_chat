@@ -6496,6 +6496,7 @@
         "deletion_unavailable": "The deletion request could not be recorded. Reload the page and try again.",
         "no_deletion_request": "There is no pending deletion request.",
         "deletion_ordered": "Bodhinox support ordered this workspace deleted. It cannot be cancelled.",
+        "deletion_locked": "This workspace is protected from deletion and cannot be deleted. Contact Bodhinox support.",
         "invalid_name": "Enter a workspace name of up to 100 characters.",
         "email_unverified": "Verify your email address first.",
         "workspace_limit": "You already own the maximum number of workspaces.",
@@ -17094,7 +17095,8 @@
         "refused": {
           "demo": "The demo workspace cannot be deleted. Reset it from the Demo page instead.",
           "own": "You are signed in to this workspace. Switch to another workspace before deleting it.",
-          "live": "This workspace has a live subscription with the payment provider. Cancel the subscription first."
+          "live": "This workspace has a live subscription with the payment provider. Cancel the subscription first.",
+          "locked": "This workspace is protected from deletion. The protection can only be lifted by a database change."
         },
         "errors": {
           "failed": "That did not work. Try again.",
@@ -17108,7 +17110,8 @@
           "own_workspace": "You are signed in to this workspace. Switch to another workspace first.",
           "live_subscription": "This workspace has a live subscription. Cancel the subscription first.",
           "rate_limited": "Too many attempts. Wait a few minutes and try again.",
-          "platform_forbidden": "Your role cannot delete workspaces."
+          "platform_forbidden": "Your role cannot delete workspaces.",
+          "locked_workspace": "This workspace is protected from deletion."
         }
       }
     },

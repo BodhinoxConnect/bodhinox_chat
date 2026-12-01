@@ -101,6 +101,11 @@ export async function requestWorkspaceDeletion(
   input: { password?: string; mfaCode?: string },
 ): Promise<WorkspaceLifecycle & { billingCancel: BillingCancelOutcome }> {
   if (!hasMinRole(context.role, 'owner')) throw new AccountActionError('owner_required', 403);
+  // A deletion-locked workspace is never purged, so a request would schedule nothing: refuse it
+  // before the step-up (the lock changes only by a database migration).
+  const [lock] = await withTenant(tenant(context), (tx) => tx.$queryRaw<{ locked: boolean }[]>`
+    SELECT deletion_locked AS locked FROM accounts WHERE id=${context.accountId}::uuid`);
+  if (lock?.locked) throw new AccountActionError('deletion_locked', 409);
   await confirmStepUp(context, input, { identity: true });
   const lifecycle = await withTenant(tenant(context), async (tx) => {
     // Serialises concurrent requests (a row lock is not available: an admin-suspended

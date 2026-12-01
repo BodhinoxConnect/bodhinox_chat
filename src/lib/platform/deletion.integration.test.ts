@@ -12,7 +12,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cancelWorkspaceDeletion } from '@/lib/account/deletion';
+import { cancelWorkspaceDeletion, requestWorkspaceDeletion } from '@/lib/account/deletion';
 import type { AuthContext } from '@/lib/auth/session';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -37,7 +37,8 @@ if (platformUrl) process.env.PLATFORM_DATABASE_URL = platformUrl;
 const tag = randomUUID().slice(0, 8);
 // D: deleted (starts admin-suspended). K: kept. E: the owner asked to delete it. N: closing past due, no order.
 // L: live provider subscription. H: the admin's own current workspace.
-const ws = { D: randomUUID(), K: randomUUID(), E: randomUUID(), N: randomUUID(), L: randomUUID(), H: randomUUID() };
+// X: deletion-locked.
+const ws = { D: randomUUID(), K: randomUUID(), E: randomUUID(), N: randomUUID(), L: randomUUID(), H: randomUUID(), X: randomUUID() };
 const owners = Object.fromEntries(Object.keys(ws).map((k) => [k, randomUUID()])) as Record<keyof typeof ws, string>;
 /** Member of D and K: keeps K; D's owner has no other workspace. */
 const shared = randomUUID();
@@ -195,7 +196,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(await n("SELECT count(*) AS n FROM platform_audit_log WHERE target_account_id=$1 AND action='workspace.deletion_ordered'", [ws.D])).toBe(1);
 
     // What the console shows: the preview counts, the order on the detail and "Deleting" in the list.
-    expect(await platformDeletionPreview(ws.D)).toEqual({ account_id: ws.D, name: name('D'), is_demo: false, live_subscription: false, ordered: true,
+    expect(await platformDeletionPreview(ws.D)).toEqual({ account_id: ws.D, name: name('D'), is_demo: false, deletion_locked: false, live_subscription: false, ordered: true,
       members: 2, sole_members: 1, contacts: 1, conversations: 1, messages: 1, whatsapp_numbers: 1, instagram_accounts: 0 });
     expect((await getTenant(ws.D))?.deletion_order).toMatchObject({ requested_by_email: admin.email });
     expect((await getTenant(ws.K))?.deletion_order).toBeNull();
@@ -214,6 +215,48 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
       UPDATE account_lifecycle SET purge_after=now()+interval '30 days' WHERE account_id=${ws.E}::uuid`, getPrisma())).rejects.toThrow(/workspace_deletion_ordered/);
     expect((await lifecycle(ws.E)).status).toBe('closing');
     expect(await orders(ws.E)).toBe(1);
+  });
+
+  it('never deletes a locked workspace: no order, no owner request, no purge; no constrained role can change the lock', async () => {
+    await owner.query('UPDATE accounts SET deletion_locked=true WHERE id=$1', [ws.X]);
+    // The console order is refused before anything changes.
+    await expect(order(ws.X, { confirmName: name('X') })).rejects.toMatchObject({ code: 'locked_workspace' });
+    expect(await orders(ws.X)).toBe(0);
+    expect(await lifecycle(ws.X)).toBeUndefined();
+    expect(await n("SELECT count(*) AS n FROM jobs WHERE tenant_id=$1 AND type='workspace.purge'", [ws.X])).toBe(0);
+    expect((await platformDeletionPreview(ws.X))?.deletion_locked).toBe(true);
+    expect((await platformDeletionPreview(ws.K))?.deletion_locked).toBe(false);
+    // The owner's own request is refused up front (it would schedule a purge that never runs).
+    const ownerX = { accountId: ws.X, userId: owners.X, role: 'owner' } as AuthContext;
+    await expect(requestWorkspaceDeletion(ownerX, { password: 'unused' })).rejects.toMatchObject({ code: 'deletion_locked' });
+    expect(await lifecycle(ws.X)).toBeUndefined();
+
+    // Even closing and past its purge date (set directly here), the purge re-check refuses it, flag on or off.
+    await owner.query("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,deletion_requested_by,purge_after) VALUES($1,'closing',now()-interval '31 days',$2,now()-interval '1 day')",
+      [ws.X, owners.X]);
+    expect(await runWorkspacePurge(ws.X, { WORKSPACE_PURGE_ENABLED: 'true' })).toEqual({ state: 'skipped', reason: 'locked_workspace' });
+    expect(await runWorkspacePurge(ws.X, {})).toMatchObject({ state: 'dry_run', reason: 'locked_workspace' });
+    const finish = await withTenant({ accountId: ws.X, role: 'owner' }, (tx) => tx.$queryRaw<{ reason: string }[]>`
+      SELECT crm_workspace_purge_finish(${ws.X}::uuid, '{}'::jsonb, 0) AS reason`, getWorkerPrisma());
+    expect(finish[0].reason).toBe('locked_workspace');
+    expect(await n('SELECT count(*) AS n FROM accounts WHERE id=$1', [ws.X])).toBe(1);
+    expect(await n('SELECT count(*) AS n FROM workspace_purges WHERE account_id=$1', [ws.X])).toBe(0);
+
+    // An owner (app role, admin-level write) cannot lift the lock or flip is_demo; nor can the worker,
+    // identity or platform roles, which hold table-level UPDATE or the identity policy on accounts.
+    for (const [flag, value] of [['deletion_locked', false], ['is_demo', true]] as const) {
+      await expect(withTenant({ accountId: ws.X, userId: owners.X, role: 'owner' }, (tx) =>
+        tx.$executeRawUnsafe(`UPDATE accounts SET ${flag}=${value} WHERE id='${ws.X}'`), getPrisma())).rejects.toThrow(/accounts_protected_flag/);
+      await expect(withTenant({ accountId: ws.X, role: 'owner' }, (tx) =>
+        tx.$executeRawUnsafe(`UPDATE accounts SET ${flag}=${value} WHERE id='${ws.X}'`), getWorkerPrisma())).rejects.toThrow(/accounts_protected_flag/);
+      await expect(auth.query(`UPDATE accounts SET ${flag}=${value} WHERE id=$1`, [ws.X])).rejects.toThrow(/accounts_protected_flag|permission denied/);
+    }
+    await expect(auth.query("INSERT INTO accounts(id,name,owner_user_id,deletion_locked) VALUES($1,'Forged lock',$2,true)", [randomUUID(), owners.X]))
+      .rejects.toThrow(/accounts_protected_flag|permission denied/);
+    // Other columns stay writable for the owner, and the lock is still on.
+    await withTenant({ accountId: ws.X, userId: owners.X, role: 'owner' }, (tx) =>
+      tx.$executeRaw`UPDATE accounts SET name=${`${name('X')} renamed`} WHERE id=${ws.X}::uuid`, getPrisma());
+    expect((await owner.query('SELECT deletion_locked, is_demo FROM accounts WHERE id=$1', [ws.X])).rows[0]).toEqual({ deletion_locked: true, is_demo: false });
   });
 
   it('purges the ordered workspace with WORKSPACE_PURGE_ENABLED off and only that one; without an order it stays a dry run', async () => {
