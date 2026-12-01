@@ -1,7 +1,13 @@
-// POST /api/account/workspaces { name }: creates another workspace owned by the
+// POST /api/account/workspaces { name, slug? }: creates another workspace owned by the
 // caller (Phase 14) and, for a cookie session, switches the session to it.
 // Signed-in users with a verified email; rate limited and capped per owner. The workspace
 // starts on NEW_WORKSPACE_PLAN, or the lowest plan when unset (same rule as signup).
+// slug is the optional link name (/w/<slug>): 400 invalid_slug / reserved_slug, 409 slug_taken;
+// without one a name is generated.
+//
+// GET /api/account/workspaces?slug=<slug>: the /w/<slug> page's lookup, among the caller's own
+// memberships only. 200 { workspace: { accountId, name, current } | null }; null alike for a
+// link name that does not exist and one the caller is not a member of.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -10,10 +16,20 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { switchTenant } from '@/lib/auth/service';
 import { setAccessCookie } from '@/lib/auth/cookies';
 import { AccountActionError, accountActionResponse } from '@/lib/account/deletion';
-import { createWorkspace } from '@/lib/account/workspaces';
+import { createWorkspace, resolveWorkspaceLink } from '@/lib/account/workspaces';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
-const body = z.object({ name: z.string().max(500) }).strict();
+const body = z.object({ name: z.string().max(500), slug: z.string().max(500).optional() }).strict();
+
+export async function GET(request: Request) {
+  try {
+    const session = await requireSession(request);
+    const workspace = await resolveWorkspaceLink(session, new URL(request.url).searchParams.get('slug'));
+    return NextResponse.json({ workspace }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    return accountActionResponse(error);
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -23,8 +39,8 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const parsed = body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccountActionError('invalid_name', 400);
-    const created = await createWorkspace(session, parsed.data.name);
-    const response = NextResponse.json({ ok: true, accountId: created.accountId, name: created.name }, { status: 201 });
+    const created = await createWorkspace(session, parsed.data.name, parsed.data.slug);
+    const response = NextResponse.json({ ok: true, accountId: created.accountId, name: created.name, slug: created.slug }, { status: 201 });
     // A bearer client switches through /api/auth/switch itself; a cookie session moves now.
     if (!request.headers.get('authorization')) {
       const switched = await switchTenant(session, created.accountId);

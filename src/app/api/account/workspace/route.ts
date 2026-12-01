@@ -1,7 +1,7 @@
-// GET /api/account/workspace — the workspace name and default language. Any member.
-//   200 { workspace: { name, default_language }, can_edit }
-// PUT /api/account/workspace — { name?, default_language? }. Owners and admins.
-//   200 { workspace }; 400 { error, code }.
+// GET /api/account/workspace — the workspace name, default language and link name. Any member.
+//   200 { workspace: { name, default_language, slug }, can_edit }
+// PUT /api/account/workspace — { name?, default_language?, slug? }. Owners and admins.
+//   200 { workspace }; 400 { error, code } (invalid_slug, reserved_slug, ...); 409 slug_taken.
 // Time zone and working hours live in /api/inbox/settings; this route never stores them.
 
 import { NextResponse } from 'next/server';
@@ -38,7 +38,8 @@ export async function PUT(request: Request) {
     const workspace = await saveWorkspaceSettings(tenantOf(ctx), update);
     return NextResponse.json({ workspace }, { headers: PRIVATE });
   } catch (error) {
-    if (error instanceof WorkspaceSettingsError) return NextResponse.json({ error: error.code, code: error.code }, { status: 400 });
+    if (error instanceof WorkspaceSettingsError)
+      return NextResponse.json({ error: error.code, code: error.code }, { status: error.code === 'slug_taken' ? 409 : 400 });
     return toErrorResponse(error);
   }
 }

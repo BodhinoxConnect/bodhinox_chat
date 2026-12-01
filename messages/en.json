@@ -44,7 +44,8 @@
         "google_invite_unavailable": "This invitation link is no longer valid. Ask your team for a new link, or sign up without it.",
         "google_terms_required": "Accept the terms of service on the sign-up page, then continue with Google."
       }
-    }
+    },
+    "continueTo": "Sign in to continue to <b>{slug}</b>"
   },
   "Sidebar": {
     "campaigns": "Campaigns",
@@ -6503,7 +6504,10 @@
         "current_password_invalid": "Your current password is incorrect.",
         "google_reauth_required": "Sign in with Google again to confirm it is you, then try again within a few minutes.",
         "owns_shared_workspace": "Transfer ownership of the workspaces you share with others, or remove their members, first.",
-        "active_subscription": "Request deletion of your workspace with a paid plan first; that cancels the plan."
+        "active_subscription": "Request deletion of your workspace with a paid plan first; that cancels the plan.",
+        "invalid_slug": "Use 3–32 lowercase letters, numbers and single hyphens for the link name.",
+        "reserved_slug": "That link name is reserved. Choose another.",
+        "slug_taken": "Another workspace already uses that link name."
       },
       "export": {
         "title": "Export workspace data",
@@ -6557,7 +6561,9 @@
         "title": "Create another workspace",
         "description": "Start a separate workspace that you own, for example for another business. You switch to it straight away.",
         "name": "Workspace name",
-        "submit": "Create workspace"
+        "submit": "Create workspace",
+        "slug": "Link name (optional)",
+        "slugHint": "Your workspace link ends in /w/your-link-name. Leave empty to generate one."
       },
       "deleteAccount": {
         "title": "Delete my account",
@@ -6776,7 +6782,9 @@
       "more": "{count, plural, one {...and # earlier notification.} other {...and # earlier notifications.}}",
       "seeAll": "See them all: {link}",
       "footer": "You get this email because email digests are on in your notification preferences."
-    }
+    },
+    "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
+    "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
   },
   "Notifications": {
     "title": "Notifications",
@@ -19148,8 +19156,16 @@
       "saved": "Changes saved",
       "errors": {
         "nameRequired": "Enter a workspace name",
-        "closeAfterOpen": "Closing time must be after opening time"
-      }
+        "closeAfterOpen": "Closing time must be after opening time",
+        "slugInvalid": "Use 3–32 lowercase letters, numbers and single hyphens, starting and ending with a letter or number",
+        "slugReserved": "That link name is reserved. Choose another.",
+        "slugTaken": "Another workspace already uses that link name."
+      },
+      "link": "Workspace link",
+      "linkHint": "Takes your team to sign-in and then into this workspace",
+      "linkNote": "Changing the link name stops the old link from working.",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied"
     },
     "notifications": {
       "checkFields": "Check the marked fields",
@@ -19771,5 +19787,16 @@
       "booking-settings": "Booking settings",
       "needs-review": "Needs review"
     }
+  },
+  "WorkspaceLink": {
+    "checking": "Opening your workspace…",
+    "openTitle": "Open workspace {name}",
+    "openBody": "You are signed in to another workspace. Switch to {name} to continue.",
+    "open": "Open workspace",
+    "opening": "Opening…",
+    "noAccessTitle": "You don't have access to this workspace, or it doesn't exist",
+    "noAccessBody": "Check the link with the person who shared it, or ask a workspace admin to invite you.",
+    "toDashboard": "Go to your dashboard",
+    "switchFailed": "Could not open that workspace. Try again."
   }
 }

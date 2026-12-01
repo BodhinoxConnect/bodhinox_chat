@@ -22,4 +22,11 @@ describe('email callback destinations', () => {
     ])
       expect(safeNextPath(path)).toBe('/dashboard');
   });
+  it('accepts a workspace link through sign-in, Google and the MFA step, and still refuses open redirects', () => {
+    expect(postLoginPath(null, '/w/acme')).toBe('/w/acme');
+    expect(postLoginPath(null, '/w/acme-2', true)).toBe('/mfa?next=%2Fw%2Facme-2');
+    expect(safeNextPath(new URLSearchParams('next=%2Fmfa%3Fnext%3D%252Fw%252Facme').get('next'))).toBe('/mfa?next=%2Fw%2Facme');
+    for (const path of ['//w/acme', '/w\\acme', 'https://evil.test/w/acme', '/w/ac\nme', 'javascript:alert(1)//w/acme', '\\\\evil.test/w/acme'])
+      expect(postLoginPath(null, path), path).toBe('/dashboard');
+  });
 });

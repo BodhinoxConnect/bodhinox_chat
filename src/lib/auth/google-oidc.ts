@@ -28,6 +28,8 @@ import {
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { insertAccountWithSlug } from '@/lib/account/account-slug';
+import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
 import { appOrigin, randomToken } from './csrf';
 import { AuthError } from './errors';
 import { hashPassword, verifyPassword } from './password';
@@ -410,7 +412,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
       return true;
     }
     await tx.$executeRaw`SELECT set_config('app.user_id',${userId},true),set_config('app.account_id',${accountId},true),set_config('app.account_role','owner',true)`;
-    await tx.$executeRaw`INSERT INTO accounts(id,name,owner_user_id) VALUES(${accountId}::uuid,${`${fullName}'s workspace`},${userId}::uuid)`;
+    await insertAccountWithSlug(tx, { id: accountId, name: `${fullName}'s workspace`, ownerUserId: userId });
     await tx.$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${accountId}::uuid,${userId}::uuid,'owner')`;
     await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${userId}::uuid,${fullName},${identity.email},${accountId}::uuid,'owner')`;
     // NEW_WORKSPACE_PLAN, or the lowest plan when unset (never the unrestricted default).
@@ -425,6 +427,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
     return true;
   });
   if (!created) throw new GoogleOidcError('google_link_required');
+  if (!invite) await sendWorkspaceWelcome(userId, accountId);
   return userId;
 }
 

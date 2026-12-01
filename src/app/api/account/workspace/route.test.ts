@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
-const h = vi.hoisted(() => ({ role: 'admin', sql: [] as string[], values: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ role: 'admin', sql: [] as string[], values: [] as unknown[][], fail: null as unknown, saved: 'acme' }));
 
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }) }));
 vi.mock('@/lib/data/server', () => ({
@@ -21,7 +21,10 @@ vi.mock('@/lib/db/tenant', () => ({
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       h.sql.push(strings.join('?'));
       h.values.push(values);
-      return [{ name: 'Acme Ltd', default_language: 'es' }];
+      if (h.fail && strings.join('?').includes('UPDATE accounts')) throw h.fail;
+      const sql = strings.join('?');
+      if (sql.startsWith('SELECT slug')) return [{ slug: 'acme' }];
+      return [{ name: 'Acme Ltd', default_language: 'es', slug: sql.includes('UPDATE accounts') ? h.saved : 'acme' }];
     },
     $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { h.sql.push(strings.join('?')); h.values.push(values); return 1; },
   }),
@@ -36,12 +39,14 @@ beforeEach(() => {
   h.role = 'admin';
   h.sql = [];
   h.values = [];
+  h.fail = null;
+  h.saved = 'acme';
 });
 
 it('lets any member read the name and default language, saying whether they can edit', async () => {
   h.role = 'viewer';
   const res = await GET();
-  expect(await res.json()).toEqual({ workspace: { name: 'Acme Ltd', default_language: 'es' }, can_edit: false });
+  expect(await res.json()).toEqual({ workspace: { name: 'Acme Ltd', default_language: 'es', slug: 'acme' }, can_edit: false });
 });
 
 it.each(['agent', 'viewer'])('refuses a %s save without writing', async (role) => {
@@ -66,6 +71,37 @@ it('rejects invalid bodies', async () => {
   expect(h.sql).toEqual([]);
 });
 
+it('refuses an invalid or reserved link name without writing', async () => {
+  for (const [slug, code] of [['ab', 'invalid_slug'], ['Bad Name', 'invalid_slug'], ['a--b', 'invalid_slug'], [7, 'invalid_slug'], ['login', 'reserved_slug'], ['whatsapp-shop', 'reserved_slug']] as const) {
+    const res = await PUT(put({ slug }));
+    expect(res.status, String(slug)).toBe(400);
+    expect((await res.json()).code).toBe(code);
+  }
+  expect(h.sql).toEqual([]);
+});
+
+it('answers 409 slug_taken when another workspace has the link name', async () => {
+  h.fail = Object.assign(new Error('duplicate'), { code: 'P2010', meta: { code: '23505' } });
+  const res = await PUT(put({ slug: 'taken-name' }));
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe('slug_taken');
+});
+
+it('saves a new link name lowercased, in the session workspace, and audits the old and new names', async () => {
+  h.saved = 'new-name';
+  const res = await PUT(put({ slug: ' New-Name ' }));
+  expect(res.status).toBe(200);
+  expect((await res.json()).workspace.slug).toBe('new-name');
+  const update = h.sql.findIndex((s) => s.includes('UPDATE accounts'));
+  expect(h.values[update]).toEqual(expect.arrayContaining(['new-name', ACCOUNT]));
+  const audit = h.sql.findIndex((s) => s.includes("'workspace.slug_changed'"));
+  expect(JSON.parse(String(h.values[audit].at(-1)))).toEqual({ old_slug: 'acme', new_slug: 'new-name' });
+});
+
+it('does not audit a link name change when the name is unchanged', async () => {
+  expect((await PUT(put({ slug: 'acme' }))).status).toBe(200);
+  expect(h.sql.some((s) => s.includes("'workspace.slug_changed'"))).toBe(false);
+});
 it('parses updates strictly', () => {
   expect(parseWorkspaceUpdate({ default_language: null })).toEqual({ default_language: null });
   expect(() => parseWorkspaceUpdate([])).toThrow(WorkspaceSettingsError);
