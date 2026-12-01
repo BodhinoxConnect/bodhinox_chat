@@ -15,7 +15,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await requirePlatformAdmin(request, { mutation: true });
+    const admin = await requirePlatformAdmin(request, { permission: 'subscriptions', mutation: true });
     const { id } = await params;
     if (!isUuid(id)) return NextResponse.json({ error: 'not_found', code: 'not_found' }, { status: 404, headers: noStore });
     const change = parseSubscriptionChange(await request.json().catch(() => null));

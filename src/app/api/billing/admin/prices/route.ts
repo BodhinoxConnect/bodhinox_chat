@@ -18,7 +18,7 @@ const t = getT('Validation.billing');
 export async function PUT(request: Request) {
   try {
     // Runs on the worker role (no PLATFORM_DATABASE_URL needed); non-admins keep getting 403.
-    const admin = await requirePlatformAdmin(request, { mutation: true, console: false });
+    const admin = await requirePlatformAdmin(request, { permission: 'plans', mutation: true, console: false });
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') return NextResponse.json({ error: t('invalidPrice') }, { status: 400 });
     let prices;

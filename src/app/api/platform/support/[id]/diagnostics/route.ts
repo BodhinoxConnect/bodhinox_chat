@@ -13,7 +13,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await requirePlatformAdmin(request);
+    const admin = await requirePlatformAdmin(request, { permission: 'support' });
     const { id } = await params;
     if (!isUuid(id)) return NextResponse.json({ error: 'grant_not_active', code: 'grant_not_active' }, { status: 403, headers: noStore });
     return NextResponse.json({ diagnostics: await platformSupportDiagnostics(id.toLowerCase(), admin.email) }, { headers: noStore });

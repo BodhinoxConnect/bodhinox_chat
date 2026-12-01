@@ -16905,7 +16905,8 @@
       "billing": "결제 대사",
       "health": "연동 상태",
       "support": "지원팀 접근",
-      "audit": "플랫폼 감사"
+      "audit": "플랫폼 감사",
+      "team": "팀"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -17172,6 +17173,58 @@
         "reason": "사유"
       },
       "loadMore": "더 보기"
+    },
+    "forbidden": "내 역할로는 이 페이지를 사용할 수 없습니다.",
+    "roles": {
+      "super_admin": "최고 관리자",
+      "billing": "결제",
+      "support": "지원"
+    },
+    "team": {
+      "title": "팀",
+      "intro": "이 콘솔을 사용할 수 있는 사람과 각자 할 수 있는 일입니다.",
+      "loadFailed": "팀을 불러오지 못했습니다.",
+      "columns": {
+        "email": "이메일",
+        "role": "역할",
+        "addedBy": "추가한 사람",
+        "addedOn": "추가한 날짜",
+        "mfa": "2단계 인증"
+      },
+      "owner": "소유자",
+      "ownersNote": "소유자는 서버의 PLATFORM_ADMIN_EMAILS 설정에서 정해집니다. 항상 모든 권한을 가지며 여기서 바꿀 수 없습니다.",
+      "yes": "예",
+      "no": "설정 안 됨",
+      "noAccount": "아직 계정 없음",
+      "addTitle": "팀원 추가",
+      "addHelp": "이 이메일로 Bodhinox Connect 계정을 만들고, 이메일을 인증하고, 2단계 인증을 설정하면 콘솔을 사용할 수 있습니다. 아직 가입하지 않은 사람도 추가할 수 있습니다.",
+      "reason": "사유",
+      "add": "추가",
+      "added": "팀원을 추가했습니다.",
+      "changeRole": "역할 변경",
+      "remove": "제거",
+      "removeTitle": "팀에서 제거",
+      "removeBody": "다음 요청부터 콘솔에 접근할 수 없습니다.",
+      "roleChanged": "역할을 변경했습니다.",
+      "removed": "팀에서 제거했습니다.",
+      "cancel": "취소",
+      "save": "저장",
+      "roleHelp": {
+        "super_admin": "팀 관리를 포함한 모든 권한.",
+        "billing": "구독자와 감사 기록, 구독 변경, 요금제와 가격, 결제 대사.",
+        "support": "구독자와 감사 기록, 정지와 재활성화, 연동 상태, 지원 접근."
+      },
+      "errors": {
+        "failed": "실패했습니다. 다시 시도하세요.",
+        "invalid": "이메일, 역할, 사유를 확인하세요.",
+        "reason_required": "3자 이상의 사유를 입력하세요.",
+        "invalid_staff_email": "올바른 이메일 주소를 입력하세요.",
+        "invalid_staff_role": "역할을 선택하세요.",
+        "staff_exists": "이미 팀에 있는 사람입니다.",
+        "unknown_staff": "더 이상 팀에 없는 사람입니다.",
+        "staff_self": "자신의 접근 권한은 변경하거나 제거할 수 없습니다.",
+        "staff_is_owner": "이 이메일은 소유자이며 항상 모든 권한을 가집니다."
+      }
     }
   },
   "Marketing": {

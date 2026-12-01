@@ -21,6 +21,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
 import { errorCode, platformApi, PlatformApiError } from '../../../_components/platform-api';
+import { usePlatformCan } from '../../../_components/platform-role';
 import { SubscriptionCard } from './subscription-card';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
@@ -42,6 +43,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
   const [blockManual, setBlockManual] = useState(false);
   const [supportReason, setSupportReason] = useState('');
   const [supportMinutes, setSupportMinutes] = useState('60');
+  const canSubscriptions = usePlatformCan('subscriptions');
+  const canLifecycle = usePlatformCan('lifecycle');
+  const canSupport = usePlatformCan('support');
 
   const load = useCallback(async () => {
     try {
@@ -162,9 +166,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
         </Card>
       </div>
 
-      <SubscriptionCard tenant={tenant} onSaved={async (saved) => { setMessage(saved); await load(); }} />
+      {canSubscriptions && <SubscriptionCard tenant={tenant} onSaved={async (saved) => { setMessage(saved); await load(); }} />}
 
-      <Card>
+      {canLifecycle && <Card>
         <CardHeader><CardTitle>{t('lifecycleTitle')}</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-3">
           {isHeld && (
@@ -194,9 +198,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
             </Button>
           </div>
         </CardContent>
-      </Card>
+      </Card>}
 
-      <Card>
+      {canSupport && <Card>
         <CardHeader><CardTitle>{t('supportTitle')}</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-muted-foreground text-xs">{t('supportHelp')}</p>
@@ -223,7 +227,7 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
             <Button type="submit" className="self-start" disabled={busy || supportReason.trim().length < 10}>{t('requestSupport')}</Button>
           </form>
         </CardContent>
-      </Card>
+      </Card>}
 
       {message && <p role="status" className="text-sm">{message}</p>}
     </div>

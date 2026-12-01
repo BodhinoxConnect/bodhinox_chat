@@ -16905,7 +16905,8 @@
       "billing": "Conciliação de cobrança",
       "health": "Saúde das integrações",
       "support": "Acesso do suporte",
-      "audit": "Auditoria da plataforma"
+      "audit": "Auditoria da plataforma",
+      "team": "Equipe"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -17172,6 +17173,58 @@
         "reason": "Motivo"
       },
       "loadMore": "Carregar mais"
+    },
+    "forbidden": "Sua função não inclui esta página.",
+    "roles": {
+      "super_admin": "Superadministrador",
+      "billing": "Faturamento",
+      "support": "Suporte"
+    },
+    "team": {
+      "title": "Equipe",
+      "intro": "As pessoas que podem usar este console e o que cada uma pode fazer.",
+      "loadFailed": "Não foi possível carregar a equipe.",
+      "columns": {
+        "email": "E-mail",
+        "role": "Função",
+        "addedBy": "Adicionado por",
+        "addedOn": "Adicionado em",
+        "mfa": "Verificação em duas etapas"
+      },
+      "owner": "Proprietário",
+      "ownersNote": "Os proprietários vêm da configuração PLATFORM_ADMIN_EMAILS do servidor. Eles sempre têm acesso total e não podem ser alterados aqui.",
+      "yes": "Sim",
+      "no": "Não configurada",
+      "noAccount": "Ainda sem conta",
+      "addTitle": "Adicionar alguém à equipe",
+      "addHelp": "A pessoa poderá usar o console quando tiver uma conta do Bodhinox Connect com este e-mail, verificá-lo e configurar a verificação em duas etapas. Você pode adicionar alguém que ainda não se cadastrou.",
+      "reason": "Motivo",
+      "add": "Adicionar",
+      "added": "Pessoa adicionada à equipe.",
+      "changeRole": "Alterar função",
+      "remove": "Remover",
+      "removeTitle": "Remover da equipe",
+      "removeBody": "A pessoa perde o acesso ao console na próxima solicitação.",
+      "roleChanged": "Função alterada.",
+      "removed": "Removido da equipe.",
+      "cancel": "Cancelar",
+      "save": "Salvar",
+      "roleHelp": {
+        "super_admin": "Tudo, inclusive a equipe.",
+        "billing": "Assinantes e auditoria, alterações de assinatura, planos e preços, conciliação de faturamento.",
+        "support": "Assinantes e auditoria, suspender e reativar, saúde das integrações, acesso de suporte."
+      },
+      "errors": {
+        "failed": "Não funcionou. Tente novamente.",
+        "invalid": "Confira o e-mail, a função e o motivo.",
+        "reason_required": "Informe um motivo com pelo menos 3 caracteres.",
+        "invalid_staff_email": "Digite um e-mail válido.",
+        "invalid_staff_role": "Escolha uma função.",
+        "staff_exists": "Esta pessoa já está na equipe.",
+        "unknown_staff": "Esta pessoa não está mais na equipe.",
+        "staff_self": "Você não pode alterar nem remover o seu próprio acesso.",
+        "staff_is_owner": "Este e-mail é de um proprietário e sempre tem acesso total."
+      }
     }
   },
   "Marketing": {

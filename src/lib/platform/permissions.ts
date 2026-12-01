@@ -1,0 +1,29 @@
+// Platform console roles and what each may do. Pure: the server enforces it in
+// requirePlatformAdmin (403 'platform_forbidden'), the console uses it to hide
+// pages and buttons. PLATFORM_ADMIN_EMAILS owners are always super_admin.
+
+export const PLATFORM_ROLES = ['super_admin', 'billing', 'support'] as const;
+export type PlatformRole = (typeof PLATFORM_ROLES)[number];
+
+/**
+ * read: Overview, Subscribers, workspace detail, Audit. subscriptions: manual subscription changes.
+ * plans: plan catalogue, preview, publish, move, prices and rate cards. billing: reconciliation and
+ * provider refetch. lifecycle: suspend / reactivate. health: Health and job requeue. support:
+ * support access requests and diagnostics. team: platform staff.
+ */
+export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team'] as const;
+export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
+
+const GRANTS: Record<PlatformRole, readonly PlatformPermission[]> = {
+  super_admin: PLATFORM_PERMISSIONS,
+  billing: ['read', 'subscriptions', 'plans', 'billing'],
+  support: ['read', 'lifecycle', 'health', 'support'],
+};
+
+export function isPlatformRole(value: unknown): value is PlatformRole {
+  return typeof value === 'string' && (PLATFORM_ROLES as readonly string[]).includes(value);
+}
+
+export function platformCan(role: PlatformRole | null | undefined, permission: PlatformPermission): boolean {
+  return !!role && GRANTS[role].includes(permission);
+}

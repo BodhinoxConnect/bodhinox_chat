@@ -11,7 +11,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request) {
   try {
-    const admin = await requirePlatformAdmin(request, { mutation: true });
+    const admin = await requirePlatformAdmin(request, { permission: 'billing', mutation: true });
     const body = await request.json().catch(() => null);
     await refetchFromProvider(admin, body);
     return NextResponse.json({ queued: true }, { status: 202, headers: noStore });

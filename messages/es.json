@@ -16905,7 +16905,8 @@
       "billing": "Conciliación de facturación",
       "health": "Estado de las integraciones",
       "support": "Acceso de soporte",
-      "audit": "Auditoría de la plataforma"
+      "audit": "Auditoría de la plataforma",
+      "team": "Equipo"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -17172,6 +17173,58 @@
         "reason": "Motivo"
       },
       "loadMore": "Cargar más"
+    },
+    "forbidden": "Tu rol no incluye esta página.",
+    "roles": {
+      "super_admin": "Superadministrador",
+      "billing": "Facturación",
+      "support": "Soporte"
+    },
+    "team": {
+      "title": "Equipo",
+      "intro": "Las personas que pueden usar esta consola y lo que cada una puede hacer.",
+      "loadFailed": "No se pudo cargar el equipo.",
+      "columns": {
+        "email": "Correo",
+        "role": "Rol",
+        "addedBy": "Añadido por",
+        "addedOn": "Añadido el",
+        "mfa": "Verificación en dos pasos"
+      },
+      "owner": "Propietario",
+      "ownersNote": "Los propietarios vienen del ajuste PLATFORM_ADMIN_EMAILS del servidor. Siempre tienen acceso completo y no se pueden cambiar aquí.",
+      "yes": "Sí",
+      "no": "Sin configurar",
+      "noAccount": "Aún sin cuenta",
+      "addTitle": "Añadir a alguien al equipo",
+      "addHelp": "Podrá usar la consola cuando tenga una cuenta de Bodhinox Connect con este correo, lo haya verificado y haya configurado la verificación en dos pasos. Puedes añadir a alguien que aún no se ha registrado.",
+      "reason": "Motivo",
+      "add": "Añadir",
+      "added": "Persona añadida al equipo.",
+      "changeRole": "Cambiar rol",
+      "remove": "Quitar",
+      "removeTitle": "Quitar del equipo",
+      "removeBody": "Pierde el acceso a la consola en su próxima solicitud.",
+      "roleChanged": "Rol cambiado.",
+      "removed": "Quitado del equipo.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "roleHelp": {
+        "super_admin": "Todo, incluido el equipo.",
+        "billing": "Suscriptores y auditoría, cambios de suscripción, planes y precios, conciliación de facturación.",
+        "support": "Suscriptores y auditoría, suspender y reactivar, estado de integraciones, acceso de soporte."
+      },
+      "errors": {
+        "failed": "No funcionó. Inténtalo de nuevo.",
+        "invalid": "Revisa el correo, el rol y el motivo.",
+        "reason_required": "Indica un motivo de al menos 3 caracteres.",
+        "invalid_staff_email": "Introduce un correo válido.",
+        "invalid_staff_role": "Elige un rol.",
+        "staff_exists": "Esta persona ya está en el equipo.",
+        "unknown_staff": "Esta persona ya no está en el equipo.",
+        "staff_self": "No puedes cambiar ni quitar tu propio acceso.",
+        "staff_is_owner": "Este correo es de un propietario y siempre tiene acceso completo."
+      }
     }
   },
   "Marketing": {

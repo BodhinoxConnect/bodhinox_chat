@@ -9,7 +9,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    await requirePlatformAdmin(request);
+    await requirePlatformAdmin(request, { permission: 'plans' });
     const { id } = await context.params;
     return NextResponse.json(await planDetail(id), { headers: noStore });
   } catch (error) {

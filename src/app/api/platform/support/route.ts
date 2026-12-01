@@ -15,7 +15,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request) {
   try {
-    const admin = await requirePlatformAdmin(request);
+    const admin = await requirePlatformAdmin(request, { permission: 'support' });
     const accountId = new URL(request.url).searchParams.get('accountId') || null;
     if (accountId !== null && !isUuid(accountId))
       return NextResponse.json({ error: 'invalid', code: 'invalid' }, { status: 400, headers: noStore });
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requirePlatformAdmin(request, { mutation: true });
+    const admin = await requirePlatformAdmin(request, { permission: 'support', mutation: true });
     const input = parseSupportRequest(await request.json().catch(() => null));
     if (!input) return NextResponse.json({ error: 'invalid', code: 'invalid' }, { status: 400, headers: noStore });
     const id = await platformSupportRequest({ ...input, adminEmail: admin.email });

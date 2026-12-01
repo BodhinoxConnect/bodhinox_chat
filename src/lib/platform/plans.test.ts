@@ -21,7 +21,7 @@ vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforce }));
 import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import { assertPlanRules, moveSubscribers, parsePlanDraft, PlanDraftError, previewPlan, publishPlan } from './plans';
 
-const admin = { userId: 'u', sessionId: 's', email: 'ops@example.test' };
+const admin = { userId: 'u', sessionId: 's', email: 'ops@example.test', role: 'super_admin' as const, owner: true };
 const HASH = 'a'.repeat(64);
 const code = async (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as PlanDraftError).code);
 

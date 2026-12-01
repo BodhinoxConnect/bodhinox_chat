@@ -18,8 +18,9 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { PlatformSupportGrant, SupportDiagnostics } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
+import { PlatformPermissionGate } from '../../_components/platform-role';
 
-export default function PlatformSupportPage() {
+function PlatformSupportPageContent() {
   const t = useTranslations('Platform.support');
   const format = useFormatter();
   const [grants, setGrants] = useState<PlatformSupportGrant[] | null>(null);
@@ -134,4 +135,8 @@ function Diagnostics({ data }: { data: SupportDiagnostics }) {
       </CardContent>
     </Card>
   );
+}
+
+export default function PlatformSupportPage() {
+  return <PlatformPermissionGate permission="support"><PlatformSupportPageContent /></PlatformPermissionGate>;
 }

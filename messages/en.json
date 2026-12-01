@@ -16905,7 +16905,8 @@
       "billing": "Billing reconciliation",
       "health": "Integration health",
       "support": "Support access",
-      "audit": "Platform audit"
+      "audit": "Platform audit",
+      "team": "Team"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17172,6 +17173,58 @@
         "reason": "Reason"
       },
       "loadMore": "Load more"
+    },
+    "forbidden": "Your role does not include this page.",
+    "roles": {
+      "super_admin": "Super admin",
+      "billing": "Billing",
+      "support": "Support"
+    },
+    "team": {
+      "title": "Team",
+      "intro": "People who can use this console, and what each may do.",
+      "loadFailed": "Could not load the team.",
+      "columns": {
+        "email": "Email",
+        "role": "Role",
+        "addedBy": "Added by",
+        "addedOn": "Added on",
+        "mfa": "Two-step verification"
+      },
+      "owner": "Owner",
+      "ownersNote": "Owners come from the server's PLATFORM_ADMIN_EMAILS setting. They always have full access and cannot be changed here.",
+      "yes": "Yes",
+      "no": "Not set up",
+      "noAccount": "No account yet",
+      "addTitle": "Add a team member",
+      "addHelp": "They can use the console once they have a Bodhinox Connect account with this email, have verified it and have set up two-step verification. You can add someone who has not signed up yet.",
+      "reason": "Reason",
+      "add": "Add",
+      "added": "Team member added.",
+      "changeRole": "Change role",
+      "remove": "Remove",
+      "removeTitle": "Remove from the team",
+      "removeBody": "They lose access to the console on their next request.",
+      "roleChanged": "Role changed.",
+      "removed": "Removed from the team.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "roleHelp": {
+        "super_admin": "Everything, including the team.",
+        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation.",
+        "support": "Subscribers and audit, suspend and reactivate, integration health, support access."
+      },
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the email, role and reason.",
+        "reason_required": "Give a reason of at least 3 characters.",
+        "invalid_staff_email": "Enter a valid email address.",
+        "invalid_staff_role": "Choose a role.",
+        "staff_exists": "This person is already on the team.",
+        "unknown_staff": "This person is no longer on the team.",
+        "staff_self": "You cannot change or remove your own access.",
+        "staff_is_owner": "This email is an owner and always has full access."
+      }
     }
   },
   "Marketing": {

@@ -1,14 +1,17 @@
 // Platform administration access (Phase 14).
 //
 // A platform admin is a signed-in user whose verified email is listed in
-// PLATFORM_ADMIN_EMAILS. It is not a tenant role, cannot be granted from the
-// app and has no database flag. Every platform request additionally needs a
-// verified MFA factor and a session whose MFA was verified within
-// PLATFORM_ADMIN_MFA_MAX_AGE (default 12 hours; "mfa-step-up" refreshes it),
+// PLATFORM_ADMIN_EMAILS (the permanent owners, always super_admin, never
+// editable from the console), or who has an active platform_staff row with a
+// role (super_admin, billing, support; managed on the console's Team page). It
+// is not a tenant role. When the staff lookup fails, only the env owners get in.
+// Every platform request additionally needs a verified MFA factor and a session
+// whose MFA was verified within PLATFORM_ADMIN_MFA_MAX_AGE (default 12 hours;
+// "mfa-step-up" refreshes it), the role's permission (403 'platform_forbidden'),
 // the origin/CSRF check for mutations, and a rate limit.
 //
 // The console (pages and /api/platform/*) also needs PLATFORM_DATABASE_URL:
-// without it, and for anyone who is not an allowlisted admin, it answers 404.
+// without it, and for anyone who is not an admin, it answers 404.
 
 import { NextResponse } from 'next/server';
 import { AuthError, ForbiddenError, UnauthorizedError } from '@/lib/auth/errors';
@@ -17,6 +20,8 @@ import { isPlatformAdmin } from '@/lib/billing/prices';
 import { getAuthPrisma, platformDatabaseConfigured } from '@/lib/db/prisma';
 import { checkRateLimit } from '@/lib/rate-limit';
 import type { PlatformAdmin } from '@/types/platform';
+import { platformStaffRole } from './db';
+import { isPlatformRole, platformCan, type PlatformPermission, type PlatformRole } from './permissions';
 
 export const DEFAULT_PLATFORM_MFA_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
@@ -56,7 +61,28 @@ export function mfaDecision(state: MfaState, now = Date.now(), maxAgeMs = platfo
   return 'ok';
 }
 
+/**
+ * The caller's console role: super_admin for an env owner, else the active platform_staff role.
+ * Fails closed: without the console database, or when the lookup errors, only env owners resolve.
+ */
+async function platformRole(email: string): Promise<{ role: PlatformRole; owner: boolean } | null> {
+  if (isPlatformAdmin(email)) return { role: 'super_admin', owner: true };
+  if (!platformDatabaseConfigured()) return null;
+  try {
+    const role = await platformStaffRole(email.trim().toLowerCase());
+    return isPlatformRole(role) ? { role, owner: false } : null;
+  } catch (error) {
+    console.error('Platform staff lookup failed', error instanceof Error ? error.name : 'unknown');
+    return null;
+  }
+}
+
+const adminOf = (context: AuthContext, access: { role: PlatformRole; owner: boolean }): PlatformAdmin =>
+  ({ userId: context.userId, sessionId: context.sessionId, email: context.user.email.trim().toLowerCase(), ...access });
+
 export interface PlatformAccessOptions {
+  /** What the route does; a role without it gets 403 'platform_forbidden'. Default 'read'. */
+  permission?: PlatformPermission;
   /** Mutations also pass the origin/CSRF (or bearer-binding) check. */
   mutation?: boolean;
   /**
@@ -68,29 +94,33 @@ export interface PlatformAccessOptions {
 }
 
 /**
- * Session -> allowlist -> verified factor -> recent MFA -> mutation check -> rate limit.
- * Throws AuthError subclasses: 401 signed out (also for the console, so the client refreshes an
- * expired access cookie), 404/403 not an admin, 403 'mfa_enrollment_required',
- * 403 'mfa_step_up_required', 429 'rate_limited'.
+ * Session -> owner list or staff role -> verified factor -> recent MFA -> role permission ->
+ * mutation check -> rate limit. Throws AuthError subclasses: 401 signed out (also for the console,
+ * so the client refreshes an expired access cookie), 404/403 not an admin, 403
+ * 'mfa_enrollment_required', 403 'mfa_step_up_required', 403 'platform_forbidden' (a known admin
+ * whose role does not include the action), 429 'rate_limited'.
  */
 export async function requirePlatformAdmin(request: Request, options: PlatformAccessOptions = {}): Promise<PlatformAdmin> {
   const consoleAccess = options.console !== false;
   if (consoleAccess && !platformDatabaseConfigured()) throw new PlatformNotFoundError();
   // A signed-out caller (or an expired access cookie) gets the usual 401, so the
   // client's authFetch refreshes the session and retries; the console stays
-  // hidden (404) when unconfigured or for anyone not on the allowlist.
+  // hidden (404) when unconfigured or for anyone who is not an admin.
   const context: AuthContext = await requireSession(request);
-  if (!isPlatformAdmin(context.user.email)) throw consoleAccess ? new PlatformNotFoundError() : new ForbiddenError();
+  const access = await platformRole(context.user.email);
+  if (!access) throw consoleAccess ? new PlatformNotFoundError() : new ForbiddenError();
   const decision = mfaDecision(await mfaState(context));
   if (decision === 'enroll')
     throw new AuthError('Set up two-step verification to use platform administration', 403, 'mfa_enrollment_required');
   if (decision === 'step_up')
     throw new AuthError('Confirm your two-step verification code to continue', 403, 'mfa_step_up_required');
+  if (!platformCan(access.role, options.permission ?? 'read'))
+    throw new AuthError('Your platform role does not include this action', 403, 'platform_forbidden');
   if (options.mutation) await assertMutation(request, context);
   const limit = await checkRateLimit(`platform:${options.mutation ? 'write' : 'read'}:${context.userId}`,
     { limit: options.mutation ? 30 : 240, windowMs: 60_000 });
   if (!limit.success) throw new AuthError('Too many requests. Try again shortly.', 429, 'rate_limited');
-  return { userId: context.userId, sessionId: context.sessionId, email: context.user.email.trim().toLowerCase() };
+  return adminOf(context, access);
 }
 
 export type PlatformPageAccess =
@@ -100,16 +130,17 @@ export type PlatformPageAccess =
 
 /**
  * For the console's server layout (cookies, no request): null means render notFound() - the console
- * is not configured, the visitor is signed out, or is not an allowlisted admin.
+ * is not configured, the visitor is signed out, or is not an admin.
  */
 export async function getPlatformPageAccess(): Promise<PlatformPageAccess | null> {
   if (!platformDatabaseConfigured()) return null;
   try {
     const context = await resolveSession();
-    if (!context || !isPlatformAdmin(context.user.email)) return null;
+    const access = context ? await platformRole(context.user.email) : null;
+    if (!context || !access) return null;
     const decision = mfaDecision(await mfaState(context));
     if (decision !== 'ok') return { kind: decision };
-    return { kind: 'ok', admin: { userId: context.userId, sessionId: context.sessionId, email: context.user.email.trim().toLowerCase() } };
+    return { kind: 'ok', admin: adminOf(context, access) };
   } catch {
     return null;
   }

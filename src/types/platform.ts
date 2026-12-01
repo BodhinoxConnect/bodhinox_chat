@@ -2,16 +2,35 @@
 // a crm_platform_* function returns: ids, names, counts, statuses and error
 // codes only; never message bodies, contact fields, secrets or tokens.
 
+import type { PlatformRole } from '@/lib/platform/permissions';
+
 export type LifecycleStatus = 'active' | 'admin_suspended' | 'closing';
 export type SupportGrantStatus = 'requested' | 'approved' | 'denied' | 'revoked' | 'expired';
 export type ReconciliationKind = 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key';
 export type ReconciliationStatus = 'open' | 'resolved';
 
-/** The signed-in, allowlisted, MFA-verified platform admin. */
+/** The signed-in, MFA-verified platform admin: an env-listed owner or active platform staff. */
 export interface PlatformAdmin {
   userId: string;
   sessionId: string;
   email: string;
+  role: PlatformRole;
+  /** Listed in PLATFORM_ADMIN_EMAILS (always super_admin; not editable from the console). */
+  owner: boolean;
+}
+
+/** crm_platform_staff_list: active staff plus the env-listed owners (id null, read-only). */
+export interface PlatformStaffRow {
+  id: string | null;
+  email: string;
+  role: PlatformRole;
+  owner: boolean;
+  addedByEmail: string | null;
+  createdAt: string | null;
+  /** A user with this email has signed up. */
+  hasAccount: boolean;
+  /** That user has a verified two-step factor. */
+  hasMfa: boolean;
 }
 
 /** crm_platform_subscription_state: the console's grouping of a workspace's subscription. */
@@ -254,5 +273,5 @@ export interface PlatformAuditRow {
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
-  'invalid_payment'] as const;
+  'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

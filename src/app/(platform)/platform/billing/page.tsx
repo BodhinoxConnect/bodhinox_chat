@@ -22,12 +22,13 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Input } from '@/components/ui/input';
 import type { PlatformReconciliationItem } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
+import { PlatformPermissionGate } from '../../_components/platform-role';
 
 const FILTERS = ['open', 'resolved', 'all'] as const;
 type Filter = (typeof FILTERS)[number];
 const ERRORS = ['note_required', 'not_found', 'no_provider_subscription', 'billing_not_configured', 'invalid_request'] as const;
 
-export default function PlatformBillingPage() {
+function PlatformBillingPageContent() {
   const t = useTranslations('Platform.billing');
   const format = useFormatter();
   const [filter, setFilter] = useState<Filter>('open');
@@ -149,4 +150,8 @@ function ReconciliationRow({ item, when, onDone, onError }: {
       )}
     </li>
   );
+}
+
+export default function PlatformBillingPage() {
+  return <PlatformPermissionGate permission="billing"><PlatformBillingPageContent /></PlatformPermissionGate>;
 }
