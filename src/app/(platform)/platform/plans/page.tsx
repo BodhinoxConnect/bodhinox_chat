@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersion } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
+import { PlatformPermissionGate } from '../../_components/platform-role';
 
 const PLAN_ERRORS = ['invalid_plan_terms', 'plan_locked', 'unknown_plan', 'invalid_request', 'reason_required', 'stale_version', 'preview_mismatch'] as const;
 const PRICE_ERRORS = ['invalidPrice'] as const;
@@ -34,7 +35,7 @@ interface Catalogue {
   billingConfigured: boolean;
 }
 
-export default function PlatformPlansPage() {
+function PlatformPlansPageContent() {
   const t = useTranslations('Platform.plans');
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [failed, setFailed] = useState(false);
@@ -363,4 +364,8 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
       </CardContent>
     </Card>
   );
+}
+
+export default function PlatformPlansPage() {
+  return <PlatformPermissionGate permission="plans"><PlatformPlansPageContent /></PlatformPermissionGate>;
 }

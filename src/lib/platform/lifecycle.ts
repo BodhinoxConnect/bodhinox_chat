@@ -40,10 +40,14 @@ export async function changeLifecycle(admin: PlatformAdmin, change: LifecycleCha
   await platformSetLifecycle({ ...change, adminEmail: admin.email });
 }
 
-/** Whether a platform admin blocked manual replies for this workspace, in the caller's tenant transaction. */
+/**
+ * Whether a platform admin blocked manual replies for this workspace, or it is the demo workspace
+ * (which never sends), in the caller's tenant transaction.
+ */
 export async function manualRepliesBlockedIn(tx: TenantTransaction, accountId: string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ block_manual: boolean }[]>`
-    SELECT block_manual FROM account_lifecycle WHERE account_id=${accountId}::uuid`;
+  const rows = await tx.$queryRaw<{ block_manual: boolean | null }[]>`
+    SELECT (SELECT a.is_demo FROM accounts a WHERE a.id=${accountId}::uuid)
+      OR COALESCE((SELECT l.block_manual FROM account_lifecycle l WHERE l.account_id=${accountId}::uuid), false) AS block_manual`;
   return rows[0]?.block_manual === true;
 }
 

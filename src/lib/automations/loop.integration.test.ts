@@ -46,10 +46,12 @@ async function automation(name: string, trigger: { type: string; tag?: string },
 }
 const addTag = (tag: string) => ({ type: 'add_tag', config: { tag_id: tag } });
 const removeTag = (tag: string) => ({ type: 'remove_tag', config: { tag_id: tag } });
+// A counter, not a random number: random four-digit suffixes collided now and then (unique phone per workspace).
+let nextPhone = Math.floor(Math.random() * 5000);
 async function contact(name: string, extra: { opted_out?: boolean } = {}): Promise<string> {
   return (await owner.query(
     `INSERT INTO contacts(account_id,user_id,phone,name,opted_out_at) VALUES($1,$2,$3,$4,$5) RETURNING id`,
-    [accountId, ownerId, `+1415555${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`, name, extra.opted_out ? new Date() : null])).rows[0].id;
+    [accountId, ownerId, `+1415555${String(nextPhone++).padStart(4, '0')}`, name, extra.opted_out ? new Date() : null])).rows[0].id;
 }
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('automations Phase 12 on PostgreSQL', { timeout: 120_000 }, () => {

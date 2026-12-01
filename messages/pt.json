@@ -7010,7 +7010,8 @@
     "removeRow": "Remover linha"
   },
   "DashboardShell": {
-    "loading": "Carregando..."
+    "loading": "Carregando...",
+    "demoNotice": "Espaço de demonstração: nenhuma mensagem é enviada e nenhum canal pode ser conectado. Todos os contatos e dados aqui são fictícios."
   },
   "UiPrimitives": {
     "close": "Fechar",
@@ -8616,7 +8617,8 @@
         "too_many": "Você escolheu mais itens do que o plano permite."
       },
       "adminSuspended": "O suporte da Bodhinox pausou os envios deste espaço de trabalho. As mensagens recebidas continuam chegando. Fale com o suporte da Bodhinox para mais detalhes.",
-      "closing": "Este espaço de trabalho está programado para exclusão, por isso os envios estão pausados. O proprietário pode cancelar a exclusão em Configurações."
+      "closing": "Este espaço de trabalho está programado para exclusão, por isso os envios estão pausados. O proprietário pode cancelar a exclusão em Configurações.",
+      "demo": "Este é o espaço de demonstração, então nada é enviado a partir dele."
     },
     "teams": {
       "invalid_name": "Dê à equipe um nome com até 80 caracteres.",
@@ -8687,6 +8689,9 @@
       "order_refunded": "Este pedido foi reembolsado integralmente, então não pode ser enviado.",
       "pickup_order": "Este pedido é retirado na loja, por isso não tem envio por transportadora.",
       "over_shipped": "É mais do que resta para enviar deste item."
+    },
+    "demo": {
+      "noConnect": "Este é o espaço de demonstração, então nenhum número de WhatsApp, conta do Instagram ou conta do Meta Ads pode ser conectado."
     }
   },
   "Api": {
@@ -16905,7 +16910,9 @@
       "billing": "Conciliação de cobrança",
       "health": "Saúde das integrações",
       "support": "Acesso do suporte",
-      "audit": "Auditoria da plataforma"
+      "audit": "Auditoria da plataforma",
+      "team": "Equipe",
+      "demo": "Demo"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -17172,6 +17179,92 @@
         "reason": "Motivo"
       },
       "loadMore": "Carregar mais"
+    },
+    "forbidden": "Sua função não inclui esta página.",
+    "roles": {
+      "super_admin": "Superadministrador",
+      "billing": "Faturamento",
+      "support": "Suporte"
+    },
+    "team": {
+      "title": "Equipe",
+      "intro": "As pessoas que podem usar este console e o que cada uma pode fazer.",
+      "loadFailed": "Não foi possível carregar a equipe.",
+      "columns": {
+        "email": "E-mail",
+        "role": "Função",
+        "addedBy": "Adicionado por",
+        "addedOn": "Adicionado em",
+        "mfa": "Verificação em duas etapas"
+      },
+      "owner": "Proprietário",
+      "ownersNote": "Os proprietários vêm da configuração PLATFORM_ADMIN_EMAILS do servidor. Eles sempre têm acesso total e não podem ser alterados aqui.",
+      "yes": "Sim",
+      "no": "Não configurada",
+      "noAccount": "Ainda sem conta",
+      "addTitle": "Adicionar alguém à equipe",
+      "addHelp": "A pessoa poderá usar o console quando tiver uma conta do Bodhinox Connect com este e-mail, verificá-lo e configurar a verificação em duas etapas. Você pode adicionar alguém que ainda não se cadastrou.",
+      "reason": "Motivo",
+      "add": "Adicionar",
+      "added": "Pessoa adicionada à equipe.",
+      "changeRole": "Alterar função",
+      "remove": "Remover",
+      "removeTitle": "Remover da equipe",
+      "removeBody": "A pessoa perde o acesso ao console na próxima solicitação.",
+      "roleChanged": "Função alterada.",
+      "removed": "Removido da equipe.",
+      "cancel": "Cancelar",
+      "save": "Salvar",
+      "roleHelp": {
+        "super_admin": "Tudo, inclusive a equipe.",
+        "billing": "Assinantes e auditoria, alterações de assinatura, planos e preços, conciliação de faturamento.",
+        "support": "Assinantes e auditoria, suspender e reativar, saúde das integrações, acesso de suporte."
+      },
+      "errors": {
+        "failed": "Não funcionou. Tente novamente.",
+        "invalid": "Confira o e-mail, a função e o motivo.",
+        "reason_required": "Informe um motivo com pelo menos 3 caracteres.",
+        "invalid_staff_email": "Digite um e-mail válido.",
+        "invalid_staff_role": "Escolha uma função.",
+        "staff_exists": "Esta pessoa já está na equipe.",
+        "unknown_staff": "Esta pessoa não está mais na equipe.",
+        "staff_self": "Você não pode alterar nem remover o seu próprio acesso.",
+        "staff_is_owner": "Este e-mail é de um proprietário e sempre tem acesso total."
+      }
+    },
+    "demo": {
+      "title": "Espaço de demonstração",
+      "intro": "Um espaço com dados de exemplo fictícios para mostrar o Bodhinox Connect a potenciais clientes. Nunca envia mensagens e não pode conectar canais.",
+      "loadFailed": "Não foi possível carregar o espaço de demonstração.",
+      "none": "Ainda não há espaço de demonstração",
+      "noneHelp": "Crie-o uma vez. Você será o proprietário, e contatos, conversas, uma campanha, negócios, produtos e pedidos de exemplo serão adicionados em segundo plano.",
+      "create": "Criar espaço de demonstração",
+      "created": "Espaço de demonstração criado. Os dados de exemplo estão sendo adicionados.",
+      "working": "Adicionando dados de exemplo",
+      "seedFailed": "Falha nos dados de exemplo",
+      "safety": "Nenhuma mensagem é enviada a partir deste espaço e nenhum canal pode ser conectado.",
+      "linkName": "Nome do link",
+      "owner": "Proprietário",
+      "createdOn": "Criado",
+      "lastReset": "Dados de exemplo adicionados",
+      "counts": {
+        "contacts": "Contatos",
+        "conversations": "Conversas",
+        "messages": "Mensagens",
+        "campaigns": "Campanhas",
+        "deals": "Negócios",
+        "products": "Produtos",
+        "orders": "Pedidos"
+      },
+      "loginHelp": "Para dar acesso a um vendedor, abra o espaço de demonstração e convide-o em Configurações → Membros da equipe. Nenhuma senha é definida aqui.",
+      "reset": "Redefinir dados de demonstração",
+      "resetQueued": "Redefinição na fila. Os dados de exemplo são substituídos em instantes.",
+      "errors": {
+        "failed": "Não funcionou. Tente novamente.",
+        "demo_exists": "Já existe um espaço de demonstração.",
+        "demo_owner_invalid": "Sua conta não pode ser proprietária do espaço de demonstração. Verifique se o seu e-mail está confirmado.",
+        "no_demo": "Não há espaço de demonstração para redefinir."
+      }
     }
   },
   "Marketing": {

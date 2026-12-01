@@ -10,7 +10,7 @@ import { loadPlatformHealth } from '@/lib/platform/health';
 
 export async function GET(request: Request) {
   try {
-    await requirePlatformAdmin(request);
+    await requirePlatformAdmin(request, { permission: 'health' });
     return NextResponse.json(await loadPlatformHealth(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return platformErrorResponse(error);

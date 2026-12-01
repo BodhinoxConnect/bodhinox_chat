@@ -7,6 +7,7 @@
 // account_in_use; 402 limit_reached. No token in the response.
 
 import { NextResponse } from 'next/server';
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { appOrigin } from '@/lib/auth/csrf';
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
     if (!pageLoginConfig()) return notEnabledResponse();
     const session = await adminMutation(request, 'page-login-connect', CONNECT_LIMIT);
     if (session instanceof NextResponse) return session;
+    // The demo workspace never connects a channel (it must not message real people).
+    if (await isDemoWorkspace(actorOf(session))) return demoWorkspaceResponse();
     const parsed = Body.safeParse(await readJson(request));
     if (!parsed.success) return instagramErrorResponse('invalid_request');
     const result = await connectPageAccount(actorOf(session), {

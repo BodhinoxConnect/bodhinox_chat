@@ -34,7 +34,7 @@ const ownerA = randomUUID(), adminA = randomUUID(), agentA = randomUUID(), owner
 const tag = randomUUID().slice(0, 8);
 const opsEmail = `ops-${tag}@bodhinox.test`, otherOps = `ops2-${tag}@bodhinox.test`;
 const env = { PLATFORM_ADMIN_EMAILS: `${opsEmail},${otherOps}` };
-const ops: PlatformAdmin = { userId: randomUUID(), sessionId: randomUUID(), email: opsEmail };
+const ops: PlatformAdmin = { userId: randomUUID(), sessionId: randomUUID(), email: opsEmail, role: 'super_admin', owner: true };
 // Customer content and secrets that must never reach a platform admin or the health card.
 const SECRET = { token: `EAAG-secret-${tag}`, keySecret: `enc:rzp-secret-${tag}`, contactName: `Priya ${tag}`, phone: `9198${tag.replace(/\D/g, '1').padEnd(8, '1').slice(0, 8)}`,
   body: `private message body ${tag}` };

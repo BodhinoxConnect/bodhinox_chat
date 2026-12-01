@@ -12,6 +12,7 @@ import {
   type PlatformFailedJobRow,
   type PlanPreview,
   type PlatformAuditRow,
+  type PlatformDemo,
   type PlatformDbErrorCode,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
@@ -23,6 +24,7 @@ import {
   type PlatformPlanRow,
   type PlatformPlanVersion,
   type PlatformReconciliationItem,
+  type PlatformStaffRow,
   type PlatformSupportGrant,
   type PlatformTenantDetail,
   type PlatformTenantRow,
@@ -30,12 +32,15 @@ import {
   type SupportDiagnostics,
   type SupportGrantStatus,
 } from '@/types/platform';
+import type { PlatformRole } from './permissions';
 
 const STATUS: Record<PlatformDbErrorCode, number> = {
   unknown_plan: 404, unknown_account: 404, invalid_plan_terms: 400, plan_locked: 403, preview_mismatch: 409,
   reason_required: 400, note_required: 400, invalid_lifecycle_status: 400, lifecycle_closing: 409, invalid_duration: 400,
   support_request_open: 409, grant_not_active: 403, stale_version: 409,
   invalid_subscription_status: 400, invalid_subscription_dates: 400, invalid_payment: 400,
+  invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
+  demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -278,6 +283,61 @@ export async function platformSupportDiagnostics(grantId: string, adminEmail: st
   const rows = await call((db) => db.$queryRaw<{ dto: SupportDiagnostics }[]>`
     SELECT crm_platform_support_diagnostics(${grantId}::uuid, ${adminEmail}) AS dto`);
   return rows[0].dto;
+}
+
+// ---------------------------------------------------------------- team (platform staff)
+/** The active staff role for a sign-in email, or null. Errors propagate (the gate fails closed). */
+export async function platformStaffRole(email: string): Promise<string | null> {
+  const rows = await getPlatformPrisma().$queryRaw<{ role: string | null }[]>`SELECT crm_platform_staff_role(${email}) AS role`;
+  return rows[0]?.role ?? null;
+}
+
+/** Active staff plus the env owners (read-only rows, id null). */
+export async function platformStaffList(ownerEmails: string[]): Promise<PlatformStaffRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_staff_list(${ownerEmails}::text[])`);
+  return rows.map((r) => ({
+    id: (r.id as string | null) ?? null, email: String(r.email), role: r.role as PlatformRole, owner: r.owner === true,
+    addedByEmail: (r.added_by_email as string | null) ?? null, createdAt: isoOrNull(r.created_at),
+    hasAccount: r.has_account === true, hasMfa: r.has_mfa === true,
+  }));
+}
+
+/** Returns the new staff id. */
+export async function platformStaffAdd(input: { adminEmail: string; email: string; role: PlatformRole; reason: string }): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_staff_add(${input.adminEmail}, ${input.email}, ${input.role}, ${input.reason}) AS id`);
+  return String(rows[0].id);
+}
+
+/** False when the role was already the requested one. */
+export async function platformStaffSetRole(input: { adminEmail: string; id: string; role: PlatformRole; reason: string }): Promise<boolean> {
+  const rows = await call((db) => db.$queryRaw<{ changed: boolean }[]>`
+    SELECT crm_platform_staff_set_role(${input.adminEmail}, ${input.id}::uuid, ${input.role}, ${input.reason}) AS changed`);
+  return rows[0]?.changed === true;
+}
+
+export async function platformStaffRemove(input: { adminEmail: string; id: string; reason: string }): Promise<void> {
+  // Returns void, which $queryRaw cannot deserialize.
+  await call((db) => db.$executeRaw`SELECT crm_platform_staff_remove(${input.adminEmail}, ${input.id}::uuid, ${input.reason})`);
+}
+
+// ---------------------------------------------------------------- demo workspace
+export async function platformDemo(): Promise<PlatformDemo | null> {
+  const rows = await call((db) => db.$queryRaw<{ demo: PlatformDemo | null }[]>`SELECT crm_platform_demo() AS demo`);
+  const demo = rows[0]?.demo ?? null;
+  return demo && { ...demo, counts: numbers(demo.counts) };
+}
+
+/** Creates the demo workspace owned by `ownerUserId` and queues its seed job; returns its id. */
+export async function platformDemoCreate(adminEmail: string, ownerUserId: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_create(${adminEmail}, ${ownerUserId}::uuid) AS id`);
+  return String(rows[0].id);
+}
+
+/** Queues a reset of the demo workspace's sample data; returns its id. */
+export async function platformDemoReset(adminEmail: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_reset(${adminEmail}) AS id`);
+  return String(rows[0].id);
 }
 
 // ---------------------------------------------------------------- audit

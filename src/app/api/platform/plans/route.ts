@@ -11,7 +11,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request) {
   try {
-    await requirePlatformAdmin(request);
+    await requirePlatformAdmin(request, { permission: 'plans' });
     return NextResponse.json(await planCatalogue(), { headers: noStore });
   } catch (error) {
     return platformErrorResponse(error);

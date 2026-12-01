@@ -19,6 +19,11 @@ import { handleEventDispatchJob } from '@/lib/events/dispatch';
 import { handleAppointmentEventJob } from './events';
 import { appointmentKeys } from './keys';
 
+// Written for the week of 30 Nov 2026; moved forward by whole weeks so it is always in the future.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_MS = Math.max(0, Math.ceil((Date.now() - Date.parse('2026-11-23T00:00:00Z')) / WEEK_MS)) * WEEK_MS;
+const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
+
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
@@ -86,7 +91,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment event fan-out c
 
     const { appointment } = await withTenant(asAdmin, (tx) => bookAppointment(tx, { accountId: account, source: 'staff',
       serviceId: ids.service, locationId: ids.location, staffId: ids.s1, contactId: ids.contact,
-      startAt: new Date('2026-12-14T05:30:00Z'), actorUserId: owner }));
+      startAt: at('2026-12-14T05:30:00Z'), actorUserId: owner }));
     await handleAppointmentEventJob(account, { appointmentId: appointment.id, version: 1, kind: 'confirmed' });
     expect(automations.run).not.toHaveBeenCalled(); // rules now run from the event feed
     const eventId = (await db.query('SELECT id::text AS id FROM domain_events WHERE account_id=$1 AND dedupe_key=$2',

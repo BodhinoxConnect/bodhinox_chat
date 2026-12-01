@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   try {
     // Runs on the worker role (no PLATFORM_DATABASE_URL needed); non-admins keep getting 403.
-    const admin = await requirePlatformAdmin(request, { mutation: true, console: false });
+    const admin = await requirePlatformAdmin(request, { permission: 'plans', mutation: true, console: false });
     const body = (await request.json().catch(() => null)) as { cards?: unknown } | null;
     const raw = body && typeof body === 'object' ? body.cards : null;
     if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_RATE_CARDS_PER_WRITE)

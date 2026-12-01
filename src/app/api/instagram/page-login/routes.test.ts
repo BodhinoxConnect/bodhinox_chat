@@ -11,7 +11,7 @@ const IG_ID = '17841400000000001';
 
 const h = vi.hoisted(() => ({
   role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookies: {} as Record<string, string>, calls: [] as unknown[][],
-  fail: null as unknown,
+  fail: null as unknown, demo: false,
 }));
 
 vi.mock('@/lib/auth/session', () => ({
@@ -26,6 +26,10 @@ vi.mock('@/lib/auth/session', () => ({
 }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (h.cookies[name] ? { value: h.cookies[name] } : undefined) }),
+}));
+vi.mock('@/lib/platform/demo', async (original) => ({
+  ...(await original<typeof import('@/lib/platform/demo')>()),
+  isDemoWorkspace: async () => h.demo,
 }));
 vi.mock('@/lib/instagram/page-login', async (original) => ({
   ...(await original<typeof import('@/lib/instagram/page-login')>()),
@@ -75,7 +79,7 @@ function enable() {
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv('INSTAGRAM_ENABLED', '');
-  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookies: {}, calls: [], fail: null });
+  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookies: {}, calls: [], fail: null, demo: false });
   __resetRateLimitForTests();
 });
 
@@ -109,6 +113,15 @@ describe('when enabled', () => {
       h.mutationOk = true;
       h.role = 'agent';
       expect((await route(req('/api/instagram/page-login/x', 'POST', body))).status).toBe(403);
+      expect(h.calls).toEqual([]);
+    });
+
+  it.each([['start', start, {}], ['connect', connect, { instagramUserId: IG_ID }]] as const)(
+    '%s refuses the demo workspace before any Facebook call (403 demo_workspace)', async (_name, route, body) => {
+      h.demo = true;
+      const res = await route(req('/api/instagram/page-login/x', 'POST', body));
+      expect(res.status).toBe(403);
+      expect((await res.json()).code).toBe('demo_workspace');
       expect(h.calls).toEqual([]);
     });
 

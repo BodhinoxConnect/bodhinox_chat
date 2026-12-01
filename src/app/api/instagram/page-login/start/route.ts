@@ -4,6 +4,7 @@
 // INSTAGRAM_PAGE_LOGIN_ENABLED is on and configured; 402 when the plan lacks Instagram.
 
 import { NextResponse } from 'next/server';
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { z } from 'zod';
 import { appOrigin } from '@/lib/auth/csrf';
 import { pageLoginConfig } from '@/lib/instagram/config';
@@ -21,6 +22,8 @@ export async function POST(request: Request) {
     if (!pageLoginConfig()) return notEnabledResponse();
     const session = await adminMutation(request, 'page-login-start', START_LIMIT);
     if (session instanceof NextResponse) return session;
+    // The demo workspace never connects a channel (it must not message real people).
+    if (await isDemoWorkspace(actorOf(session))) return demoWorkspaceResponse();
     if (!Body.safeParse(await readJson(request)).success) return instagramErrorResponse('invalid_request');
     const { url, stateCookie } = await startPageLogin(actorOf(session));
     const response = NextResponse.json({ url }, { headers: NO_STORE });

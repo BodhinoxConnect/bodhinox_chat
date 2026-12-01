@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ enabled: true, role: 'admin', mutationOk: true, sessions: 0, codes: [] as string[], fail: null as unknown }));
+const h = vi.hoisted(() => ({ enabled: true, role: 'admin', mutationOk: true, sessions: 0, codes: [] as string[], fail: null as unknown, demo: false }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -10,6 +10,10 @@ vi.mock('@/lib/auth/session', () => ({
   assertMutation: async () => {
     if (!h.mutationOk) throw new (await import('@/lib/auth/errors')).UnauthorizedError();
   },
+}));
+vi.mock('@/lib/platform/demo', async (original) => ({
+  ...(await original<typeof import('@/lib/platform/demo')>()),
+  isDemoWorkspace: async () => h.demo,
 }));
 vi.mock('@/lib/meta-ads/config', () => ({ metaAdsConfig: () => (h.enabled ? { appId: '1' } : null) }));
 vi.mock('@/lib/meta-ads/connection', async (original) => ({
@@ -28,7 +32,7 @@ import { POST } from './route';
 const post = (body: unknown) => POST(new Request('http://x/api/meta-ads/connect', { method: 'POST', body: JSON.stringify(body) }));
 
 beforeEach(() => {
-  Object.assign(h, { enabled: true, role: 'admin', mutationOk: true, sessions: 0, codes: [], fail: null });
+  Object.assign(h, { enabled: true, role: 'admin', mutationOk: true, sessions: 0, codes: [], fail: null, demo: false });
   __resetRateLimitForTests();
 });
 
@@ -72,4 +76,12 @@ it('maps connection errors to their codes', async () => {
 it('rate limits attempts per workspace', async () => {
   for (let i = 0; i < 10; i++) expect((await post({ accessToken: 'abc' })).status).toBe(200);
   expect((await post({ accessToken: 'abc' })).status).toBe(429);
+});
+
+it('refuses the demo workspace before any Meta call (403 demo_workspace)', async () => {
+  h.demo = true;
+  const res = await post({ accessToken: 'abc' });
+  expect(res.status).toBe(403);
+  expect((await res.json()).code).toBe('demo_workspace');
+  expect(h.codes).toEqual([]);
 });

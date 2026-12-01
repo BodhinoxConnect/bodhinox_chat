@@ -10,7 +10,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request) {
   try {
-    await requirePlatformAdmin(request);
+    await requirePlatformAdmin(request, { permission: 'billing' });
     return NextResponse.json(await listReconciliation(new URL(request.url).searchParams), { headers: noStore });
   } catch (error) {
     return platformErrorResponse(error);

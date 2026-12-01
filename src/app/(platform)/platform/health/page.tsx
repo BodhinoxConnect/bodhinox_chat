@@ -18,10 +18,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { PlatformHealth } from '@/lib/platform/health';
 import type { PlatformFailedJobRow } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
+import { PlatformPermissionGate } from '../../_components/platform-role';
 
 const REQUEUE_ERRORS = ['reason_required', 'not_found', 'not_failed', 'needs_reconciliation'] as const;
 
-export default function PlatformHealthPage() {
+function PlatformHealthPageContent() {
   const t = useTranslations('Platform.health');
   const format = useFormatter();
   const [data, setData] = useState<PlatformHealth | null>(null);
@@ -160,4 +161,8 @@ function FailedJobRow({ job, onDone }: { job: PlatformFailedJobRow; onDone: () =
       {message && <p role="status" className="text-xs">{message}</p>}
     </li>
   );
+}
+
+export default function PlatformHealthPage() {
+  return <PlatformPermissionGate permission="health"><PlatformHealthPageContent /></PlatformPermissionGate>;
 }

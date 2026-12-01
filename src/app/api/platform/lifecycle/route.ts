@@ -13,7 +13,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request) {
   try {
-    const admin = await requirePlatformAdmin(request, { mutation: true });
+    const admin = await requirePlatformAdmin(request, { permission: 'lifecycle', mutation: true });
     const change = parseLifecycleChange(await request.json().catch(() => null));
     if (!change) return NextResponse.json({ error: 'invalid', code: 'invalid' }, { status: 400, headers: noStore });
     await changeLifecycle(admin, change);

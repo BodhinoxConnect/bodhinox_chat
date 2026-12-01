@@ -29,8 +29,21 @@ const h = vi.hoisted(() => ({
     platformSetLifecycle: vi.fn(async () => {}),
     platformOverview: vi.fn(async () => ({ total: 0 })),
     platformSetSubscription: vi.fn(async (): Promise<unknown> => ({ changed: true, before: null, after: { plan_id: 'pro', status: 'active' } })),
+    platformPlans: vi.fn(async () => []),
+    platformPlanPrices: vi.fn(async () => []),
+    platformReconciliationList: vi.fn(async () => []),
+    platformBillingRefetch: vi.fn(async () => true),
+    platformStaffList: vi.fn(async () => []),
+    platformStaffAdd: vi.fn(async () => '55555555-5555-4555-8555-555555555555'),
+    platformStaffSetRole: vi.fn(async () => true),
+    platformStaffRemove: vi.fn(async () => {}),
+    platformDemo: vi.fn(async () => null),
+    platformDemoCreate: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
+    platformDemoReset: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
   },
+  /** crm_platform_staff_role for the session email (not counted as reaching the console data). */
+  staffRole: null as string | null,
   executeRaw: vi.fn(async () => 1),
   enforcePlanLimits: vi.fn(async () => ({ segments: { archived: 2, restored: 0 } })),
 }));
@@ -49,7 +62,7 @@ vi.mock('@/lib/db/prisma', () => ({
   getPlatformPrisma: () => ({ $executeRaw: h.executeRaw }),
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
-vi.mock('@/lib/platform/db', () => h.db);
+vi.mock('@/lib/platform/db', () => ({ ...h.db, platformStaffRole: async () => h.staffRole }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
 
 import { GET as tenantsGET } from './tenants/route';
@@ -62,11 +75,21 @@ import { GET as supportGET, POST as supportPOST } from './support/route';
 import { GET as diagnosticsGET } from './support/[id]/diagnostics/route';
 import { GET as overviewGET } from './overview/route';
 import { PUT as subscriptionPUT } from './tenants/[id]/subscription/route';
+import { GET as plansGET } from './plans/route';
+import { GET as reconciliationGET } from './billing/reconciliation/route';
+import { POST as refetchPOST } from './billing/refetch/route';
+import { GET as teamGET, POST as teamPOST } from './team/route';
+import { DELETE as staffDELETE, PATCH as staffPATCH } from './team/[id]/route';
+import { GET as demoGET, POST as demoPOST } from './demo/route';
+import { POST as demoResetPOST } from './demo/reset/route';
+import type { PlatformPermission } from '@/lib/platform/permissions';
 
 const req = (path: string, body?: unknown) =>
   new Request(`https://crm.test${path}`, body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const put = (path: string, body: unknown) => new Request(`https://crm.test${path}`, { method: 'PUT', body: JSON.stringify(body) });
+const send = (method: string, path: string, body: unknown) => new Request(`https://crm.test${path}`, { method, body: JSON.stringify(body) });
+const STAFF = '66666666-6666-4666-8666-666666666666';
 const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, currentPeriodEnd: '2099-01-31T23:59:59.000Z', reason: 'Paid by bank transfer',
   payment: { amountMinor: 118000, currency: 'INR', paidAt: '2026-11-30T12:00:00.000Z', reference: 'NEFT 123' } };
 
@@ -82,7 +105,32 @@ const calls: [string, () => Promise<Response>][] = [
   ['diagnostics', () => diagnosticsGET(req(`/api/platform/support/${GRANT}/diagnostics`), params(GRANT))],
   ['overview', () => overviewGET(req('/api/platform/overview'))],
   ['set subscription', () => subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, SUBSCRIPTION), params(ACCOUNT))],
+  ['plans', () => plansGET(req('/api/platform/plans'))],
+  ['reconciliation', () => reconciliationGET(req('/api/platform/billing/reconciliation'))],
+  ['team list', () => teamGET(req('/api/platform/team'))],
+  ['team add', () => teamPOST(req('/api/platform/team', { email: 'New.Person@Bodhinox.test', role: 'support', reason: 'Joins support' }))],
+  ['team role', () => staffPATCH(send('PATCH', `/api/platform/team/${STAFF}`, { role: 'billing', reason: 'Moves to billing' }), params(STAFF))],
+  ['team remove', () => staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, { reason: 'Left the company' }), params(STAFF))],
+  ['demo', () => demoGET(req('/api/platform/demo'))],
+  ['demo create', () => demoPOST(req('/api/platform/demo', {}))],
+  ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', {}))],
 ];
+
+/** The permission each route family needs (src/lib/platform/permissions.ts). */
+const NEEDS: Record<string, PlatformPermission> = {
+  tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
+  health: 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
+  'support list': 'support', 'support request': 'support', diagnostics: 'support',
+  'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
+  'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
+  demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
+};
+const ROLE_CAN: Record<string, PlatformPermission[]> = {
+  billing: ['read', 'subscriptions', 'plans', 'billing'],
+  support: ['read', 'lifecycle', 'health', 'support'],
+};
+const roleCalls: [string, () => Promise<Response>][] = [...calls,
+  ['refetch', () => refetchPOST(req('/api/platform/billing/refetch', { accountId: ACCOUNT, reason: 'Provider says paid' }))]];
 
 function reachedDatabase(): boolean {
   return Object.values(h.db).some((fn) => fn.mock.calls.length > 0) || h.executeRaw.mock.calls.length > 0;
@@ -93,6 +141,7 @@ beforeEach(() => {
   h.configured = true;
   h.session = { userId: 'u1', sessionId: 's1', user: { email: 'Ops@Bodhinox.test' } };
   h.mfa = { factor: true, mfa_verified_at: new Date() };
+  h.staffRole = null;
 });
 afterEach(() => {
   vi.clearAllMocks();
@@ -210,6 +259,82 @@ describe('platform console routes', () => {
     expect((await tenantGET(req('/api/platform/tenants/nope'), params('nope'))).status).toBe(404);
     expect((await diagnosticsGET(req('/api/platform/support/nope/diagnostics'), params('nope'))).status).toBe(403);
     expect((await lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'closing', reason: 'Owner asked to delete' }))).status).toBe(400);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  describe.each(['billing', 'support'])('staff with the %s role', (role) => {
+    beforeEach(() => {
+      h.session = { userId: 'u5', sessionId: 's5', user: { email: `${role}@bodhinox.test` } };
+      h.staffRole = role;
+    });
+
+    it.each(roleCalls)('%s: allowed or 403 platform_forbidden by role, never 404', async (name, call) => {
+      const response = await call();
+      const body = await response.json();
+      if (ROLE_CAN[role].includes(NEEDS[name])) {
+        expect(response.status, name).not.toBe(404);
+        expect(body.code, name).not.toBe('platform_forbidden');
+      } else {
+        expect(response.status, name).toBe(403);
+        expect(body.code, name).toBe('platform_forbidden');
+        expect(reachedDatabase(), name).toBe(false);
+        expect(h.assertMutation).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  it('a removed staff member (no active role) gets 404 everywhere', async () => {
+    h.session = { userId: 'u6', sessionId: 's6', user: { email: 'former@bodhinox.test' } };
+    for (const [name, call] of roleCalls) expect((await call()).status, name).toBe(404);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('team: session email as the actor, exact bodies, owners refused', async () => {
+    expect((await teamPOST(req('/api/platform/team', { email: ' New.Person@Bodhinox.test ', role: 'support', reason: ' Joins support ' }))).status).toBe(201);
+    expect(h.db.platformStaffAdd).toHaveBeenCalledWith({ adminEmail: ADMIN, email: 'new.person@bodhinox.test', role: 'support', reason: 'Joins support' });
+    expect(h.db.platformStaffList).not.toHaveBeenCalled();
+    await teamGET(req('/api/platform/team'));
+    expect(h.db.platformStaffList).toHaveBeenCalledWith([ADMIN]);
+    await staffPATCH(send('PATCH', `/api/platform/team/${STAFF.toUpperCase()}`, { role: 'billing', reason: 'Moves to billing' }), params(STAFF.toUpperCase()));
+    expect(h.db.platformStaffSetRole).toHaveBeenCalledWith({ adminEmail: ADMIN, id: STAFF, role: 'billing', reason: 'Moves to billing' });
+    await staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, { reason: 'Left the company' }), params(STAFF));
+    expect(h.db.platformStaffRemove).toHaveBeenCalledWith({ adminEmail: ADMIN, id: STAFF, reason: 'Left the company' });
+    expect(h.assertMutation).toHaveBeenCalledTimes(3);
+    vi.clearAllMocks();
+
+    const owner = await teamPOST(req('/api/platform/team', { email: 'OPS@bodhinox.test', role: 'billing', reason: 'Owner as staff' }));
+    expect(owner.status).toBe(409);
+    expect((await owner.json()).code).toBe('staff_is_owner');
+    for (const body of [
+      { email: 'a@b.co', role: 'owner', reason: 'Bad role' },
+      { email: 'not-an-email', role: 'support', reason: 'Bad email' },
+      { email: 'a@b.co', role: 'support', reason: 'x' },
+      { email: 'a@b.co', role: 'support', reason: 'Fine', adminEmail: 'evil@x.y' },
+      { email: 'a@b.co', role: 'support' },
+      null,
+    ]) expect((await teamPOST(req('/api/platform/team', body))).status, JSON.stringify(body)).toBe(400);
+    expect((await staffPATCH(send('PATCH', `/api/platform/team/${STAFF}`, { role: 'billing', reason: 'Fine', id: STAFF }), params(STAFF))).status).toBe(400);
+    expect((await staffPATCH(send('PATCH', '/api/platform/team/nope', { role: 'billing', reason: 'Fine' }), params('nope'))).status).toBe(404);
+    expect((await staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, {}), params(STAFF))).status).toBe(400);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('demo: created for the session user and email after the origin check; bodies must be empty', async () => {
+    expect((await demoPOST(req('/api/platform/demo', {}))).status).toBe(201);
+    expect(h.db.platformDemoCreate).toHaveBeenCalledWith(ADMIN, 'u1');
+    expect((await demoResetPOST(req('/api/platform/demo/reset', {}))).status).toBe(202);
+    expect(h.db.platformDemoReset).toHaveBeenCalledWith(ADMIN);
+    expect(h.assertMutation).toHaveBeenCalledTimes(2);
+    vi.clearAllMocks();
+    expect((await demoPOST(req('/api/platform/demo', { ownerUserId: 'u2' }))).status).toBe(400);
+    expect((await demoResetPOST(req('/api/platform/demo/reset', { accountId: ACCOUNT }))).status).toBe(400);
+    expect((await demoPOST(new Request('https://crm.test/api/platform/demo', { method: 'POST' }))).status).toBe(400);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('team: refuses a change that fails the origin/CSRF check', async () => {
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
+    expect((await teamPOST(req('/api/platform/team', { email: 'a@b.co', role: 'support', reason: 'Joins support' }))).status).toBe(403);
     expect(reachedDatabase()).toBe(false);
   });
 });

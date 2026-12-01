@@ -7010,7 +7010,8 @@
     "removeRow": "Remove row"
   },
   "DashboardShell": {
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "demoNotice": "Demo workspace: messages are not sent and no channel can be connected. All contacts and data here are fictional."
   },
   "UiPrimitives": {
     "close": "Close",
@@ -8616,7 +8617,8 @@
         "too_many": "You chose more items than the plan allows."
       },
       "adminSuspended": "Bodhinox support has paused sending for this workspace. Incoming messages are still received. Contact Bodhinox support for details.",
-      "closing": "This workspace is scheduled for deletion, so sending is paused. The owner can cancel the deletion in Settings."
+      "closing": "This workspace is scheduled for deletion, so sending is paused. The owner can cancel the deletion in Settings.",
+      "demo": "This is the demo workspace, so nothing is sent from it."
     },
     "teams": {
       "invalid_name": "Give the team a name of up to 80 characters.",
@@ -8687,6 +8689,9 @@
       "order_refunded": "This order was refunded in full, so it cannot be shipped.",
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
       "over_shipped": "That is more than is left to ship for this item."
+    },
+    "demo": {
+      "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected."
     }
   },
   "Api": {
@@ -16905,7 +16910,9 @@
       "billing": "Billing reconciliation",
       "health": "Integration health",
       "support": "Support access",
-      "audit": "Platform audit"
+      "audit": "Platform audit",
+      "team": "Team",
+      "demo": "Demo"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17172,6 +17179,92 @@
         "reason": "Reason"
       },
       "loadMore": "Load more"
+    },
+    "forbidden": "Your role does not include this page.",
+    "roles": {
+      "super_admin": "Super admin",
+      "billing": "Billing",
+      "support": "Support"
+    },
+    "team": {
+      "title": "Team",
+      "intro": "People who can use this console, and what each may do.",
+      "loadFailed": "Could not load the team.",
+      "columns": {
+        "email": "Email",
+        "role": "Role",
+        "addedBy": "Added by",
+        "addedOn": "Added on",
+        "mfa": "Two-step verification"
+      },
+      "owner": "Owner",
+      "ownersNote": "Owners come from the server's PLATFORM_ADMIN_EMAILS setting. They always have full access and cannot be changed here.",
+      "yes": "Yes",
+      "no": "Not set up",
+      "noAccount": "No account yet",
+      "addTitle": "Add a team member",
+      "addHelp": "They can use the console once they have a Bodhinox Connect account with this email, have verified it and have set up two-step verification. You can add someone who has not signed up yet.",
+      "reason": "Reason",
+      "add": "Add",
+      "added": "Team member added.",
+      "changeRole": "Change role",
+      "remove": "Remove",
+      "removeTitle": "Remove from the team",
+      "removeBody": "They lose access to the console on their next request.",
+      "roleChanged": "Role changed.",
+      "removed": "Removed from the team.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "roleHelp": {
+        "super_admin": "Everything, including the team.",
+        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation.",
+        "support": "Subscribers and audit, suspend and reactivate, integration health, support access."
+      },
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the email, role and reason.",
+        "reason_required": "Give a reason of at least 3 characters.",
+        "invalid_staff_email": "Enter a valid email address.",
+        "invalid_staff_role": "Choose a role.",
+        "staff_exists": "This person is already on the team.",
+        "unknown_staff": "This person is no longer on the team.",
+        "staff_self": "You cannot change or remove your own access.",
+        "staff_is_owner": "This email is an owner and always has full access."
+      }
+    },
+    "demo": {
+      "title": "Demo workspace",
+      "intro": "One workspace with fictional sample data for showing Bodhinox Connect to prospects. It never sends a message and cannot connect a channel.",
+      "loadFailed": "Could not load the demo workspace.",
+      "none": "No demo workspace yet",
+      "noneHelp": "Create it once. You become its owner, and sample contacts, chats, a campaign, deals, products and orders are added in the background.",
+      "create": "Create demo workspace",
+      "created": "Demo workspace created. Sample data is being added.",
+      "working": "Adding sample data",
+      "seedFailed": "Sample data failed",
+      "safety": "Messages are not sent from this workspace and no channel can be connected.",
+      "linkName": "Link name",
+      "owner": "Owner",
+      "createdOn": "Created",
+      "lastReset": "Sample data added",
+      "counts": {
+        "contacts": "Contacts",
+        "conversations": "Chats",
+        "messages": "Messages",
+        "campaigns": "Campaigns",
+        "deals": "Deals",
+        "products": "Products",
+        "orders": "Orders"
+      },
+      "loginHelp": "To give a salesperson a login, open the demo workspace and invite them from Settings → Team members. No password is set here.",
+      "reset": "Reset demo data",
+      "resetQueued": "Reset queued. The sample data is replaced in a moment.",
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "demo_exists": "A demo workspace already exists.",
+        "demo_owner_invalid": "Your account cannot own the demo workspace. Check that your email is verified.",
+        "no_demo": "There is no demo workspace to reset."
+      }
     }
   },
   "Marketing": {

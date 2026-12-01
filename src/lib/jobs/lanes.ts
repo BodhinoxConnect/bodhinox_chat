@@ -27,6 +27,8 @@ export const BULK_JOB_TYPES = [
   'commerce.back_in_stock', 'commerce.price_drop', 'shop.email_send',
   // The nightly per-workspace analytics_daily rollup.
   'analytics.rollup',
+  // The demo workspace's sample data (seed or reset).
+  'platform.demo_seed',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

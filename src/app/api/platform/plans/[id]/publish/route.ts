@@ -12,7 +12,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await requirePlatformAdmin(request, { mutation: true });
+    const admin = await requirePlatformAdmin(request, { permission: 'plans', mutation: true });
     const { id } = await context.params;
     const body = await request.json().catch(() => null);
     return NextResponse.json(await publishPlan(admin, id, body), { headers: noStore });

@@ -612,6 +612,8 @@ model accounts {
   default_language String?
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
+  /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
+  is_demo Boolean @default(false)
 }
 
 model account_invitations {
@@ -3254,6 +3256,20 @@ model platform_audit_log {
   ip_hash String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@index([created_at(sort: Desc)], map: "platform_audit_log_created_idx")
+}
+
+/// 20261210000000_platform_staff: console team members (besides the PLATFORM_ADMIN_EMAILS owners) and
+/// their role; no role grants, read and written only through the crm_platform_staff_* functions. An
+/// email is unique among active rows by the partial index platform_staff_active_email_key on lower(email).
+model platform_staff {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  email String
+  /// 'super_admin' | 'billing' | 'support'
+  role String
+  added_by_email String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  removed_at DateTime? @db.Timestamptz(6)
 }
 
 /// Phase 14 (20261112100200_usage_ledger): one row per metered source event.

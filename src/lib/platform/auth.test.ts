@@ -7,6 +7,9 @@ const h = vi.hoisted(() => ({
   mutationChecked: 0,
   mutationOk: true,
   configured: true,
+  staffRole: null as string | null,
+  staffError: false,
+  staffLookups: 0,
 }));
 
 vi.mock('@/lib/auth/session', async () => {
@@ -26,6 +29,11 @@ vi.mock('@/lib/auth/session', async () => {
 vi.mock('@/lib/db/prisma', () => ({
   platformDatabaseConfigured: () => h.configured,
   getAuthPrisma: () => ({ $queryRaw: async () => [{ factor: h.factor, mfa_verified_at: h.verifiedAt }] }),
+  getPlatformPrisma: () => ({ $queryRaw: async () => {
+    h.staffLookups += 1;
+    if (h.staffError) throw new Error('connection refused');
+    return [{ role: h.staffRole }];
+  } }),
 }));
 
 import { getPlatformPageAccess, mfaDecision, platformMfaMaxAgeMs, requirePlatformAdmin } from './auth';
@@ -42,11 +50,15 @@ beforeEach(() => {
   h.mutationChecked = 0;
   h.mutationOk = true;
   h.configured = true;
+  h.staffRole = null;
+  h.staffError = false;
+  h.staffLookups = 0;
 });
 
 describe('requirePlatformAdmin', () => {
   it('admits an allowlisted admin with a verified factor and a recent MFA check', async () => {
-    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test' });
+    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true });
+    expect(h.staffLookups).toBe(0); // owners never depend on the staff table
     expect(h.mutationChecked).toBe(0);
   });
 
@@ -95,6 +107,56 @@ describe('requirePlatformAdmin', () => {
     expect(h.mutationChecked).toBe(0);
   });
 
+  it('admits active platform staff with their role, under the same MFA rule', async () => {
+    h.session = { userId: 'u3', sessionId: 's3', accountId: 'a1', role: 'agent', user: { email: 'Billing@Bodhinox.test' } };
+    h.staffRole = 'billing';
+    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u3', sessionId: 's3', email: 'billing@bodhinox.test', role: 'billing', owner: false });
+    expect(await getPlatformPageAccess()).toMatchObject({ kind: 'ok', admin: { role: 'billing', owner: false } });
+    h.factor = false;
+    await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ code: 'mfa_enrollment_required' });
+    h.factor = true;
+    h.verifiedAt = hours(13);
+    await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ code: 'mfa_step_up_required' });
+  });
+
+  it('answers 403 platform_forbidden (not 404) when the role lacks the action, before the origin check', async () => {
+    h.session = { userId: 'u3', sessionId: 's3', accountId: 'a1', role: 'agent', user: { email: 'support@bodhinox.test' } };
+    h.staffRole = 'support';
+    await expect(requirePlatformAdmin(request(), { permission: 'plans', mutation: true })).rejects.toMatchObject({ status: 403, code: 'platform_forbidden' });
+    await expect(requirePlatformAdmin(request(), { permission: 'team' })).rejects.toMatchObject({ code: 'platform_forbidden' });
+    expect(h.mutationChecked).toBe(0);
+    await expect(requirePlatformAdmin(request(), { permission: 'health', mutation: true })).resolves.toMatchObject({ role: 'support' });
+    // Prices and rate cards (worker-role routes) follow the same role rule.
+    await expect(requirePlatformAdmin(request(), { permission: 'plans', console: false })).rejects.toMatchObject({ code: 'platform_forbidden' });
+  });
+
+  it('a removed or unknown staff member, and a non-admin, still get 404', async () => {
+    h.session = { userId: 'u4', sessionId: 's4', accountId: 'a1', role: 'owner', user: { email: 'gone@bodhinox.test' } };
+    h.staffRole = null; // removed rows are not returned by crm_platform_staff_role
+    await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ status: 404 });
+    expect(await getPlatformPageAccess()).toBeNull();
+    h.staffRole = 'owner'; // anything that is not a platform role
+    await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('fails closed when the staff lookup errors: staff are refused, env owners still get in', async () => {
+    h.staffError = true;
+    h.session = { userId: 'u3', sessionId: 's3', accountId: 'a1', role: 'agent', user: { email: 'billing@bodhinox.test' } };
+    await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ status: 404 });
+    expect(await getPlatformPageAccess()).toBeNull();
+    expect(h.staffLookups).toBe(2);
+    h.session = { userId: 'u1', sessionId: 's1', accountId: 'a1', role: 'owner', user: { email: 'ops@bodhinox.test' } };
+    await expect(requirePlatformAdmin(request(), { permission: 'team' })).resolves.toMatchObject({ role: 'super_admin', owner: true });
+  });
+
+  it('does not look up staff without the console database', async () => {
+    h.configured = false;
+    h.staffRole = 'super_admin';
+    h.session = { userId: 'u3', sessionId: 's3', accountId: 'a1', role: 'agent', user: { email: 'staff@bodhinox.test' } };
+    await expect(requirePlatformAdmin(request(), { console: false, permission: 'plans' })).rejects.toMatchObject({ status: 403 });
+    expect(h.staffLookups).toBe(0);
+  });
+
   it('rate limits mutations per admin', async () => {
     h.session = { userId: `u-${Date.now()}`, sessionId: 's', accountId: 'a1', role: 'owner', user: { email: 'ops@bodhinox.test' } };
     for (let i = 0; i < 30; i++) await requirePlatformAdmin(request(), { mutation: true });
@@ -119,7 +181,7 @@ describe('MFA age', () => {
 
 describe('getPlatformPageAccess', () => {
   it('is null (render 404) unless configured and allowlisted; reports step-up for an admin', async () => {
-    expect(await getPlatformPageAccess()).toEqual({ kind: 'ok', admin: { userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test' } });
+    expect(await getPlatformPageAccess()).toEqual({ kind: 'ok', admin: { userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true } });
     h.verifiedAt = hours(20);
     expect(await getPlatformPageAccess()).toEqual({ kind: 'step_up' });
     h.configured = false;

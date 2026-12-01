@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   mutationOk: true,
   connect: vi.fn(),
   retry: vi.fn(),
+  demo: false,
 }));
 const ctx = { accountId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222' };
 
@@ -25,6 +26,10 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
   checkRateLimit: () => ({ success: !h.limited }),
   rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
+}));
+vi.mock('@/lib/platform/demo', async (original) => ({
+  ...(await original<typeof import('@/lib/platform/demo')>()),
+  isDemoWorkspace: async () => h.demo,
 }));
 vi.mock('@/lib/whatsapp/embedded-signup-connect', () => ({
   embeddedSignupConfigured: () => h.configured,
@@ -45,6 +50,7 @@ beforeEach(() => {
   h.configured = true;
   h.limited = false;
   h.mutationOk = true;
+  h.demo = false;
 });
 
 it('refuses agents and viewers before anything else', async () => {
@@ -144,5 +150,14 @@ it('applies role, CSRF and rate limits to the retry too', async () => {
   h.role = 'admin';
   h.limited = true;
   expect((await post(retryBody)).status).toBe(429);
+  expect(h.retry).not.toHaveBeenCalled();
+});
+
+it('refuses the demo workspace before any Meta call (403 demo_workspace)', async () => {
+  h.demo = true;
+  const res = await post();
+  expect(res.status).toBe(403);
+  expect((await res.json()).code).toBe('demo_workspace');
+  expect(h.connect).not.toHaveBeenCalled();
   expect(h.retry).not.toHaveBeenCalled();
 });

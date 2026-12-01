@@ -6,6 +6,7 @@
 // 409 already_connected, 409 token_invalid, 429 rate limited, 502 meta_error.
 
 import { NextResponse } from 'next/server';
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { z } from 'zod';
 import { ForbiddenError } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
     const session = await requireSession(request);
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
+    // The demo workspace never connects Meta Ads.
+    if (await isDemoWorkspace({ accountId: session.accountId, userId: session.userId, role: session.role })) return demoWorkspaceResponse();
     const userLimit = await checkRateLimit(`metaAdsConnect:${session.userId}`, RATE_LIMITS.adminAction);
     if (!userLimit.success) return rateLimitResponse(userLimit);
     const accountLimit = await checkRateLimit(`metaAdsConnectAccount:${session.accountId}`, ACCOUNT_LIMIT);

@@ -203,6 +203,9 @@ export async function handleAuthGet(
         ? !(await getAuthPrisma().$queryRaw<{ ok: boolean }[]>`
             SELECT terms_version=${terms} AS ok FROM auth_users WHERE id=${context.userId}::uuid`)[0]?.ok
         : false;
+      // The demo workspace (accounts.is_demo) shows a "messages are not sent" notice in the app shell.
+      const demo = (await getAuthPrisma().$queryRaw<{ is_demo: boolean }[]>`
+        SELECT is_demo FROM accounts WHERE id=${context.accountId}::uuid`)[0]?.is_demo === true;
       return json({
         session: {
           user: context.user,
@@ -211,6 +214,7 @@ export async function handleAuthGet(
           role: context.role,
           mfaRequired,
           ...(terms ? { termsVersion: terms, termsPending } : {}),
+          ...(demo ? { demo: true } : {}),
         },
       });
     }

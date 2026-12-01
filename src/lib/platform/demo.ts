@@ -1,0 +1,85 @@
+// The demo workspace (accounts.is_demo). Server only.
+//
+// A demo workspace can never message a real person: it cannot connect a
+// WhatsApp number (manual or Embedded Signup), Instagram or Meta Ads (the
+// connect routes answer 403 'demo_workspace' before any provider call), and
+// every send gate refuses it (src/lib/billing/suspension.ts for automatic
+// sends, manualRepliesBlockedIn for manual ones). Its sample data is written
+// by the worker job 'platform.demo_seed' (queued by crm_platform_demo_create /
+// _reset), which re-checks is_demo under a row lock and only ever writes the
+// rows of src/lib/platform/demo-data.ts, by their fixed ids. It deletes nothing.
+
+import { NextResponse } from 'next/server';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
+import { DEMO_TABLES, demoRows } from './demo-data';
+
+export const DEMO_SEED_JOB = 'platform.demo_seed';
+export const DEMO_WORKSPACE_CODE = 'demo_workspace';
+
+/** Whether the workspace is the demo workspace, in the caller's tenant transaction. */
+export async function isDemoWorkspaceIn(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ is_demo: boolean }[]>`SELECT is_demo FROM accounts WHERE id=${accountId}::uuid`;
+  return rows[0]?.is_demo === true;
+}
+
+export async function isDemoWorkspace(tenant: TenantContext): Promise<boolean> {
+  return withTenant(tenant, (tx) => isDemoWorkspaceIn(tx, tenant.accountId));
+}
+
+/** 403 for a channel connection attempted in the demo workspace. */
+export function demoWorkspaceResponse(): NextResponse {
+  return NextResponse.json({ error: getT('Validation.demo')('noConnect'), code: DEMO_WORKSPACE_CODE },
+    { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,189}$/;
+const COUNTED: [string, string][] = [['contacts', 'contacts'], ['conversations', 'conversations'], ['messages', 'messages'],
+  ['campaigns', 'broadcasts'], ['deals', 'deals'], ['products', 'shop_products'], ['orders', 'orders']];
+
+/**
+ * Writes the sample rows by their fixed ids. 'seed' leaves a row that is already there as it is
+ * (idempotent); 'reset' puts every sample row back to its seeded content, re-creating deleted ones.
+ * The worker role may not delete products, variants or orders, so a reset rewrites instead of
+ * deleting; rows a visitor added stay. The update is limited to this workspace's own row.
+ */
+async function writeSampleRows(tx: TenantTransaction, rows: ReturnType<typeof demoRows>, reset: boolean): Promise<void> {
+  for (const table of DEMO_TABLES) {
+    const list = rows[table];
+    if (!list.length) continue;
+    const keys = Object.keys(list[0]);
+    const columns = keys.join(',');
+    const updated = keys.filter((k) => k !== 'id' && k !== 'account_id');
+    const onConflict = reset
+      ? `ON CONFLICT (id) DO UPDATE SET (${updated.join(',')}) = ROW(${updated.map((k) => `EXCLUDED.${k}`).join(',')})
+         WHERE ${table}.account_id = EXCLUDED.account_id`
+      : 'ON CONFLICT DO NOTHING';
+    await tx.$executeRawUnsafe(`INSERT INTO ${table} (${columns})
+      SELECT ${columns} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb) ${onConflict}`, JSON.stringify(list));
+  }
+}
+
+/**
+ * The 'platform.demo_seed' job: mode 'seed' adds the sample data, 'reset' puts it back as seeded.
+ * One transaction on the worker role in the workspace's tenant scope; nothing happens unless
+ * the account is still the demo workspace when its row is locked. Ends with a 'demo.seeded' platform
+ * audit row carrying the row counts (what the console's Demo page shows).
+ */
+export async function runDemoSeed(accountId: string, payload: Record<string, unknown>): Promise<'seeded' | 'reset' | 'not_demo'> {
+  if (payload.mode !== 'seed' && payload.mode !== 'reset') throw new Error('Invalid demo seed mode');
+  const mode = payload.mode;
+  const by = typeof payload.by === 'string' && EMAIL.test(payload.by) ? payload.by : 'system@bodhinox.invalid';
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [account] = await tx.$queryRaw<{ is_demo: boolean; owner_user_id: string }[]>`
+      SELECT is_demo, owner_user_id::text AS owner_user_id FROM accounts WHERE id=${accountId}::uuid FOR UPDATE`;
+    if (account?.is_demo !== true) return 'not_demo';
+    await writeSampleRows(tx, demoRows(accountId, account.owner_user_id, new Date()), mode === 'reset');
+    const [counted] = await tx.$queryRawUnsafe<Record<string, bigint>[]>(`SELECT ${COUNTED
+      .map(([key, table]) => `(SELECT count(*) FROM ${table} WHERE account_id=$1::uuid) AS ${key}`).join(', ')}`, accountId);
+    const counts = Object.fromEntries(Object.entries(counted).map(([k, v]) => [k, Number(v)]));
+    await tx.$queryRaw`SELECT crm_platform_audit(${by}, 'demo.seeded', ${accountId}::uuid, ${accountId}, NULL,
+      ${JSON.stringify({ mode, counts })}::jsonb)`;
+    return mode === 'reset' ? 'reset' : 'seeded';
+  }, getWorkerPrisma());
+}

@@ -5,6 +5,7 @@ import { withTenant } from '@/lib/db/tenant'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { requireWhatsAppNumberRoom } from '@/lib/billing/limits'
 import { ensureChannelEnabled } from '@/lib/channels/workspace'
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo'
 import { resolveWhatsAppAccount } from '@/lib/repositories/routing'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
@@ -229,6 +230,8 @@ export async function POST(request: Request) {
   }
   try {
     const { db, accountId, userId } = ctx
+    // The demo workspace never connects a number (it must not message real people).
+    if (await isDemoWorkspace({ accountId, userId, role: ctx.role })) return demoWorkspaceResponse()
 
     const body = await request.json()
     const { phone_number_id, waba_id, access_token, verify_token, pin } = body
