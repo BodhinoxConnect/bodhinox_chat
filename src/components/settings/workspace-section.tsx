@@ -24,7 +24,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
-import { normalizeSlug, slugProblem } from '@/lib/account/slug';
+import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
@@ -63,6 +63,11 @@ export function copyMondayToWeekdays(hours: WorkingHours): WorkingHours {
   return { ...hours, tue: monday.map((r) => ({ ...r })), wed: monday.map((r) => ({ ...r })), thu: monday.map((r) => ({ ...r })), fri: monday.map((r) => ({ ...r })) };
 }
 
+/** A typed name; the link name follows it until the link field itself is edited (pure). */
+export function withName(draft: Draft, name: string, linkEdited: boolean): Draft {
+  return { ...draft, name, slug: linkEdited || !name.trim() ? draft.slug : suggestWorkspaceSlug(name) };
+}
+
 type FieldError = 'nameRequired' | 'closeAfterOpen' | 'slugInvalid' | 'slugReserved' | 'slugTaken';
 
 /** Field errors keyed by "name", "slug" (only when it differs from the saved one) or "<day>.<index>" (pure). */
@@ -99,6 +104,8 @@ export function WorkspaceSection() {
   const [showErrors, setShowErrors] = useState(false);
   // A refusal only the server can make (another workspace has the link name), shown on the field.
   const [slugTaken, setSlugTaken] = useState(false);
+  // Once the link field is typed in, the link stops following the name (until saved or discarded).
+  const [linkEdited, setLinkEdited] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -177,6 +184,7 @@ export function WorkspaceSection() {
       setSaved(next);
       setDraft(next);
       setShowErrors(false);
+      setLinkEdited(false);
       toast.success(t('saved'));
       if (workspaceChanged && draft.default_language !== saved.default_language) {
         const locale = await syncLocale();
@@ -194,6 +202,7 @@ export function WorkspaceSection() {
   const discard = useCallback(() => {
     setDraft(saved);
     setSlugTaken(false);
+    setLinkEdited(false);
     setShowErrors(false);
   }, [saved]);
 
@@ -207,7 +216,7 @@ export function WorkspaceSection() {
   const copyLink = async () => {
     if (!saved?.slug) return;
     try {
-      await navigator.clipboard.writeText(`/w/`);
+      await navigator.clipboard.writeText(`${origin}/w/${saved.slug}`);
       toast.success(t('linkCopied'));
     } catch {
       toast.error(t('saveFailed'));
@@ -232,14 +241,14 @@ export function WorkspaceSection() {
                 disabled={!editable}
                 aria-invalid={Boolean(err('name'))}
                 aria-describedby={err('name') ? 'workspace-name-error' : undefined}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                onChange={(e) => { setSlugTaken(false); setDraft(withName(draft, e.target.value, linkEdited)); }}
                 className="bg-muted sm:max-w-xs"
               />
             </SettingsRow>
             <SettingsRow label={t('link')} hint={t('linkHint')} htmlFor="workspace-slug" error={err('slug')} errorId="workspace-slug-error">
               <div className="space-y-1.5 sm:max-w-md">
+                <p className="truncate text-xs text-muted-foreground">{origin}/w/</p>
                 <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-sm text-muted-foreground">{origin}/w/</span>
                   <Input
                     id="workspace-slug"
                     value={draft.slug}
@@ -250,7 +259,7 @@ export function WorkspaceSection() {
                     disabled={!editable}
                     aria-invalid={Boolean(err('slug'))}
                     aria-describedby={err('slug') ? 'workspace-slug-error' : undefined}
-                    onChange={(e) => { setSlugTaken(false); setDraft({ ...draft, slug: e.target.value }); }}
+                    onChange={(e) => { setSlugTaken(false); setLinkEdited(true); setDraft({ ...draft, slug: e.target.value }); }}
                     className="min-w-0 bg-muted"
                   />
                   {saved?.slug ? (

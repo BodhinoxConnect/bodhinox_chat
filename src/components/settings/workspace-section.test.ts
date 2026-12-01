@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { copyMondayToWeekdays, workspaceErrors } from './workspace-section';
+import { copyMondayToWeekdays, withName, workspaceErrors } from './workspace-section';
 import { quietHoursError } from './notification-preferences';
 import { auditQuery, categoryFor } from './audit-log/audit-log-table';
 import { stateFor } from './integrations-section';
@@ -61,5 +61,12 @@ describe('Integrations section', () => {
     expect(stateFor([row('shopify', 'ok')], 'shopify')).toBe('ok');
     expect(stateFor([row('shopify', 'ok')], 'razorpay')).toBeNull();
     expect(stateFor(null, 'shopify')).toBeNull();
+  });
+
+  it('makes the link name follow a typed workspace name until the link field is edited', () => {
+    const base = { name: 'b', slug: 'old-link', default_language: null, timezone: 'UTC', working_hours: {} };
+    expect(withName(base, 'Bodhinox Tech', false)).toMatchObject({ name: 'Bodhinox Tech', slug: 'bodhinox-tech' });
+    expect(withName(base, 'Bodhinox Tech', true)).toMatchObject({ name: 'Bodhinox Tech', slug: 'old-link' });
+    expect(withName(base, '  ', false).slug).toBe('old-link');
   });
 });
