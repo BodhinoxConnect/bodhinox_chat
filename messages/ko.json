@@ -16857,8 +16857,10 @@
         "errors": {
           "invalidPrice": "금액과 Razorpay 플랜 ID(plan_…)를 확인하세요.",
           "failed": "가격이 저장되지 않았습니다. 금액과 Razorpay 플랜 ID를 확인하세요."
-        }
-      }
+        },
+        "addTitle": "가격 추가 또는 교체"
+      },
+      "plansHeading": "요금제"
     },
     "billing": {
       "title": "결제 대사",
@@ -16898,7 +16900,8 @@
         "billing_not_configured": "이 배포에는 결제 키가 설정되지 않았습니다.",
         "invalid_request": "요청이 올바르지 않습니다.",
         "failed": "문제가 발생했습니다. 다시 시도하세요."
-      }
+      },
+      "opened": "열림"
     },
     "title": "플랫폼 관리",
     "navLabel": "플랫폼 섹션",
@@ -16926,7 +16929,15 @@
       "channels": "연결된 채널",
       "whatsappNumbers": "WhatsApp 번호",
       "instagramAccounts": "Instagram 계정",
-      "byPlan": "플랜별 워크스페이스"
+      "byPlan": "플랜별 워크스페이스",
+      "title": "개요",
+      "description": "Bodhinox Connect 전체의 워크스페이스, 구독, 채널입니다.",
+      "keyCounts": "주요 수치",
+      "allWorkspaces": "전체 워크스페이스",
+      "byPlanHint": "요금제별 전체 워크스페이스 비율입니다.",
+      "noPlans": "아직 워크스페이스가 없습니다.",
+      "newThisMonth": "최근 30일 동안 {count}개 새로 생성",
+      "ofAll": "전체 워크스페이스의 {share}"
     },
     "gate": {
       "enrollTitle": "2단계 인증 설정",
@@ -16968,7 +16979,15 @@
       "allStates": "모든 상태",
       "planFilter": "플랜",
       "allPlans": "모든 플랜",
-      "channelsHint": "연결된 WhatsApp 번호 · Instagram 계정"
+      "channelsHint": "연결된 WhatsApp 번호 · Instagram 계정",
+      "description": "모든 워크스페이스를 최신순으로 보여 줍니다. 열면 구독, 사용량, 관리 항목을 볼 수 있습니다.",
+      "clearFilters": "필터 지우기",
+      "open": "열기",
+      "demoTag": "데모",
+      "noLinkName": "링크 이름 없음",
+      "whatsapp": "WhatsApp 번호",
+      "instagram": "Instagram 계정",
+      "shown": "{count, plural, other {워크스페이스 #개 표시}}"
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17025,7 +17044,16 @@
         "invalid_duration": "15분에서 1440분 사이로 선택하세요.",
         "support_request_open": "이 워크스페이스에 이미 열린 요청이나 활성 접근이 있습니다."
       },
-      "linkName": "링크 이름"
+      "linkName": "링크 이름",
+      "back": "구독자",
+      "workspaceId": "워크스페이스 ID",
+      "memberRole": "{role}: {count}",
+      "roles": {
+        "owner": "소유자",
+        "admin": "관리자",
+        "agent": "상담원",
+        "viewer": "뷰어"
+      }
     },
     "states": {
       "paid": "유료",
@@ -17081,7 +17109,13 @@
         "invalid_subscription_status": "그 상태로는 설정할 수 없습니다.",
         "invalid_subscription_dates": "변경하는 날짜는 미래여야 하며, 체험에는 종료일이 필요합니다.",
         "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다."
-      }
+      },
+      "interval": "결제 주기",
+      "groupPlan": "요금제와 상태",
+      "groupDates": "날짜",
+      "groupPayment": "결제",
+      "statusFromPayment": "결제를 기록하면 상태가 활성으로 바뀝니다.",
+      "reasonHint": "두 감사 기록에 모두 기록됩니다."
     },
     "support": {
       "title": "지원팀 접근",
@@ -17116,7 +17150,16 @@
         "jobs": "실패한 백그라운드 작업 (7일)",
         "outbound": "발신 (7일)",
         "billingIntents": "결제 요청",
-        "exceptions": "열린 결제 예외: {payments}. 열린 결제 항목: {reconciliation}."
+        "exceptions": "열린 결제 예외: {payments}. 열린 결제 항목: {reconciliation}.",
+        "titleFor": "{name} 진단"
+      },
+      "emptyHelp": "워크스페이스 페이지에서 접근을 요청하세요.",
+      "columns": {
+        "workspace": "워크스페이스",
+        "status": "상태",
+        "requested": "요청일",
+        "ends": "종료",
+        "actions": "작업"
       }
     },
     "health": {
@@ -17164,7 +17207,8 @@
           "needs_reconciliation": "발송 결과가 불확실합니다. 다시 실행하지 말고 대조 확인하세요.",
           "failed": "작업을 다시 대기열에 넣지 못했습니다."
         }
-      }
+      },
+      "intro": "확인이 필요한 연결, 실행을 기다리는 백그라운드 작업, 이번 주에 실패한 작업입니다."
     },
     "audit": {
       "title": "플랫폼 감사",
@@ -17176,9 +17220,53 @@
         "admin": "관리자",
         "action": "작업",
         "workspace": "워크스페이스",
-        "reason": "사유"
+        "reason": "사유",
+        "detail": "세부 정보"
       },
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "intro": "콘솔의 모든 작업을 최신순으로 보여 줍니다. 각 작업은 해당 워크스페이스의 감사 로그에도 있습니다.",
+      "filteredTo": "워크스페이스 {id}",
+      "showDetail": "세부 정보 보기",
+      "hideDetail": "세부 정보 숨기기",
+      "target": "대상",
+      "actions": {
+        "billing": {
+          "reconciliation_resolved": "결제 항목 해결됨",
+          "refetch": "공급자에서 결제 정보 다시 가져옴",
+          "prices_updated": "가격 업데이트됨"
+        },
+        "demo": {
+          "created": "데모 워크스페이스 생성됨",
+          "reset": "데모 데이터 초기화됨",
+          "seeded": "데모 데이터 추가됨"
+        },
+        "job": {
+          "requeue": "작업 다시 대기열에 추가됨"
+        },
+        "lifecycle": {
+          "admin_suspended": "워크스페이스 정지됨",
+          "manual_blocked": "수동 답장 차단됨",
+          "manual_unblocked": "수동 답장 차단 해제됨",
+          "reactivated": "워크스페이스 다시 활성화됨"
+        },
+        "plan": {
+          "move_subscribers": "구독자를 현재 버전으로 이동함",
+          "publish": "요금제 버전 게시됨",
+          "subscriber_moved": "구독자를 현재 버전으로 이동함"
+        },
+        "staff": {
+          "added": "팀원 추가됨",
+          "removed": "팀원 삭제됨",
+          "role_changed": "팀 역할 변경됨"
+        },
+        "subscription": {
+          "admin_changed": "구독 변경됨"
+        },
+        "support": {
+          "requested": "지원 접근 요청됨",
+          "viewed": "진단 정보 조회됨"
+        }
+      }
     },
     "forbidden": "내 역할로는 이 페이지를 사용할 수 없습니다.",
     "roles": {
@@ -17195,7 +17283,9 @@
         "role": "역할",
         "addedBy": "추가한 사람",
         "addedOn": "추가한 날짜",
-        "mfa": "2단계 인증"
+        "mfa": "2단계 인증",
+        "person": "사용자",
+        "actions": "작업"
       },
       "owner": "소유자",
       "ownersNote": "소유자는 서버의 PLATFORM_ADMIN_EMAILS 설정에서 정해집니다. 항상 모든 권한을 가지며 여기서 바꿀 수 없습니다.",
@@ -17230,7 +17320,9 @@
         "unknown_staff": "더 이상 팀에 없는 사람입니다.",
         "staff_self": "자신의 접근 권한은 변경하거나 제거할 수 없습니다.",
         "staff_is_owner": "이 이메일은 소유자이며 항상 모든 권한을 가집니다."
-      }
+      },
+      "addedBy": "{email} 님이 추가함",
+      "fromServer": "서버 설정에서 지정"
     },
     "demo": {
       "title": "데모 워크스페이스",
@@ -17264,7 +17356,30 @@
         "demo_exists": "데모 워크스페이스가 이미 있습니다.",
         "demo_owner_invalid": "내 계정은 데모 워크스페이스의 소유자가 될 수 없습니다. 이메일이 인증되었는지 확인하세요.",
         "no_demo": "초기화할 데모 워크스페이스가 없습니다."
-      }
+      },
+      "ready": "준비됨",
+      "openDetail": "워크스페이스 세부 정보 열기",
+      "countsTitle": "샘플 데이터"
+    },
+    "audited": "여기서 하는 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
+    "consoleLabel": "플랫폼",
+    "openMenu": "메뉴 열기",
+    "backToApp": "앱으로 돌아가기",
+    "navGroups": {
+      "customers": "고객",
+      "revenue": "매출",
+      "operations": "운영",
+      "administration": "관리"
+    },
+    "statesShort": {
+      "paid": "유료",
+      "trial": "체험",
+      "past_due": "연체",
+      "billing_suspended": "미납 정지",
+      "cancelled": "취소됨",
+      "free": "무료",
+      "admin_suspended": "정지됨",
+      "closing": "종료 중"
     }
   },
   "Marketing": {

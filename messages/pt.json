@@ -16857,8 +16857,10 @@
         "errors": {
           "invalidPrice": "Verifique o valor e o ID do plano no Razorpay (plan_…).",
           "failed": "O preço não foi salvo. Verifique o valor e o ID do plano no Razorpay."
-        }
-      }
+        },
+        "addTitle": "Adicionar ou substituir um preço"
+      },
+      "plansHeading": "Planos"
     },
     "billing": {
       "title": "Conciliação de cobrança",
@@ -16898,7 +16900,8 @@
         "billing_not_configured": "As chaves de cobrança não estão configuradas nesta implantação.",
         "invalid_request": "A solicitação não era válida.",
         "failed": "Algo deu errado. Tente novamente."
-      }
+      },
+      "opened": "Aberto"
     },
     "title": "Administração da plataforma",
     "navLabel": "Seções da plataforma",
@@ -16926,7 +16929,15 @@
       "channels": "Canais conectados",
       "whatsappNumbers": "Números de WhatsApp",
       "instagramAccounts": "Contas do Instagram",
-      "byPlan": "Espaços de trabalho por plano"
+      "byPlan": "Espaços de trabalho por plano",
+      "title": "Visão geral",
+      "description": "Espaços, assinaturas e canais em todo o Bodhinox Connect.",
+      "keyCounts": "Números principais",
+      "allWorkspaces": "Todos os espaços",
+      "byPlanHint": "Parcela de todos os espaços em cada plano.",
+      "noPlans": "Ainda não há espaços.",
+      "newThisMonth": "{count} novos nos últimos 30 dias",
+      "ofAll": "{share} de todos os espaços"
     },
     "gate": {
       "enrollTitle": "Configure a verificação em duas etapas",
@@ -16968,7 +16979,15 @@
       "allStates": "Todos os estados",
       "planFilter": "Plano",
       "allPlans": "Todos os planos",
-      "channelsHint": "Números de WhatsApp · contas do Instagram conectados"
+      "channelsHint": "Números de WhatsApp · contas do Instagram conectados",
+      "description": "Todos os espaços, os mais novos primeiro. Abra um para ver a assinatura, o uso e os controles.",
+      "clearFilters": "Limpar filtros",
+      "open": "Abrir",
+      "demoTag": "Demo",
+      "noLinkName": "Sem nome de link",
+      "whatsapp": "Números do WhatsApp",
+      "instagram": "Contas do Instagram",
+      "shown": "{count, plural, one {# espaço exibido} other {# espaços exibidos}}"
     },
     "tenant": {
       "loading": "Carregando espaço de trabalho…",
@@ -17025,7 +17044,16 @@
         "invalid_duration": "Escolha entre 15 e 1440 minutos.",
         "support_request_open": "Você já tem uma solicitação aberta ou um acesso ativo para este espaço de trabalho."
       },
-      "linkName": "Nome do link"
+      "linkName": "Nome do link",
+      "back": "Assinantes",
+      "workspaceId": "Id do espaço",
+      "memberRole": "{role}: {count}",
+      "roles": {
+        "owner": "Proprietários",
+        "admin": "Administradores",
+        "agent": "Agentes",
+        "viewer": "Leitores"
+      }
     },
     "states": {
       "paid": "Pago",
@@ -17081,7 +17109,13 @@
         "invalid_subscription_status": "Esse status não pode ser definido.",
         "invalid_subscription_dates": "As datas alteradas precisam estar no futuro, e um teste precisa de data de fim.",
         "invalid_payment": "Um pagamento precisa de valor, moeda, uma data do último ano e uma data de pago até futura."
-      }
+      },
+      "interval": "Período de cobrança",
+      "groupPlan": "Plano e status",
+      "groupDates": "Datas",
+      "groupPayment": "Pagamento",
+      "statusFromPayment": "Registrar um pagamento define o status como Ativa.",
+      "reasonHint": "Registrado nas duas trilhas de auditoria."
     },
     "support": {
       "title": "Acesso do suporte",
@@ -17116,7 +17150,16 @@
         "jobs": "Tarefas em segundo plano com falha (7 dias)",
         "outbound": "Envios de saída (7 dias)",
         "billingIntents": "Solicitações de cobrança",
-        "exceptions": "Exceções de pagamento abertas: {payments}. Itens de cobrança abertos: {reconciliation}."
+        "exceptions": "Exceções de pagamento abertas: {payments}. Itens de cobrança abertos: {reconciliation}.",
+        "titleFor": "Diagnóstico de {name}"
+      },
+      "emptyHelp": "Peça acesso na página de um espaço.",
+      "columns": {
+        "workspace": "Espaço",
+        "status": "Status",
+        "requested": "Solicitado",
+        "ends": "Termina",
+        "actions": "Ações"
       }
     },
     "health": {
@@ -17164,7 +17207,8 @@
           "needs_reconciliation": "O resultado do envio é incerto: concilie em vez de executar de novo.",
           "failed": "Não foi possível recolocar a tarefa na fila."
         }
-      }
+      },
+      "intro": "Conexões que precisam de atenção, trabalho em segundo plano aguardando e tarefas que falharam nesta semana."
     },
     "audit": {
       "title": "Auditoria da plataforma",
@@ -17176,9 +17220,53 @@
         "admin": "Administrador",
         "action": "Ação",
         "workspace": "Espaço de trabalho",
-        "reason": "Motivo"
+        "reason": "Motivo",
+        "detail": "Detalhe"
       },
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "intro": "Cada ação do console, a mais recente primeiro. Cada uma também está no registro de auditoria do espaço afetado.",
+      "filteredTo": "Espaço {id}",
+      "showDetail": "Mostrar detalhe",
+      "hideDetail": "Ocultar detalhe",
+      "target": "Alvo",
+      "actions": {
+        "billing": {
+          "reconciliation_resolved": "Item de cobrança resolvido",
+          "refetch": "Cobrança consultada novamente no provedor",
+          "prices_updated": "Preços atualizados"
+        },
+        "demo": {
+          "created": "Espaço de demonstração criado",
+          "reset": "Dados de demonstração redefinidos",
+          "seeded": "Dados de demonstração adicionados"
+        },
+        "job": {
+          "requeue": "Tarefa recolocada na fila"
+        },
+        "lifecycle": {
+          "admin_suspended": "Espaço suspenso",
+          "manual_blocked": "Respostas manuais bloqueadas",
+          "manual_unblocked": "Respostas manuais desbloqueadas",
+          "reactivated": "Espaço reativado"
+        },
+        "plan": {
+          "move_subscribers": "Assinantes movidos para a versão atual",
+          "publish": "Versão do plano publicada",
+          "subscriber_moved": "Assinante movido para a versão atual"
+        },
+        "staff": {
+          "added": "Membro da equipe adicionado",
+          "removed": "Membro da equipe removido",
+          "role_changed": "Função na equipe alterada"
+        },
+        "subscription": {
+          "admin_changed": "Assinatura alterada"
+        },
+        "support": {
+          "requested": "Acesso de suporte solicitado",
+          "viewed": "Diagnóstico visualizado"
+        }
+      }
     },
     "forbidden": "Sua função não inclui esta página.",
     "roles": {
@@ -17195,7 +17283,9 @@
         "role": "Função",
         "addedBy": "Adicionado por",
         "addedOn": "Adicionado em",
-        "mfa": "Verificação em duas etapas"
+        "mfa": "Verificação em duas etapas",
+        "person": "Pessoa",
+        "actions": "Ações"
       },
       "owner": "Proprietário",
       "ownersNote": "Os proprietários vêm da configuração PLATFORM_ADMIN_EMAILS do servidor. Eles sempre têm acesso total e não podem ser alterados aqui.",
@@ -17230,7 +17320,9 @@
         "unknown_staff": "Esta pessoa não está mais na equipe.",
         "staff_self": "Você não pode alterar nem remover o seu próprio acesso.",
         "staff_is_owner": "Este e-mail é de um proprietário e sempre tem acesso total."
-      }
+      },
+      "addedBy": "Adicionado por {email}",
+      "fromServer": "Da configuração do servidor"
     },
     "demo": {
       "title": "Espaço de demonstração",
@@ -17264,7 +17356,30 @@
         "demo_exists": "Já existe um espaço de demonstração.",
         "demo_owner_invalid": "Sua conta não pode ser proprietária do espaço de demonstração. Verifique se o seu e-mail está confirmado.",
         "no_demo": "Não há espaço de demonstração para redefinir."
-      }
+      },
+      "ready": "Pronto",
+      "openDetail": "Abrir detalhes do espaço",
+      "countsTitle": "Dados de exemplo"
+    },
+    "audited": "Cada ação aqui é registrada na trilha de auditoria da plataforma e no registro de auditoria do espaço afetado.",
+    "consoleLabel": "Plataforma",
+    "openMenu": "Abrir menu",
+    "backToApp": "Voltar ao app",
+    "navGroups": {
+      "customers": "Clientes",
+      "revenue": "Receita",
+      "operations": "Operações",
+      "administration": "Administração"
+    },
+    "statesShort": {
+      "paid": "Pago",
+      "trial": "Teste",
+      "past_due": "Em atraso",
+      "billing_suspended": "Sem pagamento, suspensa",
+      "cancelled": "Cancelada",
+      "free": "Grátis",
+      "admin_suspended": "Suspensa",
+      "closing": "Encerrando"
     }
   },
   "Marketing": {

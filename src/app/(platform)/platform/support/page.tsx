@@ -8,21 +8,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LifeBuoy } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { InlineError } from '@/components/ui/inline-error';
-import { PageHeader } from '@/components/ui/page-header';
-import { PageLoading } from '@/components/ui/page-loading';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { PlatformSupportGrant, SupportDiagnostics } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
+import {
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, grantTone, keyLabel, StatusMessage, StatusPill,
+  TableSkeleton, Td, Th, Tr,
+} from '../../_components/console-ui';
 
 function PlatformSupportPageContent() {
   const t = useTranslations('Platform.support');
-  const format = useFormatter();
   const [grants, setGrants] = useState<PlatformSupportGrant[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<{ grantId: string; data: SupportDiagnostics } | null>(null);
@@ -48,92 +45,137 @@ function PlatformSupportPageContent() {
     }
   }
 
-  const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short' }) : '-');
   // The server already reports an approved grant past its window as 'expired'.
   const active = (g: PlatformSupportGrant) => g.status === 'approved';
+  const openName = open ? grants?.find((g) => g.id === open.grantId)?.accountName : null;
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title={t('title')} subtitle={t('intro')} className="mb-0" />
-      {failed && <InlineError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
-      {grants === null && !failed && <PageLoading />}
-      {grants !== null && grants.length === 0 && <EmptyState icon={LifeBuoy} title={t('empty')} />}
+    <div className="flex flex-col gap-6">
+      <ConsolePageHeader title={t('title')} description={t('intro')} />
+      {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
+      {grants === null && !failed && <TableSkeleton columns={4} rows={3} />}
+      {grants !== null && grants.length === 0 && <ConsoleEmpty icon={LifeBuoy} title={t('empty')} body={t('emptyHelp')} />}
       {grants !== null && grants.length > 0 && (
-        <ul className="divide-border divide-y">
-          {grants.map((g) => (
-            <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-              <Link href={`/platform/tenants/${g.accountId}`} className="font-medium hover:underline">{g.accountName}</Link>
-              <Badge variant={active(g) ? 'default' : 'outline'}>{t(`status.${g.status}`)}</Badge>
-              <span className="text-muted-foreground">{t('requestedAt', { when: when(g.requestedAt) })}</span>
-              {g.expiresAt && <span className="text-muted-foreground">{t('expiresAt', { when: when(g.expiresAt) })}</span>}
-              {active(g) && (
-                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => void view(g.id)}>
-                  {t('viewDiagnostics')}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <ConsoleTable label={t('title')}>
+          <thead>
+            <tr>
+              <Th>{t('columns.workspace')}</Th>
+              <Th>{t('columns.status')}</Th>
+              <Th hide="2xl">{t('columns.requested')}</Th>
+              <Th hide="xl">{t('columns.ends')}</Th>
+              <Th><span className="sr-only">{t('columns.actions')}</span></Th>
+            </tr>
+          </thead>
+          <tbody>
+            {grants.map((g) => (
+              <Tr key={g.id}>
+                <Td><Link href={`/platform/tenants/${g.accountId}`} className="text-foreground font-medium hover:underline">{g.accountName}</Link></Td>
+                <Td><StatusPill tone={grantTone(g.status)}>{t(`status.${g.status}`)}</StatusPill></Td>
+                <Td hide="2xl" className="text-muted-foreground"><ConsoleDate value={g.requestedAt} time /></Td>
+                <Td hide="xl" className="text-muted-foreground"><ConsoleDate value={g.expiresAt} time /></Td>
+                <Td align="right">
+                  {active(g) && (
+                    <Button type="button" size="sm" variant={open?.grantId === g.id ? 'secondary' : 'outline'} onClick={() => void view(g.id)}>
+                      {t('viewDiagnostics')}
+                    </Button>
+                  )}
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </ConsoleTable>
       )}
-      {message && <p role="status" className="text-sm">{message}</p>}
-      {open && <Diagnostics data={open.data} />}
+      {message && <StatusMessage>{message}</StatusMessage>}
+      {open && <Diagnostics data={open.data} name={openName ?? null} />}
     </div>
   );
 }
 
-function Diagnostics({ data }: { data: SupportDiagnostics }) {
-  const t = useTranslations('Platform.support.diagnostics');
-  const pairs = (record: Record<string, number> | null | undefined) =>
-    Object.entries(record ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '-';
+function Pairs({ record }: { record: Record<string, number> | null | undefined }) {
+  const entries = Object.entries(record ?? {});
+  if (entries.length === 0) return <span className="text-muted-foreground">-</span>;
   return (
-    <Card>
-      <CardHeader><CardTitle>{t('title')}</CardTitle></CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        <section>
-          <h2 className="font-medium">{t('subscription')}</h2>
-          <p className="text-muted-foreground">
+    <span className="flex flex-wrap gap-1.5">
+      {entries.map(([k, v]) => (
+        <span key={k} className="bg-card-2 border-border inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs">
+          <span className="text-muted-foreground">{keyLabel(k)}</span><span className="text-foreground font-medium tabular-nums">{v}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-footnote text-muted-foreground font-semibold tracking-wide uppercase">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Diagnostics({ data, name }: { data: SupportDiagnostics; name: string | null }) {
+  const t = useTranslations('Platform.support.diagnostics');
+  const line = 'text-callout text-foreground flex flex-wrap items-center gap-x-2 gap-y-1';
+  const status = (key: string, label: string, value: string, error?: string | null) => (
+    <li key={key} className={line}>
+      <span className="font-medium">{label}</span>
+      <StatusPill tone={error ? 'red' : 'neutral'}>{value}</StatusPill>
+      {error && <span className="text-muted-foreground font-mono text-xs">{error}</span>}
+    </li>
+  );
+  return (
+    <ConsoleSection title={name ? t('titleFor', { name }) : t('title')}>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Block title={t('subscription')}>
+          <p className={line}>
             {data.subscription ? `${data.subscription.plan_id} · ${data.subscription.status}` : t('none')}
             {data.lifecycle && ` · ${data.lifecycle.status}${data.lifecycle.block_manual ? ` · ${t('manualBlocked')}` : ''}`}
           </p>
-          <p className="text-muted-foreground">{t('usage')}: {pairs(data.usage)}</p>
-        </section>
-        <section>
-          <h2 className="font-medium">{t('numbers')}</h2>
-          {data.whatsapp_numbers.length === 0 ? <p className="text-muted-foreground">{t('none')}</p> : (
-            <ul className="text-muted-foreground">
+          <p className="text-footnote text-muted-foreground mt-1">{t('usage')}</p>
+          <Pairs record={data.usage} />
+        </Block>
+        <Block title={t('numbers')}>
+          {data.whatsapp_numbers.length === 0 ? <p className="text-callout text-muted-foreground">{t('none')}</p> : (
+            <ul className="flex flex-col gap-1.5">
               {data.whatsapp_numbers.map((n) => (
-                <li key={n.id}>
-                  {n.status} · {n.quality_rating ?? '-'} · {n.messaging_limit_tier ?? '-'} · {n.has_token ? t('token') : t('noToken')}
-                  {n.health_error_at && ` · ${t('healthError')}`}
+                <li key={n.id} className={line}>
+                  <StatusPill tone={n.health_error_at ? 'red' : 'neutral'}>{n.status}</StatusPill>
+                  <span className="text-muted-foreground">{n.quality_rating ?? '-'} · {n.messaging_limit_tier ?? '-'} · {n.has_token ? t('token') : t('noToken')}</span>
+                  {n.health_error_at && <span className="text-destructive text-xs">{t('healthError')}</span>}
                 </li>
               ))}
             </ul>
           )}
-        </section>
-        <section>
-          <h2 className="font-medium">{t('integrations')}</h2>
-          <ul className="text-muted-foreground">
-            {data.integrations.instagram.map((x, i) => <li key={`ig${i}`}>Instagram · {x.status}{x.last_error_code && ` · ${x.last_error_code}`}</li>)}
-            {data.integrations.meta_ads.map((x, i) => <li key={`ma${i}`}>Meta Ads · {x.status}{x.last_error_code && ` · ${x.last_error_code}`}</li>)}
-            {data.integrations.meetings.map((x, i) => <li key={`mt${i}`}>{x.provider} · {x.status}{x.last_error_code && ` · ${x.last_error_code}`}</li>)}
-            {data.integrations.courier.map((x, i) => <li key={`co${i}`}>{x.provider} · {x.status}{x.last_error_code && ` · ${x.last_error_code}`}</li>)}
-            <li>Shopify · {data.integrations.shopify} · WooCommerce · {data.integrations.woocommerce} · Razorpay · {data.integrations.razorpay_commerce.length}</li>
+        </Block>
+        <Block title={t('integrations')}>
+          <ul className="flex flex-col gap-1.5">
+            {data.integrations.instagram.map((x, i) => status(`ig${i}`, 'Instagram', x.status, x.last_error_code))}
+            {data.integrations.meta_ads.map((x, i) => status(`ma${i}`, 'Meta Ads', x.status, x.last_error_code))}
+            {data.integrations.meetings.map((x, i) => status(`mt${i}`, x.provider, x.status, x.last_error_code))}
+            {data.integrations.courier.map((x, i) => status(`co${i}`, x.provider, x.status, x.last_error_code))}
+            <li className="text-callout text-muted-foreground">
+              Shopify {data.integrations.shopify} · WooCommerce {data.integrations.woocommerce} · Razorpay {data.integrations.razorpay_commerce.length}
+            </li>
           </ul>
-        </section>
-        <section>
-          <h2 className="font-medium">{t('jobs')}</h2>
-          {data.failed_jobs.length === 0 ? <p className="text-muted-foreground">{t('none')}</p> : (
-            <ul className="text-muted-foreground">
-              {data.failed_jobs.map((j) => <li key={j.type}>{j.type} · {j.count}</li>)}
+        </Block>
+        <Block title={t('jobs')}>
+          {data.failed_jobs.length === 0 ? <p className="text-callout text-muted-foreground">{t('none')}</p> : (
+            <ul className="flex flex-col gap-1">
+              {data.failed_jobs.map((j) => (
+                <li key={j.type} className={line}><span className="font-mono text-xs">{j.type}</span><span className="tabular-nums">{j.count}</span></li>
+              ))}
             </ul>
           )}
-          <p className="text-muted-foreground">{t('outbound')}: {pairs(data.outbound_intents)}</p>
-          <p className="text-muted-foreground">{t('billingIntents')}: {pairs(data.billing_intents)}</p>
-          <p className="text-muted-foreground">
+          <p className="text-footnote text-muted-foreground mt-1">{t('outbound')}</p>
+          <Pairs record={data.outbound_intents} />
+          <p className="text-footnote text-muted-foreground mt-1">{t('billingIntents')}</p>
+          <Pairs record={data.billing_intents} />
+          <p className="text-callout text-foreground mt-1">
             {t('exceptions', { payments: data.open_payment_exceptions, reconciliation: data.open_reconciliation_items })}
           </p>
-        </section>
-      </CardContent>
-    </Card>
+        </Block>
+      </div>
+    </ConsoleSection>
   );
 }
 

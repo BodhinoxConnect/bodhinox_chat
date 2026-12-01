@@ -7,14 +7,13 @@
 // same checks on every call. Not linked from the tenant navigation.
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
 import { cookieNames } from '@/lib/auth/cookies';
 import { platformDatabaseConfigured } from '@/lib/db/prisma';
 import { getPlatformPageAccess } from '@/lib/platform/auth';
 import { platformCan, type PlatformPermission } from '@/lib/platform/permissions';
+import { ConsoleShell, type ConsoleNavKey } from './_components/console-shell';
 import { PlatformGate } from './_components/platform-gate';
 import { PlatformRoleProvider } from './_components/platform-role';
 import { PlatformSessionRefresh } from './_components/platform-session-refresh';
@@ -26,16 +25,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
-const NAV: [string, string, PlatformPermission][] = [
-  ['overview', '/platform', 'read'],
-  ['tenants', '/platform/tenants', 'read'],
-  ['plans', '/platform/plans', 'plans'],
-  ['billing', '/platform/billing', 'billing'],
-  ['health', '/platform/health', 'health'],
-  ['support', '/platform/support', 'support'],
-  ['audit', '/platform/audit', 'read'],
-  ['team', '/platform/team', 'team'],
-  ['demo', '/platform/demo', 'demo'],
+/** The permission each console page needs; the shell shows only the items the role may use. */
+const NAV: [ConsoleNavKey, PlatformPermission][] = [
+  ['overview', 'read'],
+  ['tenants', 'read'],
+  ['plans', 'plans'],
+  ['billing', 'billing'],
+  ['health', 'health'],
+  ['support', 'support'],
+  ['audit', 'read'],
+  ['team', 'team'],
+  ['demo', 'demo'],
 ];
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
@@ -47,27 +47,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     notFound();
   }
   if (access.kind !== 'ok') return <PlatformGate kind={access.kind} />;
-  const t = await getTranslations('Platform');
+  const allowed = NAV.filter(([, permission]) => platformCan(access.admin.role, permission)).map(([key]) => key);
   return (
-    <div className="bg-background text-foreground min-h-dvh">
-      <header className="border-border border-b">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <span className="text-sm font-semibold">{t('title')}</span>
-          <nav aria-label={t('navLabel')} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {NAV.filter(([, , permission]) => platformCan(access.admin.role, permission)).map(([key, href]) => (
-              <Link key={key} href={href} className="text-muted-foreground hover:text-foreground">
-                {t(`nav.${key}`)}
-              </Link>
-            ))}
-          </nav>
-          <span className="text-muted-foreground ml-auto text-xs">
-            {t('signedInAs', { email: access.admin.email })} · {t(`roles.${access.admin.role}`)}
-          </span>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <PlatformRoleProvider role={access.admin.role}>{children}</PlatformRoleProvider>
-      </main>
-    </div>
+    <ConsoleShell allowed={allowed} email={access.admin.email} role={access.admin.role}>
+      <PlatformRoleProvider role={access.admin.role}>{children}</PlatformRoleProvider>
+    </ConsoleShell>
   );
 }

@@ -16857,8 +16857,10 @@
         "errors": {
           "invalidPrice": "Check the amount and the Razorpay plan id (plan_…).",
           "failed": "The price was not saved. Check the amount and the Razorpay plan id."
-        }
-      }
+        },
+        "addTitle": "Add or replace a price"
+      },
+      "plansHeading": "Plans"
     },
     "billing": {
       "title": "Billing reconciliation",
@@ -16898,7 +16900,8 @@
         "billing_not_configured": "Billing keys are not set on this deployment.",
         "invalid_request": "The request was not valid.",
         "failed": "Something went wrong. Try again."
-      }
+      },
+      "opened": "Opened"
     },
     "title": "Platform administration",
     "navLabel": "Platform sections",
@@ -16926,7 +16929,15 @@
       "channels": "Connected channels",
       "whatsappNumbers": "WhatsApp numbers",
       "instagramAccounts": "Instagram accounts",
-      "byPlan": "Workspaces by plan"
+      "byPlan": "Workspaces by plan",
+      "title": "Overview",
+      "description": "Workspaces, subscriptions and channels across Bodhinox Connect.",
+      "keyCounts": "Key counts",
+      "allWorkspaces": "All workspaces",
+      "byPlanHint": "Share of all workspaces on each plan.",
+      "noPlans": "No workspaces yet.",
+      "newThisMonth": "{count} new in the last 30 days",
+      "ofAll": "{share} of all workspaces"
     },
     "gate": {
       "enrollTitle": "Set up two-step verification",
@@ -16968,7 +16979,15 @@
       "allStates": "All states",
       "planFilter": "Plan",
       "allPlans": "All plans",
-      "channelsHint": "Connected WhatsApp numbers · Instagram accounts"
+      "channelsHint": "Connected WhatsApp numbers · Instagram accounts",
+      "description": "Every workspace, newest first. Open one to see its subscription, usage and controls.",
+      "clearFilters": "Clear filters",
+      "open": "Open",
+      "demoTag": "Demo",
+      "noLinkName": "No link name",
+      "whatsapp": "WhatsApp numbers",
+      "instagram": "Instagram accounts",
+      "shown": "{count, plural, one {# workspace shown} other {# workspaces shown}}"
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17025,7 +17044,16 @@
         "invalid_duration": "Choose between 15 and 1440 minutes.",
         "support_request_open": "You already have an open request or active access for this workspace."
       },
-      "linkName": "Link name"
+      "linkName": "Link name",
+      "back": "Subscribers",
+      "workspaceId": "Workspace id",
+      "memberRole": "{role}: {count}",
+      "roles": {
+        "owner": "Owners",
+        "admin": "Admins",
+        "agent": "Agents",
+        "viewer": "Viewers"
+      }
     },
     "states": {
       "paid": "Paid",
@@ -17081,7 +17109,13 @@
         "invalid_subscription_status": "That status cannot be set.",
         "invalid_subscription_dates": "Dates you change must be in the future, and a trial needs an end date.",
         "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date."
-      }
+      },
+      "interval": "Billing interval",
+      "groupPlan": "Plan and status",
+      "groupDates": "Dates",
+      "groupPayment": "Payment",
+      "statusFromPayment": "Recording a payment sets the status to Active.",
+      "reasonHint": "Recorded in both audit trails."
     },
     "support": {
       "title": "Support access",
@@ -17116,7 +17150,16 @@
         "jobs": "Failed background jobs (7 days)",
         "outbound": "Outbound sends (7 days)",
         "billingIntents": "Billing requests",
-        "exceptions": "Open payment exceptions: {payments}. Open billing items: {reconciliation}."
+        "exceptions": "Open payment exceptions: {payments}. Open billing items: {reconciliation}.",
+        "titleFor": "Diagnostics for {name}"
+      },
+      "emptyHelp": "Ask for access from a workspace's page.",
+      "columns": {
+        "workspace": "Workspace",
+        "status": "Status",
+        "requested": "Requested",
+        "ends": "Ends",
+        "actions": "Actions"
       }
     },
     "health": {
@@ -17164,7 +17207,8 @@
           "needs_reconciliation": "Its send outcome is uncertain: reconcile it instead of re-running it.",
           "failed": "Could not requeue the job."
         }
-      }
+      },
+      "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week."
     },
     "audit": {
       "title": "Platform audit",
@@ -17176,9 +17220,53 @@
         "admin": "Admin",
         "action": "Action",
         "workspace": "Workspace",
-        "reason": "Reason"
+        "reason": "Reason",
+        "detail": "Detail"
       },
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "intro": "Every console action, newest first. Each one is also in the affected workspace's own audit log.",
+      "filteredTo": "Workspace {id}",
+      "showDetail": "Show detail",
+      "hideDetail": "Hide detail",
+      "target": "Target",
+      "actions": {
+        "billing": {
+          "reconciliation_resolved": "Billing item resolved",
+          "refetch": "Billing re-fetched from provider",
+          "prices_updated": "Prices updated"
+        },
+        "demo": {
+          "created": "Demo workspace created",
+          "reset": "Demo data reset",
+          "seeded": "Demo data added"
+        },
+        "job": {
+          "requeue": "Job requeued"
+        },
+        "lifecycle": {
+          "admin_suspended": "Workspace suspended",
+          "manual_blocked": "Manual replies blocked",
+          "manual_unblocked": "Manual replies unblocked",
+          "reactivated": "Workspace reactivated"
+        },
+        "plan": {
+          "move_subscribers": "Subscribers moved to the current version",
+          "publish": "Plan version published",
+          "subscriber_moved": "Subscriber moved to the current version"
+        },
+        "staff": {
+          "added": "Team member added",
+          "removed": "Team member removed",
+          "role_changed": "Team role changed"
+        },
+        "subscription": {
+          "admin_changed": "Subscription changed"
+        },
+        "support": {
+          "requested": "Support access requested",
+          "viewed": "Diagnostics viewed"
+        }
+      }
     },
     "forbidden": "Your role does not include this page.",
     "roles": {
@@ -17195,7 +17283,9 @@
         "role": "Role",
         "addedBy": "Added by",
         "addedOn": "Added on",
-        "mfa": "Two-step verification"
+        "mfa": "Two-step verification",
+        "person": "Person",
+        "actions": "Actions"
       },
       "owner": "Owner",
       "ownersNote": "Owners come from the server's PLATFORM_ADMIN_EMAILS setting. They always have full access and cannot be changed here.",
@@ -17230,7 +17320,9 @@
         "unknown_staff": "This person is no longer on the team.",
         "staff_self": "You cannot change or remove your own access.",
         "staff_is_owner": "This email is an owner and always has full access."
-      }
+      },
+      "addedBy": "Added by {email}",
+      "fromServer": "From the server setting"
     },
     "demo": {
       "title": "Demo workspace",
@@ -17264,7 +17356,30 @@
         "demo_exists": "A demo workspace already exists.",
         "demo_owner_invalid": "Your account cannot own the demo workspace. Check that your email is verified.",
         "no_demo": "There is no demo workspace to reset."
-      }
+      },
+      "ready": "Ready",
+      "openDetail": "Open workspace details",
+      "countsTitle": "Sample data"
+    },
+    "audited": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
+    "consoleLabel": "Platform",
+    "openMenu": "Open menu",
+    "backToApp": "Back to app",
+    "navGroups": {
+      "customers": "Customers",
+      "revenue": "Revenue",
+      "operations": "Operations",
+      "administration": "Administration"
+    },
+    "statesShort": {
+      "paid": "Paid",
+      "trial": "Trial",
+      "past_due": "Past due",
+      "billing_suspended": "Unpaid, suspended",
+      "cancelled": "Cancelled",
+      "free": "Free",
+      "admin_suspended": "Suspended",
+      "closing": "Closing"
     }
   },
   "Marketing": {

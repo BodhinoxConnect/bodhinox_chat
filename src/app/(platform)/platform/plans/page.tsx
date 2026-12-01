@@ -9,22 +9,21 @@
 // are saved through PUT /api/billing/admin/prices.
 
 import { useCallback, useEffect, useState } from 'react';
+import { Lock } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PageHeader } from '@/components/ui/page-header';
-import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersion } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
+import {
+  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, keyLabel, PlanBadge, StatusMessage, StatusPill, Tag, Td, Th, Tr,
+} from '../../_components/console-ui';
 
 const PLAN_ERRORS = ['invalid_plan_terms', 'plan_locked', 'unknown_plan', 'invalid_request', 'reason_required', 'stale_version', 'preview_mismatch'] as const;
 const PRICE_ERRORS = ['invalidPrice'] as const;
@@ -50,11 +49,17 @@ function PlatformPlansPageContent() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('title')} subtitle={t('intro')} className="mb-0" />
-      {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
-      {!catalogue && !failed && <PageLoading />}
-      {catalogue?.plans.map((plan) => <PlanEditor key={`${plan.id}:${plan.currentVersion}`} plan={plan} onChanged={load} />)}
-      {catalogue && <Prices catalogue={catalogue} onChanged={load} />}
+      <ConsolePageHeader title={t('title')} description={t('intro')} />
+      {failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load()} />}
+      {!catalogue && !failed && <CardSkeleton count={3} lines={5} />}
+      {catalogue && (
+        <>
+          <h2 className="text-title-3 text-foreground mt-2">{t('plansHeading')}</h2>
+          {catalogue.plans.map((plan) => <PlanEditor key={`${plan.id}:${plan.currentVersion}`} plan={plan} onChanged={load} />)}
+          <h2 className="text-title-3 text-foreground mt-4">{t('prices.title')}</h2>
+          <Prices catalogue={catalogue} onChanged={load} />
+        </>
+      )}
     </div>
   );
 }
@@ -156,107 +161,120 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
   }
 
   return (
-    <Card data-testid={`platform-plan-${plan.id}`}>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+    <ConsoleSection
+      testId={`platform-plan-${plan.id}`}
+      title={(
+        <>
           {plan.name}
-          <span className="text-muted-foreground font-mono text-xs">{plan.id}</span>
-          <Badge variant="secondary">{t('version', { version: plan.currentVersion })}</Badge>
-          <Badge variant="outline">{t('subscribers', { count: plan.subscribers })}</Badge>
-          {plan.pinnedOld > 0 && <Badge variant="outline">{t('pinnedOld', { count: plan.pinnedOld })}</Badge>}
-        </CardTitle>
-        {locked && <p className="text-muted-foreground text-xs">{t('enterpriseLocked')}</p>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        <fieldset className="flex flex-col gap-2">
-          <legend className="font-medium">{t('features')}</legend>
-          <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => (
-              <label key={f} className="flex min-h-11 items-center gap-2 sm:min-h-8">
-                <Checkbox checked={draft.features[f]} disabled={locked && plan.features[f] === true}
-                  onCheckedChange={(checked) => setDraft((d) => ({ ...d, features: { ...d.features, [f]: checked === true } }))} />
-                <span className="font-mono text-xs">{f}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="font-medium">{t('limits')}</legend>
-          <p className="text-muted-foreground text-xs">{t('limitsHint')}</p>
-          <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-            {LIMITS.map((k) => (
-              <div key={k} className="flex items-center gap-2">
-                <Label htmlFor={`${plan.id}-${k}`} className="w-44 shrink-0 font-mono text-xs">{k}</Label>
-                <Input id={`${plan.id}-${k}`} inputMode="numeric" value={draft.limits[k]} disabled={locked} placeholder={t('unlimited')}
-                  onChange={(e) => setDraft((d) => ({ ...d, limits: { ...d.limits, [k]: e.target.value } }))} />
-              </div>
-            ))}
-          </div>
-        </fieldset>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void runPreview()}>{t('preview')}</Button>
-          <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => { setDraft(toDraft(plan)); setPreview(null); }}>
+          <span className="text-subhead text-muted-foreground font-normal tabular-nums">v{plan.currentVersion}</span>
+          <Tag>{t('subscribers', { count: plan.subscribers })}</Tag>
+          {plan.pinnedOld > 0 && <StatusPill tone="amber">{t('pinnedOld', { count: plan.pinnedOld })}</StatusPill>}
+        </>
+      )}
+      description={locked ? <span className="inline-flex items-start gap-1.5"><Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />{t('enterpriseLocked')}</span> : undefined}
+      action={(
+        <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => void toggleVersions()}>
+          {versions ? t('hideVersions') : t('showVersions')}
+        </Button>
+      )}
+    >
+      <div className="flex flex-col gap-6 text-sm">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="text-footnote text-muted-foreground mb-2 font-semibold tracking-wide uppercase">{t('features')}</legend>
+            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              {FEATURES.map((f) => (
+                <label key={f} title={f} className="flex min-h-11 items-center gap-2.5 sm:min-h-9">
+                  <Checkbox checked={draft.features[f]} disabled={locked && plan.features[f] === true}
+                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, features: { ...d.features, [f]: checked === true } }))} />
+                  <span className="text-foreground">{keyLabel(f)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="text-footnote text-muted-foreground mb-2 font-semibold tracking-wide uppercase">{t('limits')}</legend>
+            <p className="text-footnote text-muted-foreground -mt-1 mb-1">{t('limitsHint')}</p>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+              {LIMITS.map((k) => (
+                <div key={k} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-3">
+                  <Label htmlFor={`${plan.id}-${k}`} title={k} className="text-foreground truncate font-normal">{keyLabel(k)}</Label>
+                  <Input id={`${plan.id}-${k}`} inputMode="numeric" value={draft.limits[k]} disabled={locked} placeholder={t('unlimited')}
+                    className="text-right tabular-nums"
+                    onChange={(e) => setDraft((d) => ({ ...d, limits: { ...d.limits, [k]: e.target.value } }))} />
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+
+        <div className="border-border flex flex-wrap items-center gap-2 border-t pt-4">
+          <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void runPreview()}>{t('preview')}</Button>
+          <Button type="button" variant="ghost" disabled={busy !== null} onClick={() => { setDraft(toDraft(plan)); setPreview(null); }}>
             {t('reset')}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => void toggleVersions()}>
-            {versions ? t('hideVersions') : t('showVersions')}
-          </Button>
         </div>
+
         {previewCurrent && (
-          <div className="flex flex-col gap-2 rounded-md border p-3" data-testid="platform-plan-preview">
-            <p>{t('affected', { count: preview.data.affected_workspaces })}</p>
+          <div className="bg-card-2 border-border flex flex-col gap-3 rounded-control border p-4" data-testid="platform-plan-preview">
+            <p className="text-callout text-foreground font-medium">{t('affected', { count: preview.data.affected_workspaces })}</p>
             {preview.data.tightened.length === 0 ? <p className="text-muted-foreground">{t('noTightening')}</p> : (
-              <ul className="list-disc pl-5">
+              <ul className="flex flex-col gap-1">
                 {preview.data.tightened.map((x) => (
-                  <li key={x.key}>
-                    <span className="font-mono text-xs">{x.key}</span>{' '}
-                    {t('tightened', { from: x.current === null ? t('unlimited') : String(x.current), to: x.next })}{' '}
-                    {x.over === null ? t('overSoft') : t('over', { count: x.over })}
+                  <li key={x.key} className="flex flex-wrap items-center gap-x-2">
+                    <span className="text-foreground font-medium" title={x.key}>{keyLabel(x.key)}</span>
+                    <span className="tabular-nums">{t('tightened', { from: x.current === null ? t('unlimited') : String(x.current), to: x.next })}</span>
+                    <span className="text-muted-foreground">{x.over === null ? t('overSoft') : t('over', { count: x.over })}</span>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="text-muted-foreground text-xs">{t('pinnedStay')}</p>
-            <Label htmlFor={`${plan.id}-note`}>{t('note')}</Label>
-            <Input id={`${plan.id}-note`} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            <div>
-              <Button type="button" size="sm" disabled={busy !== null} onClick={() => void publish()}>
+            <p className="text-footnote text-muted-foreground">{t('pinnedStay')}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1.5">
+                <Label htmlFor={`${plan.id}-note`}>{t('note')}</Label>
+                <Input id={`${plan.id}-note`} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+              <Button type="button" disabled={busy !== null} onClick={() => void publish()}>
                 {t('publish', { version: plan.currentVersion + 1 })}
               </Button>
             </div>
           </div>
         )}
         {plan.pinnedOld > 0 && (
-          <div className="flex flex-col gap-2 rounded-md border p-3">
-            <p>{t('moveIntro', { count: plan.pinnedOld, version: plan.currentVersion })}</p>
-            <Label htmlFor={`${plan.id}-reason`}>{t('reason')}</Label>
-            <Input id={`${plan.id}-reason`} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-            <div>
-              <Button type="button" size="sm" variant="destructive" disabled={busy !== null || reason.trim().length < 10} onClick={() => void move()}>
+          <div className="flex flex-col gap-3 rounded-control border border-amber-500/30 bg-amber-500/8 p-4">
+            <p className="text-callout text-foreground">{t('moveIntro', { count: plan.pinnedOld, version: plan.currentVersion })}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1.5">
+                <Label htmlFor={`${plan.id}-reason`}>{t('reason')}</Label>
+                <Input id={`${plan.id}-reason`} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </div>
+              <Button type="button" variant="destructive" disabled={busy !== null || reason.trim().length < 10} onClick={() => void move()}>
                 {t('move', { version: plan.currentVersion })}
               </Button>
             </div>
           </div>
         )}
-        {message && <p role="status" className="text-sm">{message}</p>}
+        {message && <StatusMessage>{message}</StatusMessage>}
         {versions && (
-          <ul className="divide-border divide-y text-xs" data-testid="platform-plan-versions">
+          <ol className="divide-border border-border divide-y rounded-control border" data-testid="platform-plan-versions">
             {versions.map((v) => (
-              <li key={v.id} className="flex flex-col gap-1 py-2">
-                <span className="font-medium">
-                  {t('version', { version: v.version })} · {format.dateTime(new Date(v.createdAt), { dateStyle: 'medium', timeStyle: 'short' })}
-                  {v.createdByEmail && ` · ${v.createdByEmail}`}
+              <li key={v.id} className="flex flex-col gap-1 px-4 py-3">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-foreground font-medium">{t('version', { version: v.version })}</span>
+                  <span className="text-muted-foreground text-xs">{format.dateTime(new Date(v.createdAt), { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  {v.createdByEmail && <span className="text-muted-foreground text-xs">{v.createdByEmail}</span>}
                 </span>
-                {v.note && <span className="text-muted-foreground">{v.note}</span>}
-                <span className="text-muted-foreground font-mono break-all">
-                  {Object.entries(v.limits).filter(([, x]) => x !== null).map(([k, x]) => `${k}=${String(x)}`).join(' ') || t('allUnlimited')}
+                {v.note && <span className="text-foreground">{v.note}</span>}
+                <span className="text-muted-foreground text-xs break-words">
+                  {Object.entries(v.limits).filter(([, x]) => x !== null).map(([k, x]) => `${keyLabel(k)} ${String(x)}`).join(' · ') || t('allUnlimited')}
                 </span>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </ConsoleSection>
   );
 }
 
@@ -291,78 +309,77 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
   }
 
   const money = (minor: number, currency: string) => format.number(minor / 100, { style: 'currency', currency });
+  const planName = (id: string) => catalogue.plans.find((p) => p.id === id)?.name ?? null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{t('title')}</CardTitle>
-        <p className="text-muted-foreground text-xs">{t('intro')}</p>
-        {!catalogue.billingConfigured && <p className="text-muted-foreground text-xs">{t('notConfigured')}</p>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        {catalogue.prices.length === 0 ? <p className="text-muted-foreground">{t('empty')}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="py-1 pr-3">{t('plan')}</th><th className="py-1 pr-3">{t('interval')}</th><th className="py-1 pr-3">{t('amount')}</th>
-                  <th className="py-1 pr-3">{t('providerPlan')}</th><th className="py-1 pr-3">{t('state')}</th><th className="py-1">{t('updated')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogue.prices.map((p) => (
-                  <tr key={p.providerPlanId} className="border-border border-t">
-                    <td className="py-1 pr-3 font-mono">{p.plan}</td>
-                    <td className="py-1 pr-3">{t(`intervals.${p.interval}`)}</td>
-                    <td className="py-1 pr-3">{money(p.amountMinor, p.currency)}</td>
-                    <td className="py-1 pr-3 font-mono">{p.providerPlanId}</td>
-                    <td className="py-1 pr-3">{p.active ? <Badge variant="secondary">{t('active')}</Badge> : <Badge variant="outline">{t('retired')}</Badge>}</td>
-                    <td className="py-1">{format.dateTime(new Date(p.updatedAt), { dateStyle: 'medium' })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <form onSubmit={save} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-4">
+      <p className="text-subhead text-muted-foreground -mt-2 max-w-[68ch]">{t('intro')}</p>
+      {!catalogue.billingConfigured && <StatusPill tone="amber" className="h-auto py-1 whitespace-normal">{t('notConfigured')}</StatusPill>}
+      {catalogue.prices.length === 0 ? <p className="text-callout text-muted-foreground">{t('empty')}</p> : (
+        <ConsoleTable label={t('title')}>
+          <thead>
+            <tr>
+              <Th>{t('plan')}</Th>
+              <Th>{t('interval')}</Th>
+              <Th align="right">{t('amount')}</Th>
+              <Th hide="2xl">{t('providerPlan')}</Th>
+              <Th>{t('state')}</Th>
+              <Th hide="xl">{t('updated')}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {catalogue.prices.map((p) => (
+              <Tr key={p.providerPlanId}>
+                <Td><PlanBadge id={p.plan} name={planName(p.plan)} /></Td>
+                <Td>{t(`intervals.${p.interval}`)}</Td>
+                <Td align="right" className="text-foreground font-medium">{money(p.amountMinor, p.currency)}</Td>
+                <Td hide="2xl" className="text-muted-foreground font-mono text-xs">{p.providerPlanId}</Td>
+                <Td>{p.active ? <StatusPill tone="green">{t('active')}</StatusPill> : <StatusPill tone="neutral">{t('retired')}</StatusPill>}</Td>
+                <Td hide="xl" className="text-muted-foreground"><ConsoleDate value={p.updatedAt} /></Td>
+              </Tr>
+            ))}
+          </tbody>
+        </ConsoleTable>
+      )}
+      <ConsoleSection title={t('addTitle')} description={t('history')}>
+        <form onSubmit={save} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="price-plan">{t('plan')}</Label>
             <Select value={plan || null} onValueChange={(v) => { if (v) setPlan(String(v)); }}>
               <SelectTrigger id="price-plan" className="min-h-11 w-full sm:min-h-9">
                 <SelectValue placeholder={t('plan')}>{(v: string | null) => {
                   const p = catalogue.plans.find((x) => x.id === v);
-                  return p ? `${p.name} (${p.id})` : t('plan');
+                  return p ? p.name : t('plan');
                 }}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {catalogue.plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} ({p.id})</SelectItem>)}
+                {catalogue.plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">{t('interval')}</p>
             <SegmentedControl<'month' | 'year'> aria-label={t('interval')} value={interval} onValueChange={setBillingInterval}
               options={[{ value: 'month', label: t('intervals.month') }, { value: 'year', label: t('intervals.year') }]} />
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="price-amount">{t('amountInr')}</Label>
             <Input id="price-amount" inputMode="decimal" required value={rupees} onChange={(e) => setRupees(e.target.value)} />
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="price-provider">{t('providerPlan')}</Label>
             <Input id="price-provider" required placeholder="plan_..." value={providerPlanId} onChange={(e) => setProviderPlanId(e.target.value)} />
           </div>
-          <label className="flex min-h-11 items-center gap-2 self-end sm:min-h-9">
+          <label className="flex min-h-11 items-center gap-2.5 self-end text-sm sm:min-h-9">
             <Checkbox checked={active} onCheckedChange={(checked) => setActive(checked === true)} />
             {t('activeLabel')}
           </label>
           <div className="self-end">
-            <Button type="submit" size="sm" disabled={busy}>{t('save')}</Button>
+            <Button type="submit" disabled={busy}>{t('save')}</Button>
           </div>
         </form>
-        <p className="text-muted-foreground text-xs">{t('history')}</p>
-        {message && <p role="status" className="text-sm">{message}</p>}
-      </CardContent>
-    </Card>
+        {message && <div className="mt-4"><StatusMessage>{message}</StatusMessage></div>}
+      </ConsoleSection>
+    </div>
   );
 }
 
