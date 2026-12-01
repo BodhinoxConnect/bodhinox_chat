@@ -9,6 +9,7 @@ import { Header } from '@/components/layout/header';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
+import { DemoBanner } from '@/components/layout/demo-banner';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
@@ -86,6 +87,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <AccountAccessAlert />
           {/* Nothing unless TERMS_VERSION is set and this user has not accepted it. */}
           <TermsBanner />
+          {/* Nothing unless this is the demo workspace, which never sends. */}
+          <DemoBanner />
           {/* The section's pages as tabs (none in the full-screen flow editor). */}
           {!flowEditor && <SectionTabs />}
           {children}

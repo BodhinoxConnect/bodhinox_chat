@@ -9,9 +9,9 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
  * read: Overview, Subscribers, workspace detail, Audit. subscriptions: manual subscription changes.
  * plans: plan catalogue, preview, publish, move, prices and rate cards. billing: reconciliation and
  * provider refetch. lifecycle: suspend / reactivate. health: Health and job requeue. support:
- * support access requests and diagnostics. team: platform staff.
+ * support access requests and diagnostics. team: platform staff. demo: the demo workspace.
  */
-export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team'] as const;
+export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team', 'demo'] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
 const GRANTS: Record<PlatformRole, readonly PlatformPermission[]> = {

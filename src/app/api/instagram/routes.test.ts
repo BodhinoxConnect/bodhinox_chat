@@ -12,7 +12,7 @@ const RULE = '55555555-5555-4555-8555-555555555555';
 
 const h = vi.hoisted(() => ({
   role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookie: null as string | null,
-  calls: [] as string[], fail: null as unknown,
+  calls: [] as string[], fail: null as unknown, demo: false,
 }));
 const graph = vi.hoisted(() => ({ exchangeCode: vi.fn(), exchangeLongLived: vi.fn(), getMe: vi.fn(), subscribe: vi.fn() }));
 
@@ -25,6 +25,10 @@ vi.mock('@/lib/auth/session', () => ({
   assertMutation: async () => {
     if (!h.mutationOk) throw new (await import('@/lib/auth/errors')).ForbiddenError('Invalid origin');
   },
+}));
+vi.mock('@/lib/platform/demo', async (original) => ({
+  ...(await original<typeof import('@/lib/platform/demo')>()),
+  isDemoWorkspace: async () => h.demo,
 }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (name === 'bx_ig_oauth' && h.cookie ? { value: h.cookie } : undefined) }),
@@ -92,7 +96,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv('INSTAGRAM_ENABLED', '');
   vi.stubEnv('APP_URL', 'https://app.example.test');
-  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookie: null, calls: [], fail: null });
+  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookie: null, calls: [], fail: null, demo: false });
   for (const fn of Object.values(graph)) fn.mockReset();
   __resetRateLimitForTests();
 });
@@ -162,6 +166,14 @@ describe('when enabled', () => {
     h.role = 'admin';
     expect((await connect(req('/api/instagram/connect', 'POST', { comments: 'yes' }))).status).toBe(400);
     expect((await connect(req('/api/instagram/connect', 'POST', { other: 1 }))).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
+
+  it('connect refuses the demo workspace before any Instagram call (403 demo_workspace)', async () => {
+    h.demo = true;
+    const res = await connect(req('/api/instagram/connect', 'POST', {}));
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('demo_workspace');
     expect(h.calls).toEqual([]);
   });
 

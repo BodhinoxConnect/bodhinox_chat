@@ -155,6 +155,8 @@ const immutable = new Set([
   'beta_features',
   'last_customer_message_at',
   'last_reply_at',
+  // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
+  'is_demo',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,

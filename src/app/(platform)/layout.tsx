@@ -35,6 +35,7 @@ const NAV: [string, string, PlatformPermission][] = [
   ['support', '/platform/support', 'support'],
   ['audit', '/platform/audit', 'read'],
   ['team', '/platform/team', 'team'],
+  ['demo', '/platform/demo', 'demo'],
 ];
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {

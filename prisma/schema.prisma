@@ -612,6 +612,8 @@ model accounts {
   default_language String?
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
+  /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
+  is_demo Boolean @default(false)
 }
 
 model account_invitations {

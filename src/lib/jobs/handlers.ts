@@ -621,6 +621,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'workspace.purge')
       // Re-checked under row locks; deletes nothing unless WORKSPACE_PURGE_ENABLED=true.
       await (await import('@/lib/privacy/workspace-purge')).runWorkspacePurge(accountId);
+    else if (job.type === 'platform.demo_seed')
+      // Sample data for the demo workspace (console → Demo); re-checks is_demo under a row lock, fixed ids only.
+      await (await import('@/lib/platform/demo')).runDemoSeed(accountId, job.payload);
     else if (job.type === 'contact.erase')
       // Per-contact erasure requested by an admin; every step is idempotent.
       await (await import('@/lib/privacy/contact-erasure')).runContactErasure(accountId, job.payload, job.id);

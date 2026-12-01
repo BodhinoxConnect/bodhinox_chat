@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/translate';
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { parseEmbeddedSignupRequest } from '@/lib/whatsapp/embedded-signup';
 import {
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireRole('admin');
     await assertMutation(request, await requireSession(request));
+    // The demo workspace never connects a number (it must not message real people).
+    if (await isDemoWorkspace({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role })) return demoWorkspaceResponse();
     if (!embeddedSignupConfigured()) {
       return NextResponse.json({ error: t('notConfigured'), code: 'notConfigured' }, { status: 503 });
     }

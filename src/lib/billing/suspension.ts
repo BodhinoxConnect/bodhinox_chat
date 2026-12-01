@@ -2,8 +2,9 @@
 // nothing on its own: campaigns, flows, automations and AI replies are refused
 // here, at the shared send gates. Manual replies by agents stay available.
 //
-// Three independent reasons stop automatic sending, and clearing one never
-// clears another:
+// Four independent reasons stop automatic sending, and clearing one never
+// clears another (the demo workspace, accounts.is_demo, never sends at all;
+// its manual replies are refused by manualRepliesBlockedIn too):
 //   - billing: the subscription is 'suspended' (grace ended without payment);
 //   - admin:   a platform admin suspended the workspace (account_lifecycle
 //              'admin_suspended', reason recorded, both audit trails);
@@ -17,13 +18,14 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { PlanLimitError } from './entitlements';
 
-export type SuspensionReason = 'billing' | 'admin' | 'closing';
+export type SuspensionReason = 'billing' | 'admin' | 'closing' | 'demo';
 
-const MESSAGE_KEY: Record<SuspensionReason, string> = { billing: 'suspended', admin: 'adminSuspended', closing: 'closing' };
+const MESSAGE_KEY: Record<SuspensionReason, string> = { billing: 'suspended', admin: 'adminSuspended', closing: 'closing', demo: 'demo' };
 const CODE: Record<SuspensionReason, string> = {
   billing: 'plan_limit',
   admin: 'workspace_admin_suspended',
   closing: 'workspace_closing',
+  demo: 'demo_workspace',
 };
 
 /**
@@ -39,14 +41,17 @@ export class WorkspaceSuspendedError extends PlanLimitError {
 }
 
 /**
- * Why automatic sending is stopped for the workspace, or null. An admin suspension wins over a
- * closing workspace, which wins over billing. One round trip on two primary-key lookups.
+ * Why automatic sending is stopped for the workspace, or null. The demo workspace never sends; then an
+ * admin suspension wins over a closing workspace, which wins over billing. One round trip on three
+ * primary-key lookups.
  */
 export async function suspensionReason(tx: TenantTransaction, accountId: string): Promise<SuspensionReason | null> {
-  const rows = await tx.$queryRaw<{ lifecycle: string | null; billing: boolean }[]>`
+  const rows = await tx.$queryRaw<{ lifecycle: string | null; billing: boolean; demo: boolean | null }[]>`
     SELECT (SELECT l.status FROM account_lifecycle l WHERE l.account_id=${accountId}::uuid) AS lifecycle,
-      EXISTS (SELECT 1 FROM account_subscriptions s WHERE s.account_id=${accountId}::uuid AND s.status='suspended') AS billing`;
+      EXISTS (SELECT 1 FROM account_subscriptions s WHERE s.account_id=${accountId}::uuid AND s.status='suspended') AS billing,
+      (SELECT a.is_demo FROM accounts a WHERE a.id=${accountId}::uuid) AS demo`;
   const row = rows[0];
+  if (row?.demo === true) return 'demo';
   if (row?.lifecycle === 'admin_suspended') return 'admin';
   if (row?.lifecycle === 'closing') return 'closing';
   return row?.billing === true ? 'billing' : null;

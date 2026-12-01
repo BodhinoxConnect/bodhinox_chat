@@ -37,6 +37,9 @@ const h = vi.hoisted(() => ({
     platformStaffAdd: vi.fn(async () => '55555555-5555-4555-8555-555555555555'),
     platformStaffSetRole: vi.fn(async () => true),
     platformStaffRemove: vi.fn(async () => {}),
+    platformDemo: vi.fn(async () => null),
+    platformDemoCreate: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
+    platformDemoReset: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
   },
   /** crm_platform_staff_role for the session email (not counted as reaching the console data). */
@@ -77,6 +80,8 @@ import { GET as reconciliationGET } from './billing/reconciliation/route';
 import { POST as refetchPOST } from './billing/refetch/route';
 import { GET as teamGET, POST as teamPOST } from './team/route';
 import { DELETE as staffDELETE, PATCH as staffPATCH } from './team/[id]/route';
+import { GET as demoGET, POST as demoPOST } from './demo/route';
+import { POST as demoResetPOST } from './demo/reset/route';
 import type { PlatformPermission } from '@/lib/platform/permissions';
 
 const req = (path: string, body?: unknown) =>
@@ -106,6 +111,9 @@ const calls: [string, () => Promise<Response>][] = [
   ['team add', () => teamPOST(req('/api/platform/team', { email: 'New.Person@Bodhinox.test', role: 'support', reason: 'Joins support' }))],
   ['team role', () => staffPATCH(send('PATCH', `/api/platform/team/${STAFF}`, { role: 'billing', reason: 'Moves to billing' }), params(STAFF))],
   ['team remove', () => staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, { reason: 'Left the company' }), params(STAFF))],
+  ['demo', () => demoGET(req('/api/platform/demo'))],
+  ['demo create', () => demoPOST(req('/api/platform/demo', {}))],
+  ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', {}))],
 ];
 
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
@@ -115,6 +123,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
+  demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
   billing: ['read', 'subscriptions', 'plans', 'billing'],
@@ -307,6 +316,19 @@ describe('platform console routes', () => {
     expect((await staffPATCH(send('PATCH', `/api/platform/team/${STAFF}`, { role: 'billing', reason: 'Fine', id: STAFF }), params(STAFF))).status).toBe(400);
     expect((await staffPATCH(send('PATCH', '/api/platform/team/nope', { role: 'billing', reason: 'Fine' }), params('nope'))).status).toBe(404);
     expect((await staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, {}), params(STAFF))).status).toBe(400);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('demo: created for the session user and email after the origin check; bodies must be empty', async () => {
+    expect((await demoPOST(req('/api/platform/demo', {}))).status).toBe(201);
+    expect(h.db.platformDemoCreate).toHaveBeenCalledWith(ADMIN, 'u1');
+    expect((await demoResetPOST(req('/api/platform/demo/reset', {}))).status).toBe(202);
+    expect(h.db.platformDemoReset).toHaveBeenCalledWith(ADMIN);
+    expect(h.assertMutation).toHaveBeenCalledTimes(2);
+    vi.clearAllMocks();
+    expect((await demoPOST(req('/api/platform/demo', { ownerUserId: 'u2' }))).status).toBe(400);
+    expect((await demoResetPOST(req('/api/platform/demo/reset', { accountId: ACCOUNT }))).status).toBe(400);
+    expect((await demoPOST(new Request('https://crm.test/api/platform/demo', { method: 'POST' }))).status).toBe(400);
     expect(reachedDatabase()).toBe(false);
   });
 

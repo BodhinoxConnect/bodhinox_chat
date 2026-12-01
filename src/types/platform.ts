@@ -19,6 +19,20 @@ export interface PlatformAdmin {
   owner: boolean;
 }
 
+/** crm_platform_demo: the demo workspace. `counts` and `seeded_at` come from the last finished seed. */
+export interface PlatformDemo {
+  account_id: string;
+  name: string;
+  slug: string | null;
+  created_at: string;
+  owner_email: string | null;
+  last_requested_at: string | null;
+  /** Status of the latest 'platform.demo_seed' job (pending, running, done, failed), or null. */
+  seed_status: string | null;
+  seeded_at: string | null;
+  counts: Record<string, number>;
+}
+
 /** crm_platform_staff_list: active staff plus the env-listed owners (id null, read-only). */
 export interface PlatformStaffRow {
   id: string | null;
@@ -273,5 +287,6 @@ export interface PlatformAuditRow {
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
-  'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self'] as const;
+  'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
+  'demo_exists', 'demo_owner_invalid', 'no_demo'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

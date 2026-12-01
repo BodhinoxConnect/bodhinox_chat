@@ -6,6 +6,7 @@
 // Instagram; 400 invalid_request; 429 rate limited.
 
 import { NextResponse } from 'next/server';
+import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { z } from 'zod';
 import { appOrigin } from '@/lib/auth/csrf';
 import { instagramConfig } from '@/lib/instagram/config';
@@ -25,6 +26,8 @@ export async function POST(request: Request) {
     if (!instagramConfig()) return notEnabledResponse();
     const session = await adminMutation(request, 'connect', CONNECT_LIMIT);
     if (session instanceof NextResponse) return session;
+    // The demo workspace never connects a channel (it must not message real people).
+    if (await isDemoWorkspace(actorOf(session))) return demoWorkspaceResponse();
     const parsed = Body.safeParse(await readJson(request));
     if (!parsed.success) return instagramErrorResponse('invalid_request');
     const { url, stateCookie } = await startConnect(actorOf(session), { comments: parsed.data.comments === true });

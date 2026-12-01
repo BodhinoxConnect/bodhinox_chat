@@ -4,10 +4,12 @@ import { isPlatformRole, PLATFORM_PERMISSIONS, platformCan, type PlatformPermiss
 const allowed = (role: Parameters<typeof platformCan>[0]) => PLATFORM_PERMISSIONS.filter((p) => platformCan(role, p));
 
 describe('platform permissions', () => {
-  it('gives super_admin everything, and Team to super_admin only', () => {
+  it('gives super_admin everything, and Team and Demo to super_admin only', () => {
     expect(allowed('super_admin')).toEqual([...PLATFORM_PERMISSIONS]);
-    expect(platformCan('billing', 'team')).toBe(false);
-    expect(platformCan('support', 'team')).toBe(false);
+    for (const p of ['team', 'demo'] as const) {
+      expect(platformCan('billing', p)).toBe(false);
+      expect(platformCan('support', p)).toBe(false);
+    }
   });
 
   it('billing: read, subscriptions, plans and billing; no lifecycle, health or support', () => {

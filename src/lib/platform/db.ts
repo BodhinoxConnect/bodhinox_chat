@@ -12,6 +12,7 @@ import {
   type PlatformFailedJobRow,
   type PlanPreview,
   type PlatformAuditRow,
+  type PlatformDemo,
   type PlatformDbErrorCode,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
@@ -39,6 +40,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   support_request_open: 409, grant_not_active: 403, stale_version: 409,
   invalid_subscription_status: 400, invalid_subscription_dates: 400, invalid_payment: 400,
   invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
+  demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -317,6 +319,25 @@ export async function platformStaffSetRole(input: { adminEmail: string; id: stri
 export async function platformStaffRemove(input: { adminEmail: string; id: string; reason: string }): Promise<void> {
   // Returns void, which $queryRaw cannot deserialize.
   await call((db) => db.$executeRaw`SELECT crm_platform_staff_remove(${input.adminEmail}, ${input.id}::uuid, ${input.reason})`);
+}
+
+// ---------------------------------------------------------------- demo workspace
+export async function platformDemo(): Promise<PlatformDemo | null> {
+  const rows = await call((db) => db.$queryRaw<{ demo: PlatformDemo | null }[]>`SELECT crm_platform_demo() AS demo`);
+  const demo = rows[0]?.demo ?? null;
+  return demo && { ...demo, counts: numbers(demo.counts) };
+}
+
+/** Creates the demo workspace owned by `ownerUserId` and queues its seed job; returns its id. */
+export async function platformDemoCreate(adminEmail: string, ownerUserId: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_create(${adminEmail}, ${ownerUserId}::uuid) AS id`);
+  return String(rows[0].id);
+}
+
+/** Queues a reset of the demo workspace's sample data; returns its id. */
+export async function platformDemoReset(adminEmail: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_reset(${adminEmail}) AS id`);
+  return String(rows[0].id);
 }
 
 // ---------------------------------------------------------------- audit

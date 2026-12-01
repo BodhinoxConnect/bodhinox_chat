@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   numberRoom: vi.fn(async () => {}),
   reuploadFormsKey: vi.fn(async () => "uploaded"),
   ensureChannel: vi.fn(async () => {}),
+  demo: false,
 }));
 
 // Minimal data client: records each statement with its filters.
@@ -94,6 +95,10 @@ vi.mock("@/lib/whatsapp/meta-api", () => ({
   subscribeWabaToApp: h.subscribeWabaToApp,
   getSubscribedApps: async () => [{ id: "app" }],
 }));
+vi.mock("@/lib/platform/demo", async (original) => ({
+  ...(await original<typeof import("@/lib/platform/demo")>()),
+  isDemoWorkspace: async () => h.demo,
+}));
 vi.mock("@/lib/whatsapp/forms/keys", () => ({ reuploadFormsKey: h.reuploadFormsKey }));
 vi.mock("@/lib/whatsapp/waba-pairing", async () => {
   const actual = await vi.importActual<typeof import("@/lib/whatsapp/waba-pairing")>("@/lib/whatsapp/waba-pairing");
@@ -119,6 +124,7 @@ beforeEach(() => {
   h.insertError = null;
   h.updateError = null;
   h.claimed = null;
+  h.demo = false;
   h.requireRole.mockResolvedValue(ctx);
   h.getCurrentAccount.mockResolvedValue({ ...ctx, role: "agent" });
 });
@@ -315,4 +321,13 @@ it("re-checks the room inside the write transaction, so a concurrent add that to
   expect(res.status).toBe(402);
   expect(h.numberRoom).toHaveBeenCalledTimes(2);
   expect(h.ops.some((o) => o.op === "insert" || o.op === "update")).toBe(false);
+});
+
+it("refuses the demo workspace before calling Meta or writing (403 demo_workspace)", async () => {
+  h.demo = true;
+  const res = await post(save);
+  expect(res.status).toBe(403);
+  expect((await res.json()).code).toBe("demo_workspace");
+  expect(h.verifyPhoneNumber).not.toHaveBeenCalled();
+  expect(h.ops).toEqual([]);
 });
