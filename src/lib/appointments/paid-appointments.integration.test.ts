@@ -74,7 +74,10 @@ const meta = { attempts: 1, maxAttempts: 5 };
 let db: pg.Client;
 
 const worker = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId: account, role: 'owner' }, work, getWorkerPrisma());
-const at = (iso: string) => new Date(iso);
+// Written for the week of 30 Nov 2026; moved forward by whole weeks so they are always in the future.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_MS = Math.max(0, Math.ceil((Date.now() - Date.parse('2026-11-23T00:00:00Z')) / WEEK_MS)) * WEEK_MS;
+const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
 const hold = (startAt: Date, serviceId = ids.paid) => worker((tx) => bookAppointment(tx, {
   accountId: account, source: 'public', serviceId, locationId: ids.location, staffId: ids.s1, startAt,
   bookingPageId: ids.page, sourceRef: sourceRefs.public(ids.page, randomUUID()), intake: { name: 'Meera' } }));

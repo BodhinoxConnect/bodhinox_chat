@@ -23,6 +23,11 @@ import { appointmentKeys, sourceRefs } from './keys';
 import { handleAppointmentNoticeJob } from './notify-customer';
 import { handleAppointmentReminderJob } from './reminders';
 
+// Written for the week of 30 Nov 2026; moved forward by whole weeks so they are always in the future.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_MS = Math.max(0, Math.ceil((Date.now() - Date.parse('2026-11-23T00:00:00Z')) / WEEK_MS)) * WEEK_MS;
+const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
+
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
@@ -117,11 +122,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
   });
 
   it('a rescheduled appointment never gets its old reminder, and the event job retires the old jobs', async () => {
-    const { appointment } = await staffBook(contacts[0], new Date('2026-12-07T05:30:00Z'));
+    const { appointment } = await staffBook(contacts[0], at('2026-12-07T05:30:00Z'));
     expect((await jobs(appointment.id)).map((j) => j.dedupe_key)).toEqual(expect.arrayContaining([
       appointmentKeys.reminder(appointment.id, 1, '24h'), appointmentKeys.reminder(appointment.id, 1, '2h')]));
     await withTenant(asAgent, (tx) => rescheduleAppointment(tx, { accountId: account, appointmentId: appointment.id,
-      startAt: new Date('2026-12-07T07:30:00Z'), expectedVersion: 1, actor: 'staff', actorUserId: agent }));
+      startAt: at('2026-12-07T07:30:00Z'), expectedVersion: 1, actor: 'staff', actorUserId: agent }));
 
     await handleAppointmentReminderJob(account, { appointmentId: appointment.id, version: 1, kind: '24h' });
     expect(await messageRow(appointment.id, 1, 'reminder_24h')).toEqual({ status: 'skipped', reason: 'stale_version' });
@@ -146,7 +151,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
   });
 
   it('a cancelled appointment skips its reminders; the cancelled notice goes out once inside the window', async () => {
-    const { appointment } = await staffBook(contacts[1], new Date('2026-12-08T05:30:00Z'));
+    const { appointment } = await staffBook(contacts[1], at('2026-12-08T05:30:00Z'));
     await withTenant(asAgent, (tx) => cancelAppointment(tx, { accountId: account, appointmentId: appointment.id, reason: 'staff',
       expectedVersion: 1, actor: 'staff', actorUserId: agent }));
     await handleAppointmentReminderJob(account, { appointmentId: appointment.id, version: 1, kind: '2h' });
@@ -165,7 +170,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
   });
 
   it('records refusals before any intent: no template outside the window, MARKETING category, consent', async () => {
-    const { appointment } = await staffBook(contacts[2], new Date('2026-12-09T05:30:00Z'));
+    const { appointment } = await staffBook(contacts[2], at('2026-12-09T05:30:00Z'));
     await handleAppointmentReminderJob(account, { appointmentId: appointment.id, version: 1, kind: '24h' });
     expect(await messageRow(appointment.id, 1, 'reminder_24h')).toEqual({ status: 'blocked', reason: 'no_template' });
 
@@ -179,7 +184,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
     await db.query('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [contacts[2]]);
     await handleAppointmentNoticeJob(account, { appointmentId: appointment.id, version: 1, kind: 'confirmation' });
     expect(await messageRow(appointment.id, 1, 'confirmation')).toEqual({ status: 'skipped', reason: 'opted_out' });
-    const second = (await staffBook(contacts[3], new Date('2026-12-09T07:30:00Z'))).appointment;
+    const second = (await staffBook(contacts[3], at('2026-12-09T07:30:00Z'))).appointment;
     await db.query('UPDATE contacts SET blocked_at=now() WHERE id=$1', [contacts[3]]);
     await handleAppointmentNoticeJob(account, { appointmentId: second.id, version: 1, kind: 'confirmation' });
     expect(await messageRow(second.id, 1, 'confirmation')).toEqual({ status: 'skipped', reason: 'contact_blocked' });
@@ -187,7 +192,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
       [appointment.id, appointmentKeys.notify(appointment.id, 1, 'confirmation')], [second.id, appointmentKeys.notify(second.id, 1, 'confirmation')]])
       expect(await intent(key), id).toBeUndefined();
     // A suspended workspace sends nothing, recorded as blocked rather than uncertain.
-    const third = (await staffBook(contacts[0], new Date('2026-12-09T09:30:00Z'))).appointment;
+    const third = (await staffBook(contacts[0], at('2026-12-09T09:30:00Z'))).appointment;
     await customerWrote(contacts[0]);
     const previous = (await db.query('SELECT status FROM account_subscriptions WHERE account_id=$1', [account])).rows[0].status as string;
     await db.query("UPDATE account_subscriptions SET status='suspended' WHERE account_id=$1", [account]);
@@ -205,7 +210,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
   it('a pre-booking opt-out does not block the confirmation; an ambiguous send is recorded and never repeated', async () => {
     await db.query("UPDATE contacts SET opted_out_at=now() - interval '1 day' WHERE id=$1", [contacts[4]]);
     await customerWrote(contacts[4]);
-    const { appointment } = await staffBook(contacts[4], new Date('2026-12-10T05:30:00Z'));
+    const { appointment } = await staffBook(contacts[4], at('2026-12-10T05:30:00Z'));
     sends.text.mockRejectedValueOnce(new Error('socket hang up'));
     await expect(handleAppointmentNoticeJob(account, { appointmentId: appointment.id, version: 1, kind: 'confirmation' }))
       .rejects.toBeInstanceOf(UncertainDispatchError);
@@ -219,7 +224,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
 
   it('BOOK <CODE> confirms a public hold once; an unknown code falls through; a late code gets one queued reply per message', async () => {
     const { appointment: hold } = await worker((tx) => bookAppointment(tx, { accountId: account, source: 'public', serviceId: ids.service,
-      locationId: ids.location, staffId: ids.s1, startAt: new Date('2026-12-11T05:30:00Z'), bookingPageId: ids.page,
+      locationId: ids.location, staffId: ids.s1, startAt: at('2026-12-11T05:30:00Z'), bookingPageId: ids.page,
       sourceRef: sourceRefs.public(ids.page, randomUUID()) }));
     const message = (await customerWrote(contacts[5], 1)).rows[0].id as string;
     const input = { accountId: account, userId: owner, contactId: contacts[5], conversationId: conversations[contacts[5]],
@@ -239,7 +244,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
 
     // A real hold that lapsed before the message arrived: one reply, even when the inbound job retries.
     const { appointment: lapsed } = await worker((tx) => bookAppointment(tx, { accountId: account, source: 'public', serviceId: ids.service,
-      locationId: ids.location, staffId: ids.s1, startAt: new Date('2026-12-11T07:30:00Z'), bookingPageId: ids.page,
+      locationId: ids.location, staffId: ids.s1, startAt: at('2026-12-11T07:30:00Z'), bookingPageId: ids.page,
       sourceRef: sourceRefs.public(ids.page, randomUUID()) }));
     await db.query("UPDATE appointments SET hold_expires_at=now()-interval '1 hour' WHERE id=$1", [lapsed.id]);
     const late = { ...wrong, code: lapsed.hold_code as string };
@@ -256,7 +261,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
 
   it('the booked event alerts the practitioner when someone else booked, once', async () => {
     const { appointment } = await withTenant(asAdmin, (tx) => bookAppointment(tx, { accountId: account, source: 'staff', serviceId: ids.service,
-      locationId: ids.location, staffId: ids.s1, contactId: contacts[7], startAt: new Date('2026-12-12T05:30:00Z'), actorUserId: owner }));
+      locationId: ids.location, staffId: ids.s1, contactId: contacts[7], startAt: at('2026-12-12T05:30:00Z'), actorUserId: owner }));
     await handleAppointmentEventJob(account, { appointmentId: appointment.id, version: 1, kind: 'confirmed' });
     await handleAppointmentEventJob(account, { appointmentId: appointment.id, version: 1, kind: 'confirmed' });
     const alerts = (await db.query("SELECT user_id, title, link FROM notifications WHERE account_id=$1 AND type='appointment_booked'", [account])).rows;
