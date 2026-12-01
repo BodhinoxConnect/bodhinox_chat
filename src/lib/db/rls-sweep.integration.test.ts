@@ -29,9 +29,11 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   plan_versions: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plans: { reason: "public plan catalogue, read-only", appAccess: "select" },
   platform_audit_log: { reason: "platform console audit, owner policy only, append-only", appAccess: "none" },
+  platform_workspace_deletions: { reason: "platform admins' workspace deletion orders (who, why, when), owner policy only, written by crm_platform_delete_workspace, append-only", appAccess: "none" },
   platform_staff: { reason: "platform console team (staff emails and roles), owner policy only, crm_platform_staff_* definers", appAccess: "none" },
   rate_cards: { reason: "public price catalogue, read-only", appAccess: "select" },
   webhook_receipts: { reason: "provider webhook dedupe before a tenant is resolved, worker only", appAccess: "none" },
+  workspace_purges: { reason: "purge audit record of a deleted workspace (ids, dates, counts), outlives it; worker reads it and sets storage_cleared_at only", appAccess: "none" },
   worker_heartbeats: { reason: "worker liveness (Phase 15), no tenant data, worker policy only", appAccess: "none" },
   worker_schedule_state: { reason: "last cron minute the scheduler queued, no tenant data, worker policy only", appAccess: "none" },
 };

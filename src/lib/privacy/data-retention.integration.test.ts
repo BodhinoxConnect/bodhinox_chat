@@ -141,8 +141,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     // B is closing too, but its grace period has not ended.
     await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now()+interval '30 days')", [B]);
     const invoiceC = invoiceNumber(), invoiceB = invoiceNumber();
-    await withTenant({ accountId: C, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO invoices(number,subtotal_minor,total_minor) VALUES(${invoiceC},100,118)`, getWorkerPrisma());
-    await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO invoices(number,subtotal_minor,total_minor) VALUES(${invoiceB},100,118)`, getWorkerPrisma());
+    await withTenant({ accountId: C, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO invoices(number,subtotal_minor,total_minor) VALUES(${invoiceC},100,100)`, getWorkerPrisma());
+    await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO invoices(number,subtotal_minor,total_minor) VALUES(${invoiceB},100,100)`, getWorkerPrisma());
 
     // The function only acts on the workspace named by the caller's tenant scope.
     const mismatch = await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$queryRaw<{ reason: string }[]>`

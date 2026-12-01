@@ -21,6 +21,7 @@ import {
   CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, Facts, grantTone, Initials, keyLabel, lifecycleTone,
   StatusMessage, StatusPill,
 } from '../../../_components/console-ui';
+import { DeleteWorkspaceCard } from './delete-workspace-card';
 import { SubscriptionCard } from './subscription-card';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
@@ -56,6 +57,7 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
   const canSubscriptions = usePlatformCan('subscriptions');
   const canLifecycle = usePlatformCan('lifecycle');
   const canSupport = usePlatformCan('support');
+  const canDelete = usePlatformCan('delete_workspace');
 
   const load = useCallback(async () => {
     try {
@@ -161,7 +163,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
         title={tenant.name}
         description={(
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <StatusPill tone={lifecycleTone(tenant.lifecycle.status)}>{t(`lifecycle.${tenant.lifecycle.status}`)}</StatusPill>
+            {tenant.deletion_order
+              ? <StatusPill tone="red">{t('deleting')}</StatusPill>
+              : <StatusPill tone={lifecycleTone(tenant.lifecycle.status)}>{t(`lifecycle.${tenant.lifecycle.status}`)}</StatusPill>}
             {tenant.lifecycle.block_manual && <StatusPill tone="red">{t('manualBlocked')}</StatusPill>}
             {tenant.slug && <span>/w/{tenant.slug}</span>}
           </span>
@@ -200,7 +204,7 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
                     {t('suspendedBy', { email: tenant.lifecycle.suspended_by_email ?? '-', when: tenant.lifecycle.suspended_at ? format.dateTime(new Date(tenant.lifecycle.suspended_at), { dateStyle: 'medium', timeStyle: 'short' }) : '-' })}
                   </p>
                 )}
-                {closing && <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">{t('closingNote')}</p>}
+                {closing && !tenant.deletion_order && <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">{t('closingNote')}</p>}
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="lifecycle-reason">{t('reason')}</Label>
                   <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} onChange={(e) => setLifecycleReason(e.target.value)} />
@@ -283,6 +287,8 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           </ConsoleSection>
         </aside>
       </div>
+
+      {canDelete && <DeleteWorkspaceCard tenant={tenant} />}
     </div>
   );
 }

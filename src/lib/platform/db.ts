@@ -14,6 +14,7 @@ import {
   type PlatformAuditRow,
   type PlatformDemo,
   type PlatformDbErrorCode,
+  type PlatformDeletionPreview,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
   type PlatformOverview,
@@ -41,6 +42,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   invalid_subscription_status: 400, invalid_subscription_dates: 400, invalid_payment: 400,
   invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
   demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
+  demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -128,6 +130,41 @@ export async function platformTenant(accountId: string): Promise<PlatformTenantD
   const rows = await call((db) => db.$queryRaw<{ detail: PlatformTenantDetail | null }[]>`
     SELECT crm_platform_tenant(${accountId}::uuid) AS detail`);
   return rows[0]?.detail ?? null;
+}
+
+// ---------------------------------------------------------------- workspace deletion
+/** What deleting the workspace removes (counts only); null when it does not exist. */
+export async function platformDeletionPreview(accountId: string): Promise<PlatformDeletionPreview | null> {
+  const rows = await call((db) => db.$queryRaw<{ preview: Record<string, unknown> | null }[]>`
+    SELECT crm_platform_deletion_preview(${accountId}::uuid) AS preview`);
+  const p = rows[0]?.preview;
+  if (!p) return null;
+  return {
+    account_id: String(p.account_id), name: String(p.name), is_demo: p.is_demo === true, live_subscription: p.live_subscription === true,
+    ordered: p.ordered === true, members: num(p.members), sole_members: num(p.sole_members), contacts: num(p.contacts),
+    conversations: num(p.conversations), messages: num(p.messages), whatsapp_numbers: num(p.whatsapp_numbers),
+    instagram_accounts: num(p.instagram_accounts),
+  };
+}
+
+/** The ids among these (at most 100) that have a deletion order. */
+export async function platformDeletionOrders(accountIds: string[]): Promise<Set<string>> {
+  if (accountIds.length === 0) return new Set();
+  const rows = await call((db) => db.$queryRaw<{ account_id: string }[]>`
+    SELECT account_id::text AS account_id FROM crm_platform_deletion_orders(${accountIds.slice(0, 100)}::uuid[])`);
+  return new Set(rows.map((r) => r.account_id));
+}
+
+/**
+ * Orders the workspace deleted (validated, audited and the purge job queued in SQL, one call).
+ * created=false when it was already ordered. adminAccountId is the admin session's workspace.
+ */
+export async function platformDeleteWorkspace(input: { accountId: string; adminEmail: string; adminUserId: string; adminAccountId: string;
+  confirmName: string; reason: string }): Promise<{ created: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { created: boolean } }[]>`
+    SELECT crm_platform_delete_workspace(${input.accountId}::uuid, ${input.adminEmail}, ${input.adminUserId}::uuid,
+      ${input.adminAccountId}::uuid, ${input.confirmName}, ${input.reason}) AS result`);
+  return { created: rows[0]?.result?.created === true };
 }
 
 // ---------------------------------------------------------------- health

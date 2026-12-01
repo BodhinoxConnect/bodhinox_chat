@@ -145,9 +145,22 @@ async function cancelBilling(context: AuthContext): Promise<BillingCancelOutcome
   }
 }
 
-/** Cancels a pending deletion request (owner). */
+/**
+ * Cancels a pending deletion request (owner). A deletion a platform admin ordered cannot be
+ * cancelled: the database refuses the change (account_lifecycle trigger), answered as
+ * 'deletion_ordered'.
+ */
 export async function cancelWorkspaceDeletion(context: AuthContext): Promise<WorkspaceLifecycle> {
   if (!hasMinRole(context.role, 'owner')) throw new AccountActionError('owner_required', 403);
+  try {
+    return await cancelDeletionRequest(context);
+  } catch (error) {
+    if (error instanceof Error && /\bworkspace_deletion_ordered\b/.test(error.message)) throw new AccountActionError('deletion_ordered', 409);
+    throw error;
+  }
+}
+
+async function cancelDeletionRequest(context: AuthContext): Promise<WorkspaceLifecycle> {
   return withTenant(tenant(context), async (tx) => {
     const rows = await tx.$queryRaw<LifecycleRow[]>`
       UPDATE account_lifecycle SET status='active', deletion_requested_at=NULL, deletion_requested_by=NULL, purge_after=NULL, updated_at=now()

@@ -6495,6 +6495,7 @@
         "workspace_admin_suspended": "El operador del servicio ha suspendido este espacio de trabajo. Contacta con soporte.",
         "deletion_unavailable": "No se pudo registrar la solicitud de eliminación. Recarga la página e inténtalo de nuevo.",
         "no_deletion_request": "No hay ninguna solicitud de eliminación pendiente.",
+        "deletion_ordered": "El soporte de Bodhinox ordenó eliminar este espacio de trabajo. No se puede cancelar.",
         "invalid_name": "Introduce un nombre de espacio de trabajo de hasta 100 caracteres.",
         "email_unverified": "Verifica primero tu dirección de correo.",
         "workspace_limit": "Ya eres propietario del número máximo de espacios de trabajo.",
@@ -16993,7 +16994,9 @@
       "instagram": "Cuentas de Instagram",
       "shown": "{count, plural, one {# espacio mostrado} other {# espacios mostrados}}",
       "until": "hasta el {date}",
-      "trialUntil": "la prueba termina el {date}"
+      "trialUntil": "la prueba termina el {date}",
+      "deleting": "Eliminando",
+      "deletedNotice": "El espacio de trabajo se está eliminando. Saldrá de esta lista cuando termine la eliminación."
     },
     "tenant": {
       "loading": "Cargando espacio de trabajo…",
@@ -17059,6 +17062,54 @@
         "admin": "Administradores",
         "agent": "Agentes",
         "viewer": "Lectores"
+      },
+      "deleting": "Eliminando",
+      "delete": {
+        "title": "Zona de peligro",
+        "description": "Elimina de forma permanente este espacio de trabajo y todo su contenido.",
+        "button": "Eliminar espacio de trabajo",
+        "dialogTitle": "¿Eliminar {name}?",
+        "dialogIntro": "Esto borra el espacio de trabajo y todo su contenido: contactos, conversaciones, mensajes, campañas, flujos, pedidos, ajustes y archivos guardados.",
+        "permanent": "Es permanente. No se puede deshacer y el espacio de trabajo no se puede restaurar desde la consola.",
+        "willDelete": "Lo que se eliminará",
+        "counts": {
+          "members": "Miembros",
+          "contacts": "Contactos",
+          "conversations": "Conversaciones",
+          "messages": "Mensajes",
+          "whatsapp_numbers": "Números de WhatsApp",
+          "instagram_accounts": "Cuentas de Instagram"
+        },
+        "kept": "Se conservan las facturas fiscales de Bodhinox y el registro de auditoría de esta eliminación.",
+        "channels": "Los números de WhatsApp y las cuentas de Instagram conectados se desconectan de Bodhinox. Siguen registrados en Meta.",
+        "membersNote": "Los miembros conservan su acceso a Bodhinox y pierden el acceso a este espacio de trabajo. {count, plural, =0 {Todos los miembros pertenecen también a otro espacio de trabajo.} one {# miembro no tiene otro espacio de trabajo y recibirá uno nuevo y vacío en su próximo inicio de sesión.} other {# miembros no tienen otro espacio de trabajo y recibirán uno nuevo y vacío en su próximo inicio de sesión.}}",
+        "reason": "Motivo (al menos 10 caracteres)",
+        "confirmName": "Escribe el nombre del espacio de trabajo para confirmar: {name}",
+        "code": "Código del autenticador o de recuperación",
+        "cancel": "Cancelar",
+        "confirm": "Eliminar permanentemente",
+        "deleting": "Eliminando…",
+        "previewFailed": "No se pudo cargar lo que se eliminará. Recarga la página para intentarlo de nuevo.",
+        "ordered": "Eliminación ordenada por {email} el {when}. El espacio de trabajo se está eliminando.",
+        "refused": {
+          "demo": "El espacio de trabajo de demostración no se puede eliminar. Restablécelo desde la página Demo.",
+          "own": "Has iniciado sesión en este espacio de trabajo. Cambia a otro antes de eliminarlo.",
+          "live": "Este espacio de trabajo tiene una suscripción activa con el proveedor de pagos. Cancela primero la suscripción."
+        },
+        "errors": {
+          "failed": "No funcionó. Inténtalo de nuevo.",
+          "invalid": "Revisa el motivo, el nombre y el código.",
+          "name_mismatch": "El nombre no coincide. Escríbelo exactamente como se muestra.",
+          "reason_required": "Indica un motivo de al menos 10 caracteres.",
+          "mfa_required": "Introduce tu código del autenticador o de recuperación.",
+          "mfa_invalid": "Ese código no es válido o ya se usó. Introduce uno nuevo.",
+          "unknown_account": "Ese espacio de trabajo no existe.",
+          "demo_workspace": "El espacio de trabajo de demostración no se puede eliminar.",
+          "own_workspace": "Has iniciado sesión en este espacio de trabajo. Cambia primero a otro.",
+          "live_subscription": "Este espacio de trabajo tiene una suscripción activa. Cancela primero la suscripción.",
+          "rate_limited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+          "platform_forbidden": "Tu rol no puede eliminar espacios de trabajo."
+        }
       }
     },
     "states": {

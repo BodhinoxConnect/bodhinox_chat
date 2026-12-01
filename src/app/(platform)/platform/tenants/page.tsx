@@ -20,7 +20,7 @@ import { platformApi } from '../../_components/platform-api';
 import { usePlatformCan } from '../../_components/platform-role';
 import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
-  subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
+  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
 } from '../../_components/console-ui';
 
 const ALL = 'all';
@@ -90,10 +90,13 @@ function Subscribers() {
   };
   const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? null;
   const filtered = !!(state || plan || query);
+  // Set by the workspace page after a deletion was ordered.
+  const deleted = params.get('deleted') === '1';
 
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader title={t('title')} description={t('description')} />
+      {deleted && <StatusMessage>{t('deletedNotice')}</StatusMessage>}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" role="search">
         <form
@@ -170,7 +173,9 @@ function Subscribers() {
                     </div>
                     {/* The Status column is hidden on a narrow table: a held workspace still says so here. */}
                     {row.lifecycleStatus !== 'active' && (
-                      <StatusPill tone={lifecycleTone(row.lifecycleStatus)} className="my-1 @2xl:hidden">{t(`lifecycle.${row.lifecycleStatus}`)}</StatusPill>
+                      <StatusPill tone={row.deletionOrdered ? 'red' : lifecycleTone(row.lifecycleStatus)} className="my-1 @2xl:hidden">
+                        {row.deletionOrdered ? t('deleting') : t(`lifecycle.${row.lifecycleStatus}`)}
+                      </StatusPill>
                     )}
                     <div className="text-muted-foreground max-w-[10.5rem] truncate text-xs @md:max-w-[15rem]">{row.slug ? `/w/${row.slug}` : t('noLinkName')}</div>
                   </Td>
@@ -205,9 +210,11 @@ function Subscribers() {
                   </Td>
                   <Td hide="2xl">
                     <div className="flex flex-wrap gap-1">
-                      <StatusPill tone={lifecycleTone(row.lifecycleStatus)}>{t(`lifecycle.${row.lifecycleStatus}`)}</StatusPill>
+                      {row.deletionOrdered
+                        ? <StatusPill tone="red">{t('deleting')}</StatusPill>
+                        : <StatusPill tone={lifecycleTone(row.lifecycleStatus)}>{t(`lifecycle.${row.lifecycleStatus}`)}</StatusPill>}
                       {row.blockManual && <StatusPill tone="red">{t('manualBlocked')}</StatusPill>}
-                      {row.purgeDue && <StatusPill tone="amber">{t('purgeDue')}</StatusPill>}
+                      {row.purgeDue && !row.deletionOrdered && <StatusPill tone="amber">{t('purgeDue')}</StatusPill>}
                     </div>
                   </Td>
                   <Td hide="4xl" align="right">{row.memberCount}</Td>

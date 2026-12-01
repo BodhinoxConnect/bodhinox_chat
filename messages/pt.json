@@ -6495,6 +6495,7 @@
         "workspace_admin_suspended": "Este espaço de trabalho foi suspenso pelo operador do serviço. Fale com o suporte.",
         "deletion_unavailable": "Não foi possível registrar a solicitação de exclusão. Recarregue a página e tente novamente.",
         "no_deletion_request": "Não há solicitação de exclusão pendente.",
+        "deletion_ordered": "O suporte da Bodhinox ordenou a exclusão deste espaço de trabalho. Não é possível cancelar.",
         "invalid_name": "Digite um nome de espaço de trabalho com até 100 caracteres.",
         "email_unverified": "Verifique seu endereço de e-mail primeiro.",
         "workspace_limit": "Você já é proprietário do número máximo de espaços de trabalho.",
@@ -16993,7 +16994,9 @@
       "instagram": "Contas do Instagram",
       "shown": "{count, plural, one {# espaço exibido} other {# espaços exibidos}}",
       "until": "até {date}",
-      "trialUntil": "o teste termina em {date}"
+      "trialUntil": "o teste termina em {date}",
+      "deleting": "Excluindo",
+      "deletedNotice": "O espaço de trabalho está sendo excluído. Ele sai desta lista quando a remoção terminar."
     },
     "tenant": {
       "loading": "Carregando espaço de trabalho…",
@@ -17059,6 +17062,54 @@
         "admin": "Administradores",
         "agent": "Agentes",
         "viewer": "Leitores"
+      },
+      "deleting": "Excluindo",
+      "delete": {
+        "title": "Zona de perigo",
+        "description": "Exclui permanentemente este espaço de trabalho e tudo o que há nele.",
+        "button": "Excluir espaço de trabalho",
+        "dialogTitle": "Excluir {name}?",
+        "dialogIntro": "Isto apaga o espaço de trabalho e tudo o que há nele: contatos, conversas, mensagens, campanhas, fluxos, pedidos, configurações e arquivos armazenados.",
+        "permanent": "É permanente. Não pode ser desfeito e o espaço de trabalho não pode ser restaurado pelo console.",
+        "willDelete": "O que será excluído",
+        "counts": {
+          "members": "Membros",
+          "contacts": "Contatos",
+          "conversations": "Conversas",
+          "messages": "Mensagens",
+          "whatsapp_numbers": "Números de WhatsApp",
+          "instagram_accounts": "Contas do Instagram"
+        },
+        "kept": "As notas fiscais da Bodhinox e o registro de auditoria desta exclusão são mantidos.",
+        "channels": "Os números de WhatsApp e as contas do Instagram conectados são desconectados da Bodhinox. Eles continuam registrados na Meta.",
+        "membersNote": "Os membros mantêm o acesso à Bodhinox e perdem o acesso a este espaço de trabalho. {count, plural, =0 {Todos os membros também pertencem a outro espaço de trabalho.} one {# membro não tem outro espaço de trabalho e recebe um novo e vazio no próximo login.} other {# membros não têm outro espaço de trabalho e recebem um novo e vazio no próximo login.}}",
+        "reason": "Motivo (pelo menos 10 caracteres)",
+        "confirmName": "Digite o nome do espaço de trabalho para confirmar: {name}",
+        "code": "Código do autenticador ou de recuperação",
+        "cancel": "Cancelar",
+        "confirm": "Excluir permanentemente",
+        "deleting": "Excluindo…",
+        "previewFailed": "Não foi possível carregar o que será excluído. Recarregue a página para tentar novamente.",
+        "ordered": "Exclusão ordenada por {email} em {when}. O espaço de trabalho está sendo removido.",
+        "refused": {
+          "demo": "O espaço de trabalho de demonstração não pode ser excluído. Redefina-o na página Demo.",
+          "own": "Você está conectado a este espaço de trabalho. Mude para outro antes de excluí-lo.",
+          "live": "Este espaço de trabalho tem uma assinatura ativa no provedor de pagamentos. Cancele a assinatura primeiro."
+        },
+        "errors": {
+          "failed": "Não funcionou. Tente novamente.",
+          "invalid": "Verifique o motivo, o nome e o código.",
+          "name_mismatch": "O nome não corresponde. Digite-o exatamente como mostrado.",
+          "reason_required": "Informe um motivo com pelo menos 10 caracteres.",
+          "mfa_required": "Digite seu código do autenticador ou de recuperação.",
+          "mfa_invalid": "Esse código não é válido ou já foi usado. Digite um novo.",
+          "unknown_account": "Esse espaço de trabalho não existe.",
+          "demo_workspace": "O espaço de trabalho de demonstração não pode ser excluído.",
+          "own_workspace": "Você está conectado a este espaço de trabalho. Mude para outro primeiro.",
+          "live_subscription": "Este espaço de trabalho tem uma assinatura ativa. Cancele a assinatura primeiro.",
+          "rate_limited": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+          "platform_forbidden": "Sua função não pode excluir espaços de trabalho."
+        }
       }
     },
     "states": {

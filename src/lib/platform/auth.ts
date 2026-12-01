@@ -78,7 +78,7 @@ async function platformRole(email: string): Promise<{ role: PlatformRole; owner:
 }
 
 const adminOf = (context: AuthContext, access: { role: PlatformRole; owner: boolean }): PlatformAdmin =>
-  ({ userId: context.userId, sessionId: context.sessionId, email: context.user.email.trim().toLowerCase(), ...access });
+  ({ userId: context.userId, sessionId: context.sessionId, email: context.user.email.trim().toLowerCase(), accountId: context.accountId, ...access });
 
 export interface PlatformAccessOptions {
   /** What the route does; a role without it gets 403 'platform_forbidden'. Default 'read'. */

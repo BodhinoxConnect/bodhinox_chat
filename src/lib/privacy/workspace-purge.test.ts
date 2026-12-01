@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   options: [] as unknown[],
   check: null as string | null,
   finish: null as string | null,
+  ordered: false,
   purgeRow: [] as { cleared: boolean }[],
   storage: { configured: true, done: true, calls: 0 },
   updates: 0,
@@ -38,6 +39,7 @@ vi.mock('@/lib/db/tenant', () => ({
       $queryRaw: async (s: TemplateStringsArray) => {
         const q = text(s);
         h.sql.push(q);
+        if (q.includes('crm_workspace_deletion_ordered')) return [{ ordered: h.ordered }];
         if (q.includes('crm_workspace_purge_check')) return [{ reason: h.check }];
         if (q.includes('crm_workspace_purge_finish')) return [{ reason: h.finish }];
         if (q.includes('count(*)')) return [{ contacts: BigInt(3), messages: BigInt(12) }];
@@ -62,7 +64,7 @@ const ON = { WORKSPACE_PURGE_ENABLED: 'true' };
 
 beforeEach(() => {
   resetWorkspacePurgeScheduleForTests();
-  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, purgeRow: [{ cleared: false }], updates: 0 });
+  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, purgeRow: [{ cleared: false }], updates: 0 });
   h.storage = { configured: true, done: true, calls: 0 };
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -96,6 +98,21 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
     expect(h.storage.calls).toBe(0);
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining('dry run'), A, 'due', JSON.stringify({ contacts: 3, messages: 12 }));
+  });
+
+  it('purges a workspace a platform admin ordered deleted while the flag is off, reading the order in the purge transaction', async () => {
+    h.ordered = true;
+    const result = await runWorkspacePurge(A, {});
+    expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: true });
+    const order = h.sql.map((q) => (q.includes('deletion_ordered') ? 'order' : q.includes('purged_invoices') ? 'copy'
+      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : 'count'));
+    expect(order).toEqual(['order', 'check', 'count', 'copy', 'finish']);
+    expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
+    expect(h.storage.calls).toBe(1);
+    // With the flag on, the order is not consulted.
+    Object.assign(h, { sql: [] });
+    await runWorkspacePurge(A, ON);
+    expect(h.sql.some((q) => q.includes('deletion_ordered'))).toBe(false);
   });
 
   it('skips a workspace the re-check refuses (cancelled, not due, live subscription)', async () => {

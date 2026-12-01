@@ -57,7 +57,7 @@ beforeEach(() => {
 
 describe('requirePlatformAdmin', () => {
   it('admits an allowlisted admin with a verified factor and a recent MFA check', async () => {
-    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true });
+    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true, accountId: 'a1' });
     expect(h.staffLookups).toBe(0); // owners never depend on the staff table
     expect(h.mutationChecked).toBe(0);
   });
@@ -110,7 +110,7 @@ describe('requirePlatformAdmin', () => {
   it('admits active platform staff with their role, under the same MFA rule', async () => {
     h.session = { userId: 'u3', sessionId: 's3', accountId: 'a1', role: 'agent', user: { email: 'Billing@Bodhinox.test' } };
     h.staffRole = 'billing';
-    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u3', sessionId: 's3', email: 'billing@bodhinox.test', role: 'billing', owner: false });
+    await expect(requirePlatformAdmin(request())).resolves.toEqual({ userId: 'u3', sessionId: 's3', email: 'billing@bodhinox.test', role: 'billing', owner: false, accountId: 'a1' });
     expect(await getPlatformPageAccess()).toMatchObject({ kind: 'ok', admin: { role: 'billing', owner: false } });
     h.factor = false;
     await expect(requirePlatformAdmin(request())).rejects.toMatchObject({ code: 'mfa_enrollment_required' });
@@ -181,7 +181,7 @@ describe('MFA age', () => {
 
 describe('getPlatformPageAccess', () => {
   it('is null (render 404) unless configured and allowlisted; reports step-up for an admin', async () => {
-    expect(await getPlatformPageAccess()).toEqual({ kind: 'ok', admin: { userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true } });
+    expect(await getPlatformPageAccess()).toEqual({ kind: 'ok', admin: { userId: 'u1', sessionId: 's1', email: 'ops@bodhinox.test', role: 'super_admin', owner: true, accountId: 'a1' } });
     h.verifiedAt = hours(20);
     expect(await getPlatformPageAccess()).toEqual({ kind: 'step_up' });
     h.configured = false;

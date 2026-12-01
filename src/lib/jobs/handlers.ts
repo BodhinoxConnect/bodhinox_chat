@@ -619,7 +619,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One streamed workspace export into private storage, or the 7-day expiry sweep.
       await (await import('@/lib/jobs/workspace-export')).handleWorkspaceExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'workspace.purge')
-      // Re-checked under row locks; deletes nothing unless WORKSPACE_PURGE_ENABLED=true.
+      // Re-checked under row locks; deletes nothing unless WORKSPACE_PURGE_ENABLED=true or a platform admin ordered it.
       await (await import('@/lib/privacy/workspace-purge')).runWorkspacePurge(accountId);
     else if (job.type === 'platform.demo_seed')
       // Sample data for the demo workspace (console → Demo); re-checks is_demo under a row lock, fixed ids only.
