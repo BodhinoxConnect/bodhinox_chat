@@ -40,7 +40,10 @@ const hold = (startAt: Date, over: Partial<BookInput> = {}) => worker((tx) => bo
   sourceRef: sourceRefs.public(ids.page, randomUUID()), ...over }));
 const setPageCap = (n: number) => db.query('UPDATE appointment_settings SET max_active_holds_per_page=$2 WHERE account_id=$1', [account, n]);
 const clearHolds = () => db.query(`UPDATE appointments SET status='expired', hold_client_hash=NULL WHERE account_id=$1 AND status='held'`, [account]);
-const at = (iso: string) => new Date(iso);
+// Written for the week of 30 Nov 2026; moved forward by whole weeks so they are always in the future.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_MS = Math.max(0, Math.ceil((Date.now() - Date.parse('2026-11-23T00:00:00Z')) / WEEK_MS)) * WEEK_MS;
+const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment booking guards on PostgreSQL', { timeout: 180_000 }, () => {
   beforeAll(async () => {
