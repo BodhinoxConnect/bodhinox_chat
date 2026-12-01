@@ -1,0 +1,409 @@
+'use client';
+
+// The console's shared building blocks, on the app's own tokens (cards on --card with the
+// --border hairline, rounded-group radius, the text-* type scale): page header, stat card,
+// status pill, plan badge, table, section card, facts grid, empty / loading / error states and
+// dates. Presentation only; no data loading here.
+
+import type { ComponentType, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ShieldCheck } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InlineError } from '@/components/ui/inline-error';
+import { cn } from '@/lib/utils';
+import type { LifecycleStatus, SubscriptionState, SupportGrantStatus } from '@/types/platform';
+
+// ---------------------------------------------------------------------------
+// Page header
+
+/** One h1 per page, a one-line description, actions on the right, and the quiet audit reminder. */
+export function ConsolePageHeader({ title, description, actions, children, audited = true }: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  /** A toolbar row under the header (filters, a segmented control). */
+  children?: ReactNode;
+  /** Show the "every action is audited" line (pages without actions can turn it off). */
+  audited?: boolean;
+}) {
+  const t = useTranslations('Platform');
+  return (
+    <header data-slot="console-page-header" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_20rem]">
+          <h1 className="text-large-title text-foreground text-balance">{title}</h1>
+          {description ? <div className="text-subhead text-muted-foreground mt-1.5 max-w-[68ch]">{description}</div> : null}
+          {audited ? (
+            <p className="text-footnote text-muted-foreground/90 mt-2 flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+              {t('audited')}
+            </p>
+          ) : null}
+        </div>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      </div>
+      {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
+    </header>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+
+const CARD = 'rounded-group border border-border bg-card';
+
+/** A card with a heading (h2), an optional description and an action on the right. */
+export function ConsoleSection({ title, description, action, children, className, bodyClassName, testId }: {
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  testId?: string;
+}) {
+  return (
+    <section data-testid={testId} className={cn(CARD, 'flex min-w-0 flex-col', className)}>
+      {title || action ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
+          <div className="min-w-0 flex-1">
+            {title ? <h2 className="text-headline text-foreground flex flex-wrap items-center gap-2">{title}</h2> : null}
+            {description ? <div className="text-footnote text-muted-foreground mt-1 max-w-[68ch]">{description}</div> : null}
+          </div>
+          {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
+        </div>
+      ) : null}
+      <div className={cn('px-5 pb-5', !title && !action && 'pt-5', bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
+/** Label/value pairs in a grid: label above value, two columns from 640px. */
+export function Facts({ items, columns = 2, className }: {
+  items: ([ReactNode, ReactNode] | false | null | undefined)[];
+  columns?: 1 | 2 | 3;
+  className?: string;
+}) {
+  return (
+    <dl className={cn('grid gap-x-6 gap-y-4', columns >= 2 && 'sm:grid-cols-2', columns === 3 && 'lg:grid-cols-3', className)}>
+      {items.filter((x): x is [ReactNode, ReactNode] => !!x).map(([label, value], i) => (
+        <div key={i} className="min-w-0">
+          <dt className="text-footnote text-muted-foreground">{label}</dt>
+          <dd className="text-callout text-foreground mt-0.5 break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A count tile. With `href` the whole card is the link (hover lift, focus ring). */
+export function StatCard({ label, value, sublabel, href, size = 'md', tile = false, testId }: {
+  label: ReactNode;
+  value: number;
+  sublabel?: ReactNode;
+  href?: string;
+  size?: 'lg' | 'md' | 'sm';
+  /** A borderless tile for use inside a card (never a card inside a card). */
+  tile?: boolean;
+  testId?: string;
+}) {
+  const format = useFormatter();
+  const body = (
+    <>
+      <span className="text-footnote text-muted-foreground font-medium">{label}</span>
+      <span className={cn('text-foreground font-semibold tracking-tight tabular-nums',
+        size === 'lg' ? 'text-[34px] leading-10' : size === 'md' ? 'text-[26px] leading-8' : 'text-[20px] leading-7')}>
+        {format.number(value)}
+      </span>
+      {sublabel ? <span className="text-footnote text-muted-foreground">{sublabel}</span> : null}
+    </>
+  );
+  const base = cn(tile ? 'rounded-control bg-card-2 justify-center' : CARD, 'flex h-full min-w-0 flex-col gap-1', size === 'sm' ? 'px-4 py-3' : 'p-4 sm:p-5');
+  if (!href) return <div data-testid={testId} className={base}>{body}</div>;
+  return (
+    <Link data-testid={testId} href={href}
+      className={cn(base, 'transition-[background-color,border-color,transform] duration-150 hover:-translate-y-px',
+        tile ? 'hover:bg-accent' : 'hover:border-input hover:bg-card-2',
+        'focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2')}>
+      {body}
+    </Link>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pills and badges
+
+export type Tone = 'green' | 'blue' | 'amber' | 'red' | 'neutral';
+
+// The app's chip style (see the sidebar's role chip): a 12% tint and a deep text colour, lighter in dark mode.
+const TONES: Record<Tone, { pill: string; dot: string }> = {
+  green: { pill: 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-300', dot: 'bg-emerald-500' },
+  blue: { pill: 'bg-blue-500/12 text-blue-800 dark:text-blue-300', dot: 'bg-blue-500' },
+  amber: { pill: 'bg-amber-500/14 text-amber-800 dark:text-amber-300', dot: 'bg-amber-500' },
+  red: { pill: 'bg-red-500/12 text-red-800 dark:text-red-300', dot: 'bg-red-500' },
+  neutral: { pill: 'bg-muted text-muted-foreground', dot: 'bg-muted-foreground/60' },
+};
+
+/** A status with a fixed colour meaning; the text always says it, so colour is never the only signal. */
+export function StatusPill({ tone, children, className, title }: { tone: Tone; children: ReactNode; className?: string; title?: string }) {
+  return (
+    <span data-slot="status-pill" data-tone={tone} title={title}
+      className={cn('inline-flex h-6 w-fit max-w-full shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap', TONES[tone].pill, className)}>
+      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', TONES[tone].dot)} />
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+export const subscriptionStateTone = (state: SubscriptionState | 'admin_suspended' | 'closing'): Tone =>
+  ({ paid: 'green', trial: 'blue', past_due: 'amber', billing_suspended: 'red', cancelled: 'red', free: 'neutral', admin_suspended: 'red', closing: 'amber' } as const)[state] ?? 'neutral';
+
+/**
+ * Which label a subscription state shows: the list's 'free' state covers both a workspace on the
+ * Free plan and one with no subscription at all (legacy, resolving to another plan); only the first
+ * reads "Free".
+ */
+export const subscriptionLabel = (state: SubscriptionState, planId: string): SubscriptionState | 'none' =>
+  (state === 'free' && planId !== 'free' ? 'none' : state);
+
+export const subscriptionStatusTone = (status: string): Tone =>
+  ({ active: 'green', trialing: 'blue', past_due: 'amber', grace: 'amber', suspended: 'red', cancelled: 'red', incomplete: 'neutral' } as Record<string, Tone>)[status] ?? 'neutral';
+
+export const lifecycleTone = (status: LifecycleStatus): Tone => (status === 'active' ? 'green' : status === 'closing' ? 'amber' : 'red');
+
+export const grantTone = (status: SupportGrantStatus): Tone =>
+  ({ requested: 'amber', approved: 'green', denied: 'red', revoked: 'red', expired: 'neutral' } as const)[status];
+
+/** A stored key as words: "campaign_recipients" -> "Campaign recipients". */
+const ACRONYMS: Record<string, string> = { ai: 'AI', api: 'API', id: 'id', gst: 'GST', mfa: 'MFA', sms: 'SMS', url: 'URL', whatsapp: 'WhatsApp' };
+export const keyLabel = (key: string) => {
+  const words = key.split(/[_.]+/).filter(Boolean).map((w) => ACRONYMS[w.toLowerCase()] ?? w.toLowerCase());
+  if (words.length === 0) return key;
+  if (words[0] === words[0].toLowerCase()) words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+  return words.join(' ');
+};
+
+/** A plan id as people say it: "pro" -> "Pro". */
+export const planLabel = (id: string, name?: string | null) => name || (id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ') : '');
+
+/** The plan's name with its version as a quiet "v1". */
+export function PlanBadge({ id, name, version, className }: { id: string; name?: string | null; version?: number | null; className?: string }) {
+  return (
+    <span data-slot="plan-badge" title={id}
+      className={cn('border-border bg-card-2 text-foreground inline-flex h-6 w-fit shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap', className)}>
+      {planLabel(id, name)}
+      {version !== null && version !== undefined ? <span className="text-muted-foreground font-normal tabular-nums">v{version}</span> : null}
+    </span>
+  );
+}
+
+/** A small neutral tag (Demo, Owner, Purge due). */
+export function Tag({ children, tone = 'neutral', className }: { children: ReactNode; tone?: 'neutral' | 'primary'; className?: string }) {
+  return (
+    <span className={cn('inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[11px] font-semibold tracking-[0.01em] whitespace-nowrap',
+      tone === 'primary' ? 'bg-primary-soft-2 text-primary' : 'bg-muted text-muted-foreground', className)}>
+      {children}
+    </span>
+  );
+}
+
+/** Initials in a tinted circle (the app's avatar fallback style). */
+export function Initials({ name, email, className }: { name?: string | null; email?: string | null; className?: string }) {
+  const source = (name || email || '?').trim();
+  const words = source.split(/[\s@._-]+/).filter(Boolean);
+  const letters = (words.length > 1 ? words[0][0] + words[1][0] : source.slice(0, 2)).toUpperCase();
+  return (
+    <span aria-hidden className={cn('bg-primary/12 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', className)}>
+      {letters}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Dates
+
+/** A short date (or date and time) with the full timestamp on hover; "-" when empty. */
+export function ConsoleDate({ value, time = false, relative = false, className }: { value: string | null | undefined; time?: boolean; relative?: boolean; className?: string }) {
+  const format = useFormatter();
+  if (!value) return <span className={cn('text-muted-foreground', className)}>-</span>;
+  const date = new Date(value);
+  const full = format.dateTime(date, { dateStyle: 'full', timeStyle: 'long' });
+  const text = relative ? format.relativeTime(date) : format.dateTime(date, time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+  return <time dateTime={value} title={full} className={className}>{text}</time>;
+}
+
+// ---------------------------------------------------------------------------
+// Tables
+
+/** The table's own width (a container query, not the window) at which a lower-priority column appears. */
+type Hide = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
+// Literal classes so Tailwind sees them. @sm 24rem, @md 28rem, @lg 32rem, @xl 36rem, @2xl 42rem,
+// @3xl 48rem, @4xl 56rem, @5xl 64rem, @6xl 72rem, @7xl 80rem of table width.
+const HIDE: Record<Hide, string> = {
+  sm: 'hidden @sm:table-cell', md: 'hidden @md:table-cell', lg: 'hidden @lg:table-cell', xl: 'hidden @xl:table-cell',
+  '2xl': 'hidden @2xl:table-cell', '3xl': 'hidden @3xl:table-cell', '4xl': 'hidden @4xl:table-cell', '5xl': 'hidden @5xl:table-cell',
+  '6xl': 'hidden @6xl:table-cell', '7xl': 'hidden @7xl:table-cell',
+};
+
+/**
+ * A table on a card. Columns marked `hide` drop out when the table itself is narrower than their size
+ * (so the sidebar and page padding are accounted for), and the header sticks to the top of the page
+ * while it scrolls. Only if the remaining columns still do not fit does the table scroll sideways, with
+ * a shadow on the edge that has more columns; nothing is ever clipped.
+ */
+export function ConsoleTable({ children, label, testId, className }: {
+  children: ReactNode;
+  label?: string;
+  testId?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const wide = el.scrollWidth > el.clientWidth + 1;
+      setOverflowing(wide);
+      setMore(wide && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <div data-testid={testId} className={cn(CARD, '@container relative min-w-0 overflow-clip', className)}>
+      <div ref={ref} className={overflowing ? 'overflow-x-auto' : undefined}
+        tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={overflowing ? label : undefined}>
+        <table aria-label={label} className="w-full border-separate border-spacing-0 text-sm">{children}</table>
+      </div>
+      <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 right-0 w-6 shadow-[inset_-14px_0_12px_-12px_rgb(0_0_0/0.22)] transition-opacity duration-150',
+        more ? 'opacity-100' : 'opacity-0')} />
+    </div>
+  );
+}
+
+export function Th({ children, align = 'left', hide, wrap = false, className }: {
+  children?: ReactNode;
+  align?: 'left' | 'right';
+  hide?: Hide;
+  /** Let a long header take two lines (narrow numeric columns). */
+  wrap?: boolean;
+  className?: string;
+}) {
+  return (
+    <th scope="col"
+      className={cn('bg-card-2 border-border text-muted-foreground sticky top-0 z-10 h-10 border-b px-3 py-2 text-[11px] leading-tight font-semibold tracking-[0.04em] uppercase first:pl-5 last:pr-5',
+        wrap ? 'max-w-28 whitespace-normal' : 'whitespace-nowrap', align === 'right' ? 'text-right' : 'text-left', hide && HIDE[hide], className)}>
+      {children}
+    </th>
+  );
+}
+
+export function Td({ children, align = 'left', hide, className, title }: { children?: ReactNode; align?: 'left' | 'right'; hide?: Hide; className?: string; title?: string }) {
+  return (
+    <td title={title}
+      className={cn('border-border h-14 border-b px-3 py-2.5 align-middle first:pl-5 last:pr-5 group-last/row:border-b-0',
+        align === 'right' && 'text-right tabular-nums', hide && HIDE[hide], className)}>
+      {children}
+    </td>
+  );
+}
+
+/** A table row; `onOpen` makes the whole row open the item (its link stays the keyboard target). */
+export function Tr({ children, onOpen, className, testId }: { children: ReactNode; onOpen?: () => void; className?: string; testId?: string }) {
+  return (
+    <tr data-testid={testId}
+      onClick={onOpen ? (event) => {
+        // A click on a link, button or field inside the row does its own thing.
+        if ((event.target as HTMLElement).closest('a,button,input,textarea,select,label')) return;
+        if (window.getSelection()?.toString()) return;
+        onOpen();
+      } : undefined}
+      className={cn('group/row transition-colors duration-100', onOpen ? 'hover:bg-card-2 cursor-pointer' : 'hover:bg-card-2/60', className)}>
+      {children}
+    </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Empty, loading and error states
+
+export function ConsoleEmpty({ icon, title, body, action }: { icon?: ComponentType<{ className?: string }>; title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className={cn(CARD, 'py-6')}>
+      <EmptyState icon={icon} title={title} body={body} action={action} />
+    </div>
+  );
+}
+
+export function ConsoleError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className={CARD}>
+      <InlineError message={message} onRetry={onRetry} />
+    </div>
+  );
+}
+
+function Bone({ className }: { className?: string }) {
+  return <div className={cn('bg-muted animate-pulse rounded-md motion-reduce:animate-none', className)} />;
+}
+
+/** Skeleton rows shaped like a ConsoleTable. */
+export function TableSkeleton({ rows = 6, columns = 5 }: { rows?: number; columns?: number }) {
+  const t = useTranslations('UiPrimitives');
+  return (
+    <div role="status" aria-label={t('loading')} className={cn(CARD, 'overflow-hidden')}>
+      <div className="bg-card-2 border-border flex h-10 items-center gap-6 border-b px-5">
+        {Array.from({ length: columns }, (_, i) => <Bone key={i} className="h-2.5 w-16" />)}
+      </div>
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="border-border flex h-14 items-center gap-6 border-b px-5 last:border-b-0">
+          <div className="flex w-56 flex-col gap-1.5"><Bone className="h-3 w-40" /><Bone className="h-2.5 w-24" /></div>
+          {Array.from({ length: columns - 1 }, (_, i) => <Bone key={i} className={cn('h-3', i % 2 ? 'w-14' : 'w-20', i > 1 && 'hidden md:block')} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Skeleton stat cards. */
+export function StatsSkeleton({ count = 4, className }: { count?: number; className?: string }) {
+  const t = useTranslations('UiPrimitives');
+  return (
+    <div role="status" aria-label={t('loading')} className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className={cn(CARD, 'flex flex-col gap-3 p-5')}><Bone className="h-3 w-24" /><Bone className="h-7 w-16" /></div>
+      ))}
+    </div>
+  );
+}
+
+/** Skeleton section cards. */
+export function CardSkeleton({ count = 2, lines = 4, className }: { count?: number; lines?: number; className?: string }) {
+  const t = useTranslations('UiPrimitives');
+  return (
+    <div role="status" aria-label={t('loading')} className={cn('flex flex-col gap-4', className)}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className={cn(CARD, 'flex flex-col gap-3 p-5')}>
+          <Bone className="h-4 w-40" />
+          {Array.from({ length: lines }, (_, l) => <Bone key={l} className={cn('h-3', l % 2 ? 'w-1/2' : 'w-3/4')} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A status line after an action (role=status), styled quietly. */
+export function StatusMessage({ children }: { children: ReactNode }) {
+  return <p role="status" className="text-callout text-foreground bg-card-2 border-border rounded-control border px-3 py-2">{children}</p>;
+}

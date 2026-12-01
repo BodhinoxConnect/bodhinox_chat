@@ -6,22 +6,21 @@
 // diagnostics access. No customer content is shown or reachable from here.
 
 import { use, useCallback, useEffect, useState } from 'react';
-import { Building2, ScrollText } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, ChevronLeft, ScrollText } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { buttonVariants, Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { EmptyState } from '@/components/ui/empty-state';
-import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PageHeader } from '@/components/ui/page-header';
-import { PageLoading } from '@/components/ui/page-loading';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
 import { errorCode, platformApi, PlatformApiError } from '../../../_components/platform-api';
 import { usePlatformCan } from '../../../_components/platform-role';
+import {
+  CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, Facts, grantTone, Initials, keyLabel, lifecycleTone,
+  StatusMessage, StatusPill,
+} from '../../../_components/console-ui';
 import { SubscriptionCard } from './subscription-card';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
@@ -30,6 +29,17 @@ const held = (tenant: PlatformTenantDetail) => tenant.lifecycle.status === 'admi
   || (tenant.lifecycle.status === 'closing' && tenant.lifecycle.suspend_reason !== null);
 
 const SUPPORT_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'invalid_duration', 'support_request_open'] as const;
+
+
+function BackLink() {
+  const t = useTranslations('Platform.tenant');
+  return (
+    <Link href="/platform/tenants" className="text-subhead text-muted-foreground hover:text-foreground inline-flex min-h-8 w-fit items-center gap-1 rounded-md">
+      <ChevronLeft className="size-4" aria-hidden />
+      {t('back')}
+    </Link>
+  );
+}
 
 export default function PlatformTenantPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -113,123 +123,166 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
     }
   }
 
-  if (state === 'loading') return <PageLoading />;
-  if (state === 'missing') return <EmptyState icon={Building2} title={t('notFound')} />;
-  if (state === 'failed' || !tenant) return <InlineError message={t('loadFailed')} onRetry={() => { setState('loading'); void load(); }} />;
+  if (state === 'loading') {
+    return (
+      <div className="flex flex-col gap-6">
+        <BackLink />
+        <div role="status" aria-label={t('loading')} className="flex flex-col gap-2">
+          <div className="bg-muted h-8 w-64 animate-pulse rounded-md motion-reduce:animate-none" />
+          <div className="bg-muted h-4 w-40 animate-pulse rounded-md motion-reduce:animate-none" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <CardSkeleton count={3} lines={4} />
+          <CardSkeleton count={1} lines={6} />
+        </div>
+      </div>
+    );
+  }
+  if (state === 'missing') return <div className="flex flex-col gap-6"><BackLink /><ConsoleEmpty icon={Building2} title={t('notFound')} /></div>;
+  if (state === 'failed' || !tenant) {
+    return (
+      <div className="flex flex-col gap-6">
+        <BackLink />
+        <ConsoleError message={t('loadFailed')} onRetry={() => { setState('loading'); void load(); }} />
+      </div>
+    );
+  }
 
-  const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short' }) : '-');
   const closing = tenant.lifecycle.status === 'closing';
   const isHeld = held(tenant);
   const reasonOk = lifecycleReason.trim().length >= 10;
+  const members = Object.entries(tenant.members);
+  const memberTotal = members.reduce((sum, [, n]) => sum + n, 0);
+  const usage = Object.entries(tenant.usage);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={tenant.name} className="mb-0"
-        subtitle={<span className="font-mono text-xs">{tenant.account_id}</span>}
-        moreActions={[{ label: t('auditLink'), href: `/platform/audit?accountId=${tenant.account_id}`, icon: ScrollText }]}>
-        <Badge variant={tenant.lifecycle.status === 'active' ? 'secondary' : 'destructive'}>{t(`lifecycle.${tenant.lifecycle.status}`)}</Badge>
-        {tenant.lifecycle.block_manual && <Badge variant="destructive">{t('manualBlocked')}</Badge>}
-      </PageHeader>
+      <BackLink />
+      <ConsolePageHeader
+        title={tenant.name}
+        description={(
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <StatusPill tone={lifecycleTone(tenant.lifecycle.status)}>{t(`lifecycle.${tenant.lifecycle.status}`)}</StatusPill>
+            {tenant.lifecycle.block_manual && <StatusPill tone="red">{t('manualBlocked')}</StatusPill>}
+            {tenant.slug && <span>/w/{tenant.slug}</span>}
+          </span>
+        )}
+        actions={(
+          <Link href={`/platform/audit?accountId=${tenant.account_id}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11 sm:min-h-9' })}>
+            <ScrollText className="size-4" aria-hidden />
+            {t('auditLink')}
+          </Link>
+        )}
+      />
+      {message && <StatusMessage>{message}</StatusMessage>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>{t('summary')}</CardTitle></CardHeader>
-          <CardContent>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              <dt className="text-muted-foreground">{t('owner')}</dt><dd>{tenant.owner_email ?? '-'}</dd>
-              {tenant.slug && (<><dt className="text-muted-foreground">{t('linkName')}</dt><dd>/w/{tenant.slug}</dd></>)}
-              <dt className="text-muted-foreground">{t('created')}</dt><dd>{when(tenant.created_at)}</dd>
-              <dt className="text-muted-foreground">{t('plan')}</dt>
-              <dd>{tenant.plan_id}{tenant.plan_version !== null && ` v${tenant.plan_version}`}</dd>
-              <dt className="text-muted-foreground">{t('subscription')}</dt>
-              <dd>{tenant.subscription ? `${tenant.subscription.status}${tenant.subscription.interval ? ` · ${tenant.subscription.interval}` : ''}` : t('noSubscription')}</dd>
-              {tenant.subscription?.current_period_end && (<><dt className="text-muted-foreground">{t('periodEnd')}</dt><dd>{when(tenant.subscription.current_period_end)}</dd></>)}
-              <dt className="text-muted-foreground">{t('members')}</dt>
-              <dd>{Object.entries(tenant.members).map(([role, n]) => `${role} ${n}`).join(' · ') || '0'}</dd>
-              <dt className="text-muted-foreground">{t('openReconciliation')}</dt><dd>{tenant.open_reconciliation_items}</dd>
-              {tenant.lifecycle.purge_after && (<><dt className="text-muted-foreground">{t('purgeAfter')}</dt><dd>{when(tenant.lifecycle.purge_after)}</dd></>)}
-            </dl>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>{t('usage')}</CardTitle></CardHeader>
-          <CardContent>
-            {Object.keys(tenant.usage).length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('noUsage')}</p>
-            ) : (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                {Object.entries(tenant.usage).map(([metric, value]) => (
-                  <div key={metric} className="contents"><dt className="text-muted-foreground">{metric}</dt><dd>{format.number(Number(value))}</dd></div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage(saved); await load(); }} />
+
+          <ConsoleSection title={t('usage')}>
+            {usage.length === 0 ? <p className="text-callout text-muted-foreground">{t('noUsage')}</p> : (
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {usage.map(([metric, value]) => (
+                  <div key={metric} className="bg-card-2 rounded-control px-3 py-2.5">
+                    <dt className="text-footnote text-muted-foreground truncate" title={metric}>{keyLabel(metric)}</dt>
+                    <dd className="text-foreground mt-0.5 text-lg font-semibold tabular-nums">{format.number(Number(value))}</dd>
+                  </div>
                 ))}
               </dl>
             )}
-          </CardContent>
-        </Card>
+          </ConsoleSection>
+
+          {canLifecycle && (
+            <ConsoleSection title={t('lifecycleTitle')} description={t('lifecycleHelp')}>
+              <div className="flex flex-col gap-4">
+                {isHeld && (
+                  <p className="text-callout rounded-control border border-red-500/25 bg-red-500/8 px-3 py-2.5">
+                    {t('suspendedBy', { email: tenant.lifecycle.suspended_by_email ?? '-', when: tenant.lifecycle.suspended_at ? format.dateTime(new Date(tenant.lifecycle.suspended_at), { dateStyle: 'medium', timeStyle: 'short' }) : '-' })}
+                  </p>
+                )}
+                {closing && <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">{t('closingNote')}</p>}
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="lifecycle-reason">{t('reason')}</Label>
+                  <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} onChange={(e) => setLifecycleReason(e.target.value)} />
+                </div>
+                <label className="flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8">
+                  <Checkbox checked={blockManual} onCheckedChange={(v) => setBlockManual(v === true)} />
+                  {t('blockManual')}
+                </label>
+                <div className="border-border flex flex-wrap items-center gap-2 border-t pt-4">
+                  {isHeld ? (
+                    <Button type="button" disabled={busy || !reasonOk} onClick={() => void setLifecycle('active')}>{t('reactivate')}</Button>
+                  ) : (
+                    <Button type="button" variant="destructive" disabled={busy || !reasonOk} onClick={() => void setLifecycle('admin_suspended')}>
+                      {t('suspend')}
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" disabled={busy || !reasonOk || blockManual === tenant.lifecycle.block_manual}
+                    onClick={() => void saveManualBlock()}>
+                    {t('saveManualBlock')}
+                  </Button>
+                </div>
+              </div>
+            </ConsoleSection>
+          )}
+
+          {canSupport && (
+            <ConsoleSection title={t('supportTitle')} description={t('supportHelp')}>
+              <div className="flex flex-col gap-4">
+                {tenant.support_grants.length > 0 && (
+                  <ul className="divide-border border-border divide-y rounded-control border">
+                    {tenant.support_grants.map((g) => (
+                      <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
+                        <span className="text-foreground min-w-0 basis-full truncate sm:basis-0 sm:flex-1" title={g.requested_by_email}>{g.requested_by_email}</span>
+                        <StatusPill tone={grantTone(g.status)}>{t(`grantStatus.${g.status}`)}</StatusPill>
+                        <ConsoleDate value={g.requested_at} time className="text-muted-foreground text-xs" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form onSubmit={requestSupport} className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="support-reason">{t('reason')}</Label>
+                    <Textarea id="support-reason" required minLength={10} maxLength={1000} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} />
+                  </div>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="flex w-48 flex-col gap-1.5">
+                      <Label htmlFor="support-minutes">{t('minutes')}</Label>
+                      <Input id="support-minutes" type="number" min={15} max={1440} step={15} value={supportMinutes} onChange={(e) => setSupportMinutes(e.target.value)} />
+                    </div>
+                    <Button type="submit" variant="outline" disabled={busy || supportReason.trim().length < 10}>{t('requestSupport')}</Button>
+                  </div>
+                </form>
+              </div>
+            </ConsoleSection>
+          )}
+        </div>
+
+        {/* First on a phone (right after the header), the right-hand column from 1024px. */}
+        <aside className="order-first flex min-w-0 flex-col gap-4 lg:order-none" aria-label={t('summary')}>
+          <ConsoleSection title={t('owner')}>
+            <div className="flex min-w-0 items-center gap-3">
+              <Initials email={tenant.owner_email} className="size-10 text-sm" />
+              <span className="text-callout text-foreground min-w-0 break-all">{tenant.owner_email ?? '-'}</span>
+            </div>
+          </ConsoleSection>
+          <ConsoleSection title={t('summary')}>
+            <Facts columns={1} items={[
+              tenant.slug ? [t('linkName'), `/w/${tenant.slug}`] : null,
+              [t('created'), <ConsoleDate key="c" value={tenant.created_at} />],
+              [t('members'), members.length === 0 ? '0' : (
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium tabular-nums">{format.number(memberTotal)}</span>
+                  <span className="text-footnote text-muted-foreground">{members.map(([role, n]) => t('memberRole', { role: t.has(`roles.${role}`) ? t(`roles.${role}`) : role, count: n })).join(' · ')}</span>
+                </span>
+              )],
+              [t('openReconciliation'), <span key="r" className="tabular-nums">{tenant.open_reconciliation_items}</span>],
+              tenant.lifecycle.purge_after ? [t('purgeAfter'), <ConsoleDate key="p" value={tenant.lifecycle.purge_after} time />] : null,
+              [t('workspaceId'), <span key="i" className="text-footnote font-mono break-all">{tenant.account_id}</span>],
+            ]} />
+          </ConsoleSection>
+        </aside>
       </div>
-
-      {canSubscriptions && <SubscriptionCard tenant={tenant} onSaved={async (saved) => { setMessage(saved); await load(); }} />}
-
-      {canLifecycle && <Card>
-        <CardHeader><CardTitle>{t('lifecycleTitle')}</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {isHeld && (
-            <p className="text-sm">{t('suspendedBy', { email: tenant.lifecycle.suspended_by_email ?? '-', when: when(tenant.lifecycle.suspended_at) })}</p>
-          )}
-          {closing && <p className="text-sm">{t('closingNote')}</p>}
-          <p className="text-muted-foreground text-xs">{t('lifecycleHelp')}</p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lifecycle-reason">{t('reason')}</Label>
-            <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} onChange={(e) => setLifecycleReason(e.target.value)} />
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={blockManual} onCheckedChange={(v) => setBlockManual(v === true)} />
-            {t('blockManual')}
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {isHeld ? (
-              <Button type="button" disabled={busy || !reasonOk} onClick={() => void setLifecycle('active')}>{t('reactivate')}</Button>
-            ) : (
-              <Button type="button" variant="destructive" disabled={busy || !reasonOk} onClick={() => void setLifecycle('admin_suspended')}>
-                {t('suspend')}
-              </Button>
-            )}
-            <Button type="button" variant="outline" disabled={busy || !reasonOk || blockManual === tenant.lifecycle.block_manual}
-              onClick={() => void saveManualBlock()}>
-              {t('saveManualBlock')}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>}
-
-      {canSupport && <Card>
-        <CardHeader><CardTitle>{t('supportTitle')}</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-muted-foreground text-xs">{t('supportHelp')}</p>
-          {tenant.support_grants.length > 0 && (
-            <ul className="divide-border divide-y text-sm">
-              {tenant.support_grants.map((g) => (
-                <li key={g.id} className="flex flex-wrap gap-x-3 py-1.5">
-                  <span>{g.requested_by_email}</span>
-                  <Badge variant="outline">{t(`grantStatus.${g.status}`)}</Badge>
-                  <span className="text-muted-foreground">{when(g.requested_at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form onSubmit={requestSupport} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="support-reason">{t('reason')}</Label>
-              <Textarea id="support-reason" required minLength={10} maxLength={1000} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} />
-            </div>
-            <div className="flex max-w-xs flex-col gap-1.5">
-              <Label htmlFor="support-minutes">{t('minutes')}</Label>
-              <Input id="support-minutes" type="number" min={15} max={1440} step={15} value={supportMinutes} onChange={(e) => setSupportMinutes(e.target.value)} />
-            </div>
-            <Button type="submit" className="self-start" disabled={busy || supportReason.trim().length < 10}>{t('requestSupport')}</Button>
-          </form>
-        </CardContent>
-      </Card>}
-
-      {message && <p role="status" className="text-sm">{message}</p>}
     </div>
   );
 }

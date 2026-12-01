@@ -9,20 +9,19 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Building2 } from 'lucide-react';
+import { Building2, Camera, ChevronRight, MessageCircle, Search } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { InlineError } from '@/components/ui/inline-error';
-import { PageHeader } from '@/components/ui/page-header';
-import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { TenantListRow, TenantPage } from '@/lib/platform/tenants';
-import { TENANT_STATE_FILTERS, type PlatformPlanRow } from '@/types/platform';
+import { TENANT_STATE_FILTERS, type PlatformDemo, type PlatformPlanRow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
+import { usePlatformCan } from '../../_components/platform-role';
+import {
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
+  subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
+} from '../../_components/console-ui';
 
 const ALL = 'all';
 
@@ -49,6 +48,8 @@ function Subscribers() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [demoId, setDemoId] = useState<string | null>(null);
+  const canDemo = usePlatformCan('demo');
 
   const load = useCallback(async (after: string | null) => {
     setBusy(true);
@@ -74,6 +75,11 @@ function Subscribers() {
   useEffect(() => {
     platformApi<{ plans: PlatformPlanRow[] }>('/api/platform/plans').then((c) => setPlans(c.plans), () => setPlans([]));
   }, []);
+  // Only to tag the demo workspace in the list (roles that may see the Demo page).
+  useEffect(() => {
+    if (!canDemo) return;
+    platformApi<{ demo: PlatformDemo | null }>('/api/platform/demo').then((d) => setDemoId(d.demo?.account_id ?? null), () => setDemoId(null));
+  }, [canDemo]);
 
   /** Filters live in the URL, so the overview can link to them and a reload keeps them. */
   const setFilter = (key: 'state' | 'plan' | 'search', value: string) => {
@@ -82,103 +88,157 @@ function Subscribers() {
     else next.delete(key);
     router.replace(`/platform/tenants${next.size ? `?${next}` : ''}`);
   };
-  const day = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: 'medium' }) : '-');
+  const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? null;
+  const filtered = !!(state || plan || query);
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title={t('title')} className="mb-0" />
-      <div className="flex flex-wrap items-end gap-2">
+    <div className="flex flex-col gap-6">
+      <ConsolePageHeader title={t('title')} description={t('description')} />
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" role="search">
         <form
-          className="flex min-w-0 flex-1 basis-72 gap-2"
+          className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-[1_1_20rem]"
           onSubmit={(e) => {
             e.preventDefault();
             setFilter('search', search.trim());
           }}
         >
-          <Input value={search} maxLength={200} placeholder={t('searchPlaceholder')} onChange={(e) => setSearch(e.target.value)} aria-label={t('searchPlaceholder')} />
-          <Button type="submit" variant="outline" disabled={busy}>
+          <div className="relative min-w-0 flex-1">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
+            <Input value={search} maxLength={200} placeholder={t('searchPlaceholder')} onChange={(e) => setSearch(e.target.value)}
+              aria-label={t('searchPlaceholder')} className="min-h-11 pl-9 sm:min-h-9" />
+          </div>
+          <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy}>
             {t('search')}
           </Button>
         </form>
-        <Select value={state || ALL} onValueChange={(v) => setFilter('state', !v || v === ALL ? '' : String(v))}>
-          <SelectTrigger className="min-h-11 w-48 sm:min-h-9" aria-label={t('stateFilter')}>
-            <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allStates') : tp(`states.${v}`))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t('allStates')}</SelectItem>
-            {TENANT_STATE_FILTERS.map((s) => <SelectItem key={s} value={s}>{tp(`states.${s}`)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={plan || ALL} onValueChange={(v) => setFilter('plan', !v || v === ALL ? '' : String(v))}>
-          <SelectTrigger className="min-h-11 w-40 sm:min-h-9" aria-label={t('planFilter')}>
-            <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : v)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t('allPlans')}</SelectItem>
-            {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} ({p.id})</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      {failed && <InlineError message={t('loadFailed')} onRetry={() => void load(null)} />}
-      {rows === null && !failed && <PageLoading />}
-      {rows !== null && rows.length === 0 && <EmptyState icon={Building2} title={t('empty')} />}
-      {rows !== null && rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('columns.workspace')}</TableHead>
-                <TableHead>{t('columns.owner')}</TableHead>
-                <TableHead>{t('columns.plan')}</TableHead>
-                <TableHead>{t('columns.subscription')}</TableHead>
-                <TableHead>{t('columns.until')}</TableHead>
-                <TableHead>{t('columns.lifecycle')}</TableHead>
-                <TableHead className="text-right">{t('columns.members')}</TableHead>
-                <TableHead className="text-right">{t('columns.channels')}</TableHead>
-                <TableHead>{t('columns.created')}</TableHead>
-                <TableHead>{t('columns.lastSignIn')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.accountId}>
-                  <TableCell>
-                    <Link href={`/platform/tenants/${row.accountId}`} className="font-medium hover:underline">
-                      {row.name}
-                    </Link>
-                    {row.slug && <div className="text-muted-foreground text-xs">/w/{row.slug}</div>}
-                  </TableCell>
-                  <TableCell>
-                    <div>{row.ownerName ?? '-'}</div>
-                    <div className="text-muted-foreground text-xs">{row.ownerEmail ?? '-'}</div>
-                  </TableCell>
-                  <TableCell>
-                    {row.planId}
-                    {row.planVersion !== null && <span className="text-muted-foreground"> v{row.planVersion}</span>}
-                  </TableCell>
-                  <TableCell>{tp(`states.${row.subscriptionState}`)}</TableCell>
-                  <TableCell className="text-muted-foreground">{day(row.subscriptionState === 'trial' ? row.trialEndsAt : row.currentPeriodEnd)}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      <Badge variant={row.lifecycleStatus === 'active' ? 'secondary' : 'destructive'}>{t(`lifecycle.${row.lifecycleStatus}`)}</Badge>
-                      {row.blockManual && <Badge variant="destructive">{t('manualBlocked')}</Badge>}
-                      {row.purgeDue && <Badge variant="outline">{t('purgeDue')}</Badge>}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{row.memberCount}</TableCell>
-                  <TableCell className="text-right tabular-nums" title={t('channelsHint')}>{row.whatsappNumbers} · {row.instagramAccounts}</TableCell>
-                  <TableCell className="text-muted-foreground">{day(row.createdAt)}</TableCell>
-                  <TableCell className="text-muted-foreground">{day(row.lastSignInAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="flex gap-2">
+          <Select value={state || ALL} onValueChange={(v) => setFilter('state', !v || v === ALL ? '' : String(v))}>
+            <SelectTrigger className="min-h-11 min-w-0 flex-1 sm:min-h-9 sm:w-52 sm:flex-none" aria-label={t('stateFilter')}>
+              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allStates') : tp(`states.${v}`))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t('allStates')}</SelectItem>
+              {TENANT_STATE_FILTERS.map((s) => <SelectItem key={s} value={s}>{tp(`states.${s}`)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={plan || ALL} onValueChange={(v) => setFilter('plan', !v || v === ALL ? '' : String(v))}>
+            <SelectTrigger className="min-h-11 min-w-0 flex-1 sm:min-h-9 sm:w-40 sm:flex-none" aria-label={t('planFilter')}>
+              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : (planName(v) ?? v))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t('allPlans')}</SelectItem>
+              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
+        {filtered && (
+          <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" onClick={() => { setSearch(''); router.replace('/platform/tenants'); }}>
+            {t('clearFilters')}
+          </Button>
+        )}
+      </div>
+
+      {failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load(null)} />}
+      {rows === null && !failed && <TableSkeleton columns={7} />}
+      {rows !== null && rows.length === 0 && !failed && <ConsoleEmpty icon={Building2} title={t('empty')} />}
+      {rows !== null && rows.length > 0 && (
+        <ConsoleTable label={t('title')} testId="platform-tenants">
+          <thead>
+            <tr>
+              <Th>{t('columns.workspace')}</Th>
+              <Th hide="5xl">{t('columns.owner')}</Th>
+              <Th hide="md">{t('columns.plan')}</Th>
+              <Th>{t('columns.subscription')}</Th>
+              <Th hide="2xl">{t('columns.lifecycle')}</Th>
+              <Th hide="4xl" align="right">{t('columns.members')}</Th>
+              <Th hide="4xl" align="right">{t('columns.channels')}</Th>
+              <Th hide="7xl">{t('columns.created')}</Th>
+              <Th hide="7xl">{t('columns.lastSignIn')}</Th>
+              <Th className="w-10"><span className="sr-only">{t('open')}</span></Th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const href = `/platform/tenants/${row.accountId}`;
+              return (
+                <Tr key={row.accountId} onOpen={() => router.push(href)} testId="platform-tenant-row">
+                  <Td>
+                    <div className="flex max-w-[10.5rem] min-w-0 items-center gap-2 @md:max-w-[15rem]">
+                      <Link href={href} className="text-foreground truncate font-medium hover:underline">{row.name}</Link>
+                      {row.accountId === demoId && <Tag tone="primary">{t('demoTag')}</Tag>}
+                    </div>
+                    {/* The Status column is hidden on a narrow table: a held workspace still says so here. */}
+                    {row.lifecycleStatus !== 'active' && (
+                      <StatusPill tone={lifecycleTone(row.lifecycleStatus)} className="my-1 @2xl:hidden">{t(`lifecycle.${row.lifecycleStatus}`)}</StatusPill>
+                    )}
+                    <div className="text-muted-foreground max-w-[10.5rem] truncate text-xs @md:max-w-[15rem]">{row.slug ? `/w/${row.slug}` : t('noLinkName')}</div>
+                  </Td>
+                  <Td hide="5xl">
+                    <div className="flex max-w-[12rem] min-w-0 items-center gap-2.5">
+                      <Initials name={row.ownerName} email={row.ownerEmail} className="size-7 text-[11px]" />
+                      <div className="min-w-0">
+                        <div className="text-foreground truncate">{row.ownerName ?? '-'}</div>
+                        <div className="text-muted-foreground truncate text-xs" title={row.ownerEmail ?? undefined}>{row.ownerEmail ?? '-'}</div>
+                      </div>
+                    </div>
+                  </Td>
+                  <Td hide="md"><PlanBadge id={row.planId} name={planName(row.planId)} version={row.planVersion} /></Td>
+                  <Td>
+                    {(() => {
+                      const shown = subscriptionLabel(row.subscriptionState, row.planId);
+                      const until = row.subscriptionState === 'trial' ? row.trialEndsAt : row.currentPeriodEnd;
+                      return (
+                        <>
+                          <StatusPill tone={subscriptionStateTone(row.subscriptionState)} title={shown === 'none' ? undefined : tp(`states.${row.subscriptionState}`)}>
+                            {tp(`statesShort.${shown}`)}
+                          </StatusPill>
+                          {until && (
+                            <div className="text-muted-foreground mt-1 text-xs whitespace-nowrap"
+                              title={format.dateTime(new Date(until), { dateStyle: 'full', timeStyle: 'long' })}>
+                              {t(row.subscriptionState === 'trial' ? 'trialUntil' : 'until', { date: format.dateTime(new Date(until), { dateStyle: 'medium' }) })}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </Td>
+                  <Td hide="2xl">
+                    <div className="flex flex-wrap gap-1">
+                      <StatusPill tone={lifecycleTone(row.lifecycleStatus)}>{t(`lifecycle.${row.lifecycleStatus}`)}</StatusPill>
+                      {row.blockManual && <StatusPill tone="red">{t('manualBlocked')}</StatusPill>}
+                      {row.purgeDue && <StatusPill tone="amber">{t('purgeDue')}</StatusPill>}
+                    </div>
+                  </Td>
+                  <Td hide="4xl" align="right">{row.memberCount}</Td>
+                  <Td hide="4xl" align="right" title={t('channelsHint')}>
+                    <span className="inline-flex items-center justify-end gap-3 whitespace-nowrap">
+                      <span className={row.whatsappNumbers ? 'text-foreground inline-flex items-center gap-1' : 'text-muted-foreground/70 inline-flex items-center gap-1'}>
+                        <MessageCircle className="size-3.5" aria-label={t('whatsapp')} />{row.whatsappNumbers}
+                      </span>
+                      <span className={row.instagramAccounts ? 'text-foreground inline-flex items-center gap-1' : 'text-muted-foreground/70 inline-flex items-center gap-1'}>
+                        <Camera className="size-3.5" aria-label={t('instagram')} />{row.instagramAccounts}
+                      </span>
+                    </span>
+                  </Td>
+                  <Td hide="7xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.createdAt} /></Td>
+                  <Td hide="7xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.lastSignInAt} /></Td>
+                  <Td className="text-muted-foreground w-10 pl-0"><ChevronRight className="size-4" aria-hidden /></Td>
+                </Tr>
+              );
+            })}
+          </tbody>
+        </ConsoleTable>
       )}
-      {cursor && (
-        <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => void load(cursor)}>
-          {t('loadMore')}
-        </Button>
+      {rows !== null && rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-footnote text-muted-foreground">{t('shown', { count: rows.length })}</p>
+          {cursor && (
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy} onClick={() => void load(cursor)}>
+              {t('loadMore')}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
