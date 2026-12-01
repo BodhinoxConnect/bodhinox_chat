@@ -18,6 +18,9 @@ let inviter: Workspace;
 async function signUp(page: Page, user: SeededUser, path = '/signup') {
   await page.goto(path);
   await page.locator('#fullName').fill(`E2E ${user.email.split('@')[0]}`);
+  // Asked only without an invitation (an invited person joins a named workspace).
+  const business = page.locator('#workspaceName');
+  if (await business.count()) await business.fill('E2E Business');
   await page.locator('#email').fill(user.email);
   await page.locator('#password').fill(user.password);
   await page.locator('#confirmPassword').fill(user.password);
