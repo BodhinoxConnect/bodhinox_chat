@@ -65,7 +65,7 @@ export default function PlatformHome() {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <ConsoleSection title={t('overview.activity')}>
+            <ConsoleSection title={t('overview.activity')} bodyClassName="flex-1">
               <div className="grid grid-cols-2 gap-3">
                 <StatCard tile size="sm" label={t('overview.signups7')} value={overview.signups_7d} />
                 <StatCard tile size="sm" label={t('overview.signups30')} value={overview.signups_30d} />
@@ -73,19 +73,15 @@ export default function PlatformHome() {
                 <StatCard tile size="sm" label={t('overview.paidEnding')} value={overview.paid_ending_7d} href={list('state=paid')} />
               </div>
             </ConsoleSection>
-            <ConsoleSection title={t('overview.channels')}>
-              <ul className="divide-border flex flex-col divide-y">
+            {/* Two tiles stacked to the height of the sign-up card beside it. */}
+            <ConsoleSection title={t('overview.channels')} bodyClassName="flex-1">
+              <div className="grid h-full grid-cols-2 gap-3 lg:grid-cols-1 lg:grid-rows-2">
                 {([[MessageCircle, t('overview.whatsappNumbers'), overview.whatsapp_numbers], [Camera, t('overview.instagramAccounts'), overview.instagram_accounts]] as const)
                   .map(([Icon, label, value]) => (
-                    <li key={label} className="flex min-h-14 items-center gap-3 py-2">
-                      <span className="bg-card-2 border-border text-muted-foreground flex size-9 items-center justify-center rounded-control border">
-                        <Icon className="size-[18px]" aria-hidden />
-                      </span>
-                      <span className="text-callout text-foreground flex-1">{label}</span>
-                      <span className="text-foreground text-[22px] leading-7 font-semibold tracking-tight tabular-nums">{format.number(value)}</span>
-                    </li>
+                    <StatCard key={label} tile size="sm" value={value}
+                      label={<span className="flex items-center gap-1.5"><Icon className="size-3.5 shrink-0" aria-hidden />{label}</span>} />
                   ))}
-              </ul>
+              </div>
             </ConsoleSection>
           </div>
 

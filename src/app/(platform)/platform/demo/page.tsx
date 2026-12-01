@@ -74,7 +74,7 @@ function DemoContent() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link href={`/platform/tenants/${demo.account_id}`} className={buttonVariants({ variant: 'outline' })}>{t('openDetail')}</Link>
+                <Link href={`/platform/tenants/${demo.account_id}`} className={buttonVariants({ variant: 'secondary' })}>{t('openDetail')}</Link>
                 <Button type="button" disabled={busy || working} onClick={() => void act('/api/platform/demo/reset', t('resetQueued'))}>
                   {t('reset')}
                 </Button>

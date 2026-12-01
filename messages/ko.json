@@ -16991,7 +16991,9 @@
       "noLinkName": "링크 이름 없음",
       "whatsapp": "WhatsApp 번호",
       "instagram": "Instagram 계정",
-      "shown": "{count, plural, other {워크스페이스 #개 표시}}"
+      "shown": "{count, plural, other {워크스페이스 #개 표시}}",
+      "until": "{date}까지",
+      "trialUntil": "체험 종료 {date}"
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17119,7 +17121,9 @@
       "groupDates": "날짜",
       "groupPayment": "결제",
       "statusFromPayment": "결제를 기록하면 상태가 활성으로 바뀝니다.",
-      "reasonHint": "두 감사 기록에 모두 기록됩니다."
+      "reasonHint": "두 감사 기록에 모두 기록됩니다.",
+      "noSubscription": "구독 없음",
+      "legacyUnlimited": "기존 워크스페이스: 한도 없음"
     },
     "support": {
       "title": "지원팀 접근",
@@ -17383,7 +17387,8 @@
       "cancelled": "취소됨",
       "free": "무료",
       "admin_suspended": "정지됨",
-      "closing": "종료 중"
+      "closing": "종료 중",
+      "none": "구독 없음"
     }
   },
   "Marketing": {

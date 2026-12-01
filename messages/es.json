@@ -16991,7 +16991,9 @@
       "noLinkName": "Sin nombre de enlace",
       "whatsapp": "Números de WhatsApp",
       "instagram": "Cuentas de Instagram",
-      "shown": "{count, plural, one {# espacio mostrado} other {# espacios mostrados}}"
+      "shown": "{count, plural, one {# espacio mostrado} other {# espacios mostrados}}",
+      "until": "hasta el {date}",
+      "trialUntil": "la prueba termina el {date}"
     },
     "tenant": {
       "loading": "Cargando espacio de trabajo…",
@@ -17119,7 +17121,9 @@
       "groupDates": "Fechas",
       "groupPayment": "Pago",
       "statusFromPayment": "Registrar un pago pone el estado en Activa.",
-      "reasonHint": "Se registra en ambos registros de auditoría."
+      "reasonHint": "Se registra en ambos registros de auditoría.",
+      "noSubscription": "Sin suscripción",
+      "legacyUnlimited": "Espacio antiguo: sin límites"
     },
     "support": {
       "title": "Acceso de soporte",
@@ -17383,7 +17387,8 @@
       "cancelled": "Cancelada",
       "free": "Gratis",
       "admin_suspended": "Suspendida",
-      "closing": "Cerrando"
+      "closing": "Cerrando",
+      "none": "Sin suscripción"
     }
   },
   "Marketing": {

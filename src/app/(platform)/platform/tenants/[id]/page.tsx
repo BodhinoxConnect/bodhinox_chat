@@ -167,7 +167,7 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           </span>
         )}
         actions={(
-          <Link href={`/platform/audit?accountId=${tenant.account_id}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 sm:min-h-9' })}>
+          <Link href={`/platform/audit?accountId=${tenant.account_id}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11 sm:min-h-9' })}>
             <ScrollText className="size-4" aria-hidden />
             {t('auditLink')}
           </Link>
@@ -258,7 +258,8 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4" aria-label={t('summary')}>
+        {/* First on a phone (right after the header), the right-hand column from 1024px. */}
+        <aside className="order-first flex min-w-0 flex-col gap-4 lg:order-none" aria-label={t('summary')}>
           <ConsoleSection title={t('owner')}>
             <div className="flex min-w-0 items-center gap-3">
               <Initials email={tenant.owner_email} className="size-10 text-sm" />

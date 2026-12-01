@@ -127,6 +127,10 @@ test('a platform admin uses every console page', async ({ page }) => {
   const paidRow = page.getByTestId('platform-tenant-row').filter({ hasText: paid.name });
   await expect(paidRow).toContainText('Paid');
   await expect(page.getByTestId('platform-tenant-row').filter({ hasText: held.name })).toContainText('Suspended by support');
+  // On the Free plan reads "Free"; no subscription row at all (legacy Enterprise) reads "No subscription".
+  await expect(page.getByTestId('platform-tenant-row').filter({ hasText: held.name })).toContainText('Free');
+  await expect(page.getByTestId('platform-tenant-row').filter({ hasText: admin.name })).toContainText('No subscription');
+  await expect(paidRow).toContainText('until');
   await shoot(page, 'subscribers', [...WIDE, ...PHONE]);
   await shoot(page, 'subscribers', [WIDE[0], ...PHONE], true);
 

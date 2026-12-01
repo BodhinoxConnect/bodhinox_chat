@@ -123,8 +123,13 @@ export function SubscriptionCard({ tenant, canChange = true, onSaved }: {
       action={canChange ? <Button type="button" variant="outline" onClick={start}>{t('change')}</Button> : undefined}
     >
       <Facts columns={3} items={[
-        [t('plan'), sub ? <PlanBadge key="p" id={sub.plan_id} version={sub.plan_version} /> : <span key="p" className="text-muted-foreground">{t('none')}</span>],
-        [t('status'), sub ? <StatusPill key="s" tone={subscriptionStatusTone(sub.status)}>{t(`statuses.${sub.status}`)}</StatusPill> : '-'],
+        [t('plan'), sub ? <PlanBadge key="p" id={sub.plan_id} version={sub.plan_version} /> : <PlanBadge key="p" id={tenant.plan_id} version={tenant.plan_version} />],
+        [t('status'), sub ? <StatusPill key="s" tone={subscriptionStatusTone(sub.status)}>{t(`statuses.${sub.status}`)}</StatusPill> : (
+          <span key="s" className="flex flex-col gap-1">
+            <StatusPill tone="neutral">{t('noSubscription')}</StatusPill>
+            <span className="text-footnote text-muted-foreground">{t('legacyUnlimited')}</span>
+          </span>
+        )],
         [t('billing'), sub?.has_provider_subscription ? t('billedByProvider') : t('notBilledAutomatically')],
         [t('trialEnds'), <ConsoleDate key="t" value={sub?.trial_ends_at} />],
         [t('paidUntil'), <ConsoleDate key="u" value={sub?.current_period_end} />],

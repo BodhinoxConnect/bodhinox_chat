@@ -10,7 +10,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, Camera, ChevronRight, MessageCircle, Search } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,7 +20,7 @@ import { platformApi } from '../../_components/platform-api';
 import { usePlatformCan } from '../../_components/platform-role';
 import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
-  subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
+  subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
 } from '../../_components/console-ui';
 
 const ALL = 'all';
@@ -36,6 +36,7 @@ export default function PlatformTenantsPage() {
 function Subscribers() {
   const t = useTranslations('Platform.tenants');
   const tp = useTranslations('Platform');
+  const format = useFormatter();
   const router = useRouter();
   const params = useSearchParams();
   const state = params.get('state') ?? '';
@@ -146,15 +147,14 @@ function Subscribers() {
           <thead>
             <tr>
               <Th>{t('columns.workspace')}</Th>
-              <Th hide="4xl">{t('columns.owner')}</Th>
+              <Th hide="5xl">{t('columns.owner')}</Th>
               <Th hide="md">{t('columns.plan')}</Th>
               <Th>{t('columns.subscription')}</Th>
-              <Th hide="3xl" wrap>{t('columns.until')}</Th>
               <Th hide="2xl">{t('columns.lifecycle')}</Th>
-              <Th hide="7xl" align="right">{t('columns.members')}</Th>
-              <Th hide="6xl" align="right">{t('columns.channels')}</Th>
+              <Th hide="4xl" align="right">{t('columns.members')}</Th>
+              <Th hide="4xl" align="right">{t('columns.channels')}</Th>
               <Th hide="7xl">{t('columns.created')}</Th>
-              <Th hide="6xl">{t('columns.lastSignIn')}</Th>
+              <Th hide="7xl">{t('columns.lastSignIn')}</Th>
               <Th className="w-10"><span className="sr-only">{t('open')}</span></Th>
             </tr>
           </thead>
@@ -174,8 +174,8 @@ function Subscribers() {
                     )}
                     <div className="text-muted-foreground max-w-[10.5rem] truncate text-xs @md:max-w-[15rem]">{row.slug ? `/w/${row.slug}` : t('noLinkName')}</div>
                   </Td>
-                  <Td hide="4xl">
-                    <div className="flex max-w-[14rem] min-w-0 items-center gap-2.5">
+                  <Td hide="5xl">
+                    <div className="flex max-w-[12rem] min-w-0 items-center gap-2.5">
                       <Initials name={row.ownerName} email={row.ownerEmail} className="size-7 text-[11px]" />
                       <div className="min-w-0">
                         <div className="text-foreground truncate">{row.ownerName ?? '-'}</div>
@@ -185,10 +185,23 @@ function Subscribers() {
                   </Td>
                   <Td hide="md"><PlanBadge id={row.planId} name={planName(row.planId)} version={row.planVersion} /></Td>
                   <Td>
-                    <StatusPill tone={subscriptionStateTone(row.subscriptionState)} title={tp(`states.${row.subscriptionState}`)}>{tp(`statesShort.${row.subscriptionState}`)}</StatusPill>
-                  </Td>
-                  <Td hide="3xl" className="text-muted-foreground whitespace-nowrap">
-                    <ConsoleDate value={row.subscriptionState === 'trial' ? row.trialEndsAt : row.currentPeriodEnd} />
+                    {(() => {
+                      const shown = subscriptionLabel(row.subscriptionState, row.planId);
+                      const until = row.subscriptionState === 'trial' ? row.trialEndsAt : row.currentPeriodEnd;
+                      return (
+                        <>
+                          <StatusPill tone={subscriptionStateTone(row.subscriptionState)} title={shown === 'none' ? undefined : tp(`states.${row.subscriptionState}`)}>
+                            {tp(`statesShort.${shown}`)}
+                          </StatusPill>
+                          {until && (
+                            <div className="text-muted-foreground mt-1 text-xs whitespace-nowrap"
+                              title={format.dateTime(new Date(until), { dateStyle: 'full', timeStyle: 'long' })}>
+                              {t(row.subscriptionState === 'trial' ? 'trialUntil' : 'until', { date: format.dateTime(new Date(until), { dateStyle: 'medium' }) })}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </Td>
                   <Td hide="2xl">
                     <div className="flex flex-wrap gap-1">
@@ -197,8 +210,8 @@ function Subscribers() {
                       {row.purgeDue && <StatusPill tone="amber">{t('purgeDue')}</StatusPill>}
                     </div>
                   </Td>
-                  <Td hide="7xl" align="right">{row.memberCount}</Td>
-                  <Td hide="6xl" align="right" title={t('channelsHint')}>
+                  <Td hide="4xl" align="right">{row.memberCount}</Td>
+                  <Td hide="4xl" align="right" title={t('channelsHint')}>
                     <span className="inline-flex items-center justify-end gap-3 whitespace-nowrap">
                       <span className={row.whatsappNumbers ? 'text-foreground inline-flex items-center gap-1' : 'text-muted-foreground/70 inline-flex items-center gap-1'}>
                         <MessageCircle className="size-3.5" aria-label={t('whatsapp')} />{row.whatsappNumbers}
@@ -209,7 +222,7 @@ function Subscribers() {
                     </span>
                   </Td>
                   <Td hide="7xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.createdAt} /></Td>
-                  <Td hide="6xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.lastSignInAt} /></Td>
+                  <Td hide="7xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.lastSignInAt} /></Td>
                   <Td className="text-muted-foreground w-10 pl-0"><ChevronRight className="size-4" aria-hidden /></Td>
                 </Tr>
               );

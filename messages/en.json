@@ -16991,7 +16991,9 @@
       "noLinkName": "No link name",
       "whatsapp": "WhatsApp numbers",
       "instagram": "Instagram accounts",
-      "shown": "{count, plural, one {# workspace shown} other {# workspaces shown}}"
+      "shown": "{count, plural, one {# workspace shown} other {# workspaces shown}}",
+      "until": "until {date}",
+      "trialUntil": "trial ends {date}"
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17119,7 +17121,9 @@
       "groupDates": "Dates",
       "groupPayment": "Payment",
       "statusFromPayment": "Recording a payment sets the status to Active.",
-      "reasonHint": "Recorded in both audit trails."
+      "reasonHint": "Recorded in both audit trails.",
+      "noSubscription": "No subscription",
+      "legacyUnlimited": "Legacy workspace: no finite limits"
     },
     "support": {
       "title": "Support access",
@@ -17383,7 +17387,8 @@
       "cancelled": "Cancelled",
       "free": "Free",
       "admin_suspended": "Suspended",
-      "closing": "Closing"
+      "closing": "Closing",
+      "none": "No subscription"
     }
   },
   "Marketing": {

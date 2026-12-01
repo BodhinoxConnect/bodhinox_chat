@@ -120,7 +120,7 @@ export function StatCard({ label, value, sublabel, href, size = 'md', tile = fal
       {sublabel ? <span className="text-footnote text-muted-foreground">{sublabel}</span> : null}
     </>
   );
-  const base = cn(tile ? 'rounded-control bg-card-2' : CARD, 'flex h-full min-w-0 flex-col gap-1', size === 'sm' ? 'px-4 py-3' : 'p-4 sm:p-5');
+  const base = cn(tile ? 'rounded-control bg-card-2 justify-center' : CARD, 'flex h-full min-w-0 flex-col gap-1', size === 'sm' ? 'px-4 py-3' : 'p-4 sm:p-5');
   if (!href) return <div data-testid={testId} className={base}>{body}</div>;
   return (
     <Link data-testid={testId} href={href}
@@ -159,6 +159,14 @@ export function StatusPill({ tone, children, className, title }: { tone: Tone; c
 
 export const subscriptionStateTone = (state: SubscriptionState | 'admin_suspended' | 'closing'): Tone =>
   ({ paid: 'green', trial: 'blue', past_due: 'amber', billing_suspended: 'red', cancelled: 'red', free: 'neutral', admin_suspended: 'red', closing: 'amber' } as const)[state] ?? 'neutral';
+
+/**
+ * Which label a subscription state shows: the list's 'free' state covers both a workspace on the
+ * Free plan and one with no subscription at all (legacy, resolving to another plan); only the first
+ * reads "Free".
+ */
+export const subscriptionLabel = (state: SubscriptionState, planId: string): SubscriptionState | 'none' =>
+  (state === 'free' && planId !== 'free' ? 'none' : state);
 
 export const subscriptionStatusTone = (status: string): Tone =>
   ({ active: 'green', trialing: 'blue', past_due: 'amber', grace: 'amber', suspended: 'red', cancelled: 'red', incomplete: 'neutral' } as Record<string, Tone>)[status] ?? 'neutral';

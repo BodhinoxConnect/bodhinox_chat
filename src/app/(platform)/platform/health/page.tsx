@@ -16,7 +16,7 @@ import type { PlatformFailedJobRow } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
-  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, StatCard, StatusPill, TableSkeleton, Td, Th, Tr,
+  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, StatusPill, TableSkeleton, Td, Th, Tr,
 } from '../../_components/console-ui';
 
 const REQUEUE_ERRORS = ['reason_required', 'not_found', 'not_failed', 'needs_reconciliation'] as const;
@@ -32,7 +32,8 @@ function AllClear() {
 }
 
 /** A count that only draws attention when it is not zero. */
-function Count({ value }: { value: number }) {
+function Count({ value, pill = false }: { value: number; pill?: boolean }) {
+  if (pill) return <StatusPill tone={value > 0 ? 'amber' : 'neutral'} className="text-sm">{value}</StatusPill>;
   return <span className={value > 0 ? 'text-foreground font-semibold' : 'text-muted-foreground/70'}>{value}</span>;
 }
 
@@ -50,21 +51,16 @@ function PlatformHealthPageContent() {
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!data && !failed && (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <CardSkeleton key={i} count={1} lines={1} />)}</div>
           <TableSkeleton columns={6} rows={4} />
+          <CardSkeleton count={2} lines={1} />
         </>
       )}
       {data && (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <StatCard label={t('integrations')} value={data.integrations.length} />
-            <StatCard label={t('backlog')} value={data.backlog.reduce((sum, row) => sum + row.items, 0)} />
-            <StatCard label={t('failed.title')} value={data.failedJobs.length} />
-          </div>
           {!data.sharedKeyCheck && <p className="text-footnote text-muted-foreground">{t('sharedKeyOff')}</p>}
 
           <section className="flex flex-col gap-3" aria-labelledby="health-integrations">
-            <h2 id="health-integrations" className="text-title-3 text-foreground">{t('integrations')}</h2>
+            <h2 id="health-integrations" className="text-title-3 text-foreground flex items-center gap-2">{t('integrations')}<Count value={data.integrations.length} pill /></h2>
             {data.integrations.length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
               <ConsoleTable label={t('integrations')}>
                 <thead>
@@ -100,7 +96,7 @@ function PlatformHealthPageContent() {
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="health-backlog">
-            <h2 id="health-backlog" className="text-title-3 text-foreground">{t('backlog')}</h2>
+            <h2 id="health-backlog" className="text-title-3 text-foreground flex items-center gap-2">{t('backlog')}<Count value={data.backlog.reduce((sum, row) => sum + row.items, 0)} pill /></h2>
             {data.backlog.length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
               <ConsoleTable label={t('backlog')}>
                 <thead>
@@ -130,7 +126,7 @@ function PlatformHealthPageContent() {
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="health-failed">
-            <h2 id="health-failed" className="text-title-3 text-foreground">{t('failed.title')}</h2>
+            <h2 id="health-failed" className="text-title-3 text-foreground flex items-center gap-2">{t('failed.title')}<Count value={data.failedJobs.length} pill /></h2>
             {data.failedJobs.length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
               <>
                 <p className="text-footnote text-muted-foreground -mt-1">{t('failed.hint')}</p>
