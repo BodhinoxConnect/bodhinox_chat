@@ -214,6 +214,8 @@ test('a platform admin uses every console page', async ({ page }) => {
 test('a super admin deletes a workspace behind the warning dialog', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1440, height: 900 });
+  // The previous test left the admin a factor, which would make the password login ask for a code.
+  await withDb((db) => db.query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [admin.owner.id]));
   await login(page, admin.owner);
   await confirmMfa();
   // A recovery code stands in for the authenticator (the replay-protected check accepts either).
