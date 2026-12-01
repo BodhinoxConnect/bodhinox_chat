@@ -17,6 +17,26 @@ export interface PlatformAdmin {
   role: PlatformRole;
   /** Listed in PLATFORM_ADMIN_EMAILS (always super_admin; not editable from the console). */
   owner: boolean;
+  /** The workspace the admin's own session is in (from the server session, never a request field). */
+  accountId: string;
+}
+
+/** crm_platform_deletion_preview: what deleting a workspace removes (counts only) and why it may be refused. */
+export interface PlatformDeletionPreview {
+  account_id: string;
+  name: string;
+  is_demo: boolean;
+  live_subscription: boolean;
+  /** A platform admin already ordered it deleted. */
+  ordered: boolean;
+  members: number;
+  /** Members with no other workspace. */
+  sole_members: number;
+  contacts: number;
+  conversations: number;
+  messages: number;
+  whatsapp_numbers: number;
+  instagram_accounts: number;
 }
 
 /** crm_platform_demo: the demo workspace. `counts` and `seeded_at` come from the last finished seed. */
@@ -133,6 +153,8 @@ export interface PlatformTenantDetail {
     deletion_requested_at: string | null;
     purge_after: string | null;
   };
+  /** Set once a platform admin ordered the workspace deleted (the worker then removes it). */
+  deletion_order: { requested_at: string; requested_by_email: string } | null;
   members: Record<string, number>;
   usage: Record<string, number>;
   open_reconciliation_items: number;
@@ -288,5 +310,5 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
-  'demo_exists', 'demo_owner_invalid', 'no_demo'] as const;
+  'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

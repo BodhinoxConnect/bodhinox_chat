@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => ({ platformTenants: vi.fn(), platformTenant: vi.fn() }));
+const db = vi.hoisted(() => ({ platformTenants: vi.fn(), platformTenant: vi.fn(), platformDeletionOrders: vi.fn(async () => new Set<string>()) }));
 vi.mock('./db', () => db);
 
 import { getTenant, isPurgeDue, listTenants, parsePageQuery, parseTenantFilters } from './tenants';
@@ -27,6 +27,14 @@ describe('console paging', () => {
     expect(db.platformTenants).toHaveBeenCalledWith({ search: 'acme', cursor: null, limit: 2, state: null, plan: null });
     expect(page.nextCursor).toBe('2026-11-01T00:00:00.000Z');
     expect(page.tenants.map((t) => t.purgeDue)).toEqual([false, true]);
+    expect(page.tenants.map((t) => t.deletionOrdered)).toEqual([false, false]);
+    // Only closing workspaces are looked up for a deletion order.
+    expect(db.platformDeletionOrders).toHaveBeenCalledWith([ACCOUNT]);
+    const other = '22222222-2222-4222-8222-222222222222';
+    db.platformDeletionOrders.mockResolvedValueOnce(new Set([other]));
+    db.platformTenants.mockResolvedValueOnce([row('2026-11-02T00:00:00.000Z'), row('2026-11-01T00:00:00.000Z',
+      { accountId: other, lifecycleStatus: 'closing', purgeAfter: '2026-11-01T00:00:00.000Z' })]);
+    expect((await listTenants({ search: null, cursor: null, limit: 5 })).tenants.map((t) => t.deletionOrdered)).toEqual([false, true]);
     db.platformTenants.mockResolvedValueOnce([row('2026-11-02T00:00:00.000Z')]);
     expect((await listTenants({ search: '', cursor: null, limit: 2 })).nextCursor).toBeNull();
     expect(db.platformTenants).toHaveBeenLastCalledWith({ search: null, cursor: null, limit: 2, state: null, plan: null });

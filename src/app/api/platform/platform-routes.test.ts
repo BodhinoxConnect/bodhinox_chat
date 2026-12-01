@@ -9,9 +9,11 @@ const ADMIN = 'ops@bodhinox.test';
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const GRANT = '22222222-2222-4222-8222-222222222222';
 const JOB = '44444444-4444-4444-8444-444444444444';
+/** The workspace the admin's own session is in. */
+const SESSION_ACCOUNT = '88888888-8888-4888-8888-888888888888';
 
 const h = vi.hoisted(() => ({
-  session: null as null | { userId: string; sessionId: string; user: { email: string } },
+  session: null as null | { userId: string; sessionId: string; accountId?: string; user: { email: string } },
   mfa: { factor: true, mfa_verified_at: new Date() as Date | null },
   configured: true,
   assertMutation: vi.fn(async () => {}),
@@ -40,8 +42,19 @@ const h = vi.hoisted(() => ({
     platformDemo: vi.fn(async () => null),
     platformDemoCreate: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
     platformDemoReset: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
+    platformDeletionPreview: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111', name: 'Acme', is_demo: false,
+      live_subscription: false, ordered: false, members: 2, sole_members: 1, contacts: 5, conversations: 3, messages: 9, whatsapp_numbers: 1, instagram_accounts: 0 })),
+    platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
+    platformDeletionOrders: vi.fn(async () => new Set<string>()),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
   },
+  /** The replay-protected authenticator check (src/lib/auth/mfa.ts). */
+  checkMfa: vi.fn(async (_tx: unknown, _userId: string, code?: string): Promise<boolean> => {
+    const { AuthError } = await import('@/lib/auth/errors');
+    if (!code) throw new AuthError('Enter your authenticator or recovery code', 401, 'mfa_required');
+    if (code !== '123456') throw new AuthError('Invalid or already used authentication code', 401, 'mfa_invalid');
+    return true;
+  }),
   /** crm_platform_staff_role for the session email (not counted as reaching the console data). */
   staffRole: null as string | null,
   executeRaw: vi.fn(async () => 1),
@@ -58,15 +71,17 @@ vi.mock('@/lib/auth/session', () => ({
 }));
 vi.mock('@/lib/db/prisma', () => ({
   platformDatabaseConfigured: () => h.configured,
-  getAuthPrisma: () => ({ $queryRaw: async () => [h.mfa] }),
+  getAuthPrisma: () => ({ $queryRaw: async () => [h.mfa], $transaction: async (fn: (tx: unknown) => unknown) => fn({}) }),
   getPlatformPrisma: () => ({ $executeRaw: h.executeRaw }),
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
 vi.mock('@/lib/platform/db', () => ({ ...h.db, platformStaffRole: async () => h.staffRole }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
+vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa }));
 
 import { GET as tenantsGET } from './tenants/route';
-import { GET as tenantGET } from './tenants/[id]/route';
+import { DELETE as tenantDELETE, GET as tenantGET } from './tenants/[id]/route';
+import { GET as deletionGET } from './tenants/[id]/deletion/route';
 import { GET as healthGET } from './health/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
 import { GET as auditGET } from './audit/route';
@@ -92,6 +107,7 @@ const send = (method: string, path: string, body: unknown) => new Request(`https
 const STAFF = '66666666-6666-4666-8666-666666666666';
 const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, currentPeriodEnd: '2099-01-31T23:59:59.000Z', reason: 'Paid by bank transfer',
   payment: { amountMinor: 118000, currency: 'INR', paidAt: '2026-11-30T12:00:00.000Z', reference: 'NEFT 123' } };
+const DELETION = { confirmName: 'Acme', reason: 'Customer asked us to erase it', mfaCode: '123456' };
 
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
@@ -114,6 +130,8 @@ const calls: [string, () => Promise<Response>][] = [
   ['demo', () => demoGET(req('/api/platform/demo'))],
   ['demo create', () => demoPOST(req('/api/platform/demo', {}))],
   ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', {}))],
+  ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
+  ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
 ];
 
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
@@ -124,6 +142,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
   demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
+  'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace',
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
   billing: ['read', 'subscriptions', 'plans', 'billing'],
@@ -133,13 +152,13 @@ const roleCalls: [string, () => Promise<Response>][] = [...calls,
   ['refetch', () => refetchPOST(req('/api/platform/billing/refetch', { accountId: ACCOUNT, reason: 'Provider says paid' }))]];
 
 function reachedDatabase(): boolean {
-  return Object.values(h.db).some((fn) => fn.mock.calls.length > 0) || h.executeRaw.mock.calls.length > 0;
+  return Object.values(h.db).some((fn) => fn.mock.calls.length > 0) || h.executeRaw.mock.calls.length > 0 || h.checkMfa.mock.calls.length > 0;
 }
 
 beforeEach(() => {
   vi.stubEnv('PLATFORM_ADMIN_EMAILS', ADMIN);
   h.configured = true;
-  h.session = { userId: 'u1', sessionId: 's1', user: { email: 'Ops@Bodhinox.test' } };
+  h.session = { userId: 'u1', sessionId: 's1', accountId: SESSION_ACCOUNT, user: { email: 'Ops@Bodhinox.test' } };
   h.mfa = { factor: true, mfa_verified_at: new Date() };
   h.staffRole = null;
 });
@@ -330,6 +349,60 @@ describe('platform console routes', () => {
     expect((await demoResetPOST(req('/api/platform/demo/reset', { accountId: ACCOUNT }))).status).toBe(400);
     expect((await demoPOST(new Request('https://crm.test/api/platform/demo', { method: 'POST' }))).status).toBe(400);
     expect(reachedDatabase()).toBe(false);
+  });
+
+  it('delete workspace: MFA first, then one call with the session email, user and workspace (never the body)', async () => {
+    const res = await tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT.toUpperCase()}`, DELETION), params(ACCOUNT.toUpperCase()));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ created: true });
+    expect(h.assertMutation).toHaveBeenCalledTimes(1);
+    expect(h.checkMfa).toHaveBeenCalledWith({}, 'u1', '123456');
+    expect(h.db.platformDeleteWorkspace).toHaveBeenCalledWith({ accountId: ACCOUNT, adminEmail: ADMIN, adminUserId: 'u1',
+      adminAccountId: SESSION_ACCOUNT, confirmName: 'Acme', reason: 'Customer asked us to erase it' });
+    // The preview says whether this is the admin's own current workspace.
+    const preview = await (await deletionGET(req(`/api/platform/tenants/${SESSION_ACCOUNT}/deletion`), params(SESSION_ACCOUNT))).json();
+    expect(preview.preview.own_workspace).toBe(false);
+    h.db.platformDeletionPreview.mockResolvedValueOnce({ ...(await h.db.platformDeletionPreview()), account_id: SESSION_ACCOUNT });
+    expect((await (await deletionGET(req(`/api/platform/tenants/${SESSION_ACCOUNT}/deletion`), params(SESSION_ACCOUNT))).json()).preview.own_workspace).toBe(true);
+  });
+
+  it('delete workspace: refuses a missing or wrong code and malformed bodies before the database', async () => {
+    const call = (body: unknown, id = ACCOUNT) => tenantDELETE(send('DELETE', `/api/platform/tenants/${id}`, body), params(id));
+    for (const [code, expected] of [['', 'mfa_required'], ['000000', 'mfa_invalid']] as const) {
+      const res = await call({ ...DELETION, mfaCode: code });
+      expect(res.status).toBe(401);
+      expect((await res.json()).code).toBe(expected);
+    }
+    expect(h.db.platformDeleteWorkspace).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+    for (const body of [
+      { ...DELETION, adminEmail: 'evil@x.y' },
+      { ...DELETION, accountId: SESSION_ACCOUNT },
+      { ...DELETION, reason: 'too short' },
+      { ...DELETION, reason: 'x'.repeat(1001) },
+      { ...DELETION, confirmName: '' },
+      { confirmName: 'Acme', reason: 'Customer asked us to erase it' },
+      null,
+    ]) expect((await call(body)).status, JSON.stringify(body)?.slice(0, 80)).toBe(400);
+    expect((await call(DELETION, 'nope')).status).toBe(404);
+    expect(reachedDatabase()).toBe(false);
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
+    expect((await call(DELETION)).status).toBe(403);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('delete workspace: passes the database refusals through with their codes', async () => {
+    const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
+    for (const [code, status] of [['demo_workspace', 409], ['own_workspace', 409], ['live_subscription', 409], ['name_mismatch', 400],
+      ['unknown_account', 404], ['reason_required', 400]] as const) {
+      h.db.platformDeleteWorkspace.mockRejectedValueOnce(new PlatformDbError(code));
+      const res = await tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT));
+      expect(res.status, code).toBe(status);
+      expect((await res.json()).code).toBe(code);
+    }
+    h.db.platformDeletionPreview.mockResolvedValueOnce(null as never);
+    expect((await deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))).status).toBe(404);
   });
 
   it('team: refuses a change that fails the origin/CSRF check', async () => {

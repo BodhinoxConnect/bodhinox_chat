@@ -39,7 +39,7 @@ const lo = `t3lo_${tag}`, hi = `t3hi_${tag}`;
 const ppLo = `plan_T3Lo${tag}`, ppHi = `plan_T3Hi${tag}`;
 const accountA = randomUUID(), accountB = randomUUID(), ownerA = randomUUID(), ownerB = randomUUID();
 const subA = `sub_T3A${tag}`, subB = `sub_T3B${tag}`;
-const admin = { userId: randomUUID(), sessionId: randomUUID(), email: 'ops-t3@bodhinox.test', role: 'super_admin' as const, owner: true };
+const admin = { userId: randomUUID(), sessionId: randomUUID(), email: 'ops-t3@bodhinox.test', role: 'super_admin' as const, owner: true, accountId: randomUUID() };
 const T0 = new Date('2094-02-01T06:00:00Z');
 const DAY = 86_400_000;
 const at = (days: number) => new Date(T0.getTime() + days * DAY);

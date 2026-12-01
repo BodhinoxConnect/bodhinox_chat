@@ -6,7 +6,9 @@
 //
 // workspace.purge (tenant job): WORKSPACE_PURGE_ENABLED is OFF by default. While off the
 //   job is a dry run: it re-checks the workspace (crm_workspace_purge_check) and logs the
-//   row counts the purge would delete, nothing else. When 'true', one worker transaction
+//   row counts the purge would delete, nothing else; a workspace a platform admin ordered
+//   deleted (crm_workspace_deletion_ordered, read in the same transaction) is purged as if
+//   the flag were on. When 'true', one worker transaction
 //   under withTenant re-checks it (still closing, past purge_after, no live provider
 //   subscription; rows locked so a concurrent cancel waits), copies its Bodhinox tax
 //   invoices to purged_invoices, writes the workspace_purges audit row (ids, dates and
@@ -89,34 +91,45 @@ export type PurgeOutcome =
   | { state: 'skipped'; reason: string }
   | { state: 'purged'; counts: PurgeCounts; invoicesRetained: number; storageCleared: boolean };
 
-/** The workspace.purge job. A refused re-check (cancelled, not due, live subscription) is a no-op. */
+/**
+ * The workspace.purge job. A refused re-check (cancelled, not due, live subscription) is a no-op.
+ * With WORKSPACE_PURGE_ENABLED off it is a dry run, except for a workspace a platform admin ordered
+ * deleted (src/lib/platform/deletion.ts): the order is read from the database inside this
+ * transaction, never from the job payload.
+ */
 export async function runWorkspacePurge(accountId: string, env: Record<string, string | undefined> = process.env): Promise<PurgeOutcome> {
   if (!UUID.test(accountId)) throw new Error('Invalid workspace purge job');
   const scope = { accountId, role: 'owner' as const };
-  if (!workspacePurgeEnabled(env)) {
-    const result = await withTenant(scope, async (tx) => {
-      // Count first: the check locks the workspace row until commit, so it comes last.
-      const counts = await countWorkspace(tx, accountId);
-      const [check] = await tx.$queryRaw<{ reason: string | null }[]>`SELECT crm_workspace_purge_check(${accountId}::uuid) AS reason`;
-      return { reason: check?.reason ?? null, counts };
-    }, getWorkerPrisma());
-    console.info('[workspace-purge] dry run (WORKSPACE_PURGE_ENABLED is off)', accountId, result.reason ?? 'due', JSON.stringify(result.counts));
-    return { state: 'dry_run', ...result };
-  }
-  const outcome = await withTenant(scope, async (tx): Promise<{ reason: string } | { counts: PurgeCounts; invoicesRetained: number }> => {
+  const enabled = workspacePurgeEnabled(env);
+  const outcome = await withTenant(scope, async (tx): Promise<{ reason: string } | { counts: PurgeCounts; invoicesRetained: number }
+    | { dryRun: { reason: string | null; counts: PurgeCounts } }> => {
+    if (!enabled) {
+      const [order] = await tx.$queryRaw<{ ordered: boolean }[]>`SELECT crm_workspace_deletion_ordered(${accountId}::uuid) AS ordered`;
+      if (order?.ordered !== true) {
+        // Count first: the check locks the workspace row until commit, so it comes last.
+        const counts = await countWorkspace(tx, accountId);
+        const [check] = await tx.$queryRaw<{ reason: string | null }[]>`SELECT crm_workspace_purge_check(${accountId}::uuid) AS reason`;
+        return { dryRun: { reason: check?.reason ?? null, counts } };
+      }
+    }
     const [check] = await tx.$queryRaw<{ reason: string | null }[]>`SELECT crm_workspace_purge_check(${accountId}::uuid) AS reason`;
     const refused = check?.reason;
     if (refused) return { reason: refused };
     const counts = await countWorkspace(tx, accountId);
+    // No ON CONFLICT: the worker may only insert here (an arbiter needs SELECT), and the copy commits
+    // together with the delete, so a retried purge never finds its own rows already copied.
     const invoicesRetained = await tx.$executeRaw`INSERT INTO purged_invoices(invoice_id,account_id,number,issued_at,invoice)
-      SELECT i.id, i.account_id, i.number, i.issued_at, to_jsonb(i) FROM invoices i WHERE i.account_id=${accountId}::uuid
-      ON CONFLICT (invoice_id) DO NOTHING`;
+      SELECT i.id, i.account_id, i.number, i.issued_at, to_jsonb(i) FROM invoices i WHERE i.account_id=${accountId}::uuid`;
     // Re-checks under the same locks, writes the audit row and deletes the workspace (cascade).
     const [finish] = await tx.$queryRaw<{ reason: string | null }[]>`
       SELECT crm_workspace_purge_finish(${accountId}::uuid, ${JSON.stringify(counts)}::jsonb, ${invoicesRetained}::int) AS reason`;
     if (finish?.reason) throw new Error(`Workspace purge refused: ${finish.reason}`);
     return { counts, invoicesRetained };
   }, getWorkerPrisma(), { timeoutMs: PURGE_TRANSACTION_MS });
+  if ('dryRun' in outcome) {
+    console.info('[workspace-purge] dry run (WORKSPACE_PURGE_ENABLED is off)', accountId, outcome.dryRun.reason ?? 'due', JSON.stringify(outcome.dryRun.counts));
+    return { state: 'dry_run', ...outcome.dryRun };
+  }
   if ('reason' in outcome) {
     console.info('[workspace-purge] skipped', accountId, outcome.reason);
     return { state: 'skipped', reason: outcome.reason };

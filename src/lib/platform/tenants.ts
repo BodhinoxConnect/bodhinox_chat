@@ -4,7 +4,7 @@
 // counts, the newest member sign-in and the stored usage counters of the
 // current month. No customer content.
 
-import { platformTenant, platformTenants } from './db';
+import { platformDeletionOrders, platformTenant, platformTenants } from './db';
 import { TENANT_STATE_FILTERS, type PlatformTenantDetail, type PlatformTenantRow, type TenantStateFilter } from '@/types/platform';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +34,8 @@ export function parsePageQuery(params: URLSearchParams): PageQuery | null {
 export interface TenantListRow extends PlatformTenantRow {
   /** A closing workspace past its purge date (the workspace.purge job deletes it when WORKSPACE_PURGE_ENABLED=true). */
   purgeDue: boolean;
+  /** A platform admin ordered it deleted; the worker is removing it. */
+  deletionOrdered: boolean;
 }
 
 export interface TenantPage {
@@ -58,8 +60,10 @@ export function parseTenantFilters(params: URLSearchParams): TenantFilters | nul
 export async function listTenants(input: { search: string | null } & PageQuery & Partial<TenantFilters>, now = Date.now()): Promise<TenantPage> {
   const search = input.search?.trim().slice(0, 200) || null;
   const rows = await platformTenants({ search, cursor: input.cursor, limit: input.limit, state: input.state ?? null, plan: input.plan ?? null });
+  const closing = rows.filter((row) => row.lifecycleStatus === 'closing').map((row) => row.accountId);
+  const ordered = await platformDeletionOrders(closing);
   return {
-    tenants: rows.map((row) => ({ ...row, purgeDue: isPurgeDue(row.lifecycleStatus, row.purgeAfter, now) })),
+    tenants: rows.map((row) => ({ ...row, purgeDue: isPurgeDue(row.lifecycleStatus, row.purgeAfter, now), deletionOrdered: ordered.has(row.accountId) })),
     nextCursor: rows.length === input.limit ? rows[rows.length - 1].createdAt : null,
   };
 }

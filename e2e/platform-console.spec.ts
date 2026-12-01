@@ -4,6 +4,7 @@
 // a support request and audit rows are seeded straight into the isolated test
 // database (testDatabase refuses any other). With CONSOLE_SHOTS_DIR set, full-page
 // screenshots of every page are written there (never into the repository).
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -15,6 +16,9 @@ const day = 24 * 60 * 60 * 1000;
 
 let admin: Workspace;
 const workspaces: Workspace[] = [];
+/** Deleted from the console by the last test. */
+let doomed: Workspace;
+const RECOVERY_CODE = 'E2E-DELETE-0001';
 let staffId = '';
 let itemId = '';
 let createdDemo = false;
@@ -35,6 +39,7 @@ test.beforeAll(async () => {
   test.setTimeout(120_000);
   admin = await seedWorkspace('console-admin');
   for (const label of ['paid', 'trial', 'pastdue', 'held']) workspaces.push(await seedWorkspace(`console-${label}`));
+  doomed = await seedWorkspace('console-delete');
   const [paid, trial, pastDue, held] = workspaces;
   await withDb(async (db) => {
     const staff = await db.query<{ id: string }>(
@@ -73,7 +78,8 @@ test.afterAll(async () => {
       await db.query('DELETE FROM accounts WHERE is_demo AND owner_user_id=$1', [admin.owner.id]);
     }
   });
-  const all = [admin, ...workspaces].filter(Boolean);
+  // The deletion order row is append-only and has no foreign key: it stays, like the audit rows.
+  const all = [admin, ...workspaces, doomed].filter(Boolean);
   await removeWorkspaces(all.map((w) => w.accountId), all.map((w) => w.owner.id));
 });
 
@@ -203,4 +209,63 @@ test('a platform admin uses every console page', async ({ page }) => {
   }
   await sheetNav.getByRole('link', { name: 'Team' }).click();
   await expect(page).toHaveURL(/\/platform\/team$/);
+});
+
+test('a super admin deletes a workspace behind the warning dialog', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, admin.owner);
+  await confirmMfa();
+  // A recovery code stands in for the authenticator (the replay-protected check accepts either).
+  await withDb((db) => db.query('UPDATE auth_mfa_factors SET recovery_hashes=$2 WHERE user_id=$1',
+    [admin.owner.id, [createHash('sha256').update(RECOVERY_CODE).digest('hex')]]));
+
+  // The admin's own current workspace cannot be deleted.
+  await page.goto(`/platform/tenants/${admin.accountId}`);
+  await settled(page);
+  const ownZone = page.getByTestId('danger-zone');
+  await expect(ownZone).toContainText('You are signed in to this workspace');
+  await expect(ownZone.getByRole('button', { name: 'Delete workspace' })).toBeDisabled();
+
+  await page.goto(`/platform/tenants/${doomed.accountId}`);
+  await settled(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(doomed.name);
+  const zone = page.getByTestId('danger-zone');
+  await zone.scrollIntoViewIfNeeded();
+  await expect(zone.getByRole('heading', { name: 'Danger zone' })).toBeVisible();
+  await zone.getByRole('button', { name: 'Delete workspace' }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: `Delete ${doomed.name}?` })).toBeVisible();
+  await expect(dialog).toContainText('It cannot be undone');
+  await expect(dialog).toContainText('tax invoices and the audit record of this deletion are kept');
+  await expect(dialog).toContainText('stay registered with Meta');
+  await expect(dialog.getByTestId('delete-counts')).toContainText('Members');
+  const confirm = dialog.getByRole('button', { name: 'Delete permanently' });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('Reason (at least 10 characters)').fill('e2e: customer asked us to erase the workspace');
+  await dialog.getByLabel(/Type the workspace name to confirm/).fill(doomed.name.toLowerCase());
+  await dialog.getByLabel('Authenticator or recovery code').fill(RECOVERY_CODE);
+  // A name that is not exactly the workspace's keeps the button disabled.
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel(/Type the workspace name to confirm/).fill(doomed.name);
+  await expect(confirm).toBeEnabled();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'workspace-delete-dialog-1440.png'), animations: 'disabled' });
+  await confirm.click();
+
+  await expect(page).toHaveURL(/\/platform\/tenants\?deleted=1$/);
+  await settled(page);
+  await expect(page.getByRole('status').filter({ hasText: 'The workspace is being deleted' })).toBeVisible();
+  // No worker runs here: until it does, the workspace reads "Deleting" and offers no second delete.
+  await page.goto(`/platform/tenants?search=${encodeURIComponent(doomed.name)}`);
+  await settled(page);
+  await expect(page.getByTestId('platform-tenant-row').filter({ hasText: doomed.name })).toContainText('Deleting');
+  await page.goto(`/platform/tenants/${doomed.accountId}`);
+  await settled(page);
+  await expect(page.getByTestId('danger-zone')).toContainText('Deletion ordered by');
+  await expect(page.getByTestId('danger-zone').getByRole('button', { name: 'Delete workspace' })).toHaveCount(0);
+  await withDb(async (db) => {
+    const job = await db.query("SELECT 1 FROM jobs WHERE tenant_id=$1 AND type='workspace.purge'", [doomed.accountId]);
+    expect(job.rowCount).toBe(1);
+  });
 });

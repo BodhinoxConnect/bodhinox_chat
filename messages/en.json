@@ -6495,6 +6495,7 @@
         "workspace_admin_suspended": "This workspace is suspended by the service operator. Contact support.",
         "deletion_unavailable": "The deletion request could not be recorded. Reload the page and try again.",
         "no_deletion_request": "There is no pending deletion request.",
+        "deletion_ordered": "Bodhinox support ordered this workspace deleted. It cannot be cancelled.",
         "invalid_name": "Enter a workspace name of up to 100 characters.",
         "email_unverified": "Verify your email address first.",
         "workspace_limit": "You already own the maximum number of workspaces.",
@@ -16993,7 +16994,9 @@
       "instagram": "Instagram accounts",
       "shown": "{count, plural, one {# workspace shown} other {# workspaces shown}}",
       "until": "until {date}",
-      "trialUntil": "trial ends {date}"
+      "trialUntil": "trial ends {date}",
+      "deleting": "Deleting",
+      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished."
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17059,6 +17062,54 @@
         "admin": "Admins",
         "agent": "Agents",
         "viewer": "Viewers"
+      },
+      "deleting": "Deleting",
+      "delete": {
+        "title": "Danger zone",
+        "description": "Permanently delete this workspace and everything in it.",
+        "button": "Delete workspace",
+        "dialogTitle": "Delete {name}?",
+        "dialogIntro": "This erases the workspace and everything in it: contacts, conversations, messages, campaigns, flows, orders, settings and stored files.",
+        "permanent": "This is permanent. It cannot be undone, and the workspace cannot be restored from the console.",
+        "willDelete": "What will be deleted",
+        "counts": {
+          "members": "Members",
+          "contacts": "Contacts",
+          "conversations": "Conversations",
+          "messages": "Messages",
+          "whatsapp_numbers": "WhatsApp numbers",
+          "instagram_accounts": "Instagram accounts"
+        },
+        "kept": "Bodhinox tax invoices and the audit record of this deletion are kept.",
+        "channels": "Connected WhatsApp numbers and Instagram accounts are disconnected from Bodhinox. They stay registered with Meta.",
+        "membersNote": "Members keep their Bodhinox sign-in and lose access to this workspace. {count, plural, =0 {Every member also belongs to another workspace.} one {# member has no other workspace and gets a new, empty workspace at their next sign-in.} other {# members have no other workspace and get a new, empty workspace at their next sign-in.}}",
+        "reason": "Reason (at least 10 characters)",
+        "confirmName": "Type the workspace name to confirm: {name}",
+        "code": "Authenticator or recovery code",
+        "cancel": "Cancel",
+        "confirm": "Delete permanently",
+        "deleting": "Deleting…",
+        "previewFailed": "Could not load what will be deleted. Reload the page to try again.",
+        "ordered": "Deletion ordered by {email} on {when}. The workspace is being removed.",
+        "refused": {
+          "demo": "The demo workspace cannot be deleted. Reset it from the Demo page instead.",
+          "own": "You are signed in to this workspace. Switch to another workspace before deleting it.",
+          "live": "This workspace has a live subscription with the payment provider. Cancel the subscription first."
+        },
+        "errors": {
+          "failed": "That did not work. Try again.",
+          "invalid": "Check the reason, the name and the code.",
+          "name_mismatch": "The name does not match. Type it exactly as shown.",
+          "reason_required": "Give a reason of at least 10 characters.",
+          "mfa_required": "Enter your authenticator or recovery code.",
+          "mfa_invalid": "That code is not valid or was already used. Enter a new one.",
+          "unknown_account": "That workspace does not exist.",
+          "demo_workspace": "The demo workspace cannot be deleted.",
+          "own_workspace": "You are signed in to this workspace. Switch to another workspace first.",
+          "live_subscription": "This workspace has a live subscription. Cancel the subscription first.",
+          "rate_limited": "Too many attempts. Wait a few minutes and try again.",
+          "platform_forbidden": "Your role cannot delete workspaces."
+        }
       }
     },
     "states": {

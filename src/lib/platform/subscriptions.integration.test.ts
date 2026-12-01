@@ -32,7 +32,7 @@ if (platformUrl) process.env.PLATFORM_DATABASE_URL = platformUrl;
 
 const tag = randomUUID().slice(0, 8);
 const big = `ovb_${tag}`, small = `ovs_${tag}`;
-const ops: PlatformAdmin = { userId: randomUUID(), sessionId: randomUUID(), email: `ops-${tag}@bodhinox.test`, role: 'super_admin', owner: true };
+const ops: PlatformAdmin = { userId: randomUUID(), sessionId: randomUUID(), email: `ops-${tag}@bodhinox.test`, role: 'super_admin', owner: true, accountId: randomUUID() };
 // paid, trial, past due (grace), billing-suspended, cancelled, free, no row, admin-suspended, closing, provider-billed
 const ids = { paid: randomUUID(), trial: randomUUID(), grace: randomUUID(), billing: randomUUID(), cancelled: randomUUID(), free: randomUUID(),
   none: randomUUID(), held: randomUUID(), closing: randomUUID(), provider: randomUUID() };
