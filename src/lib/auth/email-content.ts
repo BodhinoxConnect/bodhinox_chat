@@ -42,6 +42,11 @@ export function emailChangeNoticeEmail(newEmail: string, locale?: AppLocale): Au
   return { subject: t('changeNoticeSubject'), text: t('changeNoticeBody', { newEmail }) };
 }
 
+export function workspaceReadyEmail(name: string, link: string, locale?: AppLocale): AuthEmailContent {
+  const t = translator(locale);
+  return { subject: t('workspaceReadySubject'), text: t('workspaceReadyBody', { name, link }) };
+}
+
 export function deliveryTestEmail(locale?: AppLocale): AuthEmailContent {
   const t = translator(locale);
   return { subject: t('deliveryTestSubject'), text: t('deliveryTestBody') };

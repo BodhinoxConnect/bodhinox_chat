@@ -68,7 +68,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('settings redesign on Postgr
 
   it('lets an admin rename the workspace and set its language, audited, and nobody else', async () => {
     const saved = await saveWorkspaceSettings(asAdmin, { name: 'Renamed A', default_language: 'es' });
-    expect(saved).toEqual({ name: 'Renamed A', default_language: 'es' });
+    expect(saved).toEqual({ name: 'Renamed A', default_language: 'es', slug: null });
     expect(await getWorkspaceSettings(asAgent)).toEqual(saved);
     // RLS: an agent's UPDATE touches no row.
     await expect(saveWorkspaceSettings(asAgent, { name: 'Agent rename' })).rejects.toThrow();

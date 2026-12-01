@@ -62,13 +62,15 @@ export function CreateWorkspaceCard() {
   const t = useTranslations('Settings.privacy.create');
   const errorText = useActionError();
   const [name, setName] = useState('');
+  // Optional link name (/w/<slug>); the server generates one from the name when it is empty.
+  const [slug, setSlug] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const create = async () => {
     setBusy(true);
     setError(null);
-    const result = await sendJson('/api/account/workspaces', 'POST', { name });
+    const result = await sendJson('/api/account/workspaces', 'POST', { name, ...(slug.trim() ? { slug: slug.trim().toLowerCase() } : {}) });
     if (!result.ok) {
       setBusy(false);
       setError(errorText(result));
@@ -90,6 +92,10 @@ export function CreateWorkspaceCard() {
     >
       <SettingsRow label={t('name')} htmlFor="create-workspace-name" error={error}>
         <Input id="create-workspace-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      </SettingsRow>
+      <SettingsRow label={t('slug')} hint={t('slugHint')} htmlFor="create-workspace-slug">
+        <Input id="create-workspace-slug" value={slug} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          onChange={(e) => setSlug(e.target.value)} />
       </SettingsRow>
     </SettingsGroup>
   );

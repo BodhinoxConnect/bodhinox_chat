@@ -9,6 +9,7 @@
  * workspace (PUT /api/account/workspace); time zone and working hours are the
  * inbox settings Inbox › Working hours also edits (PUT /api/inbox/settings,
  * sending only that card's own fields). Everyone reads; owners and admins save.
+ * The workspace link name (/w/<slug>) is saved with the name; changing it breaks the old link.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -23,6 +24,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
+import { normalizeSlug, slugProblem } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
@@ -34,6 +36,8 @@ import { useSettingsDraft } from './settings-draft';
 
 interface Draft {
   name: string;
+  /** The link name; '' only for a workspace from before link names that has none yet. */
+  slug: string;
   default_language: AppLocale | null;
   timezone: string;
   working_hours: WorkingHours;
@@ -59,10 +63,17 @@ export function copyMondayToWeekdays(hours: WorkingHours): WorkingHours {
   return { ...hours, tue: monday.map((r) => ({ ...r })), wed: monday.map((r) => ({ ...r })), thu: monday.map((r) => ({ ...r })), fri: monday.map((r) => ({ ...r })) };
 }
 
-/** Field errors keyed by "name" or "<day>.<index>" (pure). */
-export function workspaceErrors(draft: Draft): Record<string, 'nameRequired' | 'closeAfterOpen'> {
-  const errors: Record<string, 'nameRequired' | 'closeAfterOpen'> = {};
+type FieldError = 'nameRequired' | 'closeAfterOpen' | 'slugInvalid' | 'slugReserved' | 'slugTaken';
+
+/** Field errors keyed by "name", "slug" (only when it differs from the saved one) or "<day>.<index>" (pure). */
+export function workspaceErrors(draft: Draft, savedSlug = ''): Record<string, FieldError> {
+  const errors: Record<string, FieldError> = {};
   if (!draft.name.trim()) errors.name = 'nameRequired';
+  const slug = normalizeSlug(draft.slug) ?? '';
+  if (slug !== savedSlug) {
+    const problem = slugProblem(slug);
+    if (problem) errors.slug = problem === 'reserved_slug' ? 'slugReserved' : 'slugInvalid';
+  }
   for (const day of WEEKDAYS)
     (draft.working_hours[day] ?? []).forEach((range, i) => {
       if (!range.start || !range.end || range.start >= range.end) errors[`${day}.${i}`] = 'closeAfterOpen';
@@ -86,6 +97,8 @@ export function WorkspaceSection() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  // A refusal only the server can make (another workspace has the link name), shown on the field.
+  const [slugTaken, setSlugTaken] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -93,10 +106,11 @@ export function WorkspaceSection() {
       authFetch('/api/account/workspace', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
       authFetch('/api/inbox/settings', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
     ])
-      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null }; can_edit: boolean }, { settings: WorkspaceInboxSettings }]) => {
+      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; slug: string | null }; can_edit: boolean }, { settings: WorkspaceInboxSettings }]) => {
         if (!live) return;
         const next: Draft = {
           name: ws.workspace.name,
+          slug: ws.workspace.slug ?? '',
           default_language: ws.workspace.default_language,
           timezone: ib.settings.timezone,
           working_hours: ib.settings.working_hours ?? {},
@@ -110,30 +124,40 @@ export function WorkspaceSection() {
     return () => { live = false; };
   }, []);
 
-  const errors = draft ? workspaceErrors(draft) : {};
+  const errors: Record<string, FieldError> = draft ? workspaceErrors(draft, saved?.slug) : {};
+  if (slugTaken && !errors.slug) errors.slug = 'slugTaken';
   const dirty = canEdit && !sameDraft(draft, saved);
 
   const save = useCallback(async () => {
     if (!draft || !saved || !inbox) return false;
-    if (Object.keys(workspaceErrors(draft)).length) {
+    if (Object.keys(workspaceErrors(draft, saved.slug)).length) {
       setShowErrors(true);
       toast.error(t('checkFields'));
       return false;
     }
     setSaving(true);
     try {
-      const workspaceChanged = draft.name.trim() !== saved.name || draft.default_language !== saved.default_language;
+      const slug = normalizeSlug(draft.slug) ?? '';
+      const slugChanged = slug !== saved.slug;
+      const workspaceChanged = draft.name.trim() !== saved.name || draft.default_language !== saved.default_language || slugChanged;
       const hoursChanged = draft.timezone !== saved.timezone || JSON.stringify(draft.working_hours) !== JSON.stringify(saved.working_hours);
       let next = { ...saved };
       if (workspaceChanged) {
         const res = await authFetch('/api/account/workspace', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: draft.name.trim(), default_language: draft.default_language }),
+          body: JSON.stringify({ name: draft.name.trim(), default_language: draft.default_language, ...(slugChanged ? { slug } : {}) }),
         });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(t('saveFailed'));
-        next = { ...next, name: body.workspace.name, default_language: body.workspace.default_language };
+        if (!res.ok) {
+          if (body.code === 'slug_taken') {
+            setSlugTaken(true);
+            setShowErrors(true);
+            throw new Error(t('errors.slugTaken'));
+          }
+          throw new Error(body.code === 'invalid_slug' ? t('errors.slugInvalid') : body.code === 'reserved_slug' ? t('errors.slugReserved') : t('saveFailed'));
+        }
+        next = { ...next, name: body.workspace.name, slug: body.workspace.slug ?? '', default_language: body.workspace.default_language };
       }
       if (hoursChanged) {
         const res = await authFetch('/api/inbox/settings', {
@@ -169,6 +193,7 @@ export function WorkspaceSection() {
 
   const discard = useCallback(() => {
     setDraft(saved);
+    setSlugTaken(false);
     setShowErrors(false);
   }, [saved]);
 
@@ -178,6 +203,16 @@ export function WorkspaceSection() {
     setDraft((d) => (d ? { ...d, working_hours: { ...d.working_hours, [day]: ranges } } : d));
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
   const editable = canEdit && !saving;
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const copyLink = async () => {
+    if (!saved?.slug) return;
+    try {
+      await navigator.clipboard.writeText(`/w/`);
+      toast.success(t('linkCopied'));
+    } catch {
+      toast.error(t('saveFailed'));
+    }
+  };
 
   return (
     <section className="max-w-3xl animate-in fade-in-50 duration-200">
@@ -200,6 +235,32 @@ export function WorkspaceSection() {
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 className="bg-muted sm:max-w-xs"
               />
+            </SettingsRow>
+            <SettingsRow label={t('link')} hint={t('linkHint')} htmlFor="workspace-slug" error={err('slug')} errorId="workspace-slug-error">
+              <div className="space-y-1.5 sm:max-w-md">
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 text-sm text-muted-foreground">{origin}/w/</span>
+                  <Input
+                    id="workspace-slug"
+                    value={draft.slug}
+                    maxLength={32}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={!editable}
+                    aria-invalid={Boolean(err('slug'))}
+                    aria-describedby={err('slug') ? 'workspace-slug-error' : undefined}
+                    onChange={(e) => { setSlugTaken(false); setDraft({ ...draft, slug: e.target.value }); }}
+                    className="min-w-0 bg-muted"
+                  />
+                  {saved?.slug ? (
+                    <Button type="button" variant="ghost" size="icon-sm" onClick={copyLink} aria-label={t('copyLink')} title={t('copyLink')}>
+                      <Copy className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+                {canEdit && <p className="text-xs text-muted-foreground">{t('linkNote')}</p>}
+              </div>
             </SettingsRow>
             <SettingsRow label={tHours('timezone')} hint={t('timezoneHint')} htmlFor="workspace-timezone">
               <Input

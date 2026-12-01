@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/data/client';
 import { postLoginPath } from '@/lib/auth/callback';
+import { workspaceLinkSlug } from '@/lib/account/slug';
 import { GoogleSignIn } from '@/components/auth/google-sign-in';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,6 +50,9 @@ function LoginPageInner() {
       : linkError === 'link_invalid'
         ? t('linkInvalid')
         : null;
+  // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
+  // never looks the workspace up, so it reveals neither its name nor whether it exists.
+  const linkSlug = inviteToken ? null : workspaceLinkSlug(searchParams.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -106,6 +110,11 @@ function LoginPageInner() {
           <CardDescription className="text-muted-foreground">
             {inviteToken ? t('descAccept') : t('descWelcome')}
           </CardDescription>
+          {linkSlug && (
+            <p className="text-muted-foreground text-sm" data-testid="workspace-link-hint">
+              {t.rich('continueTo', { slug: linkSlug, b: (chunks) => <strong className="text-foreground">{chunks}</strong> })}
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           <GoogleSignIn />

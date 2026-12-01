@@ -25,6 +25,8 @@ import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { insertAccountWithSlug } from '@/lib/account/account-slug';
+import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
 
 export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 type AuthDatabase = ReturnType<typeof getAuthPrisma>;
@@ -184,7 +186,7 @@ async function createPersonalWorkspace(
 ): Promise<string> {
   const accountId = randomUUID();
   await tx.$executeRaw`SELECT set_config('app.user_id',${user.id},true),set_config('app.account_id',${accountId},true),set_config('app.account_role','owner',true)`;
-  await tx.$executeRaw`INSERT INTO accounts(id,name,owner_user_id) VALUES(${accountId}::uuid,${`${user.fullName}'s workspace`},${user.id}::uuid)`;
+  await insertAccountWithSlug(tx, { id: accountId, name: `${user.fullName}'s workspace`, ownerUserId: user.id });
   await tx.$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${accountId}::uuid,${user.id}::uuid,'owner')`;
   await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${user.id}::uuid,${user.fullName},${user.email},${accountId}::uuid,'owner')
     ON CONFLICT(user_id) DO NOTHING`;
@@ -629,6 +631,7 @@ export async function isVerifyTokenValid(token: string): Promise<boolean> {
  * password, name and terms become the account's; every other pending link dies with it.
  */
 export async function verifyEmailToken(token: string, password: string): Promise<void> {
+  let welcome = null as { userId: string; accountId: string } | null;
   const result = await getAuthPrisma().$transaction(async (tx) => {
     const rows = await tx.$queryRaw<
       {
@@ -685,8 +688,15 @@ export async function verifyEmailToken(token: string, password: string): Promise
         fullName,
         email: row.email,
       });
+    else {
+      // The personal workspace signup created becomes usable now: welcome its owner once.
+      const owned = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM accounts WHERE owner_user_id=${row.user_id}::uuid ORDER BY created_at LIMIT 1`;
+      if (owned[0]) welcome = { userId: row.user_id, accountId: owned[0].id };
+    }
     return 'verified' as const;
   });
+  if (welcome) await sendWorkspaceWelcome(welcome.userId, welcome.accountId);
   if (result === 'invalid')
     throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
   if (result === 'mismatch')

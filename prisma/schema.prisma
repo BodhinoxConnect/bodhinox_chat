@@ -610,6 +610,8 @@ model accounts {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   default_currency String  @default("USD")
   default_language String?
+  /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
+  slug String?
 }
 
 model account_invitations {

@@ -44,7 +44,8 @@
         "google_invite_unavailable": "Este link de convite não é mais válido. Peça um novo link à sua equipe ou cadastre-se sem ele.",
         "google_terms_required": "Aceite os termos de serviço na página de cadastro e depois continue com o Google."
       }
-    }
+    },
+    "continueTo": "Entre para continuar em <b>{slug}</b>"
   },
   "Sidebar": {
     "campaigns": "Campanhas",
@@ -6503,7 +6504,10 @@
         "current_password_invalid": "Sua senha atual está incorreta.",
         "google_reauth_required": "Entre com o Google novamente para confirmar que é você e tente outra vez em poucos minutos.",
         "owns_shared_workspace": "Primeiro transfira a propriedade dos espaços de trabalho que você compartilha com outras pessoas ou remova os membros deles.",
-        "active_subscription": "Primeiro solicite a exclusão do seu espaço de trabalho com plano pago; isso cancela o plano."
+        "active_subscription": "Primeiro solicite a exclusão do seu espaço de trabalho com plano pago; isso cancela o plano.",
+        "invalid_slug": "Use de 3 a 32 letras minúsculas, números e hifens simples no nome do link.",
+        "reserved_slug": "Esse nome de link é reservado. Escolha outro.",
+        "slug_taken": "Outro espaço de trabalho já usa esse nome de link."
       },
       "export": {
         "title": "Exportar dados do espaço de trabalho",
@@ -6557,7 +6561,9 @@
         "title": "Criar outro espaço de trabalho",
         "description": "Crie um espaço de trabalho separado do qual você é proprietário, por exemplo para outro negócio. Você muda para ele na hora.",
         "name": "Nome do espaço de trabalho",
-        "submit": "Criar espaço de trabalho"
+        "submit": "Criar espaço de trabalho",
+        "slug": "Nome do link (opcional)",
+        "slugHint": "O link do seu espaço de trabalho termina em /w/seu-link. Deixe vazio para gerar um."
       },
       "deleteAccount": {
         "title": "Excluir minha conta",
@@ -6776,7 +6782,9 @@
       "more": "{count, plural, one {...e # notificação anterior.} other {...e # notificações anteriores.}}",
       "seeAll": "Ver todas: {link}",
       "footer": "Você recebe este e-mail porque os resumos por e-mail estão ativados nas suas preferências de notificação."
-    }
+    },
+    "workspaceReadySubject": "Seu espaço de trabalho do Bodhinox Connect está pronto",
+    "workspaceReadyBody": "Seu espaço de trabalho \"{name}\" está pronto.\nAbra-o quando quiser em: {link}\n\nPróximos passos:\n1. Conecte seu número do WhatsApp (Configurações → WhatsApp).\n2. Obtenha a aprovação de um modelo de mensagem (WhatsApp → Modelos).\n3. Convide sua equipe (Configurações → Membros).\n\nEste link leva ao login; só os membros do espaço de trabalho podem abri-lo."
   },
   "Notifications": {
     "title": "Notificações",
@@ -19148,8 +19156,16 @@
       "saved": "Alterações salvas",
       "errors": {
         "nameRequired": "Informe um nome para o espaço",
-        "closeAfterOpen": "O horário de fechamento deve ser depois do de abertura"
-      }
+        "closeAfterOpen": "O horário de fechamento deve ser depois do de abertura",
+        "slugInvalid": "Use de 3 a 32 letras minúsculas, números e hifens simples, começando e terminando com uma letra ou um número",
+        "slugReserved": "Esse nome de link é reservado. Escolha outro.",
+        "slugTaken": "Outro espaço de trabalho já usa esse nome de link."
+      },
+      "link": "Link do espaço de trabalho",
+      "linkHint": "Leva sua equipe ao login e depois a este espaço de trabalho",
+      "linkNote": "Se você mudar o nome do link, o link antigo deixa de funcionar.",
+      "copyLink": "Copiar link",
+      "linkCopied": "Link copiado"
     },
     "notifications": {
       "checkFields": "Confira os campos marcados",
@@ -19771,5 +19787,16 @@
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar"
     }
+  },
+  "WorkspaceLink": {
+    "checking": "Abrindo seu espaço de trabalho…",
+    "openTitle": "Abrir o espaço de trabalho {name}",
+    "openBody": "Você está conectado a outro espaço de trabalho. Mude para {name} para continuar.",
+    "open": "Abrir espaço de trabalho",
+    "opening": "Abrindo…",
+    "noAccessTitle": "Você não tem acesso a este espaço de trabalho, ou ele não existe",
+    "noAccessBody": "Confira o link com quem o compartilhou ou peça a um administrador do espaço de trabalho para convidar você.",
+    "toDashboard": "Ir para o seu painel",
+    "switchFailed": "Não foi possível abrir esse espaço de trabalho. Tente de novo."
   }
 }
