@@ -18,7 +18,7 @@ import {
   scheduledReplyHeaders,
   SCHEDULED_REPLY_WRITE_LIMIT,
 } from '@/lib/inbox/scheduled-replies';
-import { manualRepliesBlocked } from '@/lib/platform/lifecycle';
+import { manualReplyBlock } from '@/lib/platform/lifecycle';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export async function GET(request: Request) {
@@ -38,8 +38,12 @@ export async function POST(request: Request) {
     const limit = await checkRateLimit(`inbox:scheduled:${ctx.userId}`, SCHEDULED_REPLY_WRITE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
     // A platform admin may block manual replies for a workspace (abuse); a scheduled one is a manual reply.
-    if (await manualRepliesBlocked({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }))
-      return NextResponse.json({ error: 'workspace_manual_blocked', code: 'workspace_manual_blocked' }, { status: 403, headers: scheduledReplyHeaders });
+    // The demo workspace never sends, so nothing is scheduled there either.
+    const block = await manualReplyBlock({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role });
+    if (block) {
+      const code = block === 'demo' ? 'demo_workspace' : 'workspace_manual_blocked';
+      return NextResponse.json({ error: code, code }, { status: 403, headers: scheduledReplyHeaders });
+    }
     const input = parseScheduleCreate(await request.json().catch(() => null));
     const created = await createScheduledReply(tenantOf(ctx), input);
     return NextResponse.json({ scheduled_reply: created }, { status: 201, headers: scheduledReplyHeaders });

@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { requireSendingAllowed, suspensionReason } from '@/lib/billing/suspension';
-import { manualRepliesBlockedIn } from './lifecycle';
+import { manualRepliesBlockedIn, manualReplyBlockIn } from './lifecycle';
 import { platformDemo, platformDemoCreate, platformDemoReset, platformOverview } from './db';
 import { demoId } from './demo-data';
 import { isDemoWorkspace, runDemoSeed } from './demo';
@@ -150,6 +150,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(await asWorker(demo, (tx) => suspensionReason(tx, demo))).toBe('demo');
     expect(await code(asWorker(demo, (tx) => requireSendingAllowed(tx, demo)))).toBe('demo_workspace');
     expect(await withTenant(demoTenant, (tx) => manualRepliesBlockedIn(tx, demo))).toBe(true);
+    expect(await withTenant(demoTenant, (tx) => manualReplyBlockIn(tx, demo))).toBe('demo');
+    expect(await withTenant(otherTenant, (tx) => manualReplyBlockIn(tx, other))).toBeNull();
     expect(await isDemoWorkspace(demoTenant)).toBe(true);
     expect(await asWorker(other, (tx) => suspensionReason(tx, other))).toBeNull();
     expect(await withTenant(otherTenant, (tx) => manualRepliesBlockedIn(tx, other))).toBe(false);

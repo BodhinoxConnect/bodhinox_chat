@@ -3,7 +3,7 @@
 // check runs before any conversation read, intent claim or Meta call.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ blocked: true, dispatched: 0, queries: [] as string[] }));
+const h = vi.hoisted(() => ({ block: 'blocked' as 'blocked' | 'demo' | null, dispatched: 0, queries: [] as string[] }));
 
 vi.mock('@/lib/db/prisma', () => ({ getPrisma: () => ({}), getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
@@ -13,7 +13,7 @@ vi.mock('@/lib/db/tenant', () => ({
     $executeRaw: async () => 0,
   }),
 }));
-vi.mock('./lifecycle', () => ({ manualRepliesBlockedIn: async () => h.blocked }));
+vi.mock('./lifecycle', () => ({ manualReplyBlockIn: async () => h.block }));
 vi.mock('@/lib/jobs/dispatch', async (original) => ({
   ...(await original<typeof import('@/lib/jobs/dispatch')>()),
   dispatchOnce: async () => { h.dispatched++; return { whatsapp_message_id: 'wamid', messageId: 'wamid' }; },
@@ -27,7 +27,7 @@ const USER = '22222222-2222-4222-8222-222222222222';
 const CONVERSATION = '33333333-3333-4333-8333-333333333333';
 const PRODUCT = '44444444-4444-4444-8444-444444444444';
 
-beforeEach(() => { h.blocked = true; h.dispatched = 0; h.queries = []; });
+beforeEach(() => { h.block = 'blocked'; h.dispatched = 0; h.queries = []; });
 
 describe('manual-reply block in the shared send cores', () => {
   it('refuses an agent product message with 403 workspace_manual_blocked and no Meta call', async () => {
@@ -59,5 +59,19 @@ describe('manual-reply block in the shared send cores', () => {
     const automatic = await sendPaymentLinkMessage({ accountId: ACCOUNT, userId: USER, role: 'owner', linkId: PRODUCT, intentKey: 'k4' })
       .catch((e: unknown) => e);
     expect(automatic).toMatchObject({ code: 'not_found' });
+  });
+
+  it('refuses a member product message and payment link in the demo workspace with 403 demo_workspace', async () => {
+    h.block = 'demo';
+    const product = await sendCommerceMessage({
+      accountId: ACCOUNT, userId: USER, role: 'agent', conversationId: CONVERSATION, sender: 'agent',
+      message: { kind: 'product', product: { id: PRODUCT } }, intentKey: 'k5',
+    } as Parameters<typeof sendCommerceMessage>[0]).catch((e: unknown) => e);
+    expect(product).toMatchObject({ code: 'demo_workspace', status: 403, message: 'This is a demo workspace, so this is not sent.' });
+    const link = await sendPaymentLinkMessage({ accountId: ACCOUNT, userId: USER, role: 'agent', linkId: PRODUCT, intentKey: 'k6', manual: true })
+      .catch((e: unknown) => e);
+    expect(link).toMatchObject({ code: 'demo_workspace', status: 403, message: 'This is a demo workspace, so this is not sent.' });
+    expect(h.dispatched).toBe(0);
+    expect(h.queries).toEqual([]);
   });
 });

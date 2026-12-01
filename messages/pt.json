@@ -995,7 +995,8 @@
         "notFound": "Esta resposta agendada não existe mais.",
         "notPending": "Já foi enviada ou cancelada.",
         "failed": "Não foi possível agendar a resposta. Tente novamente.",
-        "forbidden": "Sua função não pode agendar respostas."
+        "forbidden": "Sua função não pode agendar respostas.",
+        "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
       }
     },
     "pause": {
@@ -8494,7 +8495,8 @@
       "rejected_window": "O WhatsApp recusou: o cliente escreveu pela última vez há mais de 24 horas. Envie primeiro um modelo aprovado ou espere ele escrever.",
       "rejected_product": "O WhatsApp não conseguiu enviar este produto. No Commerce Manager, confira se ele está aprovado (não \"Em análise\" nem rejeitado), em estoque e no catálogo conectado a este número, e toque em Sincronizar agora.",
       "rejected_recipient": "O WhatsApp não conseguiu entregar mensagens de produto a este cliente (versão antiga do WhatsApp ou aparelho sem suporte).",
-      "metaCode": "código do WhatsApp {code}"
+      "metaCode": "código do WhatsApp {code}",
+      "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
     },
     "commerce": {
       "catalogIdInvalid": "Escolha um catálogo válido.",
@@ -8540,7 +8542,8 @@
       "link_exists": "Este pedido ou agendamento já tem um link de pagamento aberto. Cancele ou verifique esse link primeiro.",
       "platformKeyReuse": "Esta chave do Razorpay pertence à conta de cobrança da própria plataforma. Conecte a conta do Razorpay da sua empresa.",
       "workspace_manual_blocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
-      "cash_on_delivery": "Este é um pedido com pagamento na entrega: registre o dinheiro no pedido em vez de enviar um link de pagamento."
+      "cash_on_delivery": "Este é um pedido com pagamento na entrega: registre o dinheiro no pedido em vez de enviar um link de pagamento.",
+      "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -8691,7 +8694,8 @@
       "over_shipped": "É mais do que resta para enviar deste item."
     },
     "demo": {
-      "noConnect": "Este é o espaço de demonstração, então nenhum número de WhatsApp, conta do Instagram ou conta do Meta Ads pode ser conectado."
+      "noConnect": "Este é o espaço de demonstração, então nenhum número de WhatsApp, conta do Instagram ou conta do Meta Ads pode ser conectado.",
+      "notSent": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
     }
   },
   "Api": {
