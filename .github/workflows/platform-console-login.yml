@@ -1,0 +1,28 @@
+name: Platform console login
+# Run by hand, once, to turn the platform console's database login on (or again to rotate its
+# password): sets the bodhinox_platform role's password from the production environment secret
+# PLATFORM_ROLE_PASSWORD. The same password belongs in PLATFORM_DATABASE_URL on the web service.
+# See "Turning the platform console on" in docs/deployment/railway.md.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production-database-migration
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Set the platform console role's login
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          PLATFORM_ROLE_PASSWORD: ${{ secrets.PLATFORM_ROLE_PASSWORD }}
+        run: node scripts/platform-role-login.cjs
