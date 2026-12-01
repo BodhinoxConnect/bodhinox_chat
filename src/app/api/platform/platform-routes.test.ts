@@ -3,7 +3,7 @@
 // an admin for a recent MFA confirmation, and only then reaches the platform
 // functions - with the session's email, never one from the request.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UnauthorizedError } from '@/lib/auth/errors';
+import { ForbiddenError, UnauthorizedError } from '@/lib/auth/errors';
 
 const ADMIN = 'ops@bodhinox.test';
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -27,9 +27,12 @@ const h = vi.hoisted(() => ({
     platformSupportRequest: vi.fn(async () => '33333333-3333-4333-8333-333333333333'),
     platformSupportDiagnostics: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111' })),
     platformSetLifecycle: vi.fn(async () => {}),
+    platformOverview: vi.fn(async () => ({ total: 0 })),
+    platformSetSubscription: vi.fn(async (): Promise<unknown> => ({ changed: true, before: null, after: { plan_id: 'pro', status: 'active' } })),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
   },
   executeRaw: vi.fn(async () => 1),
+  enforcePlanLimits: vi.fn(async () => ({ segments: { archived: 2, restored: 0 } })),
 }));
 
 vi.mock('@/lib/auth/session', () => ({
@@ -47,6 +50,7 @@ vi.mock('@/lib/db/prisma', () => ({
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
 vi.mock('@/lib/platform/db', () => h.db);
+vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
 
 import { GET as tenantsGET } from './tenants/route';
 import { GET as tenantGET } from './tenants/[id]/route';
@@ -56,10 +60,15 @@ import { GET as auditGET } from './audit/route';
 import { POST as lifecyclePOST } from './lifecycle/route';
 import { GET as supportGET, POST as supportPOST } from './support/route';
 import { GET as diagnosticsGET } from './support/[id]/diagnostics/route';
+import { GET as overviewGET } from './overview/route';
+import { PUT as subscriptionPUT } from './tenants/[id]/subscription/route';
 
 const req = (path: string, body?: unknown) =>
   new Request(`https://crm.test${path}`, body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const put = (path: string, body: unknown) => new Request(`https://crm.test${path}`, { method: 'PUT', body: JSON.stringify(body) });
+const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, currentPeriodEnd: '2099-01-31T23:59:59.000Z', reason: 'Paid by bank transfer',
+  payment: { amountMinor: 118000, currency: 'INR', paidAt: '2026-11-30T12:00:00.000Z', reference: 'NEFT 123' } };
 
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
@@ -71,6 +80,8 @@ const calls: [string, () => Promise<Response>][] = [
   ['support list', () => supportGET(req('/api/platform/support'))],
   ['support request', () => supportPOST(req('/api/platform/support', { accountId: ACCOUNT, reason: 'Customer reports failures', minutes: 60 }))],
   ['diagnostics', () => diagnosticsGET(req(`/api/platform/support/${GRANT}/diagnostics`), params(GRANT))],
+  ['overview', () => overviewGET(req('/api/platform/overview'))],
+  ['set subscription', () => subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, SUBSCRIPTION), params(ACCOUNT))],
 ];
 
 function reachedDatabase(): boolean {
@@ -144,10 +155,57 @@ describe('platform console routes', () => {
     }
   });
 
+  it('sets a subscription with the session email after the origin check, and archives only when the limits switch', async () => {
+    const res = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT.toUpperCase()}/subscription`, SUBSCRIPTION), params(ACCOUNT.toUpperCase()));
+    expect(res.status).toBe(200);
+    expect(h.assertMutation).toHaveBeenCalledTimes(1);
+    expect(h.db.platformSetSubscription).toHaveBeenCalledWith({
+      accountId: ACCOUNT, adminEmail: ADMIN, reason: 'Paid by bank transfer', plan: 'pro', status: 'active', trialEndsAt: null,
+      currentPeriodEnd: new Date('2099-01-31T23:59:59.000Z'),
+      payment: { amountMinor: 118000, currency: 'INR', paidAt: new Date('2026-11-30T12:00:00.000Z'), reference: 'NEFT 123' },
+    });
+    // A first subscription row is not a switch (nothing it runs is archived for it).
+    expect(h.enforcePlanLimits).not.toHaveBeenCalled();
+    h.db.platformSetSubscription.mockResolvedValueOnce({ changed: true, before: { plan_id: 'pro', status: 'active' }, after: { plan_id: 'pro', status: 'cancelled' } });
+    const cancelled = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, { ...SUBSCRIPTION, status: 'cancelled', payment: null }), params(ACCOUNT));
+    expect(await cancelled.json()).toMatchObject({ changed: true, archived: 2, archiveFailed: false });
+    expect(h.enforcePlanLimits).toHaveBeenCalledWith(ACCOUNT);
+  });
+
+  it('refuses a subscription change that fails the origin/CSRF check', async () => {
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
+    expect((await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, SUBSCRIPTION), params(ACCOUNT))).status).toBe(403);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('takes only the exact subscription body', async () => {
+    const call = (body: unknown, id = ACCOUNT) => subscriptionPUT(put(`/api/platform/tenants/${id}/subscription`, body), params(id));
+    for (const body of [
+      { ...SUBSCRIPTION, adminEmail: 'evil@x.y' },
+      { ...SUBSCRIPTION, providerSubscriptionId: 'sub_x' },
+      { ...SUBSCRIPTION, status: 'paused' },
+      { ...SUBSCRIPTION, plan: 'Pro' },
+      { ...SUBSCRIPTION, reason: '  x ' },
+      { ...SUBSCRIPTION, reason: 'x'.repeat(501) },
+      { ...SUBSCRIPTION, currentPeriodEnd: 'next month' },
+      { ...SUBSCRIPTION, payment: { ...SUBSCRIPTION.payment, currency: 'inr' } },
+      { ...SUBSCRIPTION, payment: { ...SUBSCRIPTION.payment, amountMinor: 0 } },
+      { ...SUBSCRIPTION, payment: { ...SUBSCRIPTION.payment, amountMinor: 1.5 } },
+      { ...SUBSCRIPTION, payment: { ...SUBSCRIPTION.payment, reference: 'r'.repeat(201) } },
+      { ...SUBSCRIPTION, payment: { ...SUBSCRIPTION.payment, extra: true } },
+      Object.fromEntries(Object.entries(SUBSCRIPTION).filter(([key]) => key !== 'reason')),
+      null,
+    ]) expect((await call(body)).status, JSON.stringify(body)?.slice(0, 80)).toBe(400);
+    expect((await call(SUBSCRIPTION, 'nope')).status).toBe(404);
+    expect(reachedDatabase()).toBe(false);
+  });
+
   it('refuses malformed input before the database', async () => {
     expect((await requeuePOST(req(`/api/platform/health/jobs/${JOB}/requeue`, { reason: 'x' }), params(JOB))).status).toBe(400);
     expect((await requeuePOST(req('/api/platform/health/jobs/nope/requeue', { reason: 'Storage outage is over' }), params('nope'))).status).toBe(404);
     expect((await tenantsGET(req('/api/platform/tenants?limit=500'))).status).toBe(400);
+    expect((await tenantsGET(req('/api/platform/tenants?state=everything'))).status).toBe(400);
+    expect((await tenantsGET(req('/api/platform/tenants?plan=DROP%20TABLE'))).status).toBe(400);
     expect((await auditGET(req('/api/platform/audit?accountId=nope'))).status).toBe(400);
     expect((await tenantGET(req('/api/platform/tenants/nope'), params('nope'))).status).toBe(404);
     expect((await diagnosticsGET(req('/api/platform/support/nope/diagnostics'), params('nope'))).status).toBe(403);

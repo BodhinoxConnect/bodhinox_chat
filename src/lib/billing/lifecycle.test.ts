@@ -113,6 +113,21 @@ describe('sweep and reconcile', () => {
     expect(t.next).toMatchObject({ status: 'grace', graceEndsAt: at(18 + GRACE_DAYS) });
   });
 
+  it('runs a paid-until set by a platform admin out into grace, then suspension, like an unpaid renewal', () => {
+    const manual: SubscriptionRow = { planId: 'pro', status: 'active', interval: null, provider: null, providerCustomerId: null, providerSubscriptionId: null,
+      trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd: at(30), cancelAtPeriodEnd: false, scheduledPlan: null, graceEndsAt: null, suspendedAt: null };
+    // Respected until the date (plus the renewal allowance) passes.
+    expect(sweepTransition(manual, at(10))).toBeNull();
+    expect(sweepTransition(manual, at(30.5))).toBeNull();
+    const grace = sweepTransition(manual, at(31))!;
+    expect(grace).toEqual({ next: { ...manual, status: 'grace', graceEndsAt: at(31 + GRACE_DAYS) }, notices: ['grace_started'] });
+    expect(sweepTransition(grace.next, at(31 + GRACE_DAYS))!.next).toMatchObject({ status: 'suspended', suspendedAt: at(31 + GRACE_DAYS) });
+    // Never for the free plan, a row without a date, or a provider subscription (the provider reports its renewal).
+    expect(sweepTransition({ ...manual, planId: 'free' }, at(60))).toBeNull();
+    expect(sweepTransition({ ...manual, currentPeriodEnd: null }, at(60))).toBeNull();
+    expect(sweepTransition({ ...manual, providerSubscriptionId: 'sub_A' }, at(60))).toBeNull();
+  });
+
   it('lets a trial that never charged run out its grace instead of recovering on every sweep', () => {
     // Trial ended at(14); the provider keeps reporting it as authenticated (trialing).
     let row = run([{ status: 'trialing', startAt: at(14) }]).row;

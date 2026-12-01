@@ -107,7 +107,8 @@ export async function scheduleWork() {
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
   await import('@/lib/notifications/push-delivery').then((m) => m.scheduleNotificationPushes())
     .catch(() => console.error('[worker] notification push scheduling failed'));
-  // Billing grace expiry, trial ends, scheduled changes and unconfirmed provider calls; nothing while billing is off.
+  // Billing grace expiry, trial ends, scheduled changes and unconfirmed provider calls; while billing is off,
+  // only the time-based steps (grace expiry, trials and paid-until dates set in the platform console).
   await import('@/lib/billing/subscriptions').then((m) => m.scheduleBillingSweeps())
     .catch(() => console.error('[worker] billing sweep scheduling failed'));
   // Hourly expiry of 30-day-old report files.

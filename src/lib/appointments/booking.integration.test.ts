@@ -42,8 +42,15 @@ const codeOf = (error: unknown) => (isAppointmentError(error) ? error.code : (er
 const activeAt = async (serviceId: string, startAt: Date) => Number((await db.query(
   `SELECT count(*) FROM appointments WHERE account_id=$1 AND service_id=$2 AND start_at=$3 AND status IN ('held','confirmed')`,
   [account, serviceId, startAt])).rows[0].count);
-/** Next week's Monday-based instants keep every test inside the 365-day horizon and away from "now". */
-const at = (iso: string) => new Date(iso);
+/**
+ * The instants below were written for the week of 30 Nov 2026. They are moved forward by whole
+ * weeks (weekdays and local times unchanged; Asia/Kolkata has no clock changes) so they are
+ * always in the future, inside the 365-day horizon and away from "now".
+ */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_MS = Math.max(0, Math.ceil((Date.now() - Date.parse('2026-11-23T00:00:00Z')) / WEEK_MS)) * WEEK_MS;
+const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
+const day = (ymd: string) => at(`${ymd}T00:00:00Z`).toISOString().slice(0, 10);
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment booking on PostgreSQL', { timeout: 180_000 }, () => {
   beforeAll(async () => {
@@ -234,10 +241,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment booking on Post
       .rejects.toMatchObject({ code: 'day_not_allowed' });
     // Monday 00:30 IST is Sunday 19:00 UTC: accepted, local_date is the Monday.
     const { appointment } = await staffBook({ serviceId: ids.monday, startAt: at('2026-12-06T19:00:00Z'), contactId: contacts[10] });
-    expect(appointment.local_date).toBe('2026-12-07');
-    const slots = await withTenant(asViewer, (tx) => listSlots(tx, account, { serviceId: ids.monday, locationId: ids.location, fromDay: '2026-12-06', days: 3 }));
-    expect(new Set(slots.slots.map((s) => s.localDate))).toEqual(new Set(['2026-12-07']));
-    expect(slots.slots.some((s) => s.startAt === '2026-12-06T19:00:00.000Z')).toBe(false); // now busy
+    expect(appointment.local_date).toBe(day('2026-12-07'));
+    const slots = await withTenant(asViewer, (tx) => listSlots(tx, account, { serviceId: ids.monday, locationId: ids.location, fromDay: day('2026-12-06'), days: 3 }));
+    expect(new Set(slots.slots.map((s) => s.localDate))).toEqual(new Set([day('2026-12-07')]));
+    expect(slots.slots.some((s) => s.startAt === at('2026-12-06T19:00:00Z').toISOString())).toBe(false); // now busy
   });
 
   it('a flow source_ref replay returns the same appointment', async () => {

@@ -16900,7 +16900,7 @@
     "signedInAs": "Conectado como {email}",
     "nav": {
       "overview": "Visão geral",
-      "tenants": "Espaços de trabalho",
+      "tenants": "Assinantes",
       "plans": "Planos e preços",
       "billing": "Conciliação de cobrança",
       "health": "Saúde das integrações",
@@ -16909,12 +16909,17 @@
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
-      "tenants": "Encontre um espaço de trabalho, veja o plano e o status, suspenda ou reative.",
-      "plans": "Edite limites e preços dos planos, com uma prévia antes de publicar.",
-      "billing": "Itens de cobrança que precisam de verificação manual.",
-      "health": "Conexões e tarefas em segundo plano que precisam de atenção.",
-      "support": "Suas solicitações de diagnóstico e os acessos concedidos.",
-      "audit": "Tudo o que os administradores da plataforma fizeram."
+      "loadFailed": "Não foi possível carregar a visão geral.",
+      "workspaces": "{count, plural, =1 {# espaço de trabalho} other {# espaços de trabalho}}",
+      "activity": "Cadastros e renovações",
+      "signups7": "Cadastros, últimos 7 dias",
+      "signups30": "Cadastros, últimos 30 dias",
+      "trialsEnding": "Testes que terminam em 7 dias",
+      "paidEnding": "Períodos pagos que terminam em 7 dias",
+      "channels": "Canais conectados",
+      "whatsappNumbers": "Números de WhatsApp",
+      "instagramAccounts": "Contas do Instagram",
+      "byPlan": "Espaços de trabalho por plano"
     },
     "gate": {
       "enrollTitle": "Configure a verificação em duas etapas",
@@ -16927,8 +16932,8 @@
       "invalidCode": "Esse código não funcionou. Tente um novo."
     },
     "tenants": {
-      "title": "Espaços de trabalho",
-      "searchPlaceholder": "Nome, e-mail do proprietário ou id do espaço",
+      "title": "Assinantes",
+      "searchPlaceholder": "Nome, nome do link, e-mail do proprietário ou id do espaço",
       "search": "Buscar",
       "loadFailed": "Não foi possível carregar os espaços de trabalho.",
       "empty": "Nenhum espaço de trabalho corresponde.",
@@ -16939,9 +16944,11 @@
         "subscription": "Assinatura",
         "lifecycle": "Status",
         "members": "Membros",
-        "created": "Criado"
+        "created": "Criado",
+        "until": "Fim do teste / pago até",
+        "channels": "Canais",
+        "lastSignIn": "Último acesso"
       },
-      "noSubscription": "Nenhuma",
       "lifecycle": {
         "active": "Ativo",
         "admin_suspended": "Suspenso pelo suporte",
@@ -16949,7 +16956,12 @@
       },
       "manualBlocked": "Respostas bloqueadas",
       "purgeDue": "Exclusão pendente",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "stateFilter": "Estado da assinatura",
+      "allStates": "Todos os estados",
+      "planFilter": "Plano",
+      "allPlans": "Todos os planos",
+      "channelsHint": "Números de WhatsApp · contas do Instagram conectados"
     },
     "tenant": {
       "loading": "Carregando espaço de trabalho…",
@@ -17005,6 +17017,63 @@
         "invalid_lifecycle_status": "Esse status não pode ser definido aqui.",
         "invalid_duration": "Escolha entre 15 e 1440 minutos.",
         "support_request_open": "Você já tem uma solicitação aberta ou um acesso ativo para este espaço de trabalho."
+      },
+      "linkName": "Nome do link"
+    },
+    "states": {
+      "paid": "Pago",
+      "trial": "Teste",
+      "past_due": "Pagamento atrasado ou em carência",
+      "billing_suspended": "Suspenso por falta de pagamento",
+      "cancelled": "Cancelado",
+      "free": "Gratuito ou sem assinatura",
+      "admin_suspended": "Suspenso pelo suporte",
+      "closing": "Encerrando"
+    },
+    "subscription": {
+      "title": "Assinatura",
+      "plan": "Plano",
+      "status": "Status",
+      "trialEnds": "Fim do teste",
+      "paidUntil": "Pago até",
+      "billing": "Cobrança",
+      "billedByProvider": "Cobrado automaticamente pelo Razorpay",
+      "notBilledAutomatically": "Não cobrado automaticamente",
+      "none": "Nenhuma (legado, ilimitado)",
+      "change": "Alterar assinatura",
+      "dialogTitle": "Alterar assinatura",
+      "dialogHelp": "Recursos e limites seguem o novo plano na hora. O Bodhinox Connect registra a alteração na auditoria da plataforma e no registro de auditoria do espaço de trabalho.",
+      "providerWarning": "Este espaço de trabalho paga pelo Razorpay. O próximo evento de pagamento do Razorpay pode alterar de novo o plano, o status e as datas.",
+      "plusMonth": "+1 mês",
+      "plusYear": "+1 ano",
+      "recordPayment": "Registrar um pagamento offline",
+      "paymentHelp": "Registrar um pagamento deixa a assinatura ativa até a data de pago até.",
+      "amount": "Valor em unidades menores (paise, centavos)",
+      "currency": "Moeda",
+      "paidOn": "Pago em",
+      "reference": "Referência (opcional)",
+      "reason": "Motivo (de 3 a 500 caracteres)",
+      "cancel": "Cancelar",
+      "save": "Salvar alteração",
+      "saved": "Assinatura atualizada.",
+      "statuses": {
+        "trialing": "Teste",
+        "active": "Ativa",
+        "past_due": "Pagamento atrasado",
+        "grace": "Período de carência",
+        "suspended": "Suspensa por falta de pagamento",
+        "cancelled": "Cancelada",
+        "incomplete": "Incompleta"
+      },
+      "errors": {
+        "failed": "Não deu certo. Tente de novo.",
+        "invalid": "Confira os valores e o motivo.",
+        "reason_required": "Informe um motivo de 3 a 500 caracteres.",
+        "unknown_account": "Esse espaço de trabalho não existe.",
+        "unknown_plan": "Esse plano não existe.",
+        "invalid_subscription_status": "Esse status não pode ser definido.",
+        "invalid_subscription_dates": "As datas alteradas precisam estar no futuro, e um teste precisa de data de fim.",
+        "invalid_payment": "Um pagamento precisa de valor, moeda, uma data do último ano e uma data de pago até futura."
       }
     },
     "support": {

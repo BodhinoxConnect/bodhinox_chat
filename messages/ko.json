@@ -16900,7 +16900,7 @@
     "signedInAs": "{email}(으)로 로그인됨",
     "nav": {
       "overview": "개요",
-      "tenants": "워크스페이스",
+      "tenants": "구독자",
       "plans": "요금제 및 가격",
       "billing": "결제 대사",
       "health": "연동 상태",
@@ -16909,12 +16909,17 @@
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
-      "tenants": "워크스페이스를 찾고 요금제와 상태를 보며 일시 중지하거나 다시 활성화합니다.",
-      "plans": "게시 전 미리보기로 요금제 한도와 가격을 편집합니다.",
-      "billing": "사람이 확인해야 하는 결제 항목입니다.",
-      "health": "확인이 필요한 연결과 백그라운드 작업입니다.",
-      "support": "내 진단 요청과 워크스페이스가 허용한 접근입니다.",
-      "audit": "플랫폼 관리자가 수행한 모든 작업입니다."
+      "loadFailed": "개요를 불러오지 못했습니다.",
+      "workspaces": "워크스페이스 {count}개",
+      "activity": "가입 및 갱신",
+      "signups7": "최근 7일 가입",
+      "signups30": "최근 30일 가입",
+      "trialsEnding": "7일 안에 끝나는 체험",
+      "paidEnding": "7일 안에 끝나는 유료 기간",
+      "channels": "연결된 채널",
+      "whatsappNumbers": "WhatsApp 번호",
+      "instagramAccounts": "Instagram 계정",
+      "byPlan": "플랜별 워크스페이스"
     },
     "gate": {
       "enrollTitle": "2단계 인증 설정",
@@ -16927,8 +16932,8 @@
       "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요."
     },
     "tenants": {
-      "title": "워크스페이스",
-      "searchPlaceholder": "이름, 소유자 이메일 또는 워크스페이스 ID",
+      "title": "구독자",
+      "searchPlaceholder": "이름, 링크 이름, 소유자 이메일 또는 워크스페이스 ID",
       "search": "검색",
       "loadFailed": "워크스페이스를 불러오지 못했습니다.",
       "empty": "일치하는 워크스페이스가 없습니다.",
@@ -16939,9 +16944,11 @@
         "subscription": "구독",
         "lifecycle": "상태",
         "members": "멤버",
-        "created": "생성일"
+        "created": "생성일",
+        "until": "체험 종료 / 결제 만료일",
+        "channels": "채널",
+        "lastSignIn": "마지막 로그인"
       },
-      "noSubscription": "없음",
       "lifecycle": {
         "active": "활성",
         "admin_suspended": "지원팀이 일시 중지",
@@ -16949,7 +16956,12 @@
       },
       "manualBlocked": "답장 차단됨",
       "purgeDue": "삭제 예정일 도래",
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "stateFilter": "구독 상태",
+      "allStates": "모든 상태",
+      "planFilter": "플랜",
+      "allPlans": "모든 플랜",
+      "channelsHint": "연결된 WhatsApp 번호 · Instagram 계정"
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17005,6 +17017,63 @@
         "invalid_lifecycle_status": "여기서는 해당 상태를 설정할 수 없습니다.",
         "invalid_duration": "15분에서 1440분 사이로 선택하세요.",
         "support_request_open": "이 워크스페이스에 이미 열린 요청이나 활성 접근이 있습니다."
+      },
+      "linkName": "링크 이름"
+    },
+    "states": {
+      "paid": "유료",
+      "trial": "체험",
+      "past_due": "연체 또는 유예 중",
+      "billing_suspended": "미납으로 정지",
+      "cancelled": "취소됨",
+      "free": "무료 또는 구독 없음",
+      "admin_suspended": "지원팀이 정지함",
+      "closing": "종료 중"
+    },
+    "subscription": {
+      "title": "구독",
+      "plan": "플랜",
+      "status": "상태",
+      "trialEnds": "체험 종료",
+      "paidUntil": "결제 만료일",
+      "billing": "결제",
+      "billedByProvider": "Razorpay로 자동 결제",
+      "notBilledAutomatically": "자동 결제 안 됨",
+      "none": "없음 (기존, 무제한)",
+      "change": "구독 변경",
+      "dialogTitle": "구독 변경",
+      "dialogHelp": "기능과 한도는 즉시 새 플랜을 따릅니다. Bodhinox Connect는 이 변경을 플랫폼 감사 기록과 워크스페이스 감사 로그에 기록합니다.",
+      "providerWarning": "이 워크스페이스는 Razorpay로 결제합니다. Razorpay의 다음 결제 이벤트가 플랜, 상태, 날짜를 다시 바꿀 수 있습니다.",
+      "plusMonth": "+1개월",
+      "plusYear": "+1년",
+      "recordPayment": "오프라인 결제 기록",
+      "paymentHelp": "결제를 기록하면 결제 만료일까지 구독이 활성 상태가 됩니다.",
+      "amount": "최소 단위 금액 (파이사, 센트)",
+      "currency": "통화",
+      "paidOn": "결제일",
+      "reference": "참조 (선택)",
+      "reason": "사유 (3~500자)",
+      "cancel": "취소",
+      "save": "변경 저장",
+      "saved": "구독을 업데이트했습니다.",
+      "statuses": {
+        "trialing": "체험",
+        "active": "활성",
+        "past_due": "연체",
+        "grace": "유예 기간",
+        "suspended": "미납으로 정지",
+        "cancelled": "취소됨",
+        "incomplete": "미완료"
+      },
+      "errors": {
+        "failed": "실패했습니다. 다시 시도하세요.",
+        "invalid": "값과 사유를 확인하세요.",
+        "reason_required": "3~500자의 사유를 입력하세요.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "unknown_plan": "해당 플랜이 없습니다.",
+        "invalid_subscription_status": "그 상태로는 설정할 수 없습니다.",
+        "invalid_subscription_dates": "변경하는 날짜는 미래여야 하며, 체험에는 종료일이 필요합니다.",
+        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다."
       }
     },
     "support": {
