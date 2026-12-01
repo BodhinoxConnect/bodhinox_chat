@@ -1,13 +1,15 @@
 # Privacy policy
 
-This policy explains what personal data Bodhinox Chat ("Bodhinox", "we", "us") collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Chat website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
+*Last updated: 1 December 2026*
 
-Bodhinox Chat is a customer messaging and CRM service for businesses: a shared WhatsApp and Instagram inbox with contacts, pipelines, campaigns, automations and chatbots, AI replies, appointments, a store with payments and shipping, and analytics. It is provided from India and is built to meet the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.
+This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
+
+Bodhinox Connect is a customer messaging and CRM service for businesses: a shared WhatsApp and Instagram inbox with contacts, pipelines, campaigns, automations and chatbots, AI replies, appointments, a store with payments and shipping, and analytics. It is provided from India and is built to meet the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.
 
 ## 1. Two kinds of data, two roles
 
 - **Data about our customers (account data).** When you create an account or a workspace, we decide how that data is used. We are responsible for it as a data fiduciary.
-- **Data our customers put into a workspace (workspace data).** A business that uses Bodhinox Chat ("the workspace") decides whose data goes in and why: its customers' names, phone numbers, Instagram handles, messages, orders and appointments. We process that data only on the workspace's instructions, to provide the service. The workspace is the data fiduciary and we are its data processor. If you are a customer of a business that uses Bodhinox Chat, the business's own privacy notice applies, and requests about your data should go to that business first (see section 9).
+- **Data our customers put into a workspace (workspace data).** A business that uses Bodhinox Connect ("the workspace") decides whose data goes in and why: its customers' names, phone numbers, Instagram handles, messages, orders and appointments. We process that data only on the workspace's instructions, to provide the service. The workspace is the data fiduciary and we are its data processor. If you are a customer of a business that uses Bodhinox Connect, the business's own privacy notice applies, and requests about your data should go to that business first (see section 9).
 
 ## 2. What we collect
 
@@ -62,7 +64,7 @@ AI features are optional and controlled by the workspace. When they are on, the 
 
 - **Members of the workspace,** according to the role the workspace gives them. A workspace can hide customers' phone numbers from some members.
 - **Our staff,** only to keep the service running, to investigate a problem the workspace reports, or when the law requires. Support access to a workspace is limited, time-bound and recorded.
-- **Service providers (processors)** that run parts of the service for us, under contracts that limit their use of the data to that purpose: cloud hosting and database (Railway), file and media storage, email delivery, payment processing (Razorpay) and AI processing (see section 4).
+- **Service providers (processors)** that run parts of the service for us, under contracts that limit their use of the data to that purpose: Railway (hosting and database), Meta (WhatsApp and Instagram), Google (Gemini AI when a workspace turns AI on, see section 4; Google sign-in), Razorpay (payments), and our email delivery and file storage providers.
 - **Services the workspace connects** (Meta, Razorpay, Shiprocket, Shopify, WooCommerce, Zoom, AI providers): messages and orders go to them because the workspace asked us to send them there. Each processes the data under its own policy.
 - **Authorities,** when Indian law requires it, or to protect the rights, property or safety of our users, the public or us.
 - **A buyer or successor** if the business is reorganised or sold, under this policy.
@@ -97,13 +99,13 @@ Depending on where you are, you have the right to:
 
 Many of these are self-service: you can update your profile, export a workspace, leave a workspace, delete a workspace or delete your account from **Settings → Privacy & access**. Disconnecting a WhatsApp number, Instagram account or other integration stops new data from it.
 
-## 9. If you message a business that uses Bodhinox Chat
+## 9. If you message a business that uses Bodhinox Connect
 
 The business you are messaging controls your data in its workspace. To see, correct or delete your messages or contact details, or to stop messages, contact that business; replying STOP on WhatsApp opts you out of its campaigns. If you cannot reach the business, contact us and we will pass your request on and help where we can.
 
 ## 10. Facebook and Meta data
 
-If you connected a Facebook account to Bodhinox Chat and want the data removed, see [Data deletion](/data-deletion). Removing the app in your Facebook settings withdraws our access at once.
+If you connected a Facebook account to Bodhinox Connect and want the data removed, see [Data deletion](/data-deletion). Removing the app in your Facebook settings withdraws our access at once.
 
 ## 11. Cookies
 
@@ -116,3 +118,9 @@ We may update this policy. We will post the new version here with its date, and 
 ## 13. Contact and grievances
 
 For privacy questions, requests and grievances, write to the address on our [Contact page](/contact). We acknowledge requests within 3 working days and complete verified requests within 30 days.
+
+**Grievance Officer:** Grievance Officer, Bodhinox, Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in). We acknowledge within 3 working days and resolve verified requests within 30 days.
+
+## 14. Business details
+
+Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).

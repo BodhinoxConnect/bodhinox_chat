@@ -60,6 +60,6 @@ describe('account emails', () => {
     const notice = mail.emailChangeNoticeEmail('new@example.test');
     expect(notice.text).toContain('new@example.test');
     expect(notice.subject).not.toBe('Bodhinox email change requested');
-    expect(mail.deliveryTestEmail().subject).not.toBe('Bodhinox Chat email verification delivery test');
+    expect(mail.deliveryTestEmail().subject).not.toBe('Bodhinox Connect email verification delivery test');
   });
 });

@@ -1,6 +1,6 @@
-# Bodhinox Chat: user guide
+# Bodhinox Connect: user guide
 
-This guide describes the application as implemented in this repository on 15 October 2026. It distinguishes features visible in the application from connections that still need credentials and live testing. Bodhinox Chat uses the **official Meta WhatsApp Cloud API**. WasenderAPI is not connected.
+This guide describes the application as implemented in this repository on 15 October 2026. It distinguishes features visible in the application from connections that still need credentials and live testing. Bodhinox Connect uses the **official Meta WhatsApp Cloud API**. WasenderAPI is not connected.
 
 ## 1. What works today, and what is still required
 
@@ -30,7 +30,7 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 
 ### Email delivery choices
 
-- **Local development, free and open source:** [Mailpit](https://mailpit.axllent.org/docs/install/docker/) captures mail on your own computer. With Docker installed, run `docker run --rm --name bodhinox-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit`. Set `SMTP_URL=smtp://127.0.0.1:1025` and `AUTH_EMAIL_FROM=Bodhinox Chat <no-reply@example.test>` in `.env.local`, restart Next.js, then inspect the verification email at `http://localhost:8025`. Mailpit does **not** deliver mail to real inboxes; use it only for local testing.
+- **Local development, free and open source:** [Mailpit](https://mailpit.axllent.org/docs/install/docker/) captures mail on your own computer. With Docker installed, run `docker run --rm --name bodhinox-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit`. Set `SMTP_URL=smtp://127.0.0.1:1025` and `AUTH_EMAIL_FROM=Bodhinox Connect <no-reply@example.test>` in `.env.local`, restart Next.js, then inspect the verification email at `http://localhost:8025`. Mailpit does **not** deliver mail to real inboxes; use it only for local testing.
 - **Railway Pro:** the current deployment uses Resend SMTP and `Bodhinox Chat <no-reply@bodhinox.com>`. Both `bodhinox.com` and `bodhinox.in` are verified in Resend, but the app currently has one `AUTH_EMAIL_FROM` sender. Keep the real SMTP URL/key only in Railway's web-service variables or local ignored environment files. Railway says SMTP is available only on Pro and above. Follow the [Railway Pro SMTP setup](deployment/smtp-on-railway.md).
 - **Railway Free/Trial/Hobby:** use a provider's **HTTPS email API**, not SMTP. [Resend's free tier](https://resend.com/pricing) currently lists 3,000 transactional emails per month, capped at 100 per day; [Brevo's free tier](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans) lists 300 emails per day. This repository **does not yet have an HTTPS email adapter**, so adding a provider API key alone will not enable signup. The application email-sending code must be extended, deployed, and tested first. Provider limits and terms can change.
 - **Self-hosted production mail:** [Docker Mailserver](https://docker-mailserver.github.io/docker-mailserver/latest/) is an open-source SMTP/IMAP stack. It needs a suitable server/network, domain/DNS records, TLS, SPF/DKIM/DMARC, anti-abuse controls, monitoring and backup. It does not bypass Railway's outbound SMTP restriction on the non-Pro plans. It is more operational work than the small amount of account email this app currently sends.

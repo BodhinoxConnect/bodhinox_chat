@@ -4826,7 +4826,7 @@
       "done": "완료",
       "dialogTitle": "팀원 초대",
       "networkError": "서버에 연결할 수 없습니다. 다시 시도할까요?",
-      "fallbackAccountName": "우리 Bodhinox Chat 계정",
+      "fallbackAccountName": "우리 Bodhinox Connect 계정",
       "dialogDesc": "일회용 초대 링크를 생성합니다. WhatsApp, Slack 등 원하는 채널로 공유하세요 — 이메일 서비스가 필요하지 않습니다.",
       "roleLabel": "역할",
       "validForLabel": "링크 유효 기간",
@@ -4843,7 +4843,7 @@
       "labelTooLong": "라벨은 {max}자 이하여야 합니다",
       "copied": "초대 링크가 복사되었습니다",
       "clipboardBlocked": "클립보드 접근이 차단되었습니다 — 링크를 직접 복사하세요",
-      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 Bodhinox Chat의 {accountName}에 참여하세요: {url}",
+      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 Bodhinox Connect의 {accountName}에 참여하세요: {url}",
       "createFailed": "초대를 만들지 못했습니다"
     },
     "tagsAndFields": {
@@ -4973,8 +4973,8 @@
       "saveResubmit": "저장 & 재제출",
       "submitApproval": "승인 요청",
       "deleteDialogTitle": "템플릿을 삭제하시겠습니까?",
-      "deleteMetaDesc": "\"{name}\"이(가) Meta와 Bodhinox Chat에서 삭제됩니다. 이 템플릿을 사용하는 활성 브로드캐스트는 다음 전송부터 실패하기 시작합니다. 되돌릴 수 없습니다.",
-      "deleteLocalDesc": "\"{name}\"이(가) Bodhinox Chat에서 삭제됩니다. Meta에 제출된 적이 없으므로 별도의 원격 정리가 필요하지 않습니다.",
+      "deleteMetaDesc": "\"{name}\"이(가) Meta와 Bodhinox Connect에서 삭제됩니다. 이 템플릿을 사용하는 활성 브로드캐스트는 다음 전송부터 실패하기 시작합니다. 되돌릴 수 없습니다.",
+      "deleteLocalDesc": "\"{name}\"이(가) Bodhinox Connect에서 삭제됩니다. Meta에 제출된 적이 없으므로 별도의 원격 정리가 필요하지 않습니다.",
       "deleting": "삭제 중…",
       "delete": "삭제",
       "toastLoadFailed": "템플릿을 불러오지 못했습니다",
@@ -5121,7 +5121,7 @@
       "notConnected": "연결되지 않음",
       "connectedDesc": "액세스 토큰으로 Meta 인증이 완료되었습니다. 웹훅이 실제로 연결되었는지는 아래 등록 상태를 확인하세요.",
       "notConnectedDesc": "아래에서 Meta API 자격 증명을 설정해 WhatsApp 비즈니스 계정을 연결하세요.",
-      "registered": "등록됨 — Meta가 Bodhinox Chat으로 이벤트를 전달합니다",
+      "registered": "등록됨 — Meta가 Bodhinox Connect로 이벤트를 전달합니다",
       "notRegistered": "등록되지 않음 — Meta가 이벤트를 전달하지 않습니다",
       "verifyWithMeta": "Meta로 확인",
       "subscribedSince": "{date}부터 구독 중입니다. 이벤트가 더 이상 도착하지 않으면 Meta로 확인을 클릭하세요.",
@@ -5146,14 +5146,14 @@
       "twoStepPin": "2단계 인증 PIN",
       "optional": "(선택)",
       "pinPlaceholder": "Meta WhatsApp 관리자에서 발급받은 6자리 PIN",
-      "pinHint": "프로덕션 번호의 수신 메시지를 연결하려면 필요합니다. Meta 비즈니스 관리자 → WhatsApp 계정 → 전화번호 → 2단계 인증에서 설정한 뒤 여기에 붙여넣으면 Bodhinox Chat이 해당 번호를 구독할 수 있습니다 — 그렇지 않으면 Meta는 마지막으로 이 번호를 등록한 앱으로 수신 이벤트를 보냅니다(공유 WABA 하의 두 번째 번호에서 흔히 발생하는 증상입니다). Meta 테스트 번호는 PIN이 없고 이미 등록되어 있으므로 이 필드를 비워두세요. 비워두면 기존 등록도 그대로 유지됩니다.",
+      "pinHint": "프로덕션 번호의 수신 메시지를 연결하려면 필요합니다. Meta 비즈니스 관리자 → WhatsApp 계정 → 전화번호 → 2단계 인증에서 설정한 뒤 여기에 붙여넣으면 Bodhinox Connect가 해당 번호를 구독할 수 있습니다 — 그렇지 않으면 Meta는 마지막으로 이 번호를 등록한 앱으로 수신 이벤트를 보냅니다(공유 WABA 하의 두 번째 번호에서 흔히 발생하는 증상입니다). Meta 테스트 번호는 PIN이 없고 이미 등록되어 있으므로 이 필드를 비워두세요. 비워두면 기존 등록도 그대로 유지됩니다.",
       "webhookTitle": "웹훅 설정",
       "webhookDesc": "Meta 앱 대시보드의 웹훅 콜백으로 이 URL을 사용하세요.",
       "webhookUrl": "웹훅 콜백 URL",
       "mediaTitle": "첨부파일 저장",
       "mediaDesc": "Meta는 수신된 미디어를 도착 후 약 30일이 지나면 삭제합니다. 첨부파일을 자체 스토리지에 복사해 두면 계속 볼 수 있습니다.",
       "mirrorInbound": "수신 첨부파일 보관",
-      "mirrorInboundDesc": "고객이 보낸 사진, 동영상, 음성 메모, 문서를 모두 복사해 저장합니다. Supabase 스토리지를 사용하며 16MB를 초과하는 파일은 건너뜁니다.",
+      "mirrorInboundDesc": "고객이 보낸 사진, 동영상, 음성 메모, 문서를 모두 복사해 저장합니다. 워크스페이스의 파일 저장소를 사용하며 16MB를 초과하는 파일은 건너뜁니다.",
       "mirrorInboundOffWarning": "새 첨부파일이 더 이상 복사되지 않으며, 도착 후 약 30일이 지나면 볼 수 없게 됩니다.",
       "mirrorInboundSaveFailed": "첨부파일 설정을 업데이트하지 못했습니다.",
       "loadFailed": "WhatsApp 설정을 불러오지 못했습니다",
@@ -6779,7 +6779,7 @@
     "changeConfirmBody": "새 이메일 주소를 확인하세요: {link}\n이 링크는 1시간 후 만료됩니다. 확인하기 전까지는 현재 이메일이 계속 사용됩니다.",
     "changeNoticeSubject": "Bodhinox 이메일 변경 요청",
     "changeNoticeBody": "Bodhinox 이메일 주소를 {newEmail}(으)로 변경하라는 요청이 있었습니다. 요청하지 않으셨다면 즉시 비밀번호를 재설정하세요. 그러면 대기 중인 이메일 변경이 취소됩니다.",
-    "deliveryTestSubject": "Bodhinox Chat 인증 이메일 전송 테스트",
+    "deliveryTestSubject": "Bodhinox Connect 인증 이메일 전송 테스트",
     "deliveryTestBody": "계정 인증 이메일의 전송 테스트입니다. 별도로 조치할 필요는 없습니다. 비밀번호와 팀 멤버십은 변경되지 않았습니다.",
     "digest": {
       "subject": "{count, plural, other {Bodhinox 새 알림 #개}}",
@@ -7040,7 +7040,7 @@
     }
   },
   "Metadata": {
-    "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."
+    "description": "Bodhinox Connect: 기업을 위한 WhatsApp 및 Instagram 고객 메시징과 CRM입니다."
   },
   "Currency": {
     "USD": "미국 달러",
@@ -8870,7 +8870,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID는 숫자만 포함해야 합니다 — Meta → WhatsApp → API Setup에서 복사하세요.",
       "pinDigits": "PIN은 정확히 6자리여야 합니다.",
       "validateFailed": "설정을 검증하지 못했습니다",
-      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 Bodhinox Chat 사용자에만 연결할 수 있습니다.",
+      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 Bodhinox Connect 사용자에만 연결할 수 있습니다.",
       "encryptFailed": "토큰을 암호화하지 못했습니다. 환경 변수의 ENCRYPTION_KEY가 유효한 64자 16진수 문자열인지 확인하세요.",
       "updateFailed": "설정을 업데이트하지 못했습니다",
       "saveFailed": "설정을 저장하지 못했습니다",
@@ -9893,8 +9893,8 @@
       "disconnectConfirmHold": "{name} 연결을 해제할까요? 액세스 토큰이 삭제되며, 같은 전화번호 ID를 다시 연결할 때까지 이 번호로는 아무것도 보낼 수 없습니다. 대화, 캠페인, 플로우는 이 번호에 그대로 남습니다. 이 번호에서만 실행되는 활성 플로우는 초안으로 돌아가고, 이 번호로 예약되었거나 보내는 중인 캠페인은 취소되지 않고 보류됩니다. {isDefault, select, true {연결된 다른 번호 중 가장 오래된 번호가 기본 번호가 됩니다.} other {}}",
       "removedHint": "연결 해제됨. 사용하려면 이 전화번호 ID를 다시 연결하세요. 대화, 캠페인, 플로우는 유지됩니다.",
       "metaIssue": {
-        "PARTNER_REMOVED": "Meta에 따르면 이 WhatsApp Business 계정이 더 이상 Bodhinox Chat과 공유되지 않아 번호 연결이 해제되었습니다. 다시 공유한 뒤 번호를 다시 연결해야 보낼 수 있습니다.",
-        "PARTNER_APP_UNINSTALLED": "Meta에서 이 WhatsApp Business 계정에 대한 Bodhinox Chat의 접근 권한이 제거되어 번호 연결이 해제되었습니다. Facebook으로 다시 연결해야 보낼 수 있습니다.",
+        "PARTNER_REMOVED": "Meta에 따르면 이 WhatsApp Business 계정이 더 이상 Bodhinox Connect와 공유되지 않아 번호 연결이 해제되었습니다. 다시 공유한 뒤 번호를 다시 연결해야 보낼 수 있습니다.",
+        "PARTNER_APP_UNINSTALLED": "Meta에서 이 WhatsApp Business 계정에 대한 Bodhinox Connect의 접근 권한이 제거되어 번호 연결이 해제되었습니다. Facebook으로 다시 연결해야 보낼 수 있습니다.",
         "ACCOUNT_DELETED": "Meta에 따르면 이 WhatsApp Business 계정이 삭제되어 번호 연결이 해제되었습니다.",
         "DISABLED_UPDATE": "Meta가 정책상의 이유로 이 WhatsApp Business 계정을 비활성화했거나 비활성화를 예정했습니다. WhatsApp Manager에서 확인하세요. 비활성화된 번호는 Meta가 계정을 복구한 뒤 다시 연결할 때까지 연결이 해제된 상태로 남습니다.",
         "ACCOUNT_RESTRICTION": "Meta가 이 WhatsApp Business 계정의 기능을 제한했습니다. 제한이 끝날 때까지 Meta가 허용하지 않는 발송은 실패합니다.",
@@ -17454,11 +17454,12 @@
       "privacy": "개인정보",
       "terms": "약관",
       "contact": "문의",
-      "dataDeletion": "데이터 삭제"
+      "dataDeletion": "데이터 삭제",
+      "acceptableUse": "허용되는 사용"
     },
     "landing": {
       "headline": "모든 고객 대화를 한곳에서",
-      "subhead": "Bodhinox Chat은 WhatsApp과 Instagram 메시지, 연락처, 영업, 자동화, 예약, 스토어를 팀 전체가 함께 쓰도록 모아 줍니다.",
+      "subhead": "Bodhinox Connect는 WhatsApp과 Instagram 메시지, 연락처, 영업, 자동화, 예약, 스토어를 팀 전체가 함께 쓰도록 모아 줍니다.",
       "ctaPrimary": "무료 계정 만들기",
       "ctaSecondary": "요금 보기",
       "features": {
@@ -17512,12 +17513,18 @@
       "dataDeletionTitle": "데이터 삭제",
       "contactTitle": "문의",
       "statusHeading": "삭제 요청 상태",
-      "statusCompleted": "요청 {code}({date} 접수): 완료되었습니다. Bodhinox Chat은 회원님의 Facebook 계정에 연결된 데이터를 보관하지 않으며, Facebook은 저희에게 부여한 접근 권한을 철회했습니다.",
+      "statusCompleted": "요청 {code}({date} 접수): 완료되었습니다. Bodhinox Connect는 회원님의 Facebook 계정에 연결된 데이터를 보관하지 않으며, Facebook은 저희에게 부여한 접근 권한을 철회했습니다.",
       "statusReceived": "요청 {code}({date} 접수): 처리 중입니다.",
       "statusUnknown": "이 확인 코드에 해당하는 삭제 요청이 없습니다. Facebook에서 받은 링크를 확인하거나 저희에게 문의하세요.",
       "contactEmail": "개인정보, 데이터 삭제 및 지원 문의 이메일:",
       "contactResponse": "요청은 영업일 기준 3일 이내에 접수 확인하고, 확인된 요청은 30일 이내에 처리합니다.",
-      "contactUnset": "문의 주소가 아직 게시되지 않았습니다. 워크스페이스 소유자는 설정 → 개인정보 및 접근에서 데이터를 내보내거나 삭제할 수 있습니다."
+      "lastUpdated": "최종 업데이트: 2026년 12월 1일",
+      "businessTitle": "사업자 정보",
+      "businessOperator": "Bodhinox Connect는 Bodhinox가 운영합니다.",
+      "businessUdyam": "Udyam 등록 번호: {number}",
+      "businessAddress": "등록 주소: {address}",
+      "businessPhone": "전화:",
+      "businessEmail": "이메일:"
     }
   },
   "Channels": {

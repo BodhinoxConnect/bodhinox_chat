@@ -15,6 +15,6 @@ export async function GET(request: Request) {
     return Response.json(body, { status: body.status === 'down' ? 503 : 200, headers: { 'Cache-Control': 'no-store' } })
   }
   if (await appDatabaseReachable())
-    return Response.json({ status: 'ok', application: 'Bodhinox Chat' }, { headers: { 'Cache-Control': 'no-store' } })
+    return Response.json({ status: 'ok', application: 'Bodhinox Connect' }, { headers: { 'Cache-Control': 'no-store' } })
   return Response.json({ status: 'unavailable' }, { status: 503 })
 }

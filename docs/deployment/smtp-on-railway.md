@@ -1,6 +1,6 @@
 # Transactional email on Railway Pro
 
-Bodhinox Chat currently uses Nodemailer SMTP for signup verification, password reset, invitation-related account onboarding, and verified email changes. Railway Pro permits outbound SMTP, but Railway does **not** provide the SMTP relay or sender identity. You need a relay account and a verified sender domain. [Railway email delivery policy](https://docs.railway.com/networking/outbound-networking).
+Bodhinox Connect currently uses Nodemailer SMTP for signup verification, password reset, invitation-related account onboarding, and verified email changes. Railway Pro permits outbound SMTP, but Railway does **not** provide the SMTP relay or sender identity. You need a relay account and a verified sender domain. [Railway email delivery policy](https://docs.railway.com/networking/outbound-networking).
 
 ## Recommended provider: Resend SMTP
 
@@ -14,7 +14,7 @@ For this project, the owner controls **`bodhinox.com`** and **`bodhinox.in`** an
 
    ```text
    SMTP_URL=smtps://resend:YOUR_URL_ENCODED_API_KEY@smtp.resend.com:465
-   AUTH_EMAIL_FROM=Bodhinox Chat <no-reply@bodhinox.com>
+   AUTH_EMAIL_FROM=Bodhinox Connect <no-reply@bodhinox.com>
    ```
 
    Replace both placeholders. If your provider password contains `@`, `:`, `/`, `?`, `#`, `%` or similar URL-significant characters, percent-encode it before embedding it in `SMTP_URL`. `smtps://` on port 465 uses TLS from the start. Resend specifies host `smtp.resend.com`, username `resend`, and the API key as the password. [Resend SMTP settings](https://resend.com/changelog/smtp-service), [Nodemailer SMTP URL format](https://nodemailer.com/smtp).

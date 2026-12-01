@@ -33,8 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "Bodhinox Chat",
-    template: "%s — Bodhinox Chat",
+    default: "Bodhinox Connect",
+    template: "%s — Bodhinox Connect",
   },
   robots: {
     index: false,
