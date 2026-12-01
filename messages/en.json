@@ -16900,7 +16900,7 @@
     "signedInAs": "Signed in as {email}",
     "nav": {
       "overview": "Overview",
-      "tenants": "Workspaces",
+      "tenants": "Subscribers",
       "plans": "Plans & prices",
       "billing": "Billing reconciliation",
       "health": "Integration health",
@@ -16909,12 +16909,17 @@
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
-      "tenants": "Find a workspace, see its plan and status, suspend or reactivate it.",
-      "plans": "Edit plan limits and prices, with a preview before publishing.",
-      "billing": "Billing items that need a person to check them.",
-      "health": "Connections and background work that need a look.",
-      "support": "Your diagnostics requests and the access workspaces granted.",
-      "audit": "Everything platform admins have done."
+      "loadFailed": "Could not load the overview.",
+      "workspaces": "{count, plural, =1 {# workspace} other {# workspaces}}",
+      "activity": "Sign-ups and renewals",
+      "signups7": "Sign-ups, last 7 days",
+      "signups30": "Sign-ups, last 30 days",
+      "trialsEnding": "Trials ending in 7 days",
+      "paidEnding": "Paid periods ending in 7 days",
+      "channels": "Connected channels",
+      "whatsappNumbers": "WhatsApp numbers",
+      "instagramAccounts": "Instagram accounts",
+      "byPlan": "Workspaces by plan"
     },
     "gate": {
       "enrollTitle": "Set up two-step verification",
@@ -16927,8 +16932,8 @@
       "invalidCode": "That code did not work. Try a new one."
     },
     "tenants": {
-      "title": "Workspaces",
-      "searchPlaceholder": "Name, owner email or workspace id",
+      "title": "Subscribers",
+      "searchPlaceholder": "Name, link name, owner email or workspace id",
       "search": "Search",
       "loadFailed": "Could not load workspaces.",
       "empty": "No workspaces match.",
@@ -16939,9 +16944,11 @@
         "subscription": "Subscription",
         "lifecycle": "Status",
         "members": "Members",
-        "created": "Created"
+        "created": "Created",
+        "until": "Trial ends / paid until",
+        "channels": "Channels",
+        "lastSignIn": "Last sign-in"
       },
-      "noSubscription": "None",
       "lifecycle": {
         "active": "Active",
         "admin_suspended": "Suspended by support",
@@ -16949,7 +16956,12 @@
       },
       "manualBlocked": "Replies blocked",
       "purgeDue": "Purge due",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "stateFilter": "Subscription state",
+      "allStates": "All states",
+      "planFilter": "Plan",
+      "allPlans": "All plans",
+      "channelsHint": "Connected WhatsApp numbers · Instagram accounts"
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17005,6 +17017,63 @@
         "invalid_lifecycle_status": "That status cannot be set here.",
         "invalid_duration": "Choose between 15 and 1440 minutes.",
         "support_request_open": "You already have an open request or active access for this workspace."
+      },
+      "linkName": "Link name"
+    },
+    "states": {
+      "paid": "Paid",
+      "trial": "Trial",
+      "past_due": "Past due or in grace",
+      "billing_suspended": "Suspended for non-payment",
+      "cancelled": "Cancelled",
+      "free": "Free or no subscription",
+      "admin_suspended": "Suspended by support",
+      "closing": "Closing"
+    },
+    "subscription": {
+      "title": "Subscription",
+      "plan": "Plan",
+      "status": "Status",
+      "trialEnds": "Trial ends",
+      "paidUntil": "Paid until",
+      "billing": "Billing",
+      "billedByProvider": "Billed automatically through Razorpay",
+      "notBilledAutomatically": "Not billed automatically",
+      "none": "None (legacy, unlimited)",
+      "change": "Change subscription",
+      "dialogTitle": "Change subscription",
+      "dialogHelp": "Features and limits follow the new plan at once. Bodhinox Connect records the change in the platform audit trail and in the workspace's audit log.",
+      "providerWarning": "This workspace pays through Razorpay. Razorpay's next payment event can change the plan, status and dates again.",
+      "plusMonth": "+1 month",
+      "plusYear": "+1 year",
+      "recordPayment": "Record an offline payment",
+      "paymentHelp": "Recording a payment makes the subscription active until the paid-until date.",
+      "amount": "Amount in minor units (paise, cents)",
+      "currency": "Currency",
+      "paidOn": "Paid on",
+      "reference": "Reference (optional)",
+      "reason": "Reason (3 to 500 characters)",
+      "cancel": "Cancel",
+      "save": "Save change",
+      "saved": "Subscription updated.",
+      "statuses": {
+        "trialing": "Trial",
+        "active": "Active",
+        "past_due": "Past due",
+        "grace": "Grace period",
+        "suspended": "Suspended for non-payment",
+        "cancelled": "Cancelled",
+        "incomplete": "Incomplete"
+      },
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the values and the reason.",
+        "reason_required": "Give a reason of 3 to 500 characters.",
+        "unknown_account": "That workspace does not exist.",
+        "unknown_plan": "That plan does not exist.",
+        "invalid_subscription_status": "That status cannot be set.",
+        "invalid_subscription_dates": "Dates you change must be in the future, and a trial needs an end date.",
+        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date."
       }
     },
     "support": {

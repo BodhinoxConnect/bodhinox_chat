@@ -1,6 +1,6 @@
 'use client';
 
-// Console: one workspace. Subscription, lifecycle, members by role, stored
+// Console: one workspace. Subscription (with manual change), lifecycle, members by role, stored
 // usage and support grants; suspend / reactivate / block manual replies
 // (reason required, both audit trails, tenant notified); ask the workspace for
 // diagnostics access. No customer content is shown or reachable from here.
@@ -21,6 +21,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
 import { errorCode, platformApi, PlatformApiError } from '../../../_components/platform-api';
+import { SubscriptionCard } from './subscription-card';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
 /** Admin-suspended, or a closing workspace an admin holds (the suspend fields set). */
@@ -131,6 +132,7 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           <CardContent>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">{t('owner')}</dt><dd>{tenant.owner_email ?? '-'}</dd>
+              {tenant.slug && (<><dt className="text-muted-foreground">{t('linkName')}</dt><dd>/w/{tenant.slug}</dd></>)}
               <dt className="text-muted-foreground">{t('created')}</dt><dd>{when(tenant.created_at)}</dd>
               <dt className="text-muted-foreground">{t('plan')}</dt>
               <dd>{tenant.plan_id}{tenant.plan_version !== null && ` v${tenant.plan_version}`}</dd>
@@ -159,6 +161,8 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           </CardContent>
         </Card>
       </div>
+
+      <SubscriptionCard tenant={tenant} onSaved={async (saved) => { setMessage(saved); await load(); }} />
 
       <Card>
         <CardHeader><CardTitle>{t('lifecycleTitle')}</CardTitle></CardHeader>

@@ -16900,7 +16900,7 @@
     "signedInAs": "Sesión iniciada como {email}",
     "nav": {
       "overview": "Resumen",
-      "tenants": "Espacios de trabajo",
+      "tenants": "Suscriptores",
       "plans": "Planes y precios",
       "billing": "Conciliación de facturación",
       "health": "Estado de las integraciones",
@@ -16909,12 +16909,17 @@
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
-      "tenants": "Busca un espacio de trabajo, consulta su plan y estado, suspéndelo o reactívalo.",
-      "plans": "Edita límites y precios de los planes, con una vista previa antes de publicar.",
-      "billing": "Elementos de facturación que debe revisar una persona.",
-      "health": "Conexiones y tareas en segundo plano que conviene revisar.",
-      "support": "Tus solicitudes de diagnóstico y los accesos concedidos.",
-      "audit": "Todo lo que han hecho los administradores de la plataforma."
+      "loadFailed": "No se pudo cargar el resumen.",
+      "workspaces": "{count, plural, =1 {# espacio de trabajo} other {# espacios de trabajo}}",
+      "activity": "Altas y renovaciones",
+      "signups7": "Altas, últimos 7 días",
+      "signups30": "Altas, últimos 30 días",
+      "trialsEnding": "Pruebas que terminan en 7 días",
+      "paidEnding": "Periodos pagados que terminan en 7 días",
+      "channels": "Canales conectados",
+      "whatsappNumbers": "Números de WhatsApp",
+      "instagramAccounts": "Cuentas de Instagram",
+      "byPlan": "Espacios de trabajo por plan"
     },
     "gate": {
       "enrollTitle": "Configura la verificación en dos pasos",
@@ -16927,8 +16932,8 @@
       "invalidCode": "Ese código no funcionó. Prueba con uno nuevo."
     },
     "tenants": {
-      "title": "Espacios de trabajo",
-      "searchPlaceholder": "Nombre, correo del propietario o id del espacio",
+      "title": "Suscriptores",
+      "searchPlaceholder": "Nombre, nombre del enlace, correo del propietario o id del espacio",
       "search": "Buscar",
       "loadFailed": "No se pudieron cargar los espacios de trabajo.",
       "empty": "Ningún espacio de trabajo coincide.",
@@ -16939,9 +16944,11 @@
         "subscription": "Suscripción",
         "lifecycle": "Estado",
         "members": "Miembros",
-        "created": "Creado"
+        "created": "Creado",
+        "until": "Fin de la prueba / pagado hasta",
+        "channels": "Canales",
+        "lastSignIn": "Último inicio de sesión"
       },
-      "noSubscription": "Ninguna",
       "lifecycle": {
         "active": "Activo",
         "admin_suspended": "Suspendido por soporte",
@@ -16949,7 +16956,12 @@
       },
       "manualBlocked": "Respuestas bloqueadas",
       "purgeDue": "Purga pendiente",
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "stateFilter": "Estado de la suscripción",
+      "allStates": "Todos los estados",
+      "planFilter": "Plan",
+      "allPlans": "Todos los planes",
+      "channelsHint": "Números de WhatsApp · cuentas de Instagram conectados"
     },
     "tenant": {
       "loading": "Cargando espacio de trabajo…",
@@ -17005,6 +17017,63 @@
         "invalid_lifecycle_status": "Ese estado no se puede establecer aquí.",
         "invalid_duration": "Elige entre 15 y 1440 minutos.",
         "support_request_open": "Ya tienes una solicitud abierta o un acceso activo para este espacio de trabajo."
+      },
+      "linkName": "Nombre del enlace"
+    },
+    "states": {
+      "paid": "De pago",
+      "trial": "Prueba",
+      "past_due": "Pago vencido o en gracia",
+      "billing_suspended": "Suspendido por falta de pago",
+      "cancelled": "Cancelado",
+      "free": "Gratis o sin suscripción",
+      "admin_suspended": "Suspendido por soporte",
+      "closing": "Cerrándose"
+    },
+    "subscription": {
+      "title": "Suscripción",
+      "plan": "Plan",
+      "status": "Estado",
+      "trialEnds": "Fin de la prueba",
+      "paidUntil": "Pagado hasta",
+      "billing": "Facturación",
+      "billedByProvider": "Se factura automáticamente con Razorpay",
+      "notBilledAutomatically": "No se factura automáticamente",
+      "none": "Ninguna (heredada, ilimitada)",
+      "change": "Cambiar suscripción",
+      "dialogTitle": "Cambiar suscripción",
+      "dialogHelp": "Las funciones y los límites siguen el nuevo plan de inmediato. Bodhinox Connect registra el cambio en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo.",
+      "providerWarning": "Este espacio de trabajo paga con Razorpay. El próximo evento de pago de Razorpay puede volver a cambiar el plan, el estado y las fechas.",
+      "plusMonth": "+1 mes",
+      "plusYear": "+1 año",
+      "recordPayment": "Registrar un pago fuera de línea",
+      "paymentHelp": "Registrar un pago deja la suscripción activa hasta la fecha de pagado hasta.",
+      "amount": "Importe en unidades menores (paise, céntimos)",
+      "currency": "Moneda",
+      "paidOn": "Pagado el",
+      "reference": "Referencia (opcional)",
+      "reason": "Motivo (de 3 a 500 caracteres)",
+      "cancel": "Cancelar",
+      "save": "Guardar cambio",
+      "saved": "Suscripción actualizada.",
+      "statuses": {
+        "trialing": "Prueba",
+        "active": "Activa",
+        "past_due": "Pago vencido",
+        "grace": "Periodo de gracia",
+        "suspended": "Suspendida por falta de pago",
+        "cancelled": "Cancelada",
+        "incomplete": "Incompleta"
+      },
+      "errors": {
+        "failed": "No funcionó. Inténtalo de nuevo.",
+        "invalid": "Revisa los valores y el motivo.",
+        "reason_required": "Indica un motivo de 3 a 500 caracteres.",
+        "unknown_account": "Ese espacio de trabajo no existe.",
+        "unknown_plan": "Ese plan no existe.",
+        "invalid_subscription_status": "Ese estado no se puede establecer.",
+        "invalid_subscription_dates": "Las fechas que cambies deben ser futuras, y una prueba necesita fecha de fin.",
+        "invalid_payment": "Un pago necesita importe, moneda, una fecha del último año y una fecha de pagado hasta futura."
       }
     },
     "support": {

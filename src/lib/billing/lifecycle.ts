@@ -145,7 +145,7 @@ export function applySnapshot(current: SubscriptionRow | null, snap: ProviderSna
  * restored: no subscription (unrestricted) or a suspension (temporary; paying
  * restores everything at once, so nothing is archived for it).
  */
-export function enforcedPlan(row: SubscriptionRow | null): string | null {
+export function enforcedPlan(row: Pick<SubscriptionRow, 'planId' | 'status'> | null): string | null {
   if (!row || row.status === 'suspended') return null;
   return grantsPlan(row.status) ? row.planId : 'free';
 }
@@ -156,14 +156,21 @@ export function enforcedPlan(row: SubscriptionRow | null): string | null {
  * or recovery after suspension (restores). A first subscription of a workspace
  * that had none is not a switch: nothing it already runs is archived for it.
  */
-export function switchesPlanLimits(prev: SubscriptionRow | null, next: SubscriptionRow): boolean {
+export function switchesPlanLimits(prev: Pick<SubscriptionRow, 'planId' | 'status'> | null, next: Pick<SubscriptionRow, 'planId' | 'status'>): boolean {
   if (!prev) return false;
   const to = enforcedPlan(next);
   return to !== null && to !== enforcedPlan(prev);
 }
 
-/** Time-based steps that need no provider call: grace expiry and its warning, and a trial that never charged. */
+/**
+ * Time-based steps that need no provider call: grace expiry and its warning, a trial that never
+ * charged, and a paid-until set by a platform admin (no provider subscription, a paid plan) that
+ * ran out RENEWAL_ALLOWANCE_MS ago, which then goes grace -> suspended like an unpaid renewal.
+ */
 export function sweepTransition(current: SubscriptionRow, now: Date): Transition | null {
+  if (current.status === 'active' && !current.providerSubscriptionId && current.planId !== 'free' && current.currentPeriodEnd
+    && current.currentPeriodEnd.getTime() + RENEWAL_ALLOWANCE_MS <= now.getTime())
+    return { next: { ...current, status: 'grace', graceEndsAt: new Date(now.getTime() + GRACE_DAYS * DAY_MS) }, notices: ['grace_started'] };
   if (current.status === 'grace' && current.graceEndsAt) {
     if (current.graceEndsAt.getTime() <= now.getTime())
       return { next: { ...current, status: 'suspended', suspendedAt: now }, notices: ['suspended'] };

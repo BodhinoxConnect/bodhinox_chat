@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ platformTenants: vi.fn(), platformTenant: vi.fn() }));
 vi.mock('./db', () => db);
 
-import { getTenant, isPurgeDue, listTenants, parsePageQuery } from './tenants';
+import { getTenant, isPurgeDue, listTenants, parsePageQuery, parseTenantFilters } from './tenants';
 import { parseLifecycleChange } from './lifecycle';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -24,12 +24,23 @@ describe('console paging', () => {
     db.platformTenants.mockResolvedValueOnce([row('2026-11-02T00:00:00.000Z'),
       row('2026-11-01T00:00:00.000Z', { lifecycleStatus: 'closing', purgeAfter: '2026-10-01T00:00:00.000Z' })]);
     const page = await listTenants({ search: '  acme ', cursor: null, limit: 2 }, Date.parse('2026-11-05T00:00:00Z'));
-    expect(db.platformTenants).toHaveBeenCalledWith({ search: 'acme', cursor: null, limit: 2 });
+    expect(db.platformTenants).toHaveBeenCalledWith({ search: 'acme', cursor: null, limit: 2, state: null, plan: null });
     expect(page.nextCursor).toBe('2026-11-01T00:00:00.000Z');
     expect(page.tenants.map((t) => t.purgeDue)).toEqual([false, true]);
     db.platformTenants.mockResolvedValueOnce([row('2026-11-02T00:00:00.000Z')]);
     expect((await listTenants({ search: '', cursor: null, limit: 2 })).nextCursor).toBeNull();
-    expect(db.platformTenants).toHaveBeenLastCalledWith({ search: null, cursor: null, limit: 2 });
+    expect(db.platformTenants).toHaveBeenLastCalledWith({ search: null, cursor: null, limit: 2, state: null, plan: null });
+    db.platformTenants.mockResolvedValueOnce([]);
+    await listTenants({ search: null, cursor: null, limit: 2, state: 'trial', plan: 'pro' });
+    expect(db.platformTenants).toHaveBeenLastCalledWith({ search: null, cursor: null, limit: 2, state: 'trial', plan: 'pro' });
+  });
+
+  it('reads the subscribers filters, refusing unknown states and malformed plan ids', () => {
+    expect(parseTenantFilters(new URLSearchParams())).toEqual({ state: null, plan: null });
+    expect(parseTenantFilters(new URLSearchParams('state=past_due&plan=pro'))).toEqual({ state: 'past_due', plan: 'pro' });
+    expect(parseTenantFilters(new URLSearchParams('state=closing'))).toEqual({ state: 'closing', plan: null });
+    for (const q of ['state=active', 'state=PAID', "plan=Pro", 'plan=pro;drop', `plan=${'a'.repeat(33)}`])
+      expect(parseTenantFilters(new URLSearchParams(q))).toBeNull();
   });
 
   it('never lists a purge as due for an active workspace or before the date', () => {

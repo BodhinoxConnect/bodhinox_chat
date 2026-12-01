@@ -14,15 +14,52 @@ export interface PlatformAdmin {
   email: string;
 }
 
+/** crm_platform_subscription_state: the console's grouping of a workspace's subscription. */
+export const SUBSCRIPTION_STATES = ['paid', 'trial', 'past_due', 'billing_suspended', 'cancelled', 'free'] as const;
+export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number];
+/** Subscribers-list state filter: a subscription state or a lifecycle hold. */
+export const TENANT_STATE_FILTERS = [...SUBSCRIPTION_STATES, 'admin_suspended', 'closing'] as const;
+export type TenantStateFilter = (typeof TENANT_STATE_FILTERS)[number];
+/** account_subscriptions.status CHECK values. */
+export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'grace', 'suspended', 'cancelled', 'incomplete'] as const;
+export type SubscriptionStatusValue = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** crm_platform_overview: counts only. */
+export interface PlatformOverview {
+  total: number;
+  states: Record<SubscriptionState, number>;
+  admin_suspended: number;
+  closing: number;
+  signups_7d: number;
+  signups_30d: number;
+  trials_ending_7d: number;
+  paid_ending_7d: number;
+  by_plan: Record<string, number>;
+  whatsapp_numbers: number;
+  instagram_accounts: number;
+}
+
 export interface PlatformTenantRow {
   accountId: string;
   name: string;
+  /** Workspace link name (/w/<slug>). */
+  slug: string | null;
   createdAt: string;
+  ownerName: string | null;
   ownerEmail: string | null;
   /** The plan the workspace resolves to (enterprise without a subscription, free when not granting). */
   planId: string;
   planVersion: number | null;
   subscriptionStatus: string | null;
+  subscriptionState: SubscriptionState;
+  trialEndsAt: string | null;
+  /** Paid-until. */
+  currentPeriodEnd: string | null;
+  hasProviderSubscription: boolean;
+  whatsappNumbers: number;
+  instagramAccounts: number;
+  /** Newest session start of any member. */
+  lastSignInAt: string | null;
   lifecycleStatus: LifecycleStatus;
   blockManual: boolean;
   /** Set while closing; past it the workspace is listed as "purge due" (purged when WORKSPACE_PURGE_ENABLED=true). */
@@ -35,16 +72,19 @@ export interface PlatformTenantRow {
 export interface PlatformTenantDetail {
   account_id: string;
   name: string;
+  slug: string | null;
   created_at: string;
   owner_email: string | null;
   plan_id: string;
   plan_version: number | null;
   subscription: {
     plan_id: string;
-    status: string;
+    status: SubscriptionStatusValue;
     interval: string | null;
     provider: string | null;
     has_provider_subscription: boolean;
+    trial_ends_at: string | null;
+    plan_version: number | null;
     current_period_end: string | null;
     cancel_at_period_end: boolean;
     scheduled_plan: string | null;
@@ -213,5 +253,6 @@ export interface PlatformAuditRow {
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
-  'support_request_open', 'grant_not_active', 'stale_version'] as const;
+  'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
+  'invalid_payment'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

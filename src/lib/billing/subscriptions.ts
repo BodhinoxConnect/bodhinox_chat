@@ -755,16 +755,20 @@ async function reconcileIntents(accountId: string, provider: BillingProvider, no
   });
 }
 
-/** The billing.lifecycle_sweep job for one workspace. */
+/**
+ * The billing.lifecycle_sweep job for one workspace. Without billing keys only the time-based
+ * steps run (grace expiry, an overdue trial, a manual paid-until that ran out).
+ */
 export async function runLifecycleSweep(accountId: string, provider: BillingProvider | null = getBillingProvider(), now: Date = new Date()): Promise<void> {
-  if (!provider) return;
-  await reconcileIntents(accountId, provider, now);
-  // Add-on purchases whose provider answer was lost (audit finding 53). Loaded lazily: addons.ts imports reconciliation.ts.
-  await (await import('./addons')).reconcilePendingAddons(accountId, provider, now);
-  const before = await worker(accountId, (tx) => readSubscription(tx, accountId));
-  if (before?.providerSubscriptionId && needsReconcile(before, now)) {
-    const sub = await provider.fetchSubscription(before.providerSubscriptionId);
-    if (sub.outcome === 'ok') await applyProviderState(accountId, sub.value, { now });
+  if (provider) {
+    await reconcileIntents(accountId, provider, now);
+    // Add-on purchases whose provider answer was lost (audit finding 53). Loaded lazily: addons.ts imports reconciliation.ts.
+    await (await import('./addons')).reconcilePendingAddons(accountId, provider, now);
+    const before = await worker(accountId, (tx) => readSubscription(tx, accountId));
+    if (before?.providerSubscriptionId && needsReconcile(before, now)) {
+      const sub = await provider.fetchSubscription(before.providerSubscriptionId);
+      if (sub.outcome === 'ok') await applyProviderState(accountId, sub.value, { now });
+    }
   }
   await worker(accountId, async (tx) => {
     await lockAccount(tx, accountId);
@@ -776,13 +780,18 @@ export async function runLifecycleSweep(accountId: string, provider: BillingProv
 
 let lastSweepSchedule = Number.NEGATIVE_INFINITY;
 
-/** Called from the worker's scheduling loop: one sweep job per workspace with a due transition, every SWEEP_INTERVAL_MS. */
+/**
+ * Called from the worker's scheduling loop: one sweep job per workspace with a due transition, every
+ * SWEEP_INTERVAL_MS. Without billing keys only time-based transitions are listed (a paid-until or
+ * trial set by a platform admin still runs out).
+ */
 export async function scheduleBillingSweeps(now: number = Date.now()): Promise<number> {
-  if (!billingConfigured() || now - lastSweepSchedule < 5 * 60_000) return 0;
+  if (now - lastSweepSchedule < 5 * 60_000) return 0;
   const db = getWorkerPrisma();
-  const rows = await db.$queryRaw<{ account_id: string }[]>`
+  const rows = billingConfigured() ? await db.$queryRaw<{ account_id: string }[]>`
     SELECT account_id FROM crm_accounts_for_billing_sweep() UNION SELECT account_id FROM crm_accounts_with_open_billing_intents()
-    UNION SELECT account_id FROM crm_accounts_with_pending_addons()`;
+    UNION SELECT account_id FROM crm_accounts_with_pending_addons()`
+    : await db.$queryRaw<{ account_id: string }[]>`SELECT account_id FROM crm_accounts_for_billing_sweep()`;
   const window = Math.floor(now / SWEEP_INTERVAL_MS);
   for (const { account_id } of rows)
     await db.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)

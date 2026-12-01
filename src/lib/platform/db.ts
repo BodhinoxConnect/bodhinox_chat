@@ -15,6 +15,10 @@ import {
   type PlatformDbErrorCode,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
+  type PlatformOverview,
+  type SubscriptionState,
+  type SubscriptionStatusValue,
+  type TenantStateFilter,
   type PlatformPlanPrice,
   type PlatformPlanRow,
   type PlatformPlanVersion,
@@ -31,6 +35,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   unknown_plan: 404, unknown_account: 404, invalid_plan_terms: 400, plan_locked: 403, preview_mismatch: 409,
   reason_required: 400, note_required: 400, invalid_lifecycle_status: 400, lifecycle_closing: 409, invalid_duration: 400,
   support_request_open: 409, grant_not_active: 403, stale_version: 409,
+  invalid_subscription_status: 400, invalid_subscription_dates: 400, invalid_payment: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -64,16 +69,54 @@ const numbers = (v: unknown): Record<string, number> =>
   Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
 // ---------------------------------------------------------------- tenants
-export async function platformTenants(input: { search?: string | null; cursor?: Date | null; limit?: number }): Promise<PlatformTenantRow[]> {
+export async function platformTenants(input: { search?: string | null; cursor?: Date | null; limit?: number;
+  state?: TenantStateFilter | null; plan?: string | null }): Promise<PlatformTenantRow[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
-    SELECT * FROM crm_platform_tenants(${input.search?.trim().slice(0, 200) || null}, ${input.cursor ?? null}::timestamptz, ${input.limit ?? 50}::int)`);
+    SELECT * FROM crm_platform_tenants(${input.search?.trim().slice(0, 200) || null}, ${input.cursor ?? null}::timestamptz, ${input.limit ?? 50}::int,
+      ${input.state ?? null}::text, ${input.plan ?? null}::text)`);
   return rows.map((r) => ({
-    accountId: String(r.account_id), name: String(r.name), createdAt: iso(r.created_at),
-    ownerEmail: (r.owner_email as string | null) ?? null, planId: String(r.plan_id),
+    accountId: String(r.account_id), name: String(r.name), slug: (r.slug as string | null) ?? null, createdAt: iso(r.created_at),
+    ownerName: (r.owner_name as string | null) ?? null, ownerEmail: (r.owner_email as string | null) ?? null, planId: String(r.plan_id),
     planVersion: r.plan_version == null ? null : num(r.plan_version), subscriptionStatus: (r.subscription_status as string | null) ?? null,
+    subscriptionState: r.subscription_state as SubscriptionState, trialEndsAt: isoOrNull(r.trial_ends_at),
+    currentPeriodEnd: isoOrNull(r.current_period_end), hasProviderSubscription: r.has_provider_subscription === true,
+    whatsappNumbers: num(r.whatsapp_numbers), instagramAccounts: num(r.instagram_accounts), lastSignInAt: isoOrNull(r.last_sign_in_at),
     lifecycleStatus: r.lifecycle_status as LifecycleStatus, blockManual: r.block_manual === true, purgeAfter: isoOrNull(r.purge_after),
     memberCount: num(r.member_count), usage: numbers(r.usage),
   }));
+}
+
+/** Dashboard counts (crm_platform_overview). */
+export async function platformOverview(): Promise<PlatformOverview> {
+  const rows = await call((db) => db.$queryRaw<{ overview: Record<string, unknown> }[]>`SELECT crm_platform_overview() AS overview`);
+  const o = rows[0].overview;
+  return {
+    total: num(o.total), states: numbers(o.states) as PlatformOverview['states'], admin_suspended: num(o.admin_suspended), closing: num(o.closing),
+    signups_7d: num(o.signups_7d), signups_30d: num(o.signups_30d), trials_ending_7d: num(o.trials_ending_7d), paid_ending_7d: num(o.paid_ending_7d),
+    by_plan: numbers(o.by_plan), whatsapp_numbers: num(o.whatsapp_numbers), instagram_accounts: num(o.instagram_accounts),
+  };
+}
+
+export interface SubscriptionSnapshot {
+  plan_id: string;
+  status: SubscriptionStatusValue;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  plan_version: number | null;
+}
+
+/** Sets a workspace's subscription (validated and audited in SQL); before is null when it had none. */
+export async function platformSetSubscription(input: { accountId: string; adminEmail: string; reason: string; plan: string;
+  status: SubscriptionStatusValue; trialEndsAt: Date | null; currentPeriodEnd: Date | null;
+  payment: { amountMinor: number; currency: string; paidAt: Date; reference: string | null } | null }):
+  Promise<{ changed: boolean; before: SubscriptionSnapshot | null; after: SubscriptionSnapshot | null }> {
+  const p = input.payment;
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; before?: SubscriptionSnapshot | null; after?: SubscriptionSnapshot } }[]>`
+    SELECT crm_platform_set_subscription(${input.accountId}::uuid, ${input.adminEmail}, ${input.reason}, ${input.plan}, ${input.status},
+      ${input.trialEndsAt}::timestamptz, ${input.currentPeriodEnd}::timestamptz, ${p ? BigInt(p.amountMinor) : null}::bigint,
+      ${p?.currency ?? null}::text, ${p?.paidAt ?? null}::timestamptz, ${p?.reference ?? null}::text) AS result`);
+  const r = rows[0].result;
+  return { changed: r.changed === true, before: r.before ?? null, after: r.after ?? null };
 }
 
 export async function platformTenant(accountId: string): Promise<PlatformTenantDetail | null> {
