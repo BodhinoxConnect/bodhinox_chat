@@ -6666,6 +6666,8 @@
     "desc": "WhatsApp용 CRM Template을 시작하세요",
     "fullNameLabel": "이름",
     "fullNamePlaceholder": "홍길동",
+    "workspaceNameLabel": "회사 이름",
+    "workspaceNamePlaceholder": "Bloom Boutique",
     "emailLabel": "이메일",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "비밀번호",

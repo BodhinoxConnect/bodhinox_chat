@@ -226,7 +226,7 @@ const auth = {
     email: string;
     password: string;
     options?: {
-      data?: { full_name?: string };
+      data?: { full_name?: string; workspace_name?: string };
       emailRedirectTo?: string;
       /** Invitation link token: the new identity joins that workspace. */
       invite?: string;
@@ -239,6 +239,7 @@ const auth = {
       email: input.email,
       password: input.password,
       fullName: input.options?.data?.full_name,
+      ...(input.options?.data?.workspace_name ? { workspaceName: input.options.data.workspace_name } : {}),
       next: redirect?.searchParams.get('next') ?? '/dashboard',
       ...(input.options?.invite ? { invite: input.options.invite } : {}),
     });

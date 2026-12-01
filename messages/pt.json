@@ -6666,6 +6666,8 @@
     "desc": "Comece a usar o Modelo de CRM para WhatsApp",
     "fullNameLabel": "Nome completo",
     "fullNamePlaceholder": "João Silva",
+    "workspaceNameLabel": "Nome da empresa",
+    "workspaceNamePlaceholder": "Bloom Boutique",
     "emailLabel": "E-mail",
     "emailPlaceholder": "voce@exemplo.com",
     "passwordLabel": "Senha",

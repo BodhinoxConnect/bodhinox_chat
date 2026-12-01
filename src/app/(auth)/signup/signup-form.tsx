@@ -93,6 +93,8 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
   }, [inviteToken]);
 
   const [fullName, setFullName] = useState('');
+  // The business name names the new workspace; an invited person joins one that already has a name.
+  const [workspaceName, setWorkspaceName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -146,6 +148,7 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
           email,
           password,
           fullName,
+          ...(inviteToken ? {} : { workspaceName }),
           next: new URL(emailRedirectTo).searchParams.get('next') ?? '/dashboard',
           ...(inviteToken ? { invite: inviteToken } : {}),
           termsVersion,
@@ -156,6 +159,7 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
           options: {
             data: {
               full_name: fullName,
+              ...(inviteToken ? {} : { workspace_name: workspaceName }),
             },
             emailRedirectTo,
             ...(inviteToken ? { invite: inviteToken } : {}),
@@ -274,6 +278,25 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
+
+            {!inviteToken && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="workspaceName" className="text-muted-foreground">
+                  {t('workspaceNameLabel')}
+                </Label>
+                <Input
+                  id="workspaceName"
+                  type="text"
+                  autoComplete="organization"
+                  maxLength={100}
+                  placeholder={t('workspaceNamePlaceholder')}
+                  value={workspaceName}
+                  onChange={(e) => setWorkspaceName(e.target.value)}
+                  required
+                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                />
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">
