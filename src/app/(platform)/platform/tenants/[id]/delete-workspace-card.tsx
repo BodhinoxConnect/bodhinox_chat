@@ -2,7 +2,7 @@
 
 // Console: the "Danger zone" at the bottom of a workspace, for roles with 'delete_workspace' (super
 // admins). Shows what deleting removes (GET /api/platform/tenants/:id/deletion), refuses the demo
-// workspace, the admin's own current workspace and a live provider subscription, and otherwise
+// workspace, a deletion-locked workspace, the admin's own current workspace and a live provider subscription, and otherwise
 // opens a dialog: reason, the exact workspace name and a current authenticator or recovery code.
 // DELETE /api/platform/tenants/:id orders the deletion (it cannot be undone); on success the
 // console returns to Subscribers. Once ordered, the card says so and offers nothing.
@@ -23,7 +23,7 @@ import { ConsoleSection } from '../../../_components/console-ui';
 type Preview = PlatformDeletionPreview & { own_workspace: boolean };
 
 const ERRORS = ['invalid', 'name_mismatch', 'reason_required', 'mfa_required', 'mfa_invalid', 'unknown_account', 'demo_workspace',
-  'own_workspace', 'live_subscription', 'rate_limited', 'platform_forbidden'] as const;
+  'own_workspace', 'live_subscription', 'locked_workspace', 'rate_limited', 'platform_forbidden'] as const;
 const COUNTS = ['members', 'contacts', 'conversations', 'messages', 'whatsapp_numbers', 'instagram_accounts'] as const;
 
 export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }) {
@@ -70,7 +70,7 @@ export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }
     }
   }
 
-  const refusal = preview?.is_demo ? 'demo' : preview?.own_workspace ? 'own' : preview?.live_subscription ? 'live' : null;
+  const refusal = preview?.is_demo ? 'demo' : preview?.deletion_locked ? 'locked' : preview?.own_workspace ? 'own' : preview?.live_subscription ? 'live' : null;
   const ready = name === tenant.name && reason.trim().length >= 10 && code.trim().length >= 6;
 
   return (

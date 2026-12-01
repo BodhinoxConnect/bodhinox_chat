@@ -42,7 +42,7 @@ const h = vi.hoisted(() => ({
     platformDemo: vi.fn(async () => null),
     platformDemoCreate: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
     platformDemoReset: vi.fn(async () => '77777777-7777-4777-8777-777777777777'),
-    platformDeletionPreview: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111', name: 'Acme', is_demo: false,
+    platformDeletionPreview: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111', name: 'Acme', is_demo: false, deletion_locked: false,
       live_subscription: false, ordered: false, members: 2, sole_members: 1, contacts: 5, conversations: 3, messages: 9, whatsapp_numbers: 1, instagram_accounts: 0 })),
     platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
     platformDeletionOrders: vi.fn(async () => new Set<string>()),
@@ -395,7 +395,7 @@ describe('platform console routes', () => {
   it('delete workspace: passes the database refusals through with their codes', async () => {
     const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
     for (const [code, status] of [['demo_workspace', 409], ['own_workspace', 409], ['live_subscription', 409], ['name_mismatch', 400],
-      ['unknown_account', 404], ['reason_required', 400]] as const) {
+      ['unknown_account', 404], ['reason_required', 400], ['locked_workspace', 409]] as const) {
       h.db.platformDeleteWorkspace.mockRejectedValueOnce(new PlatformDbError(code));
       const res = await tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT));
       expect(res.status, code).toBe(status);

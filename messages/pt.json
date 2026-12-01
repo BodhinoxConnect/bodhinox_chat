@@ -6496,6 +6496,7 @@
         "deletion_unavailable": "Não foi possível registrar a solicitação de exclusão. Recarregue a página e tente novamente.",
         "no_deletion_request": "Não há solicitação de exclusão pendente.",
         "deletion_ordered": "O suporte da Bodhinox ordenou a exclusão deste espaço de trabalho. Não é possível cancelar.",
+        "deletion_locked": "Este espaço de trabalho está protegido contra exclusão e não pode ser excluído. Fale com o suporte da Bodhinox.",
         "invalid_name": "Digite um nome de espaço de trabalho com até 100 caracteres.",
         "email_unverified": "Verifique seu endereço de e-mail primeiro.",
         "workspace_limit": "Você já é proprietário do número máximo de espaços de trabalho.",
@@ -17094,7 +17095,8 @@
         "refused": {
           "demo": "O espaço de trabalho de demonstração não pode ser excluído. Redefina-o na página Demo.",
           "own": "Você está conectado a este espaço de trabalho. Mude para outro antes de excluí-lo.",
-          "live": "Este espaço de trabalho tem uma assinatura ativa no provedor de pagamentos. Cancele a assinatura primeiro."
+          "live": "Este espaço de trabalho tem uma assinatura ativa no provedor de pagamentos. Cancele a assinatura primeiro.",
+          "locked": "Este espaço de trabalho está protegido contra exclusão. A proteção só pode ser removida por uma alteração no banco de dados."
         },
         "errors": {
           "failed": "Não funcionou. Tente novamente.",
@@ -17108,7 +17110,8 @@
           "own_workspace": "Você está conectado a este espaço de trabalho. Mude para outro primeiro.",
           "live_subscription": "Este espaço de trabalho tem uma assinatura ativa. Cancele a assinatura primeiro.",
           "rate_limited": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
-          "platform_forbidden": "Sua função não pode excluir espaços de trabalho."
+          "platform_forbidden": "Sua função não pode excluir espaços de trabalho.",
+          "locked_workspace": "Este espaço de trabalho está protegido contra exclusão."
         }
       }
     },

@@ -6496,6 +6496,7 @@
         "deletion_unavailable": "No se pudo registrar la solicitud de eliminación. Recarga la página e inténtalo de nuevo.",
         "no_deletion_request": "No hay ninguna solicitud de eliminación pendiente.",
         "deletion_ordered": "El soporte de Bodhinox ordenó eliminar este espacio de trabajo. No se puede cancelar.",
+        "deletion_locked": "Este espacio de trabajo está protegido contra la eliminación y no se puede eliminar. Contacta con el soporte de Bodhinox.",
         "invalid_name": "Introduce un nombre de espacio de trabajo de hasta 100 caracteres.",
         "email_unverified": "Verifica primero tu dirección de correo.",
         "workspace_limit": "Ya eres propietario del número máximo de espacios de trabajo.",
@@ -17094,7 +17095,8 @@
         "refused": {
           "demo": "El espacio de trabajo de demostración no se puede eliminar. Restablécelo desde la página Demo.",
           "own": "Has iniciado sesión en este espacio de trabajo. Cambia a otro antes de eliminarlo.",
-          "live": "Este espacio de trabajo tiene una suscripción activa con el proveedor de pagos. Cancela primero la suscripción."
+          "live": "Este espacio de trabajo tiene una suscripción activa con el proveedor de pagos. Cancela primero la suscripción.",
+          "locked": "Este espacio de trabajo está protegido contra la eliminación. La protección solo se puede quitar con un cambio en la base de datos."
         },
         "errors": {
           "failed": "No funcionó. Inténtalo de nuevo.",
@@ -17108,7 +17110,8 @@
           "own_workspace": "Has iniciado sesión en este espacio de trabajo. Cambia primero a otro.",
           "live_subscription": "Este espacio de trabajo tiene una suscripción activa. Cancela primero la suscripción.",
           "rate_limited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
-          "platform_forbidden": "Tu rol no puede eliminar espacios de trabajo."
+          "platform_forbidden": "Tu rol no puede eliminar espacios de trabajo.",
+          "locked_workspace": "Este espacio de trabajo está protegido contra la eliminación."
         }
       }
     },

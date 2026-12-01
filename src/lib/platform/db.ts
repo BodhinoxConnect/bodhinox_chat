@@ -42,7 +42,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   invalid_subscription_status: 400, invalid_subscription_dates: 400, invalid_payment: 400,
   invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
   demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
-  demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400,
+  demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400, locked_workspace: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -140,7 +140,7 @@ export async function platformDeletionPreview(accountId: string): Promise<Platfo
   const p = rows[0]?.preview;
   if (!p) return null;
   return {
-    account_id: String(p.account_id), name: String(p.name), is_demo: p.is_demo === true, live_subscription: p.live_subscription === true,
+    account_id: String(p.account_id), name: String(p.name), is_demo: p.is_demo === true, deletion_locked: p.deletion_locked === true, live_subscription: p.live_subscription === true,
     ordered: p.ordered === true, members: num(p.members), sole_members: num(p.sole_members), contacts: num(p.contacts),
     conversations: num(p.conversations), messages: num(p.messages), whatsapp_numbers: num(p.whatsapp_numbers),
     instagram_accounts: num(p.instagram_accounts),
