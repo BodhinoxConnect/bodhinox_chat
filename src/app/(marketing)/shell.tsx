@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { MessageSquare } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 
+/** The acceptable use policy lives on the marketing website; the app has no page of its own. */
+const ACCEPTABLE_USE_URL = 'https://www.bodhinoxconnect.in/acceptable-use';
+
 export async function MarketingShell({ children }: { children: ReactNode }) {
   const t = await getTranslations('Marketing.nav');
   return (
@@ -16,7 +19,7 @@ export async function MarketingShell({ children }: { children: ReactNode }) {
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10">
               <MessageSquare className="size-4 text-primary" />
             </span>
-            Bodhinox Chat
+            Bodhinox Connect
           </Link>
           <div className="flex flex-1 items-center gap-5 text-sm text-muted-foreground">
             <Link href="/pricing" className="hover:text-foreground">{t('pricing')}</Link>
@@ -33,11 +36,12 @@ export async function MarketingShell({ children }: { children: ReactNode }) {
       <main className="flex-1">{children}</main>
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted-foreground">
-          <span>© Bodhinox Chat</span>
+          <span>© Bodhinox Connect</span>
           <Link href="/pricing" className="hover:text-foreground">{t('pricing')}</Link>
           <Link href="/help" className="hover:text-foreground">{t('help')}</Link>
           <Link href="/privacy" className="hover:text-foreground">{t('privacy')}</Link>
           <Link href="/terms" className="hover:text-foreground">{t('terms')}</Link>
+          <a href={ACCEPTABLE_USE_URL} className="hover:text-foreground">{t('acceptableUse')}</a>
           <Link href="/data-deletion" className="hover:text-foreground">{t('dataDeletion')}</Link>
           <Link href="/contact" className="hover:text-foreground">{t('contact')}</Link>
         </div>

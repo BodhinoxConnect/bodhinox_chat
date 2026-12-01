@@ -1,10 +1,12 @@
 # Terms of service
 
-These terms are an agreement between you and Bodhinox Chat ("Bodhinox", "we", "us") for the use of the Bodhinox Chat website and service. By creating an account, accepting an invitation or using a workspace, you agree to them. If you use the service for a business, you confirm that you may bind that business, and "you" includes it.
+*Last updated: 1 December 2026*
+
+These terms are an agreement between you and Bodhinox, the operator of Bodhinox Connect ("Bodhinox", "we", "us"), for the use of the Bodhinox Connect website and service. By creating an account, accepting an invitation or using a workspace, you agree to them. If you use the service for a business, you confirm that you may bind that business, and "you" includes it.
 
 ## 1. The service
 
-Bodhinox Chat is a customer messaging and CRM service for businesses: a shared inbox for WhatsApp and Instagram, contacts and pipelines, campaigns and templates, automations, chatbots and forms, AI replies, appointments, a store with payments and shipping, analytics and an API. Features depend on your plan. We may improve or change features; we will not remove a core feature of a paid plan during a period you have paid for without notice and, where it matters, a fair remedy.
+Bodhinox Connect is a customer messaging and CRM service for businesses: a shared inbox for WhatsApp and Instagram, contacts and pipelines, campaigns and templates, automations, chatbots and forms, AI replies, appointments, a store with payments and shipping, analytics and an API. Features depend on your plan. We may improve or change features; we will not remove a core feature of a paid plan during a period you have paid for without notice and, where it matters, a fair remedy.
 
 ## 2. Accounts and workspaces
 
@@ -45,7 +47,7 @@ AI features are optional. AI output can be wrong or incomplete; review it before
 - If a payment fails, we will remind you; after a grace period, sending may be paused until payment succeeds. Receiving messages and opt-outs continues.
 - You can cancel at any time; cancelling takes effect at the end of the paid period. Fees already paid are not refunded except where the law requires or we agree in writing.
 - Your plan's features and limits stay as they were when you subscribed, including at renewal. If we change a plan's price, we will tell you before it applies to your next renewal.
-- Charges from connected platforms (for example Meta's message charges, payment gateway fees, shipping charges or AI usage on your own key) are between you and that platform.
+- WhatsApp message charges are billed by Meta directly to your own payment method in WhatsApp Manager; we do not collect or hold them. Other charges from connected platforms (for example payment gateway fees, shipping charges or AI usage on your own key) are likewise between you and that platform.
 
 ## 8. Availability and support
 
@@ -85,4 +87,8 @@ We may update these terms. We will post the new version here with its date and t
 
 ## 15. Contact
 
-Questions about these terms: write to the address on our [Contact page](/contact).
+Questions about these terms: write to the address on our [Contact page](/contact). Our [acceptable use policy](https://www.bodhinoxconnect.in/acceptable-use) also applies.
+
+## 16. Business details
+
+Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).

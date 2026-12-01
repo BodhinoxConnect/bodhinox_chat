@@ -1,6 +1,6 @@
 # Getting started
 
-Bodhinox Chat brings your WhatsApp and Instagram conversations, contacts, sales pipeline, automations and store into one workspace. This page explains where things are.
+Bodhinox Connect brings your WhatsApp and Instagram conversations, contacts, sales pipeline, automations and store into one workspace. This page explains where things are.
 
 ## Find your way around the application
 

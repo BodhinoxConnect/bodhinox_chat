@@ -24,7 +24,7 @@ const TOKEN = 'h'.repeat(48);
 const row = { last_beat_age_s: 4, pending_due: BigInt(0), oldest_due_age_s: null, expired_running_leases: BigInt(0), failed_jobs_1h: BigInt(0),
   unknown_intents: BigInt(0), stuck_dispatching_10m: BigInt(0), unprocessed_webhooks_15m: BigInt(0), latest_migration: '20261113090100_ops_health_fn' };
 const call = (path = '/api/health', headers: Record<string, string> = {}) => GET(new Request(`https://app.example.com${path}`, { headers }));
-const PLAIN = { status: 'ok', application: 'Bodhinox Chat' };
+const PLAIN = { status: 'ok', application: 'Bodhinox Connect' };
 
 beforeEach(() => {
   db.appOk = true; db.platformConfigured = true; db.opsRow = { ...row }; db.opsCalls = 0;

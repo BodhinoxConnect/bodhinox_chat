@@ -4826,7 +4826,7 @@
       "done": "Listo",
       "dialogTitle": "Invitar a un compañero",
       "networkError": "No se pudo conectar con el servidor. ¿Intentar de nuevo?",
-      "fallbackAccountName": "nuestra cuenta de Bodhinox Chat",
+      "fallbackAccountName": "nuestra cuenta de Bodhinox Connect",
       "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras; no se necesita servicio de correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
@@ -4843,7 +4843,7 @@
       "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado: copia el enlace manualmente",
-      "whatsappMessage": "Únete a {accountName} en Bodhinox Chat con este enlace (válido por {expiresInDays} días): {url}",
+      "whatsappMessage": "Únete a {accountName} en Bodhinox Connect con este enlace (válido por {expiresInDays} días): {url}",
       "createFailed": "No se pudo crear la invitación"
     },
     "tagsAndFields": {
@@ -4973,8 +4973,8 @@
       "saveResubmit": "Guardar y reenviar",
       "submitApproval": "Enviar para aprobación",
       "deleteDialogTitle": "¿Eliminar plantilla?",
-      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de Bodhinox Chat. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
-      "deleteLocalDesc": "\"{name}\" se eliminará de Bodhinox Chat. Nunca se envió a Meta, así que no hace falta limpieza remota.",
+      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de Bodhinox Connect. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
+      "deleteLocalDesc": "\"{name}\" se eliminará de Bodhinox Connect. Nunca se envió a Meta, así que no hace falta limpieza remota.",
       "deleting": "Eliminando…",
       "delete": "Eliminar",
       "toastLoadFailed": "Error al cargar las plantillas",
@@ -5121,7 +5121,7 @@
       "notConnected": "No conectado",
       "connectedDesc": "Tu token de acceso se autentica con Meta. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
       "notConnectedDesc": "Configura abajo tus credenciales de la API de Meta para conectar tu cuenta de WhatsApp Business.",
-      "registered": "Registrado: Meta entregará los eventos a Bodhinox Chat",
+      "registered": "Registrado: Meta entregará los eventos a Bodhinox Connect",
       "notRegistered": "No registrado: Meta no entregará eventos",
       "verifyWithMeta": "Verificar con Meta",
       "subscribedSince": "Suscrito desde {date}. Haz clic en Verificar con Meta si los eventos dejan de llegar.",
@@ -5146,14 +5146,14 @@
       "twoStepPin": "PIN de verificación en dos pasos",
       "optional": "(opcional)",
       "pinPlaceholder": "PIN de 6 dígitos del Administrador de WhatsApp de Meta",
-      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que Bodhinox Chat pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
+      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que Bodhinox Connect pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
       "webhookTitle": "Configuración del webhook",
       "webhookDesc": "Usa esta URL como callback del webhook en el panel de la app de Meta.",
       "webhookUrl": "URL de callback del webhook",
       "mediaTitle": "Almacenamiento de adjuntos",
       "mediaDesc": "Meta elimina los archivos recibidos unos 30 días después de su llegada. Los adjuntos pueden copiarse a tu propio almacenamiento para que sigan visibles.",
       "mirrorInbound": "Conservar adjuntos entrantes",
-      "mirrorInboundDesc": "Guarda una copia de cada foto, video, nota de voz y documento que envían los clientes. Usa tu almacenamiento de Supabase; los archivos de más de 16 MB se omiten.",
+      "mirrorInboundDesc": "Guarda una copia de cada foto, video, nota de voz y documento que envían los clientes. Usa el almacenamiento de archivos de tu espacio de trabajo; los archivos de más de 16 MB se omiten.",
       "mirrorInboundOffWarning": "Los nuevos adjuntos dejarán de copiarse y quedarán inaccesibles unos 30 días después de su llegada.",
       "mirrorInboundSaveFailed": "No se pudo actualizar la configuración de adjuntos.",
       "loadFailed": "Error al cargar la configuración de WhatsApp",
@@ -6779,7 +6779,7 @@
     "changeConfirmBody": "Confirma tu nueva dirección de correo: {link}\nEste enlace caduca en una hora. Tu correo actual sigue activo hasta que confirmes.",
     "changeNoticeSubject": "Solicitud de cambio de correo en Bodhinox",
     "changeNoticeBody": "Se solicitó cambiar tu dirección de correo de Bodhinox a {newEmail}. Si no lo solicitaste, restablece tu contraseña de inmediato; esto cancela los cambios de correo pendientes.",
-    "deliveryTestSubject": "Prueba de entrega del correo de verificación de Bodhinox Chat",
+    "deliveryTestSubject": "Prueba de entrega del correo de verificación de Bodhinox Connect",
     "deliveryTestBody": "Prueba de entrega de los correos de verificación de cuenta. No necesitas hacer nada. Tu contraseña y tus membresías de equipo no han cambiado.",
     "digest": {
       "subject": "{count, plural, one {# notificación nueva en Bodhinox} other {# notificaciones nuevas en Bodhinox}}",
@@ -7040,7 +7040,7 @@
     }
   },
   "Metadata": {
-    "description": "Plantilla de CRM para WhatsApp que puedes alojar tú mismo."
+    "description": "Bodhinox Connect: mensajería con clientes y CRM para empresas en WhatsApp e Instagram."
   },
   "Currency": {
     "USD": "Dólar estadounidense",
@@ -8870,7 +8870,7 @@
       "wabaIdDigits": "El WhatsApp Business Account ID debe contener solo dígitos: cópialo de Meta → WhatsApp → API Setup.",
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
       "validateFailed": "Error al validar la configuración",
-      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Bodhinox Chat.",
+      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Bodhinox Connect.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
@@ -9893,8 +9893,8 @@
       "disconnectConfirmHold": "¿Desconectar {name}? Se elimina su token de acceso y no se podrá enviar nada desde él hasta que vuelvas a conectar el mismo ID de número de teléfono. Sus conversaciones, campañas y flujos se quedan en este número: los flujos activos que solo se activan en él vuelven a borrador, y las campañas programadas o en envío desde él quedan en espera, no se cancelan. {isDefault, select, true {El número conectado más antiguo pasa a ser el predeterminado.} other {}}",
       "removedHint": "Desconectado. Vuelve a conectar este ID de número de teléfono para usarlo; se conservan sus conversaciones, campañas y flujos.",
       "metaIssue": {
-        "PARTNER_REMOVED": "Meta indica que esta cuenta de WhatsApp Business ya no está compartida con Bodhinox Chat, así que el número se desconectó. Vuelve a compartirla y reconecta el número para enviar.",
-        "PARTNER_APP_UNINSTALLED": "Se quitó en Meta el acceso de Bodhinox Chat a esta cuenta de WhatsApp Business, así que el número se desconectó. Reconéctalo con Facebook para enviar.",
+        "PARTNER_REMOVED": "Meta indica que esta cuenta de WhatsApp Business ya no está compartida con Bodhinox Connect, así que el número se desconectó. Vuelve a compartirla y reconecta el número para enviar.",
+        "PARTNER_APP_UNINSTALLED": "Se quitó en Meta el acceso de Bodhinox Connect a esta cuenta de WhatsApp Business, así que el número se desconectó. Reconéctalo con Facebook para enviar.",
         "ACCOUNT_DELETED": "Meta indica que esta cuenta de WhatsApp Business se eliminó, así que el número se desconectó.",
         "DISABLED_UPDATE": "Meta deshabilitó o programó deshabilitar esta cuenta de WhatsApp Business por un motivo de políticas. Revísala en WhatsApp Manager; un número deshabilitado queda desconectado hasta que lo reconectes cuando Meta restablezca la cuenta.",
         "ACCOUNT_RESTRICTION": "Meta restringió lo que puede hacer esta cuenta de WhatsApp Business. Los envíos que Meta no permita fallarán hasta que termine la restricción.",
@@ -17454,11 +17454,12 @@
       "privacy": "Privacidad",
       "terms": "Términos",
       "contact": "Contacto",
-      "dataDeletion": "Eliminación de datos"
+      "dataDeletion": "Eliminación de datos",
+      "acceptableUse": "Uso aceptable"
     },
     "landing": {
       "headline": "Todas las conversaciones con clientes en un solo lugar",
-      "subhead": "Bodhinox Chat reúne los mensajes de WhatsApp e Instagram, los contactos, las ventas, las automatizaciones, las citas y tu tienda para todo tu equipo.",
+      "subhead": "Bodhinox Connect reúne los mensajes de WhatsApp e Instagram, los contactos, las ventas, las automatizaciones, las citas y tu tienda para todo tu equipo.",
       "ctaPrimary": "Crear una cuenta gratis",
       "ctaSecondary": "Ver precios",
       "features": {
@@ -17512,12 +17513,18 @@
       "dataDeletionTitle": "Eliminación de datos",
       "contactTitle": "Contacto",
       "statusHeading": "Tu solicitud de eliminación",
-      "statusCompleted": "Solicitud {code}, recibida el {date}: completada. Bodhinox Chat no guarda datos vinculados a tu cuenta de Facebook, y Facebook ha retirado el acceso que nos dio.",
+      "statusCompleted": "Solicitud {code}, recibida el {date}: completada. Bodhinox Connect no guarda datos vinculados a tu cuenta de Facebook, y Facebook ha retirado el acceso que nos dio.",
       "statusReceived": "Solicitud {code}, recibida el {date}: en curso.",
       "statusUnknown": "No hay ninguna solicitud de eliminación con este código de confirmación. Revisa el enlace que te dio Facebook o contáctanos.",
       "contactEmail": "Correo para preguntas de privacidad, eliminación de datos y soporte:",
       "contactResponse": "Confirmamos las solicitudes en un plazo de 3 días hábiles y completamos las solicitudes verificadas en un plazo de 30 días.",
-      "contactUnset": "La dirección de contacto aún no se ha publicado. Los propietarios de un espacio de trabajo pueden exportar o eliminar sus datos en Configuración → Privacidad y acceso."
+      "lastUpdated": "Última actualización: 1 de diciembre de 2026",
+      "businessTitle": "Datos de la empresa",
+      "businessOperator": "Bodhinox Connect es operado por Bodhinox.",
+      "businessUdyam": "Número de registro Udyam: {number}",
+      "businessAddress": "Domicilio registrado: {address}",
+      "businessPhone": "Teléfono:",
+      "businessEmail": "Correo electrónico:"
     }
   },
   "Channels": {

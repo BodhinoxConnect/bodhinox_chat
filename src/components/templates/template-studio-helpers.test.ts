@@ -3,9 +3,20 @@ import {
   filterLanguages,
   filterLibrary,
   libraryDraft,
+  mediaFileName,
   previewSegments,
   type LibraryEntry,
 } from './template-studio-helpers';
+
+describe('mediaFileName', () => {
+  it('names the file from a plain URL or from the media proxy key', () => {
+    expect(mediaFileName(undefined)).toBe('');
+    expect(mediaFileName('https://cdn.example.com/a/b/photo.jpg?x=1#y')).toBe('photo.jpg');
+    expect(mediaFileName('/api/media/object?bucket=chat-media&key=account-1%2Ftemplates%2Fbanner.png')).toBe('banner.png');
+    expect(mediaFileName('https://app.example.com/api/media/object?bucket=chat-media&key=k%2Fdoc.pdf')).toBe('doc.pdf');
+    expect(mediaFileName('/api/media/object')).toBe('');
+  });
+});
 
 describe('previewSegments', () => {
   it('splits text and variables, using non-blank samples', () => {

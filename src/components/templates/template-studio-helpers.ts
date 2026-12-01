@@ -13,6 +13,18 @@ export type PreviewSegment =
   | { kind: 'var'; index: number; sample?: string };
 
 /**
+ * The file name of a media URL for a preview. The app's own media proxy
+ * (/api/media/object?bucket=..&key=..) names the file in its key, not its path,
+ * which would otherwise show as "object".
+ */
+export function mediaFileName(url: string | undefined): string {
+  if (!url) return '';
+  const [path, query = ''] = url.split('#')[0].split('?');
+  const name = path.endsWith('/api/media/object') ? new URLSearchParams(query).get('key') ?? '' : path;
+  return name.split('/').pop() ?? '';
+}
+
+/**
  * Split template text into literal runs and {{n}} variables, attaching
  * the sample value for each variable when one is present and non-blank.
  */

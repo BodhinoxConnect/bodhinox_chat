@@ -1,4 +1,4 @@
-# Bodhinox Chat
+# Bodhinox Connect
 
 WhatsApp CRM and automation adapted from [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm), upstream commit `27c6bdf43633d1746410168431a8b0e22b4f2ba6`. Original MIT attribution is preserved in LICENSE.
 
@@ -8,7 +8,7 @@ The application keeps Next.js 16, React 19, TypeScript, Tailwind 4, Base UI/shad
 
 See the [functionality and acceptance matrix](docs/architecture/bodhinox-functionality.md) for module coverage and remaining provider setup.
 
-For account creation, WhatsApp connection and step-by-step examples of CRM workflows, see the [Bodhinox Chat user guide](docs/user-guide.md).
+For account creation, WhatsApp connection and step-by-step examples of CRM workflows, see the [Bodhinox Connect user guide](docs/user-guide.md).
 
 - Team inbox: conversations, text, templates, interactive replies, media, voice notes, reactions, unread state, assignments and browser notifications.
 - Contacts: search, CSV import, tags, custom fields and WhatsApp identity matching.

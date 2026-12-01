@@ -1,5 +1,5 @@
-// The public legal pages: the contact page shows SUPPORT_EMAIL only when it is a
-// valid address, and /data-deletion shows the Meta deletion request status for a
+// The public legal pages: the contact page shows SUPPORT_EMAIL when it is a valid
+// address and contact@bodhinoxconnect.in otherwise, and /data-deletion shows the Meta deletion request status for a
 // well-formed confirmation code (a malformed one never reaches the database).
 // Outside English, help and legal pages say their text is English only.
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -35,21 +35,23 @@ describe('contact page', () => {
     else process.env.SUPPORT_EMAIL = saved;
   });
 
-  it('accepts only a plain address', () => {
+  it('accepts only a plain address and otherwise uses the published default', () => {
     expect(supportEmail({ SUPPORT_EMAIL: ' help@example.in ' })).toBe('help@example.in');
-    expect(supportEmail({})).toBeNull();
-    expect(supportEmail({ SUPPORT_EMAIL: 'not an email' })).toBeNull();
-    expect(supportEmail({ SUPPORT_EMAIL: 'a@b.com"><script>' })).toBeNull();
+    expect(supportEmail({})).toBe('contact@bodhinoxconnect.in');
+    expect(supportEmail({ SUPPORT_EMAIL: '' })).toBe('contact@bodhinoxconnect.in');
+    expect(supportEmail({ SUPPORT_EMAIL: 'not an email' })).toBe('contact@bodhinoxconnect.in');
+    expect(supportEmail({ SUPPORT_EMAIL: 'a@b.com"><script>' })).toBe('contact@bodhinoxconnect.in');
   });
 
-  it('shows the configured address as a mailto link, or says none is published', async () => {
+  it('shows the configured address, or the default, as a mailto link with the business details', async () => {
     process.env.SUPPORT_EMAIL = 'help@example.in';
     let html = renderToStaticMarkup(await ContactPage());
-    expect(html).toContain('href="mailto:help@example.in"');
+    expect(html).toContain('data-testid="support-email" href="mailto:help@example.in"');
     delete process.env.SUPPORT_EMAIL;
     html = renderToStaticMarkup(await ContactPage());
-    expect(html).not.toContain('mailto:');
-    expect(html).toContain('Marketing.legal.contactUnset');
+    expect(html).toContain('data-testid="support-email" href="mailto:contact@bodhinoxconnect.in"');
+    expect(html).toContain('UDYAM-AP-09-0078130');
+    expect(html).toContain('href="tel:+917675816040"');
   });
 });
 
