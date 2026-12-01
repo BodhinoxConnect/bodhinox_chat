@@ -14,7 +14,7 @@ import {
 import { useTranslations } from 'next-intl';
 import type { TemplateButton } from '@/types';
 import { cn } from '@/lib/utils';
-import { previewSegments } from './template-studio-helpers';
+import { mediaFileName, previewSegments } from './template-studio-helpers';
 import type { TemplateDraftInput } from './types';
 
 /** Rendered as the code in the authentication preview; never sent. */
@@ -69,7 +69,7 @@ function MediaPlaceholder({
           : MapPin;
   // Only the file name of a supplied URL is shown: previews never load
   // remote media, so a draft cannot trigger requests to arbitrary hosts.
-  const fileName = url ? url.split(/[?#]/)[0].split('/').pop() : '';
+  const fileName = mediaFileName(url);
   return (
     <div
       className={cn(
