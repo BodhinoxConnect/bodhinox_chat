@@ -51,7 +51,7 @@ export function errorKey(code: unknown, known: readonly string[]): string {
 const REMINDER_ERRORS = ["past", "tooFar", "notFound", "forbidden"] as const;
 const SCHEDULED_ERRORS = [
   "past", "tooFarWhatsapp", "tooFarInstagram", "windowClosed", "humanAgentOff", "empty",
-  "tooLongInstagram", "tooLong", "notFound", "notPending", "forbidden",
+  "tooLongInstagram", "tooLong", "notFound", "notPending", "forbidden", "demo_workspace",
 ] as const;
 
 interface FollowUpsOptions {

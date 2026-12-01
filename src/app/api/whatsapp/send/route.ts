@@ -25,7 +25,8 @@ import { InstagramError } from '@/lib/instagram/errors'
 import { instagramErrorResponse, NO_STORE } from '@/lib/instagram/http'
 import { recordSuggestionUse } from '@/lib/ai/assist/suggestions'
 import { logAiEvent } from '@/lib/ai/log'
-import { manualRepliesBlocked } from '@/lib/platform/lifecycle'
+import { manualReplyBlock } from '@/lib/platform/lifecycle'
+import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
 
 const t = getT('Api')
@@ -64,7 +65,8 @@ export async function POST(request: Request) {
 
     // A platform admin may block manual replies for a workspace (abuse). Billing or admin
     // suspension alone never refuses a manual reply; inbound messages are never affected.
-    if (await manualRepliesBlocked({ accountId, userId, role })) {
+    const block = await manualReplyBlock({ accountId, userId, role })
+    if (block === 'blocked') {
       return NextResponse.json(
         { error: t('send.manualBlocked'), code: 'workspace_manual_blocked' },
         { status: 403 }
@@ -72,6 +74,8 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
+    // The demo workspace never sends: a text reply is only stored and shown, anything else is refused.
+    if (block === 'demo') return demoReply({ accountId, userId, role }, body)
     const {
       // `conversation_id` targets an existing thread (inbox). `contact_id`
       // lets a caller initiate from a contact that may have no conversation
@@ -287,6 +291,24 @@ export async function POST(request: Request) {
     console.error('Error in WhatsApp send POST:', error instanceof Error ? error.name : typeof error)
     return toErrorResponse(error)
   }
+}
+
+/**
+ * The demo workspace (manualReplyBlock said 'demo'): a plain text reply in an existing conversation
+ * is stored as sent and answered like a real send ({ success, message_id, whatsapp_message_id: null })
+ * without any provider call; every other kind is refused with 403 'demo_workspace'.
+ */
+async function demoReply(
+  member: { accountId: string; userId: string; role: 'owner' | 'admin' | 'agent' | 'viewer' },
+  body: Record<string, unknown> | null,
+) {
+  const text = body?.content_text
+  if (body?.message_type !== 'text' || typeof body.conversation_id !== 'string' || !UUID.test(body.conversation_id)
+    || typeof text !== 'string' || !text.trim() || text.length > 4096) return demoNotSentResponse()
+  const replyTo = typeof body.reply_to_message_id === 'string' && UUID.test(body.reply_to_message_id) ? body.reply_to_message_id : null
+  const stored = await storeDemoReply(member, { conversationId: body.conversation_id, text, replyToMessageId: replyTo })
+  if (!stored) return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
+  return NextResponse.json({ success: true, message_id: stored.messageId, whatsapp_message_id: null })
 }
 
 /**

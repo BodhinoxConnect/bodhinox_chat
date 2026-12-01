@@ -27,7 +27,7 @@ vi.mock('@/lib/auth/api-context', () => ({
     },
   }),
 }));
-vi.mock('@/lib/platform/lifecycle', () => ({ manualRepliesBlocked: async () => h.blocked }));
+vi.mock('@/lib/platform/lifecycle', () => ({ manualReplyBlock: async () => (h.blocked ? 'blocked' : null) }));
 vi.mock('@/lib/whatsapp/resolve-conversation', () => ({
   resolveConversationByPhone: async (...args: unknown[]) => {
     h.resolved.push(args);

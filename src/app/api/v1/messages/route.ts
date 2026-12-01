@@ -51,7 +51,7 @@ const V1_MESSAGE_TYPES: readonly string[] = VALID_MESSAGE_TYPES.filter((t) => t 
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { loadSenderConfigByPhoneNumberId, numberErrorText } from '@/lib/whatsapp/sender-config';
-import { manualRepliesBlocked } from '@/lib/platform/lifecycle';
+import { manualReplyBlock } from '@/lib/platform/lifecycle';
 
 export async function POST(request: Request) {
   try {
@@ -114,7 +114,9 @@ export async function POST(request: Request) {
     // A platform admin may block manual replies for a workspace (abuse); an API key
     // sends on the workspace's behalf, so it is refused the same way as the inbox,
     // before any contact or conversation is created.
-    if (await manualRepliesBlocked({ accountId: ctx.accountId, role: 'owner' })) {
+    const block = await manualReplyBlock({ accountId: ctx.accountId, role: 'owner' });
+    if (block === 'demo') return fail('demo_workspace', 'This is a demo workspace, so nothing is sent', 403);
+    if (block) {
       return fail('workspace_manual_blocked', 'Sending from this workspace is paused by Bodhinox support', 403);
     }
 

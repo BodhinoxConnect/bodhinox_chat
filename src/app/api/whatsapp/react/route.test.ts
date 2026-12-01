@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   numbers: [] as Record<string, unknown>[],
   sent: [] as Record<string, unknown>[],
   blocked: false,
+  demo: false,
   channel: null as string | null,
   igReactions: [] as Record<string, unknown>[],
   upserts: [] as Record<string, unknown>[],
@@ -40,7 +41,7 @@ vi.mock('@/lib/auth/account', () => ({
   toErrorResponse: () => new Response(null, { status: 500 }),
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), rateLimitResponse: () => null, RATE_LIMITS: { react: {} } }));
-vi.mock('@/lib/platform/lifecycle', () => ({ manualRepliesBlocked: async () => h.blocked }));
+vi.mock('@/lib/platform/lifecycle', () => ({ manualReplyBlock: async () => (h.demo ? 'demo' : h.blocked ? 'blocked' : null) }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendReactionMessage: async (args: Record<string, unknown>) => { h.sent.push(args); return {}; },
@@ -62,13 +63,21 @@ const react = () => POST(new Request('http://localhost/api/whatsapp/react', {
 }));
 
 describe('POST /api/whatsapp/react with two numbers', () => {
-  beforeEach(() => { h.sent = []; h.numbers = NUMBERS; h.conversationNumber = null; h.blocked = false; h.channel = null; });
+  beforeEach(() => { h.sent = []; h.numbers = NUMBERS; h.conversationNumber = null; h.blocked = false; h.demo = false; h.channel = null; });
 
   it('refuses a reaction while a platform admin blocks manual replies, before any Meta call', async () => {
     h.blocked = true;
     const res = await react();
     expect(res.status).toBe(403);
     expect((await res.json()).code).toBe('workspace_manual_blocked');
+    expect(h.sent).toEqual([]);
+  });
+
+  it('refuses a reaction in the demo workspace with demo_workspace, before any Meta call', async () => {
+    h.demo = true;
+    const res = await react();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ code: 'demo_workspace', error: 'This is a demo workspace, so this is not sent.' });
     expect(h.sent).toEqual([]);
   });
 

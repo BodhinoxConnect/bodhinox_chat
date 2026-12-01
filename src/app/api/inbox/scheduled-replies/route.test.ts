@@ -25,7 +25,7 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: !h.limited }),
   rateLimitResponse: () => Response.json({}, { status: 429 }),
 }));
-vi.mock('@/lib/platform/lifecycle', () => ({ manualRepliesBlocked: async () => h.blocked }));
+vi.mock('@/lib/platform/lifecycle', () => ({ manualReplyBlock: async () => (h.blocked ? 'blocked' : null) }));
 vi.mock('@/lib/inbox/scheduled-replies', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/scheduled-replies')>()),
   listScheduledReplies: h.list,
