@@ -8,6 +8,11 @@ RUN npm ci && npm exec prisma generate
 
 FROM dependencies AS builder
 COPY . .
+# NEXT_PUBLIC_* values are inlined by `next build`, so they must be present at build time.
+# Railway passes a service variable of the same name as a build argument. Unset: the
+# "Connect with Facebook" (Embedded Signup) button stays hidden, as before.
+ARG NEXT_PUBLIC_META_APP_ID
+ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
