@@ -151,6 +151,11 @@ html[data-mode='dark'] .studio-inbox {
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
+/* The box above already shows focus; the global :focus-visible ring would draw a second rectangle inside it. */
+.studio-inbox .studio-composer-box textarea:focus-visible {
+  outline: none;
+}
+
 /* Contact panel sections fold open and closed with a quiet chevron. */
 .studio-inbox .studio-sec-summary::-webkit-details-marker {
   display: none;

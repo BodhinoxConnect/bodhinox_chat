@@ -702,8 +702,12 @@ export async function listPagesWithInstagram(userToken: string): Promise<Faceboo
   return links;
 }
 
-/** Webhook fields a Page subscription carries for Instagram messaging. */
-export type PageSubscribedField = 'messages' | 'messaging_postbacks';
+/**
+ * Webhook fields a Page subscription carries. A Page connection asks for the messaging fields (pages_messaging);
+ * a Unified Login connection subscribes `feed` only (pages_manage_metadata), which is enough for Meta to deliver
+ * the linked Instagram account's events through the app's Instagram webhook.
+ */
+export type PageSubscribedField = 'messages' | 'messaging_postbacks' | 'feed';
 
 /** Subscribe this app to the Page's webhook fields (POST /{page-id}/subscribed_apps) with the Page token. */
 export async function subscribePage(pageId: string, pageToken: string, fields: readonly PageSubscribedField[]): Promise<void> {
@@ -711,6 +715,25 @@ export async function subscribePage(pageId: string, pageToken: string, fields: r
   const result = await call<{ success?: unknown }>('POST',
     withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), pageToken);
   if (result.success !== true) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
+}
+
+/** The Page subscription field of a Unified Login connection (needs pages_manage_metadata, not pages_messaging). */
+export const UNIFIED_PAGE_FIELDS = ['feed'] as const;
+
+/**
+ * The Facebook Page linked to this Instagram account, when the login shared it (pages_show_list): Meta delivers
+ * the account's DMs only once the app is subscribed to that Page. Null when no shared Page is linked to it; a
+ * token without pages_show_list sees no Page (Meta answers with an empty list or a permission error).
+ */
+export async function linkedPage(token: string, instagramUserId: string): Promise<FacebookPageLink | null> {
+  let links: FacebookPageLink[];
+  try {
+    links = await listPagesWithInstagram(token);
+  } catch (error) {
+    if (error instanceof MetaApiError && /^(10|100|200)(:|$)/.test(metaErrorCode(error) ?? '')) return null;
+    throw error;
+  }
+  return links.find((link) => link.instagramUserId === instagramUserId) ?? null;
 }
 
 /** Remove this app's Page webhook subscription (best effort on disconnect). */
@@ -813,4 +836,5 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 }
 
 // Error classification shared with Phase 10 (same MetaApiError shape).
-export { isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
+import { isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
+export { isMetaThrottle, isMetaTokenInvalid, metaErrorCode };

@@ -22,20 +22,29 @@ function isPendingTemp(message: Message): boolean {
   return isTempMessage(message) && message.status !== 'failed';
 }
 
-function sameOutgoingContent(temp: Message, row: Message): boolean {
+function sameOutgoingContent(temp: Message, row: Message, comparePayload = true): boolean {
   return (
     row.sender_type === 'agent' &&
     temp.sender_type === row.sender_type &&
     temp.conversation_id === row.conversation_id &&
     temp.content_type === row.content_type &&
     (temp.content_text ?? '') === (row.content_text ?? '') &&
-    (temp.media_url ?? '') === (row.media_url ?? '') &&
+    (!comparePayload || (temp.media_url ?? '') === (row.media_url ?? '')) &&
     (temp.template_name ?? '') === (row.template_name ?? '') &&
-    (temp.reply_to_message_id ?? '') === (row.reply_to_message_id ?? '') &&
-    JSON.stringify(temp.interactive_payload) ===
-      JSON.stringify(row.interactive_payload) &&
+    (!comparePayload || (temp.reply_to_message_id ?? '') === (row.reply_to_message_id ?? '')) &&
+    (!comparePayload || JSON.stringify(temp.interactive_payload) ===
+      JSON.stringify(row.interactive_payload)) &&
     Math.abs(createdAtMs(row) - createdAtMs(temp)) <= RESYNC_MATCH_WINDOW_MS
   );
+}
+
+/**
+ * Instagram's echo of a message the business sent, stored by the webhook as an agent row marked
+ * interactive_payload.ig.external_echo (a reply typed in the Instagram app, or our own send's echo).
+ */
+export function isExternalEcho(message: Pick<Message, 'sender_type' | 'interactive_payload'>): boolean {
+  const ig = (message.interactive_payload as { ig?: { external_echo?: unknown } } | null | undefined)?.ig;
+  return message.sender_type === 'agent' && ig?.external_echo === true;
 }
 
 export function applyRealtimeInsert(prev: Message[], row: Message): Message[] {
@@ -49,6 +58,11 @@ export function applyRealtimeInsert(prev: Message[], row: Message): Message[] {
       return prev;
     return prev.map((m) => (m.id === row.id ? { ...m, ...row } : m));
   }
+  // The echo of a reply still sending here can arrive before the send returns; the send's own row
+  // replaces it on the server, so it is not shown beside the "Sending…" bubble. (Media and reply-to
+  // are not compared: the echo carries Meta's CDN URL and no reply link.)
+  if (isExternalEcho(row) && prev.some((m) => isPendingTemp(m) && m.status === 'sending' && sameOutgoingContent(m, row, false)))
+    return prev;
   const tempIndex = prev.findIndex(
     (m) => isPendingTemp(m) && sameOutgoingContent(m, row)
   );
