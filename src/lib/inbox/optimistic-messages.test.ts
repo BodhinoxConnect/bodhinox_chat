@@ -36,6 +36,23 @@ describe('newTempMessageId', () => {
 });
 
 describe('applyRealtimeInsert', () => {
+  const echo = (id: string, text: string, at = '2026-05-18T10:00:01.000Z') =>
+    msg(id, { content_text: text, created_at: at, interactive_payload: { ig: { external_echo: true } } as never });
+
+  it("holds back Instagram's echo of a reply still sending, so it is not shown twice", () => {
+    const temp = msg('temp-1', { content_text: 'how are you', status: 'sending' });
+    expect(applyRealtimeInsert([temp], echo('row-echo', 'how are you'))).toEqual([temp]);
+  });
+
+  it('shows an echo once nothing matching is sending: a reply typed in the Instagram app, or a failed send', () => {
+    const failed = msg('temp-1', { content_text: 'how are you', status: 'failed' });
+    expect(ids(applyRealtimeInsert([failed], echo('row-echo', 'how are you')))).toEqual(['temp-1', 'row-echo']);
+    const other = msg('temp-2', { content_text: 'something else', status: 'sending' });
+    expect(ids(applyRealtimeInsert([other], echo('row-echo', 'how are you')))).toEqual(['temp-2', 'row-echo']);
+    const old = msg('temp-3', { content_text: 'how are you', status: 'sending', created_at: '2026-05-18T09:00:00.000Z' });
+    expect(ids(applyRealtimeInsert([old], echo('row-echo', 'how are you')))).toEqual(['temp-3', 'row-echo']);
+  });
+
   it('replaces only the pending temp that matches the inserted row', () => {
     const prev = [
       msg('temp-1', { content_text: 'hello', status: 'sending' }),

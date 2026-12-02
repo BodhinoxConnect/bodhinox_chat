@@ -30,7 +30,7 @@ import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { COMMENTS_SCOPE, instagramConfig, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import {
-  buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, metaErrorCode,
+  buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, linkedPage, metaErrorCode,
   onConnection, subscribe, unsubscribe, unsubscribePage, type SubscribedField,
 } from './graph';
 import type { InstagramConnectionKind } from '@/types';
@@ -466,12 +466,18 @@ export async function disconnect(actor: InstagramActor, instagramAccountId: stri
   if (row.status !== 'disconnected') {
     const token = readToken(row);
     if (token) {
-      // A Page connection subscribed the Page; Instagram Login and Unified Login subscribed the Instagram account.
+      // A Page connection subscribed the Page; Instagram Login and Unified Login subscribed the Instagram account,
+      // and Unified Login also the linked Page when the login shared it (its Page token is read again here).
       const kind = kindOf(row.connection_kind);
       const undo = kind === 'facebook_page' && row.facebook_page_id
         ? onConnection(kind, () => unsubscribePage(row.facebook_page_id!, token))
         : onConnection(kind, () => unsubscribe(row.ig_user_id, token));
       await undo.catch(() => undefined);
+      if (kind === 'unified' && row.facebook_page_id) {
+        await linkedPage(token, row.ig_user_id)
+          .then((page) => (page?.pageId === row.facebook_page_id ? unsubscribePage(page.pageId, page.pageToken) : undefined))
+          .catch(() => undefined);
+      }
     }
     await asWorker(actor.accountId, async (tx) => {
       const changed = await tx.$executeRaw`UPDATE instagram_accounts SET status='disconnected', access_token_enc=NULL,

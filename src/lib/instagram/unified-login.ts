@@ -19,7 +19,9 @@
 //      chosen id must be in the sealed list Meta returned, never trusted from
 //      the client alone.
 // Connecting: cross-workspace check (account_in_use), plan room, webhook
-// subscription on graph.facebook.com, then saveConnection with kind 'unified',
+// subscription on graph.facebook.com, the linked Facebook Page's subscription
+// (when the login shared it; Meta delivers the account's DMs only once the app
+// is subscribed to that Page), then saveConnection with kind 'unified',
 // the encrypted token, client_business_id and config_id. The token never
 // reaches a browser API, a URL or a log.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -33,7 +35,8 @@ import {
 import { InstagramError } from './errors';
 import {
   buildUnifiedLoginUrl, exchangeUnifiedCode, getClientBusinessId, inspectUnifiedToken, listAssignedInstagramAccounts,
-  onConnection, scopesFromUnifiedPermissions, subscribe, unsubscribe, type AssignedInstagramAccount,
+  linkedPage, onConnection, scopesFromUnifiedPermissions, subscribe, subscribePage, unsubscribe, unsubscribePage, UNIFIED_PAGE_FIELDS,
+  type AssignedInstagramAccount, type FacebookPageLink,
 } from './graph';
 
 /** State cookie of the Unified Login round trip (path /api/instagram/unified, 10 minutes). */
@@ -261,14 +264,19 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
   const dmReady = missingScopes(grant.scopes, 'dm').length === 0;
   const status: InstagramAccountStatus = dmReady ? 'active' : 'permission_missing';
   let subscribed = false;
+  let page: FacebookPageLink | null = null;
   if (dmReady) {
     try {
       await onConnection('unified', () => subscribe(account.id, grant.token, webhookFieldsFor(grant.scopes)));
       subscribed = true;
+      page = await linkedPage(grant.token, account.id);
+      if (page) await subscribePage(page.pageId, page.pageToken, UNIFIED_PAGE_FIELDS);
     } catch (error) {
+      if (subscribed) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
       throw metaFailure(error);
     }
   }
+  const linked = page;
   return saveConnection(actor, {
     me: { userId: account.id, username: account.username, name: null },
     token: grant.token,
@@ -277,9 +285,12 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
     status,
     subscribed,
     kind: 'unified',
-    facebookPageId: null,
+    facebookPageId: linked?.pageId ?? null,
     clientBusinessId: grant.clientBusinessId,
     configId: grant.configId,
-    release: () => onConnection('unified', () => unsubscribe(account.id, grant.token)),
+    release: async () => {
+      await onConnection('unified', () => unsubscribe(account.id, grant.token));
+      if (linked) await unsubscribePage(linked.pageId, linked.pageToken);
+    },
   });
 }

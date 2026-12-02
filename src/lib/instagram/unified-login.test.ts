@@ -37,16 +37,22 @@ const NONCE = 'n'.repeat(32);
 const SUAT = 'EAAG-test-only-system-user-token';
 const IG_A = '17841400000000001';
 const IG_B = '17841400000000002';
+const PAGE = '1467100000000001';
+const PAGE_TOKEN = 'EAAG-test-only-page-token';
 const ALL = ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments'];
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
 
-function meta(options: { permissions?: string[]; accounts?: unknown[]; rawAccounts?: string; expiresAt?: number } = {}) {
+function meta(options: {
+  permissions?: string[]; accounts?: unknown[]; rawAccounts?: string; expiresAt?: number; pages?: unknown[]; pageSubscribe?: Response;
+} = {}) {
   const accounts = options.accounts ?? [{ id: IG_A, username: 'shop' }];
   fetchMock.mockImplementation(async (input: string | URL) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith('/me/accounts') && options.pages) return json({ data: options.pages });
+    if (url.pathname.endsWith(`/${PAGE}/subscribed_apps`) && options.pageSubscribe) return options.pageSubscribe;
     if (url.pathname.endsWith('/oauth/access_token')) return json({ access_token: SUAT, token_type: 'bearer' });
     if (url.pathname.endsWith('/debug_token'))
       return json({ data: { is_valid: true, scopes: options.permissions ?? ALL, expires_at: options.expiresAt ?? 0 } });
@@ -232,6 +238,45 @@ describe('callback', () => {
     expect(saved.expiresAt.getTime()).toBeGreaterThan(Date.now() + 5 * 365 * 24 * 3600_000);
     expect(JSON.stringify(outcome)).not.toContain(SUAT);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("also subscribes the linked Facebook Page (feed, with the Page's token) when the login shared it", async () => {
+    meta({ pages: [
+      { id: '1467100000000009', name: 'Other', access_token: 'EAAG-test-only-other', instagram_business_account: { id: IG_B } },
+      { id: PAGE, name: 'Shop', access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A, username: 'shop' } },
+    ] });
+    await callback(goodState());
+    const pageCall = fetchMock.mock.calls.find(([url]) => String(url).includes(`/${PAGE}/subscribed_apps`)) as [string, RequestInit];
+    expect(pageCall[1].method).toBe('POST');
+    expect(new URL(pageCall[0]).searchParams.get('subscribed_fields')).toBe('feed');
+    expect((pageCall[1].headers as Record<string, string>).Authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+    expect(urls().some((url) => url.includes('1467100000000009/subscribed_apps'))).toBe(false);
+    const saved = conn.saveConnection.mock.calls[0][1];
+    expect(saved.facebookPageId).toBe(PAGE);
+    expect(JSON.stringify(saved)).not.toContain(PAGE_TOKEN);
+    // A failed save releases both subscriptions.
+    fetchMock.mockClear();
+    await saved.release();
+    const released = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === 'DELETE').map(([url]) => new URL(String(url)).pathname.replace(/^\/v\d+\.0/, ''));
+    expect(released).toEqual([`/${IG_A}/subscribed_apps`, `/${PAGE}/subscribed_apps`]);
+  });
+
+  it('connects without a Page when none linked to the account was shared, and fails cleanly when the Page refuses', async () => {
+    meta({ pages: [] });
+    await callback(goodState());
+    expect(conn.saveConnection.mock.calls[0][1].facebookPageId).toBeNull();
+
+    conn.saveConnection.mockClear();
+    meta({
+      pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }],
+      pageSubscribe: json({ error: { message: `detail ${PAGE_TOKEN}`, code: 2 } }, 500),
+    });
+    const error = await callback(goodState()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(InstagramError);
+    expect(JSON.stringify(error)).not.toContain(PAGE_TOKEN);
+    expect(conn.saveConnection).not.toHaveBeenCalled();
+    // The Instagram subscription made a moment earlier is undone.
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes(`/${IG_A}/subscribed_apps`) && (init as RequestInit).method === 'DELETE')).toBe(true);
   });
 
   it('seals the token and the shared accounts for a choice when several were shared', async () => {
