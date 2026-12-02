@@ -38,7 +38,10 @@ import {
   type InstagramAttachmentType,
   type QuickReply,
   type SentMessage,
+  connectionKindOf,
+  onConnection,
 } from '@/lib/instagram/graph';
+import type { InstagramConnectionKind } from '@/types';
 import { instagramWindow, type InstagramSender } from '@/lib/instagram/window';
 import type { ChannelCapability } from './capabilities';
 
@@ -62,6 +65,8 @@ export interface InstagramTarget {
   igsid: string;
   /** Encrypted token; decrypted only at send time and never returned or logged. */
   accessTokenEnc: string;
+  /** How the account was connected: picks the Graph host (graph.ts onConnection). Absent: Instagram Login. */
+  connectionKind?: InstagramConnectionKind;
   scopes: string[];
   /** The customer's last message; echoes are 'agent' and never count. */
   lastCustomerAt: Date | null;
@@ -85,6 +90,7 @@ interface TargetRow {
   status: string | null;
   scopes: string[] | null;
   access_token_enc: string | null;
+  connection_kind: string | null;
   igsid: string | null;
   blocked_at: Date | null;
   last_customer_at: Date | null;
@@ -103,7 +109,7 @@ export async function loadInstagramTarget(tx: TenantTransaction, accountId: stri
   if (!UUID.test(accountId) || !UUID.test(conversationId)) throw new InstagramError('not_found');
   const [row] = await tx.$queryRaw<TargetRow[]>(Prisma.sql`
     SELECT c.channel, c.contact_id::text AS contact_id, c.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.status, a.scopes, a.access_token_enc, ct.blocked_at,
+      a.ig_user_id, a.status, a.scopes, a.access_token_enc, a.connection_kind, ct.blocked_at,
       (SELECT i.external_id FROM contact_channel_identities i
         WHERE i.account_id=c.account_id AND i.contact_id=c.contact_id AND i.instagram_account_id=c.instagram_account_id
         ORDER BY i.created_at, i.id LIMIT 1) AS igsid,
@@ -134,6 +140,7 @@ export async function loadInstagramTarget(tx: TenantTransaction, accountId: stri
     igUserId: row.ig_user_id,
     igsid: row.igsid,
     accessTokenEnc: row.access_token_enc,
+    connectionKind: connectionKindOf(row.connection_kind),
     scopes,
     lastCustomerAt: row.last_customer_at ? new Date(row.last_customer_at) : null,
     adReferralAt: row.ad_referral_at ? new Date(row.ad_referral_at) : null,
@@ -188,13 +195,13 @@ export function checkInstagramChoices(target: InstagramTarget, text: string, cho
 export async function sendInstagramText(target: InstagramTarget, text: string, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramText(target, text, ctx);
-  return sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid });
+  return onConnection(target.connectionKind, () => sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid }));
 }
 
 export async function sendInstagramMedia(target: InstagramTarget, media: InstagramMedia, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramMedia(target, media, ctx);
-  return sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid });
+  return onConnection(target.connectionKind, () => sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid }));
 }
 
 /** The heart reaction (Instagram's only one) inside the messaging window, or its removal. */
@@ -205,14 +212,14 @@ export function checkInstagramReaction(target: InstagramTarget, mid: string, ctx
 
 export async function sendInstagramReaction(target: InstagramTarget, mid: string, react: boolean, ctx: InstagramSendContext): Promise<void> {
   checkInstagramReaction(target, mid, ctx);
-  await sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react);
+  await onConnection(target.connectionKind, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react));
 }
 
 /** Buttons, or list rows that fit, as Instagram quick replies. */
 export async function sendInstagramChoices(target: InstagramTarget, text: string, choices: readonly QuickReply[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramChoices(target, text, choices, ctx);
-  return sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag });
+  return onConnection(target.connectionKind, () => sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag }));
 }
 
 /** A card or a gallery (generic template, 1–10 cards) within the limits graph.ts enforces. */
@@ -226,7 +233,7 @@ export function checkInstagramCards(target: InstagramTarget, cards: readonly IgG
 export async function sendInstagramCards(target: InstagramTarget, cards: readonly IgGenericCard[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramCards(target, cards, ctx);
-  return sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag });
+  return onConnection(target.connectionKind, () => sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag }));
 }
 
 /** Text with 1–3 real buttons (links or postbacks): a button template. */
@@ -240,7 +247,7 @@ export function checkInstagramButtonTemplate(target: InstagramTarget, text: stri
 export async function sendInstagramButtonTemplate(target: InstagramTarget, text: string, buttons: readonly IgTemplateButton[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramButtonTemplate(target, text, buttons, ctx);
-  return sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag });
+  return onConnection(target.connectionKind, () => sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag }));
 }
 
 /**

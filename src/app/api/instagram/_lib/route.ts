@@ -53,6 +53,8 @@ export async function readJson(request: Request): Promise<unknown> {
 export const CALLBACK_ERROR_CODES = [
   'instagram_not_enabled', 'signed_out', 'forbidden', 'denied', 'state_mismatch', 'invalid_request', 'account_in_use',
   'limit_reached', 'feature_unavailable', 'instagram_token_invalid', 'meta_error', 'save_failed',
+  // Unified Login: no Instagram account shared, or the messaging permission not granted.
+  'instagram_permission_missing',
 ] as const;
 export type CallbackErrorCode = (typeof CALLBACK_ERROR_CODES)[number];
 

@@ -64,9 +64,13 @@ function validPayload(payload: unknown): payload is Record<string, unknown> {
   });
 }
 
-/** Every secret a delivery may be signed with: the Instagram app secret(s), then META_APP_SECRET. */
+/**
+ * Every secret a delivery may be signed with: the Instagram app secret(s), then the Meta app secret(s)
+ * (META_APP_SECRET, META_APP_SECRET_PRIMARY). Unified Login deliveries come from the Meta app.
+ */
 function webhookSecrets(): string {
-  return [process.env.INSTAGRAM_APP_SECRET, process.env.META_APP_SECRET].map((s) => s?.trim()).filter(Boolean).join(',');
+  return [process.env.INSTAGRAM_APP_SECRET, process.env.META_APP_SECRET, process.env.META_APP_SECRET_PRIMARY]
+    .map((s) => s?.trim()).filter(Boolean).join(',');
 }
 
 export async function POST(request: Request) {

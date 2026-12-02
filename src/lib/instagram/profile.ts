@@ -16,11 +16,11 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { instagramConfig } from './config';
-import { getProfile, type InstagramProfile } from './graph';
+import { getProfile, onConnection, type InstagramProfile } from './graph';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface Target { igsid: string; contactId: string; tokenEnc: string }
+interface Target { igsid: string; contactId: string; tokenEnc: string; kind: string | null }
 
 /** The instagram.profile_fetch job: { identityId }. */
 export async function handleProfileFetchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -31,19 +31,20 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const target = await run(async (tx): Promise<Target | null> => {
     const [row] = await tx.$queryRaw<{ external_id: string; contact_id: string; access_token_enc: string | null; status: string;
-      username: string | null; display_name: string | null }[]>`
-      SELECT i.external_id, i.contact_id::text AS contact_id, a.access_token_enc, a.status, i.username, i.display_name
+      username: string | null; display_name: string | null; connection_kind: string | null }[]>`
+      SELECT i.external_id, i.contact_id::text AS contact_id, a.access_token_enc, a.status, i.username, i.display_name, a.connection_kind
       FROM contact_channel_identities i
       JOIN instagram_accounts a ON a.account_id=i.account_id AND a.id=i.instagram_account_id
       WHERE i.account_id=${accountId}::uuid AND i.id=${identityId}::uuid`;
     if (!row || row.status !== 'active' || !row.access_token_enc) return null;
     if (row.username || row.display_name) return null;
-    return { igsid: row.external_id, contactId: row.contact_id, tokenEnc: row.access_token_enc };
+    return { igsid: row.external_id, contactId: row.contact_id, tokenEnc: row.access_token_enc, kind: row.connection_kind };
   });
   if (!target) return;
   let profile: InstagramProfile;
   try {
-    profile = await getProfile(target.igsid, decrypt(target.tokenEnc));
+    const token = decrypt(target.tokenEnc);
+    profile = await onConnection(target.kind, () => getProfile(target.igsid, token));
   } catch (error) {
     // No consent, unknown user, throttled: keep the placeholder, do not retry.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return;
@@ -84,8 +85,8 @@ export async function refreshProfileFacts(accountId: string, conversationId: str
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const row = await run(async (tx) => {
     const [found] = await tx.$queryRaw<FactsRow[]>`
-      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, i.follows_business, i.business_follows,
-        i.is_verified, i.ig_follower_count
+      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
+        i.business_follows, i.is_verified, i.ig_follower_count
       FROM conversations c
       JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
         AND i.instagram_account_id=c.instagram_account_id
@@ -104,8 +105,8 @@ export async function refreshIdentityFacts(accountId: string, identityId: string
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const row = await run(async (tx) => {
     const [found] = await tx.$queryRaw<FactsRow[]>`
-      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, i.follows_business, i.business_follows,
-        i.is_verified, i.ig_follower_count
+      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
+        i.business_follows, i.is_verified, i.ig_follower_count
       FROM contact_channel_identities i
       JOIN instagram_accounts a ON a.account_id=i.account_id AND a.id=i.instagram_account_id
       WHERE i.account_id=${accountId}::uuid AND i.id=${identityId}::uuid AND i.channel='instagram' LIMIT 1`;
@@ -114,7 +115,7 @@ export async function refreshIdentityFacts(accountId: string, identityId: string
   return row ? readAndStoreFacts(accountId, run, row, true) : null;
 }
 
-interface FactsRow { identity_id: string; external_id: string; access_token_enc: string | null; status: string;
+interface FactsRow { identity_id: string; external_id: string; access_token_enc: string | null; status: string; connection_kind: string | null;
   follows_business: boolean | null; business_follows: boolean | null; is_verified: boolean | null; ig_follower_count: number | null }
 
 async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>,
@@ -133,7 +134,7 @@ async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTr
   try { token = decrypt(row.access_token_enc); } catch { return unanswered(); }
   let profile: InstagramProfile;
   try {
-    profile = await getProfile(row.external_id, token, { facts: true });
+    profile = await onConnection(row.connection_kind, () => getProfile(row.external_id, token, { facts: true }));
   } catch {
     // Refused by Meta, or a network failure or timeout: a read changes nothing on
     // Meta's side, so the run goes on with the stored facts rather than failing.

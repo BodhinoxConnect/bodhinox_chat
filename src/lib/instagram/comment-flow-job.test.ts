@@ -39,6 +39,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({ MetaApiError: class extends Error { 
 vi.mock('./config', () => ({ instagramConfig: () => ({}), missingScopes: () => [] }));
 vi.mock('./health', () => ({ recordHealthTx: async () => {} }));
 vi.mock('./graph', () => ({
+  onConnection: (_kind: unknown, run: () => unknown) => run(),
   isMetaThrottle: () => false, isMetaTokenInvalid: () => false, metaErrorCode: () => null, listMedia: h.listMedia,
   quickRepliesFit: () => true, replyToComment: vi.fn(), sendPrivateReply: h.sendPrivateReply,
   validCommentReply: () => true, validInstagramText: (t: unknown) => typeof t === 'string' && t.length > 0,

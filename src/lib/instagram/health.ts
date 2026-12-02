@@ -13,7 +13,7 @@ import { getT } from '@/lib/i18n/translate';
 import { instagramConfig, missingScopes } from './config';
 import { asWorker, errorCodeOf, loadAccountSecretTx, readToken, type InstagramAccountStatus } from './connection';
 import { InstagramError } from './errors';
-import { getMe, isMetaThrottle, isMetaTokenInvalid } from './graph';
+import { getInstagramAccount, getMe, isMetaThrottle, isMetaTokenInvalid, onConnection } from './graph';
 import { probePageLink } from './page-login';
 
 export type { InstagramAccountStatus } from './connection';
@@ -76,9 +76,12 @@ export async function checkHealth(accountId: string, instagramAccountId: string)
   let errorCode: string | null = null;
   try {
     // A Facebook Page connection (Stage 4) is probed through its Page: Instagram Login's /me does not apply to a Page token.
+    // A Unified Login token's /me is the system user, so the Instagram account itself is read on graph.facebook.com.
     const linkedId = row.connection_kind === 'facebook_page' && row.facebook_page_id
       ? await probePageLink(row.facebook_page_id, token)
-      : (await getMe(token)).userId;
+      : row.connection_kind === 'unified'
+        ? (await onConnection('unified', () => getInstagramAccount(row.ig_user_id, token))).id
+        : (await onConnection('instagram_login', () => getMe(token))).userId;
     next = linkedId !== row.ig_user_id ? 'token_invalid'
       : missingScopes(row.scopes, 'dm').length ? 'permission_missing' : 'active';
   } catch (error) {

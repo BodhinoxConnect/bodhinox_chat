@@ -13,7 +13,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { PlanLimitError } from '@/lib/billing/entitlements';
-import { instagramConfig } from '@/lib/instagram/config';
+import { instagramLoginConfig } from '@/lib/instagram/config';
 import {
   finishConnect, INSTAGRAM_OAUTH_COOKIE, INSTAGRAM_OAUTH_COOKIE_PATH, INSTAGRAM_SETTINGS_PATH,
 } from '@/lib/instagram/connection';
@@ -47,7 +47,7 @@ function codeOf(error: unknown): CallbackErrorCode {
 }
 
 export async function GET(request: Request) {
-  if (!instagramConfig()) return back({ code: 'instagram_not_enabled' });
+  if (!instagramLoginConfig()) return back({ code: 'instagram_not_enabled' });
   let session;
   try {
     session = await requireSession(request);

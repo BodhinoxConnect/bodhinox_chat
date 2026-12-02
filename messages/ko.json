@@ -6386,7 +6386,8 @@
         "feature_unavailable": "요금제에 Instagram이 포함되어 있지 않습니다.",
         "instagram_token_invalid": "Instagram이 로그인을 받아들이지 않았습니다. 다시 시도하세요.",
         "meta_error": "Instagram에서 오류가 발생했습니다. 나중에 다시 시도하세요.",
-        "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요."
+        "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
+        "instagram_permission_missing": "공유된 Instagram 계정이 없거나 메시지 권한이 허용되지 않았습니다. 다시 연결하고 계정을 공유하세요."
       },
       "notifications": {
         "activeTitle": "{name} 계정이 다시 연결되었습니다",
@@ -6395,6 +6396,21 @@
         "token_invalidBody": "계속 답장하려면 설정 → Instagram에서 계정을 다시 연결하세요.",
         "permission_missingTitle": "{name}: Instagram 권한 없음",
         "permission_missingBody": "설정 → Instagram에서 계정을 다시 연결하고 메시지 권한을 허용하세요."
+      },
+      "connectFacebookPage": "Facebook 페이지로 연결",
+      "kindUnified": "Meta 비즈니스 로그인으로 연결됨",
+      "unified": {
+        "selectTitle": "Instagram 계정 선택",
+        "selectHelp": "Instagram 계정을 두 개 이상 공유했습니다. 이 워크스페이스에 연결할 계정을 선택하세요.",
+        "noAccounts": "대기 중인 공유 Instagram 계정이 없습니다. 다시 연결하세요.",
+        "connect": "이 계정 연결",
+        "connected": "Instagram 계정이 연결되었습니다",
+        "errors": {
+          "expired": "로그인이 만료되었습니다. 다시 연결하세요.",
+          "alreadyConnected": "이 Instagram 계정은 이미 다른 워크스페이스에 연결되어 있습니다.",
+          "planLimit": "요금제에 Instagram 계정을 더 추가할 수 없습니다.",
+          "failed": "Instagram 계정을 연결할 수 없습니다. 다시 시도하세요."
+        }
       }
     },
     "integrationHealth": {

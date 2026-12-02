@@ -15058,6 +15058,22 @@
         "default": null,
         "reference": null,
         "definition": "facebook_page_id text"
+      },
+      {
+        "name": "client_business_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "client_business_id text"
+      },
+      {
+        "name": "config_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "config_id text"
       }
     ],
     "contact_channel_identities": [

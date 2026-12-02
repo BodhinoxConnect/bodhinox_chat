@@ -1,9 +1,11 @@
-// Instagram API with Instagram Login client (Phase 11): graph.instagram.com,
-// Instagram User tokens. Every Instagram host and token rule lives here and in
-// config.ts, so a later move to Instagram API with Unified Login touches only
-// those two files. Phase 10 (Meta Ads) is never called from here. graph.facebook.com
-// is called only for an account connected through a Facebook Page (Stage 4,
-// onConnection below) and for the Page login calls at the end of this file.
+// Instagram Graph client (Phase 11). Instagram Login accounts use
+// graph.instagram.com with an Instagram User token; accounts connected through
+// a Facebook Page (Stage 4) or Instagram API with Unified Login use
+// graph.facebook.com with a Page or Business Integration System User token.
+// Every caller runs an account's calls inside onConnection(row.connection_kind,
+// ...), which picks the host (graph-routing.test.ts holds every caller to it).
+// The login calls at the end of this file name their own host. Phase 10
+// (Meta Ads) is never called from here.
 //
 // Rules (as src/lib/meta-ads/graph.ts): the token travels in the Authorization
 // header, except the token-exchange and refresh calls Meta defines with query
@@ -18,7 +20,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import type { InstagramConnectionKind } from '@/types';
-import { PAGE_LOGIN_SCOPES, REQUIRED_SCOPES, type InstagramConfig, type PageLoginConfig } from './config';
+import {
+  BASIC_SCOPE, COMMENTS_SCOPE, MESSAGES_SCOPE, PAGE_LOGIN_SCOPES, REQUIRED_SCOPES, type InstagramConfig, type PageLoginConfig,
+  type UnifiedLoginConfig,
+} from './config';
 import {
   buttonTemplateFits, genericTemplateFits, iceBreakersFit, persistentMenuFits, quickRepliesFit, validCommentReply, validInstagramText,
   type IceBreaker, type IgGenericCard, type IgTemplateButton, type PersistentMenuItem, type QuickReply,
@@ -106,21 +111,36 @@ function parseIds(text: string): unknown {
 }
 
 // Stage 4: an account connected through a Facebook Page is reached on graph.facebook.com
-// (same version, the Page token as the bearer, the Page id where these calls take the
-// account id). Callers wrap the calls for such an account in onConnection(kind, ...);
-// everything else keeps graph.instagram.com. The login and token-refresh calls above
-// never follow it: they are Instagram Login only.
+// (same version, the Page token as the bearer). Unified Login accounts are reached on
+// graph.facebook.com too (Meta's Unified Login version, the system user token, the
+// Instagram account id in the path, the same request bodies). Callers wrap the calls
+// for an account in onConnection(row.connection_kind, ...); a call outside any
+// onConnection keeps graph.instagram.com. The login and token-refresh calls above never
+// follow it: they are Instagram Login only.
 export const FACEBOOK_GRAPH_HOST = 'https://graph.facebook.com';
 const FACEBOOK_BASE = `${FACEBOOK_GRAPH_HOST}/${INSTAGRAM_GRAPH_VERSION}`;
+/** Pinned for Unified Login (Meta's Unified Login guides, checked 2026-12-02). */
+export const UNIFIED_GRAPH_VERSION = 'v27.0';
+const UNIFIED_BASE = `${FACEBOOK_GRAPH_HOST}/${UNIFIED_GRAPH_VERSION}`;
 const connectionKind = new AsyncLocalStorage<InstagramConnectionKind>();
 
-/** Run Instagram calls for an account of this connection kind (null or absent: Instagram Login). */
-export function onConnection<T>(kind: InstagramConnectionKind | null | undefined, run: () => T): T {
-  return connectionKind.run(kind === 'facebook_page' ? 'facebook_page' : 'instagram_login', run);
+/** A stored connection_kind, read defensively (null or an unknown value is Instagram Login, the original default). */
+export function connectionKindOf(value: string | null | undefined): InstagramConnectionKind {
+  return value === 'facebook_page' || value === 'unified' ? value : 'instagram_login';
 }
 
-const graph = (path: string, params?: Params) =>
-  withQuery(`${connectionKind.getStore() === 'facebook_page' ? FACEBOOK_BASE : GRAPH_BASE}/${path}`, params);
+/** Run Instagram calls for an account of this connection kind (the stored column value; null or absent: Instagram Login). */
+export function onConnection<T>(kind: string | null | undefined, run: () => T): T {
+  return connectionKind.run(connectionKindOf(kind), run);
+}
+
+/** The Graph base the current connection kind uses. */
+function base(): string {
+  const kind = connectionKind.getStore();
+  return kind === 'unified' ? UNIFIED_BASE : kind === 'facebook_page' ? FACEBOOK_BASE : GRAPH_BASE;
+}
+
+const graph = (path: string, params?: Params) => withQuery(`${base()}/${path}`, params);
 const str = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 const igId = (value: unknown): string | null => {
@@ -269,6 +289,18 @@ export async function subscribe(igUserId: string, token: string, fields: readonl
 /** Remove this app's webhook subscription (best effort on disconnect). */
 export async function unsubscribe(igUserId: string, token: string): Promise<void> {
   await call<unknown>('DELETE', graph(`${assertId(igUserId)}/subscribed_apps`), token);
+}
+
+/**
+ * The Instagram account itself (GET /{ig-user-id}?fields=id,username), for the
+ * health probe of a Unified Login account: its /me is the system user, not the
+ * Instagram account. Throws on Meta errors.
+ */
+export async function getInstagramAccount(igUserId: string, token: string): Promise<{ id: string; username: string | null }> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(igUserId), { fields: 'id,username' }), token);
+  const id = igId(row.id);
+  if (!id) throw new MetaApiError('Meta API error: account', { httpStatus: 502 });
+  return { id, username: str(row.username, 64) };
 }
 
 // ---------------------------------------------------------------- media
@@ -684,6 +716,100 @@ export async function subscribePage(pageId: string, pageToken: string, fields: r
 /** Remove this app's Page webhook subscription (best effort on disconnect). */
 export async function unsubscribePage(pageId: string, pageToken: string): Promise<void> {
   await call<unknown>('DELETE', `${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, pageToken);
+}
+
+// ---------------------------------------------------------------- Unified Login
+//
+// Instagram API with Unified Login: a Facebook Login for Business configuration
+// (config_id) on the Meta app. The person logs in with Instagram or Facebook,
+// picks a business portfolio and the Instagram accounts to share; the code
+// exchange gives a Business Integration System User token (SUAT) of that
+// business. /me is the system user; the shared accounts come from
+// /me/assigned_instagram_accounts. Built against Meta's documentation (read
+// 2026-12-02); the live check before App Review confirms the shapes. Tokens are
+// secrets: stored only encrypted by the caller, never in a browser API or a log.
+
+/** The Facebook Login for Business dialog for a Unified Login configuration. */
+export function buildUnifiedLoginUrl(config: Pick<UnifiedLoginConfig, 'appId' | 'redirectUri'>,
+  input: { state: string; configId: string }): string {
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.state)) throw new InstagramGraphInputError('Invalid OAuth state');
+  if (!/^\d{1,32}$/.test(input.configId)) throw new InstagramGraphInputError('Invalid configuration id');
+  return withQuery('https://www.facebook.com/dialog/oauth', {
+    client_id: config.appId,
+    config_id: input.configId,
+    redirect_uri: config.redirectUri,
+    response_type: 'code',
+    prompt: 'login',
+    state: input.state,
+  });
+}
+
+/** OAuth code -> system user token (no long-lived step: Meta issues it for the business). */
+export async function exchangeUnifiedCode(config: Pick<UnifiedLoginConfig, 'appId' | 'appSecret' | 'redirectUri'>,
+  code: string): Promise<FacebookUserToken> {
+  if (typeof code !== 'string' || !code || code.length > 2048) throw new InstagramGraphInputError('Invalid OAuth code');
+  return facebookToken(await call<{ access_token?: unknown; expires_in?: unknown }>('GET',
+    withQuery(`${UNIFIED_BASE}/oauth/access_token`, {
+      client_id: config.appId, client_secret: config.appSecret, redirect_uri: config.redirectUri, code: code.replace(/#_$/, ''),
+    }), null), 'unified code exchange');
+}
+
+/** The client's business portfolio the system user belongs to (GET /me?fields=client_business_id), or null. */
+export async function getClientBusinessId(token: string): Promise<string | null> {
+  const row = await call<Record<string, unknown>>('GET', withQuery(`${UNIFIED_BASE}/me`, { fields: 'client_business_id' }), token);
+  return igId(row.client_business_id);
+}
+
+/** An Instagram account the client shared with the app. */
+export interface AssignedInstagramAccount { id: string; username: string | null }
+
+/** The Instagram accounts shared through the login (GET /me/assigned_instagram_accounts), at most 50. */
+export async function listAssignedInstagramAccounts(token: string): Promise<AssignedInstagramAccount[]> {
+  const result = await call<{ data?: unknown }>('GET',
+    withQuery(`${UNIFIED_BASE}/me/assigned_instagram_accounts`, { fields: 'id,username', limit: 50 }), token);
+  const rows = Array.isArray(result.data) ? result.data.slice(0, 50) : [];
+  const accounts: AssignedInstagramAccount[] = [];
+  for (const raw of rows) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const id = igId(row.id);
+    if (id && !accounts.some((a) => a.id === id)) accounts.push({ id, username: str(row.username, 64) });
+  }
+  return accounts;
+}
+
+/** What debug_token says about a Unified Login token. */
+export interface UnifiedTokenFacts {
+  /** Meta's permission names the token carries. */
+  permissions: string[];
+  /** When the token expires, or null when it never does (expires_at 0 or absent). */
+  expiresAt: Date | null;
+}
+
+/**
+ * The permissions and expiry of a system user token (GET /debug_token with the
+ * app token as the bearer; the inspected token is the query parameter Meta defines).
+ */
+export async function inspectUnifiedToken(config: Pick<UnifiedLoginConfig, 'appId' | 'appSecret'>, token: string): Promise<UnifiedTokenFacts> {
+  const result = await call<{ data?: Record<string, unknown> }>('GET',
+    withQuery(`${UNIFIED_BASE}/debug_token`, { input_token: token }), `${config.appId}|${config.appSecret}`);
+  const data = result.data ?? {};
+  if (data.is_valid === false) throw new MetaApiError('Meta API error: token invalid', { code: 190, httpStatus: 400 });
+  const expires = typeof data.expires_at === 'number' && Number.isFinite(data.expires_at) && data.expires_at > 0
+    ? new Date(data.expires_at * 1000) : null;
+  return { permissions: scopeList(data.scopes), expiresAt: expires };
+}
+
+/**
+ * The Instagram-Login-style scopes a Unified Login grant is recorded as, so every
+ * feature gate (missingScopes) reads one vocabulary: instagram_basic plus
+ * instagram_manage_messages give the DM scopes, instagram_manage_comments adds
+ * comments. Empty when the DM permissions are not both granted.
+ */
+export function scopesFromUnifiedPermissions(granted: readonly string[]): string[] {
+  const have = new Set(granted);
+  const has = (facebook: string, instagram: string) => have.has(facebook) || have.has(instagram);
+  if (!has('instagram_basic', BASIC_SCOPE) || !has('instagram_manage_messages', MESSAGES_SCOPE)) return [];
+  return has('instagram_manage_comments', COMMENTS_SCOPE) ? [BASIC_SCOPE, MESSAGES_SCOPE, COMMENTS_SCOPE] : [BASIC_SCOPE, MESSAGES_SCOPE];
 }
 
 // Error classification shared with Phase 10 (same MetaApiError shape).

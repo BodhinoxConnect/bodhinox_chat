@@ -27,7 +27,7 @@ import { instagramConfig } from './config';
 import type { InstagramActor } from './connection';
 import { asWorker } from './connection';
 import { InstagramError } from './errors';
-import { getComment, validCommentReply } from './graph';
+import { getComment, onConnection, validCommentReply } from './graph';
 import { INSTAGRAM_AI_COMMENTS_JOB } from './jobs';
 
 export const MAX_DAILY_CAP = 500;
@@ -135,13 +135,16 @@ async function attachComments(accountId: string, rows: QueueRow[]): Promise<Map<
   if (!rows.length) return out;
   const accounts = [...new Set(rows.map((r) => r.instagram_account_id))];
   const tokens = new Map<string, string>();
-  const secrets = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string; access_token_enc: string | null; status: string }[]>(Prisma.sql`
-    SELECT id::text AS id, access_token_enc, status FROM instagram_accounts
+  const kinds = new Map<string, string | null>();
+  const secrets = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string; access_token_enc: string | null; status: string;
+    connection_kind: string | null }[]>(Prisma.sql`
+    SELECT id::text AS id, access_token_enc, status, connection_kind FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND id IN (${Prisma.join(accounts.map((id) => Prisma.sql`${id}::uuid`))})`));
   for (const secret of secrets) {
     if (secret.status !== 'active' || !secret.access_token_enc) continue;
     try {
       tokens.set(secret.id, decrypt(secret.access_token_enc));
+      kinds.set(secret.id, secret.connection_kind);
     } catch {
       // An unreadable token leaves its comments unavailable.
     }
@@ -152,7 +155,7 @@ async function attachComments(accountId: string, rows: QueueRow[]): Promise<Map<
       const token = tokens.get(row.instagram_account_id);
       if (!token) { out.set(row.id, unavailable); return; }
       try {
-        const comment = await getComment(row.comment_id, token);
+        const comment = await onConnection(kinds.get(row.instagram_account_id), () => getComment(row.comment_id, token));
         out.set(row.id, comment.hidden === true || !comment.text
           ? unavailable : { available: true, text: comment.text, username: comment.username });
       } catch {

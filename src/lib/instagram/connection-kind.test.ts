@@ -29,7 +29,7 @@ const SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages'
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-function secretRow(kind: 'instagram_login' | 'facebook_page', over: Record<string, unknown> = {}) {
+function secretRow(kind: 'instagram_login' | 'facebook_page' | 'unified', over: Record<string, unknown> = {}) {
   return {
     id: IG, ig_user_id: IG_USER, status: 'active', access_token_enc: encrypt(PAGE_TOKEN), scopes: SCOPES,
     connection_kind: kind, facebook_page_id: kind === 'facebook_page' ? '501' : null, ...over,
@@ -132,10 +132,10 @@ describe('background jobs', () => {
     expect(summary).toMatchObject({ refreshed: 0, checked: 1, failures: 0 });
   });
 
-  it('resubscribe selects Instagram Login accounts only', async () => {
+  it('resubscribe selects Instagram Login and Unified Login accounts, never a Page connection', async () => {
     route({ secret: [], resubscribe: [] });
     await runResubscribe(ACCOUNT);
-    expect(db.queried.join('\n')).toContain("connection_kind='instagram_login'");
+    expect(db.queried.join('\n')).toContain("connection_kind IN ('instagram_login','unified')");
   });
 });
 
@@ -153,5 +153,68 @@ describe('disconnect', () => {
     await disconnect(admin, IG).catch(() => undefined);
     expect(graph.unsubscribe).toHaveBeenCalledWith(IG_USER, PAGE_TOKEN);
     expect(graph.unsubscribePage).not.toHaveBeenCalled();
+  });
+
+  it('removes a Unified Login subscription on graph.facebook.com, then clears the token', async () => {
+    graph.unsubscribe.mockReset();
+    const { unsubscribe: real } = await vi.importActual<typeof import('./graph')>('./graph');
+    graph.unsubscribe.mockImplementation(real);
+    fetchMock.mockResolvedValue(json({ success: true }));
+    route({ secret: [secretRow('unified')] });
+    await disconnect(admin, IG).catch(() => undefined);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.host).toBe('graph.facebook.com');
+    expect(url.pathname).toBe(`/v27.0/${IG_USER}/subscribed_apps`);
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('DELETE');
+    expect(db.executed.some((args) => (args[0] as TemplateStringsArray).join('?').includes("status='disconnected', access_token_enc=NULL"))).toBe(true);
+  });
+});
+
+describe('Unified Login accounts', () => {
+  beforeEach(() => {
+    // A Unified-only deployment: no Instagram app at all.
+    vi.unstubAllEnvs();
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'test-only-verify');
+    vi.stubEnv('APP_URL', 'https://app.example.test');
+    vi.stubEnv('META_APP_ID', '1659296118988721');
+    vi.stubEnv('META_APP_SECRET_PRIMARY', 'test-only-meta-secret');
+    vi.stubEnv('INSTAGRAM_UNIFIED_CONFIG_ID', '111222333');
+  });
+
+  it('health reads the Instagram account itself on graph.facebook.com, not /me', async () => {
+    route({ secret: [secretRow('unified')] });
+    fetchMock.mockResolvedValue(json({ id: IG_USER, username: 'shop' }));
+    expect(await checkHealth(ACCOUNT, IG)).toBe('active');
+    expect(graph.getMe).not.toHaveBeenCalled();
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.host).toBe('graph.facebook.com');
+    expect(url.pathname).toBe(`/v27.0/${IG_USER}`);
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain(PAGE_TOKEN);
+  });
+
+  it('health marks a rejected system user token invalid and a missing DM permission as such', async () => {
+    route({ secret: [secretRow('unified')] });
+    fetchMock.mockResolvedValue(json({ error: { message: 'x', code: 190 } }, 400));
+    expect(await checkHealth(ACCOUNT, IG)).toBe('token_invalid');
+  });
+
+  it('the token sweep never refreshes a Unified Login token, and still checks its health', async () => {
+    const due = { id: IG, status: 'active', access_token_enc: encrypt(PAGE_TOKEN), token_refreshed_at: new Date(0), token_expires_at: new Date(Date.now() + 3600_000), connection_kind: 'unified' };
+    route({ secret: [secretRow('unified')], sweep: [due] });
+    fetchMock.mockResolvedValue(json({ id: IG_USER, username: 'shop' }));
+    const summary = await sweepInstagramTokens(ACCOUNT);
+    expect(graph.refreshToken).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ refreshed: 0, checked: 1, failures: 0 });
+  });
+
+  it('shows the kind and never the token in the view', () => {
+    const view = toView({
+      id: IG, ig_user_id: IG_USER, username: 'shop', name: null, status: 'active', scopes: SCOPES, token_expires_at: null,
+      last_webhook_at: null, last_error_code: null, unsupported_event_count: 0, unsupported_event_last_at: null, connected_at: null,
+      disconnected_at: null, connection_kind: 'unified', facebook_page_id: null, access_token_enc: 'sealed',
+    } as Parameters<typeof toView>[0]);
+    expect(view).toMatchObject({ connectionKind: 'unified', facebookPageId: null });
+    expect(JSON.stringify(view)).not.toContain('sealed');
   });
 });

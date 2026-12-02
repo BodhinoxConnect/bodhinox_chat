@@ -29,6 +29,7 @@ import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from '.
 import { InstagramError } from './errors';
 import {
   INSTAGRAM_LIMITS, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, setIceBreakers, type IceBreaker,
+  onConnection,
 } from './graph';
 import { charLength } from './graph-limits';
 import { encodePostback } from './postback-payloads';
@@ -185,7 +186,7 @@ export async function setConversationStarters(actor: InstagramActor, instagramAc
   const token = readToken(secret);
   if (!token) throw new InstagramError('instagram_token_invalid');
   try {
-    await setIceBreakers(secret.ig_user_id, token, iceBreakerItems(starters));
+    await onConnection(secret.connection_kind, () => setIceBreakers(secret.ig_user_id, token, iceBreakerItems(starters)));
   } catch (error) {
     if (error instanceof InstagramGraphInputError) throw new InstagramError('invalid_request');
     if (isMetaTokenInvalid(error)) throw new InstagramError('instagram_token_invalid');

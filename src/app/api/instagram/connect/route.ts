@@ -9,7 +9,7 @@ import { NextResponse } from 'next/server';
 import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { z } from 'zod';
 import { appOrigin } from '@/lib/auth/csrf';
-import { instagramConfig } from '@/lib/instagram/config';
+import { instagramLoginConfig } from '@/lib/instagram/config';
 import {
   INSTAGRAM_OAUTH_COOKIE, INSTAGRAM_OAUTH_COOKIE_PATH, INSTAGRAM_STATE_TTL_MS, startConnect,
 } from '@/lib/instagram/connection';
@@ -23,7 +23,7 @@ const Body = z.object({ comments: z.boolean().optional() }).strict();
 
 export async function POST(request: Request) {
   try {
-    if (!instagramConfig()) return notEnabledResponse();
+    if (!instagramLoginConfig()) return notEnabledResponse();
     const session = await adminMutation(request, 'connect', CONNECT_LIMIT);
     if (session instanceof NextResponse) return session;
     // The demo workspace never connects a channel (it must not message real people).

@@ -48,7 +48,7 @@ import { logAiEvent } from '@/lib/ai/log';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { instagramConfig, missingScopes } from './config';
 import { recordHealthTx } from './health';
-import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, validCommentReply } from './graph';
+import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
 import { postCommentPublicReply } from './private-reply';
 import { INSTAGRAM_AI_COMMENTS_JOB } from './jobs';
 
@@ -180,6 +180,7 @@ interface Candidate {
   ig_user_id: string;
   access_token_enc: string;
   scopes: string[] | null;
+  connection_kind: string | null;
 }
 
 async function insertRow(tx: TenantTransaction, accountId: string, c: Candidate, row: {
@@ -218,7 +219,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   const tokenEnc = c.access_token_enc;
   let text: string | null;
   try {
-    const comment = await getComment(c.comment_id, decrypt(tokenEnc));
+    const comment = await onConnection(c.connection_kind, () => getComment(c.comment_id, decrypt(tokenEnc)));
     // A hidden comment is the account's own moderation decision: never answered.
     if (comment.hidden === true) return skip('comment_unavailable');
     text = comment.text?.trim() || null;
@@ -300,7 +301,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
 async function findCandidates(accountId: string, limit: number): Promise<Candidate[]> {
   return worker(accountId, (tx) => tx.$queryRaw<Candidate[]>(Prisma.sql`
     SELECT e.id::text AS event_id, e.comment_id, e.media_id, e.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.access_token_enc, a.scopes
+      a.ig_user_id, a.access_token_enc, a.scopes, a.connection_kind
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id

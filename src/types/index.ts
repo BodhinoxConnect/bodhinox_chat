@@ -194,9 +194,11 @@ export const INSTAGRAM_AI_COMMENT_STATUSES = ['pending', 'approved', 'rejected',
  * How an Instagram account was connected (instagram_accounts.connection_kind):
  * Instagram API with Instagram Login (graph.instagram.com, the default), or the
  * optional Facebook Page / Business Login (graph.facebook.com, the stored token
- * is then the Page token and instagram_accounts.facebook_page_id is set).
+ * is then the Page token and instagram_accounts.facebook_page_id is set), or
+ * Instagram API with Unified Login ('unified': graph.facebook.com with a Business
+ * Integration System User token, the Meta app's Facebook Login for Business config).
  */
-export const INSTAGRAM_CONNECTION_KINDS = ['instagram_login', 'facebook_page'] as const;
+export const INSTAGRAM_CONNECTION_KINDS = ['instagram_login', 'facebook_page', 'unified'] as const;
 export type InstagramConnectionKind = (typeof INSTAGRAM_CONNECTION_KINDS)[number];
 
 /** A reminder tells its owner to look at a conversation again; a snooze also hides it until then. */
