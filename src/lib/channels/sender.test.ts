@@ -105,8 +105,19 @@ describe('loadInstagramTarget', () => {
   it('loads a target whose token decrypts, without returning the plaintext', async () => {
     const enc = encrypt('test-only-ig-token');
     const loaded = await loadInstagramTarget(tx(enc), ACCOUNT, CONV);
-    expect(loaded).toMatchObject({ igUserId: '111', igsid: '222', accessTokenEnc: enc });
+    expect(loaded).toMatchObject({ igUserId: '111', igsid: '222', accessTokenEnc: enc, connectionKind: 'instagram_login' });
     expect(JSON.stringify(loaded)).not.toContain('test-only-ig-token');
+  });
+
+  it('carries the connection kind, so a Unified Login or Page account sends on graph.facebook.com', async () => {
+    const enc = encrypt('test-only-ig-token');
+    for (const kind of ['unified', 'facebook_page'] as const) {
+      const loaded = await loadInstagramTarget({ $queryRaw: vi.fn(async () => [{ ...row(enc), connection_kind: kind }]) } as never, ACCOUNT, CONV);
+      expect(loaded.connectionKind).toBe(kind);
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message_id: 'mid.9', recipient_id: '222' }), { status: 200 }));
+      await sendInstagramText({ ...loaded, lastCustomerAt: now }, 'hi', { sender: 'automated', now });
+      expect(new URL(String(fetchMock.mock.calls.at(-1)![0])).host).toBe('graph.facebook.com');
+    }
   });
 });
 

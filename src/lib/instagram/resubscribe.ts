@@ -21,7 +21,7 @@ import { instagramConfig } from './config';
 import { asWorker, errorCodeOf, readToken, webhookFieldsFor } from './connection';
 import { recordHealthTx } from './health';
 import { INSTAGRAM_RESUBSCRIBE_JOB } from './jobs';
-import { isMetaThrottle, isMetaTokenInvalid, subscribe } from './graph';
+import { isMetaThrottle, isMetaTokenInvalid, onConnection, subscribe } from './graph';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 /** Bump when the webhook field list changes again, to queue every workspace once more. */
@@ -56,7 +56,7 @@ export function resetInstagramResubscribeForTests(): void {
   lastSchedule = Number.NEGATIVE_INFINITY;
 }
 
-interface Row { id: string; access_token_enc: string | null; scopes: string[] | null }
+interface Row { id: string; access_token_enc: string | null; scopes: string[] | null; connection_kind: string | null }
 
 export interface ResubscribeSummary { subscribed: number; skipped: number; failures: number }
 
@@ -65,8 +65,8 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
   const summary: ResubscribeSummary = { subscribed: 0, skipped: 0, failures: 0 };
   if (!instagramConfig()) return summary;
   const rows = await asWorker(accountId, (tx) => tx.$queryRaw<(Row & { ig_user_id: string })[]>`
-    SELECT id::text AS id, ig_user_id, access_token_enc, scopes FROM instagram_accounts
-    WHERE account_id=${accountId}::uuid AND status='active' AND connection_kind='instagram_login' ORDER BY id LIMIT 50`);
+    SELECT id::text AS id, ig_user_id, access_token_enc, scopes, connection_kind FROM instagram_accounts
+    WHERE account_id=${accountId}::uuid AND status='active' AND connection_kind IN ('instagram_login','unified') ORDER BY id LIMIT 50`);
   let throttled = false;
   for (const row of rows) {
     const fields = webhookFieldsFor(row.scopes ?? []);
@@ -78,7 +78,7 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
     }
     const oldEnc = row.access_token_enc!;
     try {
-      await subscribe(row.ig_user_id, token, fields);
+      await onConnection(row.connection_kind, () => subscribe(row.ig_user_id, token, fields));
       summary.subscribed++;
     } catch (error) {
       if (isMetaTokenInvalid(error)) {

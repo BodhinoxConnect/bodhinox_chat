@@ -37,6 +37,7 @@ import { recordHealthTx } from './health';
 import {
   isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
   validCommentReply, validInstagramText, type QuickReply,
+  onConnection,
 } from './graph';
 import { isNextPost, type MediaTime } from './comment-matching';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
@@ -67,12 +68,16 @@ interface EventRow {
   account_status: string;
   scopes: string[] | null;
   access_token_enc: string | null;
+  connection_kind: string | null;
   contact_blocked: boolean;
   /** Stage 5: the commenter unsubscribed on Instagram (5D consent); null before Stage 5 rows load the column. */
   contact_opted_out?: boolean | null;
 }
 
-interface SendPlan { commentId: string; igUserId: string; instagramAccountId: string; tokenEnc: string; text: string; quickReplies?: QuickReply[] }
+interface SendPlan {
+  commentId: string; igUserId: string; instagramAccountId: string; tokenEnc: string; connectionKind: string | null; text: string;
+  quickReplies?: QuickReply[];
+}
 
 type Plan = { kind: 'done'; outcome: PrivateReplyOutcome } | ({ kind: 'send' } & SendPlan);
 
@@ -102,7 +107,7 @@ async function lockEvent(tx: TenantTransaction, accountId: string, eventId: stri
   const [row] = await tx.$queryRaw<EventRow[]>(Prisma.sql`
     SELECT e.comment_id, e.received_at, e.private_reply_status AS status, e.instagram_account_id::text AS instagram_account_id,
       e.flow_run_id::text AS flow_run_id, r.reply_text, r.active AS rule_active, a.ig_user_id, a.status AS account_status,
-      a.scopes, a.access_token_enc, (ct.blocked_at IS NOT NULL) AS contact_blocked,
+      a.scopes, a.access_token_enc, a.connection_kind, (ct.blocked_at IS NOT NULL) AS contact_blocked,
       (ct.instagram_opted_out_at IS NOT NULL) AS contact_opted_out
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
@@ -143,7 +148,7 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   if (n >= PRIVATE_REPLY_HOURLY_GUARD) return { kind: 'done', outcome: 'rate_limited' };
   return {
     kind: 'send', commentId: row.comment_id, igUserId: row.ig_user_id, instagramAccountId: row.instagram_account_id,
-    tokenEnc: row.access_token_enc, text: content.text, ...(content.quickReplies ? { quickReplies: content.quickReplies } : {}),
+    tokenEnc: row.access_token_enc, connectionKind: row.connection_kind, text: content.text, ...(content.quickReplies ? { quickReplies: content.quickReplies } : {}),
   };
 }
 
@@ -157,7 +162,8 @@ async function deliver(accountId: string, eventId: string, plan: SendPlan, now: 
     // rejection: nothing was delivered, so claiming it again is safe. An
     // 'unknown' or 'accepted' intent is never re-sent.
     await dispatchOnce(accountId, `ig_private_reply:${plan.commentId}`,
-      () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies), { retryRejected: true });
+      () => onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies)),
+      { retryRejected: true });
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] private reply outcome unknown');
@@ -268,6 +274,7 @@ interface CommentEventRow {
   ig_user_id: string;
   account_status: string;
   access_token_enc: string | null;
+  connection_kind: string | null;
 }
 
 export type CommentFlowOutcome = PrivateReplyOutcome | 'flow';
@@ -292,7 +299,7 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
   const event = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<CommentEventRow[]>(Prisma.sql`
       SELECT e.private_reply_status AS status, e.flow_run_id::text AS flow_run_id, e.media_id, e.received_at,
-        a.ig_user_id, a.status AS account_status, a.access_token_enc
+        a.ig_user_id, a.status AS account_status, a.access_token_enc, a.connection_kind
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
     return row ?? null;
@@ -308,7 +315,9 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
     if (media) return media;
     if (event.account_status !== 'active' || !event.access_token_enc) return (media = []);
     try {
-      media = (await listMedia(event.ig_user_id, decrypt(event.access_token_enc))).map((m) => ({ id: m.id, timestamp: m.timestamp }));
+      const token = decrypt(event.access_token_enc);
+      media = (await onConnection(event.connection_kind, () => listMedia(event.ig_user_id, token)))
+        .map((m) => ({ id: m.id, timestamp: m.timestamp }));
     } catch (error) {
       // Refused by Meta: the next-post check cannot pass. Anything else retries the job.
       if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) media = [];
@@ -385,9 +394,9 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
   if (!validCommentReply(text)) return 'rejected';
   const target = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ comment_id: string; public_reply_id: string | null; instagram_account_id: string;
-      account_status: string; scopes: string[] | null; access_token_enc: string | null }[]>(Prisma.sql`
+      account_status: string; scopes: string[] | null; access_token_enc: string | null; connection_kind: string | null }[]>(Prisma.sql`
       SELECT e.comment_id, e.public_reply_id, e.instagram_account_id::text AS instagram_account_id, a.status AS account_status,
-        a.scopes, a.access_token_enc
+        a.scopes, a.access_token_enc, a.connection_kind
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
     return row ?? null;
@@ -400,7 +409,7 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
   const token = decrypt(tokenEnc);
   let replyId: string;
   try {
-    ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => replyToComment(target.comment_id, token, text)));
+    ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text))));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] comment reply outcome unknown');

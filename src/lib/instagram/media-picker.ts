@@ -12,7 +12,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { instagramConfig } from './config';
 import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
-import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaPage, type InstagramMediaPage } from './graph';
+import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaPage, type InstagramMediaPage, onConnection } from './graph';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -40,7 +40,7 @@ export async function listPickerMedia(actor: InstagramActor, instagramAccountId:
   const token = readToken(secret);
   if (!token) throw new InstagramError('instagram_token_invalid');
   try {
-    return await listMediaPage(secret.ig_user_id, token, after);
+    return await onConnection(secret.connection_kind, () => listMediaPage(secret.ig_user_id, token, after));
   } catch (error) {
     if (error instanceof InstagramGraphInputError) throw new InstagramError('invalid_request');
     if (isMetaTokenInvalid(error)) throw new InstagramError('instagram_token_invalid');

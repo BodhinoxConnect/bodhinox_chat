@@ -6386,7 +6386,8 @@
         "feature_unavailable": "Your plan doesn't include Instagram.",
         "instagram_token_invalid": "Instagram did not accept the sign-in; try again.",
         "meta_error": "Instagram returned an error; try again later.",
-        "save_failed": "The connection could not be saved; try again."
+        "save_failed": "The connection could not be saved; try again.",
+        "instagram_permission_missing": "No Instagram account was shared, or the messaging permission was not granted. Connect again and share an account."
       },
       "notifications": {
         "activeTitle": "{name} is connected again",
@@ -6395,6 +6396,21 @@
         "token_invalidBody": "Reconnect the account in Settings → Instagram to keep replying to messages.",
         "permission_missingTitle": "{name}: Instagram permission missing",
         "permission_missingBody": "Reconnect the account in Settings → Instagram and grant the messaging permission."
+      },
+      "connectFacebookPage": "Connect with Facebook Page",
+      "kindUnified": "Connected with Meta business login",
+      "unified": {
+        "selectTitle": "Choose an Instagram account",
+        "selectHelp": "You shared more than one Instagram account. Choose the one to connect to this workspace.",
+        "noAccounts": "No shared Instagram account is waiting. Connect again.",
+        "connect": "Connect this account",
+        "connected": "Instagram account connected",
+        "errors": {
+          "expired": "This sign-in expired. Connect again.",
+          "alreadyConnected": "This Instagram account is already connected to another workspace.",
+          "planLimit": "Your plan has no room for another Instagram account.",
+          "failed": "Could not connect the Instagram account. Try again."
+        }
       }
     },
     "integrationHealth": {

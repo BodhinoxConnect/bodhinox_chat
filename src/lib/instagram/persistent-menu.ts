@@ -26,6 +26,7 @@ import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from '.
 import { InstagramError } from './errors';
 import {
   INSTAGRAM_LIMITS, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, setPersistentMenu, type PersistentMenuItem,
+  onConnection,
 } from './graph';
 import { charLength, validHttpsUrl } from './graph-limits';
 import { flowsTx, usable } from './ice-breakers';
@@ -187,7 +188,7 @@ export async function setPersistentMenuItems(actor: InstagramActor, instagramAcc
   const token = readToken(secret);
   if (!token) throw new InstagramError('instagram_token_invalid');
   try {
-    await setPersistentMenu(secret.ig_user_id, token, menuItemsForMeta(items));
+    await onConnection(secret.connection_kind, () => setPersistentMenu(secret.ig_user_id, token, menuItemsForMeta(items)));
   } catch (error) {
     if (error instanceof InstagramGraphInputError) throw new InstagramError('invalid_request');
     if (isMetaTokenInvalid(error)) throw new InstagramError('instagram_token_invalid');

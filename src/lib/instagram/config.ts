@@ -1,16 +1,27 @@
-// Instagram (Phase 11) configuration gate: Instagram API with Instagram Login
-// (graph.instagram.com, Instagram User token). Everything that calls Instagram
-// stays off until INSTAGRAM_ENABLED=true AND the app id, app secret and webhook
-// verify token are set. While off: no Instagram call from a route or a job, no
+// Instagram (Phase 11) configuration gate. Two ways to run Instagram:
+//   - Instagram API with Instagram Login (graph.instagram.com, Instagram User
+//     token): INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET (instagramLoginConfig).
+//   - Instagram API with Unified Login (graph.facebook.com, Business Integration
+//     System User token, a Facebook Login for Business configuration on the Meta
+//     app): META_APP_ID, META_APP_SECRET_PRIMARY or META_APP_SECRET,
+//     INSTAGRAM_UNIFIED_CONFIG_ID (unifiedLoginConfig). Newer Meta apps can only
+//     use this one.
+// Everything that calls Instagram stays off until INSTAGRAM_ENABLED=true, the
+// webhook verify token is set AND at least one of the two is configured
+// (instagramConfig() / instagramAvailable()). While off: no Instagram call from a route or a job, no
 // Instagram row written, and routes answer the fixed 503 instagram_not_enabled.
 // The Human Agent tag has its own flag (default off) until Meta approves it.
 
 type Env = Record<string, string | undefined>;
 
 export interface InstagramConfig {
-  /** Instagram app id (OAuth client_id). */
+  /**
+   * The OAuth client id: the Instagram app id under Instagram Login, else the
+   * Meta app id (Unified Login only). The Instagram Login routes read
+   * instagramLoginConfig() instead, never this.
+   */
   appId: string;
-  /** The first configured Instagram app secret (code exchange). */
+  /** The matching app secret (Instagram app secret, else the Meta app secret). */
   appSecret: string;
   /**
    * Every secret a webhook signature may use, comma-separated: the Instagram app
@@ -33,12 +44,45 @@ export interface InstagramConfig {
    * (INSTAGRAM_SHARE_TO_STORY_ENABLED=true).
    */
   shareToStoryEnabled: boolean;
+  /** Instagram API with Instagram Login is configured (its connect route may run). */
+  instagramLogin: boolean;
+  /** Instagram API with Unified Login, or null when it is not configured. */
+  unified: UnifiedLoginConfig | null;
+}
+
+/**
+ * Instagram API with Unified Login: a Facebook Login for Business configuration
+ * on the Meta app (META_APP_ID). The code exchange gives a Business Integration
+ * System User token for the client's business.
+ */
+export interface UnifiedLoginConfig {
+  /** The Meta app id (OAuth client_id). */
+  appId: string;
+  /** META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
+  appSecret: string;
+  /** INSTAGRAM_UNIFIED_CONFIG_ID: the configuration that shares Instagram accounts only. */
+  configId: string;
+  /**
+   * INSTAGRAM_UNIFIED_PAGE_CONFIG_ID: Meta's workaround configuration that also
+   * shares the linked Facebook Page (DM webhooks may not arrive for an account
+   * linked to a Page unless the Page is shared too). Null when not set.
+   */
+  pageConfigId: string | null;
+  redirectUri: string;
 }
 
 export type InstagramDisabledReason = 'flag_off' | 'not_configured';
 
 export type InstagramStatus =
-  | { enabled: true; appId: string; humanAgentEnabled: boolean; shareToStoryEnabled: boolean; pageLoginAvailable: boolean }
+  | {
+    enabled: true; appId: string; humanAgentEnabled: boolean; shareToStoryEnabled: boolean; pageLoginAvailable: boolean;
+    /** Instagram Login connect is available. */
+    instagramLoginAvailable: boolean;
+    /** Unified Login connect is available. */
+    unifiedAvailable: boolean;
+    /** The Unified Login Page workaround configuration is set. */
+    unifiedPageAvailable: boolean;
+  }
   | { enabled: false; reason: InstagramDisabledReason };
 
 /**
@@ -93,8 +137,74 @@ export function instagramScheduledAutomationsEnabled(env: Env = process.env): bo
   return instagramEnabled(env) && env.INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED?.trim() === 'true';
 }
 
-/** The full config, or null unless the flag is on and every required value is set. */
+const CONFIG_ID = /^\d{1,32}$/;
+
+/** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
+export function metaAppSecret(env: Env = process.env): string | null {
+  return trimmed(env.META_APP_SECRET_PRIMARY) ?? secretList(env.META_APP_SECRET)[0] ?? null;
+}
+
+/**
+ * Unified Login, or null unless the flag is on, the webhook verify token is set,
+ * and the Meta app id, a Meta app secret and INSTAGRAM_UNIFIED_CONFIG_ID are set.
+ * A configuration id that is not numeric or a redirect URI that is not http(s)
+ * is refused.
+ */
+export function unifiedLoginConfig(env: Env = process.env): UnifiedLoginConfig | null {
+  if (!instagramEnabled(env) || !trimmed(env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN)) return null;
+  const appId = trimmed(env.META_APP_ID);
+  const appSecret = metaAppSecret(env);
+  const configId = trimmed(env.INSTAGRAM_UNIFIED_CONFIG_ID);
+  if (!appId || !/^\d{1,32}$/.test(appId) || !appSecret || !configId || !CONFIG_ID.test(configId)) return null;
+  const pageConfig = trimmed(env.INSTAGRAM_UNIFIED_PAGE_CONFIG_ID);
+  const pageConfigId = pageConfig && CONFIG_ID.test(pageConfig) ? pageConfig : null;
+  const appUrl = trimmed(env.APP_URL);
+  const redirectUri = trimmed(env.INSTAGRAM_UNIFIED_REDIRECT_URI)
+    ?? (appUrl ? `${appUrl.replace(/\/+$/, '')}/api/instagram/unified/callback` : null);
+  if (!redirectUri || !/^https?:\/\//.test(redirectUri)) return null;
+  return { appId, appSecret, configId, pageConfigId, redirectUri };
+}
+
+const flags = (env: Env) => ({
+  humanAgentEnabled: env.INSTAGRAM_HUMAN_AGENT_ENABLED?.trim() === 'true',
+  ctdWindowEnabled: env.INSTAGRAM_CTD_WINDOW_ENABLED?.trim() === 'true',
+  shareToStoryEnabled: env.INSTAGRAM_SHARE_TO_STORY_ENABLED?.trim() === 'true',
+});
+
+/** Every secret a webhook signature may use: Instagram app secret(s), then the Meta app secret(s). */
+function allWebhookSecrets(env: Env): string {
+  return [...new Set([...secretList(env.INSTAGRAM_APP_SECRET), ...secretList(env.META_APP_SECRET),
+    ...secretList(env.META_APP_SECRET_PRIMARY)])].join(',');
+}
+
+/**
+ * The runtime gate every Instagram route, job and webhook uses: the Instagram
+ * Login config when that is set, else a config built from Unified Login; null
+ * when neither is configured (or the flag is off).
+ */
 export function instagramConfig(env: Env = process.env): InstagramConfig | null {
+  const login = instagramLoginConfig(env);
+  const unified = unifiedLoginConfig(env);
+  if (login) return { ...login, webhookSecrets: allWebhookSecrets(env), unified };
+  if (!unified) return null;
+  return {
+    appId: unified.appId, appSecret: unified.appSecret, redirectUri: unified.redirectUri,
+    webhookSecrets: allWebhookSecrets(env), webhookVerifyToken: trimmed(env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN)!,
+    ...flags(env), instagramLogin: false, unified,
+  };
+}
+
+/** Instagram may run: Instagram Login or Unified Login is configured. */
+export function instagramAvailable(env: Env = process.env): boolean {
+  return instagramConfig(env) !== null;
+}
+
+/**
+ * Instagram API with Instagram Login only (its connect and callback routes), or
+ * null unless the flag is on and the Instagram app id, secret, webhook verify
+ * token and a http(s) redirect URI are set.
+ */
+export function instagramLoginConfig(env: Env = process.env): InstagramConfig | null {
   if (!instagramEnabled(env)) return null;
   const appId = trimmed(env.INSTAGRAM_APP_ID);
   const secrets = secretList(env.INSTAGRAM_APP_SECRET);
@@ -109,9 +219,9 @@ export function instagramConfig(env: Env = process.env): InstagramConfig | null 
     webhookSecrets: [...secrets, ...secretList(env.META_APP_SECRET)].join(','),
     webhookVerifyToken,
     redirectUri,
-    humanAgentEnabled: env.INSTAGRAM_HUMAN_AGENT_ENABLED?.trim() === 'true',
-    ctdWindowEnabled: env.INSTAGRAM_CTD_WINDOW_ENABLED?.trim() === 'true',
-    shareToStoryEnabled: env.INSTAGRAM_SHARE_TO_STORY_ENABLED?.trim() === 'true',
+    ...flags(env),
+    instagramLogin: true,
+    unified: null,
   };
 }
 
@@ -121,7 +231,7 @@ export function instagramConfig(env: Env = process.env): InstagramConfig | null 
  * not http(s) is refused.
  */
 export function pageLoginConfig(env: Env = process.env): PageLoginConfig | null {
-  if (!instagramConfig(env) || env.INSTAGRAM_PAGE_LOGIN_ENABLED?.trim() !== 'true') return null;
+  if (!instagramLoginConfig(env) || env.INSTAGRAM_PAGE_LOGIN_ENABLED?.trim() !== 'true') return null;
   const appId = trimmed(env.META_APP_ID) ?? trimmed(env.NEXT_PUBLIC_META_APP_ID);
   const appSecret = trimmed(env.META_APP_SECRET);
   if (!appId || !/^\d{1,32}$/.test(appId) || !appSecret) return null;
@@ -140,6 +250,8 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
   return {
     enabled: true, appId: config.appId, humanAgentEnabled: config.humanAgentEnabled,
     shareToStoryEnabled: config.shareToStoryEnabled, pageLoginAvailable: pageLoginConfig(env) !== null,
+    instagramLoginAvailable: config.instagramLogin, unifiedAvailable: config.unified !== null,
+    unifiedPageAvailable: config.unified?.pageConfigId != null,
   };
 }
 

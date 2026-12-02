@@ -27,10 +27,10 @@ import { ensureChannelEnabled } from '@/lib/channels/workspace';
 import { auditTx } from '@/lib/payments/ledger';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, instagramConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, instagramConfig, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import {
-  buildAuthorizeUrl, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, metaErrorCode,
+  buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, metaErrorCode,
   onConnection, subscribe, unsubscribe, unsubscribePage, type SubscribedField,
 } from './graph';
 import type { InstagramConnectionKind } from '@/types';
@@ -62,7 +62,7 @@ export interface InstagramAccountView {
   disconnectedAt: string | null;
   /** How the account was connected (Stage 4); never a token. */
   connectionKind: InstagramConnectionKind;
-  /** The Facebook Page behind a facebook_page connection, else null. */
+  /** The Facebook Page behind a facebook_page connection (or a unified one that shared it), else null. */
   facebookPageId: string | null;
 }
 
@@ -99,6 +99,16 @@ function requireConfig(): InstagramConfig {
   if (!config) throw new InstagramError('instagram_not_enabled');
   return config;
 }
+
+/** Instagram Login itself (its connect and callback): Unified Login alone does not enable it. */
+function requireLoginConfig(): InstagramConfig {
+  const config = instagramLoginConfig();
+  if (!config) throw new InstagramError('instagram_not_enabled');
+  return config;
+}
+
+/** The stored kind, read defensively (graph.ts connectionKindOf). */
+export const kindOf = connectionKindOf;
 
 export function requireAdmin(actor: InstagramActor): void {
   if (!hasMinRole(actor.role, 'admin')) throw new InstagramError('forbidden');
@@ -168,8 +178,8 @@ export function toView(row: AccountRow): InstagramAccountView {
     unsupportedEventLastAt: iso(row.unsupported_event_last_at),
     connectedAt: iso(row.connected_at),
     disconnectedAt: iso(row.disconnected_at),
-    connectionKind: row.connection_kind === 'facebook_page' ? 'facebook_page' : 'instagram_login',
-    facebookPageId: row.connection_kind === 'facebook_page' ? (row.facebook_page_id ?? null) : null,
+    connectionKind: kindOf(row.connection_kind),
+    facebookPageId: row.connection_kind === 'instagram_login' ? null : (row.facebook_page_id ?? null),
   };
 }
 
@@ -247,7 +257,7 @@ export function readInstagramState(secret: string, cookie: string | null | undef
 
 /** Admin: the Instagram authorize URL and the signed state cookie. The plan check runs before the redirect. */
 export async function startConnect(actor: InstagramActor, options: { comments?: boolean } = {}): Promise<ConnectStart> {
-  const config = requireConfig();
+  const config = requireLoginConfig();
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
@@ -289,7 +299,7 @@ export async function ownerOf(accountId: string, igUserId: string): Promise<stri
  */
 export async function finishConnect(actor: InstagramActor,
   input: { state: string | null; cookieState: string | null; code: string | null }): Promise<{ instagramAccountId: string }> {
-  const config = requireConfig();
+  const config = requireLoginConfig();
   requireAdmin(actor);
   const state = readInstagramState(config.appSecret, input.cookieState);
   if (!state || !input.state || !safeEqualText(input.state, state.nonce) || state.accountId !== actor.accountId
@@ -311,7 +321,7 @@ export async function finishConnect(actor: InstagramActor,
     // recorded; a permission that was not actually granted then surfaces as a rejected call.
     scopes = short.scopes.length ? short.scopes
       : [...new Set<string>([...REQUIRED_SCOPES.dm, ...(state.comments ? REQUIRED_SCOPES.comments : [])])];
-    me = await getMe(token);
+    me = await onConnection('instagram_login', () => getMe(token));
   } catch (error) {
     throw metaFailure(error);
   }
@@ -328,7 +338,7 @@ export async function finishConnect(actor: InstagramActor,
   let subscribed = false;
   if (dmReady) {
     try {
-      await subscribe(me.userId, token, webhookFieldsFor(scopes));
+      await onConnection('instagram_login', () => subscribe(me.userId, token, webhookFieldsFor(scopes)));
       subscribed = true;
     } catch (error) {
       throw metaFailure(error);
@@ -338,14 +348,14 @@ export async function finishConnect(actor: InstagramActor,
   const id = await saveConnection(actor, {
     me, token, scopes, status, subscribed, kind: 'instagram_login', facebookPageId: null,
     expiresAt: new Date(Date.now() + expiresInSeconds * 1000),
-    release: () => unsubscribe(me.userId, token),
+    release: () => onConnection('instagram_login', () => unsubscribe(me.userId, token)),
   });
   return { instagramAccountId: id };
 }
 
 export interface SaveConnectionInput {
   me: { userId: string; username: string | null; name: string | null };
-  /** The Instagram User token, or for facebook_page the Page token. Stored only encrypted. */
+  /** The Instagram User token, the Page token (facebook_page) or the system user token (unified). Stored only encrypted. */
   token: string;
   expiresAt: Date;
   scopes: string[];
@@ -353,6 +363,9 @@ export interface SaveConnectionInput {
   subscribed: boolean;
   kind: InstagramConnectionKind;
   facebookPageId: string | null;
+  /** Unified Login only: the client's business portfolio and the login configuration used. */
+  clientBusinessId?: string | null;
+  configId?: string | null;
   /** Undo the webhook subscription (called only when no workspace holds the account live). */
   release: () => Promise<void>;
 }
@@ -364,7 +377,9 @@ export interface SaveConnectionInput {
  */
 export async function saveConnection(actor: InstagramActor, input: SaveConnectionInput): Promise<string> {
   const { me, token, scopes, status, subscribed, kind } = input;
-  const pageId = kind === 'facebook_page' ? input.facebookPageId : null;
+  const pageId = kind === 'instagram_login' ? null : input.facebookPageId;
+  const clientBusinessId = kind === 'unified' ? (input.clientBusinessId ?? null) : null;
+  const configId = kind === 'unified' ? (input.configId ?? null) : null;
   try {
     return await asWorker(actor.accountId, async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ig-conn:${actor.accountId}`}, 0))`;
@@ -373,16 +388,17 @@ export async function saveConnection(actor: InstagramActor, input: SaveConnectio
       const [row] = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO instagram_accounts(account_id, ig_user_id, username, name, access_token_enc, token_expires_at,
           token_refreshed_at, scopes, status, webhook_subscribed_at, last_error_code, connected_by_user_id, connected_at,
-          disconnected_at, connection_kind, facebook_page_id)
+          disconnected_at, connection_kind, facebook_page_id, client_business_id, config_id)
         VALUES(${actor.accountId}::uuid, ${me.userId}, ${me.username}, ${me.name}, ${encrypt(token)}, ${input.expiresAt}, now(),
           ${scopes}::text[], ${status}, ${subscribed ? new Date() : null}, NULL, ${actor.userId}::uuid, now(), NULL,
-          ${kind}, ${pageId})
+          ${kind}, ${pageId}, ${clientBusinessId}, ${configId})
         ON CONFLICT (account_id, ig_user_id) DO UPDATE SET username=EXCLUDED.username, name=EXCLUDED.name,
           access_token_enc=EXCLUDED.access_token_enc, token_expires_at=EXCLUDED.token_expires_at,
           token_refreshed_at=EXCLUDED.token_refreshed_at, scopes=EXCLUDED.scopes, status=EXCLUDED.status,
           webhook_subscribed_at=EXCLUDED.webhook_subscribed_at, last_error_code=NULL,
           connected_by_user_id=EXCLUDED.connected_by_user_id, connected_at=now(), disconnected_at=NULL,
-          connection_kind=EXCLUDED.connection_kind, facebook_page_id=EXCLUDED.facebook_page_id
+          connection_kind=EXCLUDED.connection_kind, facebook_page_id=EXCLUDED.facebook_page_id,
+          client_business_id=EXCLUDED.client_business_id, config_id=EXCLUDED.config_id
         RETURNING id::text AS id`;
       // Connected implies enabled, in this same transaction: the section shows as soon as the account exists.
       await ensureChannelEnabled(tx, actor.accountId, 'instagram', actor.userId);
@@ -450,9 +466,11 @@ export async function disconnect(actor: InstagramActor, instagramAccountId: stri
   if (row.status !== 'disconnected') {
     const token = readToken(row);
     if (token) {
-      const undo = row.connection_kind === 'facebook_page' && row.facebook_page_id
-        ? onConnection('facebook_page', () => unsubscribePage(row.facebook_page_id!, token))
-        : unsubscribe(row.ig_user_id, token);
+      // A Page connection subscribed the Page; Instagram Login and Unified Login subscribed the Instagram account.
+      const kind = kindOf(row.connection_kind);
+      const undo = kind === 'facebook_page' && row.facebook_page_id
+        ? onConnection(kind, () => unsubscribePage(row.facebook_page_id!, token))
+        : onConnection(kind, () => unsubscribe(row.ig_user_id, token));
       await undo.catch(() => undefined);
     }
     await asWorker(actor.accountId, async (tx) => {

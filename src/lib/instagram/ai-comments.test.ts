@@ -67,6 +67,7 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), 
 vi.mock('./config', () => ({ instagramConfig: () => ({}), missingScopes: () => [] }));
 vi.mock('./health', () => ({ recordHealthTx: async () => {} }));
 vi.mock('./graph', () => ({
+  onConnection: (_kind: unknown, run: () => unknown) => run(),
   getComment: h.getComment, isMetaThrottle: () => false, isMetaTokenInvalid: () => false, metaErrorCode: () => null,
   validCommentReply: (t: unknown) => typeof t === 'string' && t.length > 0 && t.length <= 2200,
 }));

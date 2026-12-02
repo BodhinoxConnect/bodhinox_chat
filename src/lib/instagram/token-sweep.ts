@@ -74,8 +74,9 @@ export interface TokenSweepSummary { refreshed: number; checked: number; failure
 async function refreshIfDue(accountId: string, row: SweepRow, now: number): Promise<'refreshed' | 'skipped' | 'invalid'> {
   const refreshedAt = row.token_refreshed_at?.getTime() ?? 0;
   const expiresAt = row.token_expires_at?.getTime() ?? 0;
-  // A Facebook Page token is not refreshed through Instagram Login (and does not expire): health only.
-  if (row.connection_kind === 'facebook_page') return 'skipped';
+  // Only an Instagram Login token is refreshed (ig_refresh_token). A Facebook Page token does not expire and a
+  // Unified Login system user token is issued for the business (no refresh call): health only.
+  if (row.connection_kind !== 'instagram_login') return 'skipped';
   if (!row.access_token_enc || now - refreshedAt < REFRESH_MIN_AGE_MS || expiresAt - now > REFRESH_WITHIN_MS) return 'skipped';
   const oldEnc = row.access_token_enc;
   const token = readToken(row);

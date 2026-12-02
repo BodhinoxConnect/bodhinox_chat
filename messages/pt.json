@@ -6386,7 +6386,8 @@
         "feature_unavailable": "Seu plano não inclui o Instagram.",
         "instagram_token_invalid": "O Instagram não aceitou o login; tente novamente.",
         "meta_error": "O Instagram retornou um erro; tente mais tarde.",
-        "save_failed": "Não foi possível salvar a conexão; tente novamente."
+        "save_failed": "Não foi possível salvar a conexão; tente novamente.",
+        "instagram_permission_missing": "Nenhuma conta do Instagram foi compartilhada ou a permissão de mensagens não foi concedida. Conecte novamente e compartilhe uma conta."
       },
       "notifications": {
         "activeTitle": "{name} está conectada novamente",
@@ -6395,6 +6396,21 @@
         "token_invalidBody": "Reconecte a conta em Configurações → Instagram para continuar respondendo.",
         "permission_missingTitle": "{name}: permissão do Instagram ausente",
         "permission_missingBody": "Reconecte a conta em Configurações → Instagram e conceda a permissão de mensagens."
+      },
+      "connectFacebookPage": "Conectar com página do Facebook",
+      "kindUnified": "Conectada com o login empresarial da Meta",
+      "unified": {
+        "selectTitle": "Escolha uma conta do Instagram",
+        "selectHelp": "Você compartilhou mais de uma conta do Instagram. Escolha a que deseja conectar a este espaço de trabalho.",
+        "noAccounts": "Nenhuma conta do Instagram compartilhada está aguardando. Conecte novamente.",
+        "connect": "Conectar esta conta",
+        "connected": "Conta do Instagram conectada",
+        "errors": {
+          "expired": "Este login expirou. Conecte novamente.",
+          "alreadyConnected": "Esta conta do Instagram já está conectada a outro espaço de trabalho.",
+          "planLimit": "Seu plano não tem espaço para outra conta do Instagram.",
+          "failed": "Não foi possível conectar a conta do Instagram. Tente novamente."
+        }
       }
     },
     "integrationHealth": {

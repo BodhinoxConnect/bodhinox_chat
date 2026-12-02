@@ -15,7 +15,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { auditTx } from '@/lib/payments/ledger';
 import { instagramConfig, missingScopes } from './config';
 import { InstagramError } from './errors';
-import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMedia, type InstagramMedia } from './graph';
+import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMedia, type InstagramMedia, onConnection } from './graph';
 import { utf8Bytes } from './graph-limits';
 import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from './connection';
 
@@ -143,7 +143,7 @@ export async function listRecentPosts(actor: InstagramActor, instagramAccountId:
   const token = readToken(secret);
   if (!token) throw new InstagramError('instagram_token_invalid');
   try {
-    return await listMedia(secret.ig_user_id, token);
+    return await onConnection(secret.connection_kind, () => listMedia(secret.ig_user_id, token));
   } catch (error) {
     if (error instanceof InstagramGraphInputError) throw new InstagramError('invalid_request');
     if (isMetaTokenInvalid(error)) throw new InstagramError('instagram_token_invalid');

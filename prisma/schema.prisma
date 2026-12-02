@@ -2923,9 +2923,14 @@ model instagram_accounts {
   persistent_menu Json? @db.JsonB
   persistent_menu_synced_at DateTime? @db.Timestamptz(6)
   /// 20261117190200: 'instagram_login' (default) or 'facebook_page' (optional Page / Business Login; access_token_enc is then the Page token).
+  /// 20261214000000: or 'unified' (Instagram API with Unified Login; access_token_enc is then the system user token).
   connection_kind String @default("instagram_login")
   /// 20261117190200: the Facebook Page the account is reached through; set only for facebook_page.
   facebook_page_id String?
+  /// 20261214000000: 'unified' connections only: the client's business portfolio (GET /me?fields=client_business_id).
+  client_business_id String?
+  /// 20261214000000: 'unified' connections only: the Facebook Login for Business configuration used.
+  config_id String?
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])

@@ -7,7 +7,7 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
 vi.mock('./config', () => ({ instagramConfig: () => ({}) }));
-vi.mock('./graph', () => ({ getProfile: h.getProfile }));
+vi.mock('./graph', () => ({ getProfile: h.getProfile, onConnection: (_kind: unknown, run: () => unknown) => run(), }));
 
 import { handleProfileFetchJob, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
 

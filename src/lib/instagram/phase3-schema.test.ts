@@ -119,7 +119,8 @@ describe('Stage 4A migration inventory', () => {
 
   it('adds the connection kind with a safe default and grants the app the non-secret columns only', () => {
     const text = sql('20261117190200_instagram_connection_kind');
-    expect(inList(text, 'connection_kind')).toEqual([...INSTAGRAM_CONNECTION_KINDS]);
+    // 'unified' came later (20261214000000_instagram_unified_login, instagram-unified-schema.test.ts).
+    expect(inList(text, 'connection_kind')).toEqual(INSTAGRAM_CONNECTION_KINDS.filter((kind) => kind !== 'unified'));
     expect(text).toMatch(/ADD COLUMN connection_kind text NOT NULL DEFAULT 'instagram_login'/);
     expect(text).toMatch(/GRANT SELECT \(connection_kind, facebook_page_id\) ON instagram_accounts TO bodhinox_app;/);
     expect(text).not.toMatch(/access_token/);

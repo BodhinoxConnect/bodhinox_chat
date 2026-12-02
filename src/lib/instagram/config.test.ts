@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { instagramConfig, instagramEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig } from './config';
+import {
+  instagramAvailable, instagramConfig, instagramEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+} from './config';
 
 const FULL = {
   INSTAGRAM_ENABLED: 'true',
@@ -43,7 +45,10 @@ describe('instagram config gate', () => {
 
   it('never exposes a secret or the verify token in the status', () => {
     const status = instagramStatus(FULL);
-    expect(status).toEqual({ enabled: true, appId: '1234567890', humanAgentEnabled: false, shareToStoryEnabled: false, pageLoginAvailable: false });
+    expect(status).toEqual({
+      enabled: true, appId: '1234567890', humanAgentEnabled: false, shareToStoryEnabled: false, pageLoginAvailable: false,
+      instagramLoginAvailable: true, unifiedAvailable: false, unifiedPageAvailable: false,
+    });
     const text = JSON.stringify(status);
     for (const secret of ['test-only-ig-secret', 'test-only-meta-secret', 'test-only-verify']) expect(text).not.toContain(secret);
   });
@@ -84,6 +89,60 @@ describe('instagram config gate', () => {
       const status = instagramStatus(PAGE);
       expect(status).toMatchObject({ enabled: true, pageLoginAvailable: true });
       expect(JSON.stringify(status)).not.toContain('test-only-meta-secret');
+    });
+  });
+
+  describe('Instagram API with Unified Login', () => {
+    const UNIFIED = {
+      INSTAGRAM_ENABLED: 'true', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify', META_APP_ID: '1659296118988721',
+      META_APP_SECRET_PRIMARY: 'test-only-primary', META_APP_SECRET: 'test-only-meta-a,test-only-meta-b',
+      INSTAGRAM_UNIFIED_CONFIG_ID: '111222333', APP_URL: 'https://app.example.test',
+    };
+
+    it('needs the flag, the verify token, the Meta app id, a Meta secret and a numeric configuration id', () => {
+      expect(unifiedLoginConfig(UNIFIED)).toEqual({
+        appId: '1659296118988721', appSecret: 'test-only-primary', configId: '111222333', pageConfigId: null,
+        redirectUri: 'https://app.example.test/api/instagram/unified/callback',
+      });
+      for (const key of ['INSTAGRAM_ENABLED', 'INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'META_APP_ID', 'INSTAGRAM_UNIFIED_CONFIG_ID', 'APP_URL'])
+        expect(unifiedLoginConfig({ ...UNIFIED, [key]: '' }), key).toBeNull();
+      expect(unifiedLoginConfig({ ...UNIFIED, META_APP_SECRET_PRIMARY: '', META_APP_SECRET: '' })).toBeNull();
+      expect(unifiedLoginConfig({ ...UNIFIED, INSTAGRAM_UNIFIED_CONFIG_ID: '12ab' })).toBeNull();
+      expect(unifiedLoginConfig({ ...UNIFIED, META_APP_ID: 'abc' })).toBeNull();
+      expect(unifiedLoginConfig({ ...UNIFIED, INSTAGRAM_UNIFIED_REDIRECT_URI: 'javascript:1' })).toBeNull();
+    });
+
+    it('falls back to the first META_APP_SECRET and reads the optional Page configuration', () => {
+      expect(unifiedLoginConfig({ ...UNIFIED, META_APP_SECRET_PRIMARY: '' })!.appSecret).toBe('test-only-meta-a');
+      expect(unifiedLoginConfig({ ...UNIFIED, INSTAGRAM_UNIFIED_PAGE_CONFIG_ID: '444555' })!.pageConfigId).toBe('444555');
+      expect(unifiedLoginConfig({ ...UNIFIED, INSTAGRAM_UNIFIED_PAGE_CONFIG_ID: 'nope' })!.pageConfigId).toBeNull();
+    });
+
+    it('turns Instagram on without the Instagram app, but not the Instagram Login routes', () => {
+      expect(instagramLoginConfig(UNIFIED)).toBeNull();
+      expect(pageLoginConfig({ ...UNIFIED, INSTAGRAM_PAGE_LOGIN_ENABLED: 'true' })).toBeNull();
+      expect(instagramAvailable(UNIFIED)).toBe(true);
+      const config = instagramConfig(UNIFIED)!;
+      expect(config).toMatchObject({ instagramLogin: false, webhookVerifyToken: 'test-only-verify', appId: '1659296118988721' });
+      expect(config.unified?.configId).toBe('111222333');
+      // Every Meta secret may sign a webhook delivery.
+      expect(config.webhookSecrets.split(',')).toEqual(['test-only-meta-a', 'test-only-meta-b', 'test-only-primary']);
+      expect(instagramAvailable({ ...UNIFIED, INSTAGRAM_UNIFIED_CONFIG_ID: '' })).toBe(false);
+    });
+
+    it('keeps Instagram Login first when both are configured, and carries the Unified config', () => {
+      const config = instagramConfig({ ...FULL, ...UNIFIED })!;
+      expect(config).toMatchObject({ instagramLogin: true, appId: '1234567890', appSecret: 'test-only-ig-secret' });
+      expect(config.unified?.appId).toBe('1659296118988721');
+    });
+
+    it('tells the browser which connect buttons exist, never a secret', () => {
+      const status = instagramStatus({ ...UNIFIED, INSTAGRAM_UNIFIED_PAGE_CONFIG_ID: '444555' });
+      expect(status).toMatchObject({
+        enabled: true, instagramLoginAvailable: false, unifiedAvailable: true, unifiedPageAvailable: true, pageLoginAvailable: false,
+      });
+      const text = JSON.stringify(status);
+      for (const secret of ['test-only-primary', 'test-only-meta-a', 'test-only-verify']) expect(text).not.toContain(secret);
     });
   });
 
