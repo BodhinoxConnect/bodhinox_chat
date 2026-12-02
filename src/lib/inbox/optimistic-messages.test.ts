@@ -39,6 +39,17 @@ describe('applyRealtimeInsert', () => {
   const echo = (id: string, text: string, at = '2026-05-18T10:00:01.000Z') =>
     msg(id, { content_text: text, created_at: at, interactive_payload: { ig: { external_echo: true } } as never });
 
+  it('replaces the sending bubble with the stored row whose empty payload is null, not undefined', () => {
+    // Instagram stores its own row (status sending, sender_id of the staff member) before the send.
+    const temp = msg('temp-1', { content_text: 'this is the double message', status: 'sending' });
+    const row = msg('row-1', {
+      content_text: 'this is the double message', status: 'sending', sender_id: 'user-1',
+      interactive_payload: null as never, reply_to_message_id: null as never, media_url: null as never,
+      created_at: '2026-05-18T10:00:02.000Z',
+    });
+    expect(ids(applyRealtimeInsert([temp], row))).toEqual(['row-1']);
+  });
+
   it("holds back Instagram's echo of a reply still sending, so it is not shown twice", () => {
     const temp = msg('temp-1', { content_text: 'how are you', status: 'sending' });
     expect(applyRealtimeInsert([temp], echo('row-echo', 'how are you'))).toEqual([temp]);

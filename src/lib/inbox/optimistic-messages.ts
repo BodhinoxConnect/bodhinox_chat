@@ -32,8 +32,9 @@ function sameOutgoingContent(temp: Message, row: Message, comparePayload = true)
     (!comparePayload || (temp.media_url ?? '') === (row.media_url ?? '')) &&
     (temp.template_name ?? '') === (row.template_name ?? '') &&
     (!comparePayload || (temp.reply_to_message_id ?? '') === (row.reply_to_message_id ?? '')) &&
-    (!comparePayload || JSON.stringify(temp.interactive_payload) ===
-      JSON.stringify(row.interactive_payload)) &&
+    // A bubble shown before the send has no payload (undefined); the stored row has null.
+    (!comparePayload || JSON.stringify(temp.interactive_payload ?? null) ===
+      JSON.stringify(row.interactive_payload ?? null)) &&
     Math.abs(createdAtMs(row) - createdAtMs(temp)) <= RESYNC_MATCH_WINDOW_MS
   );
 }
