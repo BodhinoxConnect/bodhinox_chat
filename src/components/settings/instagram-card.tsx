@@ -180,9 +180,10 @@ export function InstagramCard() {
 
   const accounts = status?.enabled ? status.accounts : [];
   const live = accounts.filter((a) => a.status !== 'disconnected');
-  // "2 of 5 accounts used" against the plan; no line when it is unlimited (or Instagram is off).
+  // "2 of 5 accounts used" against the plan, with two or more accounts (one account looks as before);
+  // no line when the plan is unlimited (or Instagram is off).
   const usage = useLimitUsage('instagram_accounts', live.length);
-  const usageLine = usage && status?.enabled
+  const usageLine = usage && status?.enabled && accounts.length > 1
     ? <span className="block">{tAccounts('accountsUsed', { used: usage.used, limit: usage.limit })}</span>
     : null;
   const enabled = status?.enabled ? status : null;

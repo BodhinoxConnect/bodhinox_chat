@@ -797,12 +797,7 @@ export function ConversationList({
                 selected: activeAccountFilter === a.id,
                 onSelect: () => setAccountFilter(a.id),
               })),
-              {
-                id: NO_ACCOUNT,
-                label: tAccount('noAccount'),
-                selected: activeAccountFilter === NO_ACCOUNT,
-                onSelect: () => setAccountFilter(NO_ACCOUNT),
-              },
+              // No "No account" choice: an Instagram conversation always has its account (conversations_channel_sender_check).
             ],
           },
         ]

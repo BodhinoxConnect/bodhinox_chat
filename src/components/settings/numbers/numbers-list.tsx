@@ -45,8 +45,10 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  // "2 of 3 numbers used" against the plan; no line when it is unlimited.
-  const usage = useLimitUsage('whatsapp_numbers', numbers.length);
+  // "2 of 3 numbers used" against the plan, with two or more numbers (one number looks as before);
+  // no line when the plan is unlimited.
+  const planUsage = useLimitUsage('whatsapp_numbers', numbers.length);
+  const usage = numbers.length > 1 ? planUsage : null;
 
   const tierLabel = (tier: string | null) => {
     if (!tier) return t('settings.unknown');

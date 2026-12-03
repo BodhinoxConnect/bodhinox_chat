@@ -47,14 +47,15 @@ interface ContactOption {
  * send route decides); never one on another number. Without a choice (one
  * number), the newest.
  */
-export function pickWhatsAppConversation<T extends { whatsapp_config_id?: string | null }>(
+export function pickWhatsAppConversation<T extends object>(
   rows: T[],
   numberId: string | null,
   defaultId: string | null
 ): T | null {
   if (!numberId) return rows[0] ?? null;
-  return rows.find((row) => row.whatsapp_config_id === numberId)
-    ?? (numberId === defaultId ? rows.find((row) => !row.whatsapp_config_id) : undefined)
+  const numberOf = (row: T) => (row as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null;
+  return rows.find((row) => numberOf(row) === numberId)
+    ?? (numberId === defaultId ? rows.find((row) => numberOf(row) === null) : undefined)
     ?? null;
 }
 
