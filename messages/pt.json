@@ -2321,7 +2321,12 @@
       "previousPage": "Página anterior",
       "nextPage": "Próxima página",
       "newApiCampaign": "Nova campanha via API",
-      "moreStatuses": "Mais status"
+      "moreStatuses": "Mais status",
+      "launch": {
+        "broadcast": "Disparo",
+        "csv": "De um arquivo CSV",
+        "api": "Campanha via API"
+      }
     },
     "status": {
       "draft": "Rascunho",
@@ -2432,7 +2437,9 @@
       "toastFailedDraft": "Falha ao salvar o rascunho: {error}",
       "toastDraftSaved": "Rascunho salvo",
       "broadcastFailed": "Falha no disparo",
-      "csvValueTooLong": "Um valor do CSV usado em uma variável tem mais de 1.024 caracteres. Encurte-o e envie novamente."
+      "csvValueTooLong": "Um valor do CSV usado em uma variável tem mais de 1.024 caracteres. Encurte-o e envie novamente.",
+      "recipients": "{count, plural, one {destinatário} other {destinatários}}",
+      "previewPick": "Escolha um modelo para vê-lo aqui."
     },
     "wizard": {
       "next": "Avançar",

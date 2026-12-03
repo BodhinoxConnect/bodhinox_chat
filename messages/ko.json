@@ -2321,7 +2321,12 @@
       "previousPage": "이전 페이지",
       "nextPage": "다음 페이지",
       "newApiCampaign": "새 API 캠페인",
-      "moreStatuses": "기타 상태"
+      "moreStatuses": "기타 상태",
+      "launch": {
+        "broadcast": "브로드캐스트",
+        "csv": "CSV 파일에서",
+        "api": "API 캠페인"
+      }
     },
     "status": {
       "draft": "초안",
@@ -2432,7 +2437,9 @@
       "toastFailedDraft": "초안 저장 실패: {error}",
       "toastDraftSaved": "초안이 저장되었습니다",
       "broadcastFailed": "브로드캐스트 실패",
-      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요."
+      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요.",
+      "recipients": "{count, plural, other {수신자}}",
+      "previewPick": "템플릿을 선택하면 여기에 표시됩니다."
     },
     "wizard": {
       "next": "다음",

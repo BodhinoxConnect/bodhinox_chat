@@ -33,7 +33,6 @@ import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CampaignHeader } from '@/components/broadcasts/campaign-ui';
 import { TemplatePreview } from '@/components/templates/template-preview';
-import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import {
   Dialog,
   DialogContent,
@@ -596,10 +595,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           </div>
                         )}
                       </div>
-                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                        <small className="text-xs text-muted-foreground">
-                          {tc('templates.counts', { variables: extractVariableIndices(template.body_text ?? '').length, buttons: (template.buttons ?? []).length })}
-                        </small>
+                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                         <div className="flex flex-wrap items-center justify-end gap-1">
                         {rowActions}
                         {statusKey === 'APPROVED' && canSend ? (
