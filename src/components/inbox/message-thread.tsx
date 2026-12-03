@@ -87,7 +87,8 @@ import { firstResponseSla, lifecycleOf } from '@/lib/inbox/lifecycle-view';
 import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { useSessionClock } from '@/hooks/use-session-clock';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -1329,25 +1330,38 @@ export function MessageThread({
 
   // More menu and banner: pause automated replies until resumed, or resume them.
   const automationPaused = pauseActive(conversation as (Conversation & { bot_paused_until?: string | null }) | null);
-  const setAutomation = useCallback(async (pause: boolean) => {
+  const automationResumesAt = automationPaused ? (conversation as Conversation & { bot_paused_until?: string | null }).bot_paused_until ?? null : null;
+  const format = useFormatter();
+  // A timed pause ends by itself: re-render then, so the banner goes without a reload.
+  const [, setPauseTick] = useState(0);
+  useEffect(() => {
+    if (!automationResumesAt) return;
+    const ms = new Date(automationResumesAt).getTime() - Date.now();
+    if (!(ms > 0)) return;
+    const timer = setTimeout(() => setPauseTick((n) => n + 1), Math.min(ms + 500, 2_147_000_000));
+    return () => clearTimeout(timer);
+  }, [automationResumesAt]);
+  const setAutomation = useCallback(async (pause: boolean, minutes: number | null = null) => {
     if (!conversation || busyAction) return;
     setBusyAction(true);
     try {
       const res = await authFetch('/api/inbox/pause', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: conversation.id, action: pause ? 'pause' : 'resume', scope: 'conversation', ...(pause ? { minutes: null } : {}) }),
+        body: JSON.stringify({ conversation_id: conversation.id, action: pause ? 'pause' : 'resume', scope: 'conversation', ...(pause ? { minutes } : {}) }),
       });
       if (!res.ok) throw new Error('pause');
       const json = (await res.json()) as { paused: boolean; until: string | null };
       onConversationPatch?.(conversation.id, { bot_paused: json.paused, bot_paused_until: json.until } as Partial<Conversation>);
-      toast.success(json.paused ? t('automationPausedToast') : t('automationResumedToast'));
+      toast.success(!json.paused ? t('automationResumedToast') : json.until
+        ? t('automationResumesToast', { time: format.dateTime(new Date(json.until), { dateStyle: 'medium', timeStyle: 'short' }) })
+        : t('automationPausedToast'));
     } catch {
       toast.error(tPause('failed'));
     } finally {
       setBusyAction(false);
     }
-  }, [conversation, busyAction, onConversationPatch, t, tPause]);
+  }, [conversation, busyAction, onConversationPatch, t, tPause, format]);
 
   // Block (no automated messages, flows or AI replies; the chat closes) or unblock.
   const setBlocked = useCallback(async (block: boolean) => {
@@ -1775,12 +1789,43 @@ export function MessageThread({
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
               <strong className="text-foreground font-semibold">{t('automationPausedBanner')}</strong>{' '}
-              <span className="text-muted-foreground">{t('automationPausedHint')}</span>
+              <span className="text-muted-foreground">
+                {automationResumesAt
+                  ? t('automationResumesAt', { time: format.dateTime(new Date(automationResumesAt), { dateStyle: 'medium', timeStyle: 'short' }) })
+                  : t('automationPausedHint')}
+              </span>
             </span>
             {canSendMessages && (
-              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" disabled={busyAction} onClick={() => void setAutomation(false)}>
-                {tPause('resume')}
-              </Button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {/* Resume later: the pause ends by itself after the chosen time (WhatsApp and Instagram alike). */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={busyAction}
+                    data-resume-later
+                    className="border-border hover:bg-muted data-popup-open:bg-muted inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors duration-150"
+                  >
+                    {t('resumeLater')}
+                    <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="border-border bg-popover">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="text-muted-foreground text-xs">{t('resumeLaterLabel')}</DropdownMenuLabel>
+                      {PAUSE_MINUTES_CHOICES.map((minutes) => (
+                        <DropdownMenuItem key={String(minutes)} className="text-sm" onClick={() => void setAutomation(true, minutes)}>
+                          {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-sm" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                      {t('resumeDefaultSetting')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" disabled={busyAction} onClick={() => void setAutomation(false)}>
+                  {tPause('resume')}
+                </Button>
+              </div>
             )}
           </div>
         )}

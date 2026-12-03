@@ -604,13 +604,17 @@ export interface CommentFlowOffer { choices: CommentFlowChoice[]; ruleSkipped: b
 
 /**
  * Reads the published version of each active Instagram (or legacy both-channel)
- * flow of this workspace only. No choices unless this is the person's first
- * comment on the post: this account's comment events are the record of that.
+ * flow of this workspace only. A person's repeat comment on a post (this
+ * account's comment events are the record) starts only flows whose trigger is
+ * set to every matching comment (comment_frequency 'every_comment').
  */
 async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
   person: string): Promise<CommentFlowOffer> {
   const flows = await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], person);
   if (!flows.length) return { choices: [], ruleSkipped: false };
+  // A person's repeat comment on a post starts only the flows set to every matching comment.
+  let repeat = false;
+  let repeatTaken = false;
   if (comment.mediaId) {
     const [earlier] = await tx.$queryRaw<{ found: boolean; flow_taken: boolean }[]>`SELECT
       EXISTS(SELECT 1 FROM instagram_comment_events
@@ -620,7 +624,8 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
           AND flow_run_id IS NOT NULL) AS flow_taken`;
-    if (earlier?.found) return { choices: [], ruleSkipped: earlier.flow_taken === true };
+    repeat = earlier?.found === true;
+    repeatTaken = earlier?.flow_taken === true;
   }
   const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text };
   const candidates: Array<CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }> = [];
@@ -628,6 +633,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     // Stage 5: each of the flow's ig_comment triggers (primary or extra); the best match speaks for the flow.
     let best: (CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }) | null = null;
     for (const { index, config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
+      if (repeat && config.comment_frequency !== 'every_comment') continue;
       let resolvedNext: string | null = null;
       if (config.post_scope === 'next' && !config.resolved_media_id && typeof config.next_after === 'string'
         && Number.isFinite(Date.parse(config.next_after))) {
@@ -644,6 +650,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     }
     if (best) candidates.push(best);
   }
+  if (repeat && !candidates.length) return { choices: [], ruleSkipped: repeatTaken };
   // A draft being tested comes first for its tester (as with messages, triggers.ts byPrecedence).
   const ranked = rankCommentFlows(candidates);
   const ordered = [...ranked.filter((c) => c.draft), ...ranked.filter((c) => !c.draft)];

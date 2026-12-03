@@ -73,6 +73,16 @@ describe('trigger settings', () => {
     }
   });
 
+  it('accepts a comment trigger set to the first comment per post or every matching comment, nothing else', () => {
+    for (const ok of [undefined, 'first_per_post', 'every_comment']) {
+      expect(fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', comment_frequency: ok } }, nodes))).toEqual([]);
+    }
+    for (const bad of ['always', 1, true]) {
+      expect(fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', comment_frequency: bad } }, nodes)))
+        .toContain('trigger_config.comment_frequency');
+    }
+  });
+
   it('needs an intent sentence of at most 300 characters, and warns without AI', () => {
     const msg = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
     const intent = (text: unknown, aiConfigured?: boolean) => validateFlowForActivation({ ...ig, trigger_config: { keywords: [], match_type: 'intent', intent: text } }, msg, { aiConfigured });

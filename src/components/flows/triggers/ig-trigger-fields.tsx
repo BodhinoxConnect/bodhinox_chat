@@ -19,7 +19,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IG_TRIGGER_LIMITS, type IgKeywordMode, type IgPostScope, type TriggerFrequency } from "@/lib/flows/types";
+import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
 import { IgPostPicker, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
@@ -265,8 +265,35 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
           labels={{ add: t("addPublicReply"), remove: (n) => t("removeReply", { n }), variant: (n) => t("replyN", { n }) }} />
         <p className={help}>{t("publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
       </div>
+      <CommentFrequencyField id="trigger-comment-frequency" config={config} onChange={onChange} />
       <ReplyDelayField id="trigger-reply-delay" config={config} onChange={onChange} />
       <MessageAccessNote />
+    </div>
+  );
+}
+
+/**
+ * Which comments start the flow: each person's first on a post (the default,
+ * stored as no key) or every matching comment (comment_frequency 'every_comment').
+ */
+export function CommentFrequencyField({ id, config, onChange }: Props & { id: string }) {
+  const t = useTranslations("Flows.triggers.igComment");
+  const value: IgCommentFrequency = config.comment_frequency === "every_comment" ? "every_comment" : "first_per_post";
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{t("commentFrequency")}</label>
+      <Select value={value} onValueChange={(next) => {
+        const rest = { ...config };
+        delete rest.comment_frequency;
+        onChange(next === "every_comment" ? { ...rest, comment_frequency: "every_comment" } : rest);
+      }}>
+        <SelectTrigger id={id} className="bg-muted"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="first_per_post">{t("frequencyFirst")}</SelectItem>
+          <SelectItem value="every_comment">{t("frequencyEvery")}</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className={help}>{t(value === "every_comment" ? "frequencyEveryHelp" : "frequencyFirstHelp")}</p>
     </div>
   );
 }
