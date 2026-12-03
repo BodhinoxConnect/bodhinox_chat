@@ -227,6 +227,9 @@ memory. GitHub is the only shared state. Claude on either computer must:
    your PR merges, rename yours to a later timestamp (only while it is not deployed).
 7. **GitHub account:** use the `UDAY368` token for every `gh`/`git push` call
    (`GH_TOKEN=$(gh auth token --user UDAY368)`); do not switch the active account.
+   On System A, plain `git push` signs in as another account and gets a 403. Push
+   there with the token instead, without saving it:
+   `git -c credential.helper= push "https://x-access-token:$(gh auth token --user UDAY368)@github.com/UDAY368/bodhinox_chat.git" HEAD:refs/heads/<branch>`.
 8. **After a merge:** on this computer, `git switch main; git pull`, delete the
    merged local branch, and say so. The other computer pulls when it next starts.
 9. **Shared rules live in the repo.** Each computer's Claude memory is local and is
