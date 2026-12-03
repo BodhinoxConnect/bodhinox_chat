@@ -59,6 +59,7 @@
     "dashboard": "대시보드",
     "inbox": "인박스",
     "notifications": "알림",
+    "workspaces": "워크스페이스",
     "contacts": "연락처",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
@@ -20173,6 +20174,30 @@
       "booking-settings": "예약 설정",
       "needs-review": "검토 필요"
     }
+  },
+  "Workspaces": {
+    "title": "워크스페이스",
+    "subtitle": "내가 속한 모든 워크스페이스입니다. 작업할 워크스페이스를 여세요.",
+    "switchTitle": "워크스페이스 전환",
+    "all": "모든 워크스페이스",
+    "create": "워크스페이스 만들기",
+    "cancel": "취소",
+    "loading": "워크스페이스를 불러오는 중…",
+    "loadFailed": "워크스페이스를 불러올 수 없습니다.",
+    "switchFailed": "해당 워크스페이스로 전환할 수 없습니다. 다시 시도하세요.",
+    "noChannelsShort": "아직 채널 없음",
+    "noChannels": "연결된 채널 없음",
+    "more": "+{count}개 더",
+    "whatsappCount": "WhatsApp 번호 {count}개",
+    "instagramCount": "Instagram 계정 {count}개",
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram",
+    "current": "현재",
+    "demo": "데모",
+    "open": "열기",
+    "openNamed": "{name} 열기",
+    "opening": "여는 중…",
+    "settings": "워크스페이스 설정"
   },
   "WorkspaceLink": {
     "checking": "워크스페이스를 여는 중…",

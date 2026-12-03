@@ -59,6 +59,7 @@
     "dashboard": "Dashboard",
     "inbox": "Inbox",
     "notifications": "Notifications",
+    "workspaces": "Workspaces",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
@@ -20173,6 +20174,30 @@
       "booking-settings": "Booking settings",
       "needs-review": "Needs review"
     }
+  },
+  "Workspaces": {
+    "title": "Workspaces",
+    "subtitle": "Every workspace you belong to. Open one to work in it.",
+    "switchTitle": "Switch workspace",
+    "all": "All workspaces",
+    "create": "Create workspace",
+    "cancel": "Cancel",
+    "loading": "Loading workspaces…",
+    "loadFailed": "Your workspaces could not be loaded.",
+    "switchFailed": "Could not switch to that workspace. Try again.",
+    "noChannelsShort": "No channels yet",
+    "noChannels": "No channels connected",
+    "more": "+{count} more",
+    "whatsappCount": "{count, plural, =1 {# WhatsApp number} other {# WhatsApp numbers}}",
+    "instagramCount": "{count, plural, =1 {# Instagram account} other {# Instagram accounts}}",
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram",
+    "current": "Current",
+    "demo": "Demo",
+    "open": "Open",
+    "openNamed": "Open {name}",
+    "opening": "Opening…",
+    "settings": "Workspace settings"
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",

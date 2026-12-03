@@ -59,6 +59,7 @@
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
+    "workspaces": "Espaços de trabalho",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
@@ -20173,6 +20174,30 @@
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar"
     }
+  },
+  "Workspaces": {
+    "title": "Espaços de trabalho",
+    "subtitle": "Todos os espaços de trabalho de que você faz parte. Abra um para trabalhar nele.",
+    "switchTitle": "Trocar de espaço de trabalho",
+    "all": "Todos os espaços de trabalho",
+    "create": "Criar espaço de trabalho",
+    "cancel": "Cancelar",
+    "loading": "Carregando espaços de trabalho…",
+    "loadFailed": "Não foi possível carregar seus espaços de trabalho.",
+    "switchFailed": "Não foi possível trocar para esse espaço de trabalho. Tente de novo.",
+    "noChannelsShort": "Ainda sem canais",
+    "noChannels": "Nenhum canal conectado",
+    "more": "+{count} a mais",
+    "whatsappCount": "{count, plural, =1 {# número de WhatsApp} other {# números de WhatsApp}}",
+    "instagramCount": "{count, plural, =1 {# conta do Instagram} other {# contas do Instagram}}",
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram",
+    "current": "Atual",
+    "demo": "Demo",
+    "open": "Abrir",
+    "openNamed": "Abrir {name}",
+    "opening": "Abrindo…",
+    "settings": "Configurações do espaço de trabalho"
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
