@@ -135,7 +135,9 @@
     "groupGrow": "Crescer",
     "groupSell": "Vender",
     "groupInsights": "Análises",
-    "breadcrumb": "Trilha de navegação"
+    "breadcrumb": "Trilha de navegação",
+    "lists": "Listas",
+    "tags": "Tags"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -1795,7 +1797,9 @@
       },
       "bulk": {
         "assignOwner": "Definir responsável",
-        "export": "Exportar"
+        "export": "Exportar",
+        "more": "Mais",
+        "moreLabel": "Mais ações"
       },
       "row": {
         "open": "Abrir",
@@ -1952,6 +1956,10 @@
         "deletedItem": "um item excluído",
         "subscribed": "inscrito",
         "unsubscribed": "descadastrado"
+      },
+      "listsTab": {
+        "emptyTitle": "Ainda não há listas",
+        "emptyText": "Escolha contatos a dedo para uma lista e depois envie mensagens ou exporte-a."
       },
       "fieldsTab": {
         "hint": "Os campos personalizados aparecem em cada contato e podem ser usados em segmentos.",

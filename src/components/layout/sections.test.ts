@@ -81,12 +81,14 @@ describe('sections', () => {
     expect(tab('/instagram/ref-links')).toBe('/instagram/home');
     expect(tab('/whatsapp/flows/abc')).toBe('/automation');
     expect(tab('/commerce/products/9')).toBe('/commerce/products');
-    // Contacts: People, Segments, Custom fields in the shared tab bar.
-    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'customFields']);
+    // Contacts: People, Segments, Lists, Tags, Custom fields in the shared tab bar.
+    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields']);
     expect(tab('/contacts')).toBe('/contacts');
     expect(tab('/contacts/123')).toBe('/contacts');
     expect(tab('/contacts/segments')).toBe('/contacts/segments');
     expect(tab('/contacts/fields')).toBe('/contacts/fields');
+    expect(tab('/contacts/lists')).toBe('/contacts/lists');
+    expect(tab('/contacts/tags')).toBe('/contacts/tags');
     expect(tab('/analytics')).toBe('/analytics');
     expect(tab('/analytics/campaigns')).toBe('/analytics/campaigns');
     expect(tab('/commerce/orders/counter')).toBe('/commerce/orders');

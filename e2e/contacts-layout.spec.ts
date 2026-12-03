@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login, settled } from './fixtures';
 
-// The Contacts pages (People, Segments, Custom fields and the full-page
+// The Contacts pages (People, Segments, Lists, Tags, Custom fields and the full-page
 // profile) at desktop, small laptop, tablet and phone widths: nothing scrolls
 // sideways and no two visible controls sit on top of each other.
 
@@ -48,7 +48,7 @@ test('the Contacts pages fit every width without overlapping controls', async ({
   test.setTimeout(240_000);
   const { contact } = fixtures();
   await login(page, fixtures().users.admin);
-  const paths = ['/contacts', '/contacts/segments', '/contacts/fields', `/contacts/${contact.id}`];
+  const paths = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields', `/contacts/${contact.id}`];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of paths) {
