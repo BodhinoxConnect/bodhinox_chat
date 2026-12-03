@@ -6,8 +6,6 @@ import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search } from 'lucide-react';
-import { TemplatePreview } from '@/components/templates/template-preview';
-import type { TemplateDraftInput } from '@/components/templates/types';
 import { useTranslations } from 'next-intl';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 
@@ -69,7 +67,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
         {[0, 1, 2, 3, 4, 5].map((n) => <div key={n} className="h-32 animate-pulse rounded-xl bg-muted" />)}
       </div>
     );
@@ -85,12 +83,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('chooseTemplate.subtitle')}
-        </p>
-      </div>
+      <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
 
       {templates.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card">
@@ -117,7 +110,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>{tc('templateClearSearch')}</Button>
           </div>
         )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((template) => {
             const isSelected = selectedTemplate?.id === template.id;
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
@@ -162,15 +155,6 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             );
           })}
         </div>
-        {/* The chosen template as the customer will see it. */}
-        {selectedTemplate && (
-          <section aria-label={tc('templatePreview')} className="space-y-2">
-            <p className="text-sm font-medium text-foreground">{tc('templatePreview')}</p>
-            <TemplatePreview
-              template={{ ...(selectedTemplate as unknown as TemplateDraftInput), language: selectedTemplate.language ?? 'en_US' }}
-            />
-          </section>
-        )}
         </>
       )}
 

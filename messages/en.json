@@ -2310,7 +2310,12 @@
       "previousPage": "Previous page",
       "nextPage": "Next page",
       "newApiCampaign": "New API campaign",
-      "moreStatuses": "More statuses"
+      "moreStatuses": "More statuses",
+      "launch": {
+        "broadcast": "Broadcast",
+        "csv": "From a CSV file",
+        "api": "API campaign"
+      }
     },
     "status": {
       "draft": "Draft",
@@ -2421,7 +2426,9 @@
       "toastFailedDraft": "Failed to save draft: {error}",
       "toastDraftSaved": "Draft saved",
       "broadcastFailed": "Broadcast failed",
-      "csvValueTooLong": "A CSV value used in a variable is longer than 1,024 characters. Shorten it and upload again."
+      "csvValueTooLong": "A CSV value used in a variable is longer than 1,024 characters. Shorten it and upload again.",
+      "recipients": "{count, plural, one {recipient} other {recipients}}",
+      "previewPick": "Pick a template to see it here."
     },
     "wizard": {
       "next": "Next",
