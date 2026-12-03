@@ -30,6 +30,10 @@ import { useInstagramAccounts } from '@/components/instagram/use-instagram-accou
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
+import { handlingSentence } from './handling-history';
+import type { HandlingEvent } from '@/lib/inbox/handling-history';
+import type { InboxFolders } from './use-inbox-folders';
+import { LabelDot } from './label-picker';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
@@ -78,6 +82,10 @@ import {
   PauseCircle,
   PlayCircle,
   SquarePen,
+  Tag as TagIcon,
+  EyeOff,
+  Eye,
+  CircleDot,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
@@ -99,6 +107,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { MessageBubble } from './message-bubble';
@@ -190,6 +201,8 @@ interface MessageThreadProps {
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
+  /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
+  folders?: InboxFolders;
 }
 
 function formatDateSeparator(
@@ -202,34 +215,46 @@ function formatDateSeparator(
   return format(date, 'MMMM d, yyyy');
 }
 
-/** A message, or an internal note shown among the messages. */
+/** A message, an internal note, or a system event (assigned, resolved, reopened) shown among the messages. */
 export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
-  | { kind: 'note'; at: string; note: ConversationNoteView };
+  | { kind: 'note'; at: string; note: ConversationNoteView }
+  | { kind: 'event'; at: string; event: HandlingEvent };
 
 /**
- * Messages in their order with the notes merged in by time. While older
- * history is not loaded, notes from before the oldest loaded message wait
- * with it (they would otherwise all pile up at the top).
+ * Messages in their order with the notes and system events merged in by time.
+ * While older history is not loaded, notes and events from before the oldest
+ * loaded message wait with it (they would otherwise all pile up at the top).
  */
-export function buildTimeline(messages: Message[], notes: ConversationNoteView[], hasOlder: boolean): TimelineItem[] {
+export function buildTimeline(
+  messages: Message[],
+  notes: ConversationNoteView[],
+  hasOlder: boolean,
+  events: readonly HandlingEvent[] = []
+): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
-  const pending = notes
-    .filter((n) => Date.parse(n.created_at) >= firstAt)
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const pending: TimelineItem[] = [
+    ...notes.map((note): TimelineItem => ({ kind: 'note', at: note.created_at, note })),
+    ...events.map((event): TimelineItem => ({ kind: 'event', at: event.at, event })),
+  ]
+    .filter((item) => Date.parse(item.at) >= firstAt)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const items: TimelineItem[] = [];
   let next = 0;
   for (const message of messages) {
     const at = Date.parse(message.created_at);
-    while (next < pending.length && Date.parse(pending[next].created_at) < at) {
-      items.push({ kind: 'note', at: pending[next].created_at, note: pending[next] });
+    while (next < pending.length && Date.parse(pending[next].at) < at) {
+      items.push(pending[next]);
       next += 1;
     }
     items.push({ kind: 'message', at: message.created_at, message });
   }
-  for (; next < pending.length; next += 1) items.push({ kind: 'note', at: pending[next].created_at, note: pending[next] });
+  for (; next < pending.length; next += 1) items.push(pending[next]);
   return items;
 }
+
+/** Remembered per browser: whether the thread hides its system event lines. */
+const HIDE_SYSTEM_KEY = 'inbox.hideSystemEvents';
 
 function groupTimelineByDate(items: TimelineItem[]) {
   const groups: { date: string; items: TimelineItem[] }[] = [];
@@ -282,6 +307,7 @@ export function MessageThread({
   onContactUpdated,
   onConversationPatch,
   onStartNew,
+  folders,
 }: MessageThreadProps) {
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
@@ -337,6 +363,43 @@ export function MessageThread({
   const [notesRevision, setNotesRevision] = useState(0);
   // Internal notes shown in the thread (the composer's Note tab adds them).
   const threadNotes = useThreadNotes(conversation?.id, notesRevision);
+  const tHistory = useTranslations('Inbox.history');
+  // System events in the thread (I7): assignments, resolves and reopens, read from the
+  // same history the contact panel shows. Re-read when the assignee or status changes.
+  const [hideSystem, setHideSystem] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(HIDE_SYSTEM_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleHideSystem = () => {
+    setHideSystem((prev) => {
+      try {
+        window.localStorage.setItem(HIDE_SYSTEM_KEY, prev ? '0' : '1');
+      } catch {
+        // Only the preference is lost.
+      }
+      return !prev;
+    });
+  };
+  const [handling, setHandling] = useState<{ conversationId: string; events: HandlingEvent[] } | null>(null);
+  const handlingFor = conversation?.id;
+  const handlingAssignee = conversation?.assigned_agent_id ?? null;
+  const handlingStatus = conversation?.status ?? null;
+  useEffect(() => {
+    if (!handlingFor || hideSystem) return;
+    let cancelled = false;
+    authFetch(`/api/conversations/${encodeURIComponent(handlingFor)}/handling`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { events?: HandlingEvent[] } | null;
+        if (!cancelled && res.ok && Array.isArray(json?.events)) setHandling({ conversationId: handlingFor, events: json.events });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, handlingAssignee, handlingStatus, resyncToken, hideSystem]);
   // Purely visual spin state for the manual-refresh button. The actual
   // refetch is fire-and-forget through `onRefresh` (which bumps the
   // parent's resyncToken); the 700ms spin is just feedback so the click
@@ -1410,9 +1473,6 @@ export function MessageThread({
         <h3 className="text-foreground mt-4 text-[15px] font-semibold">
           {t('selectConversation')}
         </h3>
-        <p className="text-muted-foreground mt-1 max-w-72 text-[13px] leading-relaxed">
-          {t('selectConversationHint')}
-        </p>
         {onStartNew && (
           <button
             type="button"
@@ -1429,9 +1489,15 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const contactBlocked = !!contact.blocked_at;
+  const systemEvents = !hideSystem && handling?.conversationId === conversationId ? handling.events : [];
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder)
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents)
   );
+  const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
+  const toggleLabel = async (labelId: string, on: boolean) => {
+    if (!folders) return;
+    if (!(await folders.setLabel(conversation.id, labelId, on))) toast.error(t('labelFailed'));
+  };
   const isAdmin = accountRole === 'owner' || accountRole === 'admin';
   const memberNames = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || '']));
   // Who sent an outgoing message: the member (by sender_id), automation, or the team when
@@ -1658,19 +1724,6 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Remind me: a reminder or snooze for this chat. */}
-          <button
-            type="button"
-            onClick={() => setReminderOpen(true)}
-            disabled={!canSendMessages}
-            aria-label={tReminders('add')}
-            title={tReminders('add')}
-            data-thread-remind
-            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-9 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-          </button>
-
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
             <button
@@ -1689,7 +1742,7 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Everything else: status, internal notes, refresh. */}
+          {/* Everything else, in one menu: label, mark unread, remind, pause automation, status, view options. */}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t('moreActions')}
@@ -1703,20 +1756,27 @@ export function MessageThread({
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-border bg-popover min-w-52">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-muted-foreground text-xs">{t('status')}</DropdownMenuLabel>
-                {STATUS_OPTIONS.map((opt) => (
-                  <DropdownMenuItem
-                    key={opt.value}
-                    onClick={() => handleStatusChange(opt.value)}
-                    className={cn('text-sm', opt.color)}
-                  >
-                    <span className="flex-1">{t(`status${opt.label}`)}</span>
-                    {currentStatus?.value === opt.value && <Check className="ml-2 h-3 w-3" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator className="bg-border" />
+              {/* Conversation actions first (ManyChat order); Assign and Resolve sit in the header. */}
+              {canSendMessages && folders && folders.labels.length > 0 && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="text-sm" data-thread-label>
+                    <TagIcon className="mr-2 h-4 w-4" />
+                    {t('label')}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto">
+                    {folders.labels.map((label) => {
+                      const on = conversationLabels?.has(label.id) ?? false;
+                      return (
+                        <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
+                          <LabelDot color={label.color} />
+                          <span className="flex-1 truncate">{label.name}</span>
+                          {on && <Check className="ml-2 h-3 w-3" />}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
               {canSendMessages && (
                 <DropdownMenuItem onClick={() => void handleMarkUnread()} disabled={busyAction} className="text-sm">
                   <Mail className="mr-2 h-4 w-4" />
@@ -1724,7 +1784,7 @@ export function MessageThread({
                 </DropdownMenuItem>
               )}
               {canSendMessages && (
-                <DropdownMenuItem onClick={() => setReminderOpen(true)} className="text-sm">
+                <DropdownMenuItem onClick={() => setReminderOpen(true)} className="text-sm" data-thread-remind>
                   <Bell className="mr-2 h-4 w-4" />
                   {tReminders('add')}
                 </DropdownMenuItem>
@@ -1735,24 +1795,49 @@ export function MessageThread({
                   {automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
                 </DropdownMenuItem>
               )}
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-sm">
+                  <CircleDot className="mr-2 h-4 w-4" />
+                  {t('status')}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="border-border bg-popover">
+                  {STATUS_OPTIONS.map((opt) => (
+                    <DropdownMenuItem
+                      key={opt.value}
+                      onClick={() => handleStatusChange(opt.value)}
+                      className={cn('text-sm', opt.color)}
+                    >
+                      <span className="flex-1">{t(`status${opt.label}`)}</span>
+                      {currentStatus?.value === opt.value && <Check className="ml-2 h-3 w-3" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator className="bg-border" />
+              {/* View: what the thread shows. */}
+              <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
+                {hideSystem ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
+                {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
                 <StickyNote className="mr-2 h-4 w-4" />
                 {notesOpen ? t('hideNotes') : t('showNotes')}
-              </DropdownMenuItem>
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
-                  <Download className="mr-2 h-4 w-4" />
-                  {t('exportChat')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
-                <UserRound className="mr-2 h-4 w-4" />
-                {tSidebar('viewContact')}
               </DropdownMenuItem>
               {onRefresh && (
                 <DropdownMenuItem onClick={handleRefreshClick} disabled={isRefreshing} className="text-sm">
                   <RefreshCw className={cn('mr-2 h-4 w-4', isRefreshing && 'animate-spin')} />
                   {t('refresh')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator className="bg-border" />
+              <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
+                <UserRound className="mr-2 h-4 w-4" />
+                {tSidebar('viewContact')}
+              </DropdownMenuItem>
+              {canSendMessages && (
+                <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
+                  <Download className="mr-2 h-4 w-4" />
+                  {t('exportChat')}
                 </DropdownMenuItem>
               )}
               {canSendMessages && (
@@ -1782,8 +1867,7 @@ export function MessageThread({
           <div role="status" data-blocked-banner className="border-border flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-red-500/5 px-3 py-2 text-[13px] @md:px-4">
             <Ban className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold">{t('blockedBanner')}</strong>{' '}
-              <span className="text-muted-foreground">{t('blockedBannerHint')}</span>
+              <strong className="text-foreground font-semibold" title={t('blockedBannerHint')}>{t('blockedBanner')}</strong>
             </span>
             {canSendMessages && (
               <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" disabled={busyAction} onClick={() => void setBlocked(false)}>
@@ -1797,12 +1881,13 @@ export function MessageThread({
           <div role="status" data-automation-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold">{t('automationPausedBanner')}</strong>{' '}
-              <span className="text-muted-foreground">
-                {automationResumesAt
-                  ? t('automationResumesAt', { time: format.dateTime(new Date(automationResumesAt), { dateStyle: 'medium', timeStyle: 'short' }) })
-                  : t('automationPausedHint')}
-              </span>
+              <strong className="text-foreground font-semibold" title={t('automationPausedHint')}>{t('automationPausedBanner')}</strong>
+              {automationResumesAt && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  {t('automationResumesAt', { time: format.dateTime(new Date(automationResumesAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
+                </span>
+              )}
             </span>
             {canSendMessages && (
               <div className="flex shrink-0 items-center gap-1.5">
@@ -1894,6 +1979,18 @@ export function MessageThread({
                 {/* Messages */}
                 <div className="space-y-2">
                   {group.items.map((item, index) => {
+                    if (item.kind === 'event') {
+                      // A thin centred grey line: who assigned, resolved or reopened, and when.
+                      return (
+                        <div key={`event-${item.event.id}`} data-system-event={item.event.kind} className="flex items-center gap-2 py-0.5">
+                          <span aria-hidden className="bg-border h-px flex-1" />
+                          <span className="text-muted-foreground max-w-[75%] truncate text-center text-[11px]">
+                            {handlingSentence(item.event, tHistory)} · {format.dateTime(new Date(item.event.at), { timeStyle: 'short' })}
+                          </span>
+                          <span aria-hidden className="bg-border h-px flex-1" />
+                        </div>
+                      );
+                    }
                     if (item.kind === 'note') {
                       const note = item.note;
                       return (

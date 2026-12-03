@@ -547,6 +547,10 @@
       "blockedToast": "{name} blocked",
       "unblockedToast": "{name} unblocked",
       "markUnread": "Mark as unread",
+      "label": "Label",
+      "labelFailed": "Couldn't update the label.",
+      "hideSystemEvents": "Hide system events",
+      "showSystemEvents": "Show system events",
       "resumeAutomation": "Resume automation",
       "pauseAutomation": "Pause automation",
       "exportChat": "Export chat",
@@ -1060,7 +1064,8 @@
       "favourites": "Favourites",
       "reminders": "Reminders",
       "labels": "Labels",
-      "failed": "Failed"
+      "failed": "Failed",
+      "title": "Folders"
     },
     "history": {
       "title": "Chat history",

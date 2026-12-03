@@ -1070,6 +1070,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
+            folders={folders}
           />
         </div>
 

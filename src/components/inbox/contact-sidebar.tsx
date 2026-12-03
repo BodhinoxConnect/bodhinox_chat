@@ -207,7 +207,6 @@ export function ContactSidebar({
     ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ml-1.5 text-[11px]" />
     : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ml-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
-    { key: 'channel', label: t('channel'), value: tChannel(channel), extra: accountBadge },
     { key: 'phone', label: t('phone'), value: current.phone },
     { key: 'email', label: t('email'), value: current.email },
     { key: 'company', label: t('company'), value: current.company },
@@ -335,6 +334,16 @@ export function ContactSidebar({
           )}
           {data && (
             <>
+              {/* Status: the channel (and its number or account), opt-in and automation, grouped at the top. */}
+              <section data-panel-section="channel" aria-label={t('channel')}>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-[13px]">
+                  <dt className="text-muted-foreground">{t('channel')}</dt>
+                  <dd className="min-w-0 text-right break-words">
+                    {tChannel(channel)}
+                    {accountBadge}
+                  </dd>
+                </dl>
+              </section>
               {/* WhatsApp consent; an Instagram chat shows its own subscription under Instagram facts. */}
               {channel !== 'instagram' && <ConsentSection
                 contact={current}
@@ -344,6 +353,16 @@ export function ContactSidebar({
                   onUpdated?.({ ...current, ...fields, tags: data.tags });
                 }}
               />}
+              {conversationId && (
+                <details open data-panel-section="automation">
+                  <summary className={summaryClass}><h3 title={tPanel('automationHint')}>{tPanel('automation')}</h3></summary>
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
+                  </div>
+                </details>
+              )}
+              {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
+              <div aria-hidden className="studio-panel-gap" />
               {conversationId && canSendMessages && assist?.summary.ok && (
                 <details open data-panel-section="ai-summary">
                   <summary className={summaryClass}>
@@ -354,6 +373,60 @@ export function ContactSidebar({
                 </details>
               )}
               <AssessmentPanel conversationId={conversationId} refreshToken={panelToken} />
+              <div aria-hidden className="studio-panel-gap" />
+              <details open>
+                <summary className={summaryClass}>
+                  <h3>{t('tags')}</h3>
+                  {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {data.tags.length ? (
+                    data.tags.map((tag) => (
+                      <span
+                        key={tag.id}
+                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
+                        style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
+                      >
+                        {tag.name}
+                      </span>
+                    ))
+                  ) : (
+                    <p className="text-muted-foreground text-xs">{t('noTags')}</p>
+                  )}
+                </div>
+                {canSendMessages && (
+                  <details className="mt-3 text-xs">
+                    <summary className="text-primary cursor-pointer font-medium">{t('manageTags')}</summary>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {(lists?.availableTags ?? []).map((tag) => {
+                        const selected = data.tags.some((item) => item.id === tag.id);
+                        return (
+                          <button
+                            type="button"
+                            key={tag.id}
+                            aria-pressed={selected}
+                            disabled={disabled}
+                            className="border-border aria-pressed:bg-primary/10 aria-pressed:text-primary rounded-full border px-2.5 py-1 transition-colors duration-150 aria-pressed:border-transparent disabled:opacity-50"
+                            onClick={() =>
+                              void mutate(() =>
+                                selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
+                              )
+                            }
+                          >
+                            {selected && '✓ '}
+                            {tag.name}
+                          </button>
+                        );
+                      })}
+                      {lists && !lists.availableTags.length && <p>{t('noAvailableTags')}</p>}
+                    </div>
+                  </details>
+                )}
+              </details>
+              {conversationId && folders && (
+                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
+              )}
+              <div aria-hidden className="studio-panel-gap" />
               <details open>
                 <summary className={summaryClass}><h3>{t('details')}</h3></summary>
                 {editing ? (
@@ -456,67 +529,7 @@ export function ContactSidebar({
                   </div>
                 )}
               </details>
-              {conversationId && (
-                <details open data-panel-section="automation">
-                  <summary className={summaryClass}><h3>{tPanel('automation')}</h3></summary>
-                  <p className="text-muted-foreground mt-1 text-xs leading-relaxed">{tPanel('automationHint')}</p>
-                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
-                  </div>
-                </details>
-              )}
-              {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
-              )}
-              <details open>
-                <summary className={summaryClass}>
-                  <h3>{t('tags')}</h3>
-                  {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
-                </summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {data.tags.length ? (
-                    data.tags.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-                        style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
-                      >
-                        {tag.name}
-                      </span>
-                    ))
-                  ) : (
-                    <p className="text-muted-foreground text-xs">{t('noTags')}</p>
-                  )}
-                </div>
-                {canSendMessages && (
-                  <details className="mt-3 text-xs">
-                    <summary className="text-primary cursor-pointer font-medium">{t('manageTags')}</summary>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {(lists?.availableTags ?? []).map((tag) => {
-                        const selected = data.tags.some((item) => item.id === tag.id);
-                        return (
-                          <button
-                            type="button"
-                            key={tag.id}
-                            aria-pressed={selected}
-                            disabled={disabled}
-                            className="border-border aria-pressed:bg-primary/10 aria-pressed:text-primary rounded-full border px-2.5 py-1 transition-colors duration-150 aria-pressed:border-transparent disabled:opacity-50"
-                            onClick={() =>
-                              void mutate(() =>
-                                selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
-                              )
-                            }
-                          >
-                            {selected && '✓ '}
-                            {tag.name}
-                          </button>
-                        );
-                      })}
-                      {lists && !lists.availableTags.length && <p>{t('noAvailableTags')}</p>}
-                    </div>
-                  </details>
-                )}
-              </details>
+              <div aria-hidden className="studio-panel-gap" />
               <details open>
                 <summary className={summaryClass}>
                   <h3>{t('notes')}</h3>
@@ -564,13 +577,22 @@ export function ContactSidebar({
                   ))}
                 </div>
               </details>
+              <div aria-hidden className="studio-panel-gap" />
+              {summary ? (
+                <SidebarCommerce contactId={contact.id} summary={summary} />
+              ) : (
+                <div aria-hidden className="mt-3 space-y-2">
+                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
+                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
+                </div>
+              )}
+              <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
+              <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />
               )}
-              {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               <details>
-                <summary className={summaryClass}><h3>{t('flowAnswers')}</h3></summary>
-                <p className="text-muted-foreground mt-1 text-xs">{t('flowAnswersHint')}</p>
+                <summary className={summaryClass}><h3 title={t('flowAnswersHint')}>{t('flowAnswers')}</h3></summary>
                 {data.flowRuns
                   .filter((run) => flowAnswers(run.vars).length)
                   .map((run, index) => (
@@ -595,15 +617,6 @@ export function ContactSidebar({
                   <p className="text-muted-foreground mt-2 text-xs">{t('noFlowAnswers')}</p>
                 )}
               </details>
-              {summary ? (
-                <SidebarCommerce contactId={contact.id} summary={summary} />
-              ) : (
-                <div aria-hidden className="mt-3 space-y-2">
-                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
-                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
-                </div>
-              )}
-              <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
             </>
           )}
         </div>
