@@ -199,7 +199,7 @@
   "Dashboard": {
     "page": {
       "title": "Painel",
-      "description": "Métricas ao vivo de conversas, contatos, negócios, disparos e automações.",
+      "greeting": "Olá, {name}",
       "activeConversations": "Conversas ativas",
       "newContactsToday": "Novos contatos hoje",
       "openDealsValue": "Valor dos negócios abertos",
@@ -213,10 +213,7 @@
       "heroAccent": "Melhores conversas.",
       "heroDescription": "Suas conversas, relacionamentos e oportunidades, em um só lugar.",
       "openInbox": "Abrir caixa de entrada",
-      "aiLabel": "BODHINOX / INTELIGÊNCIA",
-      "aiTitle": "Conheça KHAGA.",
-      "aiDescription": "Um pouco mais de clareza em cada conversa. Explore seu espaço de IA.",
-      "openAi": "Explorar KHAGA"
+      "aiLabel": "BODHINOX / INTELIGÊNCIA"
     },
     "quickActions": {
       "newContact": "Novo contato",
@@ -229,7 +226,6 @@
       "title": "Atividade recente",
       "viewAll": "Ver tudo →",
       "noActivity": "Nenhuma atividade ainda",
-      "noActivityHint": "A atividade de mensagens, negócios, disparos e automações aparecerá aqui.",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
       "timeS": "há {sec}s",
@@ -259,11 +255,9 @@
     },
     "conversationsChart": {
       "title": "Conversas ao longo do tempo",
-      "description": "Volume diário de mensagens por direção",
       "days": "{count} dias",
       "rangeLabel": "Intervalo de datas",
       "noActivity": "Nenhuma atividade de mensagens neste período",
-      "noActivityHint": "Envie ou receba mensagens para começar a preencher este gráfico.",
       "incoming": "Recebidas",
       "outgoing": "Enviadas",
       "tooltipIncoming": "{count} recebidas",
@@ -272,21 +266,17 @@
     },
     "pipelineDonut": {
       "title": "Valor do pipeline",
-      "description": "Negócios abertos por etapa",
       "noOpenDeals": "Nenhum negócio aberto ainda",
-      "noOpenDealsHint": "Crie negócios em Pipelines para ver a divisão por etapa aqui.",
       "dealCount": "{count} {count, plural, =1 {negócio} other {negócios}}",
       "total": "Total",
       "ariaLabel": "Valor do pipeline por etapa"
     },
     "responseTimeChart": {
       "title": "Tempo médio da primeira resposta",
-      "description": "Minutos para responder à primeira mensagem sem resposta de um cliente, por dia da semana",
       "target": "meta {minutes}min",
       "thisWeek": "Esta semana:",
       "lastWeek": "Semana passada:",
       "noReplies": "Nenhuma resposta registrada ainda",
-      "noRepliesHint": "Este gráfico é preenchido conforme você responde às mensagens dos clientes.",
       "avgMinutes": "Média em minutos"
     },
     "emptyState": {
@@ -294,7 +284,6 @@
     },
     "operations": {
       "title": "Operações",
-      "description": "Contagens e filas são atuais; métricas de respostas e campanhas seguem o período selecionado.",
       "range": "Período",
       "days": "Últimos {count} dias",
       "error": "Não foi possível atualizar as operações. Os dados anteriores podem estar desatualizados.",
@@ -313,7 +302,6 @@
       "closesAt": "Sessão encerra {time}",
       "handedOff": "Transferido",
       "failures": "Detalhes das falhas",
-      "failuresHint": "Falhas recentes no período selecionado. Abra a conversa para revisar a entrega.",
       "failuresEmpty": "Nenhuma mensagem com falha neste período.",
       "mediaMessage": "Mensagem de mídia ou modelo",
       "team": "Respostas da equipe",
@@ -346,17 +334,6 @@
       "read": "Lidas",
       "replied": "Respondidas",
       "broadcastEmpty": "Nenhuma transmissão ainda.",
-      "setup": "Configuração do espaço",
-      "setupHint": "WhatsApp indica configuração salva. Confira a conexão nas configurações do WhatsApp.",
-      "done": "Concluído",
-      "pending": "A fazer",
-      "setupItems": {
-        "whatsapp": "Configurar WhatsApp",
-        "contacts": "Adicionar contatos",
-        "template": "Aprovar um modelo",
-        "teammate": "Convidar um colega",
-        "conversation": "Iniciar uma conversa"
-      },
       "health": {
         "connected": "Conectado",
         "disconnected": "Desconectado",
@@ -381,6 +358,7 @@
       "title": "Primeiros passos",
       "progress": "{done} de {total} concluídos",
       "dismiss": "Ocultar lista",
+      "channel": "Canal",
       "steps": {
         "whatsapp": "Conecte um número do WhatsApp",
         "contacts": "Adicione ou importe contatos",
@@ -404,6 +382,10 @@
       "aiComments": "Responder comentários com IA",
       "leadCapture": "Captar leads com uma automação",
       "open": "Abrir"
+    },
+    "templates": {
+      "title": "Comece com um modelo",
+      "seeAll": "Ver todos"
     },
     "business": {
       "revenue": "Receita de hoje",
