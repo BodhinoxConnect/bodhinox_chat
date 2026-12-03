@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
@@ -22,7 +22,7 @@ import { addChannelPrompt } from '@/components/layout/page-search-navigation';
 import { buildSections, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
 import {
   BarChart3,
-  Crown,
+  Check,
   House,
   LogOut,
   MessageSquare,
@@ -32,16 +32,13 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
-  Shield,
   ShoppingBag,
   Store,
   User,
-  UserCog,
   Users,
   Workflow,
   X,
 } from 'lucide-react';
-import type { AccountRole } from '@/lib/auth/roles';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -51,14 +48,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-
-// Per-role chip in the account menu. One place, so the colours never drift.
-const ROLE_CHIP: Record<AccountRole, { icon: typeof Crown; labelKey: string; className: string }> = {
-  owner: { icon: Crown, labelKey: 'roleOwner', className: 'bg-amber-500/12 text-amber-700 dark:text-amber-300' },
-  admin: { icon: Shield, labelKey: 'roleAdmin', className: 'bg-primary/10 text-primary' },
-  agent: { icon: UserCog, labelKey: 'roleAgent', className: 'bg-muted text-foreground' },
-  viewer: { icon: User, labelKey: 'roleViewer', className: 'bg-muted text-muted-foreground' },
-};
+import { CreateWorkspaceDialog } from '@/components/workspaces/create-workspace';
+import { RoleChip } from '@/components/workspaces/role-chip';
+import { WorkspaceSwitcherSection } from '@/components/workspaces/workspace-switcher';
+import { useWorkspaces, useWorkspaceSwitch } from '@/components/workspaces/workspaces';
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
@@ -101,6 +94,10 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
   const settings = sections.find((s) => s.id === 'settings')!;
+  // The workspace switcher (account menu): the list loads each time the menu opens.
+  const workspaces = useWorkspaces({ auto: false });
+  const switcher = useWorkspaceSwitch();
+  const [creating, setCreating] = useState(false);
 
   // Close the drawer when the route changes: the user opened it to navigate.
   useEffect(() => {
@@ -120,8 +117,6 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
-
-  const chip = accountRole ? ROLE_CHIP[accountRole] : null;
 
   return (
     <>
@@ -223,8 +218,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
             </button>
           )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
+          <DropdownMenu onOpenChange={(next) => { if (next) void workspaces.load(); }}>
+            <DropdownMenuTrigger disabled={!!switcher.switching} data-testid="account-menu" className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
                 <AvatarFallback className="bg-primary/12 text-primary text-sm font-semibold">
@@ -244,14 +239,18 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
                   <p className="truncate text-sm font-medium">{account?.name ?? profile?.full_name}</p>
                   <p className="text-muted-foreground truncate text-xs">{profile?.email}</p>
                 </div>
-                {chip && (
-                  <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold', chip.className)}>
-                    <chip.icon className="size-3" />
-                    {t(chip.labelKey)}
-                  </span>
-                )}
+                <RoleChip role={accountRole} />
+                <Check className="text-primary size-4 shrink-0" aria-hidden />
               </div>
               <DropdownMenuSeparator className="bg-border" />
+              <WorkspaceSwitcherSection
+                workspaces={workspaces.workspaces}
+                error={workspaces.error}
+                switching={!!switcher.switching}
+                onSwitch={(accountId) => void switcher.open(accountId)}
+                onCreate={() => setCreating(true)}
+                onNavigate={onClose}
+              />
               <DropdownMenuItem render={<Link href="/settings?tab=profile" onClick={onClose} />}>
                 <User className="size-4" />
                 {t('menuProfile')}
@@ -267,6 +266,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />
         </div>
       </aside>
     </>

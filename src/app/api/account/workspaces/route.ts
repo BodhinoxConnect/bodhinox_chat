@@ -8,6 +8,11 @@
 // GET /api/account/workspaces?slug=<slug>: the /w/<slug> page's lookup, among the caller's own
 // memberships only. 200 { workspace: { accountId, name, current } | null }; null alike for a
 // link name that does not exist and one the caller is not a member of.
+//
+// GET /api/account/workspaces (no slug): the switcher's list, the caller's own memberships only
+// (listWorkspaces): 200 { workspaces: [{ accountId, name, slug, role, current, isDemo,
+// whatsappNumbers, instagramAccounts, channels: { whatsapp, instagram } }] }, current first, then
+// by name, at most 50. Channel names only: no ids, tokens or phone number ids.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -16,16 +21,19 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { switchTenant } from '@/lib/auth/service';
 import { setAccessCookie } from '@/lib/auth/cookies';
 import { AccountActionError, accountActionResponse } from '@/lib/account/deletion';
-import { createWorkspace, resolveWorkspaceLink } from '@/lib/account/workspaces';
+import { createWorkspace, listWorkspaces, resolveWorkspaceLink } from '@/lib/account/workspaces';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const body = z.object({ name: z.string().max(500), slug: z.string().max(500).optional() }).strict();
 
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
-    const workspace = await resolveWorkspaceLink(session, new URL(request.url).searchParams.get('slug'));
-    return NextResponse.json({ workspace }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const params = new URL(request.url).searchParams;
+    if (!params.has('slug')) return NextResponse.json({ workspaces: await listWorkspaces(session) }, { headers: NO_STORE });
+    const workspace = await resolveWorkspaceLink(session, params.get('slug'));
+    return NextResponse.json({ workspace }, { headers: NO_STORE });
   } catch (error) {
     return accountActionResponse(error);
   }
