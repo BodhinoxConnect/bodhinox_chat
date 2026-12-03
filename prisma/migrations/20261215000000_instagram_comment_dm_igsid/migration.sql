@@ -12,4 +12,4 @@ ALTER TABLE instagram_comment_events ADD COLUMN dm_igsid text
 
 -- The newest known IGSID of a commenter on one Instagram account.
 CREATE INDEX instagram_comment_events_dm_idx ON instagram_comment_events (account_id, instagram_account_id, from_igsid, received_at DESC)
-  WHERE dm_igsid IS NOT NULL;
+  WHERE dm_igsid IS NOT NULL; -- additive-exception: small table (comment events of connected accounts); the partial index starts empty, the build is bounded by the 5 s lock_timeout, and Prisma runs migrations in a transaction where CONCURRENTLY is not allowed
