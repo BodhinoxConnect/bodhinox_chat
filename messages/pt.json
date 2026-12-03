@@ -549,6 +549,10 @@
       "blockedToast": "{name} bloqueado",
       "unblockedToast": "{name} desbloqueado",
       "markUnread": "Marcar como não lida",
+      "label": "Etiqueta",
+      "labelFailed": "Não foi possível atualizar a etiqueta.",
+      "hideSystemEvents": "Ocultar eventos do sistema",
+      "showSystemEvents": "Mostrar eventos do sistema",
       "resumeAutomation": "Retomar automação",
       "pauseAutomation": "Pausar automação",
       "exportChat": "Exportar conversa",
@@ -1062,7 +1066,8 @@
       "favourites": "Favoritas",
       "reminders": "Lembretes",
       "labels": "Etiquetas",
-      "failed": "Com falha"
+      "failed": "Com falha",
+      "title": "Pastas"
     },
     "history": {
       "title": "Histórico do chat",

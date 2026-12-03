@@ -95,7 +95,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
   return (
     <section aria-labelledby="consent-title" data-consent-section={view.status}>
       <div className="flex items-center justify-between gap-2">
-        <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="outline-none">{t('title')}</h3>
+        <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="outline-none" title={t(`hint.${view.status}`)}>{t('title')}</h3>
         <ConsentChip contact={contact} />
       </div>
       <p className="text-muted-foreground mt-1.5 text-[13px] leading-5">
@@ -106,7 +106,6 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
             })
           : t('noneYet')}
       </p>
-      <p className="text-muted-foreground mt-1 text-xs leading-4">{t(`hint.${view.status}`)}</p>
 
       {canEdit && !confirming && (
         <div className="mt-3 flex flex-wrap gap-2">

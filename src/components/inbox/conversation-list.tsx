@@ -24,6 +24,7 @@ import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { LabelDot } from '@/components/inbox/label-picker';
+import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
 import type { ConversationLabel } from '@/lib/inbox/labels';
 import {
   Fragment,
@@ -542,6 +543,27 @@ export function ConversationList({
     }));
   }, [counts, folders, FILTER_OPTIONS, FOLDER_OPTIONS]);
 
+  // I1: the folder row (All, Unassigned, Mine, Reminders, My team, one per label), each with its count.
+  const folderEntries = useMemo(
+    () =>
+      buildFolderEntries({
+        names: {
+          all: tFolders('all'),
+          unassigned: tFolders('unassigned'),
+          mine: tFolders('mine'),
+          reminders: tFolders('reminders'),
+          myTeam: t('filterMyTeam'),
+        },
+        views: counts?.views,
+        hasFolders: Boolean(folders),
+        reminders: folders?.reminders,
+        labels: folders?.labels,
+        links: folders?.links,
+        hasTeam: Boolean(myTeam),
+      }),
+    [tFolders, t, counts, folders, myTeam]
+  );
+
   const activeWindowCount = counts?.activeWindow ?? 0;
   const sessionCounts = { expired: counts?.windows.expired ?? 0 };
 
@@ -881,9 +903,9 @@ export function ConversationList({
       'inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1',
       on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
     );
-  const inMoreMenu = (filter !== 'all' && !TAB_VIEWS.includes(filter)) || sessionFilter === 'expired';
+  const inMoreMenu = (filter !== 'all' && !TAB_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter)) || sessionFilter === 'expired';
 
-  // Every view that is not a chip: waiting, my team, expiring soon, folders, labels, lifecycle.
+  // Every view that is not a tab or folder: unread, waiting, expiring soon, open/resolved, favourites, failed, lifecycle.
   const moreViews = (
     <DropdownMenu>
       <DropdownMenuTrigger data-view-menu className={cn(chipClass(inMoreMenu), 'gap-1')}>
@@ -893,7 +915,7 @@ export function ConversationList({
         <ChevronDown className="size-3.5 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="border-border bg-popover max-h-[70vh] w-60 overflow-y-auto">
-        {FILTER_OPTIONS.map((opt) => (
+        {FILTER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)).map((opt) => (
           <DropdownMenuItem
             key={opt.value}
             onClick={() => {
@@ -916,7 +938,7 @@ export function ConversationList({
         {FOLDER_OPTIONS.length > 0 && (
           <>
             <DropdownMenuSeparator className="bg-border" />
-            {FOLDER_OPTIONS.map((opt) => (
+            {FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)).map((opt) => (
               <DropdownMenuItem
                 key={opt.value}
                 onClick={() => selectFilter(opt.value)}
@@ -925,24 +947,6 @@ export function ConversationList({
                 <span className="flex-1">{opt.label}</span>
               </DropdownMenuItem>
             ))}
-          </>
-        )}
-        {LABEL_OPTIONS.length > 0 && (
-          <>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{tFolders('labels')}</DropdownMenuLabel>
-              {LABEL_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => selectFilter(opt.value)}
-                  className={cn('gap-2 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-                >
-                  <LabelDot color={opt.labelInfo.color} />
-                  <span className="truncate">{opt.label}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
           </>
         )}
         <DropdownMenuSeparator className="bg-border" />
@@ -1123,6 +1127,15 @@ export function ConversationList({
         </div>
         {!stripInHeader && windowStrip}
         {searchBox}
+        <InboxFolderBar
+          entries={folderEntries}
+          active={filter}
+          label={tFolders('title')}
+          onPick={(value) => {
+            if (value === 'all') setSessionFilter('all');
+            selectFilter(value);
+          }}
+        />
         {channelTabs}
         <SavedFilterChips store={savedStore} current={currentFilters} onApply={applySavedFilters} scope={scope} />
         {hasPickedChips && (

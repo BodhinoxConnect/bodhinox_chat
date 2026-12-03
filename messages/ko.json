@@ -549,6 +549,10 @@
       "blockedToast": "{name}님을 차단했습니다",
       "unblockedToast": "{name}님의 차단을 해제했습니다",
       "markUnread": "읽지 않음으로 표시",
+      "label": "라벨",
+      "labelFailed": "라벨을 업데이트하지 못했습니다.",
+      "hideSystemEvents": "시스템 이벤트 숨기기",
+      "showSystemEvents": "시스템 이벤트 표시",
       "resumeAutomation": "자동화 다시 시작",
       "pauseAutomation": "자동화 일시 중지",
       "exportChat": "채팅 내보내기",
@@ -1062,7 +1066,8 @@
       "favourites": "즐겨찾기",
       "reminders": "리마인더",
       "labels": "라벨",
-      "failed": "실패"
+      "failed": "실패",
+      "title": "폴더"
     },
     "history": {
       "title": "채팅 기록",

@@ -197,3 +197,22 @@ html[data-mode='dark'] .studio-inbox {
   height: 28px;
 }
 
+/* Contact panel groups (status, tags, details, notes, orders, activity): a grouped-list gap between them. */
+.studio-inbox .studio-panel-body > .studio-panel-gap {
+  height: 8px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+/* A group that rendered nothing leaves one gap, not two; a gap right after a gap or at the end is dropped. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + .studio-panel-gap,
+.studio-inbox .studio-panel-body > .studio-panel-gap:last-child {
+  display: none;
+}
+
+/* The section right after a gap needs no second hairline. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + section,
+.studio-inbox .studio-panel-body > .studio-panel-gap + details {
+  border-top-color: transparent;
+}
+

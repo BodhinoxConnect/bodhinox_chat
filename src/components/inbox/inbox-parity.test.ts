@@ -5,6 +5,8 @@ import { parseLocationForm } from './location-dialog';
 import { buildTimeline } from './message-thread';
 import { contactSearchTerm } from './new-message-dialog';
 import type { ConversationNoteView } from './notes/notes-panel';
+import type { HandlingEvent } from '@/lib/inbox/handling-history';
+import { buildFolderEntries, isFolderValue } from './inbox-folder-bar';
 
 const qr = (id: string, title: string, text: string): QuickReply => ({
   id, account_id: 'a', user_id: 'u', title, kind: 'text', content_text: text, created_at: '', updated_at: '',
@@ -54,12 +56,72 @@ describe('thread timeline', () => {
       [note('n2', '2026-11-13T10:06:00Z'), note('n1', '2026-11-13T10:02:00Z')],
       false
     );
-    expect(items.map((i) => (i.kind === 'note' ? i.note.id : i.message.id))).toEqual(['m1', 'n1', 'm2', 'n2']);
+    expect(items.map((i) => (i.kind === 'note' ? i.note.id : i.kind === 'event' ? i.event.id : i.message.id))).toEqual(['m1', 'n1', 'm2', 'n2']);
   });
 
   it('holds back notes older than the loaded history', () => {
     const items = buildTimeline([msg('m1', '2026-11-13T10:00:00Z')], [note('old', '2026-11-12T09:00:00Z')], true);
     expect(items.map((i) => i.kind)).toEqual(['message']);
     expect(buildTimeline([msg('m1', '2026-11-13T10:00:00Z')], [note('old', '2026-11-12T09:00:00Z')], false)).toHaveLength(2);
+  });
+
+  const event = (id: string, at: string): HandlingEvent => ({ id, kind: 'assigned', from: null, to: { id: 'u', name: 'Asha' }, actor: null, at });
+
+  it('places system events by time among messages and notes', () => {
+    const items = buildTimeline(
+      [msg('m1', '2026-11-13T10:00:00Z'), msg('m2', '2026-11-13T10:05:00Z')],
+      [note('n1', '2026-11-13T10:03:00Z')],
+      false,
+      [event('e2', '2026-11-13T10:06:00Z'), event('e1', '2026-11-13T10:01:00Z')]
+    );
+    expect(items.map((i) => (i.kind === 'note' ? i.note.id : i.kind === 'event' ? i.event.id : i.message.id))).toEqual(['m1', 'e1', 'n1', 'm2', 'e2']);
+  });
+
+  it('holds back system events older than the loaded history', () => {
+    const items = buildTimeline([msg('m1', '2026-11-13T10:00:00Z')], [], true, [event('old', '2026-11-12T09:00:00Z')]);
+    expect(items.map((i) => i.kind)).toEqual(['message']);
+  });
+});
+
+describe('inbox folders', () => {
+  const names = { all: 'All', unassigned: 'Unassigned', mine: 'Mine', reminders: 'Reminders', myTeam: 'My team' };
+
+  it('offers All and Unassigned with the list counts, and nothing else without folder data', () => {
+    const entries = buildFolderEntries({ names, views: { all: 12, unassigned: 3, mine: 2 }, hasFolders: false, hasTeam: false });
+    expect(entries).toEqual([
+      { value: 'all', label: 'All', count: 12 },
+      { value: 'unassigned', label: 'Unassigned', count: 3 },
+    ]);
+  });
+
+  it('adds Mine, Reminders (one per conversation), My team (no count) and each label with its conversations', () => {
+    const entries = buildFolderEntries({
+      names,
+      views: { all: 12, unassigned: 3, mine: 2 },
+      hasFolders: true,
+      hasTeam: true,
+      reminders: [
+        { conversation_id: 'c1', remind_at: '2026-12-05T10:00:00Z', kind: 'reminder' },
+        { conversation_id: 'c1', remind_at: '2026-12-06T10:00:00Z', kind: 'snooze' },
+        { conversation_id: 'c2', remind_at: '2026-12-05T10:00:00Z', kind: 'reminder' },
+      ],
+      labels: [{ id: 'L1', name: 'VIP', color: 'amber' }, { id: 'l2', name: 'Refund', color: 'red' }],
+      links: [
+        { conversation_id: 'c1', label_id: 'L1' },
+        { conversation_id: 'c2', label_id: 'L1' },
+        { conversation_id: 'c1', label_id: 'L1' },
+      ],
+    });
+    expect(entries.map((e) => [e.value, e.count])).toEqual([
+      ['all', 12],
+      ['unassigned', 3],
+      ['mine', 2],
+      ['reminders', 2],
+      ['my-team', undefined],
+      ['label-l1', 2],
+      ['label-l2', 0],
+    ]);
+    expect(isFolderValue(entries, 'label-l1')).toBe(true);
+    expect(isFolderValue(entries, 'unread')).toBe(false);
   });
 });
