@@ -90,7 +90,11 @@ function graphStub() {
     void _init;
     const url = String(input);
     if (url.includes('/replies')) return json(200, { id: `179${seed}${String(++n).padStart(4, '0')}` });
-    if (url.includes('/messages')) return json(200, { recipient_id: '9001', message_id: `mid.${randomUUID()}` });
+    // A direct send echoes its recipient; a private reply (recipient.comment_id) has no recipient_id here, as if the commenter's IGSID were the comment's sender id.
+    if (url.includes('/messages')) {
+      const to = (JSON.parse(String(_init?.body ?? '{}')) as { recipient?: { id?: string } }).recipient?.id;
+      return json(200, { ...(to ? { recipient_id: to } : {}), message_id: `mid.${randomUUID()}` });
+    }
     if (url.includes('/media')) return json(200, { data: [] });
     return json(404, { error: { message: 'unexpected', code: 100 } });
   });

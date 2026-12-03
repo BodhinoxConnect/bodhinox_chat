@@ -244,6 +244,9 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     return { next: null, outcome: scheduled === "failed" ? "completed" : "advanced" };
   }
   if (outcome !== "sent" && outcome !== "unknown") return fail(`private_reply_${outcome}`);
+  // Unified Login: the send may have moved the run to the commenter's DM conversation
+  // (adoptCommenterIgsid); later steps and the reply wait use where it lives now.
+  if (outcome === "sent") await refreshRunThread(db, run);
   // 'unknown' may have reached the commenter: never re-sent, and the run carries on as if it had.
   await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome });
   if (!label) {
@@ -257,6 +260,16 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await scheduleReplyTimeout(db, run, node);
   }
   return { next: null, outcome: "advanced" };
+}
+
+/** Reloads the run's contact and conversation (a private reply may have moved it); the in-memory row follows. */
+async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void> {
+  const { data, error } = await db.from("flow_runs").select("contact_id, conversation_id")
+    .eq("account_id", run.account_id).eq("id", run.id).maybeSingle();
+  if (error || !data) return;
+  const row = data as Pick<FlowRunRow, "contact_id" | "conversation_id">;
+  run.contact_id = row.contact_id;
+  run.conversation_id = row.conversation_id;
 }
 
 /** An ig_private_reply step in a run that did not start from a comment (Stage 5): an ordinary message. */

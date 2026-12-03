@@ -251,7 +251,8 @@ export async function startCommentFlow(args: {
     withTenant({ accountId, role: "owner" }, work, getWorkerPrisma());
   const [event] = await tenantRead((tx) => tx.$queryRaw<{ comment_id: string; media_id: string | null; from_igsid: string | null;
     instagram_account_id: string; status: string; flow_run_id: string | null }[]>`
-    SELECT comment_id, media_id, from_igsid, instagram_account_id::text AS instagram_account_id,
+    -- The commenter's DM IGSID when a private reply taught it (Unified Login), else the commenter id.
+    SELECT comment_id, media_id, COALESCE(dm_igsid, from_igsid) AS from_igsid, instagram_account_id::text AS instagram_account_id,
       private_reply_status AS status, flow_run_id::text AS flow_run_id
     FROM instagram_comment_events WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`);
   if (!event) return "unavailable";

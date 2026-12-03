@@ -3018,7 +3018,9 @@ model instagram_comment_events {
   link_clicked_at DateTime? @db.Timestamptz(6)
   lead_captured_at DateTime? @db.Timestamptz(6)
   followed_at DateTime? @db.Timestamptz(6)
-  // instagram_comment_events_rate_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
+  /// 20261215000000: the commenter's DM IGSID when it differs from from_igsid (Unified Login); learned from the private reply.
+  dm_igsid String?
+  // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
   @@unique([instagram_account_id, comment_id])
 }
