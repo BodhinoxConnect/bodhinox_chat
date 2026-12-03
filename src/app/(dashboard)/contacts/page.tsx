@@ -31,6 +31,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
   Dialog,
@@ -82,6 +85,7 @@ import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ImportModal } from '@/components/contacts/import-modal';
+import { NewListDialog } from '@/components/contacts/new-list-dialog';
 import { LeadScoreCell, useLeadScores } from '@/components/contacts/lead-score-cell';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -196,11 +200,14 @@ function ContactsPeople() {
   });
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
-  // Static list view; like a segment, it replaces the tag filter.
+  // Static list view; like a segment, it replaces the tag filter. ?list= comes from the Lists tab.
   const [lists, setLists] = useState<ListSummary[]>([]);
-  const [listId, setListId] = useState('');
+  const [listId, setListId] = useState(() => {
+    // A segment link wins: the two views never apply together.
+    const id = searchParams.get('list') ?? '';
+    return UUID.test(id) && !UUID.test(searchParams.get('segment') ?? '') ? id : '';
+  });
   const [newListOpen, setNewListOpen] = useState(false);
-  const [newListName, setNewListName] = useState('');
   const [listBusy, setListBusy] = useState(false);
   const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -381,31 +388,6 @@ function ContactsPeople() {
     setSegmentId('');
     setSelectedTagIds([]);
     setPage(0);
-  }
-
-  async function createList() {
-    setListBusy(true);
-    try {
-      const res = await authFetch('/api/lists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newListName.trim() }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(payload.error || t('lists.createFailed'));
-        return;
-      }
-      toast.success(t('lists.created'));
-      setNewListOpen(false);
-      setNewListName('');
-      await loadLists();
-      selectList((payload as { list: ListSummary }).list.id);
-    } catch {
-      toast.error(t('lists.createFailed'));
-    } finally {
-      setListBusy(false);
-    }
   }
 
   async function deleteSelectedList() {
@@ -1083,41 +1065,41 @@ function ContactsPeople() {
         )}
       </div>
 
-      {/* Bulk action bar */}
+      {/* Bulk action bar: shown once rows are ticked, pinned above the table while it scrolls.
+          The everyday actions sit on the bar; the rest wait under More. */}
       {selected.size > 0 && (
         <div
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 py-2 pl-4 pr-2"
+          className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 py-1.5 pl-2 pr-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
         >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-foreground">
-            <p className="font-semibold tabular-nums">
-              {allMatching
-                ? t('allMatchingSelected', { count: totalCount })
-                : t('selectedCount', { count: selected.size })}
-            </p>
-            {!allMatching && allOnPageSelected && totalCount > contacts.length && (
-              <button
-                type="button"
-                onClick={() => setAllMatching(true)}
-                className="text-primary underline-offset-2 hover:underline"
-              >
-                {t('selectAllMatching', { count: totalCount })}
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSelected(new Set());
-                setAllMatching(false);
-              }}
-              className="text-muted-foreground hover:text-foreground"
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setSelected(new Set());
+              setAllMatching(false);
+            }}
+            aria-label={t('clearSelection')}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" />
+          </Button>
+          <p className="text-[13px] font-semibold tabular-nums text-foreground">
+            {allMatching
+              ? t('allMatchingSelected', { count: totalCount })
+              : t('selectedCount', { count: selected.size })}
+          </p>
+          {!allMatching && allOnPageSelected && totalCount > contacts.length && (
+            <button
+              type="button"
+              onClick={() => setAllMatching(true)}
+              className="text-[13px] text-primary underline-offset-2 hover:underline"
             >
-              {t('clearSelection')}
-            </Button>
+              {t('selectAllMatching', { count: totalCount })}
+            </button>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {canEdit && allTags.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
@@ -1134,81 +1116,6 @@ function ContactsPeople() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {canEdit && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <UserPlus className="size-4" />
-                  {tr('bulk.assignOwner')}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto bg-popover border-border">
-                  {members.map((m) => (
-                    <DropdownMenuItem key={m.user_id} onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: m.user_id })}>
-                      <UserRound className="size-4" />
-                      {m.full_name || tr('owner.unnamedMember')}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: null })}>
-                    {tr('owner.noOne')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {canEditSettings && canExport && !allMatching && (
-              <Button variant="outline" size="sm" disabled={exporting} onClick={() => exportCsv(`ids=${[...selected].join(',')}`)}>
-                <Download className="size-4" />
-                {tr('bulk.export')}
-              </Button>
-            )}
-            {canEdit && allTags.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <TagIcon className="size-4" />
-                  {tb('removeTag')}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto bg-popover border-border">
-                  {allTags.map((tag) => (
-                    <DropdownMenuItem key={tag.id} onClick={() => void runStage5Bulk({ type: 'remove_tag', tagId: tag.id })}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
-                      {tag.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {canEdit && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <PauseCircle className="size-4" />
-                  {tb('pauseAutomations')}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="bg-popover border-border">
-                  {PAUSE_MINUTES_CHOICES.map((minutes) => (
-                    <DropdownMenuItem key={String(minutes)} onClick={() => void runStage5Bulk({ type: 'pause_automations', minutes })}>
-                      {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {canEdit && (
-              <Button variant="outline" size="sm" disabled={listBusy} onClick={openSetField}>
-                <SlidersHorizontal className="size-4" />
-                {tb('setField')}
-              </Button>
-            )}
-            {canEdit && instagramOn && (
-              <Button variant="outline" size="sm" disabled={listBusy} onClick={() => void runStage5Bulk({ type: 'unsubscribe_instagram' })}>
-                <BellOff className="size-4" />
-                {tb('unsubscribeInstagram')}
-              </Button>
-            )}
-            {canEdit && listId && (
-              <Button variant="outline" size="sm" disabled={listBusy} onClick={() => changeSelectedMembers(listId, 'remove')}>
-                <X className="size-4" />
-                {t('lists.removeFromList')}
-              </Button>
-            )}
             {canEdit && lists.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
@@ -1224,15 +1131,95 @@ function ContactsPeople() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            {canEdit && listId && (
+              <Button variant="outline" size="sm" disabled={listBusy} onClick={() => changeSelectedMembers(listId, 'remove')}>
+                <X className="size-4" />
+                {t('lists.removeFromList')}
+              </Button>
+            )}
+            {canEditSettings && canExport && !allMatching && (
+              <Button variant="outline" size="sm" disabled={exporting} onClick={() => exportCsv(`ids=${[...selected].join(',')}`)}>
+                <Download className="size-4" />
+                {tr('bulk.export')}
+              </Button>
+            )}
+            {canEdit && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} aria-label={tr('bulk.moreLabel')} />}>
+                  <MoreHorizontal className="size-4" />
+                  <span className="hidden sm:inline">{tr('bulk.more')}</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56 bg-popover border-border">
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <UserPlus className="size-4" />
+                      {tr('bulk.assignOwner')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-72 overflow-y-auto bg-popover border-border">
+                      {members.map((m) => (
+                        <DropdownMenuItem key={m.user_id} onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: m.user_id })}>
+                          <UserRound className="size-4" />
+                          {m.full_name || tr('owner.unnamedMember')}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator className="bg-border" />
+                      <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: null })}>
+                        {tr('owner.noOne')}
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  {allTags.length > 0 && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <TagIcon className="size-4" />
+                        {tb('removeTag')}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="max-h-72 overflow-y-auto bg-popover border-border">
+                        {allTags.map((tag) => (
+                          <DropdownMenuItem key={tag.id} onClick={() => void runStage5Bulk({ type: 'remove_tag', tagId: tag.id })}>
+                            <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                            {tag.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <PauseCircle className="size-4" />
+                      {tb('pauseAutomations')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="bg-popover border-border">
+                      {PAUSE_MINUTES_CHOICES.map((minutes) => (
+                        <DropdownMenuItem key={String(minutes)} onClick={() => void runStage5Bulk({ type: 'pause_automations', minutes })}>
+                          {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <DropdownMenuItem onClick={openSetField}>
+                    <SlidersHorizontal className="size-4" />
+                    {tb('setField')}
+                  </DropdownMenuItem>
+                  {instagramOn && (
+                    <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'unsubscribe_instagram' })}>
+                      <BellOff className="size-4" />
+                      {tb('unsubscribeInstagram')}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <GatedButton
               variant="destructive"
               size="sm"
               canAct={canEdit}
               gateReason={tGate('reasons.deleteContacts')}
               onClick={() => setBulkDeleteOpen(true)}
+              aria-label={t('deleteSelected')}
             >
               <Trash2 className="size-4" />
-              {t('deleteSelected')}
+              <span className="hidden sm:inline">{t('deleteSelected')}</span>
             </GatedButton>
           </div>
         </div>
@@ -1308,7 +1295,7 @@ function ContactsPeople() {
                 <TableRow
                   key={contact.id}
                   data-state={selected.has(contact.id) ? 'selected' : undefined}
-                  className="h-16 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
+                  className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                   onClick={() => router.push(`/contacts/${contact.id}`)}
                 >
                   <TableCell className="pl-5" onClick={(e) => e.stopPropagation()}>
@@ -1326,7 +1313,7 @@ function ContactsPeople() {
                     >
                       <span
                         aria-hidden
-                        className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
+                        className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
                       >
                         {initials(contact.name)}
                       </span>
@@ -1552,36 +1539,14 @@ function ContactsPeople() {
       />
 
       {/* New static list */}
-      <Dialog open={newListOpen} onOpenChange={setNewListOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">{t('lists.newTitle')}</DialogTitle>
-            <DialogDescription className="text-muted-foreground">{t('lists.newDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="list-name" className="text-muted-foreground">{t('lists.nameLabel')}</Label>
-            <Input
-              id="list-name"
-              value={newListName}
-              maxLength={100}
-              placeholder={t('lists.namePlaceholder')}
-              onChange={(e) => setNewListName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && newListName.trim()) createList();
-              }}
-            />
-          </div>
-          <DialogFooter className="bg-popover border-border">
-            <Button variant="outline" onClick={() => setNewListOpen(false)} className="border-border text-muted-foreground hover:bg-muted">
-              {t('cancel')}
-            </Button>
-            <Button onClick={createList} disabled={listBusy || !newListName.trim()}>
-              {listBusy && <Loader2 className="size-4 animate-spin" />}
-              {t('lists.create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <NewListDialog
+        open={newListOpen}
+        onOpenChange={setNewListOpen}
+        onCreated={async (list) => {
+          await loadLists();
+          selectList(list.id);
+        }}
+      />
 
       {/* Delete Confirmation */}
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>

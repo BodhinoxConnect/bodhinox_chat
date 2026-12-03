@@ -136,7 +136,9 @@
     "groupGrow": "성장",
     "groupSell": "판매",
     "groupInsights": "인사이트",
-    "breadcrumb": "이동 경로"
+    "breadcrumb": "이동 경로",
+    "lists": "목록",
+    "tags": "태그"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -1798,7 +1800,9 @@
       },
       "bulk": {
         "assignOwner": "담당자 지정",
-        "export": "내보내기"
+        "export": "내보내기",
+        "more": "더보기",
+        "moreLabel": "추가 작업"
       },
       "row": {
         "open": "열기",
@@ -1955,6 +1959,10 @@
         "deletedItem": "삭제된 항목",
         "subscribed": "구독 중",
         "unsubscribed": "구독 취소"
+      },
+      "listsTab": {
+        "emptyTitle": "아직 목록이 없습니다",
+        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요."
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
