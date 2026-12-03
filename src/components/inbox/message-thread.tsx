@@ -1489,7 +1489,7 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const contactBlocked = !!contact.blocked_at;
-  const systemEvents = !hideSystem && handling?.conversationId === conversationId ? handling.events : [];
+  const systemEvents = !hideSystem && handling && handling.conversationId === conversationId ? handling.events : [];
   const messageGroups = groupTimelineByDate(
     buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents)
   );
