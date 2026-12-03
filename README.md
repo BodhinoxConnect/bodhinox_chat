@@ -37,6 +37,8 @@ npm run db:roles
 npm run dev
 ```
 
+Working from more than one computer? Follow [docs/two-system-workflow.md](docs/two-system-workflow.md) for the branch, pull request and sync routine that avoids conflicts.
+
 Run `npm run worker` in a second terminal. It handles persisted incoming messages, broadcasts, scheduled automation, delayed executions, flow timeout sweeps and webhook deliveries.
 
 For this Railway database, the local public endpoint is `iriguchi.proxy.rlwy.net:26854`. `5432` is the database container's private port. Set `sslrootcert` to the absolute path of `deploy/railway-postgres-ca.crt`, with `sslmode=verify-ca&uselibpqcompat=true`. Certificate-chain verification remains enabled. The project CA is public; database passwords remain secret.
