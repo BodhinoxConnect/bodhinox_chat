@@ -165,6 +165,7 @@ export function activeTab(pathname: string, section: Section): SectionTab | null
 /** Pages outside every section, named on their own in the header. */
 export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
   { href: '/notifications', labelKey: 'notifications' },
+  { href: '/workspaces', labelKey: 'workspaces' },
 ];
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.

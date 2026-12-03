@@ -34,6 +34,7 @@ const protectedPaths = [
   '/agents',
   '/appointments',
   '/notifications',
+  '/workspaces',
   '/reports',
   '/settings',
   // Channel sections (Stage 1): /whatsapp/... and /instagram/...

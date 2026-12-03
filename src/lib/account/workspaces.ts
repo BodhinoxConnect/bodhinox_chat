@@ -8,7 +8,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { getAuthPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AuthContext } from '@/lib/auth/session';
+import { ACCOUNT_ROLES, type AccountRole } from '@/lib/auth/roles';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { AccountActionError } from './deletion';
 import { insertAccountWithSlug, SlugTakenError } from './account-slug';
@@ -96,4 +98,71 @@ export async function resolveWorkspaceLink(
     WHERE lower(a.slug)=${slug}`;
   const row = rows[0];
   return row ? { accountId: row.id, name: row.name, current: row.id === context.accountId } : null;
+}
+
+/** Workspaces the switcher and /workspaces list at most. */
+export const WORKSPACE_LIST_MAX = 50;
+/** Channel names shown per workspace; the counts are always the full totals. */
+const CHANNEL_NAMES_MAX = 3;
+
+export interface WorkspaceSummary {
+  accountId: string;
+  name: string;
+  slug: string | null;
+  role: AccountRole;
+  current: boolean;
+  isDemo: boolean;
+  /** Connected numbers (a number an admin disconnected is not counted). */
+  whatsappNumbers: number;
+  /** Instagram accounts that are not disconnected. */
+  instagramAccounts: number;
+  /** Up to 3 names each: number display names (unnamed numbers are counted, not named) and @usernames. */
+  channels: { whatsapp: string[]; instagram: string[] };
+}
+
+/** One workspace's channel summary, read as the member inside withTenant. Names only: no ids, tokens or phone number ids. */
+async function channelSummary(tx: TenantTransaction, accountId: string): Promise<Pick<WorkspaceSummary, 'whatsappNumbers' | 'instagramAccounts' | 'channels'>> {
+  // Same order as the numbers list (default first, then oldest); the cleared-token filter is usableNumberWhere's.
+  const numbers = await tx.$queryRaw<{ display_name: string | null; total: number }[]>`
+    SELECT display_name, count(*) OVER ()::int AS total FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND NOT (status='disconnected' AND access_token='')
+    ORDER BY is_default DESC, created_at ASC, id ASC LIMIT ${CHANNEL_NAMES_MAX}`;
+  // Same rows the Instagram status route lists as live (status other than 'disconnected'), newest first.
+  const instagram = await tx.$queryRaw<{ username: string | null; total: number }[]>`
+    SELECT username, count(*) OVER ()::int AS total FROM instagram_accounts
+    WHERE account_id=${accountId}::uuid AND status<>'disconnected'
+    ORDER BY connected_at DESC, id ASC LIMIT ${CHANNEL_NAMES_MAX}`;
+  return {
+    whatsappNumbers: numbers[0]?.total ?? 0,
+    instagramAccounts: instagram[0]?.total ?? 0,
+    channels: {
+      whatsapp: numbers.map((row) => row.display_name?.trim() ?? '').filter(Boolean),
+      instagram: instagram.map((row) => row.username?.trim() ?? '').filter(Boolean).map((username) => `@${username}`),
+    },
+  };
+}
+
+/**
+ * The switcher's list: the signed-in user's own memberships only (the account id comes from the
+ * membership, never from the browser), current first, then by name, at most WORKSPACE_LIST_MAX.
+ * Memberships are read with the identity role, as resolveWorkspaceLink does; each workspace's
+ * channel summary is read inside withTenant for that workspace as the member.
+ */
+export async function listWorkspaces(context: Pick<AuthContext, 'userId' | 'accountId'>): Promise<WorkspaceSummary[]> {
+  const rows = await getAuthPrisma().$queryRaw<{ id: string; name: string; slug: string | null; role: string; is_demo: boolean }[]>`
+    SELECT a.id::text AS id, a.name, a.slug, m.role, a.is_demo FROM accounts a
+    JOIN account_memberships m ON m.account_id=a.id AND m.user_id=${context.userId}::uuid
+    ORDER BY (a.id=${context.accountId}::uuid) DESC, lower(a.name), a.id
+    LIMIT ${WORKSPACE_LIST_MAX}`;
+  const workspaces: WorkspaceSummary[] = [];
+  // One short transaction per workspace, in turn, so a long list never holds many pool connections.
+  for (const row of rows) {
+    if (!ACCOUNT_ROLES.includes(row.role as AccountRole)) continue;
+    const role = row.role as AccountRole;
+    const summary = await withTenant({ accountId: row.id, userId: context.userId, role }, (tx) => channelSummary(tx, row.id));
+    workspaces.push({
+      accountId: row.id, name: row.name, slug: row.slug, role, current: row.id === context.accountId, isDemo: row.is_demo === true, ...summary,
+    });
+  }
+  return workspaces;
 }
