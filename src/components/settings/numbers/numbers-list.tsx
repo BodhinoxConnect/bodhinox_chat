@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Check, Loader2, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,10 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  // "2 of 3 numbers used" against the plan, with two or more numbers (one number looks as before);
+  // no line when the plan is unlimited.
+  const planUsage = useLimitUsage('whatsapp_numbers', numbers.length);
+  const usage = numbers.length > 1 ? planUsage : null;
 
   const tierLabel = (tier: string | null) => {
     if (!tier) return t('settings.unknown');
@@ -105,7 +110,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
   return (
     <SettingsGroup
       title={t('settings.title')}
-      footer={t('settings.description')}
+      footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
       action={canEdit ? (
         <Button variant={adding ? 'secondary' : 'ghost'} size="sm" onClick={onAdd} disabled={adding}>
           <Plus className="size-4" />

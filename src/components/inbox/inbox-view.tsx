@@ -1103,6 +1103,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
               contact={activeContact}
               conversationId={activeConversation?.id}
               channel={conversationChannel(activeConversation)}
+              onAccount={activeConversation}
               folders={folders}
               onCollapse={handleToggleContactPanel}
               change={panelChange}

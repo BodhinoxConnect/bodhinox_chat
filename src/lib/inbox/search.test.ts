@@ -160,3 +160,12 @@ describe('searchInboxMessages', () => {
     expect(out.results[0].contact_name).toBe('+91 98•••••210');
   });
 });
+
+describe('the Instagram account search filter', () => {
+  it('parses a valid id and refuses junk', () => {
+    const id = '44444444-4444-4444-8444-444444444444';
+    expect(parseInboxSearchParams(params({ q: 'x', instagram_account_id: id }), USER).filters.instagramAccountId).toBe(id);
+    expect(parseInboxSearchParams(params({ q: 'x' }), USER).filters).not.toHaveProperty('instagramAccountId');
+    expect(() => parseInboxSearchParams(params({ q: 'x', instagram_account_id: 'abc' }), USER)).toThrow(InboxSearchError);
+  });
+});

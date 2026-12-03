@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  automationItems, canSwitch, displayStatus, itemMatches, kindCounts, listProblems, problemCount, ruleItem, sequenceItem, statusAfterSwitch,
+  automationItems, canSwitch, displayStatus, flowOwner, itemMatches, kindCounts, listProblems, problemCount, ruleItem, sequenceItem, statusAfterSwitch,
   type FlowRow, type ItemFilters, type RuleRow, type SequenceRow,
 } from './automation-items';
 
@@ -78,5 +78,14 @@ describe('the Live switch rules', () => {
     expect(problemCount({ issues: [{ severity: 'error' }, { severity: 'warning' }, {}] })).toBe(2);
     expect(problemCount({ error: 'nope' })).toBe(0);
     expect(problemCount(null)).toBe(0);
+  });
+});
+
+describe('flowOwner', () => {
+  it('names the number, else the primary trigger\'s Instagram account, else nothing', () => {
+    expect(flowOwner({ whatsapp_config_id: 'n1', trigger_config: {} })).toEqual({ kind: 'number', id: 'n1' });
+    expect(flowOwner({ whatsapp_config_id: null, trigger_config: { instagram_account_id: 'ig1' } })).toEqual({ kind: 'account', id: 'ig1' });
+    expect(flowOwner({ trigger_config: { keywords: ['hi'] } })).toBeNull();
+    expect(flowOwner({ whatsapp_config_id: null, trigger_config: { instagram_account_id: 7 } })).toBeNull();
   });
 });

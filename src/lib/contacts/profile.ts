@@ -200,6 +200,9 @@ export interface ProfileConversation {
   status: string;
   last_message_text: string | null;
   last_message_at: string | null;
+  /** The WhatsApp number / Instagram account it is on (badges with 2+ of a kind); null when none. */
+  whatsapp_config_id: string | null;
+  instagram_account_id: string | null;
 }
 
 export interface ProfileOrder {
@@ -251,7 +254,8 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
       SELECT username FROM contact_channel_identities
       WHERE account_id=${ctx.accountId}::uuid AND contact_id=${contactId}::uuid AND channel='instagram' ORDER BY created_at`;
     const conversations = await tx.$queryRaw<(ProfileConversation & { created_at: Date; last_message_at: Date | null })[]>(Prisma.sql`
-      SELECT v.id::text, v.channel, v.status, left(v.last_message_text, 140) AS last_message_text, v.last_message_at, v.created_at
+      SELECT v.id::text, v.channel, v.status, left(v.last_message_text, 140) AS last_message_text, v.last_message_at, v.created_at,
+        v.whatsapp_config_id::text, v.instagram_account_id::text
       FROM conversations v
       WHERE v.account_id=${ctx.accountId}::uuid AND v.contact_id=${contactId}::uuid AND ${Prisma.raw(conversationVisibleSql('v'))}
       ORDER BY v.last_message_at DESC NULLS LAST, v.created_at DESC LIMIT 20`);
@@ -294,6 +298,7 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
       instagram_usernames: identities.flatMap((i) => (i.username ? [String(masked ? maskContactIdentifier(i.username) : i.username)] : [])),
       conversations: conversations.map((v) => ({
         id: v.id, channel: v.channel, status: v.status, last_message_text: v.last_message_text, last_message_at: iso(v.last_message_at),
+        whatsapp_config_id: v.whatsapp_config_id ?? null, instagram_account_id: v.instagram_account_id ?? null,
       })),
       orders: orders.map((o) => ({ ...o, total_minor: Number(o.total_minor), created_at: o.created_at.toISOString() })),
       timeline: events.slice(0, TIMELINE_LIMIT),

@@ -76,6 +76,7 @@ import {
   ShieldCheck,
   BellOff,
   CheckCheck,
+  AtSign,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { formatDistanceToNow } from 'date-fns';
@@ -119,6 +120,14 @@ import {
   useWhatsAppNumbers,
   type WhatsAppNumberDto,
 } from '@/components/settings/numbers/use-whatsapp-numbers';
+import {
+  accountOptionLabel,
+  ConversationAccountBadge,
+  inboxFilterAccounts,
+  NO_ACCOUNT,
+} from '@/components/instagram/conversation-account';
+import { useInstagramAccounts, type InstagramAccountOption } from '@/components/instagram/use-instagram-accounts';
+import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
   activeConversationId: string | null;
@@ -201,7 +210,15 @@ export function ConversationList({
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
   const { numbers } = useWhatsAppNumbers();
   const multiNumber = scope !== 'instagram' && numbers.length > 1;
-  const [numberFilter, setNumberFilter] = useState<string | null>(null);
+  // The number and Instagram account filters are remembered per inbox (account-filter-storage.ts).
+  // The list renders only in the browser (useSearchParams under Suspense), so the stored value is read at once.
+  const [storedFilter] = useState(() => readAccountFilter(scope));
+  const [numberFilter, setNumberFilter] = useState<string | null>(storedFilter.numberId);
+  // The same for Instagram: with two or more accounts each Instagram row names its account and a filter appears.
+  const tAccount = useTranslations('Instagram.accountPicker');
+  const igAccounts = useInstagramAccounts();
+  const multiAccount = scope !== 'whatsapp' && igAccounts.length > 1;
+  const [accountFilter, setAccountFilter] = useState<string | null>(storedFilter.instagramAccountId);
   // Channel filter: only the All view lists more than one channel.
   const tc = useTranslations('Inbox.channel');
   const allChannels = scope === 'all';
@@ -225,6 +242,27 @@ export function ConversationList({
       : activeNumberFilter === NO_NUMBER
         ? tn('picker.noNumber')
         : numberOptionLabel(filterNumbers.find((n) => n.id === activeNumberFilter)!, tn);
+  const filterAccounts = useMemo(
+    () => inboxFilterAccounts(igAccounts, conversations, accountFilter),
+    [igAccounts, conversations, accountFilter]
+  );
+  // A filter on an account that is gone from the workspace falls back to all.
+  const activeAccountFilter =
+    multiAccount && (accountFilter === NO_ACCOUNT || filterAccounts.some((a) => a.id === accountFilter))
+      ? accountFilter
+      : null;
+  const accountFilterLabel =
+    activeAccountFilter === null
+      ? tAccount('inboxFilter')
+      : activeAccountFilter === NO_ACCOUNT
+        ? tAccount('noAccount')
+        : accountOptionLabel(filterAccounts.find((a) => a.id === activeAccountFilter)!, tAccount);
+  // Written on change; an id the loaded lists no longer have is dropped from storage.
+  const numberIds = useMemo(() => numbers.map((n) => n.id), [numbers]);
+  const accountIds = useMemo(() => igAccounts.map((a) => a.id), [igAccounts]);
+  useEffect(() => {
+    writeAccountFilter(scope, withoutStaleIds({ numberId: numberFilter, instagramAccountId: accountFilter }, numberIds, accountIds));
+  }, [scope, numberFilter, accountFilter, numberIds, accountIds]);
 
   // Members of the caller's teams; null when the caller is in no team.
   const myTeam = useMyTeamMembers();
@@ -341,6 +379,7 @@ export function ConversationList({
       filter,
       channel: activeChannelFilter,
       numberId: activeNumberFilter,
+      instagramAccountId: activeAccountFilter,
       agent: agentFilter.agent,
       tagIds: selectedTagIds,
       company: selectedCompany,
@@ -348,7 +387,7 @@ export function ConversationList({
       search: debouncedSearch,
       session: sessionFilter,
     }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -619,16 +658,19 @@ export function ConversationList({
       tagIds: selectedTagIds,
       company: selectedCompany,
       numberId: scope === 'instagram' ? null : numberFilter,
+      // Only set when chosen, so views saved before the account filter compare equal.
+      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
       search,
-      channel: savedViewChannel(scope, activeChannelFilter, numberFilter),
+      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
     }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, search, scope, activeChannelFilter]
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter]
   );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
     setSelectedTagIds(next.tagIds);
     setSelectedCompany(next.company);
     setNumberFilter(next.numberId);
+    setAccountFilter(next.instagramAccountId ?? null);
     setSearch(next.search);
     if (allChannels) setChannelFilter(next.channel);
     selectFilter(next.filter);
@@ -741,11 +783,31 @@ export function ConversationList({
           },
         ]
       : []),
+    ...(multiAccount
+      ? [
+          {
+            id: 'igAccount',
+            label: tAccount('inboxFilter'),
+            icon: <AtSign />,
+            options: [
+              { id: '', label: tAccount('allAccounts'), reset: true, selected: activeAccountFilter === null, onSelect: () => setAccountFilter(null) },
+              ...filterAccounts.map((a) => ({
+                id: a.id,
+                label: accountOptionLabel(a, tAccount),
+                selected: activeAccountFilter === a.id,
+                onSelect: () => setAccountFilter(a.id),
+              })),
+              // No "No account" choice: an Instagram conversation always has its account (conversations_channel_sender_check).
+            ],
+          },
+        ]
+      : []),
   ];
   const pickedCount =
     selectedTagIds.length +
     (selectedCompany !== null ? 1 : 0) +
     (activeNumberFilter !== null ? 1 : 0) +
+    (activeAccountFilter !== null ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
     (consentFilter !== 'any' ? 1 : 0);
 
@@ -936,6 +998,12 @@ export function ConversationList({
       {activeNumberFilter !== null && (
         <button type="button" onClick={() => setNumberFilter(null)} className={chip}>
           <span className="max-w-28 truncate">{numberFilterLabel}</span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
+      {activeAccountFilter !== null && (
+        <button type="button" onClick={() => setAccountFilter(null)} className={chip}>
+          <span className="max-w-28 truncate">{accountFilterLabel}</span>
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
@@ -1141,6 +1209,7 @@ export function ConversationList({
                 tl={tl}
                 now={now}
                 numbers={multiNumber ? numbers : NO_NUMBERS}
+                igAccounts={multiAccount ? igAccounts : NO_ACCOUNTS}
                 multiChannel={allChannels}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
@@ -1423,6 +1492,8 @@ interface ConversationItemProps {
   now: number;
   /** The workspace's numbers when it has two or more, else empty. */
   numbers: WhatsAppNumberDto[];
+  /** The workspace's Instagram accounts when it has two or more, else empty. */
+  igAccounts: InstagramAccountOption[];
   /** The All view: every row names its channel. A channel inbox marks none. */
   multiChannel?: boolean;
   /** Stage 5: the member marked it a favourite. */
@@ -1443,6 +1514,7 @@ interface ConversationItemProps {
 }
 
 const NO_NUMBERS: WhatsAppNumberDto[] = [];
+const NO_ACCOUNTS: InstagramAccountOption[] = [];
 const NO_LABELS: ConversationLabel[] = [];
 
 /** The labels of one conversation, in the workspace's label order. */
@@ -1459,6 +1531,7 @@ function ConversationItem({
   tl,
   now,
   numbers,
+  igAccounts,
   multiChannel = false,
   favourite = false,
   labels = NO_LABELS,
@@ -1596,6 +1669,9 @@ function ConversationItem({
           {multiChannel && <ChannelBadge channel={channel} showWhatsApp compact />}
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />
+          )}
+          {channel === 'instagram' && (
+            <ConversationAccountBadge conversation={conversation} accounts={igAccounts} className="min-w-0" />
           )}
           {reminderAt && (
             <span

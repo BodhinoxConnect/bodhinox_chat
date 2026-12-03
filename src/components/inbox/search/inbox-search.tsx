@@ -1,6 +1,6 @@
 'use client';
 
-// Inbox message search: a query box with number / status / assignee / date
+// Inbox message search: a query box with number / Instagram account / status / assignee / date
 // filters over GET /api/inbox/search. Snippets are rendered as text runs
 // (search-snippet.ts markers), never as HTML. Picking a result calls
 // onOpen(conversationId, messageId); the page opens the conversation and the
@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { InstagramAccountSelect } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
 import { fetchSearchPage, type SearchFailure } from './search-request';
 
@@ -23,6 +25,8 @@ export interface InboxSearchProps {
 
 export interface InboxSearchFilterState {
   whatsappConfigId: string | null;
+  /** Offered with two or more Instagram accounts; absent or null for every account. */
+  instagramAccountId?: string | null;
   status: '' | 'open' | 'closed';
   assignee: '' | 'me' | 'unassigned';
   /** Local calendar dates, YYYY-MM-DD, inclusive. */
@@ -38,7 +42,7 @@ export interface InboxSearchHitDto {
   contact_name: string | null;
 }
 
-const EMPTY_FILTERS: InboxSearchFilterState = { whatsappConfigId: null, status: '', assignee: '', from: '', to: '' };
+const EMPTY_FILTERS: InboxSearchFilterState = { whatsappConfigId: null, instagramAccountId: null, status: '', assignee: '', from: '', to: '' };
 const DEBOUNCE_MS = 300;
 const SELECT_CLASS = 'border-border bg-card text-foreground h-8 rounded-md border px-2 text-sm';
 
@@ -54,6 +58,7 @@ export function localDayStart(date: string, addDays = 0): string | null {
 export function buildInboxSearchUrl(query: string, filters: InboxSearchFilterState, cursor?: string | null): string {
   const params = new URLSearchParams({ q: query });
   if (filters.whatsappConfigId) params.set('whatsapp_config_id', filters.whatsappConfigId);
+  if (filters.instagramAccountId) params.set('instagram_account_id', filters.instagramAccountId);
   if (filters.status) params.set('status', filters.status);
   if (filters.assignee) params.set('assignee', filters.assignee);
   const from = filters.from ? localDayStart(filters.from) : null;
@@ -70,6 +75,8 @@ export function InboxSearch({ onOpen }: InboxSearchProps) {
   const t = useTranslations('InboxSearch');
   const format = useFormatter();
   const { numbers } = useWhatsAppNumbers();
+  const igAccounts = useInstagramAccounts();
+  const tAccount = useTranslations('Instagram.accountPicker');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<InboxSearchFilterState>(EMPTY_FILTERS);
   const [results, setResults] = useState<InboxSearchHitDto[]>([]);
@@ -150,6 +157,15 @@ export function InboxSearch({ onOpen }: InboxSearchProps) {
             value={filters.whatsappConfigId}
             onChange={(v) => setFilter('whatsappConfigId', v)}
             emptyLabel={t('allNumbers')}
+            className={SELECT_CLASS}
+          />
+        )}
+        {igAccounts.length > 1 && (
+          <InstagramAccountSelect
+            accounts={igAccounts}
+            value={filters.instagramAccountId ?? null}
+            onChange={(v) => setFilter('instagramAccountId', v)}
+            emptyLabel={tAccount('allAccounts')}
             className={SELECT_CLASS}
           />
         )}

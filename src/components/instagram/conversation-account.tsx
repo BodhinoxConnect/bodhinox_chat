@@ -1,0 +1,105 @@
+'use client';
+
+// Which Instagram account a conversation is on, for the inbox list, its account
+// filter, the thread header and the contact screens: the Instagram twin of
+// ConversationNumberBadge. Shown only when the workspace has two or more
+// Instagram accounts; with one account nothing changes on screen.
+
+import { useTranslations } from 'next-intl';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import type { InstagramAccountOption } from './use-instagram-accounts';
+
+/** Filter value for Instagram conversations whose account is gone. */
+export const NO_ACCOUNT = 'none';
+
+type OnAccount = { channel?: string | null; instagram_account_id?: string | null };
+
+export function conversationAccountId(conversation: object): string | null {
+  return (conversation as OnAccount).instagram_account_id ?? null;
+}
+
+/**
+ * The accounts the inbox filter offers: connected ones, the current filter, and
+ * a disconnected account that listed conversations are still on, so its
+ * history stays reachable.
+ */
+export function inboxFilterAccounts<T extends Pick<InstagramAccountOption, 'id' | 'status'>>(
+  accounts: T[],
+  conversations: object[],
+  currentId: string | null
+): T[] {
+  const withHistory = new Set(conversations.map(conversationAccountId));
+  return accounts.filter((a) => a.status !== 'disconnected' || a.id === currentId || withHistory.has(a.id));
+}
+
+type AccountT = (key: 'disconnectedSuffix', values: { name: string }) => string;
+
+/** The account's label, marked "(disconnected)" for a disconnected account. */
+export function accountOptionLabel(a: Pick<InstagramAccountOption, 'label' | 'status'>, t: AccountT): string {
+  return a.status === 'disconnected' ? t('disconnectedSuffix', { name: a.label }) : a.label;
+}
+
+/** The badge's text, or null when it is not shown (one account or fewer, or not an Instagram chat). */
+export function conversationAccountLabel(
+  conversation: object,
+  accounts: Pick<InstagramAccountOption, 'id' | 'label'>[],
+  noAccount: string
+): string | null {
+  if (accounts.length < 2 || (conversation as OnAccount).channel !== 'instagram') return null;
+  const id = conversationAccountId(conversation);
+  return (id ? accounts.find((a) => a.id === id)?.label : undefined) ?? noAccount;
+}
+
+interface ConversationAccountBadgeProps {
+  conversation: object;
+  accounts: InstagramAccountOption[];
+  className?: string;
+}
+
+export function ConversationAccountBadge({ conversation, accounts, className }: ConversationAccountBadgeProps) {
+  const t = useTranslations('Instagram.accountPicker');
+  const label = conversationAccountLabel(conversation, accounts, t('noAccount'));
+  if (label === null) return null;
+  return (
+    <span
+      className={cn('text-muted-foreground inline-flex max-w-full min-w-0 items-center text-[10px]', className)}
+      title={t('onAccount', { name: label })}
+    >
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+/** The menu value standing for "every account" (null). */
+const ALL_ACCOUNTS = '__all__';
+
+interface InstagramAccountSelectProps {
+  accounts: InstagramAccountOption[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+  emptyLabel: string;
+  className?: string;
+}
+
+/** A menu of the workspace's Instagram accounts (the twin of NumberSelect); the empty choice maps to null. */
+export function InstagramAccountSelect({ accounts, value, onChange, emptyLabel, className }: InstagramAccountSelectProps) {
+  const t = useTranslations('Instagram.accountPicker');
+  const options = [
+    { value: ALL_ACCOUNTS, label: emptyLabel },
+    ...accounts.map((a) => ({ value: a.id, label: accountOptionLabel(a, t) })),
+  ];
+  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  return (
+    <Select value={value ?? ALL_ACCOUNTS} onValueChange={(next) => onChange(!next || next === ALL_ACCOUNTS ? null : String(next))}>
+      <SelectTrigger aria-label={t('inboxFilter')} className={cn('min-h-11 w-full bg-card sm:min-h-9', className)}>
+        <SelectValue>{(v: string) => labelOf(v)}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

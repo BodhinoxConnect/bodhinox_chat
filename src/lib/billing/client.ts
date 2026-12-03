@@ -3,11 +3,11 @@
 // Browser view of the workspace plan, for upgrade badges. The server
 // enforces every feature and limit; this only explains a disabled control.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authFetch } from '@/lib/auth/client';
 import { useAuth } from '@/hooks/use-auth';
 import type { Entitlements } from './entitlements';
-import type { Feature } from './entitlements-catalogue';
+import type { Feature, LimitKey } from './entitlements-catalogue';
 
 export type PlanView = Entitlements & { usage: Record<string, number> };
 
@@ -69,4 +69,25 @@ export function usePlan(): PlanView | null {
 /** False only when the plan is known and lacks the feature. */
 export function planAllows(plan: PlanView | null, feature: Feature): boolean {
   return plan === null || plan.features[feature];
+}
+
+/** What a capped limit uses against its cap; null while loading, when unreadable and when unlimited. */
+export function limitUsage(plan: PlanView | null | undefined, key: LimitKey): { used: number; limit: number } | null {
+  const limit = plan?.limits[key];
+  if (!plan || limit === null || limit === undefined) return null;
+  return { used: plan.usage[key] ?? 0, limit };
+}
+
+/**
+ * limitUsage for a settings list; when the number of items it shows changes
+ * (one connected or removed), the plan is read again so the line follows.
+ */
+export function useLimitUsage(key: LimitKey, listed: number): { used: number; limit: number } | null {
+  const { plan } = usePlanState();
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== listed) invalidatePlan();
+    seen.current = listed;
+  }, [listed]);
+  return limitUsage(plan, key);
 }

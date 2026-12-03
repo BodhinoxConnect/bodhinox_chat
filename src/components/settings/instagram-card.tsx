@@ -42,6 +42,7 @@ import type { InstagramAccountView } from '@/lib/instagram/connection';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { PageLoading } from '@/components/ui/page-loading';
 import { cn } from '@/lib/utils';
+import { useLimitUsage } from '@/lib/billing/client';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSwitchRow } from './settings-row';
 
 type Status =
@@ -89,6 +90,7 @@ const call = instagramCall;
 
 export function InstagramCard() {
   const t = useTranslations('Settings.instagram');
+  const tAccounts = useTranslations('Instagram.accountPicker');
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canEdit = !!accountRole && hasMinRole(accountRole, 'admin');
@@ -178,6 +180,12 @@ export function InstagramCard() {
 
   const accounts = status?.enabled ? status.accounts : [];
   const live = accounts.filter((a) => a.status !== 'disconnected');
+  // "2 of 5 accounts used" against the plan, with two or more accounts (one account looks as before);
+  // no line when the plan is unlimited (or Instagram is off).
+  const usage = useLimitUsage('instagram_accounts', live.length);
+  const usageLine = usage && status?.enabled && accounts.length > 1
+    ? <span className="block">{tAccounts('accountsUsed', { used: usage.used, limit: usage.limit })}</span>
+    : null;
   const enabled = status?.enabled ? status : null;
   // The comments switch is an Instagram Login choice; a Unified Login configuration fixes its own permissions.
   const showCommentsSwitch = !!enabled && defaultMethod(enabled) === 'instagram_login';
@@ -186,7 +194,7 @@ export function InstagramCard() {
     <div className="space-y-6">
       <SettingsGroup
         title={<><AtSign className="size-4" aria-hidden="true" /> {t('title')}</>}
-        footer={status?.enabled && !canEdit ? <>{t('description')} {t('memberReadOnly')}</> : t('description')}
+        footer={<>{status?.enabled && !canEdit ? <>{t('description')} {t('memberReadOnly')}</> : t('description')}{usageLine}</>}
         action={enabled && canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
             {enabled.unifiedPageAvailable && (

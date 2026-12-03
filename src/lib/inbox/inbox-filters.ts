@@ -145,6 +145,8 @@ export interface InboxListQuery {
   channel: ListChannel | null;
   /** A WhatsApp number id, 'none' for conversations without one, or null. */
   numberId: string | null;
+  /** An Instagram account id, 'none' for Instagram conversations without one, or null. */
+  instagramAccountId: string | null;
   agent: AgentFilter | null;
   /** Contact tags, OR-matched. */
   tagIds: string[];
@@ -170,6 +172,7 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
   if (query.filter !== 'all') params.set('filter', query.filter);
   if (query.channel) params.set('channel', query.channel);
   if (query.numberId) params.set('number', query.numberId);
+  if (query.instagramAccountId) params.set('ig_account', query.instagramAccountId);
   if (query.agent) {
     params.set('agent', query.agent.memberId);
     params.set('agentMode', query.agent.mode);
@@ -190,6 +193,7 @@ export function parseListQuery(params: URLSearchParams): InboxListQuery {
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
     value !== null && allowed.includes(value) ? (value as T) : fallback;
   const number = params.get('number');
+  const igAccount = params.get('ig_account');
   const agent = params.get('agent');
   const company = params.get('company');
   return {
@@ -197,6 +201,7 @@ export function parseListQuery(params: URLSearchParams): InboxListQuery {
     filter: parseInboxFilter(params.get('filter')),
     channel: CHANNELS.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
     numberId: number === 'none' ? 'none' : number && LIST_UUID.test(number) ? number.toLowerCase() : null,
+    instagramAccountId: igAccount === 'none' ? 'none' : igAccount && LIST_UUID.test(igAccount) ? igAccount.toLowerCase() : null,
     agent: agent && LIST_UUID.test(agent)
       ? { memberId: agent.toLowerCase(), mode: params.get('agentMode') === 'handled' ? 'handled' : 'assigned' }
       : null,

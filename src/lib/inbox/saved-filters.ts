@@ -19,6 +19,11 @@ export interface InboxFilters {
   company: string | null;
   /** WhatsApp number id, `'none'` for conversations without one, or null for all. */
   numberId: string | null;
+  /**
+   * Instagram account id, `'none'` for Instagram conversations without one.
+   * Absent (views saved before the account filter, or none chosen) for all accounts.
+   */
+  instagramAccountId?: string | null;
   /** Free-text search over the loaded list. */
   search: string;
   /**
@@ -79,11 +84,17 @@ export function parseInboxFilters(value: unknown): InboxFilters {
     : isUuid(input.numberId)
       ? input.numberId.toLowerCase()
       : null;
+  const instagramAccountId = input.instagramAccountId === 'none'
+    ? 'none'
+    : isUuid(input.instagramAccountId)
+      ? input.instagramAccountId.toLowerCase()
+      : null;
   // A number filter only ever matched WhatsApp conversations, so a view
-  // without a channel that filters by number is a WhatsApp view.
+  // without a channel that filters by number is a WhatsApp view (and one
+  // that filters by Instagram account only, an Instagram view).
   const channel: Channel | null = input.channel === 'whatsapp' || input.channel === 'instagram'
     ? input.channel
-    : numberId !== null ? 'whatsapp' : null;
+    : numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null;
   return {
     filter: parseInboxFilter(typeof input.filter === 'string' ? input.filter : null),
     session: SESSIONS.includes(input.session as SessionFilter) ? (input.session as SessionFilter) : 'all',
@@ -91,6 +102,8 @@ export function parseInboxFilters(value: unknown): InboxFilters {
     company: text(input.company) || null,
     // Instagram conversations have no number.
     numberId: channel === 'instagram' ? null : numberId,
+    // WhatsApp conversations have no Instagram account; the key is left out when there is none.
+    ...(channel !== 'whatsapp' && instagramAccountId !== null ? { instagramAccountId } : {}),
     search: text(input.search),
     channel,
   };
@@ -99,11 +112,17 @@ export function parseInboxFilters(value: unknown): InboxFilters {
 /**
  * The channel a view saved from an inbox of `scope` belongs to: a channel
  * inbox's own channel; in the All view its channel filter, else WhatsApp when
- * it filters by number (the same rule parseInboxFilters reads back).
+ * it filters by number, Instagram when it filters by account only (the same
+ * rule parseInboxFilters reads back).
  */
-export function savedViewChannel(scope: InboxScope, channelFilter: Channel | null, numberId: string | null): Channel | null {
+export function savedViewChannel(
+  scope: InboxScope,
+  channelFilter: Channel | null,
+  numberId: string | null,
+  instagramAccountId: string | null = null
+): Channel | null {
   if (scope !== 'all') return scope;
-  return channelFilter ?? (numberId !== null ? 'whatsapp' : null);
+  return channelFilter ?? (numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null);
 }
 
 /**
@@ -139,6 +158,7 @@ export function sameInboxFilters(a: InboxFilters, b: InboxFilters): boolean {
     && tags(a.tagIds) === tags(b.tagIds)
     && (a.company ?? null) === (b.company ?? null)
     && (a.numberId ?? null) === (b.numberId ?? null)
+    && (a.instagramAccountId ?? null) === (b.instagramAccountId ?? null)
     && a.search.trim() === b.search.trim()
     && (a.channel ?? null) === (b.channel ?? null);
 }

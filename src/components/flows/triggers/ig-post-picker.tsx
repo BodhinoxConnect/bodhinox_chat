@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { Check, Clapperboard, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useInstagramAccounts as useWorkspaceInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
 import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
@@ -21,26 +22,9 @@ import type { InstagramMedia } from "@/lib/instagram/graph";
 /** A connected account for the trigger pickers; `username` (without @) builds ref links. */
 export interface PickerAccount { id: string; label: string; username?: string | null }
 
-interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string }
-
 /** The workspace's live Instagram accounts; empty while Instagram is off or on failure. */
 export function useInstagramAccounts(): PickerAccount[] {
-  const [accounts, setAccounts] = useState<PickerAccount[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    authFetch("/api/instagram/status", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { enabled?: boolean; accounts?: StatusAccount[] } | null) => {
-        if (cancelled || !json?.enabled || !Array.isArray(json.accounts)) return;
-        setAccounts(json.accounts.filter((a) => a.status !== "disconnected")
-          .map((a) => ({ id: a.id, label: a.username ? `@${a.username}` : a.name ?? a.igUserId, username: a.username })));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return accounts;
+  return useWorkspaceInstagramAccounts({ connectedOnly: true });
 }
 
 /**

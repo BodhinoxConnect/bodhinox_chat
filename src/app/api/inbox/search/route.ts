@@ -1,4 +1,4 @@
-// GET /api/inbox/search?q=&whatsapp_config_id=&status=&assignee=&from=&to=&cursor=&limit=
+// GET /api/inbox/search?q=&whatsapp_config_id=&instagram_account_id=&status=&assignee=&from=&to=&cursor=&limit=
 //   Any member who can read conversations (viewer+), rate limited per user.
 //   q: 1..200 chars after trimming. status: open|pending|closed. assignee: me|unassigned|<user uuid>.
 //   from/to: ISO 8601 datetimes, from inclusive, to exclusive. limit: 1..50 (default 20).

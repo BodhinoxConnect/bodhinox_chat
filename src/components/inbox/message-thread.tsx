@@ -25,6 +25,8 @@ import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
 import { cn } from '@/lib/utils';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
+import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
@@ -296,6 +298,8 @@ export function MessageThread({
   const tTimer = useTranslations('Inbox.sessionTimer');
   // Which number this conversation is on (shown with 2+ numbers only).
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
+  // Which Instagram account it is on (shown with 2+ accounts only).
+  const instagramAccounts = useInstagramAccounts();
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
@@ -1535,6 +1539,11 @@ export function MessageThread({
               {!isInstagram && (
                 <span className="hidden shrink-0 @2xl:inline-flex">
                   <ConversationNumberBadge conversation={conversation} numbers={whatsappNumbers} />
+                </span>
+              )}
+              {isInstagram && instagramAccounts.length > 1 && (
+                <span className="hidden shrink-0 @2xl:inline-flex">
+                  <ConversationAccountBadge conversation={conversation} accounts={instagramAccounts} />
                 </span>
               )}
               {!isInstagram && (

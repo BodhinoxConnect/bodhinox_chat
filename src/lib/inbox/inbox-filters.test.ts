@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesInboxFilter, parseInboxFilter } from './inbox-filters';
+import { listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -79,5 +79,25 @@ describe('the Failed folder', () => {
     expect(matchesInboxFilter({ ...conversation, id: 'c2' }, 'failed', now, undefined, { failedIds })).toBe(false);
     // Before the list loads nothing matches.
     expect(matchesInboxFilter({ ...conversation, id: 'c1' }, 'failed', now)).toBe(false);
+  });
+});
+
+describe('the Instagram account list filter (?ig_account=)', () => {
+  const ACCOUNT = 'AAAAAAAA-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  it('reads a valid id (lower-cased), none, and ignores junk', () => {
+    expect(parseListQuery(new URLSearchParams({ ig_account: ACCOUNT })).instagramAccountId).toBe(ACCOUNT.toLowerCase());
+    expect(parseListQuery(new URLSearchParams({ ig_account: 'none' })).instagramAccountId).toBe('none');
+    for (const junk of ['abc', "x' OR 1=1", '', 'NONE'])
+      expect(parseListQuery(new URLSearchParams({ ig_account: junk })).instagramAccountId).toBeNull();
+    expect(parseListQuery(new URLSearchParams()).instagramAccountId).toBeNull();
+  });
+  it('round-trips through the URL and is left out when unset', () => {
+    const base = parseListQuery(new URLSearchParams());
+    expect(listQueryParams(base).has('ig_account')).toBe(false);
+    const query = { ...base, scope: 'instagram' as const, instagramAccountId: ACCOUNT.toLowerCase() };
+    expect(parseListQuery(listQueryParams(query))).toEqual(query);
+    // Beside a number filter (the All view): both are kept.
+    const both = { ...base, numberId: 'none', instagramAccountId: 'none' };
+    expect(parseListQuery(listQueryParams(both))).toEqual(both);
   });
 });
