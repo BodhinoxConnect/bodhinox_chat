@@ -35,10 +35,11 @@ const TAB_TRIGGERS = {
 
 /**
  * The AI page, five tabs: Agents (several agents with their test chat),
- * Knowledge (the ask box and the sources), Assistant features (switches, token
- * budget and where tokens went), Setup (step 1 connects the provider, then the
- * business profile wizard) and Activity (Quality, Learnings, Usage and the
- * activity log: a segmented control over the sections the role may see).
+ * Knowledge (the ask box and the sources), Behaviour (the assistant feature
+ * switches, token budget and where tokens went), Activity (Quality, Learnings,
+ * Usage and the activity log: a segmented control over the sections the role
+ * may see) and Setup (provider, key and test first, the technical options under
+ * Advanced, then the business profile wizard).
  */
 export default function AgentsPage() {
   const t = useTranslations('AiStudio');
@@ -139,7 +140,8 @@ export default function AgentsPage() {
           )}
 
           <TabsContent value="setup" className="mt-5 space-y-6">
-            {/* Step 1: connect the provider (provider, model, key, Test connection), then behaviour and limits. */}
+            {/* Step 1: connect the provider (provider, key, Test connection), then replies; model ids, base URL,
+                embeddings key and limits are under Advanced. */}
             <div ref={providerRef} className="scroll-mt-4">
               <AiConfig />
             </div>

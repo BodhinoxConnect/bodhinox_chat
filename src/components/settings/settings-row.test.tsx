@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 const LONG = 'A sentence-long explanation of what this setting does and when a team would change it.';
 const render = (node: React.ReactNode) =>
@@ -17,6 +17,15 @@ describe('settings helper text', () => {
     const short = render(<SettingsRow label="Limit" hint="Per day"><input /></SettingsRow>);
     expect(short).not.toContain('data-slot="info-hint"');
     expect(short).toContain('>Per day</span>');
+  });
+
+  it('folds a long switch-row description behind an info button and keeps a short one under the title', () => {
+    const long = render(<SettingsSwitchRow title="Auto-resolve" description={LONG} control={<input type="checkbox" />} />);
+    expect(long).toMatch(new RegExp(`<button[^>]*data-slot="info-hint"[^>]*>.*<span class="sr-only">${LONG}</span>`));
+    expect(long).not.toContain('mt-0.5 text-xs text-muted-foreground');
+    const short = render(<SettingsSwitchRow title="Auto-resolve" description="After 24 hours" control={<input type="checkbox" />} />);
+    expect(short).not.toContain('data-slot="info-hint"');
+    expect(short).toContain('>After 24 hours</div>');
   });
 
   it('folds a long group note beside the title, and leaves it under an untitled group', () => {

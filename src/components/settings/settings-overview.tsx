@@ -18,6 +18,21 @@ import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
 import { SettingsPanel } from './settings-row';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import type { IntegrationHealthRow } from '@/lib/platform/health';
+
+/** The Overview's groups, in order: each status row sits under one short heading. */
+type TileGroup = 'channels' | 'workspace' | 'account' | 'you';
+const TILE_GROUPS: readonly TileGroup[] = ['channels', 'workspace', 'account', 'you'];
+
+/** Connected tools and those needing attention, not counting the channels (they have their own rows). Pure. */
+export function integrationCounts(rows: IntegrationHealthRow[] | null): { connected: number; attention: number } | null {
+  if (!rows) return null;
+  const tools = rows.filter((row) => row.kind !== 'whatsapp' && row.kind !== 'instagram');
+  return {
+    connected: tools.filter((row) => row.state === 'ok').length,
+    attention: tools.filter((row) => row.state === 'attention').length,
+  };
+}
 
 interface OverviewCounts {
   members: number | null;
@@ -47,6 +62,8 @@ export function SettingsOverview({
   const t = useTranslations('Settings.overview');
   const tRoles = useTranslations('Settings.roles');
   const tSections = useTranslations('Settings.sections');
+  const tSettings = useTranslations('Settings');
+  const tChannels = useTranslations('Channels.settings');
   // The Instagram tile reads the shared channel state (no extra request).
   const { data: channels, loading: channelsLoading } = useWorkspaceChannels();
   const instagram = channels?.channels.instagram ?? null;
@@ -59,6 +76,9 @@ export function SettingsOverview({
   // from blanking the rest of the landing.
   const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
   const [whatsappLoading, setWhatsappLoading] = useState(true);
+  // Connected tools for the Integrations row (the same health list Integrations reads).
+  const [integrations, setIntegrations] = useState<IntegrationHealthRow[] | null>(null);
+  const [integrationsLoading, setIntegrationsLoading] = useState(true);
 
   useEffect(() => {
     if (!user || !accountId) return;
@@ -148,6 +168,17 @@ export function SettingsOverview({
       setWhatsappLoading(false);
     })();
 
+    // Integration health — independent too, so a slow check never blanks the other rows.
+    (async () => {
+      setIntegrationsLoading(true);
+      const list = await authFetch('/api/integrations/health', { cache: 'no-store' })
+        .then(async (r) => (r.ok ? ((await r.json()).integrations as IntegrationHealthRow[]) : null))
+        .catch(() => null);
+      if (cancelled) return;
+      setIntegrations(list);
+      setIntegrationsLoading(false);
+    })();
+
     return () => {
       cancelled = true;
     };
@@ -165,13 +196,16 @@ export function SettingsOverview({
 
   // Per-tile loading + subtitle. `null` counts render as a graceful
   // fallback so a single failed query never blanks a tile.
+  const tools = integrationCounts(integrations);
   const tiles: {
     section: SettingsSection;
+    group: TileGroup;
     loading: boolean;
     subtitle: ReactNode;
   }[] = [
     {
       section: 'whatsapp',
+      group: 'channels',
       loading: whatsappLoading,
       subtitle: !whatsapp?.configured ? (
         t('notSetup')
@@ -187,6 +221,7 @@ export function SettingsOverview({
     },
     {
       section: 'instagram',
+      group: 'channels',
       loading: !instagram && channelsLoading,
       subtitle: instagram?.state === 'live' ? (
         <>
@@ -202,6 +237,7 @@ export function SettingsOverview({
     },
     {
       section: 'members',
+      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.members == null
@@ -214,6 +250,7 @@ export function SettingsOverview({
     },
     {
       section: 'templates',
+      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.templates == null
@@ -226,11 +263,13 @@ export function SettingsOverview({
     },
     {
       section: 'deals',
+      group: 'workspace',
       loading: false,
       subtitle: `${defaultCurrency} — ${currencyLabel}`,
     },
     {
       section: 'fields',
+      group: 'workspace',
       loading: countsLoading,
       subtitle:
         counts?.tags == null && counts?.customFields == null
@@ -240,7 +279,24 @@ export function SettingsOverview({
             })}`,
     },
     {
+      section: 'integrations',
+      group: 'account',
+      loading: integrationsLoading,
+      subtitle: !tools ? (
+        t('integrationsHint')
+      ) : tools.connected === 0 && tools.attention === 0 ? (
+        t('noIntegrations')
+      ) : (
+        <>
+          <StatusDot tone={tools.attention ? 'muted' : 'ok'} />{' '}
+          {t('integrationsConnected', { count: tools.connected })}
+          {tools.attention ? ` · ${t('integrationsAttention', { count: tools.attention })}` : ''}
+        </>
+      ),
+    },
+    {
       section: 'appearance',
+      group: 'you',
       loading: false,
       subtitle: t('appearance', { mode: cap(mode), theme: themeName }),
     },
@@ -276,33 +332,42 @@ export function SettingsOverview({
         ) : null}
       </SettingsPanel>
 
-      {/* Status tiles */}
-      <GroupedList className="mt-6">
-        {tiles.filter(({ section }) => !hidden?.has(section)
+      {/* Status rows, one short group each: channels, workspace, account tools, you. */}
+      {TILE_GROUPS.map((group) => {
+        const rows = tiles.filter((tile) => tile.group === group && !hidden?.has(tile.section)
           // Instagram's row shows once its channel state says it is in use.
-          && (section !== 'instagram' || instagram?.enabled === true)).map(({ section, loading, subtitle }) => {
-          const meta = SECTION_META[section];
-          const Icon = meta.icon;
-          return (
-            <GroupedListRow
-              key={section}
-              onClick={() => onSelect(section)}
-              chevron
-              leading={
-                <span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
-                  <Icon className="size-4" />
-                </span>
-              }
-              title={tSections(section)}
-              subtitle={loading ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Loader2 className="size-3 animate-spin" /> {t('loading')}
-                </span>
-              ) : subtitle}
-            />
-          );
-        })}
-      </GroupedList>
+          && (tile.section !== 'instagram' || instagram?.enabled === true));
+        if (rows.length === 0) return null;
+        const heading = group === 'channels' ? tChannels('title')
+          : group === 'you' ? tSettings('members.you')
+          : tSettings(`groups.${group}`);
+        return (
+          <GroupedList key={group} className="mt-6" header={heading}>
+            {rows.map(({ section, loading, subtitle }) => {
+              const meta = SECTION_META[section];
+              const Icon = meta.icon;
+              return (
+                <GroupedListRow
+                  key={section}
+                  onClick={() => onSelect(section)}
+                  chevron
+                  leading={
+                    <span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
+                      <Icon className="size-4" />
+                    </span>
+                  }
+                  title={tSections(section)}
+                  subtitle={loading ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="size-3 animate-spin" /> {t('loading')}
+                    </span>
+                  ) : subtitle}
+                />
+              );
+            })}
+          </GroupedList>
+        );
+      })}
     </section>
   );
 }

@@ -150,7 +150,7 @@ describe('AI activity loader', () => {
 
 describe('AI Agents tabs', () => {
   it('has at most five tabs, with Learnings, Usage and Quality inside Activity', () => {
-    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'features', 'setup', 'activity']);
+    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'features', 'activity', 'setup']);
     expect(visibleActivitySections('owner')).toEqual(['quality', 'learnings', 'usage', 'log']);
   });
 

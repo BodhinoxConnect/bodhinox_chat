@@ -3,7 +3,7 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, ChevronRight, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -64,6 +64,8 @@ export function AiConfig() {
   // The model picker shows "Other…" (free text) for an unlisted id, or when chosen.
   const [otherModel, setOtherModel] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Model ids, base URL, embeddings key, the reply cap and the knowledge base sit under "Advanced".
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const [configured, setConfigured] = useState(false);
   const [provider, setProvider] = useState<AiProvider>('openai');
@@ -190,7 +192,8 @@ export function AiConfig() {
       setApiKey(savedProvider === 'openai_compatible' && isOpenRouterBaseUrl(savedBaseUrl) && hasStoredKey ? MASKED_KEY : '');
     } else {
       handleProviderChange(next as AiProvider);
-      if (next === 'openai_compatible') setBaseUrl('');
+      // An OpenAI-compatible API needs its base URL and model id: open Advanced where they are.
+      if (next === 'openai_compatible') { setBaseUrl(''); setAdvancedOpen(true); }
     }
     setShowKey(false);
   };
@@ -242,10 +245,12 @@ export function AiConfig() {
 
   const handleSave = async () => {
     if (!model.trim()) {
+      setAdvancedOpen(true);
       toast.error(t('missingModel'));
       return;
     }
     if (provider === 'openai_compatible' && !baseUrl.trim()) {
+      setAdvancedOpen(true);
       toast.error(t('missingBaseUrl'));
       return;
     }
@@ -382,80 +387,6 @@ export function AiConfig() {
             </Select>
           </SettingsRow>
 
-          <SettingsRow label={t('model')} htmlFor={modelList.length ? 'ai-model-pick' : 'ai-model'}>
-            {modelList.length > 0 && (
-              <Select
-                value={modelPick}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  if (v === OTHER_MODEL) { setOtherModel(true); return; }
-                  setOtherModel(false);
-                  setModel(v);
-                }}
-                disabled={disabled}
-              >
-                <SelectTrigger id="ai-model-pick">
-                  <SelectValue>
-                    {modelPick === OTHER_MODEL ? t('otherModel') : modelPick === modelList[0] ? t('recommendedModel', { model: modelPick }) : modelPick}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {modelList.map((id, i) => (
-                    <SelectItem key={id} value={id}>{i === 0 ? t('recommendedModel', { model: id }) : id}</SelectItem>
-                  ))}
-                  <SelectItem value={OTHER_MODEL}>{t('otherModel')}</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-            {modelPick === OTHER_MODEL && (
-              <Input
-                id="ai-model"
-                aria-label={t('modelId')}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
-                disabled={disabled}
-                className={modelList.length > 0 ? 'mt-2' : undefined}
-              />
-            )}
-          </SettingsRow>
-
-          {openRouter && (
-            <SettingsRow
-              label={t('freeModels')}
-              htmlFor="ai-free-model"
-              hint={modelsLoading ? t('loadingFreeModels') : !catalogAvailable ? t('freeModelsUnavailable') : t('openRouterHint')}
-            >
-              <Select value={model || OPENROUTER_FREE_MODEL} onValueChange={(v) => { if (v) setModel(v); }} disabled={disabled || modelsLoading}>
-                <SelectTrigger id="ai-free-model">
-                  <SelectValue>
-                    {model === OPENROUTER_FREE_MODEL || !model ? t('automaticFreeModel') : freeModels.find((item) => item.id === model)?.name ?? model}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={OPENROUTER_FREE_MODEL}>{t('automaticFreeModel')}</SelectItem>
-                  {model && model !== OPENROUTER_FREE_MODEL && !freeModels.some((item) => item.id === model) && <SelectItem value={model}>{model}</SelectItem>}
-                  {freeModels.filter((item) => item.id !== OPENROUTER_FREE_MODEL).map((item) => (
-                    <SelectItem key={item.id} value={item.id}>{item.name} ({item.id})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </SettingsRow>
-          )}
-
-          {provider === 'openai_compatible' && (
-            <SettingsRow label={t('baseUrl')} htmlFor="ai-base-url" hint={t('baseUrlHint')}>
-              <Input
-                id="ai-base-url"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://api.example.com/v1"
-                disabled={disabled}
-                autoComplete="off"
-              />
-            </SettingsRow>
-          )}
-
           {provider === 'gemini' ? (
             <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>
               {t('geminiEnvHint')}
@@ -506,34 +437,9 @@ export function AiConfig() {
               </p>
             </div>
           )}
-
-          <SettingsRow
-            label={t('embeddingsKey')}
-            htmlFor="ai-embeddings-key"
-            hint={`${t('optionalSemanticSearch')} ${t('embeddingsHint', { sameKeyText: provider === 'openai' ? t('sameKeyText') : '' })}`}
-          >
-            <Input
-              id="ai-embeddings-key"
-              type="password"
-              value={embeddingsKey}
-              onChange={(e) => {
-                setEmbeddingsKey(e.target.value);
-                setEmbeddingsKeyEdited(true);
-              }}
-              onFocus={() => {
-                if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                  setEmbeddingsKey('');
-                  setEmbeddingsKeyEdited(true);
-                }
-              }}
-              placeholder="sk-... (OpenAI)"
-              disabled={disabled}
-              autoComplete="off"
-            />
-          </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup title={t('behaviour')} footer={t('behaviourDesc')}>
+        <SettingsGroup title={t('repliesTitle')} footer={t('behaviourDesc')}>
           <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" className="sm:grid-cols-1 sm:items-start sm:gap-2">
             <Textarea
               id="ai-prompt"
@@ -587,25 +493,6 @@ export function AiConfig() {
             />
           )}
 
-          <SettingsRow label={t('maxAutoReplies')} htmlFor="ai-max" hint={t('maxAutoRepliesDesc')}>
-            <div className="flex sm:justify-end">
-              <Input
-                id="ai-max"
-                type="number"
-                min={1}
-                max={20}
-                value={maxPerConversation}
-                onChange={(e) =>
-                  setMaxPerConversation(
-                    Math.min(20, Math.max(1, Number(e.target.value) || 1)),
-                  )
-                }
-                disabled={disabled || !anyAutoReply}
-                className="w-24"
-              />
-            </div>
-          </SettingsRow>
-
           <SettingsRow label={t('handoffTo')} htmlFor="ai-handoff" hint={t('handoffToDesc')}>
             <Select
               value={handoffAgentId || HANDOFF_QUEUE}
@@ -637,15 +524,152 @@ export function AiConfig() {
           </SettingsRow>
         </SettingsGroup>
 
-        <AiKnowledgeCard
-          accountId={accountId}
-          canEdit={canEdit}
-          hasEmbeddingsKey={
-            embeddingsKeyEdited
-              ? embeddingsKey.trim().length > 0
-              : hasStoredEmbeddingsKey
-          }
-        />
+        {/* Advanced: the technical options, folded so setup starts with provider, key and test. */}
+        <div>
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            aria-controls="ai-advanced"
+            onClick={() => setAdvancedOpen((open) => !open)}
+            className="-ml-1 flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <ChevronRight aria-hidden className={cn('size-4 transition-transform duration-150', advancedOpen && 'rotate-90')} />
+            {t('advanced')}
+          </button>
+          {advancedOpen && (
+            <div id="ai-advanced" className="mt-3 space-y-6">
+              <SettingsGroup title={t('advancedTitle')}>
+                <SettingsRow label={t('model')} htmlFor={modelList.length ? 'ai-model-pick' : 'ai-model'}>
+                  {modelList.length > 0 && (
+                    <Select
+                      value={modelPick}
+                      onValueChange={(v) => {
+                        if (!v) return;
+                        if (v === OTHER_MODEL) { setOtherModel(true); return; }
+                        setOtherModel(false);
+                        setModel(v);
+                      }}
+                      disabled={disabled}
+                    >
+                      <SelectTrigger id="ai-model-pick">
+                        <SelectValue>
+                          {modelPick === OTHER_MODEL ? t('otherModel') : modelPick === modelList[0] ? t('recommendedModel', { model: modelPick }) : modelPick}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {modelList.map((id, i) => (
+                          <SelectItem key={id} value={id}>{i === 0 ? t('recommendedModel', { model: id }) : id}</SelectItem>
+                        ))}
+                        <SelectItem value={OTHER_MODEL}>{t('otherModel')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {modelPick === OTHER_MODEL && (
+                    <Input
+                      id="ai-model"
+                      aria-label={t('modelId')}
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                      disabled={disabled}
+                      className={modelList.length > 0 ? 'mt-2' : undefined}
+                    />
+                  )}
+                </SettingsRow>
+
+                {openRouter && (
+                  <SettingsRow
+                    label={t('freeModels')}
+                    htmlFor="ai-free-model"
+                    hint={modelsLoading ? t('loadingFreeModels') : !catalogAvailable ? t('freeModelsUnavailable') : t('openRouterHint')}
+                  >
+                    <Select value={model || OPENROUTER_FREE_MODEL} onValueChange={(v) => { if (v) setModel(v); }} disabled={disabled || modelsLoading}>
+                      <SelectTrigger id="ai-free-model">
+                        <SelectValue>
+                          {model === OPENROUTER_FREE_MODEL || !model ? t('automaticFreeModel') : freeModels.find((item) => item.id === model)?.name ?? model}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={OPENROUTER_FREE_MODEL}>{t('automaticFreeModel')}</SelectItem>
+                        {model && model !== OPENROUTER_FREE_MODEL && !freeModels.some((item) => item.id === model) && <SelectItem value={model}>{model}</SelectItem>}
+                        {freeModels.filter((item) => item.id !== OPENROUTER_FREE_MODEL).map((item) => (
+                          <SelectItem key={item.id} value={item.id}>{item.name} ({item.id})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </SettingsRow>
+                )}
+
+                {provider === 'openai_compatible' && (
+                  <SettingsRow label={t('baseUrl')} htmlFor="ai-base-url" hint={t('baseUrlHint')}>
+                    <Input
+                      id="ai-base-url"
+                      value={baseUrl}
+                      onChange={(e) => setBaseUrl(e.target.value)}
+                      placeholder="https://api.example.com/v1"
+                      disabled={disabled}
+                      autoComplete="off"
+                    />
+                  </SettingsRow>
+                )}
+
+                <SettingsRow
+                  label={t('embeddingsKey')}
+                  htmlFor="ai-embeddings-key"
+                  hint={`${t('optionalSemanticSearch')} ${t('embeddingsHint', { sameKeyText: provider === 'openai' ? t('sameKeyText') : '' })}`}
+                >
+                  <Input
+                    id="ai-embeddings-key"
+                    type="password"
+                    value={embeddingsKey}
+                    onChange={(e) => {
+                      setEmbeddingsKey(e.target.value);
+                      setEmbeddingsKeyEdited(true);
+                    }}
+                    onFocus={() => {
+                      if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
+                        setEmbeddingsKey('');
+                        setEmbeddingsKeyEdited(true);
+                      }
+                    }}
+                    placeholder="sk-... (OpenAI)"
+                    disabled={disabled}
+                    autoComplete="off"
+                  />
+                </SettingsRow>
+
+                <SettingsRow label={t('maxAutoReplies')} htmlFor="ai-max" hint={t('maxAutoRepliesDesc')}>
+                  <div className="flex sm:justify-end">
+                    <Input
+                      id="ai-max"
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={maxPerConversation}
+                      onChange={(e) =>
+                        setMaxPerConversation(
+                          Math.min(20, Math.max(1, Number(e.target.value) || 1)),
+                        )
+                      }
+                      disabled={disabled || !anyAutoReply}
+                      className="w-24"
+                    />
+                  </div>
+                </SettingsRow>
+              </SettingsGroup>
+
+              <AiKnowledgeCard
+                accountId={accountId}
+                canEdit={canEdit}
+                hasEmbeddingsKey={
+                  embeddingsKeyEdited
+                    ? embeddingsKey.trim().length > 0
+                    : hasStoredEmbeddingsKey
+                }
+              />
+            </div>
+          )}
+        </div>
 
         <div className="flex justify-end">
           <Button onClick={handleSave} disabled={disabled} className="min-h-11 sm:min-h-9">
