@@ -43,8 +43,21 @@ export interface FlowRow {
   folder_id?: string | null;
   /** Stage 5: whole-percent click-through rate; null when no tracked link was sent. */
   ctr?: number | null;
+  /** The WhatsApp number the flow triggers on; null for every number. */
+  whatsapp_config_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * The number or Instagram account a flow is tied to, for the list's muted
+ * label: its WhatsApp number, else its primary trigger's Instagram account.
+ * Null when it runs on every number and account.
+ */
+export function flowOwner(flow: Pick<FlowRow, 'whatsapp_config_id' | 'trigger_config'>): { kind: 'number' | 'account'; id: string } | null {
+  if (flow.whatsapp_config_id) return { kind: 'number', id: flow.whatsapp_config_id };
+  const account = (flow.trigger_config as { instagram_account_id?: unknown } | null)?.instagram_account_id;
+  return typeof account === 'string' && account ? { kind: 'account', id: account } : null;
 }
 
 /** A rule as GET /api/automations returns it (the fields the list reads). */

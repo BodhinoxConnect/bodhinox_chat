@@ -68,6 +68,7 @@ import { useSearchParams } from "next/navigation";
 import {
   automationItems,
   canSwitch,
+  flowOwner,
   displayStatus as itemDisplayStatus,
   itemMatches,
   kindCounts,
@@ -87,6 +88,8 @@ import { RenameDialog } from "@/components/automation/rename-dialog";
 import { isEventTriggerType } from "@/lib/events/types";
 import { sequenceApi, sequenceErrorKey } from "@/components/sequences/sequence-api";
 import { sequencePath } from "@/components/sequences/sequence-format";
+import { useInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
+import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 
 /**
  * Automation: flows, rules and sequences in one list (`channel="all"`,
@@ -206,6 +209,19 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const tSeq = useTranslations("Instagram.sequences");
   const confirm = useConfirm();
   const [flows, setFlows] = useState<FlowRow[]>([]);
+  // A flow tied to one number or Instagram account names it, with 2+ of that kind only.
+  const tNumbers = useTranslations("whatsappNumbers");
+  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
+  const igAccounts = useInstagramAccounts();
+  const ownerLabel = (flow: FlowRow): string | null => {
+    const owner = flowOwner(flow);
+    if (owner?.kind === "number" && whatsappNumbers.length > 1) {
+      const number = whatsappNumbers.find((n) => n.id === owner.id);
+      return number ? numberLabel(number, tNumbers) : null;
+    }
+    if (owner?.kind === "account" && igAccounts.length > 1) return igAccounts.find((a) => a.id === owner.id)?.label ?? null;
+    return null;
+  };
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [sequences, setSequences] = useState<SequenceRow[]>([]);
   const [folders, setFolders] = useState<FolderRow[]>([]);
@@ -771,6 +787,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
                     key={item.key}
                     item={item}
                     folder={item.folderId ? folderName.get(item.folderId) ?? null : null}
+                    owner={item.flow ? ownerLabel(item.flow) : null}
                     creator={item.creatorId ? creatorLabel(memberNames, item.creatorId) : null}
                     canCreate={canCreate}
                     busy={busyKey === item.key}
@@ -902,10 +919,12 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onLogs,
 }: {
   item: AutomationItem;
   folder: string | null;
+  /** The number or Instagram account the flow is tied to (2+ of a kind only). */
+  owner: string | null;
   creator: CreatorLabel | null;
   canCreate: boolean;
   busy: boolean;
@@ -975,6 +994,12 @@ function AutomationRow({
                   <Folder className="h-3 w-3" aria-hidden />
                   {folder}
                 </span>
+              </>
+            )}
+            {owner && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="truncate" data-flow-owner>{owner}</span>
               </>
             )}
             {creator && (

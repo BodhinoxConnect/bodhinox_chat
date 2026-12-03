@@ -28,6 +28,10 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
+import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
+import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
@@ -83,6 +87,9 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const { fields: customFields } = useCustomFields();
   const { data: channels } = useWorkspaceChannels();
   const enabledChannels: Channel[] = useMemo(() => (channels?.enabled ?? ['whatsapp']) as Channel[], [channels]);
+  // Which number / Instagram account each conversation is on (badges with 2+ of a kind only).
+  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
+  const igAccounts = useInstagramAccounts();
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [missing, setMissing] = useState(false);
@@ -379,7 +386,10 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       toast.success(td('toastTemplateSent', { name: template.name }));
       // Jump to the chat the send opened (the reload also shows the send on the timeline).
       const fresh = await loadOverview();
-      const convo = fresh?.conversations.find((c) => c.channel === 'whatsapp');
+      // The most recent WhatsApp chat: the one the send just wrote to.
+      const convo = fresh?.conversations
+        .filter((c) => c.channel === 'whatsapp')
+        .reduce<(typeof fresh.conversations)[number] | null>((best, c) => (!best || (c.last_message_at ?? '') > (best.last_message_at ?? '') ? c : best), null);
       if (convo) router.push(conversationInboxPath('whatsapp', enabledChannels, convo.id));
     } catch (err) {
       toast.error(td('toastTemplateFailed', { reason: err instanceof Error ? err.message : td('networkError') }));
@@ -771,8 +781,13 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
-                        <small className="block text-xs text-muted-foreground">
-                          {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, t) : null].filter(Boolean).join(' · ')}
+                        <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="shrink-0">
+                            {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, t) : null].filter(Boolean).join(' · ')}
+                          </span>
+                          {c.channel === 'instagram'
+                            ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
+                            : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
                         </small>
                       </span>
                       <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',

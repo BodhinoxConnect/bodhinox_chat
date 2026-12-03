@@ -9089,6 +9089,7 @@
       "queryRequired": "Enter something to search for.",
       "queryTooLong": "The search is too long.",
       "invalidNumber": "Unknown WhatsApp number.",
+      "invalidInstagramAccount": "Unknown Instagram account.",
       "invalidStatus": "Status must be open, pending or closed.",
       "invalidAssignee": "Assignee must be me, unassigned or a member id.",
       "invalidDate": "Dates must be ISO 8601 date-times.",
@@ -9869,6 +9870,7 @@
     }
   },
   "whatsappNumbers": {
+    "numbersUsed": "{used} of {limit} numbers used",
     "errors": {
       "none": "WhatsApp is not connected. Connect a number in Settings first.",
       "notFound": "That WhatsApp number is not connected to this workspace.",
@@ -17626,6 +17628,14 @@
     "fix": "Fix it"
   },
   "Instagram": {
+    "accountPicker": {
+      "inboxFilter": "Instagram account",
+      "allAccounts": "All accounts",
+      "noAccount": "No account",
+      "onAccount": "On {name}",
+      "disconnectedSuffix": "{name} (disconnected)",
+      "accountsUsed": "{used} of {limit} accounts used"
+    },
     "comments": {
       "title": "Comments",
       "description": "Reply to comments automatically and send a private message to people who comment.",

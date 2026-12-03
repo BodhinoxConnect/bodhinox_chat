@@ -38,6 +38,8 @@ export type InboxSearchChannel = (typeof INBOX_SEARCH_CHANNELS)[number];
 
 export interface InboxSearchFilters {
   whatsappConfigId?: string;
+  /** The conversation's Instagram account (matched inside the workspace, so another workspace's id finds nothing). */
+  instagramAccountId?: string;
   /** The conversation's channel (from the row; Phase 11). */
   channel?: InboxSearchChannel;
   status?: InboxSearchStatus;
@@ -136,6 +138,11 @@ export function parseInboxSearchParams(params: URLSearchParams, userId: string):
     if (!uuid.test(number)) throw new InboxSearchError(t('invalidNumber'));
     filters.whatsappConfigId = number;
   }
+  const igAccount = params.get('instagram_account_id');
+  if (igAccount) {
+    if (!uuid.test(igAccount)) throw new InboxSearchError(t('invalidInstagramAccount'));
+    filters.instagramAccountId = igAccount;
+  }
   const channel = params.get('channel');
   if (channel) {
     if (!(INBOX_SEARCH_CHANNELS as readonly string[]).includes(channel)) throw new InboxSearchError(t('invalidChannel'));
@@ -214,6 +221,7 @@ export async function searchInboxMessages(
   const { filters } = input;
   const conditions: Prisma.Sql[] = [Prisma.sql`m.account_id = ${ctx.accountId}::uuid`, Prisma.sql`m.created_at IS NOT NULL`, match];
   if (filters.whatsappConfigId) conditions.push(Prisma.sql`c.whatsapp_config_id = ${filters.whatsappConfigId}::uuid`);
+  if (filters.instagramAccountId) conditions.push(Prisma.sql`c.instagram_account_id = ${filters.instagramAccountId}::uuid`);
   if (filters.channel) conditions.push(Prisma.sql`c.channel = ${filters.channel}`);
   // Open includes legacy rows still stored as 'pending' (no data migration).
   if (filters.status === 'open' || filters.status === 'pending') conditions.push(Prisma.sql`c.status IN ('open', 'pending')`);

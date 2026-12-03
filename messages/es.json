@@ -9089,6 +9089,7 @@
       "queryRequired": "Escribe algo para buscar.",
       "queryTooLong": "La búsqueda es demasiado larga.",
       "invalidNumber": "Número de WhatsApp desconocido.",
+      "invalidInstagramAccount": "Cuenta de Instagram desconocida.",
       "invalidStatus": "El estado debe ser open, pending o closed.",
       "invalidAssignee": "El asignado debe ser me, unassigned o el id de un miembro.",
       "invalidDate": "Las fechas deben ser fechas y horas ISO 8601.",
@@ -9869,6 +9870,7 @@
     }
   },
   "whatsappNumbers": {
+    "numbersUsed": "{used} de {limit} números en uso",
     "errors": {
       "none": "WhatsApp no está conectado. Conecta un número en Configuración primero.",
       "notFound": "Ese número de WhatsApp no está conectado a este espacio de trabajo.",
@@ -17626,6 +17628,14 @@
     "fix": "Solucionar"
   },
   "Instagram": {
+    "accountPicker": {
+      "inboxFilter": "Cuenta de Instagram",
+      "allAccounts": "Todas las cuentas",
+      "noAccount": "Sin cuenta",
+      "onAccount": "En {name}",
+      "disconnectedSuffix": "{name} (desconectada)",
+      "accountsUsed": "{used} de {limit} cuentas en uso"
+    },
     "comments": {
       "title": "Comentarios",
       "description": "Responde comentarios automáticamente y envía un mensaje privado a quien comenta.",

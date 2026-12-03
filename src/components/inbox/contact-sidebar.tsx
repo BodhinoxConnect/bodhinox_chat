@@ -1,7 +1,7 @@
 'use client';
 
 import { ContactAppointmentsCard } from "@/components/appointments/contact-appointments-card";
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { RefreshCw, Copy, Check, ChevronRight, Pencil, Plus, UserRound, Sparkles } from 'lucide-react';
@@ -37,6 +37,10 @@ import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
+import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
+import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -53,6 +57,8 @@ interface ContactSidebarProps {
   channel?: ConversationChannel;
   /** The open conversation, for its advisory AI assessment (hidden without it). */
   conversationId?: string | null;
+  /** The open conversation's number / Instagram account, named beside its channel with 2+ of a kind. */
+  onAccount?: { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
   /** Stage 5: labels and favourites of the open conversation (hidden without them). */
   folders?: InboxFolders;
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
@@ -68,6 +74,7 @@ export function ContactSidebar({
   onCollapse,
   channel = 'whatsapp',
   conversationId,
+  onAccount = null,
   folders,
   botPaused = false,
   pauseKey,
@@ -76,6 +83,8 @@ export function ContactSidebar({
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
+  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
+  const igAccounts = useInstagramAccounts();
   const format = useFormatter();
   const { accountId, user, canSendMessages, canEditSettings } = useAuth();
   // AI summary for staff, when the workspace turned it on.
@@ -194,8 +203,11 @@ export function ContactSidebar({
   const addressExists = !lists || customFields.some(
     (field) => field.field_name.trim().toLowerCase() === 'address'
   );
-  const detailRows: Array<{ key: string; label: string; value: string | null | undefined }> = [
-    { key: 'channel', label: t('channel'), value: tChannel(channel) },
+  const accountBadge = !onAccount ? null : channel === 'instagram'
+    ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ml-1.5 text-[11px]" />
+    : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ml-1.5 text-[11px]" />;
+  const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
+    { key: 'channel', label: t('channel'), value: tChannel(channel), extra: accountBadge },
     { key: 'phone', label: t('phone'), value: current.phone },
     { key: 'email', label: t('email'), value: current.email },
     { key: 'company', label: t('company'), value: current.company },
@@ -401,6 +413,7 @@ export function ContactSidebar({
                           className={cn('min-w-0 text-right break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground')}
                         >
                           {row.value || t('notSet')}
+                          {row.value && row.extra}
                         </dd>
                       </div>
                     ))}

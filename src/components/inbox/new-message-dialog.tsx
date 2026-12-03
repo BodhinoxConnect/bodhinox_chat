@@ -6,6 +6,8 @@
 // opens and the send goes through /api/whatsapp/send with contact_id, which
 // finds or creates the conversation. Instagram chats can only be started by
 // the customer, so an Instagram choice opens an existing chat or says so.
+// With two or more connected numbers a "Send from" picker chooses the number
+// (the default one first): its conversation opens, or the template starts one there.
 import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -21,6 +23,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { NumberSelect, pickableNumbers } from "@/components/settings/numbers/number-select";
+import { useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
 import { CONVERSATION_SELECT, normalizeConversation } from "@/lib/inbox/conversations";
@@ -34,6 +38,24 @@ interface ContactOption {
   name: string | null;
   phone: string | null;
   blocked_at: string | null;
+}
+
+/**
+ * The contact's WhatsApp conversation to open (`rows` newest first): with a
+ * chosen number, the one on that number, or a legacy one without a number
+ * when the chosen number is the default (it replies from the default, as the
+ * send route decides); never one on another number. Without a choice (one
+ * number), the newest.
+ */
+export function pickWhatsAppConversation<T extends { whatsapp_config_id?: string | null }>(
+  rows: T[],
+  numberId: string | null,
+  defaultId: string | null
+): T | null {
+  if (!numberId) return rows[0] ?? null;
+  return rows.find((row) => row.whatsapp_config_id === numberId)
+    ?? (numberId === defaultId ? rows.find((row) => !row.whatsapp_config_id) : undefined)
+    ?? null;
 }
 
 /** A contact search term made safe for an ilike pattern. */
@@ -56,6 +78,13 @@ export function NewMessageDialog({
 }) {
   const t = useTranslations("Inbox.newMessage");
   const tc = useTranslations("Inbox.channel");
+  const tn = useTranslations("whatsappNumbers");
+  // "Send from": only with two or more connected numbers; null sends from the default.
+  const { numbers } = useWhatsAppNumbers();
+  const sendable = pickableNumbers(numbers);
+  const defaultNumberId = sendable.find((n) => n.is_default)?.id ?? null;
+  const [chosenNumber, setChosenNumber] = useState<string | null>(null);
+  const fromNumber = sendable.length > 1 ? (chosenNumber ?? defaultNumberId) : null;
   const [search, setSearch] = useState("");
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [searching, setSearching] = useState(false);
@@ -89,6 +118,7 @@ export function NewMessageDialog({
   const reset = () => {
     setSearch("");
     setContactId("");
+    setChosenNumber(null);
     setError("");
     setBusy(false);
   };
@@ -106,8 +136,10 @@ export function NewMessageDialog({
       .eq("contact_id", id)
       .eq("channel", on)
       .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(1);
-    const row = Array.isArray(data) ? data[0] : data;
+      .limit(on === "whatsapp" && fromNumber ? 50 : 1);
+    type Row = Parameters<typeof normalizeConversation>[0];
+    const rows = (Array.isArray(data) ? data : data ? [data] : []) as Row[];
+    const row = on === "whatsapp" ? pickWhatsAppConversation(rows, fromNumber, defaultNumberId) : rows[0];
     return row ? normalizeConversation(row) : null;
   };
 
@@ -158,6 +190,7 @@ export function NewMessageDialog({
           template_message_params: values,
           template_params: values.body,
           content_text: renderTemplateBody(template.body_text, values.body),
+          ...(fromNumber ? { whatsapp_config_id: fromNumber } : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
@@ -270,6 +303,21 @@ export function NewMessageDialog({
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+            {activeChannel === "whatsapp" && sendable.length > 1 && (
+              <div className="flex flex-col gap-1.5 text-xs font-medium">
+                <label htmlFor="new-message-number">{tn("picker.sendFrom")}</label>
+                <NumberSelect
+                  id="new-message-number"
+                  numbers={sendable}
+                  value={fromNumber}
+                  onChange={(value) => {
+                    setChosenNumber(value);
+                    setError("");
+                  }}
+                  emptyLabel={tn("picker.defaultNumberUnset")}
+                />
               </div>
             )}
             {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
