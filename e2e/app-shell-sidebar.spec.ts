@@ -35,7 +35,7 @@ test('the AI page opens a tab from its link, including the assistant features', 
   test.setTimeout(120_000);
   await login(page, fixtures().users.admin);
   await page.goto('/agents?tab=features');
-  await expect(page.getByRole('tab', { name: 'Assistant features' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Behaviour' })).toHaveAttribute('aria-selected', 'true');
   // The four-tab AI console's features panel: a region with the feature switches.
   const features = page.getByRole('region', { name: 'Assistant features' });
   await expect(features.getByText('Help for your team inside the inbox.', { exact: false })).toBeVisible();

@@ -1,7 +1,7 @@
 import { canEditSettings, canSendMessages, type AccountRole } from '@/lib/auth/roles';
 
-/** The AI page's tabs, in order: the agents and what they know, the switches, setup, then the records. */
-export const AGENT_TABS = ['agents', 'knowledge', 'features', 'setup', 'activity'] as const;
+/** The AI page's tabs, in order: the agents, what they know, how they behave (the switches), the records, then setup. */
+export const AGENT_TABS = ['agents', 'knowledge', 'features', 'activity', 'setup'] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 
 /** The sections inside the Activity tab, in order. */
@@ -43,7 +43,7 @@ export function visibleActivitySections(role: AccountRole | null): ActivitySecti
     section === 'learnings' ? canSendMessages(role) : canEditSettings(role));
 }
 
-/** The AI tabs a role sees, in order. Assistant features is for admins and owners. */
+/** The AI tabs a role sees, in order. Behaviour (the assistant features) is for admins and owners. */
 export function visibleAgentTabs(role: AccountRole | null): AgentTab[] {
   return AGENT_TABS.filter((tab) => {
     if (tab === 'features') return role !== null && canEditSettings(role);

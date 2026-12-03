@@ -4776,7 +4776,11 @@
       "fieldsCount": "커스텀 필드 {count}개",
       "appearance": "{mode} 모드 · {theme} 색상",
       "yourAccount": "내 계정",
-      "loading": "불러오는 중…"
+      "loading": "불러오는 중…",
+      "integrationsConnected": "{count}개 연결됨",
+      "integrationsAttention": "{count}개 확인 필요",
+      "noIntegrations": "아직 연결된 도구가 없습니다",
+      "integrationsHint": "Shopify, Razorpay, Zoom 등"
     },
     "members": {
       "title": "팀원",
@@ -5464,7 +5468,6 @@
       "optionalSemanticSearch": "(선택 — 의미 기반 지식베이스 검색을 활성화합니다)",
       "embeddingsHint": "지식베이스를 임베딩하는 데만 사용되는 OpenAI 키입니다(text-embedding-3-small){sameKeyText}. 비워두면 키워드 검색을 사용합니다. 비우면 의미 기반 검색이 꺼집니다.",
       "sameKeyText": " — 위와 동일한 키를 사용할 수 있습니다",
-      "behaviour": "동작 방식",
       "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요 — 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
       "businessContext": "비즈니스 맥락 & 지침",
       "promptPlaceholder": "예: 저희는 커피 장비 매장 Acme입니다. 따뜻하고 간결하게 응대해주세요. 가격이나 배송일은 절대 언급하지 말고 사람에게 인계하세요.",
@@ -5512,7 +5515,10 @@
       "removeConfirmBody": "저장된 키가 삭제되고 어시스턴트와 자동 응답이 꺼집니다. 나중에 다시 설정할 수 있습니다.",
       "removeConfirmAction": "삭제",
       "showKey": "키 보기",
-      "hideKey": "키 숨기기"
+      "hideKey": "키 숨기기",
+      "repliesTitle": "답장",
+      "advanced": "고급",
+      "advancedTitle": "모델, 키 및 한도"
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -18983,7 +18989,7 @@
     "tabs": {
       "agents": "에이전트",
       "knowledge": "지식",
-      "features": "어시스턴트 기능",
+      "features": "동작 방식",
       "quality": "품질",
       "setup": "설정",
       "learnings": "학습",
@@ -19631,7 +19637,8 @@
       "tabs": "채널",
       "overview": "개요",
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "shortcuts": "바로가기"
     },
     "integrations": {
       "title": "연동",
@@ -19641,7 +19648,6 @@
       "disconnected": "연결 끊김",
       "notConnected": "연결 안 됨",
       "manage": "관리",
-      "setUp": "설정",
       "apps": {
         "shopify": {
           "name": "Shopify",
@@ -19670,8 +19676,16 @@
         "webhooks": {
           "name": "웹훅",
           "text": "이벤트가 생길 때마다 내 시스템으로 보냅니다."
+        },
+        "metaAds": {
+          "name": "Meta 광고"
+        },
+        "apiKeys": {
+          "name": "API 키",
+          "text": "내 앱에서 메시지를 보내고 데이터를 읽게 합니다."
         }
-      }
+      },
+      "connect": "연결"
     },
     "quickReplies": {
       "search": "빠른 답장 검색",

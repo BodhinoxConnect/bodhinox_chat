@@ -4776,7 +4776,11 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "integrationsConnected": "{count} connected",
+      "integrationsAttention": "{count, plural, =1 {# needs attention} other {# need attention}}",
+      "noIntegrations": "None connected yet",
+      "integrationsHint": "Shopify, Razorpay, Zoom and more"
     },
     "members": {
       "title": "Team members",
@@ -5464,7 +5468,6 @@
       "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
       "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
       "sameKeyText": " — can be the same key as above",
-      "behaviour": "Behaviour",
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
       "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
@@ -5512,7 +5515,10 @@
       "removeConfirmBody": "The saved key is deleted and the assistant and auto-replies turn off. You can set it up again later.",
       "removeConfirmAction": "Remove",
       "showKey": "Show key",
-      "hideKey": "Hide key"
+      "hideKey": "Hide key",
+      "repliesTitle": "Replies",
+      "advanced": "Advanced",
+      "advancedTitle": "Model, keys and limits"
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -18983,7 +18989,7 @@
     "tabs": {
       "agents": "Agents",
       "knowledge": "Knowledge",
-      "features": "Assistant features",
+      "features": "Behaviour",
       "quality": "Quality",
       "setup": "Setup",
       "learnings": "Learnings",
@@ -19631,7 +19637,8 @@
       "tabs": "Channels",
       "overview": "Overview",
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "shortcuts": "Shortcuts"
     },
     "integrations": {
       "title": "Integrations",
@@ -19641,7 +19648,6 @@
       "disconnected": "Disconnected",
       "notConnected": "Not connected",
       "manage": "Manage",
-      "setUp": "Set up",
       "apps": {
         "shopify": {
           "name": "Shopify",
@@ -19670,8 +19676,16 @@
         "webhooks": {
           "name": "Webhooks",
           "text": "Send events to your own systems as they happen."
+        },
+        "metaAds": {
+          "name": "Meta ads"
+        },
+        "apiKeys": {
+          "name": "API keys",
+          "text": "Let your own apps send messages and read data."
         }
-      }
+      },
+      "connect": "Connect"
     },
     "quickReplies": {
       "search": "Search quick replies",

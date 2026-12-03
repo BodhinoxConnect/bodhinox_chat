@@ -169,18 +169,25 @@ export function SettingsRow({
   );
 }
 
-/** A switch (or other compact control) row: title and description on the left, the control on the right. */
+/**
+ * A switch (or other compact control) row: title and description on the left, the control on the right.
+ * A sentence-long description folds behind an info button beside the title, like SettingsRow's hint.
+ */
 export function SettingsSwitchRow({ title, description, control, className }: {
   title: ReactNode;
   description?: ReactNode;
   control: ReactNode;
   className?: string;
 }) {
+  const folded = isLongText(description, 48) ? description : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3', className)}>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-foreground">{title}</div>
-        {description ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 text-sm font-medium text-foreground">{title}</div>
+          {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
+        </div>
+        {description && !folded ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
       </div>
       <div className="shrink-0">{control}</div>
     </div>

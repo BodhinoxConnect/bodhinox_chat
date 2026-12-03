@@ -4776,7 +4776,11 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · destaque {theme}",
       "yourAccount": "Sua conta",
-      "loading": "Carregando…"
+      "loading": "Carregando…",
+      "integrationsConnected": "{count, plural, =1 {# conectada} other {# conectadas}}",
+      "integrationsAttention": "{count, plural, =1 {# precisa de atenção} other {# precisam de atenção}}",
+      "noIntegrations": "Nenhuma conectada ainda",
+      "integrationsHint": "Shopify, Razorpay, Zoom e mais"
     },
     "members": {
       "title": "Membros da equipe",
@@ -5464,7 +5468,6 @@
       "optionalSemanticSearch": "(opcional — habilita a busca semântica na base de conhecimento)",
       "embeddingsHint": "Uma chave da OpenAI usada apenas para gerar embeddings da sua base de conhecimento (text-embedding-3-small){sameKeyText}. Deixe em branco para usar busca por palavras-chave. Apague-a para desativar a busca semântica.",
       "sameKeyText": " — pode ser a mesma chave acima",
-      "behaviour": "Comportamento",
       "behaviourDesc": "Conte ao assistente sobre o seu negócio — produtos, tom, o que ele pode e não pode prometer. Este contexto alimenta tanto os rascunhos quanto as respostas automáticas.",
       "businessContext": "Contexto do negócio e instruções",
       "promptPlaceholder": "ex.: Somos a Acme, uma loja de equipamentos para café. Seja cordial e conciso. Nunca informe preços ou prazos de entrega — encaminhe para um humano nesses casos.",
@@ -5512,7 +5515,10 @@
       "removeConfirmBody": "A chave salva é apagada e o assistente e as respostas automáticas são desligados. Você pode configurar de novo depois.",
       "removeConfirmAction": "Remover",
       "showKey": "Mostrar chave",
-      "hideKey": "Ocultar chave"
+      "hideKey": "Ocultar chave",
+      "repliesTitle": "Respostas",
+      "advanced": "Avançado",
+      "advancedTitle": "Modelo, chaves e limites"
     },
     "aiKnowledge": {
       "loadFailed": "Falha ao carregar a base de conhecimento",
@@ -18983,7 +18989,7 @@
     "tabs": {
       "agents": "Agentes",
       "knowledge": "Conhecimento",
-      "features": "Recursos do assistente",
+      "features": "Comportamento",
       "quality": "Qualidade",
       "setup": "Configuração",
       "learnings": "Aprendizados",
@@ -19631,7 +19637,8 @@
       "tabs": "Canais",
       "overview": "Visão geral",
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "shortcuts": "Atalhos"
     },
     "integrations": {
       "title": "Integrações",
@@ -19641,7 +19648,6 @@
       "disconnected": "Desconectado",
       "notConnected": "Não conectado",
       "manage": "Gerenciar",
-      "setUp": "Configurar",
       "apps": {
         "shopify": {
           "name": "Shopify",
@@ -19670,8 +19676,16 @@
         "webhooks": {
           "name": "Webhooks",
           "text": "Envie eventos para seus sistemas assim que acontecem."
+        },
+        "metaAds": {
+          "name": "Anúncios da Meta"
+        },
+        "apiKeys": {
+          "name": "Chaves de API",
+          "text": "Permita que seus apps enviem mensagens e leiam dados."
         }
-      }
+      },
+      "connect": "Conectar"
     },
     "quickReplies": {
       "search": "Buscar respostas rápidas",
