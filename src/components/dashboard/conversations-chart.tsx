@@ -51,10 +51,7 @@ export function ConversationsChart({ series, loading, range, onRangeChange }: Co
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t('description')}</p>
-        </div>
+        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
         <SegmentedControl
           size="sm"
           aria-label={t('rangeLabel')}
@@ -71,7 +68,7 @@ export function ConversationsChart({ series, loading, range, onRangeChange }: Co
           <EmptyState
             icon={MessageSquare}
             title={t('noActivity')}
-            className="h-full min-h-40" body={t('noActivityHint')}
+            className="h-full min-h-40"
           />
         ) : (
           <LineSvg data={data} maxY={maxY} ticks={niceTicks} t={t} />

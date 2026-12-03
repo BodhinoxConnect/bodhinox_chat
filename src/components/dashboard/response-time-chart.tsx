@@ -57,14 +57,9 @@ export function ResponseTimeChart({
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-            {t('title')}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {t('description')}
-          </p>
-        </div>
+        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
+          {t('title')}
+        </h2>
         <div className="flex items-center gap-3 text-right text-xs">
           {thresholdMinutes > 0 && (
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary tabular-nums">
@@ -95,7 +90,7 @@ export function ResponseTimeChart({
           <EmptyState
             icon={Clock}
             title={t('noReplies')}
-            className="h-full min-h-40" body={t('noRepliesHint')}
+            className="h-full min-h-40"
           />
         ) : (
           <BarChart

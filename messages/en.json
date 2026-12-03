@@ -202,7 +202,7 @@
   "Dashboard": {
     "page": {
       "title": "Dashboard",
-      "description": "Live analytics across conversations, contacts, deals, broadcasts, and automations.",
+      "greeting": "Hello, {name}",
       "activeConversations": "Active Conversations",
       "newContactsToday": "New Contacts Today",
       "openDealsValue": "Open Deals Value",
@@ -229,7 +229,6 @@
       "title": "Recent Activity",
       "viewAll": "View all →",
       "noActivity": "No activity yet",
-      "noActivityHint": "Activity from messages, deals, broadcasts, and automations will appear here.",
       "showingOf": "Showing {visible} of {totalLoaded}{plus}",
       "show": "Show",
       "timeS": "{sec}s ago",
@@ -259,11 +258,9 @@
     },
     "conversationsChart": {
       "title": "Conversations Over Time",
-      "description": "Daily message volume by direction",
       "days": "{count} days",
       "rangeLabel": "Date range",
       "noActivity": "No message activity in this range",
-      "noActivityHint": "Send or receive messages to start populating this chart.",
       "incoming": "Incoming",
       "outgoing": "Outgoing",
       "tooltipIncoming": "{count} incoming",
@@ -272,21 +269,17 @@
     },
     "pipelineDonut": {
       "title": "Pipeline Value",
-      "description": "Open deals by stage",
       "noOpenDeals": "No open deals yet",
-      "noOpenDealsHint": "Create deals in Pipelines to see stage breakdowns here.",
       "dealCount": "{count} {count, plural, =1 {deal} other {deals}}",
       "total": "Total",
       "ariaLabel": "Pipeline value by stage"
     },
     "responseTimeChart": {
       "title": "Median first reply",
-      "description": "Minutes from a customer message to the first reply by your team or the AI, by weekday",
       "target": "target {minutes}m",
       "thisWeek": "This week:",
       "lastWeek": "Last week:",
       "noReplies": "No replies recorded yet",
-      "noRepliesHint": "This chart fills in as you reply to customer messages.",
       "avgMinutes": "Median minutes"
     },
     "emptyState": {
@@ -294,7 +287,6 @@
     },
     "operations": {
       "title": "Operations",
-      "description": "Attention counts and queues are live; reply and campaign metrics follow the selected period.",
       "range": "Period",
       "days": "Last {count} days",
       "error": "Could not refresh operations. Previously loaded data may be out of date.",
@@ -313,7 +305,6 @@
       "closesAt": "Session closes {time}",
       "handedOff": "Handed off",
       "failures": "Failed message details",
-      "failuresHint": "Recent failures in the selected period. Open a conversation to review delivery.",
       "failuresEmpty": "No failed messages in this period.",
       "mediaMessage": "Media or template message",
       "team": "Team replies",
@@ -346,17 +337,6 @@
       "read": "Read",
       "replied": "Replied",
       "broadcastEmpty": "No broadcasts yet.",
-      "setup": "Workspace setup",
-      "setupHint": "WhatsApp indicates saved configuration. Check WhatsApp settings for connection health.",
-      "done": "Done",
-      "pending": "To do",
-      "setupItems": {
-        "whatsapp": "Configure WhatsApp",
-        "contacts": "Add contacts",
-        "template": "Approve a template",
-        "teammate": "Invite a teammate",
-        "conversation": "Start a conversation"
-      },
       "health": {
         "connected": "Connected",
         "disconnected": "Disconnected",
@@ -381,6 +361,7 @@
       "title": "Get started",
       "progress": "{done} of {total} done",
       "dismiss": "Hide checklist",
+      "channel": "Channel",
       "steps": {
         "whatsapp": "Connect a WhatsApp number",
         "contacts": "Add or import contacts",
@@ -404,6 +385,10 @@
       "aiComments": "Reply to comments with AI",
       "leadCapture": "Collect leads with an automation",
       "open": "Open"
+    },
+    "templates": {
+      "title": "Start from a template",
+      "seeAll": "See all"
     },
     "business": {
       "revenue": "Revenue today",

@@ -229,7 +229,8 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   // The flow list failed to load: show what happened and Retry, never "no flows yet".
   const [loadError, setLoadError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
-  const [createOpen, setCreateOpen] = useState(false);
+  // ?new=1 (Home's "Start from a template") opens the template gallery straight away.
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get("new") === "1");
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [memberNames, setMemberNames] = useState<Map<string, string> | null>(null);
@@ -810,7 +811,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
       )}
 
       <NewAutomationDialog
-        open={createOpen}
+        open={createOpen && canCreate}
         onOpenChange={setCreateOpen}
         channels={unified ? enabledChannels : [channel]}
         initialChannel={createChannel}

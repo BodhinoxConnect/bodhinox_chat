@@ -202,7 +202,7 @@
   "Dashboard": {
     "page": {
       "title": "Panel",
-      "description": "Métricas en vivo de conversaciones, contactos, negocios, difusiones y automatizaciones.",
+      "greeting": "Hola, {name}",
       "activeConversations": "Conversaciones activas",
       "newContactsToday": "Contactos nuevos hoy",
       "openDealsValue": "Valor de negocios abiertos",
@@ -229,7 +229,6 @@
       "title": "Actividad reciente",
       "viewAll": "Ver todo →",
       "noActivity": "Aún no hay actividad",
-      "noActivityHint": "La actividad de mensajes, negocios, difusiones y automatizaciones aparecerá aquí.",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
       "timeS": "hace {sec}s",
@@ -259,11 +258,9 @@
     },
     "conversationsChart": {
       "title": "Conversaciones a lo largo del tiempo",
-      "description": "Volumen diario de mensajes por dirección",
       "days": "{count} días",
       "rangeLabel": "Rango de fechas",
       "noActivity": "No hay actividad de mensajes en este rango",
-      "noActivityHint": "Envía o recibe mensajes para empezar a llenar este gráfico.",
       "incoming": "Entrantes",
       "outgoing": "Salientes",
       "tooltipIncoming": "{count} entrantes",
@@ -272,21 +269,17 @@
     },
     "pipelineDonut": {
       "title": "Valor del pipeline",
-      "description": "Negocios abiertos por etapa",
       "noOpenDeals": "Aún no hay negocios abiertos",
-      "noOpenDealsHint": "Crea negocios en Pipelines para ver aquí el desglose por etapa.",
       "dealCount": "{count} {count, plural, =1 {negocio} other {negocios}}",
       "total": "Total",
       "ariaLabel": "Valor del pipeline por etapa"
     },
     "responseTimeChart": {
       "title": "Tiempo promedio de primera respuesta",
-      "description": "Minutos para responder al primer mensaje sin respuesta de un cliente, por día de la semana",
       "target": "objetivo {minutes}min",
       "thisWeek": "Esta semana:",
       "lastWeek": "Semana pasada:",
       "noReplies": "Aún no hay respuestas registradas",
-      "noRepliesHint": "Este gráfico se llena a medida que respondes a los mensajes de los clientes.",
       "avgMinutes": "Promedio en minutos"
     },
     "emptyState": {
@@ -294,7 +287,6 @@
     },
     "operations": {
       "title": "Operaciones",
-      "description": "Los recuentos y las colas son actuales; las respuestas y campañas corresponden al período seleccionado.",
       "range": "Período",
       "days": "Últimos {count} días",
       "error": "No se pudieron actualizar las operaciones. Los datos anteriores pueden estar desactualizados.",
@@ -313,7 +305,6 @@
       "closesAt": "La sesión cierra {time}",
       "handedOff": "Transferido",
       "failures": "Detalle de mensajes fallidos",
-      "failuresHint": "Fallos recientes del período seleccionado. Abre la conversación para revisar la entrega.",
       "failuresEmpty": "No hay mensajes fallidos en este período.",
       "mediaMessage": "Mensaje multimedia o plantilla",
       "team": "Respuestas del equipo",
@@ -346,17 +337,6 @@
       "read": "Leídos",
       "replied": "Respondidos",
       "broadcastEmpty": "Aún no hay difusiones.",
-      "setup": "Configuración del espacio",
-      "setupHint": "WhatsApp indica configuración guardada. Revisa su conexión en los ajustes.",
-      "done": "Hecho",
-      "pending": "Por hacer",
-      "setupItems": {
-        "whatsapp": "Configurar WhatsApp",
-        "contacts": "Añadir contactos",
-        "template": "Aprobar una plantilla",
-        "teammate": "Invitar a un compañero",
-        "conversation": "Iniciar una conversación"
-      },
       "health": {
         "connected": "Conectado",
         "disconnected": "Desconectado",
@@ -381,6 +361,7 @@
       "title": "Primeros pasos",
       "progress": "{done} de {total} completados",
       "dismiss": "Ocultar lista",
+      "channel": "Canal",
       "steps": {
         "whatsapp": "Conecta un número de WhatsApp",
         "contacts": "Añade o importa contactos",
@@ -404,6 +385,10 @@
       "aiComments": "Responder comentarios con IA",
       "leadCapture": "Captar contactos con una automatización",
       "open": "Abrir"
+    },
+    "templates": {
+      "title": "Empieza con una plantilla",
+      "seeAll": "Ver todas"
     },
     "business": {
       "revenue": "Ingresos de hoy",
