@@ -12,6 +12,10 @@ Queue background tasks before acknowledging them. Outbound intents and inbound s
 
 Validate with npm run typecheck, npm run lint, npm run test:all:local, and npm run build. test:all:local runs the unit tests in parallel, then the real-database tests (*.integration.test.ts, *.load.test.ts) on one worker against a disposable local Docker PostgreSQL built like CI's (scripts/test-db-local.cjs; credentials in the git-ignored .env.test.docker; `node scripts/test-db-local.cjs stop` removes it). npm run test:e2e:local runs the Playwright suite against that same local database (about 2 minutes; extra arguments pick specs). npm run test:all and npm run test:e2e do the same against the remote test database in .env.test and are far slower. CI runs unit tests in parallel, the real-database tests on one worker, and the Playwright suite in three shards, each as its own job with its own disposable database. While building, run only the tests for the files you changed, and run test:all:local once per change, before committing. Add meaningful security, durability and tenancy tests for behavior changes. Update the feature inventory and deployment runbook as behavior changes.
 
+## Two computers
+
+This repo is developed from two computers (System A and System B) with the same GitHub (`UDAY368/bodhinox_chat`) and Claude account. GitHub is the only shared state. Follow docs/two-system-workflow.md, section 10 for Claude: fetch and branch from a fresh origin/main, one change per new branch and PR, check open PRs for overlapping files before editing, push early, merge origin/main before merging, never force-push or push to main, keep migration timestamps later than main's, and use the UDAY368 gh token.
+
 ## ponytail
 
 Use the ponytail skill in lite mode for every coding task in this project: build what was asked, name a smaller option in one line and let the user pick, finishing every caller, test and fixture it touches. Do not let it shorten anything under the security, tenancy and durability rules above.

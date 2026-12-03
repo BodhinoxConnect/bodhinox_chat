@@ -199,6 +199,42 @@ Stuck mid-merge and want to start over: `git merge --abort`.
 
 ---
 
+## 10. Rules for Claude Code on either computer
+
+Claude Code runs on both computers with the same GitHub and Claude account, so
+each computer's Claude cannot see the other's local branches, worktrees, notes or
+memory. GitHub is the only shared state. Claude on either computer must:
+
+1. **Start from GitHub, not from the local copy.** Before any branch, run
+   `git fetch --prune` and branch from a fresh `origin/main`. A
+   local `main` or old local branch may be days behind.
+2. **One change, one new branch, one PR.** Never continue a branch the other
+   computer may still be pushing to unless the user says so; if you do, `git pull`
+   first. Never reuse a branch whose PR is already merged.
+3. **Check for overlap before editing.** Run
+   `gh pr list --repo UDAY368/bodhinox_chat --state open` and look at the open
+   PRs' files. If one already touches the same files, tell the user and wait, or
+   build on that branch, instead of editing the same lines in parallel.
+4. **Push early and often.** Push the branch as soon as it has a first commit, and
+   open the PR (draft is fine) so the other computer can see the work in progress.
+5. **Before merging, bring in `main`:** `git fetch; git merge origin/main` on the
+   branch, rerun the checks, push, and merge only after CI is green. If a conflict
+   is not obvious, stop and ask the user. Never `--force` push a branch the other
+   computer has pulled, and never push to `main`.
+6. **Prisma migrations:** both computers may add migrations at once. Pull
+   `main` right before creating one, give it a timestamp later than every folder in
+   `prisma/migrations` on `origin/main`, and if `main` gained a newer migration before
+   your PR merges, rename yours to a later timestamp (only while it is not deployed).
+7. **GitHub account:** use the `UDAY368` token for every `gh`/`git push` call
+   (`GH_TOKEN=$(gh auth token --user UDAY368)`); do not switch the active account.
+8. **After a merge:** on this computer, `git switch main; git pull`, delete the
+   merged local branch, and say so. The other computer pulls when it next starts.
+9. **Shared rules live in the repo.** Each computer's Claude memory is local and is
+   not synced. Put any rule both computers must follow in `CLAUDE.md` or this file,
+   through a PR, not only in memory.
+
+---
+
 ## Quick reference
 
 | Moment | Command |
