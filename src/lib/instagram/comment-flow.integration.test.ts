@@ -50,7 +50,11 @@ function graphStub() {
     void _init;
     const url = String(input);
     if (url.includes('/replies')) return json(200, { id: `179${seed}${String(++n).padStart(4, '0')}` });
-    if (url.includes('/messages')) return json(200, { recipient_id: '9001', message_id: `mid.${randomUUID()}` });
+    // A direct send echoes its recipient; a private reply (recipient.comment_id) has no recipient_id here, as if the commenter's IGSID were the comment's sender id.
+    if (url.includes('/messages')) {
+      const to = (JSON.parse(String(_init?.body ?? '{}')) as { recipient?: { id?: string } }).recipient?.id;
+      return json(200, { ...(to ? { recipient_id: to } : {}), message_id: `mid.${randomUUID()}` });
+    }
     if (url.includes('/media')) return json(200, { data: [] });
     return json(404, { error: { message: 'unexpected', code: 100 } });
   });
@@ -242,6 +246,94 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     expect(run).toMatchObject({ status: 'active', current_node_key: 'pr', delay_until: expect.any(Date) });
     expect(calls(fetchMock, '/messages')).toHaveLength(0);
     expect((await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).rows[0].n).toBe(1);
+  });
+
+  // Unified Login: Meta names a commenter by an id that differs from their DM IGSID; the private reply's
+  // recipient_id is the IGSID. The commenter must end up as one contact whose replies continue the run.
+  function unifiedStub(dmIgsid: string) {
+    return vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/replies')) return json(200, { id: `179${seed}${String(++n).padStart(4, '0')}` });
+      if (url.includes('/messages')) {
+        const to = (JSON.parse(String(init?.body ?? '{}')) as { recipient?: { id?: string } }).recipient?.id;
+        return json(200, { recipient_id: to ?? dmIgsid, message_id: `mid.${randomUUID()}` });
+      }
+      if (url.includes('/media')) return json(200, { data: [] });
+      return json(404, { error: { message: 'unexpected', code: 100 } });
+    });
+  }
+  const identities = async (externalId: string) => (await owner.query(
+    'SELECT id, contact_id FROM contact_channel_identities WHERE account_id=$1 AND instagram_account_id=$2 AND external_id=$3',
+    [accountA, igA, externalId])).rows as Array<{ id: string; contact_id: string }>;
+  const dmOf = async (commentId: string) => (await owner.query(
+    'SELECT dm_igsid FROM instagram_comment_events WHERE comment_id=$1', [commentId])).rows[0]?.dm_igsid as string | null;
+  const tap = (sender: string, mid: string, runId: string) => deliver({ object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{
+    sender: { id: sender }, recipient: { id: igUserA }, timestamp: Date.now() - 1000,
+    message: { mid, text: 'Send it', quick_reply: { payload: `optin:${runId}:pr` } } }] }] });
+  const conversationOfMessage = async (mid: string) => (await owner.query(
+    'SELECT conversation_id FROM messages WHERE account_id=$1 AND message_id=$2', [accountA, mid])).rows[0]?.conversation_id as string | undefined;
+
+  it('Unified Login, a new person: the comment contact takes the DM IGSID, so their tap lands in the run conversation', async () => {
+    const commenter = next('7'), dm = next('6'), commentId = next('18');
+    vi.stubGlobal('fetch', unifiedStub(dm));
+    await deliver(comment(igUserA, { id: commentId, text: 'price', media: { id: next('17') }, from: { id: commenter } }));
+    const event = (await eventOf(commentId))!;
+    await runJob(accountA, (await jobPayload(event.id))!);
+    const run = await runOf((await eventOf(commentId))!.flow_run_id!);
+    expect(run).toMatchObject({ status: 'active', current_node_key: 'pr' });
+    expect(await dmOf(commentId)).toBe(dm);
+    // The identity the comment created now carries the IGSID: same contact, nothing under the comment id.
+    expect(await identities(commenter)).toEqual([]);
+    const [identity] = await identities(dm);
+    expect(identity.contact_id).toBe(run.contact_id);
+    expect((await owner.query('SELECT count(*)::int AS n FROM jobs WHERE dedupe_key=$1', [`igprofile:${identity.id}:${dm}`])).rows[0].n).toBe(1);
+    // The opening-button tap arrives from the IGSID and is stored in the run's conversation.
+    const mid = `mid-u1-${dm}`;
+    await tap(dm, mid, run.id);
+    expect(await conversationOfMessage(mid)).toBe(run.conversation_id);
+  });
+
+  it('Unified Login, a person who DMed first: the run moves to their conversation and the empty comment contact goes', async () => {
+    const commenter = next('7'), dm = next('6');
+    vi.stubGlobal('fetch', unifiedStub(dm));
+    const hello = `mid-u2-${dm}`;
+    await deliver({ object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{
+      sender: { id: dm }, recipient: { id: igUserA }, timestamp: Date.now() - 5000, message: { mid: hello, text: 'hello' } }] }] });
+    const dmConversation = (await conversationOfMessage(hello))!;
+    const [known] = await identities(dm);
+
+    const commentId = next('18');
+    await deliver(comment(igUserA, { id: commentId, text: 'price', media: { id: next('17') }, from: { id: commenter } }));
+    const event = (await eventOf(commentId))!;
+    await runJob(accountA, (await jobPayload(event.id))!);
+    const run = await runOf((await eventOf(commentId))!.flow_run_id!);
+    expect(run).toMatchObject({ status: 'active', contact_id: known.contact_id, conversation_id: dmConversation });
+    // The contact the comment created (under the comment id) is gone with its identity.
+    expect(await identities(commenter)).toEqual([]);
+    const mid = `mid-u2-tap-${dm}`;
+    await tap(dm, mid, run.id);
+    expect(await conversationOfMessage(mid)).toBe(dmConversation);
+
+    // A later comment by the same person carries the IGSID from the start and never creates a contact.
+    const later = next('18');
+    await deliver(comment(igUserA, { id: later, text: 'price', media: { id: next('17') }, from: { id: commenter } }));
+    expect(await dmOf(later)).toBe(dm);
+    await runJob(accountA, (await jobPayload((await eventOf(later))!.id))!);
+    expect(await identities(commenter)).toEqual([]);
+  });
+
+  it('Unified Login: a different workspace never joins the commenter', async () => {
+    const commenter = next('7'), dm = next('6'), commentId = next('18');
+    vi.stubGlobal('fetch', unifiedStub(dm));
+    await deliver(comment(igUserA, { id: commentId, text: 'price', media: { id: next('17') }, from: { id: commenter } }));
+    const event = (await eventOf(commentId))!;
+    // B's worker scope cannot start A's comment or teach A's commenter an IGSID.
+    expect(await withJobScope({ accountId: accountB, role: 'owner' }, () =>
+      startCommentFlow({ accountId: accountB, eventId: event.id, flowId: flowA }))).toBe('unavailable');
+    const { adoptCommenterIgsid } = await import('./process-webhook');
+    expect(await withJobScope({ accountId: accountB, role: 'owner' }, () =>
+      adoptCommenterIgsid({ accountId: accountB, instagramAccountId: igA, commenterId: commenter, igsid: dm, runId: null }))).toBe('none');
+    expect(await dmOf(commentId)).toBeNull();
   });
 
   it("ignores the account's own comments", async () => {

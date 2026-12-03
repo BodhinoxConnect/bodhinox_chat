@@ -306,7 +306,7 @@ async function findCandidates(accountId: string, limit: number): Promise<Candida
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id
     LEFT JOIN contact_channel_identities i ON i.account_id=e.account_id AND i.instagram_account_id=e.instagram_account_id
-      AND i.external_id=e.from_igsid
+      AND i.external_id=COALESCE(e.dm_igsid, e.from_igsid)
     LEFT JOIN contacts ct ON ct.account_id=i.account_id AND ct.id=i.contact_id
     WHERE e.account_id=${accountId}::uuid AND q.id IS NULL
       AND a.status='active' AND a.access_token_enc IS NOT NULL
