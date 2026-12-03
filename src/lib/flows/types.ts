@@ -1026,7 +1026,13 @@ export interface IgCommentTriggerConfig {
   public_replies?: string[];
   /** Stage 5: hold the first step this long (0 – FLOW_TRIGGER_LIMITS.replyDelaySecondsMax), via flow.timer. */
   reply_delay_seconds?: number;
+  /** Which comments start the flow: a person's first on each post (absent, the default) or every matching one. */
+  comment_frequency?: IgCommentFrequency;
 }
+
+/** ig_comment `comment_frequency` values; `first_per_post` is the default. */
+export const IG_COMMENT_FREQUENCIES = ["first_per_post", "every_comment"] as const;
+export type IgCommentFrequency = (typeof IG_COMMENT_FREQUENCIES)[number];
 
 /**
  * A reply to one of the account's stories. `story_ids` empty or absent means

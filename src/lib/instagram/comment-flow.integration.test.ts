@@ -189,6 +189,40 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     expect(await jobPayload(ruled.id)).toEqual({ accountId: accountA, eventId: ruled.id });
   });
 
+  it('a flow set to every matching comment starts again on the same person’s next comment on a post', async () => {
+    // Its own flow and keyword (a published version is immutable), so the other tests' flow is untouched.
+    const flowEvery = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['restock'], comment_frequency: 'every_comment' });
+    try {
+      const fetchMock = graphStub();
+      vi.stubGlobal('fetch', fetchMock);
+      const commenter = next('7'), media = next('17');
+      const first = next('18');
+      await deliver(comment(igUserA, { id: first, text: 'restock', media: { id: media }, from: { id: commenter } }));
+      await runJob(accountA, (await jobPayload((await eventOf(first))!.id))!);
+      const firstRun = (await eventOf(first))!.flow_run_id!;
+      expect(await runOf(firstRun)).toMatchObject({ flow_id: flowEvery, status: 'active' });
+      // The first run finishes (the person tapped and got the link, say).
+      await owner.query("UPDATE flow_runs SET status='completed', ended_at=now(), end_reason='test_done' WHERE id=$1", [firstRun]);
+
+      const again = next('18');
+      await deliver(comment(igUserA, { id: again, text: 'restock again', media: { id: media }, from: { id: commenter } }));
+      const second = (await eventOf(again))!;
+      const payload = (await jobPayload(second.id))!;
+      expect(payload).toMatchObject({ eventId: second.id, flows: [{ flowId: flowEvery, check: false }] });
+      await runJob(accountA, payload);
+      const secondRun = (await eventOf(again))!.flow_run_id!;
+      expect(secondRun).toBeTruthy();
+      expect(secondRun).not.toBe(firstRun);
+      expect(await runOf(secondRun)).toMatchObject({ flow_id: flowEvery, status: 'active' });
+      // One private reply per comment: two comments, two replies, each to its own comment.
+      expect(calls(fetchMock, '/messages').map((b) => (b as { recipient: { comment_id?: string } }).recipient.comment_id))
+        .toEqual([first, again]);
+    } finally {
+      await owner.query("UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='test_done' WHERE flow_id=$1 AND status='active'", [flowEvery]);
+      await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flowEvery]);
+    }
+  });
+
   it('the opening-button tap opens the window and resumes the run', async () => {
     const fetchMock = graphStub();
     vi.stubGlobal('fetch', fetchMock);

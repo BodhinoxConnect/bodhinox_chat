@@ -14,7 +14,7 @@ import { getT } from "@/lib/i18n/translate";
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { FLOW_TRIGGER_LIMITS, IG_PROFILE_FACTS, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
 import { effectiveTriggerTypes } from "./flow-triggers";
 
 const tTriggers = getT("Flows.triggers");
@@ -84,6 +84,8 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     const scope = config.post_scope;
     if (scope !== "any" && scope !== "specific" && scope !== "next") at("post_scope", tTriggers("igComment.badPostScope"));
+    if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
+      at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
     if (scope === "specific") {
       const ids = config.media_ids;
       if (!Array.isArray(ids) || ids.length === 0) at("media_ids", tTriggers("igComment.needsPosts"));
