@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
+import { InfoHint, isLongText } from '@/components/ui/info-hint';
 
 /**
  * Section header shown at the top of every settings panel — a title,
@@ -18,6 +19,7 @@ export function SettingsPanelHead({
   action?: ReactNode;
   className?: string;
 }) {
+  const folded = isLongText(description, 48) ? description : null;
   return (
     <div
       className={cn(
@@ -26,10 +28,13 @@ export function SettingsPanelHead({
       )}
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
-        <h2 className="text-[19px] font-bold tracking-tight text-foreground">
-          {title}
-        </h2>
-        {description ? (
+        <div className="flex items-center gap-1">
+          <h2 className="text-[19px] font-bold tracking-tight text-foreground">
+            {title}
+          </h2>
+          {folded ? <InfoHint text={folded} /> : null}
+        </div>
+        {description && !folded ? (
           <p className="mt-1 max-w-[62ch] text-sm text-muted-foreground">
             {description}
           </p>

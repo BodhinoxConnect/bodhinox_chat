@@ -89,8 +89,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <TermsBanner />
           {/* Nothing unless this is the demo workspace, which never sends. */}
           <DemoBanner />
-          {/* The section's pages as tabs (none in the full-screen flow editor). */}
-          {!flowEditor && <SectionTabs />}
+          {/* The section's pages as tabs, below lg only: on desktop they sit in the toolbar (Header). */}
+          {!flowEditor && <SectionTabs placement="page" />}
           {children}
         </main>
       </div>

@@ -82,6 +82,8 @@ const adsManagerUrl = (account: string) =>
 export default function AdsPage() {
   const t = useTranslations('Ads');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const { accountRole } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
@@ -146,7 +148,7 @@ export default function AdsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={tc('title')}
+        title={tSection('ads')}
         subtitle={tc('blurbs.ads')}
         primaryAction={canCreate ? (
           <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">

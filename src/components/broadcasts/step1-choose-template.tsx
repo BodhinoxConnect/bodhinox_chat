@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
 import { MessageTemplate } from '@/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search } from 'lucide-react';
 import { TemplatePreview } from '@/components/templates/template-preview';
@@ -96,7 +97,10 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card">
           <FileText className="mb-2 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">{t('chooseTemplate.noTemplates')}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+          {/* A way forward, not a dead end: Templates is one click away. */}
+          <Link href="/templates" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
+            {t('chooseTemplate.createFirst')}
+          </Link>
         </div>
       ) : (
         <>

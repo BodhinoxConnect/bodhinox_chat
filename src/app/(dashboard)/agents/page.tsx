@@ -97,7 +97,7 @@ export default function AgentsPage() {
       <PageHeader
         className="mb-0"
         title={t('title')}
-        subtitle={<span className="block max-w-3xl leading-relaxed">{t('description')}</span>}
+        subtitle={t('description')}
         primaryAction={decided && headerAction ? (
           <Button type="button" className="min-h-11 sm:min-h-8" onClick={headerAction.run}><Plus aria-hidden />{headerAction.label}</Button>
         ) : undefined}

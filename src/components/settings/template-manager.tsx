@@ -114,6 +114,8 @@ type CategoryFilter = (typeof CATEGORIES)[number];
 export function TemplateManager({ variant = 'settings' }: { variant?: 'settings' | 'campaigns' } = {}) {
   const t = useTranslations('Settings.templates');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const canSend = useCan('send-messages');
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
@@ -334,7 +336,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     <section className="animate-in fade-in-50 space-y-4 duration-200">
       <HeaderFor
         variant={variant}
-        title={variant === 'campaigns' ? tc('title') : t('title')}
+        title={variant === 'campaigns' ? tSection('templates') : t('title')}
         description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
         action={
           canEdit ? (

@@ -36,7 +36,7 @@ export function PlanPicker({ prices, subscription, canManage, busyPlan, onChoose
   return (
     <SettingsGroup
       title={live ? t('changeTitle') : t('title')}
-      footer={<>{t('gstNote')}{!canManage && <> {t('adminsOnly')}</>}{live && <> {t('changeHint')}</>}</>}
+      footer={[t('gstNote'), !canManage && t('adminsOnly'), live && t('changeHint')].filter(Boolean).join(' ')}
       action={hasYearly ? (
         <SegmentedControl
           size="sm"

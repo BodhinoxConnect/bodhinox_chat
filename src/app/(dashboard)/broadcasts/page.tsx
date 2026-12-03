@@ -60,6 +60,8 @@ export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const tn = useTranslations('whatsappNumbers');
@@ -200,7 +202,7 @@ export default function BroadcastsPage() {
     <div className="space-y-6">
       <PageHeader
         className="mb-0"
-        title={tc('title')}
+        title={tSection('broadcasts')}
         subtitle={tc('blurbs.broadcasts')}
         moreActions={canCreate ? [{ label: t('newApiCampaign'), icon: Code, disabled: !canApi, onSelect: () => setApiOpen(true) }] : undefined}
         primaryAction={

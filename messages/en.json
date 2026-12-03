@@ -19,6 +19,7 @@
     "passwordLabel": "Password",
     "forgotPassword": "Forgot password?",
     "passwordPlaceholder": "Enter your password",
+    "mfaCodeLabel": "Authenticator or recovery code",
     "signingIn": "Signing in...",
     "signIn": "Sign in",
     "noAccount": "Don't have an account?",
@@ -212,10 +213,7 @@
       "heroAccent": "Better conversations.",
       "heroDescription": "Your conversations, relationships and opportunities, in one place.",
       "openInbox": "Open inbox",
-      "aiLabel": "BODHINOX / INTELLIGENCE",
-      "aiTitle": "Meet KHAGA.",
-      "aiDescription": "A little more clarity for every conversation. Explore your AI workspace.",
-      "openAi": "Explore KHAGA"
+      "aiLabel": "BODHINOX / INTELLIGENCE"
     },
     "quickActions": {
       "newContact": "New Contact",
@@ -2430,7 +2428,7 @@
         "title": "Choose a Template",
         "subtitle": "Select an approved message template for your broadcast.",
         "noTemplates": "No templates available.",
-        "createFirst": "Create a template in Settings first.",
+        "createFirst": "Create a template",
         "errorLoad": "Failed to load templates",
         "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API."
       },

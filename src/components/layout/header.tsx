@@ -23,6 +23,7 @@ import {
 import { HeaderSlot, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { PageSearch } from '@/components/layout/page-search';
+import { SectionTabs } from '@/components/layout/section-tabs';
 import { breadcrumbFor, buildSections } from '@/components/layout/sections';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { cn } from '@/lib/utils';
@@ -46,6 +47,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled));
+  // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
+  const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -72,10 +75,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
                 const last = i === crumbs.length - 1;
                 return (
                   // Phones show only the last crumb.
-                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex')}>
+                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex', tabInToolbar && last && 'lg:hidden')}>
                     {i > 0 && <ChevronRight aria-hidden className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:block" />}
                     {crumb.href ? (
-                      <Link href={crumb.href} className="text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary">
+                      <Link href={crumb.href} className={cn('text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary', tabInToolbar && 'lg:text-foreground lg:font-semibold')}>
                         {nav(crumb.labelKey)}
                       </Link>
                     ) : (
@@ -90,7 +93,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
-      {hasHeaderSlot(pathname) && <HeaderSlot />}
+      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <PageSearch />

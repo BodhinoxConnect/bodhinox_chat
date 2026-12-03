@@ -19,6 +19,7 @@
     "passwordLabel": "Senha",
     "forgotPassword": "Esqueceu a senha?",
     "passwordPlaceholder": "Digite sua senha",
+    "mfaCodeLabel": "Código do autenticador ou de recuperação",
     "signingIn": "Entrando...",
     "signIn": "Entrar",
     "noAccount": "Não tem uma conta?",
@@ -212,10 +213,7 @@
       "heroAccent": "Melhores conversas.",
       "heroDescription": "Suas conversas, relacionamentos e oportunidades, em um só lugar.",
       "openInbox": "Abrir caixa de entrada",
-      "aiLabel": "BODHINOX / INTELIGÊNCIA",
-      "aiTitle": "Conheça KHAGA.",
-      "aiDescription": "Um pouco mais de clareza em cada conversa. Explore seu espaço de IA.",
-      "openAi": "Explorar KHAGA"
+      "aiLabel": "BODHINOX / INTELIGÊNCIA"
     },
     "quickActions": {
       "newContact": "Novo contato",
@@ -2430,7 +2428,7 @@
         "title": "Escolha um modelo",
         "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
         "noTemplates": "Nenhum modelo disponível.",
-        "createFirst": "Crie um modelo em Configurações primeiro.",
+        "createFirst": "Criar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
         "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API."
       },

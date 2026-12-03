@@ -19,6 +19,7 @@
     "passwordLabel": "비밀번호",
     "forgotPassword": "비밀번호를 잊으셨나요?",
     "passwordPlaceholder": "비밀번호를 입력하세요",
+    "mfaCodeLabel": "인증 앱 코드 또는 복구 코드",
     "signingIn": "로그인 중...",
     "signIn": "로그인",
     "noAccount": "계정이 없으신가요?",
@@ -212,10 +213,7 @@
       "heroAccent": "대화는 더 풍성하게.",
       "heroDescription": "대화, 관계, 기회를 한곳에서.",
       "openInbox": "받은 편지함 열기",
-      "aiLabel": "BODHINOX / 인텔리전스",
-      "aiTitle": "KHAGA를 만나보세요.",
-      "aiDescription": "모든 대화를 조금 더 명확하게. AI 워크스페이스를 둘러보세요.",
-      "openAi": "KHAGA 살펴보기"
+      "aiLabel": "BODHINOX / 인텔리전스"
     },
     "quickActions": {
       "newContact": "새 연락처",
@@ -2430,7 +2428,7 @@
         "title": "템플릿 선택",
         "subtitle": "브로드캐스트에 사용할 승인된 메시지 템플릿을 선택하세요.",
         "noTemplates": "사용 가능한 템플릿이 없습니다.",
-        "createFirst": "먼저 설정에서 템플릿을 만드세요.",
+        "createFirst": "템플릿 만들기",
         "errorLoad": "템플릿을 불러오지 못했습니다",
         "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요."
       },

@@ -40,6 +40,8 @@ export default function FormsPage() {
   const router = useRouter();
   const t = useTranslations("Forms.list");
   const tc = useTranslations("Campaigns");
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations("Sidebar");
   const tCat = useTranslations("Forms.categories");
   const tGate = useTranslations("GatedButton");
   const format = useFormatter();
@@ -160,7 +162,7 @@ export default function FormsPage() {
   return (
     <div className="space-y-6">
       <CampaignHeader
-        title={tc("title")}
+        title={tSection("forms")}
         description={tc("blurbs.forms")}
         actions={
           <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">

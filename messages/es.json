@@ -19,6 +19,7 @@
     "passwordLabel": "Contraseña",
     "forgotPassword": "¿Olvidaste tu contraseña?",
     "passwordPlaceholder": "Ingresa tu contraseña",
+    "mfaCodeLabel": "Código del autenticador o de recuperación",
     "signingIn": "Iniciando sesión...",
     "signIn": "Iniciar sesión",
     "noAccount": "¿No tienes una cuenta?",
@@ -212,10 +213,7 @@
       "heroAccent": "Mejores conversaciones.",
       "heroDescription": "Tus conversaciones, relaciones y oportunidades, en un solo lugar.",
       "openInbox": "Abrir bandeja",
-      "aiLabel": "BODHINOX / INTELIGENCIA",
-      "aiTitle": "Conoce KHAGA.",
-      "aiDescription": "Un poco más de claridad en cada conversación. Explora tu espacio de IA.",
-      "openAi": "Explorar KHAGA"
+      "aiLabel": "BODHINOX / INTELIGENCIA"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
@@ -2430,7 +2428,7 @@
         "title": "Elige una plantilla",
         "subtitle": "Selecciona una plantilla de mensaje aprobada para tu difusión.",
         "noTemplates": "No hay plantillas disponibles.",
-        "createFirst": "Primero crea una plantilla en Configuración.",
+        "createFirst": "Crear una plantilla",
         "errorLoad": "Error al cargar las plantillas",
         "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API."
       },

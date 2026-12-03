@@ -510,12 +510,7 @@ export function AiConfig() {
           <SettingsRow
             label={t('embeddingsKey')}
             htmlFor="ai-embeddings-key"
-            hint={<>
-              {t('optionalSemanticSearch')}{' '}
-              {t('embeddingsHint', {
-                sameKeyText: provider === 'openai' ? t('sameKeyText') : '',
-              })}
-            </>}
+            hint={`${t('optionalSemanticSearch')} ${t('embeddingsHint', { sameKeyText: provider === 'openai' ? t('sameKeyText') : '' })}`}
           >
             <Input
               id="ai-embeddings-key"

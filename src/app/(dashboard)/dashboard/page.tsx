@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
@@ -12,7 +11,6 @@ import {
   DollarSign,
   Send,
   ArrowUpRight,
-  ChevronRight,
 } from 'lucide-react';
 
 import {
@@ -51,6 +49,8 @@ type RangeDays = 7 | 30 | 90;
 
 export default function DashboardPage() {
   const t = useTranslations('Dashboard.page');
+  // Named like its sidebar entry.
+  const tNav = useTranslations('Sidebar');
   const { defaultCurrency } = useAuth();
   const [metrics, setMetrics] = useState<MetricsBundle | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
@@ -178,7 +178,7 @@ export default function DashboardPage() {
       {/* One large title, one line, and the one primary action. */}
       <PageHeader
         className="mb-0"
-        title={t('title')}
+        title={tNav('home')}
         subtitle={t('description')}
         primaryAction={
           <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>
@@ -187,6 +187,8 @@ export default function DashboardPage() {
         }
       />
 
+      {/* What to do next comes first: the common actions, then setup, then numbers. */}
+      <QuickActions />
       <ChannelPickerCard />
       <OnboardingChecklist />
 
@@ -255,25 +257,6 @@ export default function DashboardPage() {
 
       {/* Business cards: revenue, bookings, ad spend, AI handled (each opens its records) */}
       <BusinessCards currency={defaultCurrency} />
-
-      {/* Quick actions, with the AI workspace as one more calm row */}
-      <QuickActions />
-      <Link
-        href="/agents"
-        className="border-border bg-card hover:bg-muted/60 group flex items-center gap-3 rounded-xl border p-3 pr-4 transition-colors duration-150"
-      >
-        <Image src="/brand/khaga-sun-orange.webp" alt="" aria-hidden="true"
-          width={80} height={80} sizes="40px"
-          className="bg-muted size-10 shrink-0 rounded-xl object-contain p-1" />
-        <span className="min-w-0 flex-1">
-          <span className="text-foreground block text-sm font-semibold">{t('aiTitle')}</span>
-          <span className="text-muted-foreground block truncate text-xs">{t('aiDescription')}</span>
-        </span>
-        <span className="text-primary hidden items-center gap-1 text-[13px] font-medium sm:inline-flex">
-          {t('openAi')}
-        </span>
-        <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-      </Link>
 
       <OperationsPanel onReplyTarget={setReplyTargetMinutes} />
 
