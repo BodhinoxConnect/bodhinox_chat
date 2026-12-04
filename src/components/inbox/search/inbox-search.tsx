@@ -76,9 +76,9 @@ const EMPTY_FILTERS: InboxSearchFilterState = {
 };
 const DEBOUNCE_MS = 300;
 // Filters are small pills in one row; a pill in use takes the primary tint.
-const PILL =
+export const PILL =
   'border-border text-foreground hover:bg-muted data-popup-open:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 pointer-coarse:h-11';
-const PILL_ON =
+export const PILL_ON =
   'bg-primary/10 text-primary hover:bg-primary/15 border-transparent';
 const DATE_CLASS =
   'border-border bg-card text-foreground h-8 rounded-full border px-3 text-[13px]';
@@ -95,22 +95,29 @@ function daysAgo(n: number): string {
   return isoDay(d);
 }
 
-function FilterPill<T extends string>({
+/** A filter as a pill opening a menu of choices; tinted once it differs from the first (default) choice. */
+export function FilterPill<T extends string>({
   label,
   icon: Icon,
   value,
   options,
   onChange,
+  highlight,
+  wide = false,
 }: {
   label: string;
   icon: LucideIcon;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  /** Overrides the "differs from the default" tint. */
+  highlight?: boolean;
+  /** Room for a longer name on the pill (default 8rem). */
+  wide?: boolean;
 }) {
   const current =
     options.find((option) => option.value === value) ?? options[0];
-  const on = value !== options[0].value;
+  const on = highlight ?? value !== options[0].value;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -119,7 +126,7 @@ function FilterPill<T extends string>({
         className={cn(PILL, on && PILL_ON)}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden />
-        <span className="max-w-32 truncate">{current.label}</span>
+        <span className={cn('truncate', wide ? 'max-w-60' : 'max-w-32')}>{current.label}</span>
         <ChevronDown className="size-3.5 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       {/* The menu sizes to its longest choice, so names are never cut. */}
