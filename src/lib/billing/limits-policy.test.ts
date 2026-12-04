@@ -8,8 +8,8 @@ vi.mock('./usage-notices', () => ({ notifyLimitRefused: h.notify }));
 
 import { PlanLimitError } from './entitlements';
 import { LIMIT_POLICY, LIMITS } from './entitlements-catalogue';
-import { gateLimit, gateWithinLimit, requireCampaignSendRoom, requireContactRoom, requireIntegrationRoom, requireSeatRoom, requireStorageRoom,
-  requireWhatsAppNumberRoom } from './limits';
+import { gateLimit, gateWithinLimit, requireCampaignSendRoom, requireContactRoom, requireIntegrationRoom, requireItemRoom, requireSeatRoom,
+  requireStorageRoom, requireWhatsAppNumberRoom } from './limits';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
@@ -17,8 +17,9 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 function fakeTx(limits: Record<string, unknown>, count = 0) {
   const statements: string[] = [];
   const tx = {
-    $queryRaw: vi.fn(async (sql: TemplateStringsArray) => {
-      const text = sql.join('?');
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray | { strings: readonly string[] }) => {
+      // A tagged template, or a Prisma.sql fragment (countItems).
+      const text = ('strings' in sql ? sql.strings : sql).join('?');
       statements.push(text);
       if (text.includes('FROM plans')) return [{ id: 'basic', name: 'Basic', features: {}, limits, version_id: null, version: null, addons: {} }];
       return [{ n: count }];
@@ -41,7 +42,7 @@ beforeEach(() => h.notify.mockReset().mockResolvedValue(undefined));
 
 describe('LIMIT_POLICY coverage', () => {
   it('every limit that is not soft is enforced by a gate somewhere in the server code', () => {
-    const gates = /(requireRoomFor|requireWithinLimit|gateLimit|gateWithinLimit|limitMessage)\([^;]*?'([a-z_]+)'/g;
+    const gates = /(requireRoomFor|requireWithinLimit|gateLimit|gateWithinLimit|limitMessage|requireItemRoom)\([^;]*?'([a-z_]+)'/g;
     const gated = new Set<string>();
     for (const file of sourceFiles(join(process.cwd(), 'src'))) {
       for (const match of readFileSync(file, 'utf8').matchAll(gates)) gated.add(match[2]);
@@ -76,6 +77,20 @@ describe('count gates', () => {
     await requireContactRoom(tx, ACCOUNT, 97);
     await expect(requireContactRoom(tx, ACCOUNT, 98)).rejects.toThrow(/up to 100 contacts/);
     await expect(requireIntegrationRoom(tx, ACCOUNT)).rejects.toThrow(/connected integrations/);
+  });
+
+  it('per-item limits count only kept items of this workspace and refuse the next one past the limit', async () => {
+    const free = fakeTx({});
+    await requireItemRoom(free.tx, ACCOUNT, 'products', 50);
+    expect(free.statements.some((s) => s.includes('pg_advisory_xact_lock'))).toBe(false);
+    const { tx, statements } = fakeTx({ sequences: 2, products: 100, ai_agents: 1 }, 2);
+    await expect(requireItemRoom(tx, ACCOUNT, 'sequences')).rejects.toThrow(/allows up to 2 sequences/);
+    expect(statements.find((s) => s.includes('FROM sequences'))).toContain("status<>'archived'");
+    expect(h.notify).toHaveBeenLastCalledWith(ACCOUNT, 'sequences');
+    await requireItemRoom(tx, ACCOUNT, 'products', 98);
+    expect(statements.find((s) => s.includes('FROM shop_products'))).toContain("status<>'archived'");
+    await expect(requireItemRoom(tx, ACCOUNT, 'ai_agents')).rejects.toThrow(/AI agents/);
+    expect(statements.filter((s) => /FROM (sequences|shop_products|ai_agents)/.test(s)).every((s) => s.includes('account_id=?::uuid'))).toBe(true);
   });
 
   it('passes other errors through without a notice', async () => {

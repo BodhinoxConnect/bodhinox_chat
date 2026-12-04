@@ -5682,7 +5682,14 @@
         "ai_tokens_monthly": "Tokens de IA neste mês",
         "contacts": "Contatos",
         "integrations": "Integrações conectadas",
-        "messages_monthly": "Mensagens enviadas este mês"
+        "messages_monthly": "Mensagens enviadas este mês",
+        "sequences": "Sequências",
+        "pipelines": "Funis de vendas",
+        "appointment_locations": "Locais de atendimento",
+        "custom_fields": "Campos de contato personalizados",
+        "whatsapp_forms": "Formulários do WhatsApp",
+        "products": "Produtos do catálogo",
+        "ai_agents": "Agentes de IA"
       },
       "loadFailed": "Não foi possível carregar seu plano",
       "retry": "Tentar novamente",
@@ -6096,19 +6103,22 @@
     },
     "addOns": {
       "title": "Complementos",
-      "description": "Adicione mais mensagens de IA, assentos de equipe ou números de WhatsApp ao seu plano. Cobrado na próxima fatura, mais GST.",
+      "description": "Adicione mais mensagens de IA, assentos de equipe, números de WhatsApp, contas do Instagram, profissionais ou armazenamento de mídia ao seu plano. Cobrado na próxima fatura, mais GST.",
       "notConfigured": "Os complementos ainda não estão disponíveis.",
       "loadFailed": "Não foi possível carregar os complementos",
       "retry": "Tentar novamente",
       "kinds": {
         "ai_messages": "{count, plural, one {# mensagem de IA} other {# mensagens de IA}}",
         "extra_seats": "{count, plural, one {# assento de equipe} other {# assentos de equipe}}",
-        "extra_numbers": "{count, plural, one {# número de WhatsApp} other {# números de WhatsApp}}"
+        "extra_numbers": "{count, plural, one {# número de WhatsApp} other {# números de WhatsApp}}",
+        "extra_instagram_accounts": "{count, plural, one {# conta do Instagram} other {# contas do Instagram}}",
+        "extra_staff": "{count, plural, one {# profissional} other {# profissionais}}",
+        "extra_storage": "{size} de armazenamento de mídia"
       },
       "perPack": "{price} por pacote + GST",
       "packs": "Pacotes",
       "buy": "Comprar por {price}",
-      "coverage": "As mensagens de IA valem até o fim deste mês (horário da Índia); assentos e números, até o fim do seu período de cobrança. Os complementos não são renovados automaticamente.",
+      "coverage": "As mensagens de IA valem até o fim deste mês (horário da Índia); todo o resto, até o fim do seu período de cobrança. Os complementos não são renovados automaticamente.",
       "empty": "Ainda não há complementos.",
       "status": {
         "pending": "Confirmando",
@@ -11031,6 +11041,7 @@
           "not_allowed": "Quem iniciou esta importação não é mais administrador, então nada mais foi aplicado.",
           "import_failed": "A importação parou depois de várias tentativas. As linhas já aplicadas ficam; envie o arquivo de novo para concluir.",
           "queue_failed": "Não foi possível colocar a importação na fila. Tente de novo.",
+          "plan_limit": "Parou no limite de produtos do seu plano. Os produtos já importados ficam; faça upgrade ou arquive produtos e depois importe o resto.",
           "csv_empty": "O arquivo não tem linhas de produtos.",
           "csv_missing_sku_column": "O arquivo precisa de uma coluna \"sku\".",
           "csv_unterminated_quote": "Uma célula entre aspas não é fechada."
@@ -11136,6 +11147,7 @@
           "not_allowed": "Quem iniciou esta importação não é mais administrador, então nada mais foi aplicado.",
           "import_failed": "A importação parou após várias tentativas. Os produtos já importados ficam; inicie de novo para concluir.",
           "queue_failed": "Não foi possível colocar a importação na fila. Tente de novo.",
+          "plan_limit": "Parou no limite de produtos do seu plano. Os produtos já importados ficam; faça upgrade ou arquive produtos e depois importe o resto.",
           "product_limit": "Parou em 5.000 produtos, o máximo que uma importação lê."
         }
       },
@@ -13465,8 +13477,9 @@
       "changeHint": "Upgrades valem agora, com a diferença cobrada proporcionalmente. Downgrades valem no fim do período atual.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
       }
     },
@@ -15839,6 +15852,7 @@
       "zoomHostHelp": "As reuniões online de um profissional são organizadas por este usuário na sua conta do Zoom conectada. Deixe em branco para usar o usuário do Zoom que conectou o espaço de trabalho."
     },
     "locations": {
+      "limitReachedGeneric": "O limite de locais do seu plano foi atingido. Faça upgrade ou arquive um local primeiro.",
       "title": "Locais",
       "add": "Adicionar local",
       "name": "Nome",

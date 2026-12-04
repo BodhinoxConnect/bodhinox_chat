@@ -7941,11 +7941,11 @@
       },
       {
         "name": "quantity",
-        "type": "integer",
+        "type": "bigint",
         "nullable": false,
         "default": null,
         "reference": null,
-        "definition": "quantity integer NOT NULL CHECK (quantity > 0)"
+        "definition": "quantity bigint NOT NULL CHECK (quantity > 0)"
       },
       {
         "name": "status",

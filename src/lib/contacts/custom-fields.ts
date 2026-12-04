@@ -17,6 +17,7 @@
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { requireItemRoom } from '@/lib/billing/limits';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import {
   CUSTOM_FIELD_TYPES,
@@ -141,6 +142,7 @@ export async function createCustomField(ctx: TenantContext, input: unknown): Pro
     const taken = await tx.$queryRaw<{ ok: number }[]>`
       SELECT 1 AS ok FROM custom_fields WHERE account_id=${ctx.accountId}::uuid AND lower(field_name)=lower(${name}) LIMIT 1`;
     if (taken.length) throw new CustomFieldError('name_taken');
+    await requireItemRoom(tx, ctx.accountId, 'custom_fields');
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO custom_fields(account_id, user_id, field_name, field_type, field_options)
       VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${name}, ${type}, ${choices ? JSON.stringify(choices) : null}::jsonb)

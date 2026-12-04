@@ -7,7 +7,10 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   // Phase 14. contacts: every contacts row; integrations: connected payment, store, meeting, courier and ads
   // connections (src/lib/billing/integration-count.ts); messages_monthly: outbound messages this IST month
   // (campaign sends are gated, see limits.ts). A missing key or JSON null is unlimited, so no plan row needed changing.
-  'contacts', 'integrations', 'messages_monthly'] as const;
+  'contacts', 'integrations', 'messages_monthly',
+  // Pricing-page catalogue (20261216000000_plan_catalogue_pricing): items a workspace keeps, counted by countItems
+  // (src/lib/billing/limits.ts); products are storefront catalogue products (shop_products).
+  'sequences', 'pipelines', 'appointment_locations', 'custom_fields', 'whatsapp_forms', 'products', 'ai_agents'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
@@ -15,10 +18,11 @@ export type LimitKey = (typeof LIMITS)[number];
 export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'grace', 'suspended', 'cancelled', 'incomplete'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-export const ADDON_KINDS = ['extra_seats', 'ai_messages', 'extra_numbers'] as const;
+export const ADDON_KINDS = ['extra_seats', 'ai_messages', 'extra_numbers', 'extra_instagram_accounts', 'extra_staff', 'extra_storage'] as const;
 export type AddonKind = (typeof ADDON_KINDS)[number];
-/** The limit each add-on raises, by its quantity. */
-export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', ai_messages: 'ai_messages', extra_numbers: 'whatsapp_numbers' };
+/** The limit each add-on raises, by its quantity (extra_storage: one unit is one byte). */
+export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', ai_messages: 'ai_messages', extra_numbers: 'whatsapp_numbers',
+  extra_instagram_accounts: 'instagram_accounts', extra_staff: 'appointment_staff', extra_storage: 'storage_bytes' };
 
 /**
  * What happens at and over each limit (docs/billing-limits.md):
@@ -49,6 +53,13 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   contacts: 'hard_inbound_exempt',
   integrations: 'hard',
   messages_monthly: 'hard_campaign',
+  sequences: 'hard',
+  pipelines: 'hard',
+  appointment_locations: 'hard',
+  custom_fields: 'hard',
+  whatsapp_forms: 'hard',
+  products: 'hard',
+  ai_agents: 'hard',
 };
 /** Limits counted per IST calendar month (reset on the 1st, India time). */
 export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly'];

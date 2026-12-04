@@ -25,6 +25,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { workspaceTimezone } from '@/lib/analytics/range'
 import { dataError } from '@/lib/data/errors'
+import { requireItemRoom } from '@/lib/billing/limits'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
@@ -344,6 +345,8 @@ export async function createAgent(ctx: TenantContext, input: AgentInput): Promis
       const [{ n, next }] = await tx.$queryRaw<{ n: number; next: number }[]>`
         SELECT count(*)::int AS n, COALESCE(max(position) + 1, 0)::int AS next FROM ai_agents WHERE account_id=${ctx.accountId}::uuid`
       if (n >= MAX_AGENTS) throw new AgentError('limit_reached')
+      // The plan's AI agents limit, on top of the flat MAX_AGENTS cap (the default agent counts).
+      await requireItemRoom(tx, ctx.accountId, 'ai_agents')
       await assertNameFree(tx, ctx.accountId, name, null)
       const hours = input.hours ?? { mode: 'always', from: null, to: null }
       const rules = parseHandoffRules(input.handoff_rules ?? {})

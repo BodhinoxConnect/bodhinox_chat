@@ -1605,7 +1605,7 @@ model add_ons {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
-  quantity Int
+  quantity BigInt
   status String @default("active")
   provider_addon_id String?
   starts_at DateTime @db.Timestamptz(6) @default(now())

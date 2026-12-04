@@ -5682,7 +5682,14 @@
         "ai_tokens_monthly": "이번 달 AI 토큰",
         "contacts": "연락처",
         "integrations": "연결된 통합",
-        "messages_monthly": "이번 달 보낸 메시지"
+        "messages_monthly": "이번 달 보낸 메시지",
+        "sequences": "시퀀스",
+        "pipelines": "영업 파이프라인",
+        "appointment_locations": "예약 장소",
+        "custom_fields": "맞춤 연락처 필드",
+        "whatsapp_forms": "WhatsApp 양식",
+        "products": "카탈로그 상품",
+        "ai_agents": "AI 에이전트"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",
@@ -6096,19 +6103,22 @@
     },
     "addOns": {
       "title": "추가 기능",
-      "description": "요금제에 AI 메시지, 팀 좌석 또는 WhatsApp 번호를 추가하세요. 다음 청구서에 GST와 함께 청구됩니다.",
+      "description": "요금제에 AI 메시지, 팀 좌석, WhatsApp 번호, Instagram 계정, 담당자 또는 미디어 저장 공간을 추가하세요. 다음 청구서에 GST와 함께 청구됩니다.",
       "notConfigured": "추가 기능은 아직 사용할 수 없습니다.",
       "loadFailed": "추가 기능을 불러오지 못했습니다",
       "retry": "다시 시도",
       "kinds": {
         "ai_messages": "AI 메시지 {count, number}개",
         "extra_seats": "팀 좌석 {count, number}개",
-        "extra_numbers": "WhatsApp 번호 {count, number}개"
+        "extra_numbers": "WhatsApp 번호 {count, number}개",
+        "extra_instagram_accounts": "Instagram 계정 {count, number}개",
+        "extra_staff": "담당자 {count, number}명",
+        "extra_storage": "미디어 저장 공간 {size}"
       },
       "perPack": "팩당 {price} + GST",
       "packs": "팩",
       "buy": "{price}에 구매",
-      "coverage": "AI 메시지는 이번 달 말(인도 시간)까지, 좌석과 번호는 결제 기간이 끝날 때까지 유효합니다. 추가 기능은 자동으로 갱신되지 않습니다.",
+      "coverage": "AI 메시지는 이번 달 말(인도 시간)까지, 나머지는 결제 기간이 끝날 때까지 유효합니다. 추가 기능은 자동으로 갱신되지 않습니다.",
       "empty": "아직 추가 기능이 없습니다.",
       "status": {
         "pending": "확인 중",
@@ -11031,6 +11041,7 @@
           "not_allowed": "이 가져오기를 시작한 사람이 더 이상 관리자가 아니어서 더 이상 적용하지 않았습니다.",
           "import_failed": "여러 번 시도한 후 가져오기가 중단되었습니다. 이미 적용된 행은 유지됩니다. 파일을 다시 올려 마무리하세요.",
           "queue_failed": "가져오기를 대기열에 넣지 못했습니다. 다시 시도해 주세요.",
+          "plan_limit": "요금제의 상품 한도에 도달해 멈췄습니다. 이미 가져온 상품은 유지됩니다. 요금제를 업그레이드하거나 상품을 보관한 뒤 나머지를 가져오세요.",
           "csv_empty": "파일에 상품 행이 없습니다.",
           "csv_missing_sku_column": "\"sku\" 열이 필요합니다.",
           "csv_unterminated_quote": "따옴표로 시작한 셀이 닫히지 않았습니다."
@@ -11136,6 +11147,7 @@
           "not_allowed": "이 가져오기를 시작한 사람이 더 이상 관리자가 아니어서 더 이상 적용되지 않았습니다.",
           "import_failed": "여러 번 시도한 뒤 가져오기가 중단되었습니다. 이미 가져온 상품은 유지됩니다. 다시 시작해 마무리하세요.",
           "queue_failed": "가져오기를 대기열에 넣지 못했습니다. 다시 시도하세요.",
+          "plan_limit": "요금제의 상품 한도에 도달해 멈췄습니다. 이미 가져온 상품은 유지됩니다. 요금제를 업그레이드하거나 상품을 보관한 뒤 나머지를 가져오세요.",
           "product_limit": "가져오기 한 번에 읽을 수 있는 최대인 5,000개에서 멈췄습니다."
         }
       },
@@ -13465,8 +13477,9 @@
       "changeHint": "업그레이드는 즉시 적용되며 차액이 일할 계산되어 청구됩니다. 다운그레이드는 현재 기간이 끝날 때 적용됩니다.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
       }
     },
@@ -15839,6 +15852,7 @@
       "zoomHostHelp": "담당자의 온라인 회의는 연결된 Zoom 계정의 이 사용자가 호스트합니다. 비워 두면 워크스페이스를 연결한 Zoom 사용자가 호스트합니다."
     },
     "locations": {
+      "limitReachedGeneric": "요금제의 장소 한도에 도달했습니다. 업그레이드하거나 먼저 장소를 보관하세요.",
       "title": "장소",
       "add": "장소 추가",
       "name": "이름",
