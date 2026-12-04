@@ -1915,13 +1915,14 @@ function ConversationItem({
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
     {selection?.selecting && (
-      // Select mode only (the toolbar's Select): a full avatar-sized circle in the avatar's place. Shift-click ticks a range.
+      // Select mode only (the toolbar's Select). The avatar stays; tapping it turns it into a blue tick disc
+      // (the avatar shrinks away as the disc grows in). Unticked, a dashed ring on hover says it is tappable. Shift-click ticks a range.
       <div
         onClickCapture={(event) => {
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'animate-in fade-in zoom-in-90 absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center duration-150'
+          'absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center'
         )}
       >
         <Checkbox
@@ -1929,7 +1930,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="border-foreground/25 bg-card size-10 rounded-full border-2 shadow-none data-[checked]:border-primary [&_svg]:size-5 [&_svg]:stroke-[2.5]"
+          className="border-primary/50 size-10 scale-100 rounded-full border-2 border-dashed bg-transparent opacity-0 shadow-none transition-[opacity,transform,background-color] duration-200 ease-out hover:opacity-100 focus-visible:opacity-100 data-[checked]:scale-100 data-[checked]:border-solid data-[checked]:border-primary data-[checked]:opacity-100 data-[checked]:shadow-[0_2px_8px_-2px_color-mix(in_oklab,var(--primary)_60%,transparent)] [&_svg]:size-5 [&_svg]:stroke-[3] [&_[data-slot=checkbox-indicator]]:animate-in [&_[data-slot=checkbox-indicator]]:zoom-in-50 [&_[data-slot=checkbox-indicator]]:duration-200"
         />
       </div>
     )}
@@ -1942,15 +1943,17 @@ function ConversationItem({
       data-unread={conversation.unread_count > 0 || undefined}
       className={cn(
         'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left',
-        isActive && 'bg-primary/10 hover:bg-primary/10'
+        isActive && 'bg-primary/10 hover:bg-primary/10',
+        selection?.selected && 'bg-primary/[0.07] hover:bg-primary/10'
       )}
     >
       {/* Avatar */}
       <div
         className={cn(
-          'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-opacity duration-150',
+          'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
           avatarTone(avatarSeed),
-          selection?.selecting && 'opacity-0'
+          selection?.selecting && selection.selected && 'scale-50 opacity-0',
+          'transition-[opacity,transform] duration-200 ease-out'
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
