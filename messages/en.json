@@ -13559,6 +13559,13 @@
     "noResults": "No messages match your search.",
     "unknownContact": "Unknown contact",
     "loadMore": "Load more",
+    "clearQuery": "Clear search",
+    "date": "Date",
+    "anyTime": "Any time",
+    "today": "Today",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "customRange": "Custom range",
     "jumpNotFound": "That message is too far back in the history to show here."
   },
   "Billing": {

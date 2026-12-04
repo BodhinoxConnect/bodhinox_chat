@@ -8,10 +8,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Loader2, Search, X } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { CalendarDays, Check, ChevronDown, CircleDot, Loader2, MessageSquareText, Search, UserRound, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { InstagramAccountSelect } from '@/components/instagram/conversation-account';
@@ -46,7 +47,56 @@ export interface InboxSearchHitDto {
 
 const EMPTY_FILTERS: InboxSearchFilterState = { whatsappConfigId: null, instagramAccountId: null, status: '', assignee: '', from: '', to: '' };
 const DEBOUNCE_MS = 300;
-const SELECT_CLASS = 'border-border bg-card text-foreground h-8 rounded-md border px-2 text-sm';
+// Filters are small pills in one row; a pill in use takes the primary tint.
+const PILL =
+  'border-border text-foreground hover:bg-muted data-popup-open:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 pointer-coarse:h-11';
+const PILL_ON = 'bg-primary/10 text-primary hover:bg-primary/15 border-transparent';
+const SELECT_CLASS = cn(PILL, 'min-h-8 w-auto bg-transparent sm:min-h-8');
+const DATE_CLASS = 'border-border bg-card text-foreground h-8 rounded-full border px-3 text-[13px]';
+
+type DatePreset = 'any' | 'today' | 'week' | 'month' | 'custom';
+
+/** A local calendar date as YYYY-MM-DD. */
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return isoDay(d);
+}
+
+function FilterPill<T extends string>({ label, icon: Icon, value, options, onChange }: {
+  label: string;
+  icon: LucideIcon;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const current = options.find((option) => option.value === value) ?? options[0];
+  const on = value !== options[0].value;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={label} className={cn(PILL, on && PILL_ON)}>
+        <Icon className="size-3.5" aria-hidden />
+        {current.label}
+        <ChevronDown className="size-3.5 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover min-w-44">
+        {options.map((option) => (
+          <DropdownMenuItem key={option.value || 'any'} onClick={() => onChange(option.value)} className="gap-2 text-sm">
+            <span className="flex-1">{option.label}</span>
+            <Check className={cn('size-3.5', option.value === value ? 'text-primary' : 'invisible')} aria-hidden />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+}
 
 /** Start of a local calendar day as an ISO instant, or null for a bad date. */
 export function localDayStart(date: string, addDays = 0): string | null {
@@ -81,6 +131,7 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
   const tAccount = useTranslations('Instagram.accountPicker');
   const [query, setQuery] = useState(initialQuery);
   const [filters, setFilters] = useState<InboxSearchFilterState>(EMPTY_FILTERS);
+  const [datePreset, setDatePreset] = useState<DatePreset>('any');
   const [results, setResults] = useState<InboxSearchHitDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('idle');
@@ -136,30 +187,56 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
   const filtersActive = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
   const view: Status = trimmed ? status : 'idle';
 
+  const pickDate = (preset: DatePreset) => {
+    setDatePreset(preset);
+    const from = preset === 'today' ? daysAgo(0) : preset === 'week' ? daysAgo(6) : preset === 'month' ? daysAgo(29) : '';
+    if (preset !== 'custom') setFilters((prev) => ({ ...prev, from, to: '' }));
+  };
+  const clearAll = () => {
+    setFilters(EMPTY_FILTERS);
+    setDatePreset('any');
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="relative">
-        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden />
-        <Input
+    <div className="flex h-full min-h-0 flex-col">
+      {/* The query: one large, borderless field, as in Spotlight. */}
+      <div className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
+        {view === 'loading' ? (
+          <Loader2 className="text-primary size-5 shrink-0 animate-spin" aria-hidden />
+        ) : (
+          <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
+        )}
+        <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('placeholder')}
           aria-label={t('placeholder')}
           maxLength={200}
-          className="pl-8"
           autoFocus
+          className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none! [&::-webkit-search-cancel-button]:hidden"
         />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label={t('clearQuery')}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        )}
+        <kbd className="border-border text-muted-foreground hidden shrink-0 rounded-md border px-1.5 py-0.5 font-sans text-[11px] sm:inline">Esc</kbd>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('filters')}>
+      <div className="border-border flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2.5" role="group" aria-label={t('filters')}>
         {numbers.length > 1 && (
           <NumberSelect
             numbers={numbers}
             value={filters.whatsappConfigId}
             onChange={(v) => setFilter('whatsappConfigId', v)}
             emptyLabel={t('allNumbers')}
-            className={SELECT_CLASS}
+            className={cn(SELECT_CLASS, filters.whatsappConfigId && PILL_ON)}
           />
         )}
         {igAccounts.length > 1 && (
@@ -168,88 +245,116 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
             value={filters.instagramAccountId ?? null}
             onChange={(v) => setFilter('instagramAccountId', v)}
             emptyLabel={tAccount('allAccounts')}
-            className={SELECT_CLASS}
+            className={cn(SELECT_CLASS, filters.instagramAccountId && PILL_ON)}
           />
         )}
-        <SegmentedControl<InboxSearchFilterState['status']>
-          aria-label={t('status')}
-          size="sm"
+        <FilterPill<InboxSearchFilterState['status']>
+          label={t('status')}
+          icon={CircleDot}
           value={filters.status}
-          onValueChange={(v) => setFilter('status', v)}
+          onChange={(v) => setFilter('status', v)}
           options={[
             { value: '', label: t('anyStatus') },
             { value: 'open', label: t('statusOpen') },
             { value: 'closed', label: t('statusClosed') },
           ]}
         />
-        <SegmentedControl<InboxSearchFilterState['assignee']>
-          aria-label={t('assignee')}
-          size="sm"
+        <FilterPill<InboxSearchFilterState['assignee']>
+          label={t('assignee')}
+          icon={UserRound}
           value={filters.assignee}
-          onValueChange={(v) => setFilter('assignee', v)}
+          onChange={(v) => setFilter('assignee', v)}
           options={[
             { value: '', label: t('anyAssignee') },
             { value: 'me', label: t('assignedToMe') },
             { value: 'unassigned', label: t('unassigned') },
           ]}
         />
-        <label className="text-muted-foreground flex items-center gap-1 text-xs">
-          {t('from')}
-          <input
-            type="date"
-            value={filters.from}
-            max={filters.to || undefined}
-            onChange={(e) => setFilter('from', e.target.value)}
-            className={SELECT_CLASS}
-          />
-        </label>
-        <label className="text-muted-foreground flex items-center gap-1 text-xs">
-          {t('to')}
-          <input
-            type="date"
-            value={filters.to}
-            min={filters.from || undefined}
-            onChange={(e) => setFilter('to', e.target.value)}
-            className={SELECT_CLASS}
-          />
-        </label>
-        {filtersActive && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
-            <X className="size-3.5" aria-hidden />
+        <FilterPill<DatePreset>
+          label={t('date')}
+          icon={CalendarDays}
+          value={datePreset}
+          onChange={pickDate}
+          options={[
+            { value: 'any', label: t('anyTime') },
+            { value: 'today', label: t('today') },
+            { value: 'week', label: t('last7Days') },
+            { value: 'month', label: t('last30Days') },
+            { value: 'custom', label: t('customRange') },
+          ]}
+        />
+        {datePreset === 'custom' && (
+          <span className="flex items-center gap-1.5">
+            <input
+              type="date"
+              aria-label={t('from')}
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(e) => setFilter('from', e.target.value)}
+              className={DATE_CLASS}
+            />
+            <span className="text-muted-foreground text-xs">–</span>
+            <input
+              type="date"
+              aria-label={t('to')}
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(e) => setFilter('to', e.target.value)}
+              className={DATE_CLASS}
+            />
+          </span>
+        )}
+        {(filtersActive || datePreset !== 'any') && (
+          <button
+            type="button"
+            onClick={clearAll}
+            className="text-muted-foreground hover:text-foreground ml-auto text-[12px] font-medium transition-colors duration-150"
+          >
             {t('clearFilters')}
-          </Button>
+          </button>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite" aria-busy={view === 'loading'}>
-        {view === 'idle' && <p className="text-muted-foreground px-1 py-6 text-center text-sm">{t('hint')}</p>}
-        {view === 'loading' && (
-          <p className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            {t('searching')}
-          </p>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-live="polite" aria-busy={view === 'loading'}>
+        {view === 'idle' && (
+          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <span className="bg-primary/10 text-primary inline-flex size-11 items-center justify-center rounded-2xl">
+              <MessageSquareText className="size-5" aria-hidden />
+            </span>
+            <p className="text-muted-foreground max-w-xs text-sm">{t('hint')}</p>
+          </div>
         )}
-        {view === 'error' && <p className="text-destructive py-6 text-center text-sm">{t('failed')}</p>}
-        {view === 'rate_limited' && <p className="text-destructive py-6 text-center text-sm">{t('rateLimited')}</p>}
+        {view === 'loading' && (
+          <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">{t('searching')}</p>
+        )}
+        {view === 'error' && <p className="text-destructive py-10 text-center text-sm">{t('failed')}</p>}
+        {view === 'rate_limited' && <p className="text-destructive py-10 text-center text-sm">{t('rateLimited')}</p>}
         {view === 'ready' && results.length === 0 && (
-          <p className="text-muted-foreground py-6 text-center text-sm">{t('noResults')}</p>
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <Search className="text-muted-foreground/60 size-6" aria-hidden />
+            <p className="text-muted-foreground text-sm">{t('noResults')}</p>
+          </div>
         )}
         {view === 'ready' && results.length > 0 && (
-          <ul className="divide-border divide-y">
+          <ul className="space-y-0.5">
             {results.map((hit) => (
               <li key={hit.message_id}>
                 <button
                   type="button"
                   onClick={() => onOpen(hit.conversation_id, hit.message_id)}
-                  className="hover:bg-muted focus-visible:bg-muted flex w-full flex-col gap-1 rounded-md px-2 py-2 text-left outline-none"
+                  className="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left outline-none transition-colors duration-150"
                 >
+                  <span aria-hidden className="bg-primary/10 text-primary mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold">
+                    {initials(hit.contact_name || '?')}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-sm font-medium">{hit.contact_name || t('unknownContact')}</span>
                     <time dateTime={hit.created_at} className="text-muted-foreground shrink-0 text-xs">
                       {format.dateTime(new Date(hit.created_at), { dateStyle: 'medium', timeStyle: 'short' })}
                     </time>
                   </span>
-                  <span className="text-muted-foreground line-clamp-2 text-sm break-words">
+                  <span className="text-muted-foreground line-clamp-2 text-[13px] break-words">
                     {splitSnippet(hit.snippet).map((part, i) =>
                       part.match ? (
                         <mark key={i} className="bg-primary/15 text-foreground rounded-sm px-0.5">
@@ -259,6 +364,7 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
                         <span key={i}>{part.text}</span>
                       )
                     )}
+                  </span>
                   </span>
                 </button>
               </li>

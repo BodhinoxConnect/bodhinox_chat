@@ -13559,6 +13559,13 @@
     "noResults": "Nenhuma mensagem corresponde à sua pesquisa.",
     "unknownContact": "Contato desconhecido",
     "loadMore": "Carregar mais",
+    "clearQuery": "Limpar pesquisa",
+    "date": "Data",
+    "anyTime": "Qualquer data",
+    "today": "Hoje",
+    "last7Days": "Últimos 7 dias",
+    "last30Days": "Últimos 30 dias",
+    "customRange": "Período personalizado",
     "jumpNotFound": "Essa mensagem está muito atrás no histórico para ser exibida aqui."
   },
   "Billing": {
