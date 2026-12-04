@@ -2756,7 +2756,7 @@
           "hint": "On a recurring schedule"
         },
         "ad_click": {
-          "label": "Message from an Ad",
+          "label": "Click-to-WhatsApp ad",
           "hint": "Customer messages you from a click-to-WhatsApp ad"
         },
         "appointment_booked": {
@@ -2985,6 +2985,18 @@
         "segmentNone": "Create a segment in Contacts first.",
         "oncePerContact": "Run once per contact",
         "oncePerContactHint": "Skip contacts this automation has already run for."
+      },
+      "quick": {
+        "when": "When",
+        "then": "…then they get ({count})",
+        "preview": "Preview",
+        "insights": "Insights",
+        "panel": "Preview or insights",
+        "runs": "Runs",
+        "lastRun": "Last run",
+        "runLog": "Run log",
+        "adClickInstagram": "Click-to-Instagram ad",
+        "adClickInstagramHint": "Customer messages you from an ad that opens Instagram Direct"
       }
     },
     "channelSection": {
@@ -3601,11 +3613,11 @@
           "blurb": "Sends a WhatsApp form and saves the answers"
         },
         "send_product": {
-          "label": "Send product",
+          "label": "Single product",
           "blurb": "Shows one product from your WhatsApp catalogue"
         },
         "send_product_list": {
-          "label": "Send products",
+          "label": "Multi-product",
           "blurb": "Shows up to 30 catalogue products in sections"
         },
         "send_catalog": {
@@ -3776,7 +3788,7 @@
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
       "orderTriggerHelp": "Starts when a customer sends a WhatsApp cart, before any keyword flow. The flow can use these variables:",
       "orderTriggerVariables": "Order variables",
-      "triggerAdClickTitle": "A customer messages you from an ad",
+      "triggerAdClickTitle": "Click-to-WhatsApp ad",
       "adClickTriggerHelp": "Starts when a message arrives from a click-to-WhatsApp ad, before any keyword flow. An active conversation flow keeps running.",
       "adClickIdsLabel": "Ad IDs (optional)",
       "adClickIdsPlaceholder": "e.g. 120211234567890",
@@ -3876,7 +3888,8 @@
       "triggerAppointmentCancelledTitle": "Appointment cancelled",
       "triggerAppointmentRescheduledTitle": "Appointment rescheduled",
       "triggerAppointmentCompletedTitle": "Appointment completed",
-      "triggerAppointmentNoShowTitle": "Appointment no-show"
+      "triggerAppointmentNoShowTitle": "Appointment no-show",
+      "triggerAdClickInstagramTitle": "Click-to-Instagram ad"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -4029,7 +4042,8 @@
         "liveUnpinned": "Live (republish to pin)",
         "paused": "Paused v{version}",
         "pausedPlain": "Paused",
-        "archived": "Archived"
+        "archived": "Archived",
+        "testing": "Testing"
       },
       "unpublishedChanges": "Unpublished changes",
       "versionsButton": "Versions ({count})",
@@ -4808,6 +4822,12 @@
       "summaryTriggers": "Triggers",
       "summarySteps": "Steps",
       "summaryHint": "Select a step on the canvas to edit it, click a step's output to add the next one, or use + to add a step."
+    },
+    "testMode": {
+      "menu": "Test mode",
+      "title": "Test mode",
+      "body": "Run this draft only for your testers before it goes live.",
+      "done": "Done"
     }
   },
   "Settings": {
@@ -18530,7 +18550,9 @@
           "company": "Company",
           "text": "Text"
         }
-      }
+      },
+      "messageColumn": "Message",
+      "messageMenu": "Options for message {number}"
     },
     "subscription": {
       "title": "Subscribe and unsubscribe",

@@ -7,7 +7,8 @@
  * (Automations › inline-editable name) and the autosave state (Saving… /
  * Saved / Not saved with the reason). Right: Undo, Redo, Preview, the Canvas /
  * Simple builder switch, Settings, then the version bar: the Draft / Live
- * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs,
+ * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs, Test mode
+ * on a draft,
  * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
  * editor narrows (container queries). The description lives in Flow settings.
  *
@@ -30,6 +31,7 @@ import {
   ChevronRight,
   CircleAlert,
   Copy,
+  FlaskConical,
   GitBranch,
   GitFork,
   History,
@@ -57,6 +59,7 @@ import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
+import { TestModeFields } from "./flow-settings";
 import { authFetch } from "@/lib/auth/client";
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
@@ -129,6 +132,9 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     const saved = !dirty || (await flush());
     if (saved || (await confirm({ title: tAuto("leaveWarning"), confirmLabel: tAuto("leave"), destructive: true }))) router.push(`/flows/${flow.id}/runs`);
   };
+  const tTest = useTranslations("Flows.testMode");
+  const [testOpen, setTestOpen] = useState(false);
+  const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
   const [duplicating, setDuplicating] = useState(false);
   // The copy is made from the saved draft, so save what is pending first.
   const duplicate = async () => {
@@ -166,6 +172,13 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         <History className="h-4 w-4" />{t("runs")}
         <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
       </DropdownMenuItem>
+      {/* AU10: a draft runs only for its test numbers before it goes live. */}
+      {state.status === "draft" && (
+        <DropdownMenuItem onClick={() => setTestOpen(true)}>
+          <FlaskConical className="h-4 w-4" />{tTest("menu")}
+          {testers > 0 && <span className="ml-auto font-mono text-[11px] text-muted-foreground">{testers}</span>}
+        </DropdownMenuItem>
+      )}
     </>
   );
   const menuBottom = (
@@ -280,6 +293,20 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </DropdownMenu>
         )}
       </div>
+
+      {/* Test mode: the test numbers (Instagram: usernames), saved with the draft. */}
+      <Dialog open={testOpen} onOpenChange={setTestOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tTest("title")}</DialogTitle>
+            <DialogDescription>{tTest("body")}</DialogDescription>
+          </DialogHeader>
+          {testOpen && <TestModeFields />}
+          <DialogFooter>
+            <Button onClick={() => setTestOpen(false)}>{tTest("done")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Someone saved a newer draft: autosave stopped until the author picks. */}
       <Dialog open={conflict}>

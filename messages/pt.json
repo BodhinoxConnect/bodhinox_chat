@@ -2756,7 +2756,7 @@
           "hint": "Em um agendamento recorrente"
         },
         "ad_click": {
-          "label": "Mensagem de um anúncio",
+          "label": "Anúncio de clique para WhatsApp",
           "hint": "O cliente envia mensagem a partir de um anúncio de clique para o WhatsApp"
         },
         "appointment_booked": {
@@ -2985,6 +2985,18 @@
         "segmentNone": "Crie um segmento em Contatos primeiro.",
         "oncePerContact": "Executar uma vez por contato",
         "oncePerContactHint": "Pula os contatos para os quais esta automação já foi executada."
+      },
+      "quick": {
+        "when": "Quando",
+        "then": "…então recebem ({count})",
+        "preview": "Pré-visualização",
+        "insights": "Insights",
+        "panel": "Pré-visualização ou insights",
+        "runs": "Execuções",
+        "lastRun": "Última execução",
+        "runLog": "Registro de execuções",
+        "adClickInstagram": "Anúncio de clique para Instagram",
+        "adClickInstagramHint": "O cliente envia mensagem a partir de um anúncio que abre o Instagram Direct"
       }
     },
     "channelSection": {
@@ -3601,11 +3613,11 @@
           "blurb": "Envia um formulário do WhatsApp e salva as respostas"
         },
         "send_product": {
-          "label": "Enviar produto",
+          "label": "Produto único",
           "blurb": "Mostra um produto do seu catálogo do WhatsApp"
         },
         "send_product_list": {
-          "label": "Enviar produtos",
+          "label": "Vários produtos",
           "blurb": "Mostra até 30 produtos do catálogo em seções"
         },
         "send_catalog": {
@@ -3776,7 +3788,7 @@
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
       "orderTriggerHelp": "Começa quando um cliente envia um carrinho do WhatsApp, antes de qualquer fluxo por palavra-chave. O fluxo pode usar estas variáveis:",
       "orderTriggerVariables": "Variáveis do pedido",
-      "triggerAdClickTitle": "Um cliente envia mensagem a partir de um anúncio",
+      "triggerAdClickTitle": "Anúncio de clique para WhatsApp",
       "adClickTriggerHelp": "Começa quando chega uma mensagem de um anúncio de clique para o WhatsApp, antes de qualquer fluxo por palavra-chave. Um fluxo ativo na conversa continua.",
       "adClickIdsLabel": "IDs de anúncios (opcional)",
       "adClickIdsPlaceholder": "ex.: 120211234567890",
@@ -3876,7 +3888,8 @@
       "triggerAppointmentCancelledTitle": "Agendamento cancelado",
       "triggerAppointmentRescheduledTitle": "Agendamento remarcado",
       "triggerAppointmentCompletedTitle": "Agendamento concluído",
-      "triggerAppointmentNoShowTitle": "Não comparecimento"
+      "triggerAppointmentNoShowTitle": "Não comparecimento",
+      "triggerAdClickInstagramTitle": "Anúncio de clique para Instagram"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -4029,7 +4042,8 @@
         "liveUnpinned": "No ar (publique de novo para fixar)",
         "paused": "Pausado v{version}",
         "pausedPlain": "Pausado",
-        "archived": "Arquivado"
+        "archived": "Arquivado",
+        "testing": "Em teste"
       },
       "unpublishedChanges": "Alterações não publicadas",
       "versionsButton": "Versões ({count})",
@@ -4808,6 +4822,12 @@
       "summaryTriggers": "Gatilhos",
       "summarySteps": "Etapas",
       "summaryHint": "Selecione uma etapa na tela para editá-la, clique na saída de uma etapa para adicionar a próxima ou use + para adicionar uma etapa."
+    },
+    "testMode": {
+      "menu": "Modo de teste",
+      "title": "Modo de teste",
+      "body": "Execute este rascunho só para seus contatos de teste antes de ativá-lo.",
+      "done": "Concluído"
     }
   },
   "Settings": {
@@ -18530,7 +18550,9 @@
           "company": "Empresa",
           "text": "Texto"
         }
-      }
+      },
+      "messageColumn": "Mensagem",
+      "messageMenu": "Opções da mensagem {number}"
     },
     "subscription": {
       "title": "Inscrever e cancelar",

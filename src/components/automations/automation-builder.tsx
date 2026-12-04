@@ -99,7 +99,9 @@ import { useIsolateOverlay } from '@/hooks/use-isolate-overlay';
 import type { ScheduledAudience } from '@/lib/automations/scheduled-contract';
 import { automationStepsFor, automationTriggersFor } from '@/lib/channels/capabilities';
 import { channelPath } from '@/lib/channels/routes';
-import { RulePhonePreview } from './rule-phone-preview';
+import { RulePhonePreview, type RuleInsights } from './rule-phone-preview';
+import { TriggerSentence, triggerSentence } from '@/components/automation/trigger-sentence';
+import { InfoHint } from '@/components/ui/info-hint';
 import { EventTriggerFilters } from './event-trigger-filters';
 import { isEventTriggerType } from '@/lib/events/types';
 
@@ -904,10 +906,13 @@ function SendTemplateFields({
 export function AutomationBuilder({
   initial,
   channel = 'whatsapp',
+  insights,
 }: {
   initial: BuilderInitial;
   /** The section the automation belongs to; it never changes after create. */
   channel?: Channel;
+  /** A saved rule's run count and last run, for the Insights tab beside the preview. */
+  insights?: RuleInsights;
 }) {
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -916,7 +921,7 @@ export function AutomationBuilder({
   useIsolateOverlay(overlayRef);
   const tSection = useTranslations('Automations.channelSection');
   const tChannels = useTranslations('Channels.names');
-  const tBasic = useTranslations('Flows.builder.basic');
+  const tQuick = useTranslations('Automations.builder.quick');
   const isEditing = !!initial.id;
   const [state, setState] = useState<BuilderInitial>(initial);
   const [saving, setSaving] = useState(false);
@@ -1066,29 +1071,25 @@ export function AutomationBuilder({
         </Button>
       </header>
 
-      {/* Canvas, with the rule in a phone beside it on wide screens (as the flow editor). */}
+      {/* AU12, the quick editor: the rule reads as one sentence on the left ("When … then they get …"),
+          and its preview (and, once saved, its insights) sits beside it on wide screens. */}
       <div className="flex min-h-0 flex-1">
-      <div className="relative min-w-0 flex-1 overflow-y-auto">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]" />
+      <div className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
         <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10">
-          {channel === 'instagram' && (
-            <p className="border-border bg-card text-muted-foreground mb-4 w-full max-w-[320px] rounded-xl border px-3 py-2 text-center text-xs sm:w-80">
-              {tSection('instagramWindowHint')}
-            </p>
-          )}
           <BuilderChannelContext.Provider value={channel}>
           <ResourcesProvider>
-            <p className="text-muted-foreground mb-2 w-full max-w-[320px] text-[11px] font-semibold tracking-wider uppercase sm:w-80">{tBasic('whenCaption')}</p>
             <TriggerCard
               type={state.trigger_type}
               config={state.trigger_config}
               savedKeywordRule={isEditing && initial.trigger_type === 'keyword_match'}
+              defaultOpen={!isEditing}
               onTypeChange={(tVal) => patchTop('trigger_type', tVal)}
               onConfigChange={(c) => patchTop('trigger_config', c)}
               t={t}
             />
-            <p className="text-muted-foreground mt-4 w-full max-w-[320px] text-[11px] font-semibold tracking-wider uppercase sm:w-80">
-              {tBasic('thenCaption', { count: state.steps.length })}
+            <p className="text-muted-foreground mt-4 flex w-full max-w-[320px] items-center gap-0.5 text-sm font-medium sm:w-80">
+              {tQuick('then', { count: state.steps.length })}
+              {channel === 'instagram' && <InfoHint text={tSection('instagramWindowHint')} />}
             </p>
             <StepList
               steps={state.steps}
@@ -1105,7 +1106,7 @@ export function AutomationBuilder({
           </BuilderChannelContext.Provider>
         </div>
       </div>
-      <RulePhonePreview steps={state.steps} channel={channel} />
+      <RulePhonePreview steps={state.steps} channel={channel} insights={insights} />
       </div>
     </div>
   );
@@ -1119,6 +1120,7 @@ function TriggerCard({
   type,
   config,
   savedKeywordRule = false,
+  defaultOpen = false,
   onTypeChange,
   onConfigChange,
   t,
@@ -1127,12 +1129,18 @@ function TriggerCard({
   config: Record<string, unknown>;
   /** The rule was saved as a keyword rule: a missing match keeps the old "contains". */
   savedKeywordRule?: boolean;
+  /** A new rule opens its trigger so the sentence can be finished at once. */
+  defaultOpen?: boolean;
   onTypeChange: (t: AutomationTriggerType) => void;
   onConfigChange: (c: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const channel = useContext(BuilderChannelContext);
+  const tQuick = useTranslations('Automations.builder.quick');
+  // AD3: the ad trigger names the ad it listens for (click-to-WhatsApp, or click-to-Instagram).
+  const triggerLabel = (value: AutomationTriggerType) =>
+    value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
@@ -1147,18 +1155,18 @@ function TriggerCard({
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
           className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
           <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-[10px]">
             <Zap className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1">
+            {/* The rule's first words: "When" and what starts it, with its keywords as chips. */}
             <div className="text-primary text-xs font-medium">
-              {t('trigger')}
+              {tQuick('when')}
             </div>
-            <div className="text-foreground truncate text-sm font-medium">
-              {t(`triggers.${type}.label`)}
-            </div>
+            <TriggerSentence sentence={triggerSentence(type, config)} className="text-foreground text-sm font-medium" />
           </div>
           <ChevronDown
             className={cn(
@@ -1181,11 +1189,11 @@ function TriggerCard({
                 }
                 options={triggerOptionsFor(channel, type, instagramScheduled).map((value) => ({
                   value,
-                  label: t(`triggers.${value}.label`),
+                  label: triggerLabel(value),
                 }))}
               />
               <p className="text-muted-foreground mt-1 text-[11px]">
-                {t(`triggers.${type}.hint`)}
+                {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}
               </p>
             </div>
             {type === 'keyword_match' && (
