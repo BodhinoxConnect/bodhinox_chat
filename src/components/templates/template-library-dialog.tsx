@@ -1,20 +1,30 @@
 'use client';
 
+// The ready-made template library (GET /api/whatsapp/templates/library):
+// starter WhatsApp templates by use case (sales, festivals and seasons, cart
+// reminders, order updates, appointments, payments, welcome and feedback)
+// and industry. Each card has Preview, which shows it in the phone on the
+// right (inline under the card on narrow screens), and Use, which opens the
+// template editor prefilled. Nothing is saved or sent to Meta from here.
+
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Eye, Loader2, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
+import { TEMPLATE_LIBRARY_USE_CASES } from '@/lib/whatsapp/template-library';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
+import { OptionSelect } from '@/components/ui/option-select';
 import { cn } from '@/lib/utils';
+import { TemplatePhonePreview } from './template-phone-preview';
 import { TemplatePreview } from './template-preview';
 import {
   filterLibrary,
@@ -55,7 +65,9 @@ function Chip({
   );
 }
 
-/** Browse ready-written templates by industry and start a draft from one. */
+const ALL = 'all';
+
+/** Browse ready-made templates by use case and industry and start a draft from one. */
 export function TemplateLibraryDialog({
   open,
   onOpenChange,
@@ -73,7 +85,9 @@ export function TemplateLibraryDialog({
     query: '',
     industry: null,
     category: null,
+    useCase: null,
   });
+  const [previewSlug, setPreviewSlug] = useState<string | null>(null);
 
   // The library is static per locale: load once, the first time it opens.
   useEffect(() => {
@@ -107,6 +121,8 @@ export function TemplateLibraryDialog({
     () => filterLibrary(data?.templates ?? [], filter),
     [data, filter]
   );
+  // The phone shows the chosen card while it is in the list, else the first one shown.
+  const previewed = shown.find((e) => e.slug === previewSlug) ?? shown[0] ?? null;
 
   const use = (entry: LibraryEntry) => {
     if (!data) return;
@@ -116,59 +132,62 @@ export function TemplateLibraryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-4xl">
+      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t('description')}</DialogDescription>
+          <div className="flex items-center gap-0.5">
+            <DialogTitle>{t('title')}</DialogTitle>
+            <InfoHint text={t('description')} />
+          </div>
         </DialogHeader>
 
         <div className="space-y-2">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              value={filter.query}
-              onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
-              placeholder={t('search')}
-              aria-label={t('search')}
-              className="pl-8"
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                value={filter.query}
+                onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
+                placeholder={t('search')}
+                aria-label={t('search')}
+                className="pl-8"
+              />
+            </div>
+            <OptionSelect
+              aria-label={t('industry')}
+              className="sm:w-48"
+              value={filter.industry ?? ALL}
+              onValueChange={(v) => setFilter((f) => ({ ...f, industry: v === ALL ? null : v }))}
+              options={[
+                { value: ALL, label: t('allIndustries') },
+                ...industries.map(([id, label]) => ({ value: id, label })),
+              ]}
             />
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('industry')}>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('useCase')}>
             <Chip
-              active={filter.industry === null}
-              onClick={() => setFilter((f) => ({ ...f, industry: null }))}
+              active={!filter.useCase}
+              onClick={() => setFilter((f) => ({ ...f, useCase: null }))}
             >
-              {t('allIndustries')}
+              {t('allUseCases')}
             </Chip>
-            {industries.map(([id, label]) => (
+            {TEMPLATE_LIBRARY_USE_CASES.map((useCase) => (
               <Chip
-                key={id}
-                active={filter.industry === id}
-                onClick={() => setFilter((f) => ({ ...f, industry: id }))}
+                key={useCase}
+                active={filter.useCase === useCase}
+                onClick={() => setFilter((f) => ({ ...f, useCase }))}
               >
-                {label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('category')}>
-            {([null, 'Marketing', 'Utility'] as const).map((c) => (
-              <Chip
-                key={c ?? 'all'}
-                active={filter.category === c}
-                onClick={() => setFilter((f) => ({ ...f, category: c }))}
-              >
-                {c === null ? t('allCategories') : t(`categories.${c}`)}
+                {t(`useCases.${useCase}`)}
               </Chip>
             ))}
           </div>
         </div>
 
-        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+        <div className="-mx-1 grid min-h-0 flex-1 gap-4 overflow-y-auto px-1 lg:grid-cols-[minmax(0,1fr)_18rem]">
           {failed ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-destructive" role="alert">
+            <div className="flex items-center gap-2 py-6 text-sm text-destructive lg:col-span-2" role="alert">
               {t('loadFailed')}
               <Button
                 variant="outline"
@@ -182,41 +201,81 @@ export function TemplateLibraryDialog({
               </Button>
             </div>
           ) : !data ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status">
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground lg:col-span-2" role="status">
               <Loader2 className="size-4 animate-spin" aria-hidden /> {t('loading')}
             </div>
           ) : shown.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t('noMatch')}</p>
+            <p className="py-6 text-center text-sm text-muted-foreground lg:col-span-2">{t('noMatch')}</p>
           ) : (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {shown.map((entry) => (
-                <li
-                  key={entry.slug}
-                  className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 transition-shadow duration-150 hover:shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{entry.title}</p>
-                      <p className="line-clamp-2 text-xs text-muted-foreground">
-                        {entry.description}
-                      </p>
-                    </div>
-                    <Badge variant="secondary">{t(`categories.${entry.category}`)}</Badge>
-                  </div>
-                  <TemplatePreview template={libraryDraft(entry, data.language)} />
-                  <div className="mt-auto flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground">{entry.industry_label}</span>
-                    <Button
-                      size="sm"
-                      onClick={() => use(entry)}
-                      aria-label={t('useNamed', { title: entry.title })}
+            <>
+              <ul className="grid content-start gap-3 sm:grid-cols-2" data-testid="template-library-list">
+                {shown.map((entry) => {
+                  const active = previewed?.slug === entry.slug;
+                  return (
+                    <li
+                      key={entry.slug}
+                      className={cn(
+                        'flex flex-col gap-2 rounded-xl border bg-card p-3 transition-shadow duration-150 hover:shadow-sm',
+                        active ? 'border-primary/60' : 'border-border'
+                      )}
                     >
-                      {t('use')}
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{entry.title}</p>
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
+                            {entry.description}
+                          </p>
+                        </div>
+                        <Badge variant="secondary">{t(`categories.${entry.category}`)}</Badge>
+                      </div>
+                      {active && previewSlug === entry.slug && (
+                        <div className="lg:hidden">
+                          <TemplatePreview template={libraryDraft(entry, data.language)} />
+                        </div>
+                      )}
+                      <div className="mt-auto flex items-center justify-between gap-2">
+                        <span className="truncate text-xs text-muted-foreground">
+                          {t(`useCases.${entry.use_case}`)} · {entry.industry_label}
+                        </span>
+                        <div className="flex shrink-0 gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-pressed={active}
+                            onClick={() => setPreviewSlug(entry.slug)}
+                            aria-label={t('previewNamed', { title: entry.title })}
+                          >
+                            <Eye className="size-3.5" aria-hidden /> {t('preview')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => use(entry)}
+                            aria-label={t('useNamed', { title: entry.title })}
+                          >
+                            {t('use')}
+                          </Button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {previewed && (
+                <aside
+                  className="hidden space-y-3 self-start lg:sticky lg:top-0 lg:block"
+                  aria-label={t('previewOf', { title: previewed.title })}
+                  data-testid="template-library-preview"
+                >
+                  <TemplatePhonePreview template={libraryDraft(previewed, data.language)} />
+                  <Button
+                    className="w-full"
+                    onClick={() => use(previewed)}
+                  >
+                    {t('use')}
+                  </Button>
+                </aside>
+              )}
+            </>
           )}
         </div>
       </DialogContent>

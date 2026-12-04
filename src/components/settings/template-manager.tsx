@@ -384,6 +384,12 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             <p className="text-muted-foreground text-xs mt-1">
               {t('createFirst')}
             </p>
+            {canEdit && (
+              <Button className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
+                <BookOpen className="size-4" />
+                {t('browseLibrary')}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (

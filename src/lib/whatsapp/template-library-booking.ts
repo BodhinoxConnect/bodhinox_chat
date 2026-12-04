@@ -30,6 +30,7 @@ export function bookingLibraryTemplates(origin?: string): LibraryTemplate[] {
     slug: BOOK_NOW_SLUG,
     industry: 'services',
     category: 'Marketing',
+    use_case: 'appointments',
     title: t('title'),
     description: t('description'),
     name: BOOK_NOW_SLUG,

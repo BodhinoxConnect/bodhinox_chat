@@ -38,6 +38,19 @@ export const TEMPLATE_LIBRARY_INDUSTRIES = [
 ] as const;
 
 export type TemplateLibraryIndustry = (typeof TEMPLATE_LIBRARY_INDUSTRIES)[number];
+
+/** What a template is for (the gallery's first filter), across industries; seasonal ones are `festivals`. */
+export const TEMPLATE_LIBRARY_USE_CASES = [
+  'offers',
+  'festivals',
+  'cart',
+  'orders',
+  'appointments',
+  'payments',
+  'engagement',
+] as const;
+
+export type TemplateLibraryUseCase = (typeof TEMPLATE_LIBRARY_USE_CASES)[number];
 export type TemplateLibraryCategory = 'Marketing' | 'Utility';
 
 export const LIBRARY_URL_PLACEHOLDER = 'https://example.com';
@@ -47,6 +60,7 @@ export interface LibraryTemplate {
   slug: string;
   industry: TemplateLibraryIndustry;
   category: TemplateLibraryCategory;
+  use_case: TemplateLibraryUseCase;
   /** Gallery card title and one-line description (not sent to Meta). */
   title: string;
   description: string;
@@ -81,6 +95,8 @@ const SPECS: Spec[] = [
   { slug: 'abandoned_cart', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   { slug: 'price_drop', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   { slug: 'loyalty_points', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
+  { slug: 'flash_sale', industry: 'retail', category: 'Marketing', header: true, buttons: ['QUICK_REPLY', 'URL'] },
+  { slug: 'cart_offer', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   // food
   { slug: 'table_reservation', industry: 'food', category: 'Utility', header: true, buttons: ['QUICK_REPLY', 'QUICK_REPLY'] },
   { slug: 'order_ready_pickup', industry: 'food', category: 'Utility', buttons: ['PHONE_NUMBER'] },
@@ -119,7 +135,27 @@ const SPECS: Spec[] = [
   { slug: 'feedback_request', industry: 'general', category: 'Marketing', buttons: ['QUICK_REPLY', 'QUICK_REPLY', 'QUICK_REPLY'] },
   { slug: 'store_opening_hours', industry: 'general', category: 'Marketing', buttons: ['PHONE_NUMBER'] },
   { slug: 'holiday_notice', industry: 'general', category: 'Marketing', header: true },
+  { slug: 'festival_greeting', industry: 'general', category: 'Marketing', header: true, buttons: ['QUICK_REPLY'] },
 ];
+
+/** Each entry's use case; an entry not listed here falls under `engagement` (a test keeps every entry listed). */
+export const USE_CASE_SLUGS: Record<TemplateLibraryUseCase, readonly string[]> = {
+  offers: ['flash_sale', 'back_in_stock', 'price_drop', 'loyalty_points', 'admission_open'],
+  festivals: ['festive_offer', 'festival_greeting', 'holiday_notice'],
+  cart: ['abandoned_cart', 'cart_offer'],
+  orders: ['order_confirmation', 'shipping_update', 'delivery_delayed', 'order_ready_pickup'],
+  appointments: [
+    'appointment_reminder', 'appointment_confirmed', 'appointment_reminder_manage', 'appointment_reminder_actions',
+    'appointment_book_now', 'table_reservation', 'site_visit_confirmed', 'booking_confirmed', 'check_in_details',
+    'class_reminder', 'event_reminder', 'webinar_link',
+  ],
+  payments: ['payment_reminder', 'payment_received', 'emi_due', 'document_request', 'account_update', 'renewal_reminder'],
+  engagement: ['welcome_message', 'feedback_request', 'service_follow_up', 'store_opening_hours'],
+};
+
+export function libraryUseCase(slug: string): TemplateLibraryUseCase {
+  return TEMPLATE_LIBRARY_USE_CASES.find((useCase) => USE_CASE_SLUGS[useCase].includes(slug)) ?? 'engagement';
+}
 
 /** ICU params that turn `{v1}`..`{v9}` into WhatsApp's literal `{{1}}`..`{{9}}`. */
 const VARIABLES: Record<string, string> = Object.fromEntries(
@@ -145,6 +181,7 @@ function build(spec: Spec): LibraryTemplate {
     slug: spec.slug,
     industry: spec.industry,
     category: spec.category,
+    use_case: libraryUseCase(spec.slug),
     title: t('title'),
     description: t('description'),
     name: spec.slug,

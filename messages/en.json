@@ -5118,7 +5118,8 @@
       "discardTitle": "Discard changes?",
       "discardBody": "This template has changes you haven't saved. Closing it loses them.",
       "keepEditing": "Keep editing",
-      "discardChanges": "Discard"
+      "discardChanges": "Discard",
+      "browseLibrary": "Browse ready-made templates"
     },
     "roles": {
       "admin": "Admin",
@@ -9590,6 +9591,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "Flash sale",
+      "description": "Announce a short sale with a discount and end time.",
+      "header": "Flash sale: today only",
+      "body": "Hi {v1}, our flash sale is on! Get {v2} off selected items until {v3}. Grab your favourites before they sell out.",
+      "buttons": {
+        "b1": "Stop promotions",
+        "b2": "Shop now"
+      },
+      "samples": "Priya|30%|midnight tonight"
+    },
+    "cart_offer": {
+      "title": "Cart reminder with offer",
+      "description": "Bring shoppers back to their cart with a discount code.",
+      "body": "Hi {v1}, the items in your cart are selling fast. Complete your order today and use code {v2} for {v3} off.",
+      "buttons": {
+        "b1": "Finish my order"
+      },
+      "samples": "Sam|SAVE10|10%"
+    },
+    "festival_greeting": {
+      "title": "Festival greeting",
+      "description": "Send warm wishes for a festival or holiday.",
+      "header": "Warm wishes from us",
+      "body": "Hi {v1}, wishing you and your family a joyful {v2}! Thank you for being part of {v3}. We look forward to celebrating with you.",
+      "buttons": {
+        "b1": "Stop promotions"
+      },
+      "samples": "Arjun|Diwali|Sharma Sweets"
     }
   },
   "Templates": {
@@ -9640,8 +9671,6 @@
         "search": "Search templates",
         "industry": "Industry",
         "allIndustries": "All industries",
-        "category": "Category",
-        "allCategories": "All categories",
         "categories": {
           "Marketing": "Marketing",
           "Utility": "Utility"
@@ -9651,7 +9680,21 @@
         "retry": "Retry",
         "noMatch": "No templates match these filters.",
         "use": "Use this",
-        "useNamed": "Use the {title} template"
+        "useNamed": "Use the {title} template",
+        "useCase": "Use case",
+        "allUseCases": "All",
+        "useCases": {
+          "offers": "Sales & offers",
+          "festivals": "Festivals & seasons",
+          "cart": "Cart reminders",
+          "orders": "Order updates",
+          "appointments": "Appointments & bookings",
+          "payments": "Payments & renewals",
+          "engagement": "Welcome & feedback"
+        },
+        "preview": "Preview",
+        "previewNamed": "Preview the {title} template",
+        "previewOf": "Preview of {title}"
       },
       "ai": {
         "title": "Write a template with AI",
@@ -14690,9 +14733,6 @@
     "loadFailed": "Could not load ads data.",
     "retry": "Retry",
     "notEnabled": {
-      "title": "Ads are not enabled",
-      "flagOff": "Meta has not yet approved this app for ads. An administrator turns ads on once the approval is in place.",
-      "notConfigured": "Ads are switched on but not fully configured. An administrator must add the Meta app and Login for Business settings.",
       "adClicks": "{count, plural, =0 {No conversations started from ads in the last 30 days.} one {# conversation started from an ad in the last 30 days.} other {# conversations started from ads in the last 30 days.}}"
     },
     "tabs": {
@@ -14703,7 +14743,8 @@
       "overview": "Overview",
       "audiences": "Audiences",
       "rules": "Rules",
-      "automation": "Automation"
+      "automation": "Automation",
+      "forms": "Forms"
     },
     "table": {
       "level": "Show",
@@ -14838,7 +14879,6 @@
       "loadMore": "Load more",
       "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here."
     },
-    "notConnected": "No Meta ad account is connected yet. An administrator connects one in Settings > Ads.",
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
     "openSettings": "Open Settings > Ads",
     "manage": {
@@ -15009,7 +15049,6 @@
       "title": "Create an ad",
       "description": "Make a new ad on Meta from Bodhinox.",
       "descriptionPage": "Make a new ad that runs from your Page {page}.",
-      "progress": "Steps",
       "steps": {
         "goal": "Goal",
         "audience": "Audience & budget",
@@ -15084,7 +15123,6 @@
       "noEnd": "no end date",
       "audience": "Audience",
       "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Create paused” makes it without spending; turn it on later in Campaigns.",
-      "back": "Back",
       "next": "Next",
       "createPaused": "Create paused",
       "publish": "Publish",
@@ -15210,7 +15248,9 @@
       "bidCapPlain": "Cost cap per result",
       "bidCapHelp": "Meta tries to keep the average cost per result at or under this. Leave empty for the lowest cost.",
       "bidCapInvalid": "Enter an amount above zero and no higher than the daily budget.",
-      "newForm": "New form"
+      "newForm": "New form",
+      "sectionDone": "Done",
+      "finishSections": "Complete steps 1–3 to create the ad."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -15474,27 +15514,44 @@
       "hide": "Hide setup",
       "done": "Done",
       "todo": "To do",
-      "fix": "Fix this",
+      "blocked": "Needs an earlier step",
+      "askAdmin": "Ask an admin",
+      "waiting": "Pending approval",
       "steps": {
+        "enable": {
+          "title": "Ads switched on",
+          "hint": "Bodhinox turns ads on once Meta approves the app.",
+          "flag_off": "Meta has not yet approved this app for ads. An administrator turns ads on once the approval is in place.",
+          "not_configured": "Ads are switched on but not fully configured. An administrator must add the Meta app and Login for Business settings."
+        },
+        "whatsapp": {
+          "title": "Connect a WhatsApp number",
+          "hint": "Chats from click-to-WhatsApp ads arrive on this number.",
+          "action": "Connect"
+        },
         "connect": {
           "title": "Connect Meta",
-          "body": "Sign in with Facebook so Bodhinox can read your ads."
+          "hint": "Sign in with Facebook so Bodhinox can read your ads.",
+          "action": "Connect"
         },
         "adAccount": {
           "title": "Link an ad account",
-          "body": "Choose the ad accounts to report on."
+          "hint": "Choose the ad accounts to report on.",
+          "action": "Choose"
         },
         "page": {
           "title": "Choose a Facebook Page",
-          "body": "New ads run from this Page."
+          "hint": "New ads run from this Page.",
+          "action": "Choose"
         },
         "manage": {
           "title": "Ad creation on",
-          "body": "Creating and pausing ads here is not switched on for Bodhinox yet."
+          "hint": "Creating and pausing ads here is not switched on for Bodhinox yet."
         },
         "permissions": {
           "title": "Allow ad creation",
-          "body": "Reconnect Meta and allow managing ads and the Page's ads."
+          "hint": "Reconnect Meta and allow managing ads and the Page's ads.",
+          "action": "Reconnect"
         }
       }
     },
@@ -15600,6 +15657,14 @@
         "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
         "generic": "Meta did not create the form. Try again."
       }
+    },
+    "forms": {
+      "new": "New form",
+      "loadFailed": "Could not load forms.",
+      "empty": "No instant forms yet.",
+      "unnamed": "Untitled form",
+      "viewLeads": "View leads",
+      "viewLeadsNamed": "View leads from {form}"
     }
   },
   "Appointments": {
