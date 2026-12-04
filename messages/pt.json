@@ -6116,9 +6116,12 @@
         "extra_storage": "{size} de armazenamento de mídia"
       },
       "perPack": "{price} por pacote + GST",
+      "perMonth": "{price} por mês + GST",
+      "perQuarter": "{price} por trimestre + GST",
+      "perYear": "{price} por ano + GST",
       "packs": "Pacotes",
       "buy": "Comprar por {price}",
-      "coverage": "As mensagens de IA valem até o fim deste mês (horário da Índia); todo o resto, até o fim do seu período de cobrança. Os complementos não são renovados automaticamente.",
+      "coverage": "Os pacotes de mensagens de IA valem até o fim deste mês (horário da Índia) e não são renovados. Todo o resto é renovado com o seu plano até você cancelar; a primeira cobrança cobre o restante do período de cobrança atual pelo preço integral do período.",
       "empty": "Ainda não há complementos.",
       "status": {
         "pending": "Confirmando",
@@ -6126,9 +6129,13 @@
         "cancelled": "Cancelado",
         "failed": "Recusado"
       },
-      "until": "Até {date}",
+      "renewsOn": "Renova em {date}",
+      "endsOn": "Termina em {date}",
       "cancel": "Interromper",
       "cancelConfirm": "Interromper este complemento agora? A cobrança já adicionada à próxima fatura não é reembolsada.",
+      "cancelRenewal": "Cancelar",
+      "cancelRenewalConfirm": "Cancelar este complemento? Ele continua ativo até {date} e depois não é renovado. Cobranças já incluídas na fatura não são reembolsadas.",
+      "renewalCancelled": "Complemento cancelado. Ele continua ativo até o fim do período.",
       "cancelled": "Complemento cancelado",
       "cancelFailed": "Não foi possível interromper o complemento",
       "purchased": "Complemento ativo",
@@ -8649,7 +8656,7 @@
         "unknown_pack": "Esse complemento não está disponível.",
         "invalid_packs": "Escolha entre 1 e 100 pacotes.",
         "needs_subscription": "Os complementos exigem uma assinatura paga ativa. Escolha um plano primeiro.",
-        "not_cancellable": "Só é possível interromper um complemento ativo.",
+        "not_cancellable": "Este complemento não pode ser cancelado: não está ativo ou já termina com o período.",
         "notConfigured": "O faturamento ainda não está configurado, então não é possível comprar complementos.",
         "rejected": "O provedor de pagamento recusou esta compra. Nada foi cobrado.",
         "limit_unlimited": "Este pacote aumenta um limite que seu plano não tem, então não há nada para comprar.",
@@ -13568,6 +13575,10 @@
       "trial_ended": {
         "title": "Seu teste do {plan} terminou",
         "body": "Escolha um plano em Configurações → Plano e uso para manter campanhas, fluxos, automações e respostas de IA funcionando. Seus dados estão seguros e as mensagens recebidas continuam funcionando."
+      },
+      "addon_renewal_failed": {
+        "title": "Não foi possível renovar um complemento",
+        "body": "Um dos seus complementos não pôde ser renovado para o novo período de cobrança. Nada do que você já usa é removido, mas novas adições acima do plano ficam pausadas até você comprá-lo novamente em Configurações → Plano e uso."
       }
     },
     "downgrade": {

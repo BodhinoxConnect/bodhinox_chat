@@ -4,6 +4,7 @@ import {
   changeTiming,
   GRACE_DAYS,
   needsReconcile,
+  periodRenewed,
   sweepTransition,
   switchesPlanLimits,
   type ProviderSnapshot,
@@ -218,5 +219,27 @@ describe('switchesPlanLimits', () => {
     expect(switchesPlanLimits(row({ status: 'grace' }), row({ status: 'suspended' }))).toBe(false);
     expect(switchesPlanLimits(row({ status: 'suspended' }), row({ status: 'cancelled' }))).toBe(true);
     expect(switchesPlanLimits(null, row({ planId: 'basic' }))).toBe(false);
+  });
+});
+
+describe('periodRenewed', () => {
+  const row = (over: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
+    ...run([{ status: 'active', planId: 'pro' }]).row, ...over,
+  });
+  it('is a renewal when the same subscription moves its period end forward and keeps a plan', () => {
+    expect(periodRenewed(row(), row({ currentPeriodStart: at(30), currentPeriodEnd: at(60) }))).toBe(true);
+    expect(periodRenewed(row({ status: 'past_due' }), row({ currentPeriodEnd: at(60) }))).toBe(true);
+    // An upgrade on the same subscription that moves the end keeps its add-ons.
+    expect(periodRenewed(row(), row({ planId: 'max', currentPeriodEnd: at(365) }))).toBe(true);
+  });
+  it('is not a renewal for a replay, another subscription, a suspension, a cancellation, a downgrade or Free', () => {
+    expect(periodRenewed(row(), row())).toBe(false);
+    expect(periodRenewed(null, row({ currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ providerSubscriptionId: 'sub_B', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row({ status: 'suspended' }), row({ currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ status: 'suspended', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ status: 'cancelled', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row({ scheduledPlan: 'basic' }), row({ planId: 'basic', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ planId: 'free', currentPeriodEnd: at(60) }))).toBe(false);
   });
 });

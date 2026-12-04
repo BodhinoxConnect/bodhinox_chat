@@ -20,6 +20,8 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 export const ADDON_KINDS = ['extra_seats', 'ai_messages', 'extra_numbers', 'extra_instagram_accounts', 'extra_staff', 'extra_storage'] as const;
 export type AddonKind = (typeof ADDON_KINDS)[number];
+/** Add-ons that renew with the subscription until cancelled; AI message packs are one-time (end of the IST month). */
+export const isRecurringAddon = (kind: AddonKind): boolean => kind !== 'ai_messages';
 /** The limit each add-on raises, by its quantity (extra_storage: one unit is one byte). */
 export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', ai_messages: 'ai_messages', extra_numbers: 'whatsapp_numbers',
   extra_instagram_accounts: 'instagram_accounts', extra_staff: 'appointment_staff', extra_storage: 'storage_bytes' };
