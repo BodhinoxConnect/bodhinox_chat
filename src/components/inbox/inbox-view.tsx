@@ -1127,6 +1127,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
               key={activeContact?.id}
               contact={activeContact}
               conversationId={activeConversation?.id}
+              lastMessageAt={activeConversation?.last_message_at ?? null}
               channel={conversationChannel(activeConversation)}
               onAccount={activeConversation}
               folders={folders}

@@ -3,8 +3,8 @@
 import { ContactAppointmentsCard } from "@/components/appointments/contact-appointments-card";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
-import { RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Sparkles, Workflow } from 'lucide-react';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
+import { Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Sparkles, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
@@ -67,6 +67,8 @@ interface ContactSidebarProps {
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
   botPaused?: boolean;
   pauseKey?: string;
+  /** When the open conversation's last message came, shown under the channel. */
+  lastMessageAt?: string | null;
 }
 
 export function ContactSidebar({
@@ -81,6 +83,7 @@ export function ContactSidebar({
   folders,
   botPaused = false,
   pauseKey,
+  lastMessageAt = null,
 }: ContactSidebarProps) {
   const tPanel = useTranslations('Inbox.contactPanel');
   const t = useTranslations('Inbox.sidebar');
@@ -90,6 +93,8 @@ export function ContactSidebar({
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  const tList = useTranslations('Inbox.conversationList');
   const { accountId, user, canSendMessages, canEditSettings } = useAuth();
   // AI summary for staff, when the workspace turned it on.
   const assist = useAssistAvailability(canSendMessages);
@@ -312,6 +317,17 @@ export function ContactSidebar({
                 <span className="truncate">{tChannel(channel)}</span>
                 {accountBadge}
               </span>
+              {/* When the last message came (either channel); the exact date on hover. */}
+              {lastMessageAt && (
+                <span
+                  data-panel-last-message
+                  title={format.dateTime(new Date(lastMessageAt), { dateStyle: 'medium', timeStyle: 'short' })}
+                  className="text-muted-foreground mt-2 inline-flex items-center gap-1 text-[12px]"
+                >
+                  <Clock className="size-3 shrink-0" aria-hidden />
+                  {tList('lastMessageAt', { time: format.relativeTime(new Date(lastMessageAt), now) })}
+                </span>
+              )}
               {/* Started from an ad; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && (
                 <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>

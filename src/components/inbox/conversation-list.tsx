@@ -1901,7 +1901,6 @@ function ConversationItem({
   }, [onSelect, conversation]);
   const shiftRef = useRef(false);
 
-  const timeAgo = conversation.last_message_at ? shortAgo(new Date(conversation.last_message_at)) : '';
 
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
@@ -1985,18 +1984,7 @@ function ConversationItem({
                 {window24.left}
               </span>
             )}
-            {timeAgo && conversation.last_message_at && (
-              <Tooltip>
-                <TooltipTrigger delay={300} render={<span data-row-time />}>
-                  {timeAgo}
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {t('lastMessageAt', {
-                    time: format.dateTime(new Date(conversation.last_message_at), { dateStyle: 'medium', timeStyle: 'short' }),
-                  })}
-                </TooltipContent>
-              </Tooltip>
-            )}
+            {/* The last message's time shows in the contact panel's profile card, not on every row. */}
             {conversation.unread_count > 0 && (
               <span
                 className="studio-unread-count bg-primary size-2 shrink-0 rounded-full"
