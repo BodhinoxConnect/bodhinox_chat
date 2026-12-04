@@ -25,6 +25,7 @@ import { PreorderFields } from "./product-options";
 import { SearchListingFields } from "./search-listing-fields";
 import { tagList, type FormErrors, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { OptionSelect } from "@/components/ui/option-select";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
 /** What every section gets: the shared form state, a patch function and read-only context. */
 export interface SectionProps {
@@ -217,14 +218,15 @@ function FollowUpSection({ form, update, ctx }: SectionProps) {
 
 function ScheduleSection({ form, update, ctx }: SectionProps) {
   const t = useTranslations("Commerce.catalogue.form");
+  const { zoneShort } = useWorkspaceTime();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1">
-        <Label htmlFor="pf-publish">{t("publishAt")}</Label>
+        <Label htmlFor="pf-publish">{t("publishAt")} ({zoneShort})</Label>
         <Input id="pf-publish" type="datetime-local" value={form.publishAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ publishAt: e.target.value }))} />
       </div>
       <div className="space-y-1">
-        <Label htmlFor="pf-hide">{t("hideAt")}</Label>
+        <Label htmlFor="pf-hide">{t("hideAt")} ({zoneShort})</Label>
         <Input id="pf-hide" type="datetime-local" value={form.hideAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ hideAt: e.target.value }))} />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">{t("scheduleHint")}</p>

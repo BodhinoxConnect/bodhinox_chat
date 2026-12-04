@@ -27,5 +27,5 @@ export default async function ShopAccountPage({ params, searchParams }: Props) {
   const result = await readAsCustomer(handle, (await cookies()).get(CUSTOMER_COOKIE)?.value, (tx, customer) => listOrdersTx(tx, customer, page));
   if (!result) notFound();
   if (!result.customer) return <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />;
-  return <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} />;
+  return <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />;
 }

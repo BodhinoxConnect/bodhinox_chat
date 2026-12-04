@@ -32,6 +32,7 @@ import { enforceAuthRateLimit } from '@/lib/auth/service';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { createAdminClient } from '@/lib/data/admin';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -139,6 +140,8 @@ export interface PublicShop {
   menu: ShopMenuLink[];
   footer: ShopFooter;
   pages: Record<'about' | 'contact' | 'faq', boolean>;
+  /** The owning workspace's time zone (IANA name only): order dates and times on the shop are shown in it. */
+  timeZone: string;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -180,6 +183,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
     checkoutOpen: !!settings?.checkout_enabled,
     menu: content.menu, footer: content.footer, pages: pagesOn(content),
+    timeZone: await workspaceTimezone(tx, accountId),
   };
   return { shop, content };
 }

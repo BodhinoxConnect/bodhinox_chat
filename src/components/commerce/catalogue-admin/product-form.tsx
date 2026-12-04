@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cleanOptions } from "@/lib/commerce/catalogue/variant-matrix";
 import {
   archiveShopProduct, fetchCategories, fetchShopProduct, publishShopProduct, saveProductForm, unpublishShopProduct,
@@ -63,8 +64,10 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const [base, setBase] = useState<ProductFormState>(() => emptyForm());
   const [busy, setBusy] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  // Publish and hide times are typed and shown in the workspace time zone.
+  const { timeZone } = useWorkspaceTime();
 
-  const adopt = useCallback((p: ShopProduct) => { const f = formOf(p); setProduct(p); setForm(f); setBase(f); }, []);
+  const adopt = useCallback((p: ShopProduct) => { const f = formOf(p, timeZone); setProduct(p); setForm(f); setBase(f); }, [timeZone]);
   const load = useCallback(async (productId: string) => {
     setLoadState("loading");
     const r = await fetchShopProduct(productId);
@@ -89,7 +92,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const errors = useMemo(() => validate(form, currency), [form, currency]);
+  const errors = useMemo(() => validate(form, currency, timeZone), [form, currency, timeZone]);
   const physical = !form.bundle && !form.digital;
   const sectionProps: SectionProps = { form, update, ctx: { product, currency, readOnly, errors, physical } };
   const pool = useMemo(() => archivedPool(product), [product]);
@@ -107,7 +110,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const save = async () => {
     if (hasErrors(errors)) { setShowErrors(true); toast.error(t("fixFirst", { list: problems.join(", ") })); return; }
     setBusy(true);
-    const r = await saveProductForm(product?.id ?? null, bodyOf(form, currency, product ? base : null, product?.version ?? null));
+    const r = await saveProductForm(product?.id ?? null, bodyOf(form, currency, product ? base : null, product?.version ?? null, timeZone));
     setBusy(false);
     if (!r.ok) {
       if (r.code === "conflict" && product) {

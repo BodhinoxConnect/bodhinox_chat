@@ -22,6 +22,7 @@ import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
 import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
+import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import type { CustomerGroupView, DiscountRuleView, GiftRuleView, PriceListView } from "@/lib/commerce/price-rules-store";
 import type { ContactBalances, LoyaltySettingsView } from "@/lib/commerce/store-credit";
 import { listSellableVariants, type SellableVariant } from "../orders/order-api";
@@ -54,12 +55,6 @@ const percentBps = (value: string): number | null => {
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(value.trim())) return null;
   const bps = Math.round(Number(value) * 100);
   return bps >= 1 && bps <= 10_000 ? bps : null;
-};
-const iso = (local: string) => (local ? new Date(local).toISOString() : null);
-const local = (value: string | null) => {
-  if (!value) return "";
-  const d = new Date(value);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
 function Field({ id, label, help, children, wide }: { id: string; label: string; help?: string; children: React.ReactNode; wide?: boolean }) {
@@ -380,6 +375,8 @@ const blankRule: RuleDraft = {
 
 function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEdit: boolean; pickers: Pickers }) {
   const t = useTranslations("Commerce.priceRules");
+  // Start and end are typed in the workspace time zone and stored as UTC instants.
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const api = useRules<DiscountRuleView>("discount-rules", "discount_rules", "discount_rule");
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   useReportDirty("discount-rule", draft !== null);
@@ -387,10 +384,12 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
   const body = (d: RuleDraft): Record<string, unknown> | null => {
     const value = d.kind === "percent" ? percentBps(d.value) : minor(d.value, currency);
     const product = d.target === "product" ? d.product : "", category = d.target === "category" ? d.category : "";
+    const startsAt = zonedInputToIso(d.startsAt, timeZone), endsAt = zonedInputToIso(d.endsAt, timeZone);
+    if (startsAt === undefined || endsAt === undefined) return null;
     if (!d.name.trim() || !value || (d.target === "product" && !product) || (d.target === "category" && !category) || (d.target === "all" && !d.group)) return null;
     return {
       name: d.name.trim(), product_id: product || null, category_id: category || null, group_id: d.group || null, kind: d.kind, value, combinable: d.combinable,
-      active: d.active, starts_at: iso(d.startsAt), ends_at: iso(d.endsAt), ...(d.id ? { expected_version: d.version } : {}),
+      active: d.active, starts_at: startsAt, ends_at: endsAt, ...(d.id ? { expected_version: d.version } : {}),
     };
   };
   const stored = (r: DiscountRuleView, active: boolean) => ({
@@ -416,7 +415,7 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
               onEdit={() => { api.setError(null); setDraft({
                 id: r.id, version: r.version, name: r.name, target: r.product_id ? "product" : r.category_id ? "category" : "all", product: r.product_id ?? "",
                 category: r.category_id ?? "", group: r.group_id ?? "", kind: r.kind, value: r.kind === "percent" ? String(r.value / 100) : text(r.value, currency),
-                combinable: r.combinable, active: r.active, startsAt: local(r.starts_at), endsAt: local(r.ends_at),
+                combinable: r.combinable, active: r.active, startsAt: isoToZonedInput(r.starts_at, timeZone), endsAt: isoToZonedInput(r.ends_at, timeZone),
               }); }} />
           ))}
         </ul>
@@ -463,8 +462,8 @@ function DiscountRules({ currency, canEdit, pickers }: { currency: string; canEd
             <Field id="dr-value" label={draft.kind === "percent" ? t("kindPercent") : t("kindFixed", { currency })}>
               <Input id="dr-value" inputMode="decimal" value={draft.value} onChange={(e) => set({ value: e.target.value })} />
             </Field>
-            <Field id="dr-start" label={t("startsAt")}><Input id="dr-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
-            <Field id="dr-end" label={t("endsAt")}><Input id="dr-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
+            <Field id="dr-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="dr-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
+            <Field id="dr-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="dr-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
             <div className="space-y-1 sm:col-span-2">
               <label className="flex items-center gap-2 text-sm"><Switch checked={draft.combinable} onCheckedChange={(combinable) => set({ combinable })} /> {t("combinable")}</label>
               <p className="text-xs text-muted-foreground">{t("combinableHelp")}</p>

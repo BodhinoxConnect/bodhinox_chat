@@ -18,6 +18,7 @@
  * repeated. Logs carry ids and codes only, never the token or the URL.
  */
 import { createHash } from 'node:crypto';
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
@@ -828,6 +829,8 @@ export interface StorefrontOrderView {
   documentNumber: string | null;
   /** The public tracking page ('/s/<handle>/track/<token>'); null when the workspace has no published shop. */
   trackingPath: string | null;
+  /** The shop's workspace time zone (IANA name only): the hold time and other times are shown in it. */
+  timeZone: string;
 }
 
 export interface StorefrontView {
@@ -922,6 +925,7 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
     reservationExpiresAt: order.reservation_expires_at?.toISOString() ?? null, paidAt: order.paid_at?.toISOString() ?? null,
     documentNumber: doc?.number ?? null,
     trackingPath: await orderTrackingPathTx(tx, accountId, orderId),
+    timeZone: await workspaceTimezone(tx, accountId),
   };
 }
 

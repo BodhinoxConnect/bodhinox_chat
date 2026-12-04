@@ -48,6 +48,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order tracking and pincode 
         VALUES($1,'INR',true,0,true,$2)`, [id, cod]);
       await db.query("INSERT INTO shop_storefronts(account_id,handle,published,template) VALUES($1,$2,true,'wellness')", [id, handle]);
     }
+    // Only B chose a time zone: A's buyer pages stay on India time, never on B's zone.
+    await db.query("INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,'America/New_York')", [B]);
     // A ships to 560xxx for 49.00 (COD fine) and 110xxx for 80.00 (no COD); B ships everywhere for 1.00.
     await db.query(`INSERT INTO shipping_rates(account_id,name,country,fee_minor,postal_prefixes,cod_allowed) VALUES
       ($1,'Bengaluru','IN',4900,'{560}',true),($1,'Delhi','IN',8000,'{110}',false),($2,'B everywhere','IN',100,'{}',true)`, [A, B]);
@@ -112,6 +114,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order tracking and pincode 
     const path = `/s/${handleA}/track/${orderTrackingToken(A, order)}`;
     const view = await withTenant({ accountId: A, role: 'owner' }, (tx) => loadOrderView(tx, A, order), getWorkerPrisma());
     expect(view?.trackingPath).toBe(path);
+    expect(view?.timeZone).toBe('Asia/Kolkata');
+    const viewB = await withTenant({ accountId: B, role: 'owner' }, (tx) => loadOrderView(tx, B, orderB), getWorkerPrisma());
+    expect(viewB?.timeZone).toBe('America/New_York');
     expect(await orderTrackingLink(A, order)).toBe(`${ORIGIN}${path}`);
     await db.query('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [A]);
     expect(await orderTrackingLink(A, order)).toBe('');

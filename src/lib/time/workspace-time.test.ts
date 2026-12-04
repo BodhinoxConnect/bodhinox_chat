@@ -5,8 +5,45 @@ import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
 import { workspaceZoneOf } from '@/lib/analytics/range';
 import {
   DEFAULT_TIME_ZONE, dayInZone, isValidTimeZone, minutesOfDayInZone, resolveTimeZone, startOfDayInZone,
-  timeZoneLabel, timeZoneOptions, timeZoneShortLabel, toZonedIso, wallTimeToUtc,
+  isoToZonedInput, timeZoneLabel, timeZoneOptions, timeZoneShortLabel, toZonedIso, wallTimeToUtc, zonedInputToIso,
 } from './workspace-time';
+
+describe('date-time fields in the workspace zone (commerce inputs)', () => {
+  it('shows a stored instant on the workspace day, not the UTC one', () => {
+    // 20:00 UTC on 30 November is 01:30 on 1 December in India.
+    expect(isoToZonedInput('2026-11-30T20:00:00.000Z', 'Asia/Kolkata')).toBe('2026-12-01T01:30');
+    expect(isoToZonedInput('2026-11-30T20:00:00.000Z', 'UTC')).toBe('2026-11-30T20:00');
+    expect(zonedInputToIso('2026-12-01T01:30', 'Asia/Kolkata')).toBe('2026-11-30T20:00:00.000Z');
+  });
+
+  it('reads a typed time across a daylight saving change in New York', () => {
+    // EST (-5) before 8 March 2026, EDT (-4) after; EDT until 1 November, then EST.
+    expect(zonedInputToIso('2026-03-07T10:00', 'America/New_York')).toBe('2026-03-07T15:00:00.000Z');
+    expect(zonedInputToIso('2026-03-09T10:00', 'America/New_York')).toBe('2026-03-09T14:00:00.000Z');
+    expect(zonedInputToIso('2026-11-02T10:00', 'America/New_York')).toBe('2026-11-02T15:00:00.000Z');
+    expect(isoToZonedInput('2026-03-09T14:00:00.000Z', 'America/New_York')).toBe('2026-03-09T10:00');
+    // 02:30 on 8 March does not exist there: unreadable, never a silent shift.
+    expect(zonedInputToIso('2026-03-08T02:30', 'America/New_York')).toBeUndefined();
+  });
+
+  it('keeps an end-of-day end time at the end of the workspace day', () => {
+    // "Valid until 23:59 on 31 Dec" in India is 18:29 UTC; in New York (EST) it is 04:59 UTC the next day.
+    expect(zonedInputToIso('2026-12-31T23:59', 'Asia/Kolkata')).toBe('2026-12-31T18:29:00.000Z');
+    expect(zonedInputToIso('2026-12-31T23:59', 'America/New_York')).toBe('2027-01-01T04:59:00.000Z');
+    expect(isoToZonedInput('2027-01-01T04:59:00.000Z', 'America/New_York')).toBe('2026-12-31T23:59');
+  });
+
+  it('round-trips, and empty or bad values stay distinct', () => {
+    for (const zone of ['Asia/Kolkata', 'America/New_York', 'UTC']) {
+      const iso = zonedInputToIso('2026-07-04T08:15', zone)!;
+      expect(isoToZonedInput(iso, zone)).toBe('2026-07-04T08:15');
+    }
+    expect(zonedInputToIso('', 'Asia/Kolkata')).toBeNull();
+    expect(zonedInputToIso('tomorrow', 'Asia/Kolkata')).toBeUndefined();
+    expect(isoToZonedInput(null, 'Asia/Kolkata')).toBe('');
+    expect(isoToZonedInput('not a date', 'Asia/Kolkata')).toBe('');
+  });
+});
 
 describe('workspace time zone', () => {
   it('defaults to India time everywhere a workspace has not chosen one', () => {
