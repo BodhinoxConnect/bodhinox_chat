@@ -1158,7 +1158,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
         {/* Spotlight-style: anchored near the top so it does not jump as results come in. */}
         <DialogContent
           showCloseButton={false}
-          className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-[46rem]"
+          className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-[52rem]"
         >
           <DialogTitle className="sr-only">{tSearch('placeholder')}</DialogTitle>
           <div className="min-h-0 flex-1">
