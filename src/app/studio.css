@@ -39,8 +39,16 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-sidebar { --material-tint: var(--sidebar); }
 .studio-sidebar, .studio-header { background-color: var(--material-tint, var(--background)); }
 /* The sidebar's scrollbar stays out of sight until the pointer is over it (or a link has focus). */
-.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s; }
-.studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
+/* Chromium draws a slim 4px line with no arrows (it skips these rules when scrollbar-color is set, so that stays Firefox-only). */
+.studio-sidebar nav::-webkit-scrollbar { width: 4px; }
+.studio-sidebar nav::-webkit-scrollbar-button { display: none; }
+.studio-sidebar nav::-webkit-scrollbar-track { background: transparent; }
+.studio-sidebar nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.studio-sidebar nav:hover::-webkit-scrollbar-thumb, .studio-sidebar nav:focus-within::-webkit-scrollbar-thumb { background: var(--input); }
+@supports not selector(::-webkit-scrollbar) {
+  .studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
+}
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
