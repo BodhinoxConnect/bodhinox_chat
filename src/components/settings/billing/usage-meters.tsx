@@ -2,8 +2,9 @@
 
 // Plan limits and how much of each is used, with what happens at each limit
 // (LIMIT_POLICY) and a short "How limits work" note. Monthly meters (AI
-// messages and tokens, active contacts, messages sent) reset at the start of
-// each month, India time; storage is shown in KB/MB/GB. Display only: the
+// credits and tokens, active contacts, messages sent) reset at the start of
+// each month, India time; storage and the knowledge base are shown in KB/MB/GB; AI credits
+// (plan credits plus unspent AI packs) with one decimal at most. Display only: the
 // server enforces every limit.
 
 import { useFormatter, useTranslations } from 'next-intl';
@@ -38,7 +39,7 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
   const tIg = useTranslations('Billing.instagram');
   const format = useFormatter();
   const amount = (key: LimitKey, n: number) => {
-    if (key !== 'storage_bytes') return format.number(n);
+    if (key !== 'storage_bytes' && key !== 'knowledge_base_bytes') return format.number(n, { maximumFractionDigits: 1 });
     const { value, unit } = splitBytes(n);
     return `${format.number(value)} ${unit}`;
   };

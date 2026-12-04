@@ -12,6 +12,8 @@
 //   AI generation:  reserveAi / settleAi / releaseAi (src/lib/ai/budget.ts, usage_events ledger).
 //   Media upload:   reserveStorage(tx, ...) before the object-store put (checks and records the bytes),
 //                   releaseStorage(tx, accountId, reservation) when the put fails
+//   Knowledge base: requireKnowledgeRoom(tx, accountId, addedBytes) where a source or document is
+//                   added or its text replaced (knowledge_base_bytes)
 //
 // Refusals are PlanLimitError (HTTP 402) whose message names the limit and
 // says to upgrade; a refusal also records the 100% usage notice, and an allowed
@@ -20,10 +22,12 @@
 
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlements';
+import { getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlements';
 import type { LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
-import { BILLING_TIME_ZONE, incrementUsage, monthlyActiveContacts, usagePeriod } from './usage';
+import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, usagePeriod } from './usage';
+
+export { aiCreditLimitQuarters, aiCreditState };
 import { notifyLimitRefused, notifyLimitWarning } from './usage-notices';
 
 /**
@@ -176,13 +180,6 @@ export async function requireCampaignSendRoom(tx: TenantTransaction, accountId: 
   await gateLimit(tx, accountId, 'monthly_active_contacts', () => monthlyActiveContacts(tx, accountId), 1);
 }
 
-/** AI messages counted this period (IST month). */
-export async function aiMessagesUsed(tx: TenantTransaction, accountId: string, at: Date = new Date()): Promise<number> {
-  const [row] = await tx.$queryRaw<{ value: bigint }[]>`SELECT COALESCE(max(value), 0)::bigint AS value FROM usage_counters
-    WHERE account_id=${accountId}::uuid AND metric='ai_messages' AND period=${usagePeriod(at)}`;
-  return Number(row?.value ?? 0);
-}
-
 /** AI tokens counted this period (IST month), across every AI feature (metric 'ai_tokens'). */
 export async function aiTokensUsed(tx: TenantTransaction, accountId: string, at: Date = new Date()): Promise<number> {
   const [row] = await tx.$queryRaw<{ value: bigint }[]>`SELECT COALESCE(max(value), 0)::bigint AS value FROM usage_counters
@@ -200,24 +197,26 @@ export async function requireIntegrationRoom(tx: TenantTransaction, accountId: s
 }
 
 // AI generations are metered through reserveAi/settleAi (src/lib/ai/budget.ts), once per source
-// event. These two remain for the read-only pre-check (requireAiBudget) and the downgrade test.
-/** Throws PlanLimitError when one more AI generation would exceed the plan's monthly AI messages. */
-export async function requireAiMessageRoom(accountId: string, db?: PrismaClient): Promise<void> {
+// event. This read-only pre-check is for work that spends before the metered call (requireAiBudget).
+/** Throws PlanLimitError when `quarters` more quarter credits would pass the plan's AI credits plus unspent packs. */
+export async function requireAiCreditRoom(accountId: string, quarters: number, db?: PrismaClient): Promise<void> {
   await withTenant({ accountId }, async (tx) => {
-    await requireWithinLimit(tx, accountId, 'ai_messages', (await aiMessagesUsed(tx, accountId)) + 1);
+    const e = await getEntitlements(tx, accountId);
+    const plan = e.limits.ai_messages;
+    if (plan === null) return;
+    const state = await aiCreditState(tx, accountId);
+    if (state.usedQuarters + quarters > aiCreditLimitQuarters(plan, state)) throw new PlanLimitError(limitMessage(e.planName, 'ai_messages', plan));
   }, db);
 }
 
 /**
- * Counts one AI generation. Never throws: the generation already happened and
- * the reply must not fail on accounting. Only the error class is logged.
+ * Before a knowledge source or document is added, or its text replaced, in the transaction that
+ * writes it: `addedBytes` is the new size, or the growth for a replacement (zero or less always
+ * passes, so shrinking is never refused). Existing sources are always kept.
  */
-export async function recordAiMessage(accountId: string, db?: PrismaClient): Promise<void> {
-  try {
-    await withTenant({ accountId }, (tx) => incrementUsage(tx, 'ai_messages'), db);
-  } catch (error) {
-    console.error('[billing] AI message count failed', error instanceof Error ? error.name : 'unknown');
-  }
+export async function requireKnowledgeRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
+  if (!(addedBytes > 0)) return;
+  await gateLimit(tx, accountId, 'knowledge_base_bytes', () => knowledgeBaseBytes(tx, accountId), Math.ceil(addedBytes));
 }
 
 /**

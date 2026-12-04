@@ -15,7 +15,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
-export const LEDGER_METRICS = ['ai_messages', 'ai_tokens'] as const;
+// ai_credit_quarters: AI credits in quarter credits (src/lib/ai/credits.ts). ai_messages rows are from before credits.
+export const LEDGER_METRICS = ['ai_credit_quarters', 'ai_tokens', 'ai_messages'] as const;
 export type LedgerMetric = (typeof LEDGER_METRICS)[number];
 export type ReserveResult = 'reserved' | 'replay' | 'over_limit';
 
@@ -46,6 +47,29 @@ export async function reserveUsage(tx: TenantTransaction, metric: LedgerMetric, 
   const [row] = await tx.$queryRaw<{ result: ReserveResult }[]>`
     SELECT billing_reserve_usage(${metric}, ${sourceKey}, ${quantity}::bigint, ${limit}::bigint) AS result`;
   return row.result;
+}
+
+/**
+ * AI credits (20261221000000_ai_credits_knowledge_size): reserves `quarters` against the plan's
+ * monthly quarters plus the unspent quarters of the workspace's live AI packs, under the same
+ * per-workspace lock as the ledger. Same results as reserveUsage.
+ */
+export async function reserveAiCredits(tx: TenantTransaction, sourceKey: string, quarters: number, planQuarters: number): Promise<ReserveResult> {
+  check('ai_credit_quarters', sourceKey);
+  positive(quarters);
+  if (!Number.isSafeInteger(planQuarters) || planQuarters < 0) throw new Error('Invalid usage limit');
+  const [row] = await tx.$queryRaw<{ result: ReserveResult }[]>`
+    SELECT billing_reserve_ai_credits(${sourceKey}, ${quarters}::bigint, ${planQuarters}::bigint) AS result`;
+  return row.result;
+}
+
+/** Settles a credit reservation once; what it took beyond the plan's monthly quarters is drawn from the packs, oldest-expiring first. */
+export async function settleAiCredits(tx: TenantTransaction, sourceKey: string, quarters: number, planQuarters: number): Promise<boolean> {
+  check('ai_credit_quarters', sourceKey);
+  if (!Number.isSafeInteger(quarters) || quarters < 0) throw new Error('Usage quantity must not be negative');
+  if (!Number.isSafeInteger(planQuarters) || planQuarters < 0) throw new Error('Invalid usage limit');
+  const [row] = await tx.$queryRaw<{ done: boolean }[]>`SELECT billing_settle_ai_credits(${sourceKey}, ${quarters}::bigint, ${planQuarters}::bigint) AS done`;
+  return row.done;
 }
 
 /** Settles a reservation (or a released one) and counts `actual` once. False when it was already settled. */

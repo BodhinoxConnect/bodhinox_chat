@@ -64,10 +64,15 @@ export async function planTerms(tx: TenantTransaction, planId: string, versionId
   return toTerms(rows[0]);
 }
 
-/** Per-limit totals of active add-ons, keyed by the limit each raises. */
+/**
+ * Per-limit totals of active add-ons, keyed by the limit each raises. AI credit packs are left out:
+ * they are spent down after the plan's monthly credits (aiCreditState in limits.ts), so the
+ * ai_messages limit here is the plan's own.
+ */
 export function addonExtras(addons: Record<string, unknown> | null | undefined): Partial<Record<LimitKey, number>> {
   const extra: Partial<Record<LimitKey, number>> = {};
   for (const [kind, quantity] of Object.entries(addons ?? {})) {
+    if (kind === 'ai_messages') continue;
     const key = ADDON_LIMIT[kind as AddonKind];
     if (key && typeof quantity === 'number' && Number.isSafeInteger(quantity)) extra[key] = (extra[key] ?? 0) + quantity;
   }
@@ -131,7 +136,7 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
   campaign_recipients: 'recipients per campaign',
   active_flows: 'active flows',
   active_automations: 'active automations',
-  ai_messages: 'AI replies this month',
+  ai_messages: 'AI credits this month',
   monthly_active_contacts: 'active contacts this month',
   storage_bytes: 'bytes of media storage',
   whatsapp_numbers: 'WhatsApp numbers',
@@ -148,6 +153,7 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
   whatsapp_forms: 'WhatsApp forms',
   products: 'catalogue products',
   ai_agents: 'AI agents',
+  knowledge_base_bytes: 'bytes of AI knowledge base',
 };
 
 /** The refusal message for a limit (English; the UI localises by the 402 'plan_limit' code). */

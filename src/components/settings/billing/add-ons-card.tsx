@@ -1,8 +1,8 @@
 'use client';
 
-// Settings → Billing → Add-ons (admins): buy extra AI messages, seats, WhatsApp
+// Settings → Billing → Add-ons (admins): buy AI credit packs (several sizes, valid 90 days), seats, WhatsApp
 // numbers, Instagram accounts, practitioners or storage on top of the plan, and
-// see or cancel the ones bought. Everything but AI messages renews with the plan
+// see or cancel the ones bought. Everything but AI credit packs renews with the plan
 // until cancelled ("Renews on"); a cancelled one stays until its period ends
 // ("Ends on"). Dates are in the workspace's time zone.
 // Renders nothing for members who cannot manage billing. The server decides
@@ -26,11 +26,11 @@ import type { BillingInterval } from '@/lib/billing/provider';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
-import { addonTerm, cancelMode, priceKey } from './add-ons-model';
+import { addonTerm, cancelMode, packId, priceKey } from './add-ons-model';
 import { splitBytes } from './usage-meters';
 
-/** amountMinor: one pack for the workspace's billing period (AI messages: one-time), excl. GST. */
-export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string; recurring: boolean }
+/** amountMinor: one pack for the workspace's billing period (AI credits: one-time, valid validDays), excl. GST. */
+export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string; recurring: boolean; validDays?: number | null }
 export interface AddonRowView {
   id: string;
   kind: AddonKind;
@@ -42,6 +42,8 @@ export interface AddonRowView {
   endsAt: string | null;
   renews: boolean;
   createdAt: string;
+  /** An AI credit pack's unspent credits. */
+  creditsLeft?: number | null;
 }
 interface AddonsResponse { configured: boolean; interval: BillingInterval; packs: AddonPackView[]; addOns: AddonRowView[] }
 
@@ -82,11 +84,13 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
   const date = (iso: string) => formatWith(iso, { dateStyle: 'medium' });
 
   const buy = async (pack: AddonPackView) => {
-    const count = packs[pack.kind] ?? 1;
-    setBusy(pack.kind);
+    const id = packId(pack);
+    const count = packs[id] ?? 1;
+    setBusy(id);
     try {
       const res = await authFetch('/api/billing/add-ons', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: pack.kind, packs: count }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: pack.kind, quantity: pack.quantity, packs: count }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (res.status === 201) toast.success(t('purchased'));
@@ -143,23 +147,29 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
           {!data.configured ? (
             <div className={row}><p className="text-sm text-muted-foreground">{t('notConfigured')}</p></div>
           ) : (
-            data.packs.map((pack) => (
-              <div key={pack.kind} className={row}>
+            data.packs.map((pack) => {
+              const id = packId(pack);
+              return (
+              <div key={id} className={row}>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{kindLabel(pack.kind, pack.quantity)}</p>
-                  <p className="text-xs text-muted-foreground">{t(priceKey(pack, data.interval), { price: money(pack.amountMinor, pack.currency) })}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t(priceKey(pack, data.interval), { price: money(pack.amountMinor, pack.currency) })}
+                    {pack.validDays ? <> · {t('validDays', { days: pack.validDays })}</> : null}
+                  </p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   {t('packs')}
-                  <Input type="number" min={1} max={MAX_PACKS} className="h-11 w-20 sm:h-8" value={packs[pack.kind] ?? 1}
-                    onChange={(e) => setPacks((p) => ({ ...p, [pack.kind]: Math.min(MAX_PACKS, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} />
+                  <Input type="number" min={1} max={MAX_PACKS} className="h-11 w-20 sm:h-8" value={packs[id] ?? 1}
+                    onChange={(e) => setPacks((p) => ({ ...p, [id]: Math.min(MAX_PACKS, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} />
                 </label>
                 <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => void buy(pack)}>
-                  {busy === pack.kind && <Loader2 className="mr-1 size-3.5 animate-spin" />}
-                  {t('buy', { price: money(pack.amountMinor * (packs[pack.kind] ?? 1), pack.currency) })}
+                  {busy === id && <Loader2 className="mr-1 size-3.5 animate-spin" />}
+                  {t('buy', { price: money(pack.amountMinor * (packs[id] ?? 1), pack.currency) })}
                 </Button>
               </div>
-            ))
+              );
+            })
           )}
           {data.addOns.length === 0 ? (
             <div className={row}><p className="text-sm text-muted-foreground">{t('empty')}</p></div>
@@ -175,6 +185,9 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
                   <span className="text-xs text-muted-foreground">
                     {term ? t(term.term, { date: date(term.date) }) : date(addOn.createdAt)}
                   </span>
+                  {term && typeof addOn.creditsLeft === 'number' && (
+                    <span className="text-xs text-muted-foreground">{t('creditsLeft', { count: addOn.creditsLeft })}</span>
+                  )}
                   {mode && (
                     <Button variant="ghost" size="sm" className="min-h-11 text-destructive sm:min-h-8" disabled={busy !== null} onClick={() => void cancel(addOn)}>
                       {t(mode === 'period_end' ? 'cancelRenewal' : 'cancel')}

@@ -38,6 +38,8 @@ const tx = {
 }
 
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, fn: (t: unknown) => unknown) => fn(tx) }))
+// The knowledge base size gate has its own tests (knowledge-sources.test.ts, ai-credits.integration.test.ts).
+vi.mock('@/lib/billing/limits', () => ({ requireKnowledgeRoom: async () => {} }))
 
 import {
   KnowledgeSourceError, listSources, getSource, parseAccessPatch, parseSourceInput, resolveAccess, updateSourceAccess, createSource,

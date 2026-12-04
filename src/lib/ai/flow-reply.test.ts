@@ -128,7 +128,7 @@ describe('runFlowAiReply', () => {
     }))
     expect(h.rpc).toHaveBeenCalledWith('claim_ai_reply_slot', { conversation_id: 'cv-1', max_replies: 5 })
     // The turn's intent key is its metering source event: a retried turn never meters twice.
-    expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', { message: true, tokens: 50, workspaceCap: true }, expect.anything())
+    expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', { site: 'flow_reply', tokens: 50, workspaceCap: true }, expect.anything())
     expect(h.settleAi).toHaveBeenCalledTimes(1)
     expect(h.settleAi).toHaveBeenCalledWith({ reservation: true }, expect.objectContaining({ tokens: 15, log: expect.objectContaining({ mode: 'auto_reply' }) }))
     // Step instructions sit inside the operator block; knowledge is quoted as untrusted and defused.

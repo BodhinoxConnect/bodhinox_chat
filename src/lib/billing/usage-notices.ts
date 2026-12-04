@@ -16,7 +16,7 @@ import { recordBillingNotice } from './billing-notify';
 import { getEntitlements } from './entitlements';
 import { USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
 import type { BillingNotice } from './lifecycle';
-import { usagePeriod } from './usage';
+import { aiCreditLimitQuarters, aiCreditState, usagePeriod } from './usage';
 
 export type NoticeThreshold = (typeof USAGE_NOTICE_THRESHOLDS)[number];
 
@@ -86,8 +86,10 @@ export async function notifyLimitRefused(accountId: string, key: LimitKey): Prom
   try {
     await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const e = await getEntitlements(tx, accountId);
-      const limit = e.limits[key];
+      let limit = e.limits[key];
       if (limit === null) return;
+      // AI credits: the plan's credits plus unspent pack credits (in whole credits).
+      if (key === 'ai_messages') limit = Math.floor(aiCreditLimitQuarters(limit, await aiCreditState(tx, accountId)) / 4);
       await recordUsageNotices(tx, accountId, { key, used: limit, limit, planName: e.planName });
     }, getWorkerPrisma());
   } catch (error) {

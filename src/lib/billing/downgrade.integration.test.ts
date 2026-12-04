@@ -7,10 +7,10 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { addonPacks, cancelAddon, listAddons, purchaseAddon, reconcilePendingAddons } from './addons';
 import { downgradeOverview, enforcePlanLimits, saveDowngradeSelection } from './downgrade';
-import { getEntitlements, PlanLimitError } from './entitlements';
-import { recordAiMessage, requireAiMessageRoom, requireStorageRoom } from './limits';
+import { PlanLimitError } from './entitlements';
+import { requireAiCreditRoom, requireStorageRoom } from './limits';
 import type { BillingProvider, ProviderResult } from './provider';
-import { currentUsage, monthlyActiveContacts } from './usage';
+import { aiCreditState, currentUsage, monthlyActiveContacts, usagePeriod } from './usage';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -188,15 +188,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
     expect((await owner.query('SELECT archived_at FROM automations WHERE id=$1', [archivedAuto])).rows[0].archived_at).toBeNull();
   });
 
-  it('counts AI messages per month and refuses generation over the plan', async () => {
+  it('counts AI credits per month in quarter credits and refuses a reply over the plan', async () => {
     await setPlan(small);
-    await requireAiMessageRoom(accountA);
-    await recordAiMessage(accountA);
-    await recordAiMessage(accountA, getWorkerPrisma());
-    await expect(requireAiMessageRoom(accountA)).rejects.toBeInstanceOf(PlanLimitError);
-    await expect(requireAiMessageRoom(accountA, getWorkerPrisma())).rejects.toThrow(/AI replies this month/);
+    await requireAiCreditRoom(accountA, 4);
+    // 7 of the plan's 8 quarter credits (2 credits) used: a helper (1) fits, a reply (4) does not.
+    await owner.query(`INSERT INTO usage_counters(account_id, period, metric, value) VALUES ($1, $2, 'ai_credit_quarters', 7)
+      ON CONFLICT (account_id, period, metric) DO UPDATE SET value=7`, [accountA, usagePeriod()]);
+    await requireAiCreditRoom(accountA, 1);
+    await expect(requireAiCreditRoom(accountA, 4)).rejects.toBeInstanceOf(PlanLimitError);
+    await expect(requireAiCreditRoom(accountA, 4, getWorkerPrisma())).rejects.toThrow(/AI credits this month/);
+    expect((await withTenant(agent, (tx) => currentUsage(tx, accountA))).ai_messages).toBe(1.8);
     // Another workspace (no subscription) is unaffected.
-    await expect(requireAiMessageRoom(accountB)).resolves.toBeUndefined();
+    await expect(requireAiCreditRoom(accountB, 4)).resolves.toBeUndefined();
   });
 
   it('refuses member uploads that would exceed the plan storage', async () => {
@@ -215,6 +218,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
   });
 
   describe('add-ons', () => {
+    // AI packs add spendable credits, not plan limit: the unspent pack credits the workspace can draw on.
+    const packCredits = async () => (await withTenant(agent, (tx) => aiCreditState(tx, accountA))).packQuarters / 4;
     const pack = addonPacks({ BILLING_ADDON_PRICES: JSON.stringify([{ kind: 'ai_messages', quantity: 50, amount_minor: 9900 }]) })[0];
 
     it('needs a billable subscription', async () => {
@@ -226,21 +231,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
     });
 
     it('grants an add-on only after the provider confirmed it', async () => {
-      const before = (await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages;
+      const before = (await packCredits());
       expect(await purchaseAddon(fakeProvider('rejected'), { accountId: accountA, userId: adminA, pack, packs: 1 })).toMatchObject({ status: 'failed' });
-      expect((await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages).toBe(before);
+      expect((await packCredits())).toBe(before);
       // No billing profile: the place of supply is the seller's state, so 2 x (9900 + 9% CGST + 9% SGST) is charged and recorded.
       const ok = await purchaseAddon(fakeProvider('ok'), { accountId: accountA, userId: adminA, pack, packs: 2 });
       expect(ok.status).toBe('active');
-      expect((await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages).toBe((before ?? 0) + 100);
-      await expect(requireAiMessageRoom(accountA)).resolves.toBeUndefined();
+      expect((await packCredits())).toBe((before ?? 0) + 100);
+      await expect(requireAiCreditRoom(accountA, 4)).resolves.toBeUndefined();
       // An unclear answer stays pending and grants nothing; the provider was given the row's own id (audit finding 53).
       const unclear = fakeProvider('unknown');
       const pending = await purchaseAddon(unclear, { accountId: accountA, userId: adminA, pack, packs: 2 });
       expect(pending).toMatchObject({ status: 'pending' });
       expect(unclear.references).toEqual([pending.id]);
       expect((await owner.query('SELECT provider_marker FROM add_ons WHERE id=$1', [pending.id])).rows[0]).toEqual({ provider_marker: true });
-      expect((await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages).toBe((before ?? 0) + 100);
+      expect((await packCredits())).toBe((before ?? 0) + 100);
       // While it is pending, the same pack cannot be bought again (a retry could be charged twice for one grant).
       const retry = fakeProvider('ok');
       await expect(purchaseAddon(retry, { accountId: accountA, userId: adminA, pack, packs: 2 })).rejects.toMatchObject({ code: 'purchase_pending', status: 409 });
@@ -250,6 +255,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
       expect(listed.map((a) => a.status).sort()).toEqual(['active', 'failed', 'pending']);
       expect(listed.find((a) => a.id === ok.id)).toMatchObject({ kind: 'ai_messages', quantity: 100, amountMinor: 23364, currency: 'INR' });
       expect(listed.find((a) => a.id === ok.id)?.endsAt).not.toBeNull();
+      // An AI credit pack lasts 90 days from purchase.
+      const days = (Date.parse(listed.find((a) => a.id === ok.id)!.endsAt!) - Date.parse(listed.find((a) => a.id === ok.id)!.createdAt)) / 86_400_000;
+      expect(days).toBe(90);
       expect(JSON.stringify(listed)).not.toMatch(/ao_/);
       // Add-on rows are admin-only; members see only the raised limits.
       await expect(withTenant(agent, (tx) => listAddons(tx, accountA))).resolves.toEqual([]);
@@ -257,13 +265,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
 
       await expect(cancelAddon(accountA, adminA, listed.find((a) => a.status === 'pending')!.id)).rejects.toMatchObject({ code: 'not_cancellable' });
       await cancelAddon(accountA, adminA, ok.id);
-      expect((await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages).toBe(before);
+      expect((await packCredits())).toBe(before);
       await expect(cancelAddon(accountB, ownerB, ok.id)).rejects.toMatchObject({ code: 'not_cancellable' });
     });
 
     it('reconciles a pending add-on only from the provider\'s own add-on, fails one the provider never made, and hands the rest to an operator (audit finding 53)', async () => {
       const status = async (id: string) => (await owner.query('SELECT status, provider_addon_id FROM add_ons WHERE id=$1', [id])).rows[0];
-      const limit = async () => (await withTenant(agent, (tx) => getEntitlements(tx, accountA))).limits.ai_messages;
+      const limit = async () => (await packCredits());
       const soon = new Date(Date.now() + 3 * 60_000);
       const [{ id: pending }] = (await owner.query("SELECT id::text FROM add_ons WHERE account_id=$1 AND status='pending'", [accountA])).rows;
       const before = await limit();

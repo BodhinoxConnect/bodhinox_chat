@@ -92,6 +92,25 @@ describe('parsePurchase', () => {
     expect(() => parsePurchase(body, packs)).toThrow(AddonInputError);
   });
 
+  it('picks an AI credit pack by its quantity when several sizes are on sale', () => {
+    const sizes = addonPacks(env([
+      { kind: 'ai_messages', quantity: 1000, amount_minor: 79900 },
+      { kind: 'ai_messages', quantity: 5000, amount_minor: 349900 },
+      { kind: 'ai_messages', quantity: 20000, amount_minor: 1199900 },
+      { kind: 'ai_messages', quantity: 5000, amount_minor: 1 }, // the same size twice: the first one wins
+      { kind: 'extra_seats', quantity: 1, amount_minor: 29900 },
+      { kind: 'extra_seats', quantity: 2, amount_minor: 59900 }, // other kinds keep one pack
+    ]));
+    expect(sizes.map((p) => [p.kind, p.quantity, p.amountMinor])).toEqual([
+      ['ai_messages', 1000, 79900], ['ai_messages', 5000, 349900], ['ai_messages', 20000, 1199900], ['extra_seats', 1, 29900]]);
+    expect(parsePurchase({ kind: 'ai_messages', quantity: 5000 }, sizes).pack.amountMinor).toBe(349900);
+    expect(parsePurchase({ kind: 'ai_messages', quantity: 20000, packs: 2 }, sizes)).toEqual({ pack: sizes[2], packs: 2 });
+    expect(parsePurchase({ kind: 'extra_seats' }, sizes).pack).toBe(sizes[3]);
+    // Which size is meant must be said, and must be on sale.
+    for (const body of [{ kind: 'ai_messages' }, { kind: 'ai_messages', quantity: 3000 }, { kind: 'ai_messages', quantity: '5000' }])
+      expect(() => parsePurchase(body, sizes)).toThrow(AddonInputError);
+  });
+
   it('caps a storage purchase at 1 TiB in all', () => {
     const storage = addonPacks(env([{ kind: 'extra_storage', quantity: 10 * 1024 ** 3, amount_minor: 19900 }]));
     expect(parsePurchase({ kind: 'extra_storage', packs: 100 }, storage).packs).toBe(100);

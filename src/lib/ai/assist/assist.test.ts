@@ -183,7 +183,7 @@ describe('suggestReplies', () => {
     // Staff-only records never feed a customer-facing reply.
     expect(h.queries.some((q) => q.includes('FROM orders') || q.includes('FROM appointments') || q.includes('FROM deals'))).toBe(false)
     // One reservation that counts an AI message (a suggestion), settled once (h.recordAiMessage is settleAi).
-    expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, expect.stringMatching(/^task:/), expect.objectContaining({ message: true }), expect.anything())
+    expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, expect.stringMatching(/^task:/), expect.objectContaining({ site: 'assistant_task' }), expect.anything())
     expect(h.recordAiMessage).toHaveBeenCalledTimes(1)
   })
 

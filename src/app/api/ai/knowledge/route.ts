@@ -9,6 +9,10 @@ import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { tenantOf } from '@/lib/audience/http'
+import { textBytes } from '@/lib/ai/knowledge-sources'
+import { requireKnowledgeRoom } from '@/lib/billing/limits'
+import { withTenant } from '@/lib/db/tenant'
 
 const t = getT('Api')
 
@@ -43,10 +47,13 @@ export async function GET() {
  *
  * Create a document, then chunk + (optionally) embed it. If indexing
  * fails the document is still saved so the admin can retry via reindex.
+ * Its text counts toward the plan's knowledge base size: 402 plan_limit
+ * when it would not fit (checked in the inserting transaction).
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId } = await requireRole('admin')
+    const ctx = await requireRole('admin')
+    const { db, accountId, userId } = ctx
     const limit = await checkRateLimit(`ai-kb:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
@@ -60,18 +67,12 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: doc, error } = await db
-      .from('ai_knowledge_documents')
-      .insert({ account_id: accountId, created_by: userId, title, content })
-      .select('id')
-      .single()
-    if (error || !doc) {
-      console.error('[ai/knowledge POST] insert error:', error)
-      return NextResponse.json(
-        { error: t('ai.knowledge.saveDocFailed') },
-        { status: 500 },
-      )
-    }
+    const doc = await withTenant(tenantOf(ctx), async (tx) => {
+      await requireKnowledgeRoom(tx, accountId, textBytes(content))
+      return (await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO ai_knowledge_documents(account_id, created_by, title, content)
+        VALUES (${accountId}::uuid, ${userId}::uuid, ${title}, ${content}) RETURNING id::text`)[0]
+    })
 
     const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
       db,

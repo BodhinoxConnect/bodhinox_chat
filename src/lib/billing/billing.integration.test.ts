@@ -122,10 +122,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('billing foundation on Postg
   });
 
   it('counts metered usage atomically under concurrency, per workspace', async () => {
-    const totals = await Promise.all(Array.from({ length: 20 }, () => withTenant(agent, (tx) => incrementUsage(tx, 'ai_messages'))));
+    const totals = await Promise.all(Array.from({ length: 20 }, () => withTenant(agent, (tx) => incrementUsage(tx, 'ai_credit_quarters'))));
     expect(Math.max(...totals)).toBe(20);
     expect(new Set(totals).size).toBe(20);
-    await withTenant({ accountId: accountA }, (tx) => incrementUsage(tx, 'ai_messages', 5), getWorkerPrisma());
+    await withTenant({ accountId: accountA }, (tx) => incrementUsage(tx, 'ai_credit_quarters', 5), getWorkerPrisma());
     await expect(withTenant(agent, (tx) => tx.$queryRaw`SELECT billing_increment_usage('ai_messages', -5)`)).rejects.toThrow(/positive/);
     await expect(withTenant(agent, (tx) => tx.$queryRaw`SELECT billing_increment_usage('bogus', 1)`)).rejects.toThrow(/check constraint/);
     await expect(withTenant(agent, (tx) => tx.$executeRaw`DELETE FROM usage_counters`)).rejects.toThrow(/permission denied/);
@@ -141,7 +141,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('billing foundation on Postg
     await owner.query("INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'b',$2,'image/png',3000000000),($1,'b',$3,'image/png',5)", [accountA, `k1-${seed}`, `k2-${seed}`]);
     await owner.query("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status) VALUES($1,$2,$3,'unused','connected')", [accountA, adminA, `77${seed}`]);
     const usage = await withTenant(viewer, (tx) => currentUsage(tx, accountA));
-    expect(usage).toMatchObject({ ai_messages: 25, monthly_active_contacts: 1, storage_bytes: 3_000_000_005, whatsapp_numbers: 1, seats: 3 });
+    expect(usage).toMatchObject({ ai_messages: 6.3, monthly_active_contacts: 1, storage_bytes: 3_000_000_005, whatsapp_numbers: 1, seats: 3 });
   });
 
   it('keeps billing profiles to admins and enforces the GSTIN format', async () => {
@@ -160,7 +160,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('billing foundation on Postg
     await withTenant({ accountId: accountA }, (tx) => tx.$executeRaw`INSERT INTO add_ons(kind,quantity,status) VALUES('extra_seats',50,'cancelled')`, getWorkerPrisma());
     const e = await withTenant(agent, (tx) => getEntitlements(tx, accountA));
     expect(e.planId).toBe(plan);
-    expect(e.limits).toMatchObject({ seats: 5, ai_messages: 110, whatsapp_numbers: 3, segments: null });
+    // An AI credit pack is spent down after the plan's credits (aiCreditState), never added to the plan limit.
+    expect(e.limits).toMatchObject({ seats: 5, ai_messages: 10, whatsapp_numbers: 3, segments: null });
     // Add-on rows themselves are admin-only; the app never writes them.
     expect(await withTenant(agent, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM add_ons`)).toHaveLength(0);
     expect(await withTenant(admin, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM add_ons`)).toHaveLength(4);

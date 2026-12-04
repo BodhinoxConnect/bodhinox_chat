@@ -24,7 +24,7 @@ The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue
 |---|---|
 | `hard` | New additions are refused with 402. Existing items are kept. |
 | `hard_inbound_exempt` | Manual creates, CSV imports and public-API creates are refused; anything customers create by writing in is always accepted (the workspace may go over). |
-| `hard_addon` | Refused before the AI provider is called; add-on packs raise `ai_messages`. Manual agent replies are never affected. |
+| `hard_addon` | Refused before the AI provider is called; AI credit packs add credits past the plan's `ai_messages`. Manual agent replies are never affected. |
 | `hard_per_campaign` | Checked per campaign when it is created, not as a running total. |
 | `hard_campaign` | New campaigns, API campaign batches and scheduled-automation occurrences are refused with 402; manual agent replies, bot replies to customers who wrote in, and inbound messages never are. |
 | `soft` | Shown on the usage meters and warned about; never blocks anything. |
@@ -39,7 +39,7 @@ The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue
 | `campaign_recipients` | hard_per_campaign | Recipients of one campaign. |
 | `active_flows` | hard | Active flows plus draft flows with test numbers. |
 | `active_automations` | hard | Active automations. Already-active automations are never deactivated. |
-| `ai_messages` | hard_addon | AI replies this month (India time). |
+| `ai_messages` | hard_addon | AI credits this month (India time): an AI reply is 1 credit, a helper action a quarter (see Metering). Past the plan's credits, unspent AI pack credits are used. |
 | `ai_tokens_monthly` | hard_addon | AI tokens this month across every AI feature; a workspace's own monthly token cap also applies (the lower one wins). |
 | `monthly_active_contacts` | hard_campaign | Distinct contacts with any message this month. |
 | `messages_monthly` | hard_campaign | Outbound messages (agent and bot) this month, plus campaign recipients still queued. |
@@ -56,11 +56,14 @@ The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue
 | `whatsapp_forms` | hard | WhatsApp forms (a deleted form frees its slot). |
 | `products` | hard | Storefront catalogue products (`shop_products`) that are not archived. The WhatsApp catalogue mirror synced from Meta never counts. |
 | `ai_agents` | hard | AI agents, the default agent included; the flat cap of 20 per workspace (`MAX_AGENTS`) still applies. |
+| `knowledge_base_bytes` | hard | Size of the AI knowledge base: every source's `byte_size` (an uploaded file's size; a text, Q&A, website, sitemap or learned source's stored text in UTF-8 bytes) plus documents added without a source. Basic 25 MB, Pro 250 MB, Scale 1 GB (plan versions published by `20261221000000_ai_credits_knowledge_size`); Free and Enterprise unchanged. |
 
 Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
 
-`knowledge_base_bytes` (total size of AI knowledge sources) is not a limit yet: knowledge
-documents store their text but no byte size, so there is nothing honest to count.
+`knowledge_base_bytes` was backfilled from the stored text (uploaded files are not kept, so
+their extracted text is what an existing file source counts). Subscribers pinned to an earlier
+plan version keep their terms: the migration pins every granting Basic, Pro and Scale
+subscription that was not pinned before publishing the new versions.
 
 ## Add-ons
 
@@ -70,8 +73,16 @@ Packs (`BILLING_ADDON_PRICES`) raise a finite limit. Kinds:
 `extra_storage` (`storage_bytes`, one unit is one byte: a 10 GB pack is
 `"quantity": 10737418240`; at most 1 TiB per pack or purchase, every other kind 1,000,000).
 
-- **AI message packs** are one-time: they last until the end of the IST month they were
-  bought in and never renew. `amount_minor` is the pack price.
+- **AI credit packs** (`ai_messages`) are one-time and never renew. `amount_minor` is the
+  pack price. Several sizes may be on sale at once (one entry per distinct `quantity`; a
+  repeated size is ignored); the purchase body names the pack as `{ kind, quantity }`
+  (`quantity` may be left out only when its kind has one pack). A pack is valid for 90
+  days from purchase (`AI_PACK_VALID_DAYS`) and is spent down: each IST month the plan's
+  credits are used first, and only usage past them draws from packs, oldest-expiring
+  first (`add_ons.used_quarters`). Unused pack credits carry across months until the pack
+  ends, then lapse. Packs bought before this change keep their end of the month they were
+  bought in, with nothing spent, so they give at least what they gave before. The pack
+  never raises the plan's `ai_messages` limit itself, so it is not counted twice.
 - **Every other kind is recurring**: `amount_minor` is the price per month; optional
   `amount_minor_quarter` and `amount_minor_year` are the whole-period prices for a quarterly
   or yearly subscription (when unset, `amount_minor` × 3 or × 12; a subscription with no
@@ -105,7 +116,8 @@ finite limit the gate takes a per-workspace advisory lock, counts, and refuses w
 | `active_flows` | `publishFlow`; `moveToDraft` and `PUT /api/flows/:id` adding test numbers, under `lockAccountPublishing` | testing drafts count |
 | `contacts` | contact form (`src/lib/repositories/crm.ts`), CSV import (`src/lib/contacts/import.ts`), `POST /api/v1/contacts` | inbound-created contacts (WhatsApp, Instagram, storefront, booking, webhooks, sends to a number) are never refused and may exceed the limit; an import batch counts every new number it adds, and a refused batch stops the import |
 | `integrations` | first connection of Razorpay (commerce), Shopify, WooCommerce, Zoom, Shiprocket, Meta Ads | reconnecting, replacing keys or swapping the store never checks |
-| `ai_messages`, `ai_tokens_monthly` | `reserveAi` before every provider call (auto-reply, flow AI step, assistant tasks, inbox draft, playground, campaign assistant, flow generator, template drafts) | see Metering |
+| `ai_messages`, `ai_tokens_monthly` | `reserveAi` before every provider call (auto-reply, flow AI step, Instagram comment replies, assistant tasks, inbox draft, playground, campaign assistant, flow generator, template, product and ad writers, goal extraction, intent matching) | see Metering. When the credits run out an auto-reply hands the chat to the team (an internal note; the conversation's bot is paused), the flow AI step leaves by its handoff port, Instagram comment replies are skipped; flows and manual replies keep working |
+| `knowledge_base_bytes` | `requireKnowledgeRoom` (`src/lib/billing/limits.ts`) in the transaction that adds a source (`createSource`, `createFileSource`, `POST /api/ai/knowledge`) or grows its text (`updateSourceContent`, `PATCH /api/ai/knowledge/:id`) | shrinking always saves and existing sources are always kept. Website and sitemap crawls are checked when added (a crawl's pages are counted as they are indexed, so a crawl can take the workspace past the limit); answers promoted from unanswered questions are not gated. Browsers cannot write `ai_knowledge_documents` through the data API |
 | workspace `monthly_token_cap` | `reserveAi` with `workspaceCap` (assistant tasks only: summaries, suggested replies, assessments, insights) and the `requireAiBudget` pre-check | auto-replies, flow AI replies, Draft, the playground and the generators are counted in `ai_tokens` but never stopped by it |
 | `storage_bytes`, `whatsapp_numbers`, `segments`, `lists`, `appointment_staff`, `instagram_accounts` | unchanged since Phase 8, now through `gateLimit` / `gateWithinLimit` so a refusal records the 100% notice | |
 | `campaign_recipients` | unchanged since Phase 8 | a per-campaign size, so it sends no usage notice |
@@ -126,6 +138,8 @@ sends none). Every count gate (`gateLimit`, `gateWithinLimit`, so `requireItemRo
 the named gates too) sends the 80% notice when it lets an addition through that reaches
 80% (from the count it already took; reaching exactly 100% that way still sends only the
 80% one) and the 100% notice when it refuses. A limit under 5 (one number, three seats) sends no 80% notice.
+AI credits warn against the plan's credits plus the unspent credits of live packs, in
+whole credits.
 
 `messages_monthly` counts outbound messages (agent and bot) since the 1st of the IST
 month, read live from `messages` and cached for 10 minutes per process, for the meter.
@@ -142,10 +156,23 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
 - Source keys: an inbound message (`inbound:<message id>`), a flow AI turn (its outbound
   intent key), an assistant task (`task:<job id>` for the assessment job, `insight:<run
   id>` for insight runs, otherwise a fresh id per call), a route request (`req:<uuid>`; a
-  corrective retry inside the request reuses it and counts one AI message).
+  corrective retry inside the request reuses it and is charged once).
+- AI credits are metered in quarter credits (usage metric `ai_credit_quarters`), so nothing
+  is fractional. Every call site is classified in `AI_CALL_CREDIT` (`src/lib/ai/credits.ts`):
+  a **reply** (text an AI agent sends to a customer: auto-reply, the flow AI step, an
+  Instagram comment reply, a playground turn) is 1 credit; a **helper** action (assistant
+  tasks such as summaries, suggested replies, assessments, insights, labels and
+  translations; the inbox Draft; goal extraction; intent matching; the template, flow,
+  campaign, product and ad writers) is a quarter credit. The meter shows credits with one
+  decimal at most. Months metered before credits were copied over at 4 quarters per AI
+  message (every one was a reply).
+- `billing_reserve_ai_credits` holds the call's quarters against max(used, plan) plus the
+  unspent quarters of live packs, under the ledger's per-workspace lock, so two calls
+  cannot both spend the last credit; `billing_settle_ai_credits` settles once and draws
+  only the part past the plan's monthly quarters from the packs.
 - After the call the actual tokens are settled once and the `ai_usage_log` row is
   written. A timeout or 5xx settles the prompt estimate (characters / 4) and no AI
-  message; any other failure releases the hold.
+  credits; any other failure releases the hold.
 - Unlimited workspaces reserve nothing: usage is recorded once per source event after the
   call. Playground turns count their tokens but write no `ai_usage_log` row.
 

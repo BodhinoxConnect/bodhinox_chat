@@ -67,16 +67,16 @@ describe('/api/billing/add-ons', () => {
     expect((await GET(new Request('http://localhost/api/billing/add-ons'))).status).toBe(403);
   });
 
-  it("prices each pack for the workspace's interval; AI message packs keep their one-time price", async () => {
+  it("prices each pack for the workspace's interval; AI credit packs keep their one-time price and last 90 days", async () => {
     h.interval = 'quarter';
     h.packs = [AI_PACK, { kind: 'extra_seats', quantity: 1, amountMinor: 49900, currency: 'INR' },
       { kind: 'extra_numbers', quantity: 1, amountMinor: 99900, amountMinorQuarter: 269900, currency: 'INR' }];
     const body = await (await GET(new Request('http://localhost/api/billing/add-ons'))).json();
     expect(body.interval).toBe('quarter');
     expect(body.packs).toEqual([
-      { kind: 'ai_messages', quantity: 1000, currency: 'INR', recurring: false, amountMinor: 49900 },
-      { kind: 'extra_seats', quantity: 1, currency: 'INR', recurring: true, amountMinor: 149700 },
-      { kind: 'extra_numbers', quantity: 1, currency: 'INR', recurring: true, amountMinor: 269900 },
+      { kind: 'ai_messages', quantity: 1000, currency: 'INR', recurring: false, amountMinor: 49900, validDays: 90 },
+      { kind: 'extra_seats', quantity: 1, currency: 'INR', recurring: true, amountMinor: 149700, validDays: null },
+      { kind: 'extra_numbers', quantity: 1, currency: 'INR', recurring: true, amountMinor: 269900, validDays: null },
     ]);
   });
 

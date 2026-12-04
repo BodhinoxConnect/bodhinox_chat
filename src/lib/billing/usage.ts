@@ -2,13 +2,15 @@
 // Monthly metrics use the calendar month in India time (Asia/Kolkata), the same
 // period usage_counters and billing_increment_usage use.
 
+import { creditsToQuarters, quartersToCredits } from '@/lib/ai/credits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { LimitKey } from './entitlements';
 import { countIntegrations } from './integration-count';
 
 export type UsageKey = Exclude<LimitKey, 'campaign_recipients'>;
 /** Metered counters kept in usage_counters. */
-export const USAGE_METRICS = ['ai_messages', 'monthly_active_contacts', 'storage_bytes', 'ai_tokens'] as const;
+// ai_credit_quarters: AI credits in quarter credits (src/lib/ai/credits.ts); ai_messages is history from before credits.
+export const USAGE_METRICS = ['ai_messages', 'monthly_active_contacts', 'storage_bytes', 'ai_tokens', 'ai_credit_quarters'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
 export const BILLING_TIME_ZONE = 'Asia/Kolkata';
@@ -39,11 +41,13 @@ export async function incrementUsage(tx: TenantTransaction, metric: UsageMetric,
  * counts against the plan. whatsapp_numbers counts connected numbers and ones mid-setup; a number an admin removed (token cleared) frees its slot.
  * contacts counts every contact (inbound-created ones too); integrations counts what countIntegrations counts; messages_monthly is the outbound
  * messages (agent and bot) this IST month, cached like monthly active contacts. The per-item keys (sequences ... ai_agents) count as
- * countItems does (limits.ts). Keep in step with crm_platform_usage_value.
+ * countItems does (limits.ts). ai_messages is AI credits this IST month, one decimal at most (metered in quarter credits).
+ * knowledge_base_bytes as knowledgeBaseBytes. Keep in step with crm_platform_usage_value.
  */
 export async function currentUsage(tx: TenantTransaction, accountId: string): Promise<Record<UsageKey, number>> {
   const period = usagePeriod();
-  type Counted = Omit<Record<UsageKey, number>, 'storage_bytes' | 'ai_messages' | 'monthly_active_contacts' | 'ai_tokens_monthly' | 'messages_monthly'>;
+  type Counted = Omit<Record<UsageKey, number>, 'storage_bytes' | 'ai_messages' | 'monthly_active_contacts' | 'ai_tokens_monthly' | 'messages_monthly'
+    | 'knowledge_base_bytes'>;
   const [row] = await tx.$queryRaw<(Counted & { storage_bytes: bigint; ai_messages: bigint; ai_tokens_monthly: bigint })[]>`
     SELECT
       (SELECT count(*)::int FROM account_memberships m WHERE m.account_id=${accountId}::uuid)
@@ -54,7 +58,7 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
         AND (f.status='active' OR (f.status='draft' AND cardinality(f.test_numbers)>0))) AS active_flows,
       (SELECT count(*)::int FROM automations a WHERE a.account_id=${accountId}::uuid AND a.is_active) AS active_automations,
       (SELECT COALESCE(max(u.value), 0)::bigint FROM usage_counters u
-        WHERE u.account_id=${accountId}::uuid AND u.metric='ai_messages' AND u.period=${period}) AS ai_messages,
+        WHERE u.account_id=${accountId}::uuid AND u.metric='ai_credit_quarters' AND u.period=${period}) AS ai_messages,
       (SELECT COALESCE(max(u.value), 0)::bigint FROM usage_counters u
         WHERE u.account_id=${accountId}::uuid AND u.metric='ai_tokens' AND u.period=${period}) AS ai_tokens_monthly,
       (SELECT COALESCE(sum(o.byte_size), 0)::bigint FROM media_objects o
@@ -72,10 +76,43 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
       (SELECT count(*)::int FROM whatsapp_forms wf WHERE wf.account_id=${accountId}::uuid) AS whatsapp_forms,
       (SELECT count(*)::int FROM shop_products sp WHERE sp.account_id=${accountId}::uuid AND sp.status<>'archived') AS products,
       (SELECT count(*)::int FROM ai_agents ag WHERE ag.account_id=${accountId}::uuid) AS ai_agents`;
-  return { ...row, ai_messages: Number(row.ai_messages), storage_bytes: Number(row.storage_bytes), ai_tokens_monthly: Number(row.ai_tokens_monthly),
+  return { ...row, ai_messages: quartersToCredits(Number(row.ai_messages)), storage_bytes: Number(row.storage_bytes), ai_tokens_monthly: Number(row.ai_tokens_monthly),
     integrations: await countIntegrations(tx, accountId),
+    knowledge_base_bytes: await knowledgeBaseBytes(tx, accountId),
     monthly_active_contacts: await monthlyActiveContacts(tx, accountId),
     messages_monthly: await outboundMessagesThisMonth(tx, accountId) };
+}
+
+/**
+ * AI credits this IST month in quarter credits (metric 'ai_credit_quarters': 4 per reply, 1 per helper
+ * action), and the unspent quarters of the workspace's live AI packs (billing_ai_pack_quarters).
+ */
+export async function aiCreditState(tx: TenantTransaction, accountId: string, at: Date = new Date()): Promise<{ usedQuarters: number; packQuarters: number }> {
+  const [row] = await tx.$queryRaw<{ used: bigint; packs: bigint }[]>`SELECT
+      (SELECT COALESCE(max(value), 0) FROM usage_counters
+        WHERE account_id=${accountId}::uuid AND metric='ai_credit_quarters' AND period=${usagePeriod(at)})::bigint AS used,
+      billing_ai_pack_quarters() AS packs`;
+  return { usedQuarters: Number(row?.used ?? 0), packQuarters: Number(row?.packs ?? 0) };
+}
+
+/**
+ * What the month allows in quarter credits: the plan's credits first, then unspent pack credits.
+ * Usage past the plan has already been taken from the packs, so it is max(used, plan) + packs.
+ */
+export function aiCreditLimitQuarters(planCredits: number, state: { usedQuarters: number; packQuarters: number }): number {
+  return Math.max(state.usedQuarters, creditsToQuarters(planCredits)) + state.packQuarters;
+}
+
+/**
+ * The knowledge base's size in bytes: every source's byte_size (an uploaded file's size, or the UTF-8
+ * bytes of its stored text) plus documents added without a source. Keep in step with crm_platform_usage_value.
+ */
+export async function knowledgeBaseBytes(tx: TenantTransaction, accountId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ bytes: bigint }[]>`SELECT (
+      (SELECT COALESCE(sum(byte_size), 0) FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid)
+    + (SELECT COALESCE(sum(octet_length(content)), 0) FROM ai_knowledge_documents WHERE account_id=${accountId}::uuid AND source_id IS NULL)
+    )::bigint AS bytes`;
+  return Number(row?.bytes ?? 0);
 }
 
 const outboundCache = new Map<string, { value: number; at: Date }>();

@@ -186,12 +186,12 @@ describe('/api/ai/knowledge/upload', () => {
     const res = await UPLOAD(upload(new File([new Uint8Array([1, 2, 3])], 'policy.pdf', { type: 'application/pdf' }), 'Refund policy'))
     expect(res.status).toBe(201)
     expect(await res.json()).toEqual({ source: { id: SOURCE, kind: 'file' }, truncated: false })
-    expect(h.createFileSource).toHaveBeenCalledWith(ctx, { title: 'Refund policy', text: 'Extracted' })
+    expect(h.createFileSource).toHaveBeenCalledWith(ctx, { title: 'Refund policy', text: 'Extracted', bytes: 3 })
   })
 
   it('uses the file name as the title by default', async () => {
     await UPLOAD(upload(new File(['x'], 'faq.docx')))
-    expect(h.createFileSource).toHaveBeenCalledWith(ctx, { title: 'faq.docx', text: 'Extracted' })
+    expect(h.createFileSource).toHaveBeenCalledWith(ctx, { title: 'faq.docx', text: 'Extracted', bytes: 1 })
   })
 
   it('refuses non-admins, missing files and unreadable files', async () => {
