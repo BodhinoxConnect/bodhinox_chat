@@ -94,6 +94,7 @@ import {
   Inbox as InboxIcon,
   UserX,
   Users,
+  Hash,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -1412,6 +1413,8 @@ export function ConversationList({
     },
     {
       key: 'labels',
+      icon: TagIcon,
+      tone: 'amber',
       title: tFolders('labels'),
       items: folderEntries
         .filter((entry) => entry.color)
@@ -1423,6 +1426,8 @@ export function ConversationList({
     },
     {
       key: 'tags',
+      icon: Hash,
+      tone: 'pink',
       title: t('tags'),
       // Coloured dots like Labels: folded until opened, so the two lists are not mistaken for each other.
       defaultFolded: true,
@@ -1436,6 +1441,8 @@ export function ConversationList({
     },
     {
       key: 'views',
+      icon: Bookmark,
+      tone: 'blue',
       title: t('views'),
       // A view that is only "Unread" repeats the toolbar's Unread toggle, so the rail leaves it out.
       items: viewsForScope(savedStore.allViews, scope).flatMap((view) => {
@@ -1455,6 +1462,8 @@ export function ConversationList({
     },
     {
       key: 'team',
+      icon: Users,
+      tone: 'violet',
       title: t('team'),
       items:
         agentFilter.members.length > 1

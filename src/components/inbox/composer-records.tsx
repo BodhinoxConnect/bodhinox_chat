@@ -30,23 +30,46 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
     <>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-      <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t("menuCreate")}</DropdownMenuLabel>
-      <DropdownMenuItem onClick={() => onOpen("order")}>
-        <PanelIcon icon={ShoppingCart} tone="green" className="size-7 rounded-lg" />
-        {t("newOrder")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("quote")}>
-        <PanelIcon icon={FileText} tone="blue" className="size-7 rounded-lg" />
-        {t("newQuote")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("deal")}>
-        <PanelIcon icon={Handshake} tone="orange" className="size-7 rounded-lg" />
-        {t("newDeal")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("booking")}>
-        <PanelIcon icon={CalendarPlus} tone="pink" className="size-7 rounded-lg" />
-        {tb("newBooking")}
-      </DropdownMenuItem>
+      <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCreate")}</DropdownMenuLabel>
+      {/* Four records side by side as tiles: the menu stays short enough not to scroll. */}
+      <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+        <DropdownMenuItem
+          onClick={() => onOpen("order")}
+          aria-label={t("newOrder")}
+          title={t("newOrder")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={ShoppingCart} tone="green" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createOrder")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("quote")}
+          aria-label={t("newQuote")}
+          title={t("newQuote")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={FileText} tone="blue" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createQuote")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("deal")}
+          aria-label={t("newDeal")}
+          title={t("newDeal")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={Handshake} tone="orange" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createDeal")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("booking")}
+          aria-label={tb("newBooking")}
+          title={tb("newBooking")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={CalendarPlus} tone="pink" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createBooking")}</span>
+        </DropdownMenuItem>
+      </div>
       </DropdownMenuGroup>
     </>
   );

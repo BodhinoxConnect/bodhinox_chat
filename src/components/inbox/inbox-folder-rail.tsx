@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
+import { PanelIcon, type PanelTone } from './panel-icon';
 
 export interface RailItem {
   key: string;
@@ -32,8 +33,12 @@ export interface RailSection {
   key: string;
   /** Untitled sections (the main folders) always show; titled ones fold. */
   title?: string;
-  /** Starts folded until the member opens it (Tags, which look like Labels). */
+  /** Titled sections start folded until the member opens one; false starts it open. */
   defaultFolded?: boolean;
+  /** The heading's icon; also the section's button on the folded rail. */
+  icon?: LucideIcon;
+  /** The heading icon's tile colour. */
+  tone?: PanelTone;
   items: RailItem[];
 }
 
@@ -135,7 +140,7 @@ export function InboxFolderRail({
         className="border-border bg-card flex h-full w-11 shrink-0 flex-col items-center border-r py-2"
       >
         {/* Folded: the main folders stay one click away as icons, the label in the tooltip. */}
-        <ul className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
+        <ul className="flex w-full shrink-0 flex-col items-center gap-1">
           {(sections.find((section) => !section.title)?.items ?? [])
             .filter((item) => item.icon)
             .map((item) => {
@@ -173,6 +178,46 @@ export function InboxFolderRail({
               );
             })}
         </ul>
+        {/* Labels, tags, views and team: a tap opens the rail with that section unfolded. */}
+        {sections.some(
+          (section) => section.title && section.icon && section.items.length > 0
+        ) && (
+          <ul className="border-border mt-2 flex w-full shrink-0 flex-col items-center gap-1 border-t pt-2">
+            {sections
+              .filter(
+                (section) =>
+                  section.title && section.icon && section.items.length > 0
+              )
+              .map((section) => {
+                const Icon = section.icon!;
+                const active = section.items.some((item) => item.selected);
+                return (
+                  <li key={section.key}>
+                    <RailTip label={section.title!}>
+                      <button
+                        type="button"
+                        aria-label={section.title}
+                        data-rail-section-button={section.key}
+                        onClick={() => {
+                          setFold(section.key, false);
+                          onCollapsedChange(false);
+                        }}
+                        className={cn(
+                          'relative inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2',
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        )}
+                      >
+                        <Icon className="size-4" aria-hidden />
+                      </button>
+                    </RailTip>
+                  </li>
+                );
+              })}
+          </ul>
+        )}
+        <div className="min-h-0 flex-1" />
         <RailTip label={expandLabel}>
           <button
             type="button"
@@ -194,83 +239,114 @@ export function InboxFolderRail({
       className="border-border bg-card flex h-full w-[200px] shrink-0 flex-col border-r"
     >
       <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-2 py-2">
-        {sections.map((section) => {
-          if (section.items.length === 0) return null;
-          const open =
-            !section.title ||
-            !(folds[section.key] ?? section.defaultFolded ?? false);
-          return (
-            <div
-              key={section.key}
-              className={cn(section.title && 'mt-3')}
-              data-rail-section={section.key}
-            >
-              {section.title && (
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => setFold(section.key, open)}
-                  className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 rounded-md px-2 text-[11px] font-semibold tracking-wide uppercase transition-colors duration-150"
+        {/* The main folders, then Labels, Tags, Views and Team grouped on one soft card. */}
+        {[
+          sections.filter((s) => !s.title),
+          sections.filter((s) => s.title),
+        ].map((group, index) => (
+          <div
+            key={index}
+            className={cn(
+              index === 1 &&
+                'bg-muted/50 mt-3 space-y-px rounded-xl p-1 empty:hidden'
+            )}
+            data-rail-group={index === 1 ? '' : undefined}
+          >
+            {group.map((section) => {
+              if (section.items.length === 0) return null;
+              const open =
+                !section.title ||
+                !(folds[section.key] ?? section.defaultFolded ?? true);
+              return (
+                <div
+                  key={section.key}
+                  className={cn(section.title && 'rounded-lg')}
+                  data-rail-section={section.key}
                 >
-                  <span className="min-w-0 flex-1 truncate text-left">
-                    {section.title}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      'size-3.5 shrink-0 transition-transform duration-150',
-                      !open && '-rotate-90'
-                    )}
-                    aria-hidden
-                  />
-                </button>
-              )}
-              {open && (
-                <ul className="space-y-px">
-                  {section.items.map((item) => (
-                    <li key={item.key}>
-                      <button
-                        type="button"
-                        aria-pressed={item.selected}
-                        onClick={item.onPick}
-                        title={item.title ?? item.label}
-                        data-rail-item={item.key}
+                  {section.title && (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setFold(section.key, open)}
+                      className={cn(
+                        'hover:bg-card flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2',
+                        !open && section.items.some((item) => item.selected)
+                          ? 'text-primary font-semibold'
+                          : 'text-foreground/85'
+                      )}
+                    >
+                      {section.icon && (
+                        <PanelIcon
+                          icon={section.icon}
+                          tone={section.tone ?? 'slate'}
+                        />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-left">
+                        {section.title}
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                        {section.items.length}
+                      </span>
+                      <ChevronDown
                         className={cn(
-                          'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2',
-                          item.selected
-                            ? 'bg-muted text-foreground font-semibold'
-                            : 'text-foreground/85 hover:bg-muted/60'
+                          'text-muted-foreground size-3.5 shrink-0 transition-transform duration-150',
+                          !open && '-rotate-90'
                         )}
-                      >
-                        {item.icon ? (
-                          <item.icon
-                            className="text-muted-foreground size-4 shrink-0"
-                            aria-hidden
-                          />
-                        ) : (
-                          item.mark
-                        )}
-                        <span className="min-w-0 flex-1 truncate">
-                          {item.label}
-                        </span>
-                        {item.dot && (
-                          <span
-                            className="size-1.5 shrink-0 rounded-full bg-blue-500"
-                            aria-hidden
-                          />
-                        )}
-                        {item.count !== undefined && (
-                          <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                            {item.count}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          );
-        })}
+                        aria-hidden
+                      />
+                    </button>
+                  )}
+                  {open && (
+                    <ul
+                      className={cn('space-y-px', section.title && 'pb-1 pl-2')}
+                    >
+                      {section.items.map((item) => (
+                        <li key={item.key}>
+                          <button
+                            type="button"
+                            aria-pressed={item.selected}
+                            onClick={item.onPick}
+                            title={item.title ?? item.label}
+                            data-rail-item={item.key}
+                            className={cn(
+                              'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2',
+                              item.selected
+                                ? 'bg-muted text-foreground [[data-rail-group]_&]:bg-card font-semibold [[data-rail-group]_&]:shadow-sm'
+                                : 'text-foreground/85 hover:bg-muted/60 [[data-rail-group]_&]:hover:bg-card/70'
+                            )}
+                          >
+                            {item.icon ? (
+                              <item.icon
+                                className="text-muted-foreground size-4 shrink-0"
+                                aria-hidden
+                              />
+                            ) : (
+                              item.mark
+                            )}
+                            <span className="min-w-0 flex-1 truncate">
+                              {item.label}
+                            </span>
+                            {item.dot && (
+                              <span
+                                className="size-1.5 shrink-0 rounded-full bg-blue-500"
+                                aria-hidden
+                              />
+                            )}
+                            {item.count !== undefined && (
+                              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                                {item.count}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
       <div className="border-border flex shrink-0 justify-end border-t px-2 py-1.5">
         <button

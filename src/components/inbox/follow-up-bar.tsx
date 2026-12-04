@@ -169,12 +169,12 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     <>
       {!hideReminders && (
         <DropdownMenuItem disabled={readOnly} onClick={() => setReminderOpen(true)} data-follow-up-remind>
-          <PanelIcon icon={BellRing} tone="amber" className="size-7 rounded-lg" />
+          <PanelIcon icon={BellRing} tone="amber" className="size-6 rounded-md" />
           {t("add")}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
-        <PanelIcon icon={CalendarClock} tone="slate" className="size-7 rounded-lg" />
+        <PanelIcon icon={CalendarClock} tone="slate" className="size-6 rounded-md" />
         {ts("schedule")}
       </DropdownMenuItem>
     </>
