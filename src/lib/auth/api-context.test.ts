@@ -14,9 +14,11 @@ vi.mock("@/lib/flows/admin-client", () => ({
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
+const creatorIsChannelLimited = vi.fn<(accountId: string, createdBy: string | null) => Promise<boolean>>();
 vi.mock("@/lib/api-keys/store", () => ({
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
   touchLastUsed: (id: string) => touchLastUsed(id),
+  creatorIsChannelLimited: (accountId: string, createdBy: string | null) => creatorIsChannelLimited(accountId, createdBy),
 }));
 
 // Import AFTER the mocks are registered.
@@ -47,6 +49,8 @@ beforeEach(() => {
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
   touchLastUsed.mockReset();
+  creatorIsChannelLimited.mockReset();
+  creatorIsChannelLimited.mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -94,6 +98,14 @@ describe("requireApiKey", () => {
     expect(ctx.keyId).toBe("key-1");
     expect(ctx.scopes).toEqual(["messages:send"]);
     expect(touchLastUsed).toHaveBeenCalledWith("key-1");
+  });
+
+  it("401s, like an unknown key, when the key's creator is now limited to some channels", async () => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    creatorIsChannelLimited.mockResolvedValue(true);
+    await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "unauthorized", 401);
+    expect(creatorIsChannelLimited).toHaveBeenCalledWith("acct-1", "user-1");
+    expect(touchLastUsed).not.toHaveBeenCalled();
   });
 
   it("accepts a bare key without the 'Bearer ' prefix", async () => {
