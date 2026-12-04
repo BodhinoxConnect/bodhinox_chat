@@ -105,7 +105,7 @@ refusal in `reserveAi` / `requireAiBudget` records the 100% notice (the workspac
 sends none). Every count gate (`gateLimit`, `gateWithinLimit`, so `requireItemRoom` and
 the named gates too) sends the 80% notice when it lets an addition through that reaches
 80% (from the count it already took; reaching exactly 100% that way still sends only the
-80% one) and the 100% notice when it refuses.
+80% one) and the 100% notice when it refuses. A limit under 5 (one number, three seats) sends no 80% notice.
 
 `messages_monthly` counts outbound messages (agent and bot) since the 1st of the IST
 month, read live from `messages` and cached for 10 minutes per process, for the meter.

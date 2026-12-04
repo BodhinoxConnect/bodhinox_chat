@@ -68,7 +68,8 @@ export async function recordUsageNotices(tx: TenantTransaction, accountId: strin
  * in its own worker transaction. Below 80% nothing is queried. Never throws.
  */
 export async function notifyLimitWarning(accountId: string, key: LimitKey, use: { used: number; limit: number; planName: string }): Promise<void> {
-  if (!reachedThresholds(use.used, use.limit).includes(80)) return;
+  // A small limit (1 number, 3 seats) has no meaningful 80% mark: connecting the first item would warn at once.
+  if (use.limit < 5 || !reachedThresholds(use.used, use.limit).includes(80)) return;
   try {
     await withTenant({ accountId, role: 'owner' }, (tx) => recordUsageNotices(tx, accountId, { ...use, key, only: [80] }), getWorkerPrisma());
   } catch (error) {
