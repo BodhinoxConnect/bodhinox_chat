@@ -1246,7 +1246,7 @@ export function ConversationList({
           }}
           aria-label={t('selectAllLoaded')}
           data-select-mode
-          className="relative size-[18px] rounded-md after:absolute after:-inset-2 after:content-['']"
+          className="relative size-[18px] rounded-full border-[1.5px] border-foreground/35 after:absolute after:-inset-2 after:content-[''] data-[checked]:border-primary data-[indeterminate]:border-primary [&_svg]:size-3 [&_svg]:stroke-[3]"
         />
       </span>
       {selecting && (
@@ -1918,7 +1918,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="relative size-5 rounded-md after:absolute after:-inset-3 after:content-['']"
+          className="relative size-[22px] rounded-full border-[1.5px] border-foreground/35 bg-card/95 shadow-sm backdrop-blur-sm after:absolute after:-inset-3 after:content-[''] data-[checked]:border-primary [&_svg]:size-3.5 [&_svg]:stroke-[3]"
         />
       </div>
     )}
