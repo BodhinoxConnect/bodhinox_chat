@@ -1914,15 +1914,14 @@ function ConversationItem({
 
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
-    {selection && (
-      // In the avatar's place (the avatar hides while it shows, so they never overlap). Shift-click ticks every row from the last one ticked.
+    {selection?.selecting && (
+      // Select mode only (the toolbar's Select): a full avatar-sized circle in the avatar's place. Shift-click ticks a range.
       <div
         onClickCapture={(event) => {
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center transition-opacity duration-150 focus-within:opacity-100',
-          selection.selecting ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
+          'animate-in fade-in zoom-in-90 absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center duration-150'
         )}
       >
         <Checkbox
@@ -1930,7 +1929,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="relative size-[22px] rounded-full border-[1.5px] border-foreground/35 bg-card after:absolute after:-inset-3 after:content-[''] data-[checked]:border-primary [&_svg]:size-3.5 [&_svg]:stroke-[3]"
+          className="border-foreground/25 bg-card size-10 rounded-full border-2 shadow-none data-[checked]:border-primary [&_svg]:size-5 [&_svg]:stroke-[2.5]"
         />
       </div>
     )}
@@ -1951,7 +1950,7 @@ function ConversationItem({
         className={cn(
           'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-opacity duration-150',
           avatarTone(avatarSeed),
-          selection && (selection.selecting ? 'opacity-0' : 'group-hover/row:opacity-0 group-has-[[data-row-checkbox]:focus-visible]/row:opacity-0')
+          selection?.selecting && 'opacity-0'
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
