@@ -47,6 +47,7 @@ export function PlanPanel() {
                 key={feature}
                 leading={plan.features[feature] ? <Check className="size-4 text-emerald-500" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
                 title={<span className={plan.features[feature] ? 'text-foreground' : 'text-muted-foreground'}>{t(`features.${feature}`)}</span>}
+                subtitle={plan.overridden?.features.includes(feature) ? t('adjusted') : undefined}
               />
             ))}
           </SettingsGroup>

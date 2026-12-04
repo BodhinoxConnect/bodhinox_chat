@@ -47,6 +47,10 @@ const h = vi.hoisted(() => ({
     platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
     platformDeletionOrders: vi.fn(async () => new Set<string>()),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
+    platformEntitlements: vi.fn(async (): Promise<unknown> => ({
+      plan: { id: 'free', name: 'Free', version: 3, features: { contact_export: false }, limits: { segments: 5 } },
+      addons: {}, usage: { segments: 4 }, override: null })),
+    platformSetEntitlementOverrides: vi.fn(async () => ({ changed: true })),
   },
   /** The replay-protected authenticator check (src/lib/auth/mfa.ts). */
   checkMfa: vi.fn(async (_tx: unknown, _userId: string, code?: string): Promise<boolean> => {
@@ -90,6 +94,7 @@ import { GET as supportGET, POST as supportPOST } from './support/route';
 import { GET as diagnosticsGET } from './support/[id]/diagnostics/route';
 import { GET as overviewGET } from './overview/route';
 import { PUT as subscriptionPUT } from './tenants/[id]/subscription/route';
+import { GET as entitlementsGET, PUT as entitlementsPUT } from './tenants/[id]/entitlements/route';
 import { GET as plansGET } from './plans/route';
 import { GET as reconciliationGET } from './billing/reconciliation/route';
 import { POST as refetchPOST } from './billing/refetch/route';
@@ -107,6 +112,8 @@ const send = (method: string, path: string, body: unknown) => new Request(`https
 const STAFF = '66666666-6666-4666-8666-666666666666';
 const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, currentPeriodEnd: '2099-01-31T23:59:59.000Z', reason: 'Paid by bank transfer',
   payment: { amountMinor: 118000, currency: 'INR', paidAt: '2026-11-30T12:00:00.000Z', reference: 'NEFT 123' } };
+const ENTITLEMENTS = { features: { contact_export: true }, limits: { segments: 2, contacts: null }, expiresAt: '2099-01-31T23:59:59.000Z',
+  reason: 'Pilot for a partner' };
 const DELETION = { confirmName: 'Acme', reason: 'Customer asked us to erase it', mfaCode: '123456' };
 
 const calls: [string, () => Promise<Response>][] = [
@@ -132,6 +139,8 @@ const calls: [string, () => Promise<Response>][] = [
   ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', {}))],
   ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
   ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
+  ['entitlements', () => entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))],
+  ['set entitlements', () => entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))],
 ];
 
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
@@ -143,6 +152,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
   demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
   'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace',
+  entitlements: 'read', 'set entitlements': 'entitlements',
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
   billing: ['read', 'subscriptions', 'plans', 'billing'],
@@ -403,6 +413,68 @@ describe('platform console routes', () => {
     }
     h.db.platformDeletionPreview.mockResolvedValueOnce(null as never);
     expect((await deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))).status).toBe(404);
+  });
+
+  it('entitlements: the plan, override and effective values per key', async () => {
+    const res = await entitlementsGET(req(`/api/platform/tenants/${ACCOUNT.toUpperCase()}/entitlements`), params(ACCOUNT.toUpperCase()));
+    expect(res.status).toBe(200);
+    expect(h.db.platformEntitlements).toHaveBeenCalledWith(ACCOUNT);
+    const body = await res.json();
+    expect(body.plan).toEqual({ id: 'free', name: 'Free', version: 3 });
+    expect(body.override).toBeNull();
+    expect(body.features.find((f: { key: string }) => f.key === 'contact_export')).toEqual({ key: 'contact_export', plan: false, override: null, effective: false });
+    expect(body.limits.find((l: { key: string }) => l.key === 'segments')).toEqual({ key: 'segments', plan: 5, addon: 0, effective: 5, used: 4 });
+    h.db.platformEntitlements.mockResolvedValueOnce(null);
+    expect((await entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))).status).toBe(404);
+  });
+
+  it('set entitlements: session email after the origin check, exact body, archive only when an effective limit changes', async () => {
+    const res = await entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT));
+    expect(res.status).toBe(200);
+    expect(h.assertMutation).toHaveBeenCalledTimes(1);
+    expect(h.db.platformSetEntitlementOverrides).toHaveBeenCalledWith({ accountId: ACCOUNT, features: { contact_export: true },
+      limits: { segments: 2, contacts: null }, expiresAt: new Date('2099-01-31T23:59:59.000Z'), adminEmail: ADMIN, reason: 'Pilot for a partner' });
+    // The mocked read did not change, so no limit changed and nothing ran.
+    expect(await res.json()).toMatchObject({ archived: null, archiveFailed: false });
+    expect(h.enforcePlanLimits).not.toHaveBeenCalled();
+    const lowered = { plan: { id: 'free', name: 'Free', version: 3, features: {}, limits: { segments: 5 } }, addons: {}, usage: { segments: 4 },
+      override: { features: {}, limits: { segments: 2 }, reason: 'Pilot for a partner', set_by_email: ADMIN, updated_at: '2026-12-04T00:00:00.000Z', expires_at: null } };
+    h.db.platformEntitlements.mockResolvedValueOnce(await h.db.platformEntitlements()).mockResolvedValueOnce(lowered).mockResolvedValueOnce(lowered);
+    const changed = await (await entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))).json();
+    expect(h.enforcePlanLimits).toHaveBeenCalledWith(ACCOUNT);
+    expect(changed).toMatchObject({ archived: 2, archiveFailed: false, override: { setByEmail: ADMIN, expiresAt: null } });
+    expect(changed.limits.find((l: { key: string }) => l.key === 'segments')).toMatchObject({ plan: 5, override: 2, effective: 2 });
+    vi.clearAllMocks();
+
+    const call = (body: unknown, id = ACCOUNT) => entitlementsPUT(put(`/api/platform/tenants/${id}/entitlements`, body), params(id));
+    for (const body of [
+      { ...ENTITLEMENTS, adminEmail: 'evil@x.y' },
+      { ...ENTITLEMENTS, features: { contact_export: 'yes' } },
+      { ...ENTITLEMENTS, features: { 'Bad Key': true } },
+      { ...ENTITLEMENTS, limits: { segments: -1 } },
+      { ...ENTITLEMENTS, limits: { segments: 1.5 } },
+      { ...ENTITLEMENTS, limits: { segments: '5' } },
+      { ...ENTITLEMENTS, expiresAt: 'next month' },
+      { ...ENTITLEMENTS, reason: '  x ' },
+      { ...ENTITLEMENTS, reason: 'x'.repeat(501) },
+      Object.fromEntries(Object.entries(ENTITLEMENTS).filter(([key]) => key !== 'expiresAt')),
+      null,
+    ]) expect((await call(body)).status, JSON.stringify(body)?.slice(0, 80)).toBe(400);
+    expect((await call(ENTITLEMENTS, 'nope')).status).toBe(404);
+    expect(reachedDatabase()).toBe(false);
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
+    expect((await call(ENTITLEMENTS)).status).toBe(403);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('set entitlements: passes the database refusals through with their codes', async () => {
+    const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
+    for (const [code, status] of [['invalid_entitlement_override', 400], ['invalid_override_expiry', 400], ['reason_required', 400]] as const) {
+      h.db.platformSetEntitlementOverrides.mockRejectedValueOnce(new PlatformDbError(code));
+      const res = await entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT));
+      expect(res.status, code).toBe(status);
+      expect((await res.json()).code).toBe(code);
+    }
   });
 
   it('team: refuses a change that fails the origin/CSRF check', async () => {
