@@ -10,6 +10,7 @@
 //   2. Either set BILLING_PLAN_PRICES to a JSON array, e.g.
 //        [{"plan":"basic","interval":"month","amount_minor":99900,"provider_plan_id":"plan_ABC"},
 //         {"plan":"pro","interval":"year","amount_minor":2999900,"provider_plan_id":"plan_DEF"}]
+//      Intervals: month, quarter (a Razorpay plan with period "monthly", interval 3) and year.
 //      and have a platform admin call PUT /api/billing/admin/prices {"source":"env"},
 //      or PUT one price at a time: {"plan","interval","amount_minor","provider_plan_id","active"?}.
 //   Platform admins are the verified emails listed in PLATFORM_ADMIN_EMAILS
@@ -18,6 +19,7 @@
 
 import type { Prisma } from '@prisma/client';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { isBillingInterval } from './intervals';
 import type { BillingInterval } from './provider';
 import { recordPlatformAuditTx, type PlatformAuditEntry } from '@/lib/platform/audit';
 
@@ -58,7 +60,7 @@ export function parsePlanPrice(raw: unknown): PlanPriceInput {
   const plan = r.plan, interval = r.interval, amount = r.amount_minor, planId = r.provider_plan_id;
   const currency = r.currency ?? 'INR', provider = r.provider ?? 'razorpay', active = r.active ?? true;
   if (typeof plan !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(plan)) throw new PriceInputError('Invalid plan');
-  if (interval !== 'month' && interval !== 'year') throw new PriceInputError('Invalid interval');
+  if (!isBillingInterval(interval)) throw new PriceInputError('Invalid interval');
   if (currency !== 'INR') throw new PriceInputError('Only INR prices are supported');
   if (provider !== 'razorpay') throw new PriceInputError('Unsupported provider');
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) throw new PriceInputError('Invalid amount');
@@ -85,7 +87,7 @@ export function pricesFromEnv(env: Env = process.env): PlanPriceInput[] {
 export async function listPlanPrices(db: Prisma.TransactionClient | ReturnType<typeof getPrisma> = getPrisma()): Promise<PlanPrice[]> {
   const rows = await db.$queryRaw<{ plan: string; interval: BillingInterval; currency: string; amount_minor: bigint }[]>`
     SELECT pp.plan, pp."interval", pp.currency, pp.amount_minor FROM plan_prices pp JOIN plans p ON p.id = pp.plan
-    WHERE pp.active ORDER BY p.sort, pp."interval"`;
+    WHERE pp.active ORDER BY p.sort, array_position(ARRAY['month','quarter','year'], pp."interval")`;
   return rows.map((r) => ({ plan: r.plan, interval: r.interval, currency: r.currency, amountMinor: Number(r.amount_minor) }));
 }
 

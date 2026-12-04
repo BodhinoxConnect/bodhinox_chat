@@ -1,4 +1,4 @@
-// /pricing: active plan prices, monthly and annual, inclusive of GST (the charged
+// /pricing: active plan prices, monthly, quarterly and annual (with the saving against monthly), inclusive of GST (the charged
 // amount is the invoice total; invoices split the GST out). "Contact us" when
 // online billing is not configured or no price is active.
 
@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 
+import { savePercent } from '@/lib/billing/intervals';
 import { loadPublicPlans } from './load';
 
 export const dynamic = 'force-dynamic';
@@ -45,11 +46,17 @@ export default async function PricingPage() {
                     <span className="text-sm font-normal text-muted-foreground"> {t('perMonth')}</span>
                   </p>
                 ) : null}
-                {plan.year !== null ? (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {t('annual', { price: money(plan.year, plan.currency) })}
-                  </p>
-                ) : null}
+                {(['quarter', 'year'] as const).map((interval) => {
+                  const amount = plan[interval];
+                  if (amount === null) return null;
+                  const save = savePercent(amount, interval, plan.month);
+                  return (
+                    <p key={interval} className="mt-1 text-sm text-muted-foreground" data-testid={`price-${plan.id}-${interval}`}>
+                      {t(interval === 'year' ? 'annual' : 'quarterly', { price: money(amount, plan.currency) })}
+                      {save !== null ? <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t('save', { percent: save })}</span> : null}
+                    </p>
+                  );
+                })}
                 <Link href="/signup" className="mt-6 rounded-lg border border-border px-4 py-2 text-center text-sm font-medium hover:bg-muted">
                   {t('cta')}
                 </Link>

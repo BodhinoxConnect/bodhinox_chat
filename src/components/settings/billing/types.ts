@@ -2,7 +2,7 @@
 
 import type { SubscriptionStatus } from '@/lib/billing/entitlements-catalogue';
 
-export type Interval = 'month' | 'year';
+export type Interval = 'month' | 'quarter' | 'year';
 
 export interface SubscriptionView {
   plan: string;

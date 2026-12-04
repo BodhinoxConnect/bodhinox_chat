@@ -6,8 +6,10 @@ versions. Every limit is a key in a plan's `limits`; a missing key or JSON `null
 unlimited. A workspace with no subscription row resolves to `enterprise`, which is
 unrestricted and cannot be given a finite limit or lose a feature (`plan_locked`). Only
 workspaces created before every new workspace was given a plan are in that state: a new
-workspace (email or Google sign-up, "create workspace") starts on `NEW_WORKSPACE_PLAN`,
-or on the lowest plan in the catalogue (`free`) when that is unset. A
+workspace (email or Google sign-up, "create workspace") starts on `NEW_WORKSPACE_PLAN`;
+when that is unset, a person's first new workspace starts on a 14-day Growth (`pro`) trial
+with no card (`NEW_WORKSPACE_TRIAL_PLAN`, `NEW_WORKSPACE_TRIAL_DAYS`; 0 turns it off), and
+any later one on the lowest plan in the catalogue (`free`). A
 suspended, cancelled or incomplete subscription resolves to `free`. A subscription is
 held to the plan version it was pinned to when the plan was applied; renewals keep the
 pin, and moving subscribers to a newer version is a separate, previewed, audited admin
@@ -100,7 +102,10 @@ notification (and the billing email) per limit, period and threshold. Unlimited 
 never warn, so nothing fires for workspaces without a finite limit. Reaching 100% at
 once sends only the 100% notice. AI limits are checked when usage settles, and a plan
 refusal in `reserveAi` / `requireAiBudget` records the 100% notice (the workspace's own cap
-sends none); every count gate sends the 100% notice when it refuses.
+sends none). Every count gate (`gateLimit`, `gateWithinLimit`, so `requireItemRoom` and
+the named gates too) sends the 80% notice when it lets an addition through that reaches
+80% (from the count it already took; reaching exactly 100% that way still sends only the
+80% one) and the 100% notice when it refuses.
 
 `messages_monthly` counts outbound messages (agent and bot) since the 1st of the IST
 month, read live from `messages` and cached for 10 minutes per process, for the meter.
@@ -126,6 +131,12 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
 
 ## Expiry, cancellation and suspension
 
+- A no-card trial (a new workspace's Growth trial) ends without deleting anything: owners
+  and admins are told 3 days before and at the end; 3 days after the end the workspace
+  goes to a 7-day grace, then is suspended (the free plan, outbound sending paused) until a
+  plan is chosen. Choosing a plan charges at once (no second trial at the provider).
+- Billing intervals are monthly, quarterly and yearly. Moving the same plan to a longer
+  interval (or to a higher plan) takes effect at once; anything else at the period end.
 - When a paid plan ends or is cancelled, the workspace drops to `free` at the end of the
   paid period. What no longer fits (segments, lists, flows, automations) is archived,
   never deleted; an owner can choose what to keep. Other items stay but no more can be

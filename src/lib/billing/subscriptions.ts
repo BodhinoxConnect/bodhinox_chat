@@ -172,9 +172,11 @@ async function commitTransition(tx: TenantTransaction, accountId: string, t: Tra
   if (!t.notices.length) return;
   const plan = await planName(tx, t.next.planId);
   for (const notice of t.notices) {
-    const anchor = notice === 'grace_started' || notice === 'grace_ending' ? t.next.graceEndsAt
+    const grace = notice === 'grace_started' || notice === 'grace_ending';
+    const trial = notice === 'trial_ending' || notice === 'trial_ended';
+    const anchor = grace ? t.next.graceEndsAt : trial ? t.next.trialEndsAt
       : notice === 'suspended' ? t.next.suspendedAt : (t.next.currentPeriodEnd ?? now);
-    const values: NoticeValues = { plan, date: (notice === 'grace_started' || notice === 'grace_ending' ? t.next.graceEndsAt : t.next.currentPeriodEnd)?.toISOString() ?? null };
+    const values: NoticeValues = { plan, date: (grace ? t.next.graceEndsAt : trial ? t.next.trialEndsAt : t.next.currentPeriodEnd)?.toISOString() ?? null };
     await recordBillingNotice(tx, accountId, notice, `${notice}:${t.next.providerSubscriptionId ?? 'none'}:${isoDay(anchor)}`, values);
   }
 }
@@ -286,7 +288,9 @@ export async function startCheckout(
       VALUES (${input.accountId}::uuid, 'checkout', ${input.plan}, ${input.interval}, 'razorpay', ${current?.providerCustomerId ?? null},
         ${price.providerPlanId}, ${input.userId}::uuid)
       RETURNING id`;
-    return { intentId: inserted[0].id, profile: profiles[0], customerId: current?.providerCustomerId ?? null, firstSubscription: !current?.providerSubscriptionId };
+    // A workspace that already had a no-card trial (trial_ends_at on a provider-less row) gets no second one at the provider.
+    return { intentId: inserted[0].id, profile: profiles[0], customerId: current?.providerCustomerId ?? null,
+      firstSubscription: !current?.providerSubscriptionId && !current?.trialEndsAt };
   });
   if ('pending' in pre) return { state: 'pending' };
   if ('reuse' in pre)

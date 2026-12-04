@@ -16,6 +16,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { badRequest, billingErrorResponse, jsonBody, NO_STORE } from '@/lib/billing/http';
+import { isBillingInterval } from '@/lib/billing/intervals';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
 import { getBillingOverview, paymentLink, requestCancel, requestPlanChange, type ChangeResult } from '@/lib/billing/subscriptions';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
         return reply(await requestCancel(scope));
       case 'change_plan': {
         const { plan, interval } = body;
-        if (typeof plan !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(plan) || (interval !== 'month' && interval !== 'year')) return badRequest('invalid_request');
+        if (typeof plan !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(plan) || !isBillingInterval(interval)) return badRequest('invalid_request');
         return reply(await requestPlanChange({ ...scope, plan, interval }));
       }
       case 'resume': {

@@ -13432,7 +13432,8 @@
       },
       "interval": {
         "month": "매월",
-        "year": "매년"
+        "year": "매년",
+        "quarter": "분기마다"
       },
       "renewsOn": "{date}에 {interval} 갱신됩니다.",
       "endsOn": "{date}에 종료됩니다.",
@@ -13456,11 +13457,13 @@
       "intervalLabel": "결제 주기",
       "interval": {
         "month": "월간",
-        "year": "연간"
+        "year": "연간",
+        "quarter": "분기"
       },
       "per": {
         "month": "월",
-        "year": "년"
+        "year": "년",
+        "quarter": "분기"
       },
       "gstNote": "해당하는 경우 GST 포함",
       "current": "현재 플랜",
@@ -13474,7 +13477,8 @@
         "pro": "Growth",
         "scale": "Scale",
         "enterprise": "Enterprise"
-      }
+      },
+      "save": "{percent}% 절약"
     },
     "profile": {
       "title": "결제 정보",
@@ -13549,6 +13553,14 @@
       "usage_reached": {
         "title": "플랜 한도 도달",
         "body": "이 워크스페이스는 {plan} 플랜에서 {number}에 도달했습니다. 업그레이드하거나 공간을 확보할 때까지 새 항목 추가가 중지됩니다."
+      },
+      "trial_ending": {
+        "title": "{plan} 체험이 {date}에 끝납니다",
+        "body": "{date} 전에 설정 → 플랜 및 사용량에서 플랜을 선택하면 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 수신 메시지는 항상 계속 작동합니다."
+      },
+      "trial_ended": {
+        "title": "{plan} 체험이 끝났습니다",
+        "body": "설정 → 플랜 및 사용량에서 플랜을 선택하면 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 데이터는 안전하며 수신 메시지는 계속 작동합니다."
       }
     },
     "downgrade": {
@@ -13570,6 +13582,12 @@
       "ends": "구독이 종료되거나 결제되지 않으면 워크스페이스는 Free 플랜으로 전환됩니다. 아무것도 삭제되지 않습니다. Free 한도를 넘는 저장된 세그먼트, 목록, 플로우, 자동화는 보관되며 다시 구독하면 복원됩니다.",
       "inbound": "수신 메시지, 수신 거부, 결제 알림은 모든 플랜에서 계속 작동합니다.",
       "terms": "플랜의 기능과 한도는 갱신 시에도 구독했을 때와 동일하게 유지됩니다. 플랜 변경 사항은 플랜을 바꾸거나 이전 안내를 받은 경우에만 적용됩니다."
+    },
+    "trial": {
+      "daysLeft": "{plan} 체험: {days}일 남음.",
+      "ended": "{plan} 체험이 끝났습니다. 캠페인, 플로우, 자동화, AI 답장을 계속 실행하려면 플랜을 선택하세요.",
+      "paused": "{plan} 체험이 끝났습니다. 플랜을 선택할 때까지 발송이 일시 중지됩니다.",
+      "choose": "플랜 선택"
     }
   },
   "AiAgentFoundation": {
@@ -16892,7 +16910,8 @@
         "interval": "주기",
         "intervals": {
           "month": "월간",
-          "year": "연간"
+          "year": "연간",
+          "quarter": "분기"
         },
         "amount": "금액",
         "amountInr": "금액(₹, GST 포함)",
@@ -17544,7 +17563,9 @@
       "contactTitle": "문의하기",
       "contactBody": "온라인 요금제는 아직 제공되지 않습니다. 계정을 만들어 시작하고 비즈니스에 맞는 요금제를 문의하세요.",
       "contactCta": "계정 만들기",
-      "limitsNote": "<link>요금제와 한도 작동 방식</link>을 읽어 보세요."
+      "limitsNote": "<link>요금제와 한도 작동 방식</link>을 읽어 보세요.",
+      "quarterly": "또는 분기 {price}",
+      "save": "{percent}% 절약"
     },
     "help": {
       "title": "도움말",

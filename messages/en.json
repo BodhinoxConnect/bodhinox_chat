@@ -13432,7 +13432,8 @@
       },
       "interval": {
         "month": "monthly",
-        "year": "yearly"
+        "year": "yearly",
+        "quarter": "quarterly"
       },
       "renewsOn": "Renews {interval} on {date}.",
       "endsOn": "Ends on {date}.",
@@ -13456,11 +13457,13 @@
       "intervalLabel": "Billing period",
       "interval": {
         "month": "Monthly",
-        "year": "Yearly"
+        "year": "Yearly",
+        "quarter": "Quarterly"
       },
       "per": {
         "month": "month",
-        "year": "year"
+        "year": "year",
+        "quarter": "quarter"
       },
       "gstNote": "Includes GST where applicable",
       "current": "Current plan",
@@ -13474,7 +13477,8 @@
         "pro": "Growth",
         "scale": "Scale",
         "enterprise": "Enterprise"
-      }
+      },
+      "save": "Save {percent}%"
     },
     "profile": {
       "title": "Billing details",
@@ -13549,6 +13553,14 @@
       "usage_reached": {
         "title": "Plan limit reached",
         "body": "This workspace has reached {number} on the {plan} plan. New additions are paused until you upgrade or free some up."
+      },
+      "trial_ending": {
+        "title": "Your {plan} trial ends on {date}",
+        "body": "Choose a plan in Settings → Plan & usage before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working."
+      },
+      "trial_ended": {
+        "title": "Your {plan} trial has ended",
+        "body": "Choose a plan in Settings → Plan & usage to keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working."
       }
     },
     "downgrade": {
@@ -13570,6 +13582,12 @@
       "ends": "If the subscription ends or stays unpaid, the workspace moves to the Free plan. Nothing is deleted: saved segments, lists, flows and automations beyond the Free limits are archived and come back when you subscribe again.",
       "inbound": "Incoming messages, opt-outs and payment notifications keep working on every plan.",
       "terms": "Your plan's features and limits stay as they were when you subscribed, including at renewal. Changes to a plan reach you only when you change plan or we notify you of a move."
+    },
+    "trial": {
+      "daysLeft": "{plan} trial: {days, plural, one {# day} other {# days}} left.",
+      "ended": "Your {plan} trial has ended. Choose a plan to keep campaigns, flows, automations and AI replies running.",
+      "paused": "Your {plan} trial has ended. Sending is paused until you choose a plan.",
+      "choose": "Choose a plan"
     }
   },
   "AiAgentFoundation": {
@@ -16892,7 +16910,8 @@
         "interval": "Interval",
         "intervals": {
           "month": "Monthly",
-          "year": "Yearly"
+          "year": "Yearly",
+          "quarter": "Quarterly"
         },
         "amount": "Amount",
         "amountInr": "Amount in ₹ (GST included)",
@@ -17544,7 +17563,9 @@
       "contactTitle": "Contact us",
       "contactBody": "Online plans are not available yet. Create an account to get started, and contact us about a plan for your business.",
       "contactCta": "Create an account",
-      "limitsNote": "Read <link>how plans and limits work</link>."
+      "limitsNote": "Read <link>how plans and limits work</link>.",
+      "quarterly": "or {price} per quarter",
+      "save": "Save {percent}%"
     },
     "help": {
       "title": "Help",

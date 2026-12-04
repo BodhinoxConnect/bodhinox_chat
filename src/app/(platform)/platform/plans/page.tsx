@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
+import { INTERVALS } from '@/lib/billing/intervals';
 import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersion } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
@@ -282,7 +283,7 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
   const t = useTranslations('Platform.plans.prices');
   const format = useFormatter();
   const [plan, setPlan] = useState(catalogue.plans.find((p) => p.id !== 'enterprise' && p.id !== 'free')?.id ?? catalogue.plans[0]?.id ?? '');
-  const [interval, setBillingInterval] = useState<'month' | 'year'>('month');
+  const [interval, setBillingInterval] = useState<'month' | 'quarter' | 'year'>('month');
   const [rupees, setRupees] = useState('');
   const [providerPlanId, setProviderPlanId] = useState('');
   const [active, setActive] = useState(true);
@@ -358,8 +359,8 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
           </div>
           <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">{t('interval')}</p>
-            <SegmentedControl<'month' | 'year'> aria-label={t('interval')} value={interval} onValueChange={setBillingInterval}
-              options={[{ value: 'month', label: t('intervals.month') }, { value: 'year', label: t('intervals.year') }]} />
+            <SegmentedControl<'month' | 'quarter' | 'year'> aria-label={t('interval')} value={interval} onValueChange={setBillingInterval}
+              options={INTERVALS.map((value) => ({ value, label: t(`intervals.${value}`) }))} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="price-amount">{t('amountInr')}</Label>

@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ExpiryNote } from './expiry-note';
+import { trialState, useTrialText } from './trial-notice';
 import { formatDay, type BillingOverview } from './types';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
 
@@ -28,6 +29,9 @@ export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
   const s = overview.subscription;
   const day = (iso: string | null) => formatDay(iso, locale);
   const pending = overview.pending.filter((p) => p.status !== 'created');
+  // A no-card trial (no provider subscription) has no first payment to announce.
+  const appTrial = trialState(s);
+  const trialText = useTrialText();
 
   const banner = (tone: string, text: string, action?: React.ReactNode) => (
     <div className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm ${tone}`} role="status">
@@ -56,7 +60,8 @@ export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
             {s.cancelAtPeriodEnd ? t('endsOn', { date: day(s.currentPeriodEnd) }) : t('renewsOn', { interval: t(`interval.${s.interval}`), date: day(s.currentPeriodEnd) })}
           </p>
         )}
-        {s?.status === 'trialing' && s.trialEndsAt && banner(WARN, t('trialBanner', { date: day(s.trialEndsAt) }))}
+        {appTrial && (appTrial.kind === 'left' || appTrial.kind === 'ended') && s && banner(WARN, trialText(appTrial, s.planName))}
+        {!appTrial && s?.status === 'trialing' && s.trialEndsAt && banner(WARN, t('trialBanner', { date: day(s.trialEndsAt) }))}
         {s?.status === 'past_due' && banner(WARN, t('pastDueBanner'), payButton)}
         {s?.status === 'grace' && banner(DANGER, t('graceBanner', { date: day(s.graceEndsAt) }), payButton)}
         {s?.status === 'suspended' && banner(DANGER, t('suspendedBanner'), payButton)}
