@@ -79,6 +79,8 @@ export interface FlowSummary {
   id: string;
   name: string;
   status: string;
+  /** Which channels the flow runs on (go-live.ts warns about an Instagram flow handing over to a WhatsApp one). */
+  channel_scope?: "whatsapp" | "instagram" | "any" | null;
 }
 
 export interface FlowMember {
@@ -99,7 +101,7 @@ async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
 
 async function loadFlows(): Promise<FlowSummary[]> {
   try {
-    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status").order("name");
+    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status,channel_scope").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];

@@ -3042,6 +3042,10 @@
     }
   },
   "Flows": {
+    "goLive": {
+      "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",
+      "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí."
+    },
     "menuFallback": {
       "label": "Cuando un cliente escribe en lugar de elegir una opción del menú",
       "reprompt": "Repetir el menú",
@@ -3182,6 +3186,33 @@
       "openDetails": "Detalles"
     },
     "builder": {
+      "matchModes": {
+        "exact": {
+          "label": "es",
+          "help": "El mensaje es exactamente una palabra clave"
+        },
+        "contains": {
+          "label": "contiene",
+          "help": "El mensaje contiene una palabra clave"
+        },
+        "word": {
+          "label": "palabra completa",
+          "help": "El mensaje contiene una palabra clave como palabra completa"
+        },
+        "starts_with": {
+          "label": "empieza por",
+          "help": "El mensaje empieza por una palabra clave"
+        },
+        "not_contains": {
+          "label": "no contiene",
+          "help": "El mensaje no contiene ninguna de las palabras clave"
+        },
+        "regex": {
+          "label": "patrón",
+          "help": "El mensaje coincide con un patrón (regex)"
+        },
+        "ignoresCase": "No distingue mayúsculas de minúsculas."
+      },
       "basic": {
         "stepsNav": "Pasos",
         "startingStep": "Paso inicial",
@@ -3563,7 +3594,7 @@
           "blurb": "Asigna el chat a un compañero y continúa"
         },
         "connect_flow": {
-          "label": "Conectar flujo",
+          "label": "Iniciar otra automatización",
           "blurb": "Termina este flujo e inicia otro"
         },
         "send_form": {
@@ -3988,6 +4019,11 @@
       "help": "Mientras este flujo sea un borrador, solo se ejecuta para estos números (hasta 3, con código de país), que reciben mensajes reales. Usa la simulación para probarlo sin enviar nada."
     },
     "versions": {
+      "reverted": "Borrador revertido a v{version}.",
+      "revertBody": "El disparador y los pasos vuelven a la versión activa. Deshacer recupera tus cambios.",
+      "revertTitle": "¿Revertir el borrador a v{version}?",
+      "revertMenu": "Revertir a v{version}",
+      "revert": "Revertir",
       "pill": {
         "draft": "Borrador",
         "live": "Publicado v{version}",
@@ -3998,14 +4034,14 @@
       },
       "unpublishedChanges": "Cambios sin publicar",
       "versionsButton": "Versiones ({count})",
-      "publish": "Publicar",
-      "publishNew": "Publicar cambios",
+      "publish": "Activar",
+      "publishNew": "Actualizar versión activa",
       "resume": "Reanudar",
       "pause": "Pausar",
       "archive": "Archivar",
       "back": "Volver",
       "saveFirst": "Guarda primero tus cambios",
-      "fixIssues": "Corrige los problemas antes de publicar",
+      "fixIssues": "Aún no está lista: pulsa para ver qué corregir",
       "actionFailed": "No funcionó. Inténtalo de nuevo.",
       "done": {
         "active": "Publicado",
@@ -4249,6 +4285,9 @@
         "invalid": "Elige una espera de hasta 10 minutos."
       },
       "intent": {
+        "switchLabel": "Coincidir por",
+        "aiIntent": "Intención con IA",
+        "detectWords": "Detectar palabras",
         "mode": "Coincidir por significado",
         "modeKeywords": "Coincidir por palabras",
         "label": "Si el mensaje trata de",
@@ -4477,6 +4516,13 @@
       "leave": "Salir"
     },
     "multiTrigger": {
+      "runCount": "{count, plural, =1 {# ejecución} other {# ejecuciones}}",
+      "worksAlone": "Funciona solo",
+      "groups": {
+        "instagram": "Instagram",
+        "whatsapp": "WhatsApp",
+        "contact": "Eventos del contacto"
+      },
       "when": "Cuando…",
       "then": "Entonces",
       "addTrigger": "Nuevo disparador",
@@ -4704,6 +4750,9 @@
       }
     },
     "canvas": {
+      "cardWindowOutside": "Plantilla, en cualquier momento",
+      "cardWindowWithin": "Dentro de la ventana de 24 horas",
+      "groupContentOn": "Contenido · {channel}",
       "addStep": "Añadir paso",
       "addNote": "Nota",
       "noteNew": "Escribe una nota",
@@ -4720,7 +4769,7 @@
       "groups": {
         "start": "Paso inicial",
         "content": "Contenido",
-        "ai": "IA",
+        "ai": "Paso de IA",
         "logic": "Lógica",
         "extras": "Extras"
       },

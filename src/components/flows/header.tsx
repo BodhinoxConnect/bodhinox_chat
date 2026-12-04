@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * Editor top bar (Stage 5 layout).
+ * Editor top bar (Stage 5 layout, AU9).
  *
  * One row, so the canvas gets everything below it. Left: back, breadcrumb
  * (Automations › inline-editable name) and the autosave state (Saving… /
  * Saved / Not saved with the reason). Right: Undo, Redo, Preview, the Canvas /
- * Simple builder switch, Settings, Save now, the version bar (status pill,
- * Dry run, Versions, Pause, Archive, Publish) and a more menu (Runs, Delete).
- * Labels fold into icons as the editor narrows (container queries). The
- * description lives in Flow settings.
+ * Simple builder switch, Settings, then the version bar: the Draft / Live
+ * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs,
+ * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
+ * editor narrows (container queries). The description lives in Flow settings.
  *
  * Autosave saves 1.5 s after the last edit (use-autosave.ts); when someone
  * else saved a newer draft the bar opens the Reload / Overwrite choice and
@@ -59,7 +59,7 @@ import { useFlowEditor } from "./flow-editor-state";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
 import { authFetch } from "@/lib/auth/client";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AutosaveStatus } from "./use-autosave";
 
 /** What the save-state chip says (Flows.autosave keys), or null to show nothing. */
@@ -90,8 +90,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   onTogglePreview?: () => void;
   /** The Settings popover (FlowEditorShell owns it). */
   settings?: ReactNode;
-  /** The version bar: status, dry run, versions and the publish / pause / archive actions. */
-  lifecycle?: ReactNode;
+  /**
+   * The version bar (status, dry run, Set live and the ⋮ menu), given this
+   * header's menu items to put in that menu. Absent: the header shows its own ⋮.
+   */
+  lifecycle?: (menu: { top: ReactNode; bottom: ReactNode }) => ReactNode;
 } = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
@@ -114,7 +117,13 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     reloadDraft,
     overwriteDraft,
     flush,
+    reveal,
   } = useFlowEditor();
+  // Set live on a flow without a name brings the author to the name field.
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (reveal?.target === "flow" && reveal.field === "name") nameRef.current?.focus();
+  }, [reveal]);
   // Runs is another page: save what is pending first, and ask only when that save failed.
   const openRuns = async () => {
     const saved = !dirty || (await flush());
@@ -143,6 +152,27 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   };
   const saveView = saveStateView(saveStatus, dirty);
   const backHref = channelPath(section, "flows");
+  // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
+  const menuTop = (
+    <>
+      {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
+      <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
+        <Save className="h-4 w-4" />{tAuto("saveNow")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
+        <Copy className="h-4 w-4" />{t("duplicate")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void openRuns()}>
+        <History className="h-4 w-4" />{t("runs")}
+        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
+      </DropdownMenuItem>
+    </>
+  );
+  const menuBottom = (
+    <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
+      <Trash2 className="h-4 w-4" />{t("delete")}
+    </DropdownMenuItem>
+  );
 
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
@@ -165,12 +195,14 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </Link>
           <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @7xl:block" aria-hidden />
           <input
+            ref={nameRef}
             value={state.name}
+            aria-invalid={!state.name.trim() || undefined}
             onChange={(e) => setState((s) => ({ ...s, name: e.target.value }))}
             placeholder={t("namePlaceholder")}
             spellCheck={false}
             aria-label={t("namePlaceholder")}
-            className="w-full min-w-[6rem] max-w-[22rem] rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)]"
+            className="w-full min-w-[6rem] max-w-[22rem] rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)] aria-[invalid=true]:border-red-500/60"
           />
         </nav>
         {saveView && (
@@ -197,7 +229,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         )}
       </div>
 
-      {/* ---- right: undo · redo · preview · view · settings · save · version + publish · more ---- */}
+      {/* ---- right: undo · redo · preview · view · settings · pill · dry run · Set live · ⋮ ---- */}
       <div className="flex max-w-full flex-wrap items-center gap-1">
         <Button variant="ghost" size="icon-sm" onClick={history.undo} disabled={!history.canUndo}
           aria-label={tHistory("undo")} title={history.canUndo ? tHistory("undoShortcut") : tHistory("nothingToUndo")}>
@@ -231,34 +263,22 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </div>
         )}
         {settings}
-        {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
-        <Button variant="ghost" size="icon-sm" onClick={() => void save()} disabled={conflict}
-          aria-label={tAuto("saveNow")} title={tAuto("saveNow")}>
-          <Save className="h-4 w-4" />
-        </Button>
-        {lifecycle}
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
-              <Copy className="h-4 w-4" />{t("duplicate")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
-              <GitBranch className="h-4 w-4" />{t("versionHistory")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void openRuns()}>
-              <History className="h-4 w-4" />{t("runs")}
-              <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
-              <Trash2 className="h-4 w-4" />{t("delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {lifecycle ? lifecycle({ top: menuTop, bottom: menuBottom }) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              {menuTop}
+              <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
+                <GitBranch className="h-4 w-4" />{t("versionHistory")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {menuBottom}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
       {/* Someone saved a newer draft: autosave stopped until the author picks. */}

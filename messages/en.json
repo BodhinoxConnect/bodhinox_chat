@@ -3042,6 +3042,10 @@
     }
   },
   "Flows": {
+    "goLive": {
+      "progress": "Issue {index} of {total}. Press Set live again for the next one.",
+      "connectsToWhatsapp": "Goes to “{name}”, a WhatsApp automation. Contacts from Instagram may have no WhatsApp number, so it stops there."
+    },
     "menuFallback": {
       "label": "When a customer types instead of choosing a menu option",
       "reprompt": "Repeat the menu",
@@ -3182,6 +3186,33 @@
       "openDetails": "Details"
     },
     "builder": {
+      "matchModes": {
+        "exact": {
+          "label": "is",
+          "help": "The message is exactly a keyword"
+        },
+        "contains": {
+          "label": "contains",
+          "help": "The message contains a keyword"
+        },
+        "word": {
+          "label": "whole word",
+          "help": "The message contains a keyword as a whole word"
+        },
+        "starts_with": {
+          "label": "begins with",
+          "help": "The message begins with a keyword"
+        },
+        "not_contains": {
+          "label": "does not contain",
+          "help": "The message contains none of the keywords"
+        },
+        "regex": {
+          "label": "pattern",
+          "help": "The message matches a pattern (regex)"
+        },
+        "ignoresCase": "Upper and lower case match alike."
+      },
       "basic": {
         "stepsNav": "Steps",
         "startingStep": "Starting step",
@@ -3563,7 +3594,7 @@
           "blurb": "Assigns the chat to a teammate and carries on"
         },
         "connect_flow": {
-          "label": "Connect flow",
+          "label": "Start another automation",
           "blurb": "Ends this flow and starts another"
         },
         "send_form": {
@@ -3988,6 +4019,11 @@
       "help": "While this flow is a draft it runs only for these numbers (up to 3, with country code), and they receive real messages. Use the dry run to try it without sending anything."
     },
     "versions": {
+      "reverted": "Draft reverted to v{version}.",
+      "revertBody": "The trigger and steps go back to the live version. Undo brings your changes back.",
+      "revertTitle": "Revert the draft to v{version}?",
+      "revertMenu": "Revert to v{version}",
+      "revert": "Revert",
       "pill": {
         "draft": "Draft",
         "live": "Live v{version}",
@@ -3998,14 +4034,14 @@
       },
       "unpublishedChanges": "Unpublished changes",
       "versionsButton": "Versions ({count})",
-      "publish": "Publish",
-      "publishNew": "Publish changes",
+      "publish": "Set live",
+      "publishNew": "Update live",
       "resume": "Resume",
       "pause": "Pause",
       "archive": "Archive",
       "back": "Back",
       "saveFirst": "Save your changes first",
-      "fixIssues": "Fix the issues below before publishing",
+      "fixIssues": "Not ready yet: press to see what to fix",
       "actionFailed": "That did not work. Try again.",
       "done": {
         "active": "Published",
@@ -4249,6 +4285,9 @@
         "invalid": "Choose a wait of up to 10 minutes."
       },
       "intent": {
+        "switchLabel": "Match by",
+        "aiIntent": "AI intent",
+        "detectWords": "Detect words",
         "mode": "Match meaning",
         "modeKeywords": "Match words",
         "label": "If the message is about",
@@ -4477,6 +4516,13 @@
       "leave": "Leave"
     },
     "multiTrigger": {
+      "runCount": "{count, plural, =1 {# run} other {# runs}}",
+      "worksAlone": "Works alone",
+      "groups": {
+        "instagram": "Instagram",
+        "whatsapp": "WhatsApp",
+        "contact": "Contact events"
+      },
       "when": "When…",
       "then": "Then",
       "addTrigger": "New trigger",
@@ -4704,6 +4750,9 @@
       }
     },
     "canvas": {
+      "cardWindowOutside": "Template, any time",
+      "cardWindowWithin": "Within the 24-hour window",
+      "groupContentOn": "Content · {channel}",
       "addStep": "Add step",
       "addNote": "Note",
       "noteNew": "Write a note",
@@ -4720,7 +4769,7 @@
       "groups": {
         "start": "Starting step",
         "content": "Content",
-        "ai": "AI",
+        "ai": "AI step",
         "logic": "Logic",
         "extras": "Extras"
       },

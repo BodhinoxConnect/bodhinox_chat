@@ -19,7 +19,7 @@
  * validator jump (flashKey) selects its step.
  */
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
 import {
@@ -64,7 +64,6 @@ import type { Channel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
-  groupNodeTypesByCategory,
   nodeColors,
   slugify,
   summarizeNode,
@@ -72,8 +71,9 @@ import {
   type NodeType,
 } from './shared';
 import { NodeConfigForm } from './forms/node-config-form';
+import { addStepGroups } from './canvas-extras';
 import { TRIGGER_TITLE_KEYS, TriggerForm } from './triggers/trigger-form';
-import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog } from './triggers/trigger-stack';
+import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog, TriggerTypeOptions } from './triggers/trigger-stack';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
@@ -114,6 +114,7 @@ export function FlowBuilder() {
     triggerTypes,
     flashKey,
     flashSeq,
+    reveal,
     addNode: addNodeCtx,
     updateNode,
     updateNodeConfig,
@@ -130,6 +131,12 @@ export function FlowBuilder() {
   if (flashSeq !== seenFlash) {
     setSeenFlash(flashSeq);
     if (flashKey) setPicked(flashKey);
+  }
+  // Set live on a flow with a trigger error opens the trigger ("When…"); a step error comes through flashKey.
+  const [seenReveal, setSeenReveal] = useState(reveal?.seq ?? 0);
+  if (reveal && reveal.seq !== seenReveal) {
+    setSeenReveal(reveal.seq);
+    if (reveal.target === 'trigger') setPicked(null);
   }
   const selected = picked ? state.nodes.find((n) => n.node_key === picked) ?? null : null;
 
@@ -355,8 +362,9 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
  * with the versions drawer. `toolbarExtra` is the slot for tools that sit
  * beside those actions (the dry-run panel mounts there).
  */
-export function FlowVersionBar() {
-  return <VersionBar toolbarExtra={<DryRunPanel />} />;
+/** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
+export function FlowVersionBar({ menuTop, menuBottom }: { menuTop?: ReactNode; menuBottom?: ReactNode } = {}) {
+  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} />;
 }
 
 // ============================================================
@@ -525,11 +533,7 @@ function TriggerPanel({
               <SelectValue>{t(TRIGGER_TITLE_KEYS[state.trigger_type])}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {offered.map((trigger) => (
-                <SelectItem key={trigger} value={trigger}>
-                  {t(TRIGGER_TITLE_KEYS[trigger])}
-                </SelectItem>
-              ))}
+              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} />
             </SelectContent>
           </Select>
         </div>
@@ -603,7 +607,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
           {block && <span className="text-[11px] text-muted-foreground">{tm(block === 'limitReached' ? 'limitReached' : 'notCombinable', { max: MAX_TRIGGERS })}</span>}
         </div>
       )}
-      <TriggerPickerDialog open={picking} onOpenChange={setPicking} offered={triggerTypes}
+      <TriggerPickerDialog open={picking} onOpenChange={setPicking} offered={triggerTypes} scope={scope}
         onPick={(type) => { setState((s) => addExtraTrigger(s, type)); setOpen(extras.length + 1); }} />
     </div>
   );
@@ -841,6 +845,10 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
   // Steps whose provider is not set up are shown disabled with the reason,
   // as in the canvas palette; publish validation enforces the same rule.
   const caps = useWorkspaceCapabilities();
+  const tc = useTranslations('Flows.canvas');
+  const { channelScope } = useFlowEditor();
+  // The canvas menu's groups: Content (on the flow's channel), AI, Logic, Extras.
+  const groups = addStepGroups(types, caps);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -851,16 +859,16 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
         {t('addNode')}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="border-border bg-popover">
-        {groupNodeTypesByCategory(types).map((group, i) => (
+        {groups.map((group, i) => (
           // A DropdownMenuGroup (base-ui Menu.Group) is REQUIRED here:
           // DropdownMenuLabel is base-ui's Menu.GroupLabel, which throws
           // at render if it can't find a Menu.Group ancestor context. A
           // plain <div> wrapper made opening this menu crash the page.
-          <Fragment key={group.id}>
+          <Fragment key={group.group}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                {t(`categories.${group.id}`)}
+                {group.group === 'content' ? tc('groupContentOn', { channel: tc(`summaryChannels.${channelScope}`) }) : tc(`groups.${group.group}`)}
               </DropdownMenuLabel>
               {group.types.map((t_type) => {
                 const meta = NODE_META[t_type];

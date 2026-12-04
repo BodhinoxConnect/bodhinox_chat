@@ -71,5 +71,7 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   await page.reload();
   await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
   await expect(bar.getByText('Live v2')).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Versions (2)' })).toBeVisible();
+  // Versions sit in the editor's ⋮ menu.
+  await page.getByTestId('editor-more').click();
+  await expect(page.getByRole('menuitem', { name: 'Versions (2)' })).toBeVisible();
 });
