@@ -14,7 +14,8 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { currentZoneName } from '@/lib/appointments/time-zone-names';
-import { apiRequest, browserZone, useFailureText, type AppointmentConfig, type LocationDto } from './shared';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { apiRequest, useFailureText, type AppointmentConfig, type LocationDto } from './shared';
 
 function timeZones(): string[] {
   try {
@@ -32,7 +33,9 @@ export function LocationsPanel({ config, canEdit, onChanged }: { config: Appoint
   const t = useTranslations('Appointments');
   const failureText = useFailureText();
   const zones = useMemo(() => timeZones(), []);
-  const blank = (): Draft => ({ name: '', address: '', timezone: browserZone(), kind: 'physical' });
+  // A new location starts in the workspace time zone; it may keep its own.
+  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const blank = (): Draft => ({ name: '', address: '', timezone: workspaceZone, kind: 'physical' });
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState<Draft>(blank);
   const [busy, setBusy] = useState(false);

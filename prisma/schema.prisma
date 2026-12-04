@@ -1402,7 +1402,8 @@ model conversation_notes {
 
 model workspace_inbox_settings {
   account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
-  timezone String  @default("UTC")
+  /// The workspace time zone for every module (Settings > Workspace). 20261216000000: default Asia/Kolkata (was UTC).
+  timezone String  @default("Asia/Kolkata")
   working_hours Json @db.JsonB @default("{}")
   away_message_enabled Boolean  @default(false)
   away_message String?

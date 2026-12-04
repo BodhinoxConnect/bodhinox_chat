@@ -86,10 +86,13 @@ import {
 } from './search/use-jump-to-message';
 import { LifecycleChip, SlaBadge } from './conversation-list';
 import { firstResponseSla, lifecycleOf } from '@/lib/inbox/lifecycle-view';
-import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { useSessionClock } from '@/hooks/use-session-clock';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { addDays } from '@/lib/analytics/range';
+import { formatDate } from '@/lib/format/date';
+import { dayInZone } from '@/lib/time/workspace-time';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -192,14 +195,19 @@ interface MessageThreadProps {
   onStartNew?: () => void;
 }
 
-function formatDateSeparator(
+/** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
+export function formatDateSeparator(
   dateStr: string,
-  t: ReturnType<typeof useTranslations>
+  t: (key: 'today' | 'yesterday') => string,
+  timeZone: string,
+  locale: string,
+  now: Date = new Date()
 ): string {
-  const date = new Date(dateStr);
-  if (isToday(date)) return t('today');
-  if (isYesterday(date)) return t('yesterday');
-  return format(date, 'MMMM d, yyyy');
+  const day = dayInZone(new Date(dateStr), timeZone);
+  const today = dayInZone(now, timeZone);
+  if (day === today) return t('today');
+  if (day === addDays(today, -1)) return t('yesterday');
+  return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
 /** A message, or an internal note shown among the messages. */
@@ -231,12 +239,13 @@ export function buildTimeline(messages: Message[], notes: ConversationNoteView[]
   return items;
 }
 
-function groupTimelineByDate(items: TimelineItem[]) {
+/** Timeline items grouped by their day in the workspace time zone. */
+export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
   const groups: { date: string; items: TimelineItem[] }[] = [];
   let currentDate = '';
 
   for (const item of items) {
-    const day = format(new Date(item.at), 'yyyy-MM-dd');
+    const day = dayInZone(new Date(item.at), timeZone);
     if (day !== currentDate) {
       currentDate = day;
       groups.push({ date: item.at, items: [item] });
@@ -286,6 +295,8 @@ export function MessageThread({
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
+  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const locale = useLocale();
   const tList = useTranslations('Inbox.conversationList');
   const tLifecycle = useTranslations('InboxLifecycle');
   const tChannel = useTranslations('Inbox.channel');
@@ -1430,7 +1441,8 @@ export function MessageThread({
   const displayName = contact.name || contactHandle(contact);
   const contactBlocked = !!contact.blocked_at;
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder)
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder),
+    workspaceZone
   );
   const isAdmin = accountRole === 'owner' || accountRole === 'admin';
   const memberNames = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || '']));
@@ -1888,7 +1900,7 @@ export function MessageThread({
                 {/* Date separator */}
                 <div className="mt-2 mb-3 flex items-center justify-center">
                   <span className="studio-date text-muted-foreground text-xs font-medium">
-                    {formatDateSeparator(group.date, t)}
+                    {formatDateSeparator(group.date, t, workspaceZone, locale)}
                   </span>
                 </div>
                 {/* Messages */}

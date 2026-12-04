@@ -11,7 +11,7 @@
  * sending only that card's own fields). Everyone reads; owners and admins save.
  * The workspace link name (/w/<slug>) is saved with the name; changing it breaks the old link.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Copy, Plus, Trash2 } from 'lucide-react';
@@ -23,6 +23,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
@@ -33,6 +34,7 @@ import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
+import { TimeZonePicker } from './time-zone-picker';
 
 interface Draft {
   name: string;
@@ -46,14 +48,6 @@ interface Draft {
 const DEFAULT_RANGE: TimeRange = { start: '09:00', end: '18:00' };
 /** The language menu's "not set" choice (null). */
 const UNSET = '__unset__';
-
-function timeZones(): string[] {
-  try {
-    return (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
-  } catch {
-    return [];
-  }
-}
 
 const sameDraft = (a: Draft | null, b: Draft | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -93,7 +87,7 @@ export function WorkspaceSection() {
   const tLang = useTranslations('SettingsRedesign.languages');
   const router = useRouter();
   const shownLocale = useLocale();
-  const zones = useMemo(timeZones, []);
+  const { setTimeZone: followTimeZone } = useWorkspaceTime();
 
   const [inbox, setInbox] = useState<WorkspaceInboxSettings | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
@@ -179,6 +173,7 @@ export function WorkspaceSection() {
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : t('saveFailed'));
         setInbox(body.settings);
+        followTimeZone(body.settings.timezone);
         next = { ...next, timezone: body.settings.timezone, working_hours: body.settings.working_hours ?? {} };
       }
       setSaved(next);
@@ -197,7 +192,7 @@ export function WorkspaceSection() {
     } finally {
       setSaving(false);
     }
-  }, [draft, saved, inbox, router, t, shownLocale]);
+  }, [draft, saved, inbox, router, t, shownLocale, followTimeZone]);
 
   const discard = useCallback(() => {
     setDraft(saved);
@@ -272,18 +267,12 @@ export function WorkspaceSection() {
               </div>
             </SettingsRow>
             <SettingsRow label={tHours('timezone')} hint={t('timezoneHint')} htmlFor="workspace-timezone">
-              <Input
+              <TimeZonePicker
                 id="workspace-timezone"
-                list="workspace-timezones"
                 value={draft.timezone}
-                maxLength={64}
                 disabled={!editable}
-                onChange={(e) => setDraft({ ...draft, timezone: e.target.value })}
-                className="bg-muted sm:max-w-xs"
+                onChange={(timezone) => setDraft({ ...draft, timezone })}
               />
-              <datalist id="workspace-timezones">
-                {zones.map((zone) => <option key={zone} value={zone} />)}
-              </datalist>
             </SettingsRow>
             <SettingsRow label={t('language')} hint={t('languageHint')} htmlFor="workspace-language">
               <Select

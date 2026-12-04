@@ -67,7 +67,7 @@ describe('campaign row display', () => {
 
   it('dates sending and finished campaigns by the send, not by when the row was made', () => {
     const t = (key: string, values?: Record<string, string | number>) => `${key}=${values?.when ?? ''}`;
-    const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
     const base = { created_at: '2026-11-01T10:00:00Z', scheduled_at: '2026-11-05T09:00:00Z' };
     expect(broadcastWhen({ ...base, status: 'sending', started_at: '2026-11-05T09:01:00Z' }, t)).toBe(`when.sending=${fmt('2026-11-05T09:01:00Z')}`);
     expect(broadcastWhen({ ...base, status: 'sent', started_at: '2026-11-05T09:01:00Z', finished_at: '2026-11-05T09:30:00Z' }, t))
