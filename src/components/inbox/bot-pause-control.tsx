@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
-import { PauseCircle } from 'lucide-react'
+import { Bot, ChevronDown, PauseCircle } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/data/client'
 import { authFetch } from '@/lib/auth/client'
 import { Button } from '@/components/ui/button'
@@ -99,16 +100,47 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
     }
   }
 
-  if (!state.paused) {
-    if (!canSendMessages) return null
-    return (
+  const tPanel = useTranslations('Inbox.contactPanel')
+  const who = state.by ? (byName ? t('pausedBy', { name: byName }) : t('paused')) : t('paused')
+  const when = state.until
+    ? t('until', { time: format.dateTime(new Date(state.until), { dateStyle: 'medium', timeStyle: 'short' }) })
+    : t('untilResumed')
+  // One status row, like Consent above it: icon tile, title and state, and the action on the right.
+  return (
+    <div className="flex min-w-0 items-center gap-3" data-bot-paused={state.paused ? 'true' : 'false'}>
+      <span
+        aria-hidden
+        className={cn(
+          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+          state.paused ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400' : 'bg-primary/10 text-primary'
+        )}
+      >
+        {state.paused ? <PauseCircle className="size-4" /> : <Bot className="size-4" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[13px] leading-5 font-semibold" title={tPanel('automationHint')}>{tPanel('automation')}</h3>
+        <p
+          role="status"
+          title={state.paused ? `${who} · ${when}` : undefined}
+          className={cn('line-clamp-2 text-[12px] leading-4', state.paused ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}
+        >
+          {state.paused ? `${who} · ${when}` : t('running')}
+        </p>
+      </div>
+      {state.paused ? (
+        <Button variant="outline" size="sm" className="h-7 shrink-0 rounded-lg px-2.5 text-[12px]" disabled={busy || !canSendMessages}
+          onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}>
+          {t('resume')}
+        </Button>
+      ) : canSendMessages ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={busy}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs"
+            aria-label={t('pause')}
+            className="hover:bg-muted border-border inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium transition-colors duration-150 disabled:opacity-50"
           >
-            <PauseCircle className="size-3.5" aria-hidden />
-            {t('pause')}
+            {t('pauseShort')}
+            <ChevronDown className="text-muted-foreground size-3.5" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuGroup>
@@ -124,21 +156,7 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
-    )
-  }
-
-  const who = state.by ? (byName ? t('pausedBy', { name: byName }) : t('paused')) : t('paused')
-  const when = state.until
-    ? t('until', { time: format.dateTime(new Date(state.until), { dateStyle: 'medium', timeStyle: 'short' }) })
-    : t('untilResumed')
-  return (
-      <span className="flex min-w-0 items-center gap-1 text-xs text-amber-700 dark:text-amber-400" role="status" title={`${who} · ${when}`}>
-        <PauseCircle className="size-3.5 shrink-0" aria-hidden />
-        <span className="truncate">{who} · {when}</span>
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" disabled={busy || !canSendMessages}
-          onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}>
-          {t('resume')}
-        </Button>
-      </span>
+      ) : null}
+    </div>
   )
 }

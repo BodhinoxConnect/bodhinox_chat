@@ -1014,6 +1014,8 @@
       }
     },
     "pause": {
+      "running": "Fluxos e respostas de IA ativos",
+      "pauseShort": "Pausar",
       "pause": "Pausar automações",
       "resume": "Retomar",
       "pausedBy": "Pausado por {name}",

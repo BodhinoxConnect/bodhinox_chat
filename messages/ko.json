@@ -1014,6 +1014,8 @@
       }
     },
     "pause": {
+      "running": "플로우와 AI 답장이 켜져 있습니다",
+      "pauseShort": "일시 중지",
       "pause": "자동화 일시 중지",
       "resume": "다시 시작",
       "pausedBy": "{name}님이 일시 중지함",

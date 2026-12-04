@@ -360,11 +360,8 @@ export function ContactSidebar({
                 }}
               />}
               {conversationId && (
-                <section data-panel-section="automation" className="!py-2.5">
-                  <div className="flex min-h-8 min-w-0 items-center justify-between gap-2">
-                    <h3 className="shrink-0" title={tPanel('automationHint')}>{tPanel('automation')}</h3>
-                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
-                  </div>
+                <section data-panel-section="automation">
+                  <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}

@@ -2,13 +2,14 @@
 
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { BellOff, CheckCircle2, CircleDashed, Loader2 } from 'lucide-react';
+import { BellOff, CheckCircle2, CircleDashed, Loader2, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { consentView, type ConsentStatus } from '@/lib/contacts/consent-view';
 import type { Contact } from '@/types';
 import { cn } from '@/lib/utils';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const CHIP: Record<ConsentStatus, string> = {
   opted_in: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
@@ -16,6 +17,12 @@ const CHIP: Record<ConsentStatus, string> = {
   none: 'bg-muted text-muted-foreground',
 };
 const ICON = { opted_in: CheckCircle2, opted_out: BellOff, none: CircleDashed } as const;
+const TILE: Record<ConsentStatus, string> = {
+  opted_in: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+  opted_out: 'bg-red-500/10 text-red-600 dark:text-red-400',
+  none: 'bg-muted text-muted-foreground',
+};
+const TILE_ICON = { opted_in: ShieldCheck, opted_out: ShieldOff, none: ShieldQuestion } as const;
 const LABEL = { opted_in: 'optedIn', opted_out: 'optedOut', none: 'none' } as const;
 
 /** A small consent pill: Opted in / Opted out / No opt-in. */
@@ -91,49 +98,58 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
   };
 
   const sourceKey = view.source ? (`${view.status === 'opted_out' ? 'out' : 'in'}.${view.source}` as const) : null;
+  const caption = view.at
+    ? t('since', {
+        when: format.dateTime(new Date(view.at), { dateStyle: 'medium' }),
+        how: sourceKey ? t(`source.${sourceKey}`) : t('source.unknown'),
+      })
+    : t('noneYet');
+  const Icon = TILE_ICON[view.status];
 
+  // One status row: icon tile, title and since-when, and the state on the right. The state
+  // is also the menu for changing it; recording an opt-in still asks for confirmation below.
   return (
     <section aria-labelledby="consent-title" data-consent-section={view.status}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="outline-none" title={t(`hint.${view.status}`)}>{t('title')}</h3>
-        <ConsentChip contact={contact} />
-      </div>
-      <p className="text-muted-foreground mt-1 text-[12px] leading-[18px]">
-        {view.at
-          ? t('since', {
-              when: format.dateTime(new Date(view.at), { dateStyle: 'medium' }),
-              how: sourceKey ? t(`source.${sourceKey}`) : t('source.unknown'),
-            })
-          : t('noneYet')}
-      </p>
-
-      {canEdit && !confirming && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {view.status !== 'opted_in' && (
-            <button
-              ref={optInRef}
-              type="button"
-              disabled={busy}
-              onClick={openConfirm}
-              className="bg-muted hover:bg-muted/70 inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold transition-colors duration-150 disabled:opacity-50"
-            >
-              <CheckCircle2 className="size-3.5" aria-hidden />
-              {t('recordOptIn')}
-            </button>
-          )}
-          {view.status !== 'opted_out' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void change('opted_out')}
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2 -ml-2 text-[12px] font-medium text-red-700 transition-colors duration-150 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
-            >
-              {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
-              {t('optOut')}
-            </button>
-          )}
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', TILE[view.status])}>
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="text-[13px] leading-5 font-semibold outline-none" title={t(`hint.${view.status}`)}>
+            {t('title')}
+          </h3>
+          <p className="text-muted-foreground line-clamp-2 text-[12px] leading-4" title={caption}>{caption}</p>
         </div>
-      )}
+        {canEdit && !confirming ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              ref={optInRef}
+              disabled={busy}
+              aria-label={t('title')}
+              className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            >
+              <ConsentChip contact={contact} className="pr-1.5" />
+              <span className="sr-only">{t(LABEL[view.status])}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {view.status !== 'opted_in' && (
+                <DropdownMenuItem onClick={() => setTimeout(openConfirm, 0)}>
+                  <CheckCircle2 className="size-4" aria-hidden />
+                  {t('recordOptIn')}
+                </DropdownMenuItem>
+              )}
+              {view.status !== 'opted_out' && (
+                <DropdownMenuItem variant="destructive" onClick={() => void change('opted_out')}>
+                  <BellOff className="size-4" aria-hidden />
+                  {t('optOut')}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <ConsentChip contact={contact} />
+        )}
+      </div>
       {canEdit && confirming && (
         <div role="group" aria-label={t('recordOptIn')} aria-describedby="consent-confirm-text" className="bg-muted/60 mt-3 rounded-xl p-3">
           <p id="consent-confirm-text" className="text-[13px] leading-5">{t('confirmOptIn')}</p>
