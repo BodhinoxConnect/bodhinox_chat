@@ -30,7 +30,7 @@
 import type { DataClient } from '@/lib/data/types';
 
 import { databaseAdmin } from '@/lib/flows/admin-client';
-import { findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
+import { creatorIsChannelLimited, findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
@@ -91,6 +91,11 @@ export async function requireApiKey(
     // Covers unknown, revoked, and expired keys alike — we don't
     // distinguish them on the wire so a probe can't learn whether a
     // key ever existed.
+    throw unauthorized();
+  }
+  // A key whose creator is now limited to some channels would act past that
+  // limit (keys are workspace-wide): refused like an unknown key.
+  if (await creatorIsChannelLimited(row.account_id, row.created_by)) {
     throw unauthorized();
   }
 

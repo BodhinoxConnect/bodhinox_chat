@@ -7,7 +7,10 @@ import {
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { withTenant } from '@/lib/db/tenant';
+import { Prisma } from '@prisma/client';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import {
   authorizeObject,
@@ -95,19 +98,36 @@ export async function putMedia(
     worker ? getWorkerPrisma() : undefined
   );
 }
+/**
+ * The stored object's row, or none when the caller may not read it. Chat media that a
+ * message carries is readable only with that message's conversation (agent visibility
+ * AND per-channel team access, conversationVisibleSql): an agent or viewer gets it when
+ * the object is in the media library, when no message carries it (their own upload
+ * before sending, a template header), or when a message carrying it is in a
+ * conversation they can see. Owners, admins, the worker and the public shop (role
+ * 'owner') read as before. Messages carry the object as mediaObjectUrl(bucket, key),
+ * found through messages_media_url_idx.
+ */
+export async function readableMediaObject(tx: TenantTransaction, context: MediaContext, bucket: string, path: string) {
+  const guarded = bucket === 'chat-media' && visibilityRestricted(context.role);
+  const url = mediaObjectUrl(bucket, path);
+  const carried = Prisma.sql`m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
+    AND md5(m.media_url)=md5(${url}) AND m.media_url=${url}`;
+  return tx.$queryRaw<{ content_type: string }[]>`SELECT o.content_type FROM media_objects o
+    WHERE o.account_id=${context.accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${path}
+    ${guarded ? Prisma.sql`AND (o.in_library
+      OR NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried})
+      OR EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
+        WHERE ${carried} AND ${conversationVisible('c')}))` : Prisma.empty}`;
+}
 export async function getMedia(
   context: MediaContext,
   bucket: string,
   path: string
 ) {
   authorizeObject(bucket, path, context, 'read');
-  const rows = await withTenant(
-    context,
-    (tx) =>
-      tx.$queryRaw<
-        { content_type: string }[]
-      >`SELECT content_type FROM media_objects WHERE account_id=${context.accountId}::uuid AND bucket=${bucket} AND object_key=${path}`
-  );
+  const rows = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, path));
+  // An unknown key and one the caller may not read are the same "not found".
   if (!rows[0]) throw new Error('Media not found');
   const object = await s3().send(
     new GetObjectCommand({
