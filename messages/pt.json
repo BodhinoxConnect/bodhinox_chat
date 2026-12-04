@@ -13309,6 +13309,13 @@
       "description": "A customer did not come to a confirmed appointment."
     }
   },
+  "TimeZonePicker": {
+    "search": "Pesquisar fusos horários",
+    "results": "Fusos horários",
+    "empty": "Nenhum fuso horário corresponde",
+    "now": "Hora local agora: {time}",
+    "inZone": "Os horários estão no fuso do espaço de trabalho ({zone})"
+  },
   "Weekdays": {
     "mon": "Segunda-feira",
     "tue": "Terça-feira",
@@ -19549,7 +19556,7 @@
       "adminsOnly": "Somente administradores e proprietários podem alterar estas configurações.",
       "name": "Nome do espaço",
       "nameHint": "Sua equipe vê este nome",
-      "timezoneHint": "Usado no horário de atendimento e nos relatórios",
+      "timezoneHint": "Usado em todas as datas e horas deste espaço de trabalho: caixa de entrada, agendamentos, campanhas, automações e relatórios",
       "language": "Idioma padrão",
       "languageHint": "Para membros que não escolheram o próprio",
       "languageUnset": "Não definido (padrão do app)",

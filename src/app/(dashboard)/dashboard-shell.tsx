@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { WorkspaceTimeZoneProvider } from '@/hooks/use-workspace-time';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Header } from '@/components/layout/header';
 import { SectionTabs } from '@/components/layout/section-tabs';
@@ -101,9 +102,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <ConfirmProvider>
-        <DashboardShellInner>{children}</DashboardShellInner>
-      </ConfirmProvider>
+      {/* Dates and times render in the workspace time zone, not the browser's. */}
+      <WorkspaceTimeZoneProvider>
+        <ConfirmProvider>
+          <DashboardShellInner>{children}</DashboardShellInner>
+        </ConfirmProvider>
+      </WorkspaceTimeZoneProvider>
     </AuthProvider>
   );
 }

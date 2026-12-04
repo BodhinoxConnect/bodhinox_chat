@@ -13309,6 +13309,13 @@
       "description": "A customer did not come to a confirmed appointment."
     }
   },
+  "TimeZonePicker": {
+    "search": "시간대 검색",
+    "results": "시간대",
+    "empty": "일치하는 시간대가 없습니다",
+    "now": "현재 현지 시간: {time}",
+    "inZone": "시간은 워크스페이스 시간({zone}) 기준입니다"
+  },
   "Weekdays": {
     "mon": "월요일",
     "tue": "화요일",
@@ -19549,7 +19556,7 @@
       "adminsOnly": "관리자와 소유자만 이 설정을 변경할 수 있습니다.",
       "name": "워크스페이스 이름",
       "nameHint": "팀원에게 표시되는 이름",
-      "timezoneHint": "근무 시간과 보고서에 사용됩니다",
+      "timezoneHint": "이 워크스페이스의 모든 날짜와 시간에 사용됩니다: 받은편지함, 예약, 캠페인, 자동화, 보고서",
       "language": "기본 언어",
       "languageHint": "직접 언어를 고르지 않은 멤버에게 적용",
       "languageUnset": "설정 안 함 (앱 기본값)",

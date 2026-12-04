@@ -25,6 +25,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fieldTrigger } from "./reports-tab";
 import { authFetch } from "@/lib/auth/client";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { REPORT_FORMATS, REPORT_KINDS, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
@@ -59,6 +60,8 @@ const hourLabel = (h: number, m = 0) => `${String(h).padStart(2, "0")}:${String(
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
   const tr = useTranslations("Analytics.reports");
+  const tZone = useTranslations("TimeZonePicker");
+  const { zoneShort } = useWorkspaceTime();
   const format = useFormatter();
   const confirm = useConfirm();
   const [loadFailed, setLoadFailed] = useState(false);
@@ -196,6 +199,7 @@ export function SchedulesPanel() {
                 {HOURS.map((h) => <SelectItem key={h} value={String(h)}>{hourLabel(h)}</SelectItem>)}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">{tZone("inZone", { zone: zoneShort })}</p>
           </div>
           <fieldset className="space-y-1.5 sm:col-span-2 lg:col-span-4">
             <legend className="text-sm font-medium text-foreground">{t("recipients")}</legend>

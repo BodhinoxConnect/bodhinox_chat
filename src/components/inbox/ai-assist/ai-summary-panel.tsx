@@ -8,6 +8,7 @@
 import { useCallback, useState } from "react";
 import { AlertTriangle, FileText, Loader2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import { reasonKey } from "./use-ai-assist";
@@ -64,6 +65,7 @@ export function AiSummaryPanel({ conversationId, embedded = false }: { conversat
 export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: { state: PanelState; onRun: () => void; onClose: () => void; embedded?: boolean }) {
   const t = useTranslations("AiAssist");
   const tFallback = useTranslations("AiFallback");
+  const { formatDate } = useWorkspaceTime();
   const message = (reason: string | null) => {
     const k = reasonKey(reason);
     return k.ns === "AiFallback" ? tFallback(k.key) : t(k.key);
@@ -107,7 +109,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
           )}
           <p className="text-muted-foreground mt-2 text-[11px]">
             {t("reviewNote")}
-            {state.view.dataAsOf && <> {t("dataAsOf", { time: new Date(state.view.dataAsOf).toLocaleString() })}</>}
+            {state.view.dataAsOf && <> {t("dataAsOf", { time: formatDate(state.view.dataAsOf) })}</>}
           </p>
         </section>
       )}

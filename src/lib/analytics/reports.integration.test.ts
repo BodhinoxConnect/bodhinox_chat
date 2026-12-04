@@ -151,7 +151,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
 
   it('queues a request with its job and audit entry, builds it, and audits the download', async () => {
     const run = await requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, email: false });
-    expect(run).toMatchObject({ kind: 'campaign_daily', status: 'queued', params: { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' },
+    expect(run).toMatchObject({ kind: 'campaign_daily', status: 'queued', params: { from: '2026-10-01', to: '2026-10-07', timezone: 'Asia/Kolkata' },
       requestedBy: { userId: owner, name: 'Olu' } });
     const job = await q('SELECT type, payload FROM jobs WHERE dedupe_key=$1', [`analytics-report:${run.id}`]);
     expect(job.rows).toEqual([{ type: 'analytics.report', payload: { reportId: run.id } }]);

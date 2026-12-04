@@ -12,7 +12,6 @@ import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { addDays, zonedWallToUtc } from '@/lib/appointments/time';
-import { currentZoneName } from '@/lib/appointments/time-zone-names';
 import type {
   AppointmentErrorCode, AppointmentStatus, LocationRow, OfferingRow, ServiceRow, StaffRow,
 } from '@/lib/appointments/types';
@@ -174,15 +173,6 @@ export const memberLabel = (m: MemberOption) => m.full_name || m.email || m.user
 
 /** YYYY-MM-DD from a date column that may arrive as a date or an ISO timestamp. */
 export const dayOf = (value: string | Date): string => (typeof value === 'string' ? value : value.toISOString()).slice(0, 10);
-
-/** The browser's zone, used only when no location exists yet. */
-export function browserZone(): string {
-  try {
-    return currentZoneName(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  } catch {
-    return 'UTC';
-  }
-}
 
 /** Midnight of a local day in `tz` as an instant (a DST gap at midnight falls back to 01:00). */
 export function localMidnight(day: string, tz: string): Date {

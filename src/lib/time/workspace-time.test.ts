@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+
+import { formatDate } from '@/lib/format/date';
+import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
+import { workspaceZoneOf } from '@/lib/analytics/range';
+import {
+  DEFAULT_TIME_ZONE, dayInZone, isValidTimeZone, minutesOfDayInZone, resolveTimeZone, startOfDayInZone,
+  timeZoneLabel, timeZoneOptions, timeZoneShortLabel, wallTimeToUtc,
+} from './workspace-time';
+
+describe('workspace time zone', () => {
+  it('defaults to India time everywhere a workspace has not chosen one', () => {
+    expect(DEFAULT_TIME_ZONE).toBe('Asia/Kolkata');
+    expect(DEFAULT_INBOX_SETTINGS.timezone).toBe('Asia/Kolkata');
+    expect(resolveTimeZone(undefined)).toBe('Asia/Kolkata');
+    expect(workspaceZoneOf(null)).toBe('Asia/Kolkata');
+  });
+
+  it('rejects an invalid zone and falls back to India time', () => {
+    for (const bad of ['', 'Mars/Olympus', 'Asia/Kolkata; DROP TABLE x', 42, null, 'x'.repeat(65)]) {
+      expect(isValidTimeZone(bad)).toBe(false);
+      expect(resolveTimeZone(bad)).toBe('Asia/Kolkata');
+    }
+    expect(resolveTimeZone('America/New_York')).toBe('America/New_York');
+    expect(resolveTimeZone('UTC')).toBe('UTC');
+  });
+
+  it('renames old aliases browsers still report', () => {
+    expect(resolveTimeZone('Asia/Calcutta')).toBe('Asia/Kolkata');
+    expect(timeZoneOptions()).toContain('Asia/Kolkata');
+    expect(timeZoneOptions()).not.toContain('Asia/Calcutta');
+    expect(timeZoneOptions()).toContain('UTC');
+  });
+
+  it('buckets days and reads wall-clock times in IST (+05:30, no DST)', () => {
+    // 2026-03-10 19:00 UTC is 00:30 on the 11th in India.
+    expect(dayInZone(new Date('2026-03-10T19:00:00Z'), 'Asia/Kolkata')).toBe('2026-03-11');
+    expect(dayInZone(new Date('2026-03-10T18:00:00Z'), 'Asia/Kolkata')).toBe('2026-03-10');
+    expect(startOfDayInZone('2026-03-11', 'Asia/Kolkata').toISOString()).toBe('2026-03-10T18:30:00.000Z');
+    expect(wallTimeToUtc('2026-03-11', '09:00', 'Asia/Kolkata')?.toISOString()).toBe('2026-03-11T03:30:00.000Z');
+    expect(minutesOfDayInZone(new Date('2026-03-11T03:30:00Z'), 'Asia/Kolkata')).toBe(9 * 60);
+    expect(formatDate('2026-03-11T03:30:00Z', { style: 'time', locale: 'en-IN', timeZone: 'Asia/Kolkata' })).toMatch(/^9:00\s?am$/i);
+    expect(timeZoneShortLabel('Asia/Kolkata', 'en-IN')).toBe('IST');
+    expect(timeZoneLabel('Asia/Kolkata', 'en-US')).toBe('India Standard Time (GMT+5:30)');
+  });
+
+  it('follows America/New_York across the March 2026 DST change without a fixed offset', () => {
+    // Clocks went forward at 02:00 on 8 March 2026: 9:00 is 14:00 UTC before and 13:00 UTC after.
+    expect(wallTimeToUtc('2026-03-07', '09:00', 'America/New_York')?.toISOString()).toBe('2026-03-07T14:00:00.000Z');
+    expect(wallTimeToUtc('2026-03-09', '09:00', 'America/New_York')?.toISOString()).toBe('2026-03-09T13:00:00.000Z');
+    // 02:30 does not exist that night.
+    expect(wallTimeToUtc('2026-03-08', '02:30', 'America/New_York')).toBeNull();
+    // The day itself is 23 hours long.
+    const start = startOfDayInZone('2026-03-08', 'America/New_York').getTime();
+    const end = startOfDayInZone('2026-03-09', 'America/New_York').getTime();
+    expect((end - start) / 3_600_000).toBe(23);
+    expect(dayInZone(new Date('2026-03-09T03:59:00Z'), 'America/New_York')).toBe('2026-03-08');
+    expect(dayInZone(new Date('2026-03-09T04:00:00Z'), 'America/New_York')).toBe('2026-03-09');
+    expect(minutesOfDayInZone(new Date('2026-03-09T13:00:00Z'), 'America/New_York')).toBe(9 * 60);
+    expect(timeZoneShortLabel('America/New_York', 'en-US', new Date('2026-03-07T12:00:00Z'))).toBe('EST');
+    expect(timeZoneShortLabel('America/New_York', 'en-US', new Date('2026-03-09T12:00:00Z'))).toBe('EDT');
+  });
+
+  it('returns null for unreadable wall-clock input instead of throwing', () => {
+    expect(wallTimeToUtc('2026-13-01', '09:00', 'Asia/Kolkata')).toBeNull();
+    expect(wallTimeToUtc('2026-03-11', '9am', 'Asia/Kolkata')).toBeNull();
+    expect(wallTimeToUtc('2026-03-11', '09:00', 'Mars/Olympus')).toBeNull();
+  });
+});

@@ -5,6 +5,7 @@
 // used by the wizard and the campaign report.
 
 import type { ReactNode } from 'react';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { cn } from '@/lib/utils';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
@@ -21,16 +22,18 @@ export function sentPercent(b: Pick<Broadcast, 'sent_count' | 'failed_count' | '
   return Math.min(100, Math.round(((b.sent_count + b.failed_count) / b.total_recipients) * 100));
 }
 
-const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const whenIn = (timeZone: string) => (iso: string | null | undefined) =>
+  (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }) : '');
 
 type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at'>>;
 
 /**
  * "Sends 14 Nov, 9:00", "Started ...", "Paused", "Not sent yet", "Sent ...", "Failed ...". `t` is the Campaigns
  * namespace. Started and finished times come from the send itself (started_at / finished_at); rows from before
- * those columns fall back to the schedule time, then the creation time.
+ * those columns fall back to the schedule time, then the creation time. Times are in the workspace time zone.
  */
-export function broadcastWhen(b: WhenFields, t: Translate): string {
+export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const when = whenIn(timeZone);
   const started = b.started_at ?? b.scheduled_at ?? b.created_at;
   switch (b.status) {
     case 'draft': return t('when.draft');

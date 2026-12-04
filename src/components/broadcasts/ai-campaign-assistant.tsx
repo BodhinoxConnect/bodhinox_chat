@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import type { MessageTemplate } from '@/types';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
@@ -50,14 +51,6 @@ interface Suggestion {
 
 export interface AiCampaignAssistantProps {
   onApply: (draft: AiCampaignDraft) => void;
-}
-
-function browserTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return 'UTC';
-  }
 }
 
 /**
@@ -109,6 +102,7 @@ export async function saveSuggestedSegment(
 
 export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
   const t = useTranslations('AiCampaignAssistant');
+  const { timeZone, formatDate } = useWorkspaceTime();
   const [open, setOpen] = useState(false);
   const [goal, setGoal] = useState('');
   const [audienceText, setAudienceText] = useState('');
@@ -126,7 +120,8 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
       const res = await authFetch('/api/ai/campaign-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ goal: goal.trim(), audience: audienceText.trim(), timezone: browserTimeZone() }),
+        // Send times are suggested in the workspace time zone.
+        body: JSON.stringify({ goal: goal.trim(), audience: audienceText.trim(), timezone: timeZone }),
       });
       const payload = (await res.json().catch(() => ({}))) as Partial<Suggestion> & { error?: string };
       if (!res.ok || !payload.draft || !payload.template) {
@@ -218,7 +213,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
               </p>
               <p>
                 <span className="text-muted-foreground">{t('sendTime')}: </span>
-                {d.sendAt ? new Date(d.sendAt).toLocaleString() : t('sendNow')}
+                {d.sendAt ? formatDate(d.sendAt) : t('sendNow')}
               </p>
               {d.notes && <p className="whitespace-pre-wrap text-muted-foreground">{d.notes}</p>}
               {suggestion.issues.length > 0 && <p className="text-xs text-amber-600 dark:text-amber-400">{t('reviewIssues', { count: suggestion.issues.length })}</p>}

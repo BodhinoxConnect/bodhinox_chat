@@ -88,7 +88,7 @@ describe.skipIf(!ownerUrl || !appUrl)('dashboard charts on PostgreSQL', { timeou
 
   it('keeps each workspace to its own rows', async () => {
     const charts = await loadDashboardCharts({ accountId: B, userId: ownerB, role: 'owner' }, 7);
-    expect(charts.timezone).toBe('UTC');
+    expect(charts.timezone).toBe('Asia/Kolkata'); // no settings row: India time
     expect(charts.series.reduce((sum, d) => sum + d.incoming + d.outgoing, 0)).toBe(5);
     expect(charts.dealsByStage).toEqual([{ stageId: stageB, count: 1, value: 999 }]);
     await expect(loadDashboardCharts({ accountId: A, role: 'owner' }, 14)).rejects.toThrow(RangeError);

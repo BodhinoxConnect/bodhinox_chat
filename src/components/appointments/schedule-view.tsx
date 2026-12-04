@@ -23,10 +23,11 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import {
-  apiRequest, browserZone, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
+  apiRequest, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
   useFailureText, zonedStartIso, type Abilities, type AppointmentConfig, type ScheduleViewName,
 } from './shared';
 import { addDays, localDay, zoneLabel } from '@/lib/appointments/time';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { WeekGrid, type GridMove, type HoursRow } from './week-grid';
 import type { AppointmentStatus } from '@/lib/appointments/types';
 
@@ -79,10 +80,12 @@ export function ScheduleView({
   const confirm = useConfirm();
   const [hours, setHours] = useState<HoursRow[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // A location's own zone; the workspace zone before any location exists.
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const zone = useMemo(() => {
     const chosen = config.locations.find((l) => l.id === filters.locationId);
-    return chosen?.timezone ?? config.locations.find((l) => !l.archived_at)?.timezone ?? browserZone();
-  }, [config.locations, filters.locationId]);
+    return chosen?.timezone ?? config.locations.find((l) => !l.archived_at)?.timezone ?? workspaceZone;
+  }, [config.locations, filters.locationId, workspaceZone]);
   const [anchor, setAnchor] = useState(() => localDay(new Date(), zone));
   const [rows, setRows] = useState<ScheduleItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);

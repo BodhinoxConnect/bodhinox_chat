@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { format } from "date-fns";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { ArrowLeft, Loader2, RotateCcw, SearchX, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -61,6 +61,7 @@ export default function FlowRunDetailPage() {
   const t = useTranslations("Flows.logs");
   const tRun = useTranslations("Flows.runDetail");
   const tEdit = useTranslations("Flows.edit");
+  const { formatWith } = useWorkspaceTime();
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -161,7 +162,7 @@ export default function FlowRunDetailPage() {
               </span>
             </div>
             <p className="text-xs">
-              {t("started", { time: format(new Date(run.started_at), "PP p") })}
+              {t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}
               {run.end_reason ? ` · ${tRun("endReason", { reason: run.end_reason })}` : ""}
               {detail.failed_node ? ` · ${tRun("failedAt", { node: detail.failed_node })}` : ""}
             </p>
@@ -217,7 +218,7 @@ export default function FlowRunDetailPage() {
                     <td className={cn("px-3 py-1.5 font-mono", INTENT_COLOR[intent.status] ?? "text-muted-foreground")}>
                       {intent.status}{intent.last_error ? ` · ${intent.last_error}` : ""}
                     </td>
-                    <td className="px-3 py-1.5 text-muted-foreground">{format(new Date(intent.updated_at), "PP HH:mm:ss")}</td>
+                    <td className="px-3 py-1.5 text-muted-foreground">{formatWith(intent.updated_at, { dateStyle: "medium", timeStyle: "medium", hourCycle: "h23" })}</td>
                   </tr>
                 ))}
               </tbody>

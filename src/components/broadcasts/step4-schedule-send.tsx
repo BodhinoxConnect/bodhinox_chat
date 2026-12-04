@@ -19,7 +19,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { ArrowLeft, CalendarClock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -31,7 +32,8 @@ import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
-import { browserTimeZone, scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -102,15 +104,18 @@ export function Step4ScheduleSend({
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
   const canSchedule = planAllows(usePlan(), 'campaign_scheduling');
-  // datetime-local value, read in the workspace time zone (the browser's only if that cannot load).
+  // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
+  // depends on it (the app-wide one if that read fails).
+  const { timeZone: appZone } = useWorkspaceTime();
+  const locale = useLocale();
   const [timeZone, setTimeZone] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     fetchWorkspaceTimeZone()
       .then((zone) => { if (live) setTimeZone(zone); })
-      .catch(() => { if (live) setTimeZone(browserTimeZone()); });
+      .catch(() => { if (live) setTimeZone(appZone); });
     return () => { live = false; };
-  }, []);
+  }, [appZone]);
   const scheduledDate = later && scheduleAt && timeZone ? scheduleLocalToUtc(scheduleAt, timeZone) : null;
   const scheduleValid = !later || (scheduledDate !== null && scheduledDate.getTime() > Date.now() + 60_000);
   // Test numbers are remembered per browser; storage can be unavailable (private mode).
@@ -317,7 +322,7 @@ export function Step4ScheduleSend({
                 className="w-60 border-border bg-muted text-foreground"
               />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
-                {timeZone ?? <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
+                {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
