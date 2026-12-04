@@ -15,10 +15,12 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { createSchedule, listSchedules } from '@/lib/analytics/report-schedules';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { scheduleErrorResponse } from './errors';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     return NextResponse.json({ schedules: await listSchedules(session) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
@@ -29,6 +31,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`analyticsReportSchedules:${session.userId}`, { limit: 10, windowMs: 60_000 });

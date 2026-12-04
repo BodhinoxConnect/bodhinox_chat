@@ -481,6 +481,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/payments/links')).handleCancelLinkJob(accountId, job.payload);
     else if (job.type === 'billing.lifecycle_sweep')
       await (await import('@/lib/billing/subscriptions')).runLifecycleSweep(accountId);
+    else if (job.type === 'billing.enforce_plan_limits')
+      // A workspace moved to new plan terms: archive what no longer fits, never delete (idempotent).
+      await (await import('@/lib/billing/downgrade')).enforcePlanLimits(accountId);
     else if (job.type === 'billing.email')
       await (await import('@/lib/billing/billing-notify')).sendBillingEmail(accountId, job.payload);
     else if (job.type === 'ai.crawl_source')

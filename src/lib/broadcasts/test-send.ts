@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config';
@@ -69,6 +70,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   const accountId = scope.accountId;
 
   const prepared = await withTenant(scope, async (tx) => {
+    await requireFeature(tx, accountId, 'broadcasts');
     const rows = await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${accountId}::uuid AND id=${input.templateId}::uuid`;
     if (!rows[0]) throw new AuthError('Template unavailable', 404, 'not_found');
     const template = assertMessageTemplate(rows[0], 'campaign test');

@@ -158,6 +158,13 @@ const FEATURE_NAMES: Record<Feature, string> = {
   online_meetings: 'Online meetings (Zoom)',
   courier_shipping: 'Courier shipping (Shiprocket)',
   instagram: 'Instagram messaging',
+  broadcasts: 'Campaigns',
+  ai_assistant: 'AI replies and AI agents',
+  meta_ads: 'Meta ads',
+  api_access: 'API keys and webhooks',
+  advanced_reports: 'Team and campaign reports',
+  member_channel_access: 'Per-member channel access',
+  audit_log: 'Audit log',
 };
 const LIMIT_NAMES: Record<LimitKey, string> = {
   seats: 'team members',
@@ -191,9 +198,14 @@ export function limitMessage(planName: string, key: LimitKey, limit: number): st
   return `The ${planName} plan allows up to ${limit.toLocaleString('en')} ${LIMIT_NAMES[key]}. Upgrade for more.`;
 }
 
+/** The refusal message for a feature the plan lacks (English; the UI localises by the 402 'plan_limit' code). */
+export function featureMessage(planName: string, feature: Feature): string {
+  return `${FEATURE_NAMES[feature]} are not included in the ${planName} plan. Upgrade to use them.`;
+}
+
 export async function requireFeature(tx: TenantTransaction, accountId: string, feature: Feature): Promise<void> {
   const e = await getEntitlements(tx, accountId);
-  if (!e.features[feature]) throw new PlanLimitError(`${FEATURE_NAMES[feature]} are not included in the ${e.planName} plan. Upgrade to use them.`);
+  if (!e.features[feature]) throw new PlanLimitError(featureMessage(e.planName, feature));
 }
 
 /**

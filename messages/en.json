@@ -4837,6 +4837,7 @@
         "whatsapp": "WhatsApp numbers",
         "instagram": "Instagram accounts",
         "noneWarning": "No channels selected: this member won't see any chats.",
+        "planLocked": "Choosing channels per member is not in your plan. Existing choices stay in place.",
         "save": "Save",
         "cancel": "Cancel",
         "savedToast": "Channels updated for {name}",
@@ -5671,6 +5672,13 @@
       "unlimited": "Unlimited",
       "upgradeHint": "To change your plan, contact Bodhinox support. Self-serve billing is coming soon.",
       "features": {
+        "broadcasts": "Campaigns",
+        "ai_assistant": "AI replies and AI agents",
+        "meta_ads": "Meta ads",
+        "api_access": "API keys and webhooks",
+        "advanced_reports": "Team and campaign reports",
+        "member_channel_access": "Per-member channel access",
+        "audit_log": "Audit log",
         "campaign_scheduling": "Scheduled campaigns",
         "contact_export": "Contact export",
         "api_campaigns": "API campaigns",
@@ -9286,6 +9294,30 @@
     }
   },
   "Plan": {
+    "lockedTitle": "{feature} is not in your plan",
+    "lockedBody": "Upgrade your plan to use it. Nothing you already have is deleted.",
+    "lockedCta": "See plans",
+    "unlimited": "Unlimited",
+    "included": "Included",
+    "notIncluded": "Not included",
+    "compareTitle": "Compare plans",
+    "compareFeature": "Feature",
+    "groups": {
+      "messaging": "Messaging",
+      "channels": "Channels",
+      "ai": "AI",
+      "sell": "Sell and grow",
+      "data": "Data and team",
+      "developers": "Developers"
+    },
+    "headline": {
+      "seats": "Team members",
+      "whatsapp_numbers": "WhatsApp numbers",
+      "instagram_accounts": "Instagram accounts",
+      "contacts": "Contacts",
+      "ai_messages": "AI credits a month",
+      "storage_bytes": "Storage"
+    },
     "upgrade": "Upgrade",
     "upgradeHint": "Not included in your plan. See Settings → Plan & usage."
   },
@@ -17600,6 +17632,7 @@
       }
     },
     "pricing": {
+      "compareTitle": "Compare plans",
       "title": "Pricing",
       "subtitle": "Simple plans for teams of every size.",
       "perMonth": "per month",

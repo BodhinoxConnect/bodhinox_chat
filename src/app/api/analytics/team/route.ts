@@ -27,5 +27,5 @@ export async function GET(request: Request) {
       members: await teamStats(tx, accountId, range, filters),
       previous: await teamStats(tx, accountId, previous, filters),
     };
-  });
+  }, 'advanced_reports');
 }

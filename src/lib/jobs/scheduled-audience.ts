@@ -311,6 +311,7 @@ export async function queueScheduledOccurrence(
       await withTenant(
         { accountId },
         async (tx) => {
+          await requireFeature(tx, accountId, 'broadcasts');
           await requireFeature(tx, accountId, 'campaign_scheduling');
           await requireWithinLimit(tx, accountId, 'campaign_recipients', contacts.length);
           await requireCampaignSendRoom(tx, accountId, contacts.length);

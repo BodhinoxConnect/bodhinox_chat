@@ -54,7 +54,7 @@ import { createAdminClient } from '@/lib/data/admin'
 import type { DataClient } from '@/lib/data/types'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
-import { PlanLimitError } from '@/lib/billing/entitlements'
+import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements'
 import { requireKnowledgeRoom } from '@/lib/billing/limits'
 import { loadEmbeddingsKey } from './config'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
@@ -294,6 +294,7 @@ export const textBytes = (text: string): number => Buffer.byteLength(text, 'utf8
  * so it is checked for one byte: refused only once the knowledge base is full.
  */
 async function assertRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
+  await requireFeature(tx, accountId, 'ai_assistant')
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid AND kind <> 'learning'`
   if (n >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
@@ -417,6 +418,7 @@ export async function updateSourceContent(ctx: TenantContext, id: string, input:
     if (!current) throw new KnowledgeSourceError('not_found')
     const isQa = 'question' in input
     if (current.kind !== 'text' || current.qa !== isQa) throw new KnowledgeSourceError('invalid_input')
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const name = (isQa ? input.question : input.title).slice(0, SOURCE_TITLE_MAX)
     const text = isQa ? qaDocument(input.question, input.answer) : input.content
     // Only growth is checked: a shorter text always saves, and the source is kept either way.
@@ -479,6 +481,7 @@ export async function recrawlSource(ctx: TenantContext, id: string, now: number 
   return withTenant(ctx, async (tx) => {
     const current = await selectSource(tx, ctx.accountId, id, true)
     if (!current) throw new KnowledgeSourceError('not_found')
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const running = current.status === 'queued' || current.status === 'crawling'
     if (running && now - current.updated_at.getTime() < STALE_RUN_MS) throw new KnowledgeSourceError('busy')
     return toSource(await startRun(tx, ctx.accountId, id))
@@ -505,6 +508,7 @@ async function startRun(tx: TenantTransaction, accountId: string, id: string): P
 export async function queueReindexAllSources(ctx: TenantContext, now: number = Date.now()): Promise<number> {
   assertRole(ctx, 'admin')
   return withTenant(ctx, async (tx) => {
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const ids = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text FROM ai_knowledge_sources WHERE account_id=${ctx.accountId}::uuid
         AND (status NOT IN ('queued','crawling') OR updated_at < ${new Date(now - STALE_RUN_MS)})

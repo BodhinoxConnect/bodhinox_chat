@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADDON_KINDS, ADDON_LIMIT, FEATURES, LIMIT_POLICIES, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS } from './entitlements-catalogue';
+import { ADDON_KINDS, ADDON_LIMIT, FEATURE_GROUPS, FEATURES, HEADLINE_LIMITS, LIMIT_POLICIES, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS } from './entitlements-catalogue';
 
 const DIR = resolve('prisma/migrations');
 const migrations = readdirSync(DIR).filter((name) => existsSync(resolve(DIR, name, 'migration.sql'))).sort()
@@ -18,6 +18,16 @@ describe('plan catalogue', () => {
   it('matches the keys the database accepts for a published plan version', () => {
     expect(sqlArray('crm_plan_feature_keys')).toEqual([...FEATURES]);
     expect(sqlArray('crm_plan_limit_keys')).toEqual([...LIMITS]);
+  });
+
+  it('puts every feature in exactly one group, and headline counts are real limits', () => {
+    const grouped: string[] = FEATURE_GROUPS.flatMap((group) => [...group.features]);
+    expect([...grouped].sort()).toEqual([...FEATURES].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(new Set(FEATURE_GROUPS.map((group) => group.id)).size).toBe(FEATURE_GROUPS.length);
+    for (const key of HEADLINE_LIMITS) expect(LIMITS).toContain(key);
+    const doc = readFileSync(resolve('docs/billing-limits.md'), 'utf8');
+    for (const feature of FEATURES) expect(doc, feature).toContain(`\`${feature}\``);
   });
 
   it('gives every limit a documented policy', () => {

@@ -3,7 +3,8 @@
 // Plan picker: monthly / quarterly / yearly prices from plan_prices (an interval without an
 // active price is hidden; "Save N%" is computed from the active prices). Subscribes through
 // Checkout when there is no live subscription, otherwise changes the plan
-// (upgrades now, downgrades at the end of the period).
+// (upgrades now, downgrades at the end of the period). Each plan lists what it includes, from
+// the live plan rows.
 
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -16,12 +17,16 @@ import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
 import { cn } from '@/lib/utils';
 import { formatMajor } from '@/lib/format/money';
 import { INTERVALS, savePercent } from '@/lib/billing/intervals';
+import { PlanIncludes } from '@/components/billing/plan-includes';
+import type { PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { type Interval, type PlanPrice, type SubscriptionView } from './types';
 
 const LIVE = new Set(['trialing', 'active', 'past_due', 'grace']);
 
-export function PlanPicker({ prices, subscription, canManage, busyPlan, onChoose }: {
+export function PlanPicker({ prices, plans = [], subscription, canManage, busyPlan, onChoose }: {
   prices: PlanPrice[];
+  /** What each plan includes (live plan rows); a plan missing here shows its price only. */
+  plans?: readonly PlanTermsView[];
   subscription: SubscriptionView | null;
   canManage: boolean;
   busyPlan: string | null;
@@ -55,6 +60,7 @@ export function PlanPicker({ prices, subscription, canManage, busyPlan, onChoose
       {shown.map((p) => {
         const current = live && subscription?.plan === p.plan && subscription.interval === p.interval;
         const save = savePercent(p.amountMinor, p.interval, monthly(p.plan));
+        const terms = plans.find((plan) => plan.id === p.plan);
         return (
           <div key={`${p.plan}-${p.interval}`} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3', current && 'bg-primary/5')}>
             <div className="min-w-0 flex-1">
@@ -64,6 +70,7 @@ export function PlanPicker({ prices, subscription, canManage, busyPlan, onChoose
                 <span className="text-sm font-normal text-muted-foreground"> / {t(`per.${p.interval}`)}</span>
                 {save !== null && <Badge variant="secondary" className="ml-2 align-middle">{t('save', { percent: save })}</Badge>}
               </p>
+              {terms && <div className="mt-2"><PlanIncludes plan={terms} /></div>}
             </div>
             <Button size="sm" variant={current ? 'outline' : 'default'}
               disabled={!canManage || current || busyPlan !== null}

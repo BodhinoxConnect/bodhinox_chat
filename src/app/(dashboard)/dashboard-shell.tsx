@@ -15,6 +15,9 @@ import { TrialBanner } from '@/components/settings/billing/trial-notice';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { FeatureLocked } from '@/components/billing/feature-locked';
+import { featureForPath } from '@/components/layout/sections';
+import { planAllows, usePlan } from '@/lib/billing/client';
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
 
@@ -29,6 +32,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // The flow editor fills the screen in its legacy and per-channel locations.
   const flowEditor = /^(?:\/(?:whatsapp|instagram))?\/flows\/[^/]+$/.test(pathname);
   const t = useTranslations('DashboardShell');
+  const plan = usePlan();
+  const lockedFeature = featureForPath(pathname);
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -95,7 +100,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <TrialBanner />
           {/* The section's pages as tabs (none in the full-screen flow editor). */}
           {!flowEditor && <SectionTabs />}
-          {children}
+          {lockedFeature && !planAllows(plan, lockedFeature) ? <FeatureLocked feature={lockedFeature} /> : children}
         </main>
       </div>
     </div>

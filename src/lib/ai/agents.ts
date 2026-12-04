@@ -26,6 +26,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { workspaceTimezone } from '@/lib/analytics/range'
 import { dataError } from '@/lib/data/errors'
 import { requireItemRoom } from '@/lib/billing/limits'
+import { requireFeature } from '@/lib/billing/entitlements'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
@@ -341,6 +342,7 @@ export async function createAgent(ctx: TenantContext, input: AgentInput): Promis
   const name = input.name
   try {
     return await withTenant(ctx, async (tx) => {
+      await requireFeature(tx, ctx.accountId, 'ai_assistant')
       await ensureDefaultAgent(tx, ctx.accountId, ctx.userId ?? null)
       const [{ n, next }] = await tx.$queryRaw<{ n: number; next: number }[]>`
         SELECT count(*)::int AS n, COALESCE(max(position) + 1, 0)::int AS next FROM ai_agents WHERE account_id=${ctx.accountId}::uuid`
@@ -379,6 +381,7 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
     return await withTenant(ctx, async (tx) => {
       const current = await selectAgent(tx, ctx.accountId, id, true)
       if (!current) throw new AgentError('not_found')
+      await requireFeature(tx, ctx.accountId, 'ai_assistant')
       if (input.name !== undefined) await assertNameFree(tx, ctx.accountId, input.name, id)
       if (input.move) await moveAgent(tx, ctx.accountId, current, input.move)
       let profile = await loadAgentProfileTx(tx, ctx.accountId)

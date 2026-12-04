@@ -12,7 +12,7 @@ import { NextResponse } from 'next/server';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { createPageLeadForm, parseLeadFormInput } from '@/lib/meta-ads/create';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     if (!metaAdsManageEnabled()) return metaAdsErrorResponse('manage_not_enabled');
     const session = await requireSession(request);
     await assertMutation(request, session);
+    await requireMetaAdsPlan(session);
     const limit = await checkRateLimit(`metaAdsLeadForms:${session.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const input = parseLeadFormInput(await request.json().catch(() => null));

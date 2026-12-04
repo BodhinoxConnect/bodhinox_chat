@@ -8,11 +8,15 @@
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { planIncludes } from '@/lib/billing/feature-gate';
 import { parseSchedule } from './create-campaign';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
-/** Read-only gate: false for a cancelled or paused campaign, one scheduled for later, or a suspended (billing or admin) or closing workspace. */
+/**
+ * Read-only gate: false for a cancelled or paused campaign, one scheduled for later, a suspended (billing or admin) or
+ * closing workspace, or a plan without campaigns (held, nothing sent; Resume after upgrading).
+ */
 export async function broadcastDispatchable(accountId: string, broadcastId: string): Promise<boolean> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ ok: boolean }[]>`
     SELECT (status NOT IN ('cancelled','paused') AND (status<>'scheduled' OR scheduled_at<=now())
@@ -21,7 +25,7 @@ export async function broadcastDispatchable(accountId: string, broadcastId: stri
       -- So does an admin-suspended or closing workspace (the same rule as suspensionReason); Resume after reactivation.
       AND NOT EXISTS (SELECT 1 FROM account_lifecycle l WHERE l.account_id=broadcasts.account_id AND l.status IN ('admin_suspended','closing'))) AS ok
     FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  return rows[0]?.ok === true;
+  return rows[0]?.ok === true && await planIncludes(accountId, 'broadcasts');
 }
 
 /**

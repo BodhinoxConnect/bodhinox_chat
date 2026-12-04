@@ -53,7 +53,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Phase 14 limits and meterin
       [[ownerA, adminA, ownerB]]);
     await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Limits A',$2),($3,'Limits B',$4)", [A, ownerA, B, ownerB]);
     await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'admin'),($4,$5,'owner')", [A, ownerA, adminA, B, ownerB]);
-    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Limited','{}',$2)`, [plan, JSON.stringify({
+    // AI is included (the AI ledger tests meter it); the limits are what this suite checks.
+    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Limited','{"ai_assistant":true}',$2)`, [plan, JSON.stringify({
       seats: 3, active_automations: 1, active_flows: 1, contacts: 5, integrations: 1, ai_messages: 2, ai_tokens_monthly: null,
     })]);
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$2,'active')", [A, plan]);

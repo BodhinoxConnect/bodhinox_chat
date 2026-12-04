@@ -22,6 +22,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { UpgradeBadge } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { ChannelBadge } from '@/components/inbox/channel-badge';
 import { numberOptionLabel } from '@/components/settings/numbers/number-select';
 import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -55,6 +57,8 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
     () => new Set([...(member.channels?.whatsapp ?? []), ...(member.channels?.instagram ?? [])].map((id) => id.toLowerCase())),
   );
   const [saving, setSaving] = useState(false);
+  // Without the feature a member can only be opened up to every channel; a stored restriction stays enforced.
+  const allowed = planAllows(usePlan(), 'member_channel_access');
 
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -119,6 +123,7 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
             { value: 'selected', label: t('selected') },
           ]}
         />
+        {!allowed && <p className="flex items-center gap-2 text-xs text-muted-foreground"><UpgradeBadge />{t('planLocked')}</p>}
         {mode === 'selected' && (
           <div className="max-h-72 space-y-3 overflow-y-auto">
             {numbers.length > 0 && (
@@ -138,7 +143,7 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t('cancel')}</Button>
-          <Button onClick={() => void save()} disabled={saving}>{t('save')}</Button>
+          <Button onClick={() => void save()} disabled={saving || (!allowed && mode === 'selected')}>{t('save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

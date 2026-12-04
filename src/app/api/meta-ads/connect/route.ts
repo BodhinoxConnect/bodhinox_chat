@@ -13,7 +13,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import { startConnection } from '@/lib/meta-ads/connection';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     if (!metaAdsConfig()) return notEnabledResponse();
     const session = await requireSession(request);
     await assertMutation(request, session);
+    await requireMetaAdsPlan(session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     // The demo workspace never connects Meta Ads.
     if (await isDemoWorkspace({ accountId: session.accountId, userId: session.userId, role: session.role })) return demoWorkspaceResponse();

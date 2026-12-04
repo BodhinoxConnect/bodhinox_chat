@@ -218,7 +218,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 9 integration tables 
   });
 
   it('seeds the new plan features where appointments and the storefront are on', async () => {
-    const plans = (await owner.query(`SELECT id, features FROM plans WHERE features ? 'appointments' OR features ? 'storefront'`)).rows as
+    // The plan versions as this seeding left them: the feature locks (20261229000000) later set the plans apart.
+    const plans = (await owner.query(`SELECT plan_id || ' v' || version AS id, features FROM plan_versions
+      WHERE (features ? 'appointments' OR features ? 'storefront') AND NOT (features ? 'broadcasts')`)).rows as
       { id: string; features: Record<string, unknown> }[];
     expect(plans.length).toBeGreaterThan(0);
     for (const p of plans) {

@@ -53,7 +53,7 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { PlanLimitError, requireWithinLimit } from '@/lib/billing/entitlements';
+import { PlanLimitError, requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
@@ -257,6 +257,7 @@ export async function createBroadcast(
   let createdRows: { broadcast_id: string; recipient_id: string; contact_id: string }[];
   try {
     createdRows = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      await requireFeature(tx, accountId, 'broadcasts');
       await requireWithinLimit(tx, accountId, 'campaign_recipients', deduped.length);
       await requireCampaignSendRoom(tx, accountId, deduped.length);
       const rows = await tx.$queryRaw<{ broadcast_id: string; recipient_id: string; contact_id: string }[]>`

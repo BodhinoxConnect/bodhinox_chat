@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A fake tenant transaction: enough SQL routing to drive the job handler without a database.
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 const h = vi.hoisted(() => ({
   source: null as null | Record<string, unknown>,
   docs: [] as { id: string; url: string | null; hash: string | null; content: string; fetched: number }[],
@@ -87,6 +89,9 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({}) }))
 const room = vi.hoisted(() => ({ requireKnowledgeRoom: vi.fn(async (...args: unknown[]): Promise<void> => { void args }) }))
 vi.mock('@/lib/billing/limits', () => room)
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}))
 
 import type { CrawlFetcher } from './crawler'
 import { PlanLimitError } from '@/lib/billing/entitlements'

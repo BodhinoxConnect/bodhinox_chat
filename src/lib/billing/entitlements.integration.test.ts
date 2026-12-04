@@ -40,8 +40,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('plan entitlements on Postgr
     await owner.query("INSERT INTO message_templates(id,account_id,user_id,name,body_text,status) VALUES($1,$2,$3,'plan_template','Hi','APPROVED')", [templateId, account, admin]);
     await owner.query("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'P1','14159990001'),($1,$2,'P2','14159990002')", [account, admin]);
     await owner.query("INSERT INTO broadcasts(id,account_id,user_id,name,template_name,status) VALUES($1,$2,$3,'Past','plan_template','sent')", [pastCampaign, account, admin]);
-    // A deliberately small plan: no premium features, room for one segment, one list, one recipient.
-    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Tiny','{}','{"segments":1,"lists":1,"campaign_recipients":1,"seats":1}')`, [plan]);
+    // A deliberately small plan: campaigns but no premium features, room for one segment, one list, one recipient.
+    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Tiny','{"broadcasts":true}','{"segments":1,"lists":1,"campaign_recipients":1,"seats":1}')`, [plan]);
   });
   afterAll(async () => {
     if (owner) {

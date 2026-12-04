@@ -12,6 +12,7 @@ import { getT } from '@/lib/i18n/translate'
 import { tenantOf } from '@/lib/audience/http'
 import { deleteDocument, lockDocumentSource, textBytes } from '@/lib/ai/knowledge-sources'
 import { requireKnowledgeRoom } from '@/lib/billing/limits'
+import { requireFeature } from '@/lib/billing/entitlements'
 import { withTenant } from '@/lib/db/tenant'
 
 const t = getT('Api')
@@ -76,6 +77,7 @@ export async function PATCH(request: Request, { params }: Params) {
         SELECT octet_length(content)::int AS bytes, source_id::text FROM ai_knowledge_documents
         WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`
       if (!doc) return false
+      await requireFeature(tx, accountId, 'ai_assistant')
       if (content !== undefined) {
         const growth = textBytes(content) - doc.bytes
         await requireKnowledgeRoom(tx, accountId, growth)

@@ -13,6 +13,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { deleteSchedule, updateSchedule } from '@/lib/analytics/report-schedules';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { scheduleErrorResponse } from '../errors';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -28,6 +29,7 @@ export async function PATCH(request: Request, { params }: Context) {
   try {
     const { session, limited } = await guard(request);
     if (limited) return limited;
+    await requirePlanFeature(session, 'advanced_reports');
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     try {

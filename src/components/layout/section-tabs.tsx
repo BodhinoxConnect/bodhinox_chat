@@ -11,12 +11,15 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { activeTab, buildSections, sectionFor } from './sections';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
+import { activeTab, buildSections, featureForPath, sectionFor } from './sections';
 
 export function SectionTabs() {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
   const { data: channels } = useWorkspaceChannels();
+  const plan = usePlan();
   const section = sectionFor(pathname, buildSections(channels?.enabled));
   if (!section || section.tabs.length < 2) return null;
   const current = activeTab(pathname, section);
@@ -27,6 +30,7 @@ export function SectionTabs() {
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
         {section.tabs.map((tab) => {
           const active = current?.href === tab.href;
+          const feature = featureForPath(tab.href);
           return (
             <li key={tab.href}>
               <Link
@@ -40,6 +44,7 @@ export function SectionTabs() {
                 )}
               >
                 {label(tab)}
+                {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
               </Link>
             </li>
           );

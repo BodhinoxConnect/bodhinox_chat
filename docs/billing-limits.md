@@ -19,6 +19,32 @@ action.
 The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue.ts`
 (a unit test checks that this page names every key).
 
+## Features
+
+A plan's `features` switch whole features on or off; a missing key is off. A locked feature
+never deletes anything and never refuses inbound (customer messages, Meta webhooks, lead
+forms): it refuses new actions with 402 `plan_limit`, and the app keeps the page in the
+navigation with an Upgrade pill and shows "not in your plan" in place of the page. Plan
+values since `20261229000000_plan_feature_locks` (which re-pinned every subscription to
+these versions and queued the downgrade archive for each moved workspace):
+
+| Key | free | basic | pro | scale | enterprise | Where it is checked |
+|---|---|---|---|---|---|---|
+| `instagram` | on | on | on | on | on | Instagram connection and messaging |
+| `broadcasts` | off | on | on | on | on | creating a campaign (`create-campaign.ts`, `broadcast-core.ts` for `/api/whatsapp/broadcast` and `/api/v1`, `api-campaign.ts`, Instagram campaigns), test sends, scheduling and resuming (`/api/broadcasts/:id/schedule` PATCH, `/api/whatsapp/broadcast/:id/resume`), each scheduled-automation occurrence (`scheduled-audience.ts`, turned off on refusal) and each dispatch pass (`broadcastDispatchable`: a campaign already queued is held, nothing more is sent, Resume after upgrading). Cancelling and reading results stay allowed |
+| `campaign_scheduling`, `click_tracking`, `contact_export`, `appointments`, `storefront` | off | on | on | on | on | as before |
+| `ai_assistant` | off | on | on | on | on | `reserveAi` before every provider call and `requireAiBudget` (playground, helpers, generators, flow AI step, goals, intents); AI auto-reply is skipped on inbound (the message is stored and routed as with AI off; a handoff-on-unavailable setting still hands the chat over); creating and updating AI agents; adding, editing, re-crawling and re-indexing knowledge sources; turning on and approving Instagram AI comment replies |
+| `meta_ads` | off | on | on | on | on | every `/api/meta-ads/*` mutation except disconnecting, dismissing or rechecking a change, resolving conversions and turning a rule off. Lead and ad webhooks keep being stored |
+| `online_meetings`, `courier_shipping`, `retargeting`, `api_campaigns`, `workspace_attributes` | off | off | on | on | on | as before |
+| `api_access` | off | off | on | on | on | creating API keys and webhook endpoints; every `/api/v1/*` request answers 402 `plan_limit`; outbound webhook events are not queued while off (`dispatchWebhookEvent`, payment-link webhooks). Listing and revoking keys and endpoints stay allowed |
+| `advanced_reports` | off | off | on | on | on | `/api/analytics` team, agents, campaigns and campaign comparison; saved reports, report files, schedules and share links (`/api/analytics/reports*`, `/api/reports/shared/*`). The analytics overview and conversations stay. Already scheduled report runs are not stopped |
+| `member_channel_access` | off | off | on | on | on | restricting a member to some channels (`setMemberChannels`, mode `selected`). Stored restrictions stay enforced; opening a member up to every channel stays allowed |
+| `audit_log` | off | off | off | on | on | reading `/api/audit-log` and its export; rows are always written |
+
+`FEATURE_GROUPS` in the catalogue orders the features for the plan panel, the pricing page
+comparison and the console. The pricing page and the plan picker read the features and the
+headline counts (`HEADLINE_LIMITS`) from the live plan rows.
+
 ## Policies
 
 | Policy | At or over the limit |

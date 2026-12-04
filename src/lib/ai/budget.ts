@@ -36,7 +36,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { getEntitlements, limitMessage, PlanLimitError, requireWithinLimit } from '@/lib/billing/entitlements';
+import { featureMessage, getEntitlements, limitMessage, PlanLimitError, requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { aiCreditLimitQuarters, aiCreditState, aiTokensUsed, requireAiCreditRoom } from '@/lib/billing/limits';
 import {
   ledgerKey, newRequestKey, recordUsage, releaseUsage, reserveAiCredits, reserveUsage, settleAiCredits, settleUsage,
@@ -104,6 +104,8 @@ export async function reserveAi(accountId: string, sourceKey: string, input: { s
   try {
     return await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const e = await getEntitlements(tx, accountId);
+      // A plan without AI: refused before anything is held (no usage notice; callers on inbound skip quietly).
+      if (!e.features.ai_assistant) throw new PlanLimitError(featureMessage(e.planName, 'ai_assistant'));
       const cap = input.workspaceCap ? await workspaceTokenCap(tx, accountId) : null;
       const planTokens = e.limits.ai_tokens_monthly;
       const credits = e.limits.ai_messages;
@@ -279,6 +281,7 @@ export async function requireAiBudget(
   const wanted = Math.max(1, Math.ceil(maxTokens));
   try {
     await withTenant({ accountId }, async (tx) => {
+      await requireFeature(tx, accountId, 'ai_assistant');
       const used = await aiTokensUsed(tx, accountId);
       await requireWithinLimit(tx, accountId, 'ai_tokens_monthly', used + wanted).catch((error) => {
         throw error instanceof PlanLimitError ? new AiPlanLimitError(error.message, 'ai_tokens_monthly') : error;

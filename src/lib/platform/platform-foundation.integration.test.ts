@@ -279,7 +279,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect((await auth.query("SELECT billing_assign_initial_plan($1,'free') AS ok", [fresh])).rows[0].ok).toBe(true);
     expect((await auth.query("SELECT billing_assign_initial_plan($1,'basic') AS ok", [fresh])).rows[0].ok).toBe(false); // already has a row
     const sub = await owner.query('SELECT s.plan_id, s.status, s.provider_subscription_id, v.version FROM account_subscriptions s JOIN plan_versions v ON v.id=s.plan_version_id WHERE s.account_id=$1', [fresh]);
-    expect(sub.rows[0]).toEqual({ plan_id: 'free', status: 'active', provider_subscription_id: null, version: 1 });
+    // Pinned to the plan's current version (published versions move it past 1).
+    const current = (await owner.query("SELECT current_version FROM plans WHERE id='free'")).rows[0].current_version;
+    expect(sub.rows[0]).toEqual({ plan_id: 'free', status: 'active', provider_subscription_id: null, version: current });
     expect((await owner.query('SELECT count(*)::int AS n FROM account_subscriptions WHERE account_id=$1', [accountA])).rows[0].n).toBe(0);
     await expect(auth.query("SELECT billing_assign_initial_plan($1,'nope')", [fresh])).rejects.toThrow(/unknown_plan/);
   });

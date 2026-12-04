@@ -19,6 +19,7 @@ import { openShare, ShareError } from '@/lib/analytics/report-shares';
 import { getReportFile, reportContentType } from '@/lib/analytics/report-storage';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 const tApi = getT('Api');
@@ -37,6 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
       if (UUID.test(shareId)) login.searchParams.set('next', `/reports/shared/${shareId.toLowerCase()}`);
       return NextResponse.redirect(login, { status: 303, headers: PRIVATE });
     }
+    await requirePlanFeature(session, 'advanced_reports');
     const limit = await checkRateLimit(`reportShareOpen:${session.userId}`, { limit: 30, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     let opened;

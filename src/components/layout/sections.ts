@@ -1,6 +1,7 @@
 // The navigation: the sidebar's sections, each section's pages as tabs above the page, and the
 // header breadcrumb. Pure: no React. Every existing page keeps its URL; this only groups them.
 import { ALL_INBOXES_PATH, channelPath, type InstagramTool } from '@/lib/channels/routes';
+import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { Channel } from '@/types';
 
 export type SectionId =
@@ -160,6 +161,23 @@ export function activeTab(pathname: string, section: Section): SectionTab | null
   }
   if (/^\/(flows|whatsapp\/flows|instagram\/flows)(\/|$)/.test(pathname)) return section.tabs.find((tab) => tab.href === '/automation') ?? null;
   return null;
+}
+
+// Pages a plan feature unlocks. The page stays in the navigation with an Upgrade pill and shows
+// the locked state in place of its content; the server refuses the actions either way. A sent or
+// scheduled campaign's own page stays open, so its results and Cancel stay reachable.
+const PAGE_FEATURES: readonly (readonly [RegExp, Feature])[] = [
+  [/^\/broadcasts(?:\/new)?\/?$/, 'broadcasts'],
+  [/^\/ads(?:\/|$)/, 'meta_ads'],
+  [/^\/agents(?:\/|$)/, 'ai_assistant'],
+  [/^\/analytics\/(?:team|campaigns)(?:\/|$)/, 'advanced_reports'],
+  [/^\/reports(?:\/|$)/, 'advanced_reports'],
+];
+
+/** The plan feature a page (or nav link) needs, or null when every plan has it. */
+export function featureForPath(href: string): Feature | null {
+  const path = href.split(/[?#]/)[0];
+  return PAGE_FEATURES.find(([page]) => page.test(path))?.[1] ?? null;
 }
 
 /** Pages outside every section, named on their own in the header. */

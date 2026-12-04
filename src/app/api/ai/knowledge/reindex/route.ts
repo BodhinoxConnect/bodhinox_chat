@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requirePlanFeature } from '@/lib/billing/feature-gate'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
@@ -30,6 +31,7 @@ export async function POST() {
     const { db, accountId, userId, role } = await requireRole('admin')
     const limit = await checkRateLimit(`ai-kb-reindex:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
+    await requirePlanFeature({ accountId, userId, role }, 'ai_assistant')
 
     const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
       db,

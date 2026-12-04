@@ -19,7 +19,9 @@ import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import { addChannelPrompt } from '@/components/layout/page-search-navigation';
-import { buildSections, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
+import { buildSections, featureForPath, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import {
   BarChart3,
   Check,
@@ -278,6 +280,9 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
   const t = useTranslations('Sidebar');
   const Icon = SECTION_ICONS[section.id];
   const label = t(section.labelKey);
+  const plan = usePlan();
+  const feature = featureForPath(section.href);
+  const locked = feature !== null && !planAllows(plan, feature);
   return (
     <li>
       <Link
@@ -296,6 +301,7 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
           ? <KhagaIcon className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
           : <Icon className={cn('h-[18px] w-[18px]', active && 'text-primary')} />}
         <span className="flex-1">{label}</span>
+        {locked && <UpgradePill />}
         {attention && (
           <span data-nav-attention="" role="img" aria-label={t('groups.needsAttention')} title={t('groups.needsAttention')}
             className="h-2 w-2 rounded-full bg-amber-500" />

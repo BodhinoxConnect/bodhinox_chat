@@ -12,6 +12,7 @@ import { getT } from '@/lib/i18n/translate'
 import { tenantOf } from '@/lib/audience/http'
 import { textBytes } from '@/lib/ai/knowledge-sources'
 import { requireKnowledgeRoom } from '@/lib/billing/limits'
+import { requireFeature } from '@/lib/billing/entitlements'
 import { withTenant } from '@/lib/db/tenant'
 
 const t = getT('Api')
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
     }
 
     const doc = await withTenant(tenantOf(ctx), async (tx) => {
+      await requireFeature(tx, accountId, 'ai_assistant')
       await requireKnowledgeRoom(tx, accountId, textBytes(content))
       return (await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO ai_knowledge_documents(account_id, created_by, title, content)
