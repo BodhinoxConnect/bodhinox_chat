@@ -7,7 +7,8 @@
 // finds or creates the conversation. Instagram chats can only be started by
 // the customer, so an Instagram choice opens an existing chat or says so.
 // With two or more connected numbers a "Send from" picker chooses the number
-// (the default one first): its conversation opens, or the template starts one there.
+// (the default one first): its conversation opens, or the template starts one there,
+// and the template picker lists only that number's templates (its WABA).
 import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -86,6 +87,7 @@ export function NewMessageDialog({
   const defaultNumberId = sendable.find((n) => n.is_default)?.id ?? null;
   const [chosenNumber, setChosenNumber] = useState<string | null>(null);
   const fromNumber = sendable.length > 1 ? (chosenNumber ?? defaultNumberId) : null;
+  const fromWaba = fromNumber ? (sendable.find((n) => n.id === fromNumber)?.waba_id ?? null) : undefined;
   const [search, setSearch] = useState("");
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [searching, setSearching] = useState(false);
@@ -333,7 +335,8 @@ export function NewMessageDialog({
           </form>
         </DialogContent>
       </Dialog>
-      <TemplatePicker open={templateOpen} onOpenChange={setTemplateOpen} onSelect={(template, values) => void sendTemplate(template, values)} />
+      <TemplatePicker open={templateOpen} onOpenChange={setTemplateOpen} numberWabaId={fromWaba}
+        onSelect={(template, values) => void sendTemplate(template, values)} />
     </>
   );
 }

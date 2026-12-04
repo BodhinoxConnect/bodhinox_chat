@@ -95,3 +95,14 @@ export function wizardFormProblem(wizard: WizardId, values: Record<string, strin
   if (choices.words === 'specific' && keywordList(values.keywords ?? '').length === 0) return { field: 'keywords', problem: 'keywords' };
   return null;
 }
+
+/**
+ * The username the preview shows: the account the posts are picked from, or
+ * the only account. With two or more accounts and no posts picker (story
+ * leads), none: the caller shows "your account".
+ */
+export function previewHandle(accounts: { id: string; username?: string | null }[], postsAccount: string | null): string | null {
+  const account = accounts.length === 1 ? accounts[0]
+    : postsAccount ? accounts.find((a) => a.id === postsAccount) : undefined;
+  return account?.username ?? null;
+}

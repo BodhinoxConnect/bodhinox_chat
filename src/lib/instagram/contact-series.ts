@@ -14,6 +14,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { addDays, type AnalyticsRange } from '@/lib/analytics/range';
+import { accountFilterSql } from './account-filter';
 
 export interface ContactSeriesPoint {
   day: string;
@@ -45,20 +46,21 @@ export function buildContactSeries(days: readonly string[], before: number, adde
   });
 }
 
-/** The series for a range (one point per local day). */
+/** The series for a range (one point per local day), on one Instagram account when given. */
 export async function instagramContactSeries(tx: TenantTransaction, accountId: string,
-  range: AnalyticsRange): Promise<ContactSeriesPoint[]> {
+  range: AnalyticsRange, instagramAccountId: string | null = null): Promise<ContactSeriesPoint[]> {
   const tz = range.timezone;
+  const onIdentity = accountFilterSql(Prisma.sql`i.instagram_account_id`, instagramAccountId);
   const from = range.from.toISOString();
   const to = range.to.toISOString();
   const [{ before }] = await tx.$queryRaw<{ before: number }[]>(Prisma.sql`
     SELECT count(DISTINCT i.contact_id)::int AS before FROM contact_channel_identities i
-    WHERE i.account_id=${accountId}::uuid AND i.channel='instagram' AND i.created_at < ${from}::timestamptz`);
+    WHERE i.account_id=${accountId}::uuid AND i.channel='instagram' AND i.created_at < ${from}::timestamptz ${onIdentity}`);
   // A contact with two Instagram identities counts once, on its first.
   const added = await tx.$queryRaw<{ day: string; count: number }[]>(Prisma.sql`
     SELECT to_char((first_seen AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS day, count(*)::int AS count
     FROM (SELECT i.contact_id, min(i.created_at) AS first_seen FROM contact_channel_identities i
-          WHERE i.account_id=${accountId}::uuid AND i.channel='instagram' GROUP BY i.contact_id) firsts
+          WHERE i.account_id=${accountId}::uuid AND i.channel='instagram' ${onIdentity} GROUP BY i.contact_id) firsts
     WHERE first_seen >= ${from}::timestamptz AND first_seen < ${to}::timestamptz
     GROUP BY 1`);
   const active = await tx.$queryRaw<{ day: string; count: number }[]>(Prisma.sql`
@@ -67,6 +69,7 @@ export async function instagramContactSeries(tx: TenantTransaction, accountId: s
     JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
     WHERE m.account_id=${accountId}::uuid AND c.channel='instagram' AND m.sender_type='customer'
       AND m.created_at >= ${from}::timestamptz AND m.created_at < ${to}::timestamptz
+      ${accountFilterSql(Prisma.sql`c.instagram_account_id`, instagramAccountId)}
     GROUP BY 1`);
   return buildContactSeries(rangeDays(range), before ?? 0,
     new Map(added.map((row) => [row.day, row.count])), new Map(active.map((row) => [row.day, row.count])));

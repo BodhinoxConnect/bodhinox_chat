@@ -4141,7 +4141,8 @@
       "needsMessageAccess": "Los clientes deben activar “Permitir acceso a los mensajes” en Instagram; si no, estos disparadores no se ejecutan.",
       "defaultReply": {
         "help": "Se ejecuta cuando un mensaje no inicia ningún otro flujo y ningún flujo espera respuesta.",
-        "oneOnly": "Solo puede haber una respuesta predeterminada activa por canal."
+        "oneOnly": "Solo puede haber una respuesta predeterminada activa por canal.",
+        "accountHelp": "Una respuesta para una cuenta se usa en esa cuenta en lugar de la de todas las cuentas."
       },
       "igComment": {
         "help": "Se inicia cuando alguien comenta tu publicación.",
@@ -17693,7 +17694,10 @@
       "inactive": "Desactivada",
       "saved": "Respuesta predeterminada actualizada.",
       "saveFailed": "No se pudo guardar la respuesta predeterminada. Inténtalo de nuevo.",
-      "adminOnly": "Solo los administradores pueden cambiar la respuesta predeterminada."
+      "adminOnly": "Solo los administradores pueden cambiar la respuesta predeterminada.",
+      "forAccount": "Respuesta para",
+      "allAccounts": "Todas las cuentas (si una cuenta no tiene la suya)",
+      "usesFallback": "Esta cuenta usa la respuesta de todas las cuentas."
     },
     "quickAutomations": {
       "title": "Automatizaciones rápidas",

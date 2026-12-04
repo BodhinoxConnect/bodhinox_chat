@@ -259,6 +259,20 @@ export function defaultReplyApplies(message: ParsedInbound, facts: InstagramInbo
 }
 
 /**
+ * Whether a default_reply trigger answers a conversation on this Instagram
+ * account (null: not an Instagram conversation): one tied to the account
+ * answers it; the workspace-wide one (no account) answers only when no
+ * default reply of the account's own is live (`accountHasOwn`); one tied to
+ * another account never does.
+ */
+export function defaultReplyForAccount(cfg: { instagram_account_id?: unknown; frequency?: unknown } | null | undefined,
+  instagramAccountId: string | null, accountHasOwn: boolean): boolean {
+  const own = typeof cfg?.instagram_account_id === "string" && cfg.instagram_account_id ? cfg.instagram_account_id : null;
+  if (own) return own === instagramAccountId;
+  return !accountHasOwn;
+}
+
+/**
  * Whether a message may start an outside_hours flow: an ordinary message (not
  * a form or a cart, not one of our postback codes) while the workspace is
  * closed. No working hours set means always open, so it never fires.

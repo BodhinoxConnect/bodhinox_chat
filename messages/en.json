@@ -4141,7 +4141,8 @@
       "needsMessageAccess": "Customers need “Allow access to messages” turned on in Instagram, or these triggers do not run.",
       "defaultReply": {
         "help": "Runs when a message starts no other flow and no flow is waiting for a reply.",
-        "oneOnly": "Only one default reply can be live per channel."
+        "oneOnly": "Only one default reply can be live per channel.",
+        "accountHelp": "A reply for one account is used for that account instead of the one for all accounts."
       },
       "igComment": {
         "help": "Starts when someone comments on your post.",
@@ -17693,7 +17694,10 @@
       "inactive": "Off",
       "saved": "Default reply updated.",
       "saveFailed": "Couldn’t save the default reply. Try again.",
-      "adminOnly": "Only admins can change the default reply."
+      "adminOnly": "Only admins can change the default reply.",
+      "forAccount": "Reply for",
+      "allAccounts": "All accounts (used when an account has none)",
+      "usesFallback": "This account uses the reply for all accounts."
     },
     "quickAutomations": {
       "title": "Quick automations",
