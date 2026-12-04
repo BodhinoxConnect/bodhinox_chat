@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -827,7 +827,7 @@ const STATUS_KEY: Record<Exclude<ItemStatus, "testing">, "live" | "stopped" | "d
 };
 
 /** The list's columns: name, starts when, status, runs, CTR, modified, live, menu (name, live and menu below lg). */
-const ROW_GRID = "lg:grid-cols-[minmax(0,1.7fr)_minmax(0,2fr)_80px_56px_52px_92px_52px_34px]";
+const ROW_GRID = "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_80px_56px_52px_88px_52px_34px]";
 
 /** The status pill's colours: Live green, Testing blue, Stopped amber, Draft and Archived grey. */
 const STATUS_TONE: Record<ItemStatus, string> = {
@@ -942,6 +942,8 @@ function AutomationRow({
   const tSection = useTranslations("Flows.channelSection");
   const tList = useTranslations("AutomationList");
   const format = useFormatter();
+  // Re-render every minute so "9 hours ago" stays current; passing now also keeps next-intl quiet.
+  const now = useNow({ updateInterval: 60_000 });
   const sentences = itemSentences(item);
   const both = item.channel === "any";
   const singleChannel: Channel | null = item.channel === "any" ? null : item.channel;
@@ -951,7 +953,7 @@ function AutomationRow({
   const live = item.status === "active";
   const switchable = canSwitch(item) && canCreate;
   const runsLabel = item.kind === "sequence" ? tList("subscribers") : tRow("runs");
-  const modified = format.relativeTime(new Date(item.updatedAt));
+  const modified = format.relativeTime(new Date(item.updatedAt), now);
   const creatorName = creator
     ? t("createdBy", { name: creator.kind === "name" ? creator.name : creator.kind === "teammate" ? t("creatorTeammate") : t("creatorUnknown") })
     : null;

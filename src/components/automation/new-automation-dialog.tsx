@@ -114,6 +114,8 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const t = useTranslations('AutomationList.dialog');
   const tList = useTranslations('Flows.list');
   const tChannel = useTranslations('Inbox.channel');
+  // Read at render: the templates' own name/description are made at module load, before the browser has the messages.
+  const tStarter = useTranslations('StarterAutomations');
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>(initialChannel);
   const [mode, setMode] = useState<'gallery' | 'scratch'>('gallery');
@@ -125,7 +127,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const quickCards: QuickCard[] = RULE_TEMPLATES.filter((slug) => templateOnChannel(AUTOMATION_TEMPLATES[slug], channel)).map((slug) => {
     const tpl = AUTOMATION_TEMPLATES[slug];
     return {
-      id: slug, name: tpl.name, description: tpl.description, icon: RULE_ICON[slug], trigger: tpl.trigger_type, goals: RULE_GOALS[slug],
+      id: slug, name: tStarter(`${slug}.name`), description: tStarter(`${slug}.description`), icon: RULE_ICON[slug], trigger: tpl.trigger_type, goals: RULE_GOALS[slug],
       onUse: () => router.push(`${channelPath(channel, 'automationNew')}?template=${slug}`),
     };
   });
