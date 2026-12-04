@@ -98,7 +98,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
         <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="outline-none" title={t(`hint.${view.status}`)}>{t('title')}</h3>
         <ConsentChip contact={contact} />
       </div>
-      <p className="text-muted-foreground mt-1.5 text-[13px] leading-5">
+      <p className="text-muted-foreground mt-1 text-[12px] leading-[18px]">
         {view.at
           ? t('since', {
               when: format.dateTime(new Date(view.at), { dateStyle: 'medium' }),
@@ -108,14 +108,14 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
       </p>
 
       {canEdit && !confirming && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {view.status !== 'opted_in' && (
             <button
               ref={optInRef}
               type="button"
               disabled={busy}
               onClick={openConfirm}
-              className="bg-muted hover:bg-muted/70 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 disabled:opacity-50"
+              className="bg-muted hover:bg-muted/70 inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold transition-colors duration-150 disabled:opacity-50"
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
               {t('recordOptIn')}
@@ -126,7 +126,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
               type="button"
               disabled={busy}
               onClick={() => void change('opted_out')}
-              className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium text-red-700 transition-colors duration-150 disabled:opacity-50 dark:text-red-300"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2 -ml-2 text-[12px] font-medium text-red-700 transition-colors duration-150 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
             >
               {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
               {t('optOut')}

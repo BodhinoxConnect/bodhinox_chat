@@ -234,105 +234,104 @@ export function ContactSidebar({
     >
       <ScrollArea className="min-h-0 flex-1">
         <div className="studio-panel-body pb-5">
-          {/* Who this is: avatar with its channel, name, handle and a way to the full contact. */}
-          {/* Compact chat profile: tools on one line, then the avatar beside name and number. */}
-          <div className="border-border border-b px-3 pt-2 pb-3">
-            <div className="flex items-center justify-between">
-              {onCollapse ? (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={tThread('hideContactPanel')}
-                  title={tThread('hideContactPanel')}
-                  disabled={busy}
-                  onClick={onCollapse}
-                  className="text-muted-foreground"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              ) : (
-                <span />
-              )}
+          {/* Who this is: a centred profile card; the panel tools float in its corners and quick actions sit under the name. */}
+          <div className="relative px-4 pt-5 pb-4">
+            {onCollapse && (
               <Button
+                type="button"
                 size="icon-sm"
                 variant="ghost"
-                aria-label={t('refresh')}
-                title={t('refresh')}
-                disabled={loading || busy}
-                onClick={refreshAll}
-                className="text-muted-foreground"
+                aria-label={tThread('hideContactPanel')}
+                title={tThread('hideContactPanel')}
+                disabled={busy}
+                onClick={onCollapse}
+                className="text-muted-foreground absolute top-2 left-2"
               >
-                <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+                <ChevronRight className="size-4" />
               </Button>
-            </div>
-            <div className="mt-1 flex min-w-0 items-center gap-3">
-            <div
-              className={cn(
-                'relative flex size-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold',
-                avatarTone(current.name || handle)
-              )}
-            >
-              {current.avatar_url ? (
-                // Existing contact avatars may come from connected WhatsApp accounts.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={current.avatar_url} alt="" className="size-11 rounded-full object-cover" />
-              ) : (
-                initials(current.name || handle)
-              )}
-              <span
-                aria-hidden
-                className={cn(
-                  'ring-card absolute right-0 bottom-0 size-3 rounded-full ring-2',
-                  channel === 'instagram'
-                    ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600'
-                    : 'bg-emerald-500'
-                )}
-              />
-            </div>
-            <div className="flex min-w-0 flex-col items-start">
-            <h3 className="max-w-full truncate text-[15px] leading-5 font-semibold tracking-[-0.01em]">
-              {current.name || handle}
-            </h3>
-            {/* An Instagram-only contact has no phone or WhatsApp handle. */}
-            {!handle ? null : handleMasked ? (
-              <span className="text-muted-foreground mt-0.5 inline-flex max-w-full text-[13px] break-all">{handle}</span>
-            ) : (
-              <button
-                className="text-muted-foreground hover:text-foreground mt-0.5 inline-flex max-w-full items-center gap-1.5 text-[13px] transition-colors duration-150"
-                aria-label={t('copyPhone')}
-                title={t('copyPhone')}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(handle);
-                    setCopied(true);
-                  } catch {
-                    setError(t('copyError'));
-                  }
-                }}
-              >
-                <span className="break-all">{handle}</span>
-                {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-60" />}
-              </button>
             )}
-              {/* The channel and its number or account, as one quiet line. */}
-              <span data-panel-section="channel" className="text-muted-foreground mt-0.5 inline-flex max-w-full min-w-0 items-center text-[12px]">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('refresh')}
+              title={t('refresh')}
+              disabled={loading || busy}
+              onClick={refreshAll}
+              className="text-muted-foreground absolute top-2 right-2"
+            >
+              <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+            </Button>
+            <div className="flex min-w-0 flex-col items-center text-center">
+              <div
+                className={cn(
+                  'relative flex size-16 shrink-0 items-center justify-center rounded-full text-[20px] font-semibold shadow-sm',
+                  avatarTone(current.name || handle)
+                )}
+              >
+                {current.avatar_url ? (
+                  // Existing contact avatars may come from connected WhatsApp accounts.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
+                ) : (
+                  initials(current.name || handle)
+                )}
+                <span
+                  aria-hidden
+                  className={cn(
+                    'ring-card absolute right-0.5 bottom-0.5 size-3.5 rounded-full ring-[3px]',
+                    channel === 'instagram'
+                      ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600'
+                      : 'bg-emerald-500'
+                  )}
+                />
+              </div>
+              <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
+                {current.name || handle}
+              </h3>
+              {/* An Instagram-only contact has no phone or WhatsApp handle. */}
+              {!handle ? null : handleMasked ? (
+                <span className="text-muted-foreground inline-flex max-w-full text-[13px] break-all">{handle}</span>
+              ) : (
+                <button
+                  className="text-muted-foreground hover:text-foreground group inline-flex max-w-full items-center gap-1.5 text-[13px] tabular-nums transition-colors duration-150"
+                  aria-label={t('copyPhone')}
+                  title={t('copyPhone')}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(handle);
+                      setCopied(true);
+                    } catch {
+                      setError(t('copyError'));
+                    }
+                  }}
+                >
+                  <span className="break-all">{handle}</span>
+                  {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
+                </button>
+              )}
+              {/* The channel and its number or account, as one quiet pill. */}
+              <span
+                data-panel-section="channel"
+                className="bg-muted text-muted-foreground mt-2 inline-flex h-6 max-w-full min-w-0 items-center rounded-full px-2.5 text-[11px] font-medium"
+              >
                 <span className="sr-only">{t('channel')}: </span>
                 <span className="truncate">{tChannel(channel)}</span>
                 {accountBadge}
               </span>
-              <Link
-                href={`/contacts/${encodeURIComponent(contact.id)}`}
-                className="text-primary mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold hover:underline"
-              >
-                <UserRound className="size-3" aria-hidden />
-                {t('viewContact')}
-              </Link>
-              {/* Started from an ad (moved here from the thread header); nothing otherwise. */}
+              {/* Started from an ad; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && (
-                <span className="mt-1 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
               )}
             </div>
+            {/* Quick actions, one tap each. */}
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <Link
+                href={`/contacts/${encodeURIComponent(contact.id)}`}
+                className="bg-muted hover:bg-muted/70 text-foreground inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12px] font-semibold transition-colors duration-150"
+              >
+                <UserRound className="size-3.5" aria-hidden />
+                {t('viewContact')}
+              </Link>
             </div>
           </div>
           {error && (
@@ -361,12 +360,12 @@ export function ContactSidebar({
                 }}
               />}
               {conversationId && (
-                <details open data-panel-section="automation">
-                  <summary className={summaryClass}><h3 title={tPanel('automationHint')}>{tPanel('automation')}</h3></summary>
-                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+                <section data-panel-section="automation" className="!py-2.5">
+                  <div className="flex min-h-8 min-w-0 items-center justify-between gap-2">
+                    <h3 className="shrink-0" title={tPanel('automationHint')}>{tPanel('automation')}</h3>
                     <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
                   </div>
-                </details>
+                </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
