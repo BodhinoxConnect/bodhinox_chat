@@ -29,6 +29,7 @@ import { TemplatePhonePreview } from '@/components/templates/template-phone-prev
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 
 type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
 // Details (the channel) comes first only when the workspace has two channels to choose from.
@@ -60,6 +61,7 @@ function NewBroadcastWizard() {
   const editingDraft = params.get('draft') === '1';
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
+  const { account } = useAuth();
   const locale = useLocale();
   const { data: channelState } = useWorkspaceChannels();
   const enabled = channelState?.enabled ?? ['whatsapp'];
@@ -497,7 +499,7 @@ function NewBroadcastWizard() {
           </p>
         )}
         {channel === 'instagram' ? (
-          <PhoneFrame who={tc('message.yourBusiness')}>
+          <PhoneFrame who={account?.name || tc('message.yourBusiness')}>
             <TextBubble text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
           </PhoneFrame>
         ) : (

@@ -178,7 +178,7 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
               <span className="text-foreground block text-xl leading-tight font-bold tabular-nums">
                 {card.value}
               </span>
-              <span className="text-muted-foreground block truncate text-xs">{t(card.key)}</span>
+              <span className="text-muted-foreground line-clamp-2 text-xs leading-tight">{t(card.key)}</span>
             </span>
             <ChevronRight aria-hidden className={ATTENTION_CHEVRON} />
           </Link>
@@ -189,7 +189,7 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
             <span className="text-foreground block text-xl leading-tight font-bold tabular-nums">
               {data.attention.failed}
             </span>
-            <span className="text-muted-foreground block truncate text-xs">{t('failed')}</span>
+            <span className="text-muted-foreground line-clamp-2 text-xs leading-tight">{t('failed')}</span>
           </span>
           <ChevronRight aria-hidden className={ATTENTION_CHEVRON} />
         </a>

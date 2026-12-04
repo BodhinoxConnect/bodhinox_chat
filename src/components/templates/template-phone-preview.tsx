@@ -8,6 +8,7 @@
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 import { PhoneFrame } from '@/components/broadcasts/broadcast-display';
 import { TemplatePreview } from './template-preview';
 import type { TemplateDraftInput } from './types';
@@ -19,8 +20,9 @@ export function TemplatePhonePreview({ template, empty, className }: {
   className?: string;
 }) {
   const t = useTranslations('Campaigns.message');
+  const { account } = useAuth();
   return (
-    <PhoneFrame who={t('yourBusiness')} className={className}>
+    <PhoneFrame who={account?.name || t('yourBusiness')} className={className}>
       {template ? <TemplatePreview template={template} bare /> : empty}
     </PhoneFrame>
   );

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from 'next/link'
-import { UserPlus, Briefcase, Radio, Zap, ArrowUpRight, House } from 'lucide-react'
+import { UserPlus, Briefcase, Radio, Zap, House } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { useTranslations } from 'next-intl'
@@ -41,7 +41,7 @@ export function QuickActions() {
   ]
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-2.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2.5">
       {actions.map((a) => {
         const Icon = a.icon
         return (
@@ -53,8 +53,7 @@ export function QuickActions() {
             <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 ${a.tint}`}>
               <Icon className="h-4 w-4" />
             </div>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{t(a.labelKey as string)}</span>
-            <ArrowUpRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors duration-150 group-hover:text-foreground sm:block" aria-hidden />
+            <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>
           </Link>
         )
       })}

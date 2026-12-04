@@ -80,7 +80,17 @@ import {
   AtSign,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
-import { formatDistanceToNow } from 'date-fns';
+import { format } from 'date-fns';
+
+/** The row's last-message time, short like a phone's chat list: now, 5m, 7h, 3d, then the date. */
+export function shortAgo(at: Date, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`;
+  return format(at, 'd MMM');
+}
 import { useFormatter, useTranslations } from 'next-intl';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -1059,13 +1069,14 @@ export function ConversationList({
               role="tab"
               aria-selected={on}
               onClick={() => setChannelFilter(value)}
+              title={value ? tc(value) : undefined}
               className={cn(
                 'flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2',
                 on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               {value && <ChannelDot channel={value} />}
-              <span className="truncate">{value ? tc(value) : t('filterAll')}</span>
+              <span className={value ? 'sr-only' : 'truncate'}>{value ? tc(value) : t('filterAll')}</span>
               <span className="text-muted-foreground shrink-0 tabular-nums">{channelCounts[value ?? 'all']}</span>
             </button>
           );
@@ -1105,13 +1116,13 @@ export function ConversationList({
           aria-pressed={tab.on}
           onClick={tab.pick}
           className={cn(
-            'relative flex h-10 min-w-0 flex-1 items-center justify-center px-1 text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap uppercase transition-colors duration-150',
+            'relative flex h-10 min-w-0 flex-1 items-center justify-center gap-1 px-1 text-xs font-medium whitespace-nowrap transition-colors duration-150',
             tab.on
               ? 'text-primary after:bg-primary after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          <span className="truncate">{tab.label}</span>&nbsp;<span className="tabular-nums">({tab.count ?? 0})</span>
+          <span className="truncate">{tab.label}</span><span className="text-muted-foreground tabular-nums">{tab.count ?? 0}</span>
         </button>
       ))}
     </div>
@@ -1571,11 +1582,7 @@ function ConversationItem({
   }, [onSelect, conversation]);
   const shiftRef = useRef(false);
 
-  const timeAgo = conversation.last_message_at
-    ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        addSuffix: false,
-      })
-    : '';
+  const timeAgo = conversation.last_message_at ? shortAgo(new Date(conversation.last_message_at)) : '';
 
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>

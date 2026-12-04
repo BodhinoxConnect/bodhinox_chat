@@ -19050,9 +19050,7 @@
       "handled": "conversas atendidas",
       "solved": "resolvidas sem uma pessoa",
       "newLabel": "Novo",
-      "noChats": "ainda sem conversas",
-      "statusOn": "Ativado",
-      "statusOff": "Desativado",
+      "noChats": "ainda sem conversas",
       "test": "Testar agente",
       "edit": "Editar",
       "more": "Mais opções de {name}",
