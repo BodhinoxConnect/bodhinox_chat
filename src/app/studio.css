@@ -38,7 +38,9 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
 .studio-sidebar { --material-tint: var(--sidebar); }
 .studio-sidebar, .studio-header { background-color: var(--material-tint, var(--background)); }
-.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* The sidebar's scrollbar stays out of sight until the pointer is over it (or a link has focus). */
+.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s; }
+.studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
