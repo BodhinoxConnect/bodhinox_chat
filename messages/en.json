@@ -13472,6 +13472,7 @@
       "renewsOn": "Renews {interval} on {date}.",
       "endsOn": "Ends on {date}.",
       "trialBanner": "Your trial ends on {date}. The first payment is taken then.",
+      "trialPaidBanner": "Free trial until {date}, then {plan} at {price}.",
       "pastDueBanner": "A payment failed. The provider is retrying; you can also pay now.",
       "graceBanner": "Payment is overdue. Pay by {date} or automatic sending will be suspended.",
       "suspendedBanner": "This workspace is suspended: campaigns, flows, automations and AI replies are paused. Pay now to resume.",
@@ -13590,11 +13591,13 @@
       },
       "trial_ending": {
         "title": "Your {plan} trial ends on {date}",
-        "body": "Choose a plan in Settings → Plan & usage before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working."
+        "body": "Choose a plan in Settings → Plan & usage before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working.",
+        "bodyExtend": "Add a payment method in Settings → Plan & usage to extend your free trial to {days} days, or choose a plan before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working."
       },
       "trial_ended": {
         "title": "Your {plan} trial has ended",
-        "body": "Choose a plan in Settings → Plan & usage to keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working."
+        "body": "Choose a plan in Settings → Plan & usage to keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working.",
+        "bodyExtend": "Add a payment method in Settings → Plan & usage to extend your free trial to {days} days and keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working."
       },
       "addon_renewal_failed": {
         "title": "An add-on could not be renewed",
@@ -13625,7 +13628,9 @@
       "daysLeft": "{plan} trial: {days, plural, one {# day} other {# days}} left.",
       "ended": "Your {plan} trial has ended. Choose a plan to keep campaigns, flows, automations and AI replies running.",
       "paused": "Your {plan} trial has ended. Sending is paused until you choose a plan.",
-      "choose": "Choose a plan"
+      "choose": "Choose a plan",
+      "extend": "Add a payment method to extend your free trial to {days} days.",
+      "addPaymentMethod": "Add payment method"
     }
   },
   "AiAgentFoundation": {

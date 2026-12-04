@@ -2,7 +2,8 @@
 
 // The no-card trial a new workspace starts on (provider-less row with trial_ends_at): days left,
 // then that it ended, then that sending is paused. Shown to owners and admins who manage billing,
-// in the app shell (TrialBanner) and on the subscription card (trialText).
+// in the app shell (TrialBanner) and on the subscription card (trialText). While adding a payment
+// method would still extend the trial (overview.trialExtension), both say so and link to the plans.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -28,15 +29,17 @@ export function trialState(s: Pick<SubscriptionView, 'status' | 'trialEndsAt' | 
 
 export function useTrialText() {
   const t = useTranslations('Billing.trial');
-  return (state: TrialState, plan: string) =>
-    state.kind === 'left' ? t('daysLeft', { plan, days: state.days }) : t(state.kind, { plan });
+  return (state: TrialState, plan: string, extension: BillingOverview['trialExtension'] = null) => {
+    const text = state.kind === 'left' ? t('daysLeft', { plan, days: state.days }) : t(state.kind, { plan });
+    return extension ? `${text} ${t('extend', { days: extension.days })}` : text;
+  };
 }
 
 /** One quiet line under the header for owners and admins while the workspace is on (or just ended) a no-card trial. */
 export function TrialBanner() {
   const t = useTranslations('Billing.trial');
   const text = useTrialText();
-  const [view, setView] = useState<{ state: TrialState; plan: string } | null>(null);
+  const [view, setView] = useState<{ state: TrialState; plan: string; extension: BillingOverview['trialExtension'] } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -44,7 +47,7 @@ export function TrialBanner() {
       .then((r) => (r.ok ? (r.json() as Promise<BillingOverview>) : null))
       .then((body) => {
         const state = body?.can_manage ? trialState(body.subscription) : null;
-        if (live) setView(state && body?.subscription ? { state, plan: body.subscription.planName } : null);
+        if (live) setView(state && body?.subscription ? { state, plan: body.subscription.planName, extension: body.trialExtension ?? null } : null);
       })
       .catch(() => undefined);
     return () => { live = false; };
@@ -53,8 +56,8 @@ export function TrialBanner() {
   if (!view) return null;
   return (
     <p role="status" data-testid="trial-banner" className="border-border bg-muted text-foreground mb-4 flex flex-wrap items-center gap-x-2 rounded-lg border px-3 py-2 text-sm">
-      <span>{text(view.state, view.plan)}</span>
-      <Link href={PLAN_LINK} className="text-primary font-medium underline-offset-4 hover:underline">{t('choose')}</Link>
+      <span>{text(view.state, view.plan, view.extension)}</span>
+      <Link href={PLAN_LINK} className="text-primary font-medium underline-offset-4 hover:underline">{t(view.extension ? 'addPaymentMethod' : 'choose')}</Link>
     </p>
   );
 }

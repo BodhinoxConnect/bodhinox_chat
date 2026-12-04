@@ -27,6 +27,8 @@ export interface NoticeValues {
   /** ISO date shown to the reader (grace end, period end). */
   date?: string | null;
   number?: string;
+  /** A no-card trial notice: the total days a payment method extends the trial to (body uses bodyExtend). */
+  days?: number;
 }
 
 const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
@@ -35,8 +37,10 @@ const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
 /** Title and body for a notice, in the app's locale (or the given one, for email). */
 export function noticeText(notice: BillingNotice, values: NoticeValues, locale?: AppLocale): { title: string; body: string } {
   const t = locale ? getLocaleT(locale, 'Billing.notices') : getT('Billing.notices');
-  const v = { plan: values.plan ?? '', date: dateText(values.date, locale), number: values.number ?? '' };
-  return { title: t(`${notice}.title`, v), body: t(`${notice}.body`, v) };
+  const days = typeof values.days === 'number' && Number.isInteger(values.days) && values.days > 0 ? values.days : 0;
+  const v = { plan: values.plan ?? '', date: dateText(values.date, locale), number: values.number ?? '', days };
+  const extend = days > 0 && (notice === 'trial_ending' || notice === 'trial_ended');
+  return { title: t(`${notice}.title`, v), body: t(extend ? `${notice}.bodyExtend` : `${notice}.body`, v) };
 }
 
 /**

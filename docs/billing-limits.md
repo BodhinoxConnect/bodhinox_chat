@@ -7,8 +7,9 @@ unlimited. A workspace with no subscription row resolves to `enterprise`, which 
 unrestricted and cannot be given a finite limit or lose a feature (`plan_locked`). Only
 workspaces created before every new workspace was given a plan are in that state: a new
 workspace (email or Google sign-up, "create workspace") starts on `NEW_WORKSPACE_PLAN`;
-when that is unset, a person's first new workspace starts on a 14-day Growth (`pro`) trial
-with no card (`NEW_WORKSPACE_TRIAL_PLAN`, `NEW_WORKSPACE_TRIAL_DAYS`; 0 turns it off), and
+when that is unset, a person's first new workspace starts on a 7-day Growth (`pro`) trial
+with no card (`NEW_WORKSPACE_TRIAL_PLAN`, `NEW_WORKSPACE_TRIAL_DAYS`; 0 turns it off; adding a
+payment method at checkout makes it 14 days from its start, `NEW_WORKSPACE_TRIAL_DAYS_WITH_PAYMENT`), and
 any later one on the lowest plan in the catalogue (`free`). A
 suspended, cancelled or incomplete subscription resolves to `free`. A subscription is
 held to the plan version it was pinned to when the plan was applied; renewals keep the
