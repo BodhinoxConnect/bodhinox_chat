@@ -12463,7 +12463,7 @@
       "collectionHint": "Se ambas forem definidas, a coleção substitui a categoria.",
       "noCollection": "Sem coleção",
       "unpublished": "não publicada",
-      "endsAtHint": "Shown in your time zone. The offer hides itself when it ends.",
+      "endsAtHint": "In the workspace time zone. The offer hides itself when it ends.",
       "useTemplate": "Use template",
       "templateInUse": "In use",
       "samples": {

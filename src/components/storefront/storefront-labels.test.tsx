@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SHIPMENT_ERROR_CODES, SHIPMENT_EXCEPTION_KINDS } from '@/lib/fulfilment/types';
 import { SHOP_ERROR_CODES, type StorefrontOrderView } from './api';
-import { OrderSummary } from './order-summary';
+import { holdTime, OrderSummary } from './order-summary';
 
 type Tree = Record<string, unknown>;
 const load = (locale: string) => JSON.parse(readFileSync(`${process.cwd()}/messages/${locale}.json`, 'utf8')) as Tree;
@@ -17,7 +17,7 @@ const order = (extra: Partial<StorefrontOrderView>): StorefrontOrderView => ({
   reference: 'AB12CD34', status: 'expired', currency: 'INR', subtotalMinor: 10000, discountMinor: 0, autoDiscountMinor: 0, autoDiscounts: [], storeCreditMinor: 0, pointsRedeemed: 0, pointsValueMinor: 0, shippingMinor: 0, paymentMethod: 'online',
   deliveryMethod: 'ship', pickup: null, codFeeMinor: 0, taxMinor: 0, totalMinor: 10000, taxInclusive: true, amountPaidMinor: 0, priced: true,
   lines: [{ name: 'Tulsi', sku: 'TUL-1', qty: 1, unitPriceMinor: 10000, lineTotalMinor: 10000, shipsBy: null, gift: false }], preorderShipDate: null, digitalDownloadUrl: null,
-  paymentUrl: null, paymentPending: false, paymentFailed: false, returnWindowDays: null, extras: null, returns: null, reservationExpiresAt: null, paidAt: null, documentNumber: null, trackingPath: null, ...extra,
+  paymentUrl: null, paymentPending: false, paymentFailed: false, returnWindowDays: null, extras: null, returns: null, reservationExpiresAt: null, paidAt: null, documentNumber: null, trackingPath: null, timeZone: 'Asia/Kolkata', ...extra,
 });
 const render = (view: StorefrontOrderView) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ Storefront: en.Storefront as Tree }} onError={() => {}}>
@@ -36,6 +36,22 @@ describe('payment-setup failure on the order page', () => {
     const html = render(order({}));
     expect(html).toContain('Expired: not paid in time');
     expect(html).not.toContain('Payment could not be set up');
+  });
+});
+
+describe('payment hold time on the order page', () => {
+  // 20:00 UTC is 01:30 the next morning in India and 15:00 (EST) in New York; the page renders in UTC.
+  const held = (timeZone: string) => render(order({ status: 'awaiting_payment', reservationExpiresAt: '2026-11-30T20:00:00.000Z', timeZone }));
+  it('shows the hold in the shop workspace zone, not the renderer zone', () => {
+    expect(held('Asia/Kolkata')).toContain('1:30');
+    expect(held('Asia/Kolkata')).not.toContain('8:00');
+    expect(held('America/New_York')).toContain('3:00');
+  });
+  it('follows daylight saving in New York', () => {
+    expect(holdTime('2026-07-01T20:00:00.000Z', 'en', 'America/New_York')).toBe('4:00 PM');
+    expect(holdTime('2026-12-01T20:00:00.000Z', 'en', 'America/New_York')).toBe('3:00 PM');
+    // An answer cached before the zone was added reads as India time.
+    expect(holdTime('2026-12-01T20:00:00.000Z', 'en', undefined)).toBe('1:30 AM');
   });
 });
 

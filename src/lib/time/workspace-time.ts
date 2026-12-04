@@ -55,6 +55,22 @@ export function fromZonedInput(local: string, timeZone: string): Date | null {
   return m ? wallTimeToUtc(m[1], m[2], timeZone) : null;
 }
 
+/** A stored ISO instant (or null) as a `datetime-local` value in the zone; '' when empty or unreadable. */
+export function isoToZonedInput(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return '';
+  const instant = new Date(iso);
+  return Number.isNaN(instant.getTime()) ? '' : toZonedInput(instant, timeZone);
+}
+
+/**
+ * A `datetime-local` value read in the zone as the ISO instant to store: null for an empty field,
+ * undefined when it is unreadable or falls in a DST gap (the caller shows the field as invalid).
+ */
+export function zonedInputToIso(local: string, timeZone: string): string | null | undefined {
+  if (!local) return null;
+  return fromZonedInput(local, timeZone)?.toISOString() ?? undefined;
+}
+
 /**
  * An instant as ISO 8601 with the zone's offset, e.g. "2026-11-13T14:45:00+05:30": the workspace's
  * wall-clock time for exports, still unambiguous for spreadsheets and scripts. '' for empty or bad input.

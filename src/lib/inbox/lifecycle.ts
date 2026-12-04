@@ -1,3 +1,4 @@
+import { dataError } from '@/lib/data/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { readInboxSettings } from './inbox-settings';
@@ -48,6 +49,14 @@ export interface InboundLifecycleResult {
   /** Set when a routing rule assigned the conversation just now. */
   routedTo: string | null;
   ruleId: string | null;
+}
+
+/** Routing picks per inbound message when the assignee trigger refuses the pick. */
+export const ROUTE_ATTEMPTS = 2;
+
+/** The assignee trigger's refusal (conversations_zz_assignee_channel_access, SQLSTATE 42501). */
+export function isAssigneeRefusal(error: unknown): boolean {
+  return dataError(error).code === '42501';
 }
 
 type ConversationRow = {
@@ -101,20 +110,40 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     const settings = await readInboxSettings(tx, accountId);
     const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
       WHERE account_id=${accountId}::uuid AND contact_id=${input.contactId}::uuid`;
-    const route = await pickRoutingRule(tx, accountId, {
+    const context = {
       tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
       text: input.text,
       whatsappConfigId: row.whatsapp_config_id,
-      channel: row.channel === 'instagram' ? 'instagram' : 'whatsapp',
+      channel: row.channel === 'instagram' ? 'instagram' as const : 'whatsapp' as const,
       instagramAccountId: row.instagram_account_id,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
       withinWorkingHours: isWithinWorkingHours(settings, handled[0]?.received_at ?? now),
-    });
+    };
+    // Per-channel team access: an admin can remove the chosen member's access between the
+    // pick and the write, and the assignee trigger then refuses (42501). The pick and the
+    // write share a savepoint, so a refusal undoes the round-robin step with them and the
+    // pick runs once more on the committed list (the next eligible member); a second
+    // refusal leaves the conversation unassigned. The inbound message is never failed.
+    let route: Awaited<ReturnType<typeof pickRoutingRule>> = null;
+    let assigned: { at: Date }[] = [];
+    for (let attempt = 0; attempt < ROUTE_ATTEMPTS; attempt++) {
+      await tx.$executeRaw`SAVEPOINT inbound_route`;
+      try {
+        route = await pickRoutingRule(tx, accountId, context);
+        // The assignment trigger moves it to 'assigned' and notifies the member.
+        // Database clock, the same one that stamps messages.created_at, for the reassign check.
+        if (route)
+          assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${route.assignee}::uuid
+            WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL RETURNING now() AS at`;
+        await tx.$executeRaw`RELEASE SAVEPOINT inbound_route`;
+        break;
+      } catch (error) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_route`;
+        if (!isAssigneeRefusal(error)) throw error;
+        route = null;
+      }
+    }
     if (!route) return { ...result, state: 'requesting' };
-    // The assignment trigger moves it to 'assigned' and notifies the member.
-    // Database clock, the same one that stamps messages.created_at, for the reassign check.
-    const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${route.assignee}::uuid
-      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL RETURNING now() AS at`;
     if (route.reassignAfterMinutes && assigned.length)
       await queueReassign(tx, {
         accountId, conversationId, ruleId: route.ruleId, assignee: route.assignee, cycle: row.reopened_count, attempt: 0,

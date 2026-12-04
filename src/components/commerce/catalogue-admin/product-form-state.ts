@@ -6,6 +6,7 @@ import { optionsOf, type ProductOption } from "@/lib/commerce/catalogue/variant-
 import type { ProductFormBody, ShopProduct, VariantRowBody } from "./catalogue-api";
 import { searchListingPayload, searchListingValid, searchListingValues, type SearchListingValues } from "./search-listing-fields";
 import { bpsToPercent, moneyInput, moneyText, percentToBps } from "./catalogue-format";
+import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 
 export type FormImage = ({ url: string } | { media_id: string }) & { display: string | null };
 /** A photo's identity in the form (its library id or its link), which survives reordering. */
@@ -81,19 +82,9 @@ export function freshRow(values: Record<string, string>, like?: VariantRow): Var
   };
 }
 
-/** An ISO time as the value of a datetime-local input (the browser's own time zone), and back. */
-export const toLocalInput = (iso: string | null): string => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-export const fromLocalInput = (value: string): string | null => {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-};
+/** An ISO time as the value of a datetime-local input in the workspace time zone, and back (undefined: unreadable or in a DST gap). */
+export const toLocalInput = (iso: string | null, timeZone: string): string => isoToZonedInput(iso, timeZone);
+export const fromLocalInput = (value: string, timeZone: string): string | null | undefined => zonedInputToIso(value, timeZone);
 
 type Variant = ShopProduct["variants"][number];
 
@@ -118,7 +109,7 @@ export function emptyForm(categoryId = ""): ProductFormState {
   };
 }
 
-export function formOf(p: ShopProduct): ProductFormState {
+export function formOf(p: ShopProduct, timeZone: string): ProductFormState {
   const active = p.variants.filter((v) => !v.archived);
   return {
     name: p.name, description: p.description ?? "", category_id: p.category_id ?? "", disclosure: p.disclosure ?? "",
@@ -127,7 +118,7 @@ export function formOf(p: ShopProduct): ProductFormState {
     follow_up_after_days: p.follow_up_after_days?.toString() ?? "", repurchase_after_days: p.repurchase_after_days?.toString() ?? "",
     // Older responses have no cod_available: treat as allowed (the column defaults to true).
     cod_available: p.cod_available !== false,
-    publishAt: toLocalInput(p.publish_at), hideAt: toLocalInput(p.hide_at),
+    publishAt: toLocalInput(p.publish_at, timeZone), hideAt: toLocalInput(p.hide_at, timeZone),
     digital: p.is_digital, digitalUrl: p.digital_url ?? "", digitalMediaId: p.digital_media_id,
     bundle: p.is_bundle, parts: p.bundle_parts.map((x) => ({ variantId: x.variant_id, quantity: String(x.quantity), label: `${x.name} · ${x.sku}` })),
     images: p.images.map((i) => (i.media_id ? { media_id: i.media_id, display: i.display_url } : { url: i.url ?? "", display: i.url })),
@@ -178,9 +169,9 @@ export function rowErrors(r: VariantRow, currency: string | null): RowErrorKey[]
   return out;
 }
 
-export function validate(f: ProductFormState, currency: string | null): FormErrors {
+export function validate(f: ProductFormState, currency: string | null, timeZone: string): FormErrors {
   const tags = tagList(f.tags);
-  const publish = fromLocalInput(f.publishAt), hide = fromLocalInput(f.hideAt);
+  const publish = fromLocalInput(f.publishAt, timeZone), hide = fromLocalInput(f.hideAt, timeZone);
   const urlOk = f.digitalUrl.trim() === "" || /^https:\/\/\S+$/.test(f.digitalUrl.trim());
   const rows: Record<string, RowErrorKey[]> = {};
   for (const r of f.rows) { const e = rowErrors(r, currency); if (e.length) rows[r.key] = e; }
@@ -190,7 +181,7 @@ export function validate(f: ProductFormState, currency: string | null): FormErro
     details: !f.details.every((d) => (!d.label.trim() && !d.value.trim()) || (d.label.trim() && d.value.trim())),
     followUp: !dayOk(f.follow_up_after_days) || !dayOk(f.repurchase_after_days)
       || (!!f.follow_up_template.trim() && f.follow_up_template_language.trim().length < 2),
-    schedule: publish !== null && hide !== null && new Date(hide).getTime() <= new Date(publish).getTime(),
+    schedule: publish === undefined || hide === undefined || (!!publish && !!hide && new Date(hide).getTime() <= new Date(publish).getTime()),
     digital: f.digital && (!urlOk || (f.digitalMediaId !== null ? f.digitalUrl.trim() !== "" : f.digitalUrl.trim() === "")),
     bundle: f.bundle && (f.digital || !f.parts.length || !f.parts.every((p) => /^\d+$/.test(p.quantity) && Number(p.quantity) >= 1 && Number(p.quantity) <= 99)),
     options: f.rows.length < 1 || f.rows.length > 100,
@@ -211,7 +202,7 @@ const indexOfImage = (images: FormImage[], key: string | null) => {
 const imageRef = (i: FormImage): { url: string } | { media_id: string } => ("media_id" in i ? { media_id: i.media_id } : { url: i.url });
 
 /** The Save body. Photos are sent only when they changed (sending them recreates the image rows). */
-export function bodyOf(f: ProductFormState, currency: string | null, base: ProductFormState | null, version: number | null): ProductFormBody {
+export function bodyOf(f: ProductFormState, currency: string | null, base: ProductFormState | null, version: number | null, timeZone: string): ProductFormBody {
   const intOrNull = (text: string) => (text.trim() ? Number(text.trim()) : null);
   const followUp = f.follow_up_template.trim();
   const imagesChanged = !base || JSON.stringify(f.images.map(imageRef)) !== JSON.stringify(base.images.map(imageRef));
@@ -233,7 +224,7 @@ export function bodyOf(f: ProductFormState, currency: string | null, base: Produ
     follow_up_template: followUp || null, follow_up_template_language: followUp ? f.follow_up_template_language.trim() || null : null,
     follow_up_after_days: followUp ? intOrNull(f.follow_up_after_days) : null, repurchase_after_days: intOrNull(f.repurchase_after_days),
     cod_available: f.cod_available,
-    publish_at: fromLocalInput(f.publishAt), hide_at: fromLocalInput(f.hideAt), is_digital: f.digital, is_bundle: f.bundle,
+    publish_at: fromLocalInput(f.publishAt, timeZone) ?? null, hide_at: fromLocalInput(f.hideAt, timeZone) ?? null, is_digital: f.digital, is_bundle: f.bundle,
     digital_media_id: f.digital ? f.digitalMediaId : null, digital_url: f.digital && f.digitalMediaId === null ? f.digitalUrl.trim() || null : null,
     ...(imagesChanged ? { images: f.images.map(imageRef) } : {}),
     ...searchListingPayload(f.listing, base?.listing),

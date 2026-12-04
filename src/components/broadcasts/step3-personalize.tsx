@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2, MapPin, TicketPercent } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 import { trackedButtonIndex, validTrackedUrl } from '@/lib/broadcasts/tracking';
 import { BookingPageLinkPicker } from '@/components/appointments/booking-page-link-picker';
 import {
@@ -182,12 +184,11 @@ export function Step3Personalize({
     name: sendExtras.location?.name ?? '',
     address: sendExtras.location?.address ?? '',
   }));
+  // The offer end is typed and shown in the workspace time zone.
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const [offerEnds, setOfferEnds] = useState(() => {
     const ms = sendExtras.offerExpirationTimeMs;
-    if (!ms) return '';
-    const d = new Date(ms);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return ms ? toZonedInput(new Date(ms), timeZone) : '';
   });
 
   function updateExtras(patch: Partial<CampaignSendExtras>) {
@@ -208,7 +209,7 @@ export function Step3Personalize({
 
   function changeOfferEnds(value: string) {
     setOfferEnds(value);
-    const ms = value ? new Date(value).getTime() : NaN;
+    const ms = value ? fromZonedInput(value, timeZone)?.getTime() ?? NaN : NaN;
     updateExtras({ offerExpirationTimeMs: Number.isFinite(ms) ? ms : undefined });
   }
 
@@ -414,7 +415,7 @@ export function Step3Personalize({
           </div>
           {needs.offerExpiration && (
             <div>
-              <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')}</label>
+              <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')} ({zoneShort})</label>
               <Input id="campaign-offer-ends" type="datetime-local" value={offerEnds} onChange={(e) => changeOfferEnds(e.target.value)} className="border-border bg-muted text-foreground" />
               <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.offerEndsDesc')}</p>
               {offerError && (

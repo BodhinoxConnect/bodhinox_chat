@@ -641,7 +641,8 @@ export async function queuePurchase(tx: TenantTransaction, accountId: string, ro
 
 /**
  * In-app alert for a paid link: the agent who created it and the agent the
- * conversation is assigned to; with neither, the owners and admins. One per
+ * conversation is assigned to, each only while they may see that conversation's
+ * channel (per-channel team access); with neither, the owners and admins. One per
  * recipient per link (dedupe key). The amount only, never customer content.
  */
 export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<void> {
@@ -651,7 +652,10 @@ export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<v
     WHERE m.account_id=${row.account_id}::uuid AND m.role IN ('owner','admin','agent') AND (
       m.user_id=${row.created_by}::uuid
       OR m.user_id=(SELECT assigned_agent_id FROM conversations WHERE account_id=${row.account_id}::uuid AND id=${row.conversation_id}::uuid)
-    )`;
+    )
+    -- Per-channel team access: never a member limited away from the link's conversation.
+    AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=m.account_id AND c.id=${row.conversation_id}::uuid
+      AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');

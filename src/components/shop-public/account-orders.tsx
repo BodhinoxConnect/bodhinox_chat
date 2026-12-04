@@ -14,9 +14,10 @@ const money = (minor: number | null, currency: string, locale: string) => {
   if (minor === null) return '';
   return formatMoney(minor, currency, { locale });
 };
-const day = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+// The shop's own (workspace) time zone: the server's clock zone would put a late-night order on the wrong day.
+const day = (iso: string, locale: string, timeZone: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(iso));
 
-export async function AccountHome({ handle, phoneMasked, data, locale }: { handle: string; phoneMasked: string; data: AccountOrders; locale: string }) {
+export async function AccountHome({ handle, phoneMasked, data, locale, timeZone }: { handle: string; phoneMasked: string; data: AccountOrders; locale: string; timeZone: string }) {
   const t = await getTranslations('ShopPublic');
   const status = await getTranslations('Storefront.orderStatus');
   const base = `/s/${handle}/account`;
@@ -42,7 +43,7 @@ export async function AccountHome({ handle, phoneMasked, data, locale }: { handl
               <Link href={`${base}/orders/${o.id}`} className="flex items-center justify-between gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5 hover:ring-black/20">
                 <span className="min-w-0">
                   <span className="block font-medium">{t('track.order', { code: o.reference })}</span>
-                  <span className="block text-sm opacity-70">{day(o.placedAt, locale)} · {t('account.items', { count: o.items })}</span>
+                  <span className="block text-sm opacity-70">{day(o.placedAt, locale, timeZone)} · {t('account.items', { count: o.items })}</span>
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="block font-semibold tabular-nums">{money(o.totalMinor, o.currency, locale)}</span>
@@ -63,7 +64,7 @@ export async function AccountHome({ handle, phoneMasked, data, locale }: { handl
   );
 }
 
-export async function AccountOrder({ handle, detail, locale }: { handle: string; detail: AccountOrderDetail; locale: string }) {
+export async function AccountOrder({ handle, detail, locale, timeZone }: { handle: string; detail: AccountOrderDetail; locale: string; timeZone: string }) {
   const t = await getTranslations('ShopPublic');
   const status = await getTranslations('Storefront.orderStatus');
   const { order } = detail;
@@ -77,7 +78,7 @@ export async function AccountOrder({ handle, detail, locale }: { handle: string;
       <header>
         <p className="text-xs uppercase tracking-wide opacity-60">{t('track.order', { code: order.reference })}</p>
         <h1 className="mt-1 text-2xl font-semibold" style={heading}>{status.has(order.status) ? status(order.status) : order.status}</h1>
-        <p className="mt-1 text-sm opacity-70">{t('track.placedOn', { date: day(detail.placedAt, locale) })}</p>
+        <p className="mt-1 text-sm opacity-70">{t('track.placedOn', { date: day(detail.placedAt, locale, timeZone) })}</p>
       </header>
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">{t('track.items')}</h2>
