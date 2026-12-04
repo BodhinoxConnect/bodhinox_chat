@@ -19,6 +19,7 @@ import {
   ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, GripVertical, ImageIcon, Loader2, Monitor, Plus, Smartphone, Trash2,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
+import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,16 +49,6 @@ type PickTarget = (ref: string) => void;
 
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "0");
 
-/** A stored UTC moment as a datetime-local value in this browser's time zone, and back. */
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const fromLocalInput = (value: string) => {
-  const d = new Date(value);
-  return value && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
-};
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
@@ -74,7 +65,8 @@ export function ThemeEditor() {
   const ts = useTranslations("Commerce.storeSite");
   const te = useTranslations("Commerce.settings.errors");
   const tp = useTranslations("ShopPublic");
-  const { formatWith } = useWorkspaceTime();
+  // A datetime field (the offer end) is typed and shown in the workspace time zone, stored as a UTC instant.
+  const { formatWith, timeZone, zoneShort } = useWorkspaceTime();
   const locale = useLocale();
   const canEdit = useCan("edit-settings");
   const [view, setView] = useState<ThemeEditorView | null>(null);
@@ -284,9 +276,13 @@ export function ThemeEditor() {
         </Field>
       );
       case "datetime": return (
-        <Field id={id} label={label} hint={t("endsAtHint")}>
-          <Input id={id} type="datetime-local" disabled={!canEdit} value={toLocalInput(value as string | null)}
-            onChange={(e) => set(fromLocalInput(e.target.value))} />
+        <Field id={id} label={`${label} (${zoneShort})`} hint={t("endsAtHint")}>
+          <Input id={id} type="datetime-local" disabled={!canEdit} value={isoToZonedInput(value as string | null, timeZone)}
+            onChange={(e) => {
+              // A time that does not exist in the zone (a DST gap) keeps the previous value.
+              const next = zonedInputToIso(e.target.value, timeZone);
+              if (next !== undefined) set(next);
+            }} />
         </Field>
       );
       case "number": return <Field id={id} label={label}><Input id={id} type="number" disabled={!canEdit} min={field.min} max={field.max} value={(value as number) ?? field.default}

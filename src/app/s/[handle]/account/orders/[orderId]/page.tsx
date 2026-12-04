@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { AccountOrder } from '@/components/shop-public/account-orders';
+import { getShop } from '@/components/shop-public/load';
 import { loadOrderDetailTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
 
@@ -23,5 +24,8 @@ export default async function ShopAccountOrderPage({ params }: Props) {
   if (!result) notFound();
   if (!result.customer) redirect(`/s/${handle}/account`);
   if (!result.value) notFound();
-  return <AccountOrder handle={handle} detail={result.value} locale={await getLocale()} />;
+  // The same handle's shop (one read per request, shared with the layout): its workspace's time zone.
+  const shop = await getShop(handle);
+  if (!shop) notFound();
+  return <AccountOrder handle={handle} detail={result.value} locale={await getLocale()} timeZone={shop.timeZone} />;
 }
