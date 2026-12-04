@@ -4837,6 +4837,7 @@
         "whatsapp": "Números de WhatsApp",
         "instagram": "Contas do Instagram",
         "noneWarning": "Nenhum canal selecionado: este membro não verá nenhum chat.",
+        "planLocked": "Escolher canais por membro não está incluído no seu plano. As escolhas atuais continuam valendo.",
         "save": "Salvar",
         "cancel": "Cancelar",
         "savedToast": "Canais atualizados para {name}",
@@ -5671,6 +5672,13 @@
       "unlimited": "Ilimitado",
       "upgradeHint": "Para mudar de plano, fale com o suporte da Bodhinox. A cobrança self-service chega em breve.",
       "features": {
+        "broadcasts": "Campanhas",
+        "ai_assistant": "Respostas e agentes de IA",
+        "meta_ads": "Anúncios da Meta",
+        "api_access": "Chaves de API e webhooks",
+        "advanced_reports": "Relatórios de equipe e campanhas",
+        "member_channel_access": "Acesso a canais por membro",
+        "audit_log": "Registro de auditoria",
         "campaign_scheduling": "Campanhas agendadas",
         "contact_export": "Exportação de contatos",
         "api_campaigns": "Campanhas via API",
@@ -9285,6 +9293,30 @@
     }
   },
   "Plan": {
+    "lockedTitle": "{feature} não está incluído no seu plano",
+    "lockedBody": "Faça upgrade do plano para usar. Nada do que você já tem é excluído.",
+    "lockedCta": "Ver planos",
+    "unlimited": "Ilimitado",
+    "included": "Incluído",
+    "notIncluded": "Não incluído",
+    "compareTitle": "Comparar planos",
+    "compareFeature": "Recurso",
+    "groups": {
+      "messaging": "Mensagens",
+      "channels": "Canais",
+      "ai": "IA",
+      "sell": "Vender e crescer",
+      "data": "Dados e equipe",
+      "developers": "Desenvolvedores"
+    },
+    "headline": {
+      "seats": "Membros da equipe",
+      "whatsapp_numbers": "Números de WhatsApp",
+      "instagram_accounts": "Contas do Instagram",
+      "contacts": "Contatos",
+      "ai_messages": "Créditos de IA por mês",
+      "storage_bytes": "Armazenamento"
+    },
     "upgrade": "Upgrade",
     "upgradeHint": "Não incluído no seu plano. Veja Configurações → Plano e uso."
   },
@@ -17599,6 +17631,7 @@
       }
     },
     "pricing": {
+      "compareTitle": "Comparar planos",
       "title": "Preços",
       "subtitle": "Planos simples para equipes de todos os tamanhos.",
       "perMonth": "por mês",

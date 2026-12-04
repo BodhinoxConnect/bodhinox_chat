@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { createWebhook, listWebhooks, WebhookInputError } from '@/lib/webhooks/manage';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export async function GET() {
   try {
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`admin:webhookCreate:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
+    await requirePlanFeature({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, 'api_access');
     const created = await createWebhook(ctx.db, ctx.accountId, ctx.userId, await request.json().catch(() => null));
     return NextResponse.json({ webhook: created }, { status: 201 });
   } catch (err) {

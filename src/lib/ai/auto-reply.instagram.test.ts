@@ -7,6 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiConfig } from './types'
 import { InstagramError } from '@/lib/instagram/errors'
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
   generateReply: vi.fn(),

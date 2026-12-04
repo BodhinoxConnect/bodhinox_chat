@@ -18,7 +18,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession, type AuthContext } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import { disconnect, finishConnection, updateCapiSettings } from '@/lib/meta-ads/connection';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -47,6 +47,7 @@ export async function PATCH(request: Request) {
     if (!metaAdsConfig()) return notEnabledResponse();
     const session = await adminMutation(request);
     if (session instanceof NextResponse) return session;
+    await requireMetaAdsPlan(session);
     const body: unknown = await request.json().catch(() => null);
     const finish = Finish.safeParse(body);
     if (finish.success) {

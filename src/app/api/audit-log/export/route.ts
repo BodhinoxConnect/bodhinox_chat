@@ -5,6 +5,7 @@
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { AuditQueryError, exportAuditLogCsv, parseAuditQuery } from '@/lib/audit/audit-log';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
@@ -12,6 +13,7 @@ import { NextResponse } from 'next/server';
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole('admin');
+    await requirePlanFeature(tenantOf(ctx), 'audit_log');
     const limit = await checkRateLimit(`auditLogExport:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;

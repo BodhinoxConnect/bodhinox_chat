@@ -13,5 +13,5 @@ export async function GET(request: Request) {
     const funnel = await campaignFunnel(tx, accountId, { range });
     const before = await campaignFunnel(tx, accountId, { range: previousRange(range) });
     return { funnel, previous: { totals: before.totals, count: before.broadcasts.length } };
-  });
+  }, 'advanced_reports');
 }

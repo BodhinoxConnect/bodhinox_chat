@@ -14,12 +14,14 @@ import { openReportDownload, ReportError } from '@/lib/analytics/reports';
 import { getReportFile, reportContentType } from '@/lib/analytics/report-storage';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`analyticsReportDownload:${session.userId}`, { limit: 30, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);

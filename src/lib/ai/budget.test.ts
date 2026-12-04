@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 const h = vi.hoisted(() => ({
   limits: { ai_messages: null as number | null, ai_tokens_monthly: null as number | null },
+  features: { ai_assistant: true } as Record<string, boolean>,
   cap: null as number | null,
   counters: [] as { metric: string; value: bigint }[],
   credit: { usedQuarters: 0, packQuarters: 0 },
@@ -35,7 +38,7 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('@/lib/billing/entitlements', async (original) => ({
   ...(await original<typeof import('@/lib/billing/entitlements')>()),
-  getEntitlements: async () => ({ planId: 'free', planName: 'Free', features: {}, limits: h.limits }),
+  getEntitlements: async () => ({ planId: 'free', planName: 'Free', features: h.features, limits: h.limits }),
 }));
 vi.mock('@/lib/billing/usage-ledger', async (original) => ({
   ...(await original<typeof import('@/lib/billing/usage-ledger')>()),
@@ -58,6 +61,7 @@ const log = { conversationId: null, mode: 'draft' as const, provider: 'openai' a
 
 beforeEach(() => {
   h.limits = { ai_messages: null, ai_tokens_monthly: null };
+  h.features = { ai_assistant: true };
   h.cap = null;
   h.counters = [];
   h.credit = { usedQuarters: 0, packQuarters: 0 };
@@ -73,6 +77,16 @@ beforeEach(() => {
 });
 
 describe('reserveAi', () => {
+  it('refuses a plan without AI before holding anything, with no usage notice', async () => {
+    h.features = { ai_assistant: false };
+    const refused = reserveAi(ACCOUNT, 'inbound:wamid.0', { site: 'auto_reply', tokens: 10 });
+    await expect(refused).rejects.toBeInstanceOf(PlanLimitError);
+    await expect(refused).rejects.toThrow(/AI replies and AI agents are not included in the Free plan/);
+    expect(h.reserve).not.toHaveBeenCalled();
+    expect(h.reserveCredits).not.toHaveBeenCalled();
+    expect(h.refused).not.toHaveBeenCalled();
+  });
+
   it("reserves nothing on the unlimited fast path; settle records the call's quarter credits once per source event", async () => {
     const r = await reserveAi(ACCOUNT, 'inbound:wamid.1', { site: 'auto_reply', tokens: 500 });
     expect(h.reserve).not.toHaveBeenCalled();

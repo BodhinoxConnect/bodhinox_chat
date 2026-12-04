@@ -22,7 +22,10 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { filterPages, type NavPage } from './page-search-navigation';
+import { featureForPath } from './sections';
 
 /** Shortest term the server is asked about (GET /api/search returns nothing below it). */
 export const SERVER_SEARCH_MIN_LENGTH = 2;
@@ -67,6 +70,11 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 export function PageSearch() {
   const t = useTranslations('PageSearch');
+  const plan = usePlan();
+  const locked = (href: string) => {
+    const feature = featureForPath(href);
+    return feature !== null && !planAllows(plan, feature);
+  };
   const nav = useTranslations('Sidebar');
   const format = useFormatter();
   const pathname = usePathname();
@@ -167,6 +175,7 @@ export function PageSearch() {
                     <span>
                       {page.group !== 'workspace' && <span className="text-muted-foreground">{groupLabel(page.group)} · </span>}
                       {nav(page.labelKey)}
+                      {locked(page.href) && <span className="ml-2"><UpgradePill /></span>}
                     </span>
                     <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
                   </Link>

@@ -6,6 +6,7 @@ import { toErrorResponse } from '@/lib/auth/account';
 import type { AuthContext } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/translate';
 import { MetaAdsError, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export const NO_STORE = { 'Cache-Control': 'private, no-store' } as const;
 
@@ -51,3 +52,6 @@ export const actorOf = (session: Pick<AuthContext, 'accountId' | 'userId' | 'rol
   userId: session.userId,
   role: session.role,
 });
+
+/** 402 plan_limit when the plan has no Meta ads: new ad actions are refused; reading, disconnecting and reconciling stay allowed. */
+export const requireMetaAdsPlan = (session: Pick<AuthContext, 'accountId' | 'userId' | 'role'>) => requirePlanFeature(actorOf(session), 'meta_ads');

@@ -31,6 +31,7 @@ import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
+import { planIncludes } from '@/lib/billing/feature-gate'
 import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
@@ -192,6 +193,12 @@ export async function dispatchInboundToAiReply(
     handoffAgentId = config?.handoffAgentId
     // Each channel has its own switch (checked below, from the conversation row).
     if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) { await unavailable(); return }
+    // A plan without AI replies is treated like AI switched off: the message is already stored and routed.
+    if (!(await planIncludes(accountId, 'ai_assistant'))) {
+      console.info('[ai auto-reply] skipped', { reason: 'plan_feature' })
+      await unavailable()
+      return
+    }
 
     // Deterministic, user-configured responders win over the LLM — the
     // caller already excludes messages a Flow consumed. Message-level

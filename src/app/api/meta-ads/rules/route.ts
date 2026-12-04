@@ -10,7 +10,7 @@
 import { NextResponse } from 'next/server';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { createAdRule, deleteAdRule, listAdRules, parseAdRuleInput, setAdRuleEnabled } from '@/lib/meta-ads/rules';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -36,6 +36,8 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const actor = actorOf(session);
+    // Deleting or switching off a rule stays allowed on any plan.
+    if (body?.action === 'create' || (body?.action === 'enable' && body.enabled === true)) await requireMetaAdsPlan(session);
     switch (body?.action) {
       case 'create': {
         const input = parseAdRuleInput({ ...body, action: body.ruleAction });

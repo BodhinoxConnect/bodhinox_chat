@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 
+import { PlanComparison, PlanIncludes } from '@/components/billing/plan-includes';
 import { savePercent } from '@/lib/billing/intervals';
 import { loadPublicPlans } from './load';
 
@@ -57,6 +58,7 @@ export default async function PricingPage() {
                     </p>
                   );
                 })}
+                {plan.terms && <div className="mt-4"><PlanIncludes plan={plan.terms} /></div>}
                 <Link href="/signup" className="mt-6 rounded-lg border border-border px-4 py-2 text-center text-sm font-medium hover:bg-muted">
                   {t('cta')}
                 </Link>
@@ -64,6 +66,8 @@ export default async function PricingPage() {
             ))}
           </div>
           <p className="mt-6 text-sm text-muted-foreground">{t('gstNote')}</p>
+          <h2 className="mt-12 text-xl font-semibold tracking-tight">{t('compareTitle')}</h2>
+          <div className="mt-4"><PlanComparison plans={plans.flatMap((plan) => (plan.terms ? [plan.terms] : []))} /></div>
         </>
       )}
       <p className="mt-4 text-sm text-muted-foreground">

@@ -22,6 +22,8 @@ import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { isBillingInterval } from './intervals';
 import type { BillingInterval } from './provider';
 import { recordPlatformAuditTx, type PlatformAuditEntry } from '@/lib/platform/audit';
+import type { PlanTermsView } from './entitlements-catalogue';
+import { entitlementsFromTerms } from './entitlements';
 
 export interface PlanPrice {
   plan: string;
@@ -89,6 +91,20 @@ export async function listPlanPrices(db: Prisma.TransactionClient | ReturnType<t
     SELECT pp.plan, pp."interval", pp.currency, pp.amount_minor FROM plan_prices pp JOIN plans p ON p.id = pp.plan
     WHERE pp.active ORDER BY p.sort, array_position(ARRAY['month','quarter','year'], pp."interval")`;
   return rows.map((r) => ({ plan: r.plan, interval: r.interval, currency: r.currency, amountMinor: Number(r.amount_minor) }));
+}
+
+/**
+ * What each plan includes, from the live plans rows (what a new subscriber gets), for the pricing
+ * page and the plan picker. Only plans with an active price: the same plans those pages sell.
+ */
+export async function listPlanCatalogue(db: Prisma.TransactionClient | ReturnType<typeof getPrisma> = getPrisma()): Promise<PlanTermsView[]> {
+  const rows = await db.$queryRaw<{ id: string; name: string; features: Record<string, unknown> | null; limits: Record<string, unknown> | null }[]>`
+    SELECT p.id, p.name, p.features, p.limits FROM plans p
+    WHERE EXISTS (SELECT 1 FROM plan_prices pp WHERE pp.plan = p.id AND pp.active) ORDER BY p.sort`;
+  return rows.map((r) => {
+    const e = entitlementsFromTerms({ planId: r.id, planName: r.name, versionId: null, version: null, features: r.features ?? {}, limits: r.limits ?? {} });
+    return { id: r.id, name: r.name, features: e.features, limits: e.limits };
+  });
 }
 
 /** The provider plan for a plan + interval, for creating a subscription (server only). */

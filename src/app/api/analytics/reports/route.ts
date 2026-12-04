@@ -19,6 +19,7 @@ import { AnalyticsRangeError } from '@/lib/analytics/range';
 import { listReports, ReportError, requestReport } from '@/lib/analytics/reports';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 
@@ -27,6 +28,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.length <= 3
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     return NextResponse.json({ reports: await listReports(session) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`analyticsReports:${session.userId}`, { limit: 10, windowMs: 60_000 });

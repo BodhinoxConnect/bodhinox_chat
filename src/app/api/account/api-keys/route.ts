@@ -25,6 +25,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account';
 import { generateApiKey } from '@/lib/api-keys/keys';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { normalizeScopes } from '@/lib/api-keys/scopes';
 import {
   checkRateLimit,
@@ -80,6 +81,7 @@ export async function POST(request: Request) {
       RATE_LIMITS.adminAction
     );
     if (!limit.success) return rateLimitResponse(limit);
+    await requirePlanFeature({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, 'api_access');
 
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;

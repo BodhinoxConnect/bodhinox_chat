@@ -16,6 +16,7 @@
 // account, so a member whose channels were all removed has none, never all.
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { visibilityRestricted } from './inbox-scope';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -182,6 +183,9 @@ export async function setMemberChannels(
       await tx.$executeRaw`DELETE FROM member_channel_scopes WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
     } else {
       if (!visibilityRestricted(member.role)) throw new ChannelAccessError('not_restrictable', 400);
+      // Setting or changing a limit needs the feature; going back to every channel (above) never does,
+      // and limits already stored stay enforced whatever the plan.
+      await requireFeature(tx, tenant.accountId, 'member_channel_access');
       const whatsapp = (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM whatsapp_config
         WHERE account_id=${tenant.accountId}::uuid AND id = ANY(${input.whatsapp}::uuid[]) ORDER BY id`).map((row) => row.id);
       const instagram = (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM instagram_accounts

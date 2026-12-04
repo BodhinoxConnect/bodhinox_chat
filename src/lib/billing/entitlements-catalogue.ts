@@ -1,5 +1,7 @@
 /** Plan switches and caps (no imports, so the browser can use it too). */
-export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting', 'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram'] as const;
+export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting', 'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram',
+  // 20261226000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
+  'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -16,6 +18,27 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'knowledge_base_bytes'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
+
+/** Features in the order the plan panel, the pricing page and the console show them; every feature is in exactly one group. */
+export const FEATURE_GROUPS = [
+  { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
+  { id: 'channels', features: ['instagram'] },
+  { id: 'ai', features: ['ai_assistant'] },
+  { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads'] },
+  { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
+  { id: 'developers', features: ['api_access'] },
+] as const satisfies readonly { id: string; features: readonly Feature[] }[];
+export type FeatureGroupId = (typeof FEATURE_GROUPS)[number]['id'];
+/** The counts shown under each plan on the pricing page and in the plan picker, in this order. */
+export const HEADLINE_LIMITS = ['seats', 'whatsapp_numbers', 'instagram_accounts', 'contacts', 'ai_messages', 'storage_bytes'] as const satisfies readonly LimitKey[];
+
+/** One plan's live terms (plans row) as the pricing page and plan picker show them; null limit = unlimited. */
+export interface PlanTermsView {
+  id: string;
+  name: string;
+  features: Record<Feature, boolean>;
+  limits: Record<LimitKey, number | null>;
+}
 
 /** Subscription lifecycle (account_subscriptions.status). */
 export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'grace', 'suspended', 'cancelled', 'incomplete'] as const;

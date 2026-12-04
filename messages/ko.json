@@ -4837,6 +4837,7 @@
         "whatsapp": "WhatsApp 번호",
         "instagram": "Instagram 계정",
         "noneWarning": "선택한 채널이 없습니다: 이 멤버는 어떤 채팅도 볼 수 없습니다.",
+        "planLocked": "멤버별 채널 선택은 현재 요금제에 포함되어 있지 않습니다. 기존 선택은 그대로 유지됩니다.",
         "save": "저장",
         "cancel": "취소",
         "savedToast": "{name}의 채널을 업데이트했습니다",
@@ -5671,6 +5672,13 @@
       "unlimited": "무제한",
       "upgradeHint": "요금제를 변경하려면 Bodhinox 지원팀에 문의하세요. 셀프 결제는 곧 제공됩니다.",
       "features": {
+        "broadcasts": "캠페인",
+        "ai_assistant": "AI 답장 및 AI 에이전트",
+        "meta_ads": "Meta 광고",
+        "api_access": "API 키 및 웹훅",
+        "advanced_reports": "팀 및 캠페인 보고서",
+        "member_channel_access": "멤버별 채널 접근",
+        "audit_log": "감사 로그",
         "campaign_scheduling": "예약 캠페인",
         "contact_export": "연락처 내보내기",
         "api_campaigns": "API 캠페인",
@@ -9285,6 +9293,30 @@
     }
   },
   "Plan": {
+    "lockedTitle": "{feature}은(는) 현재 요금제에 포함되어 있지 않습니다",
+    "lockedBody": "사용하려면 요금제를 업그레이드하세요. 이미 있는 항목은 삭제되지 않습니다.",
+    "lockedCta": "요금제 보기",
+    "unlimited": "무제한",
+    "included": "포함",
+    "notIncluded": "미포함",
+    "compareTitle": "요금제 비교",
+    "compareFeature": "기능",
+    "groups": {
+      "messaging": "메시징",
+      "channels": "채널",
+      "ai": "AI",
+      "sell": "판매 및 성장",
+      "data": "데이터 및 팀",
+      "developers": "개발자"
+    },
+    "headline": {
+      "seats": "팀원",
+      "whatsapp_numbers": "WhatsApp 번호",
+      "instagram_accounts": "Instagram 계정",
+      "contacts": "연락처",
+      "ai_messages": "월 AI 크레딧",
+      "storage_bytes": "저장 공간"
+    },
     "upgrade": "업그레이드",
     "upgradeHint": "현재 요금제에 포함되어 있지 않습니다. 설정 → 요금제 및 사용량을 확인하세요."
   },
@@ -17599,6 +17631,7 @@
       }
     },
     "pricing": {
+      "compareTitle": "요금제 비교",
       "title": "요금",
       "subtitle": "모든 규모의 팀을 위한 간단한 요금제.",
       "perMonth": "월",

@@ -19,3 +19,14 @@ export function UpgradeBadge() {
     </Link>
   );
 }
+
+/** The quiet pill on a navigation row whose page the plan does not include (inside a link, so not a link). */
+export function UpgradePill() {
+  const t = useTranslations('Plan');
+  return (
+    <span data-nav-upgrade="" title={t('upgradeHint')}
+      className="rounded-full bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+      {t('upgrade')}
+    </span>
+  );
+}

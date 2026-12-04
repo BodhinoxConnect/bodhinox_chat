@@ -38,6 +38,8 @@ import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
 import { MetaAdsCard } from '@/components/settings/meta-ads-card';
+import { FeatureLocked } from '@/components/billing/feature-locked';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
 import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
 import { AiQuality } from '@/components/settings/ai-quality';
@@ -84,6 +86,7 @@ function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { accountId, defaultCurrency, canEditSettings, canManageMembers } = useAuth();
+  const plan = usePlan();
   const unsaved = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
@@ -224,8 +227,11 @@ function SettingsPageInner() {
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <MediaLibraryCard key={accountId} />,
     members: <TeamSection key={accountId} />,
+    // Locked API and ads tabs keep their content below the notice: existing keys can still be
+    // revoked and the ad account disconnected (the server refuses only new work).
     api: (
       <div className="space-y-10">
+        {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
         <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
       </div>
@@ -234,8 +240,13 @@ function SettingsPageInner() {
     integrations: <IntegrationsSection onOpenApi={openWebhooks} />,
     payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} />,
     connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} />,
-    'audit-log': <AuditLogTable key={accountId} canView={canManageMembers} />,
-    ads: <MetaAdsCard key={accountId} />,
+    'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
+    ads: (
+      <div className="space-y-10">
+        {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
+        <MetaAdsCard key={accountId} />
+      </div>
+    ),
     plan: (
       <div className="space-y-10">
         <PlanPanel />

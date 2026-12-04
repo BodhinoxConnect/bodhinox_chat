@@ -184,7 +184,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pricing-page plan catalogue
     const [scale] = await q<{ name: string; sort: number; features: Record<string, unknown>; limits: Record<string, unknown> }>(
       "SELECT p.name, p.sort, v.features, v.limits FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=1 WHERE p.id='scale'");
     expect(scale).toMatchObject({ name: 'Scale', sort: 3, limits: { seats: 20, active_flows: 100, ai_agents: 10, segments: null, storage_bytes: 53687091200 } });
-    expect(scale.features).toEqual(Object.fromEntries(FEATURES.map((f) => [f, true])));
+    // Version 1 has every feature that existed then (the keys before the feature locks of 20261226000000).
+    expect(scale.features).toEqual(Object.fromEntries(FEATURES.slice(0, FEATURES.indexOf('broadcasts')).map((f) => [f, true])));
     expect((await q<{ sort: number }>("SELECT sort FROM plans WHERE id='enterprise'"))[0].sort).toBeGreaterThan(3);
   });
 

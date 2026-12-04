@@ -8,6 +8,7 @@ import { SavedReportError } from '@/lib/analytics/saved-reports';
 import { ScheduleError } from '@/lib/analytics/report-schedules';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 
@@ -40,6 +41,7 @@ export async function adminSession(request: Request, mutation: boolean) {
   const session = await requireSession(request);
   if (mutation) await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
+  await requirePlanFeature(session, 'advanced_reports');
   const limit = await checkRateLimit(`analyticsSavedReports:${mutation ? 'write' : 'read'}:${session.userId}`, { limit: mutation ? 20 : 60, windowMs: 60_000 });
   return { session, limited: limit.success ? null : rateLimitResponse(limit) };
 }

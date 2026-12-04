@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeTab, breadcrumbFor, buildSections, MAX_TABS, sectionFor, sidebarGroups } from './sections';
+import { activeTab, breadcrumbFor, buildSections, featureForPath, MAX_TABS, sectionFor, sidebarGroups } from './sections';
 
 const both = buildSections(['whatsapp', 'instagram']);
 const section = (path: string) => sectionFor(path, both)?.id ?? null;
@@ -135,5 +135,24 @@ describe('breadcrumb', () => {
   it('never returns a link on the current page', () => {
     for (const path of ['/pipelines', '/commerce/catalogue', '/analytics/team', '/settings', '/instagram/insights'])
       expect(crumbs(path).at(-1)!.href, path).toBeUndefined();
+  });
+});
+
+describe('featureForPath', () => {
+  it('names the plan feature a locked page needs', () => {
+    expect(featureForPath('/broadcasts')).toBe('broadcasts');
+    expect(featureForPath('/broadcasts/new')).toBe('broadcasts');
+    expect(featureForPath('/ads?tab=leads')).toBe('meta_ads');
+    expect(featureForPath('/agents')).toBe('ai_assistant');
+    expect(featureForPath('/analytics/team')).toBe('advanced_reports');
+    expect(featureForPath('/analytics/campaigns')).toBe('advanced_reports');
+    expect(featureForPath('/reports')).toBe('advanced_reports');
+  });
+
+  it('leaves a sent campaign and every unlocked page open', () => {
+    // A campaign's own page keeps its results and Cancel reachable after a downgrade.
+    expect(featureForPath('/broadcasts/123e4567-e89b-12d3-a456-426614174000')).toBeNull();
+    for (const path of ['/analytics', '/analytics/conversations', '/dashboard', '/templates', '/adsx', '/settings'])
+      expect(featureForPath(path), path).toBeNull();
   });
 });

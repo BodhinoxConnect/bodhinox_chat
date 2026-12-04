@@ -11,6 +11,7 @@ import { resolveSession } from '@/lib/auth/session';
 import { peekShare, ShareError } from '@/lib/analytics/report-shares';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
@@ -20,6 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
     const { shareId } = await params;
     const session = await resolveSession(request);
     if (!session) return NextResponse.json({ error: t('shareNotFound') }, { status: 401, headers: PRIVATE });
+    await requirePlanFeature(session, 'advanced_reports');
     const limit = await checkRateLimit(`reportShareInfo:${session.userId}`, { limit: 60, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     try {

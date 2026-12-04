@@ -66,7 +66,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('knowledge base size during 
     await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'KB size test', 'test-only-hash' FROM unnest($1::uuid[]) x", [[userA, userB]]);
     await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'KB size A',$2),($3,'KB size B',$4)", [A, userA, B, userB]);
     await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($3,$4,'admin')", [A, userA, B, userB]);
-    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'KB size','{}','{}')`, [plan]);
+    // A plan with AI (the knowledge base needs the ai_assistant feature).
+    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'KB size','{"ai_assistant":true}','{}')`, [plan]);
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$3,'active'),($2,$3,'active')", [A, B, plan]);
   });
 

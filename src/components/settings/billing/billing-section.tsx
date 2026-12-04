@@ -24,6 +24,7 @@ import { DowngradeDialog, type DowngradeOverviewView } from './downgrade-dialog'
 import { InvoicesTable } from './invoices-table';
 import { openInNewTab } from './open-tab';
 import { PlanPicker } from './plan-picker';
+import type { PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
@@ -48,6 +49,7 @@ export function BillingSection() {
   const confirm = useConfirm();
   const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [prices, setPrices] = useState<PlanPrice[]>([]);
+  const [plans, setPlans] = useState<PlanTermsView[]>([]);
   const [profile, setProfile] = useState<BillingProfileView | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [failed, setFailed] = useState(false);
@@ -80,13 +82,14 @@ export function BillingSection() {
     try {
       const o = await getJson<BillingOverview>('/api/billing/subscription');
       const [p, prof, inv] = o.configured ? await Promise.all([
-        getJson<{ prices: PlanPrice[] }>('/api/billing/prices'),
+        getJson<{ prices: PlanPrice[]; plans?: PlanTermsView[] }>('/api/billing/prices'),
         o.can_manage ? getJson<{ profile: BillingProfileView | null }>('/api/billing/profile') : Promise.resolve({ profile: null }),
         o.can_manage ? getJson<{ invoices: InvoiceRow[] }>('/api/billing/invoices') : Promise.resolve({ invoices: [] }),
-      ]) : [{ prices: [] }, { profile: null }, { invoices: [] }];
+      ]) : [{ prices: [], plans: [] }, { profile: null }, { invoices: [] }];
       if (!live.current) return;
       // Set together, so the profile form mounts with the saved profile.
       setPrices(p.prices);
+      setPlans(p.plans ?? []);
       setProfile(prof.profile);
       setInvoices(inv.invoices);
       setOverview(o);
@@ -241,7 +244,7 @@ export function BillingSection() {
           <Loader2 className="size-4 animate-spin" />{t('confirming')}
         </div>
       )}
-      <PlanPicker prices={prices} subscription={overview.subscription} canManage={overview.can_manage} busyPlan={busyPlan} onChoose={choose} />
+      <PlanPicker prices={prices} plans={plans} subscription={overview.subscription} canManage={overview.can_manage} busyPlan={busyPlan} onChoose={choose} />
       {overview.can_manage && (
         <>
           <AddOnsCard onChanged={() => { invalidatePlan(); void load(); }} />

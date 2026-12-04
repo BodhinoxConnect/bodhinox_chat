@@ -64,7 +64,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI credits and knowledge ba
       [[ownerA, ownerB, ownerC]]);
     await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Credits A',$2),($3,'Credits B',$4),($5,'Credits C',$6)", [A, ownerA, B, ownerB, C, ownerC]);
     await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($3,$4,'owner'),($5,$6,'owner')", [A, ownerA, B, ownerB, C, ownerC]);
-    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Credits','{}','{}')`, [plan]);
+    // A plan with AI (every AI call needs the ai_assistant feature); credits are what this suite meters.
+    await owner.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Credits','{"ai_assistant":true}','{}')`, [plan]);
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$3,'active'),($2,$3,'active')", [A, B, plan]);
   });
 
@@ -216,16 +217,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI credits and knowledge ba
     const versions = (await owner.query(`SELECT p.id, v.id::text AS version_id, v.version, v.limits->'knowledge_base_bytes' AS kb, p.current_version
       FROM plans p JOIN plan_versions v ON v.plan_id = p.id WHERE p.id IN ('basic','pro','scale') ORDER BY p.id, v.version DESC`)).rows;
     for (const [id, bytes] of [['basic', 26214400], ['pro', 262144000], ['scale', 1073741824]] as const) {
-      const [current, previous] = versions.filter((v) => v.id === id);
-      expect(current).toMatchObject({ version: current.current_version, kb: bytes });
-      expect(previous.kb).toBeNull();
+      // Later versions (the feature locks, 20261226000000) keep the size; the version before it had none.
+      const own = versions.filter((v) => v.id === id);
+      expect(own[0]).toMatchObject({ version: own[0].current_version, kb: bytes });
+      const introduced = own.findLastIndex((v) => v.kb !== null);
+      expect(own[introduced].kb).toBe(bytes);
+      expect(own[introduced + 1].kb).toBeNull();
     }
     for (const id of ['free', 'enterprise']) {
       const row = (await owner.query("SELECT limits->'knowledge_base_bytes' AS kb FROM plans WHERE id=$1", [id])).rows[0];
       if (row) expect(row.kb).toBeNull();
     }
     // A subscriber pinned to the previous basic version keeps an unlimited knowledge base; a new one gets 25 MB.
-    const [, previousBasic] = versions.filter((v) => v.id === 'basic');
+    const basicVersions = versions.filter((v) => v.id === 'basic');
+    const previousBasic = basicVersions[basicVersions.findLastIndex((v) => v.kb !== null) + 1];
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id,status,plan_version_id) VALUES($1,'basic','active',$2)", [C, previousBasic.version_id]);
     const ctxC: TenantContext = { accountId: C, userId: ownerC, role: 'owner' };
     expect((await withTenant(ctxC, (tx) => getEntitlements(tx, C))).limits.knowledge_base_bytes).toBeNull();

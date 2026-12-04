@@ -9,12 +9,14 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { AuditQueryError, listAuditLog, parseAuditQuery } from '@/lib/audit/audit-log';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole('admin');
+    await requirePlanFeature(tenantOf(ctx), 'audit_log');
     const limit = await checkRateLimit(`auditLog:${ctx.userId}`, RATE_LIMITS.send);
     if (!limit.success) return rateLimitResponse(limit);
     const query = parseAuditQuery(new URL(request.url).searchParams);

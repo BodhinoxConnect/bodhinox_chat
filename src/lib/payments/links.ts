@@ -27,6 +27,7 @@ import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
@@ -562,7 +563,8 @@ export async function queueWebhookTx(tx: TenantTransaction, accountId: string, e
   const endpoints = await tx.$queryRaw<{ id: string }[]>`
     SELECT id::text AS id FROM webhook_endpoints
     WHERE account_id=${accountId}::uuid AND is_active AND events @> ARRAY[${event}]::text[]`;
-  if (!endpoints.length) return;
+  // A plan without API access queues no deliveries (the endpoints are kept).
+  if (!endpoints.length || !(await getEntitlements(tx, accountId)).features.api_access) return;
   const payload = JSON.stringify({ id: randomUUID(), event, occurred_at: new Date().toISOString(), account_id: accountId, data });
   for (const endpoint of endpoints) {
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)

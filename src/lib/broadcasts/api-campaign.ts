@@ -90,6 +90,7 @@ export async function createApiCampaign(scope: TenantContext, raw: unknown): Pro
     if (template.status !== 'APPROVED') throw new AuthError('Choose an approved template', 400, 'campaign_input');
     const refusal = templateSendRefusal(template, 'campaign');
     if (refusal) throw new AuthError(refusal, 400, 'template_kind_not_allowed');
+    await requireFeature(tx, scope.accountId, 'broadcasts');
     await requireFeature(tx, scope.accountId, 'api_campaigns');
     await requireSendingAllowed(tx, scope.accountId);
     if (trackedButtonIndex(template) >= 0) throw new AuthError('Click-tracked templates cannot be used for API campaigns', 400, 'campaign_input');
@@ -158,6 +159,7 @@ export async function addApiCampaignRecipients(
       // Batches of one campaign run one at a time, so the existence check below cannot race.
       const [locked] = await tx.$queryRaw<{ total: number | null }[]>`SELECT total_recipients AS total FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
       // A downgraded workspace keeps its campaign but cannot add to it beyond the plan.
+      await requireFeature(tx, accountId, 'broadcasts');
       await requireFeature(tx, accountId, 'api_campaigns');
       // The month's message and active-contact allowance, before this batch's rows are queued (they would count
       // as already queued after the insert). Contacts already in the campaign are counted too: at most one batch's size.
