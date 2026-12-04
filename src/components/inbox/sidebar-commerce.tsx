@@ -30,7 +30,7 @@ function Section({ title, count, empty, seeAll, icon, tone, children }: {
 }) {
   const t = useTranslations('Inbox.sidebar');
   return (
-    <details open={count > 0}>
+    <details>
       <summary className={SUMMARY}>
         <PanelIcon icon={icon} tone={tone} />
         <h3>{title}</h3>

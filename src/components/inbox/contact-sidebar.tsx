@@ -361,7 +361,7 @@ export function ContactSidebar({
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && canSendMessages && assist?.summary.ok && (
-                <details open data-panel-section="ai-summary">
+                <details data-panel-section="ai-summary">
                   <summary className={summaryClass}>
                     <PanelIcon icon={Sparkles} tone="blue" />
                     <h3>{tPanel('aiSummary')}</h3>
@@ -371,7 +371,7 @@ export function ContactSidebar({
               )}
               <AssessmentPanel conversationId={conversationId} refreshToken={panelToken} />
               <div aria-hidden className="studio-panel-gap" />
-              <details open>
+              <details>
                 <summary className={summaryClass}>
                   <PanelIcon icon={Tag} tone="blue" />
                   <h3>{t('tags')}</h3>
@@ -425,7 +425,7 @@ export function ContactSidebar({
                 <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
               )}
               <div aria-hidden className="studio-panel-gap" />
-              <details open>
+              <details>
                 <summary className={summaryClass}>
                   <PanelIcon icon={IdCard} tone="slate" />
                   <h3>{t('details')}</h3>
@@ -542,7 +542,7 @@ export function ContactSidebar({
                 )}
               </details>
               <div aria-hidden className="studio-panel-gap" />
-              <details open>
+              <details>
                 <summary className={summaryClass}>
                   <PanelIcon icon={StickyNote} tone="amber" />
                   <h3>{t('notes')}</h3>

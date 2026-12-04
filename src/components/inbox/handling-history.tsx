@@ -72,11 +72,14 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
 
   const shown = events ? (showAll ? events : events.slice(0, COLLAPSED)) : [];
   return (
-    <section className={className} aria-labelledby={`handling-${conversationId}`}>
-      <h3 id={`handling-${conversationId}`} className="flex h-9 items-center gap-2 text-[13px] font-semibold">
+    <details className={className} aria-labelledby={`handling-${conversationId}`}>
+      <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={History} tone="slate" />
-        {t("title")}
-      </h3>
+        <h3 id={`handling-${conversationId}`}>{t("title")}</h3>
+        {events && events.length > 0 && (
+          <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
+        )}
+      </summary>
       {failed ? (
         <p className="text-muted-foreground mt-2 text-xs">{t("loadFailed")}</p>
       ) : events === null ? (
@@ -106,6 +109,6 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
           )}
         </>
       )}
-    </section>
+    </details>
   );
 }

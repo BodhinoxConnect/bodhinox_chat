@@ -47,6 +47,7 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
   const tProfile = useTranslations('Contacts.redesign.profile');
   const confirm = useConfirm();
   const [picking, setPicking] = useState(false);
+  const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('blue');
@@ -98,12 +99,14 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
 
   const appliedLabels = folders.labels.filter((label) => applied.has(label.id));
   return (
-    <section className="space-y-2 pt-1" aria-label={t('title')}>
-      <div className="flex h-9 items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-          <PanelIcon icon={Bookmark} tone="amber" />
-          {t('title')}
-        </h3>
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')}>
+      <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+        <PanelIcon icon={Bookmark} tone="amber" />
+        <h3>{t('title')}</h3>
+        {appliedLabels.length > 0 && (
+          <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{appliedLabels.length}</span>
+        )}
+        <span className="flex-1" />
         {canEdit && (
           <Button
             type="button"
@@ -112,13 +115,18 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
             aria-label={t('add')}
             title={t('add')}
             aria-expanded={picking}
-            onClick={() => setPicking((v) => !v)}
+            onClick={(event) => {
+              event.preventDefault();
+              setOpen(true);
+              setPicking((v) => !v);
+            }}
             className="text-muted-foreground"
           >
             <Plus className="size-4" aria-hidden />
           </Button>
         )}
-      </div>
+      </summary>
+      <div className="mt-1 space-y-2">
       {/* Applied labels only: a chip here always means the label is on. */}
       {appliedLabels.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5">
@@ -215,6 +223,7 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
           )}
         </div>
       )}
-    </section>
+      </div>
+    </details>
   );
 }

@@ -136,7 +136,7 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
   if (compact) {
     const count = card.state === 'ready' ? card.upcoming.items.length + card.past.items.length : 0;
     return (
-      <details data-testid="contact-appointments-card" open={count > 0}>
+      <details data-testid="contact-appointments-card">
         <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
           <PanelIcon icon={CalendarDays} tone="pink" />
           <h3>{t('title')}</h3>

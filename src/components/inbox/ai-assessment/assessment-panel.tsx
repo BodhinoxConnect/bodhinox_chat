@@ -154,20 +154,18 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
   const signals = assessment ? SIGNALS.filter((key) => assessment.qualification?.[key] === true) : [];
 
   return (
-    <section className="border-border border-t pt-4" aria-label={t('title')}>
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-          <PanelIcon icon={Gauge} tone="violet" />
-          {t('title')}
-        </h3>
+    <details aria-label={t('title')}>
+      <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+        <PanelIcon icon={Gauge} tone="violet" />
+        <h3 className="flex-1">{t('title')}</h3>
         {enabled && onRefresh && (
-          <Button size="icon" variant="ghost" aria-label={t('refresh')} title={t('refresh')} disabled={busy} onClick={onRefresh}>
+          <Button size="icon-sm" variant="ghost" aria-label={t('refresh')} title={t('refresh')} disabled={busy} onClick={(event) => { event.preventDefault(); onRefresh(); }}>
             <RefreshCw className="size-4" />
           </Button>
         )}
-      </div>
+      </summary>
       {!assessment ? (
-        <p className="text-muted-foreground text-xs">{t('empty')}</p>
+        <p className="text-muted-foreground mt-1 text-xs">{t('empty')}</p>
       ) : (
         <div className="space-y-2 text-xs">
           {assessment.qualification?.route_to_staff && (
@@ -204,6 +202,6 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
           <p className="text-muted-foreground italic">{t('advisory')}</p>
         </div>
       )}
-    </section>
+    </details>
   );
 }
