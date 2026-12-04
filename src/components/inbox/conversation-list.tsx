@@ -1346,7 +1346,7 @@ export function ConversationList({
   const headerBar = (
     <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
       <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
-      <div className="flex min-w-0 flex-1 justify-center [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">{windowStrip}</div>
+      <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
       {searchField('w-52 min-w-32 shrink')}
       {newMessageButton(true)}
     </div>

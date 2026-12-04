@@ -454,6 +454,8 @@
       "lastMessageAt": "Última mensagem: {time}",
       "windowStrip": "Janelas abertas",
       "windowStripItem": "{name}, faltam {time}",
+      "windowStripPrevious": "Conversas anteriores",
+      "windowStripNext": "Mais conversas",
       "tabActive": "Ativos",
       "tabRequesting": "Solicitando",
       "tabIntervened": "Intervindos",

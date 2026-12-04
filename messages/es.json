@@ -454,6 +454,8 @@
       "lastMessageAt": "Último mensaje: {time}",
       "windowStrip": "Ventanas abiertas",
       "windowStripItem": "{name}, quedan {time}",
+      "windowStripPrevious": "Chats anteriores",
+      "windowStripNext": "Más chats",
       "tabActive": "Activos",
       "tabRequesting": "Solicitando",
       "tabIntervened": "Intervenidos",

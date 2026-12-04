@@ -454,6 +454,8 @@
       "lastMessageAt": "마지막 메시지 {time}",
       "windowStrip": "열린 창",
       "windowStripItem": "{name}, {time} 남음",
+      "windowStripPrevious": "이전 채팅",
+      "windowStripNext": "채팅 더 보기",
       "tabActive": "활성",
       "tabRequesting": "요청 중",
       "tabIntervened": "개입됨",

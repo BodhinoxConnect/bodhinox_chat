@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
 import { getSessionWindow } from '@/lib/inbox/session';
@@ -73,11 +74,55 @@ export function WindowStrip({
         .slice(0, WINDOW_STRIP_MAX),
     [conversations, now]
   );
+  // Arrows at both ends when the avatars do not all fit: nothing is cut or faded,
+  // and each arrow is dimmed once that end is reached.
+  const listRef = useRef<HTMLUListElement>(null);
+  const [edges, setEdges] = useState({ overflow: false, start: true, end: true });
+  const measure = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const overflow = el.scrollWidth > el.clientWidth + 1;
+    setEdges({ overflow, start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+  }, []);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure, open.length]);
+  const scrollBy = (direction: 1 | -1) => {
+    const el = listRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({ left: direction * Math.max(120, el.clientWidth * 0.7), behavior: reduce ? 'auto' : 'smooth' });
+  };
+  const arrow = (direction: 1 | -1) => {
+    const Icon = direction === 1 ? ChevronRight : ChevronLeft;
+    const disabled = direction === 1 ? edges.end : edges.start;
+    const label = t(direction === 1 ? 'windowStripNext' : 'windowStripPrevious');
+    return (
+      <button
+        type="button"
+        onClick={() => scrollBy(direction)}
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        data-window-strip-arrow={direction === 1 ? 'next' : 'previous'}
+        className="border-border bg-card text-foreground hover:bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-full border shadow-sm transition-[background-color,opacity] duration-150 disabled:pointer-events-none disabled:opacity-35"
+      >
+        <Icon className="size-4" aria-hidden />
+      </button>
+    );
+  };
+
   if (open.length === 0) return null;
 
   return (
-    <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-0.5">
-      <ul className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
+    <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-1.5">
+      {edges.overflow && arrow(-1)}
+      <ul ref={listRef} onScroll={measure} className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
         {open.map(({ conversation, w }) => {
           const contact = conversation.contact;
           const name = contact?.name || (contact ? contactHandle(contact) : '') || '?';
@@ -125,6 +170,7 @@ export function WindowStrip({
           );
         })}
       </ul>
+      {edges.overflow && arrow(1)}
     </div>
   );
 }
