@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { PanelIcon } from "./panel-icon";
 import {
   Dialog,
   DialogContent,
@@ -168,12 +169,12 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     <>
       {!hideReminders && (
         <DropdownMenuItem disabled={readOnly} onClick={() => setReminderOpen(true)} data-follow-up-remind>
-          <BellRing className="mr-2 h-4 w-4" aria-hidden />
+          <PanelIcon icon={BellRing} tone="amber" className="size-7 rounded-lg" />
           {t("add")}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
-        <CalendarClock className="mr-2 h-4 w-4" aria-hidden />
+        <PanelIcon icon={CalendarClock} tone="slate" className="size-7 rounded-lg" />
         {ts("schedule")}
       </DropdownMenuItem>
     </>

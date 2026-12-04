@@ -628,6 +628,15 @@ export function ConversationList({
     setAllMatching(false);
   }
   const selecting = canBulk && (selectMode || selected.size > 0 || allMatching);
+  // While selecting, the chat, the contact panel and the folder rail fade back (inbox.css),
+  // so the list reads as the one thing in play.
+  useEffect(() => {
+    if (!selecting) return;
+    document.documentElement.dataset.inboxSelecting = '';
+    return () => {
+      delete document.documentElement.dataset.inboxSelecting;
+    };
+  }, [selecting]);
   const toggleSelected = useCallback((id: string, range: boolean) => {
     setAllMatching(false);
     setSelected((prev) => {
@@ -1248,23 +1257,24 @@ export function ConversationList({
     </button>
   );
   const selectBar = selecting && (
-    <div data-select-bar className="animate-in fade-in flex h-12 min-w-0 items-center gap-2 px-3 duration-150">
+    // Kept to the list's width, so Select All and Done sit over the rows they act on.
+    <div data-select-bar className="animate-in fade-in grid h-12 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 duration-150 lg:max-w-72 xl:max-w-80 2xl:max-w-[340px]">
       <button
         type="button"
         data-select-all
         onClick={toggleAllLoaded}
-        className="text-primary hover:text-primary/80 h-8 w-32 shrink-0 truncate text-left text-[14px] transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-left text-[14px] transition-colors pointer-coarse:h-11"
       >
         {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
       </button>
-      <span data-select-count aria-live="polite" className="text-foreground min-w-0 flex-1 truncate text-center text-[14px] font-semibold tabular-nums">
+      <span data-select-count aria-live="polite" className="text-foreground truncate text-center text-[14px] font-semibold tabular-nums">
         {t('selectedCount', { count: selectedCount })}
       </span>
       <button
         type="button"
         onClick={clearSelection}
         data-select-done
-        className="text-primary hover:text-primary/80 h-8 w-32 shrink-0 text-right text-[14px] font-semibold transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 justify-self-end text-right text-[14px] font-semibold transition-colors pointer-coarse:h-11"
       >
         {t('done')}
       </button>
@@ -1983,7 +1993,18 @@ function ConversationItem({
                 {window24.left}
               </span>
             )}
-            {timeAgo}
+            {timeAgo && conversation.last_message_at && (
+              <Tooltip>
+                <TooltipTrigger delay={300} render={<span data-row-time />}>
+                  {timeAgo}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {t('lastMessageAt', {
+                    time: format.dateTime(new Date(conversation.last_message_at), { dateStyle: 'medium', timeStyle: 'short' }),
+                  })}
+                </TooltipContent>
+              </Tooltip>
+            )}
             {conversation.unread_count > 0 && (
               <span
                 className="studio-unread-count bg-primary size-2 shrink-0 rounded-full"

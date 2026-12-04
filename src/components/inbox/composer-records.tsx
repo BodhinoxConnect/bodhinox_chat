@@ -9,7 +9,8 @@ import { useTranslations } from "next-intl";
 import { CalendarPlus, FileText, Handshake, ShoppingCart } from "lucide-react";
 import { useEffect } from "react";
 
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { PanelIcon } from "./panel-icon";
 import { NewOrderDialog } from "@/components/commerce/orders/new-order-dialog";
 import { NewDealSheet } from "@/components/pipelines/new-deal-sheet";
 import { useNewBookingDialog } from "@/components/appointments/contact-appointments-card";
@@ -28,22 +29,25 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
   return (
     <>
       <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+      <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t("menuCreate")}</DropdownMenuLabel>
       <DropdownMenuItem onClick={() => onOpen("order")}>
-        <ShoppingCart className="mr-2 h-4 w-4" />
+        <PanelIcon icon={ShoppingCart} tone="green" className="size-7 rounded-lg" />
         {t("newOrder")}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onOpen("quote")}>
-        <FileText className="mr-2 h-4 w-4" />
+        <PanelIcon icon={FileText} tone="blue" className="size-7 rounded-lg" />
         {t("newQuote")}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onOpen("deal")}>
-        <Handshake className="mr-2 h-4 w-4" />
+        <PanelIcon icon={Handshake} tone="orange" className="size-7 rounded-lg" />
         {t("newDeal")}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onOpen("booking")}>
-        <CalendarPlus className="mr-2 h-4 w-4" />
+        <PanelIcon icon={CalendarPlus} tone="pink" className="size-7 rounded-lg" />
         {tb("newBooking")}
       </DropdownMenuItem>
+      </DropdownMenuGroup>
     </>
   );
 }

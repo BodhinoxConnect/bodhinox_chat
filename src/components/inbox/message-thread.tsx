@@ -94,6 +94,7 @@ import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { shortTimeLeft } from './session-rail';
 import { instagramWindowBanner } from '@/lib/instagram/window';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /** The reply window's time left: the inbox's shared rounding (down), with days for Instagram's 7-day window. */
 function windowTimeLeft(ms: number): string {
@@ -1676,12 +1677,14 @@ export function MessageThread({
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
           {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
           {headerWindow && (
-            <span
+            <Tooltip>
+            <TooltipTrigger
+              delay={150}
+              render={<span tabIndex={0} />}
               data-wa-window={isInstagram ? undefined : 'open'}
               data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
-              title={headerWindowLabel}
               className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums',
+                'inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline-2',
                 headerWindow.humanAgent
                   ? 'bg-violet-500/12 text-violet-700 dark:text-violet-300'
                   : headerWindow.remainingMs < 3_600_000
@@ -1690,9 +1693,20 @@ export function MessageThread({
               )}
             >
               <Clock className="size-3.5" aria-hidden />
-              {windowTimeLeft(headerWindow.remainingMs)}
+              {tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}
               <span className="sr-only">{headerWindowLabel}</span>
-            </span>
+            </TooltipTrigger>
+            {/* What the chip means: when the window closes and what happens then. */}
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+              <span className="block font-semibold">{headerWindowLabel}</span>
+              <span className="mt-0.5 block opacity-80">
+                {tChannel(
+                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
+                  { at: format.dateTime(new Date(sessionNow + headerWindow.remainingMs), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
+                )}
+              </span>
+            </TooltipContent>
+            </Tooltip>
           )}
           {canSendMessages && (
             <button

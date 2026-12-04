@@ -40,7 +40,9 @@ import { GatedButton } from "@/components/ui/gated-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -86,6 +88,7 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
 import { useFollowUps } from "./follow-up-bar";
+import { PanelIcon } from "./panel-icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuickReplyList } from "./composer-extras";
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
@@ -1088,45 +1091,52 @@ export function MessageComposer({
             >
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 border-border bg-popover">
+            {/* Grouped by what the agent wants to do; each action has its own coloured tile. */}
+            <DropdownMenuContent align="start" className="w-64 border-border bg-popover p-1.5 [&_[role=menuitem]]:min-h-9 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium">
+              <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
               {!isInstagram && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => openInteractiveBuilder()}>
-                  <MessageSquareDashed className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={MessageSquareDashed} tone="blue" className="size-7 rounded-lg" />
                   {t("interactiveMessage")}
                 </DropdownMenuItem>
               )}
               {/* Phones: the quick replies button shows from 768px. */}
               <DropdownMenuItem className="md:hidden" disabled={windowClosed} onClick={() => setQuickReplyOpen(true)}>
-                <Zap className="mr-2 h-4 w-4" />
+                <PanelIcon icon={Zap} tone="amber" className="size-7 rounded-lg" />
                 {t("quickReplies")}
               </DropdownMenuItem>
               {!isInstagram && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendFormOpen(true)}>
-                  <ClipboardList className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={ClipboardList} tone="violet" className="size-7 rounded-lg" />
                   {t("sendForm")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem disabled={windowClosed} onClick={() => setPaymentLinkOpen(true)}>
-                <CreditCard className="mr-2 h-4 w-4" />
+                <PanelIcon icon={CreditCard} tone="green" className="size-7 rounded-lg" />
                 {t("sendPaymentLink")}
               </DropdownMenuItem>
               {!isInstagram && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendProductOpen(true)}>
-                  <ShoppingBag className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={ShoppingBag} tone="pink" className="size-7 rounded-lg" />
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
               {canSend && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
-                  <Store className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={Store} tone="orange" className="size-7 rounded-lg" />
                   {t("sendStorefrontLink")}
                 </DropdownMenuItem>
               )}
+              </DropdownMenuGroup>
               {!readOnly && <DropdownMenuSeparator />}
+              {!readOnly && (
+              <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
               {!readOnly && (
                 <DropdownMenuItem disabled={isInstagram && windowClosed} onClick={onOpenTemplates} data-composer-templates>
-                  <LayoutTemplate className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={LayoutTemplate} tone="blue" className="size-7 rounded-lg" />
                   {t("sendTemplate")}
                 </DropdownMenuItem>
               )}
@@ -1135,14 +1145,14 @@ export function MessageComposer({
                   disabled={drafting || windowClosed}
                   onClick={() => void (assistSuggest ? handleSuggest() : handleDraft())}
                 >
-                  {drafting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                  {drafting ? <span className="flex size-7 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={Sparkles} tone="violet" className="size-7 rounded-lg" />}
                   {assistSuggest ? tAssist("suggestReplies") : t("draftWithAI")}
                 </DropdownMenuItem>
               )}
               {!readOnly && translate.available && (
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger disabled={translate.busy}>
-                    {translate.busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Languages className="mr-2 h-4 w-4" />}
+                    {translate.busy ? <span className="flex size-7 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={Languages} tone="blue" className="size-7 rounded-lg" />}
                     {tTranslate("button")}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="border-border bg-popover">
@@ -1161,7 +1171,13 @@ export function MessageComposer({
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               )}
-              {followUps.menuItems}
+              </DropdownMenuGroup>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
+                {followUps.menuItems}
+              </DropdownMenuGroup>
               {canSend && contact && <ComposerRecordItems onOpen={setRecordOpen} />}
             </DropdownMenuContent>
           </DropdownMenu>
