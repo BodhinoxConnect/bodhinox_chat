@@ -10,9 +10,11 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
  * plans: plan catalogue, preview, publish, move, prices and rate cards. billing: reconciliation and
  * provider refetch. lifecycle: suspend / reactivate. health: Health and job requeue. support:
  * support access requests and diagnostics. team: platform staff. demo: the demo workspace.
- * delete_workspace: permanently delete a workspace (super_admin only).
+ * delete_workspace: permanently delete a workspace (super_admin only). entitlements: per-workspace
+ * feature and limit overrides (super_admin only).
  */
-export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team', 'demo', 'delete_workspace'] as const;
+export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team', 'demo', 'delete_workspace',
+  'entitlements'] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
 const GRANTS: Record<PlatformRole, readonly PlatformPermission[]> = {

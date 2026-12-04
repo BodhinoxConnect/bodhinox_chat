@@ -45,6 +45,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
   demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
   demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400, locked_workspace: 409,
+  invalid_entitlement_override: 400, invalid_override_expiry: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -483,4 +484,30 @@ export async function platformTenantMembers(accountId: string): Promise<Platform
     userId: String(r.user_id), name: str(r.name), email: str(r.email), role: r.role as PlatformTenantMember['role'],
     joinedAt: at(r.joined_at), lastSignInAt: atOrNull(r.last_sign_in_at), channelLimited: r.channel_limited === true,
   }));
+}
+
+// ---------------------------------------------------------------- entitlement overrides
+/** A workspace's raw entitlement inputs (crm_platform_entitlements); the effective values are computed in src/lib/platform/entitlements.ts. */
+export interface EntitlementsSnapshot {
+  plan: { id: string; name: string; version: number | null; features: Record<string, unknown>; limits: Record<string, unknown> };
+  addons: Record<string, unknown>;
+  usage: Record<string, number | null>;
+  override: { features: Record<string, unknown>; limits: Record<string, unknown>; reason: string; set_by_email: string;
+    updated_at: string; expires_at: string | null } | null;
+}
+
+/** null for an unknown workspace. */
+export async function platformEntitlements(accountId: string): Promise<EntitlementsSnapshot | null> {
+  const rows = await call((db) => db.$queryRaw<{ snapshot: EntitlementsSnapshot | null }[]>`
+    SELECT crm_platform_entitlements(${accountId}::uuid) AS snapshot`);
+  return rows[0]?.snapshot ?? null;
+}
+
+/** Replaces a workspace's whole override set (validated and audited in SQL); two empty objects remove it. */
+export async function platformSetEntitlementOverrides(input: { accountId: string; features: Record<string, boolean>;
+  limits: Record<string, number | null>; expiresAt: Date | null; adminEmail: string; reason: string }): Promise<{ changed: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean } }[]>`
+    SELECT crm_platform_set_entitlement_overrides(${input.accountId}::uuid, ${JSON.stringify(input.features)}::jsonb,
+      ${JSON.stringify(input.limits)}::jsonb, ${input.expiresAt}::timestamptz, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { changed: rows[0].result.changed === true };
 }

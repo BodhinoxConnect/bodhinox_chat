@@ -437,10 +437,50 @@ export interface PlatformTenantMember {
   channelLimited: boolean;
 }
 
+// ---------------------------------------------------------------- entitlement overrides
+/** GET /api/platform/tenants/:id/entitlements: one feature, from the plan and a platform admin's override. */
+export interface PlatformEntitlementFeature {
+  key: string;
+  plan: boolean;
+  /** The stored override (even when expired; then effective ignores it), or null for none. */
+  override: boolean | null;
+  effective: boolean;
+}
+
+/** One limit; null = unlimited. */
+export interface PlatformEntitlementLimit {
+  key: string;
+  /** The plan's own limit, without add-ons. */
+  plan: number | null;
+  /** Active add-ons on top of a finite limit (AI packs are spent down instead, so never here). */
+  addon: number;
+  /** Absent = no override; null = unlimited; a number replaces the plan's limit (add-ons still add). Stored value, even when expired. */
+  override?: number | null;
+  effective: number | null;
+  /** Current usage, counted as the gates count; null where it is not a stored count (per campaign or monthly). */
+  used: number | null;
+}
+
+export interface PlatformEntitlements {
+  plan: { id: string; name: string; version: number | null };
+  features: PlatformEntitlementFeature[];
+  limits: PlatformEntitlementLimit[];
+  override: { reason: string; setByEmail: string; updatedAt: string; expiresAt: string | null } | null;
+}
+
+/** PUT /api/platform/tenants/:id/entitlements response. */
+export interface PlatformEntitlementsChange extends PlatformEntitlements {
+  /** Items archived to fit lowered limits; null when no effective limit changed or the archive step failed. */
+  archived: number | null;
+  /** The archive step failed (the gates still enforce the new limits on additions). */
+  archiveFailed: boolean;
+}
+
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
-  'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace'] as const;
+  'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
+  'invalid_entitlement_override', 'invalid_override_expiry'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];
