@@ -34,6 +34,8 @@ import {
   type SupportGrantStatus,
 } from '@/types/platform';
 import type { PlatformRole } from './permissions';
+import type { PlatformOwnerDetail, PlatformOwnerRow, PlatformOwnerWorkspace, PlatformTenantActivity, PlatformTenantChannels,
+  PlatformTenantMember } from '@/types/platform';
 
 const STATUS: Record<PlatformDbErrorCode, number> = {
   unknown_plan: 404, unknown_account: 404, invalid_plan_terms: 400, plan_locked: 403, preview_mismatch: 409,
@@ -385,5 +387,100 @@ export async function platformAuditList(input: { accountId?: string | null; curs
     id: String(r.id), adminEmail: String(r.admin_email), action: String(r.action), targetAccountId: (r.target_account_id as string | null) ?? null,
     targetRef: (r.target_ref as string | null) ?? null, reason: (r.reason as string | null) ?? null,
     detail: (r.detail ?? {}) as Record<string, unknown>, createdAt: iso(r.created_at),
+  }));
+}
+
+// ---------------------------------------------------------------- console data (owners, channels, activity, team)
+// Each mapper copies named fields only, so a column added to a function later does not reach the console unreviewed.
+type Row = Record<string, unknown>;
+const str = (v: unknown): string | null => (v == null ? null : String(v));
+// jsonb timestamps arrive as text with an offset; the console gets ISO (UTC, ms).
+const at = (v: unknown): string => (v instanceof Date ? v : new Date(String(v))).toISOString();
+const atOrNull = (v: unknown): string | null => (v == null ? null : at(v));
+const list = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+
+const ownerWorkspace = (w: Row): PlatformOwnerWorkspace => ({
+  accountId: String(w.account_id), name: String(w.name), slug: str(w.slug), createdAt: at(w.created_at),
+  isMain: w.is_main === true, isDemo: w.is_demo === true, planId: String(w.plan_id),
+  planVersion: w.plan_version == null ? null : num(w.plan_version),
+  subscriptionStatus: (w.subscription_status as SubscriptionStatusValue | null) ?? null,
+  subscriptionState: w.subscription_state as SubscriptionState, lifecycleStatus: w.lifecycle_status as LifecycleStatus,
+  whatsappNumbers: num(w.whatsapp_numbers), instagramAccounts: num(w.instagram_accounts), memberCount: num(w.member_count),
+});
+
+const ownerRow = (r: Row): PlatformOwnerRow => ({
+  userId: String(r.user_id), name: str(r.name), email: str(r.email), signedUpAt: at(r.signed_up_at),
+  lastSignInAt: atOrNull(r.last_sign_in_at), workspaceCount: num(r.workspace_count), workspaces: list(r.workspaces).map(ownerWorkspace),
+});
+
+/** Owners newest first; `cursorAt` (microsecond precision) and `userId` of the last row fetch the next page. */
+export async function platformOwners(input: { search?: string | null; cursor?: { at: string; userId: string } | null; limit?: number }):
+  Promise<(PlatformOwnerRow & { cursorAt: string })[]> {
+  const rows = await call((db) => db.$queryRaw<Row[]>`
+    SELECT * FROM crm_platform_owners(${input.search?.trim().slice(0, 200) || null}, ${input.cursor?.at ?? null}::timestamptz,
+      ${input.cursor?.userId ?? null}::uuid, ${input.limit ?? 50}::int)`);
+  return rows.map((r) => ({ ...ownerRow(r), cursorAt: String(r.cursor_at) }));
+}
+
+/** Null when the user owns no workspace. */
+export async function platformOwner(userId: string): Promise<PlatformOwnerDetail | null> {
+  const rows = await call((db) => db.$queryRaw<{ owner: Row | null }[]>`SELECT crm_platform_owner(${userId}::uuid) AS owner`);
+  const o = rows[0]?.owner;
+  if (!o) return null;
+  const t = o.trial as Row | null;
+  return {
+    ...ownerRow(o), mfaEnrolled: o.mfa_enrolled === true,
+    trial: t ? { startedAt: at(t.started_at), endsAt: at(t.ends_at), accountId: String(t.account_id), accountName: str(t.account_name) } : null,
+  };
+}
+
+/** Null when the workspace does not exist. */
+export async function platformTenantChannels(accountId: string): Promise<PlatformTenantChannels | null> {
+  const rows = await call((db) => db.$queryRaw<{ channels: Row | null }[]>`SELECT crm_platform_tenant_channels(${accountId}::uuid) AS channels`);
+  const c = rows[0]?.channels;
+  if (!c) return null;
+  return {
+    whatsappNumbers: list(c.whatsapp_numbers).map((n) => ({
+      id: String(n.id), displayName: str(n.display_name), phoneNumberId: String(n.phone_number_id), wabaId: str(n.waba_id),
+      status: String(n.status), isDefault: n.is_default === true, qualityRating: str(n.quality_rating),
+      messagingLimitTier: str(n.messaging_limit_tier), nameStatus: str(n.name_status), connectedAt: atOrNull(n.connected_at),
+      healthCheckedAt: atOrNull(n.health_checked_at), healthError: str(n.health_error), metaAccountEvent: str(n.meta_account_event),
+      metaAccountEventAt: atOrNull(n.meta_account_event_at),
+    })),
+    instagramAccounts: list(c.instagram_accounts).map((x) => ({
+      id: String(x.id), username: str(x.username), name: str(x.name), status: String(x.status), connectionKind: String(x.connection_kind),
+      connectedAt: at(x.connected_at), disconnectedAt: atOrNull(x.disconnected_at), tokenExpiresAt: atOrNull(x.token_expires_at),
+      lastWebhookAt: atOrNull(x.last_webhook_at), lastErrorCode: str(x.last_error_code), webhookSubscribedAt: atOrNull(x.webhook_subscribed_at),
+    })),
+    channels: list(c.channels).map((w) => ({
+      channel: w.channel as 'whatsapp' | 'instagram', enabled: w.enabled === true, enabledAt: atOrNull(w.enabled_at),
+    })),
+  };
+}
+
+/** days is clamped to 7..90 in SQL; null when the workspace does not exist. */
+export async function platformTenantActivity(accountId: string, days: number): Promise<PlatformTenantActivity | null> {
+  const rows = await call((db) => db.$queryRaw<{ activity: Row | null }[]>`
+    SELECT crm_platform_tenant_activity(${accountId}::uuid, ${days}::int) AS activity`);
+  const a = rows[0]?.activity;
+  if (!a) return null;
+  const byChannel = (a.messages_by_channel ?? {}) as Record<string, Row>;
+  return {
+    days: num(a.days), from: String(a.from), to: String(a.to), messagesIn: num(a.messages_in), messagesOut: num(a.messages_out),
+    messagesByChannel: Object.fromEntries(Object.entries(byChannel).map(([k, v]) => [k, { in: num(v.in), out: num(v.out) }])),
+    conversationsOpened: num(a.conversations_opened), conversationsResolved: num(a.conversations_resolved),
+    aiReplies: num(a.ai_replies), aiHandoffs: num(a.ai_handoffs), paidOrders: num(a.paid_orders), bookings: num(a.bookings),
+    series: list(a.series).map((d) => ({ day: String(d.day), messagesIn: num(d.messages_in), messagesOut: num(d.messages_out) })),
+  };
+}
+
+/** Null when the workspace does not exist. */
+export async function platformTenantMembers(accountId: string): Promise<PlatformTenantMember[] | null> {
+  const rows = await call((db) => db.$queryRaw<{ members: Row[] | null }[]>`SELECT crm_platform_tenant_members(${accountId}::uuid) AS members`);
+  const m = rows[0]?.members;
+  if (!m) return null;
+  return m.map((r) => ({
+    userId: String(r.user_id), name: str(r.name), email: str(r.email), role: r.role as PlatformTenantMember['role'],
+    joinedAt: at(r.joined_at), lastSignInAt: atOrNull(r.last_sign_in_at), channelLimited: r.channel_limited === true,
   }));
 }

@@ -130,6 +130,18 @@ export interface PlatformTenantDetail {
   slug: string | null;
   created_at: string;
   owner_email: string | null;
+  owner_user_id: string;
+  owner_name: string | null;
+  /** The owner's oldest workspace (created_at, then id). */
+  is_main: boolean;
+  is_demo: boolean;
+  /**
+   * A provider subscription whose mandate the provider reported authorised (status trialing, active,
+   * past_due or grace with a provider subscription id). Last known state, not a live provider check.
+   */
+  payment_method_on_file: boolean;
+  /** The workspace's no-card trial record (billing_trials), if it had one. */
+  trial: { started_at: string; ends_at: string } | null;
   plan_id: string;
   plan_version: number | null;
   subscription: {
@@ -305,6 +317,124 @@ export interface PlatformAuditRow {
   reason: string | null;
   detail: Record<string, unknown>;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------- console data (owners, channels, activity, team)
+/** One workspace of an owner (crm_platform_owners / crm_platform_owner). */
+export interface PlatformOwnerWorkspace {
+  accountId: string;
+  name: string;
+  slug: string | null;
+  createdAt: string;
+  /** The owner's oldest workspace (created_at, then id). */
+  isMain: boolean;
+  isDemo: boolean;
+  /** The plan the workspace resolves to ('enterprise' without a subscription, 'free' when suspended/cancelled/incomplete). */
+  planId: string;
+  /** The pinned plan version; null for enterprise, an unpinned row or the free fallback. */
+  planVersion: number | null;
+  subscriptionStatus: SubscriptionStatusValue | null;
+  subscriptionState: SubscriptionState;
+  lifecycleStatus: LifecycleStatus;
+  /** Connected numbers / Instagram accounts that are not disconnected. */
+  whatsappNumbers: number;
+  instagramAccounts: number;
+  memberCount: number;
+}
+
+/** GET /api/platform/owners row: one per accounts.owner_user_id. */
+export interface PlatformOwnerRow {
+  userId: string;
+  /** null when the owner's sign-in record no longer exists. */
+  name: string | null;
+  email: string | null;
+  /** auth_users.created_at, else the oldest workspace's created_at. */
+  signedUpAt: string;
+  /** Newest session start in any workspace. */
+  lastSignInAt: string | null;
+  workspaceCount: number;
+  /** Oldest first. */
+  workspaces: PlatformOwnerWorkspace[];
+}
+
+/** GET /api/platform/owners/:userId. */
+export interface PlatformOwnerDetail extends PlatformOwnerRow {
+  /** A verified authenticator factor exists. */
+  mfaEnrolled: boolean;
+  /** The person's no-card trial (billing_trials), if one was given. */
+  trial: { startedAt: string; endsAt: string; accountId: string; accountName: string | null } | null;
+}
+
+export interface PlatformWhatsappNumber {
+  id: string;
+  displayName: string | null;
+  phoneNumberId: string;
+  wabaId: string | null;
+  status: string;
+  isDefault: boolean;
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  nameStatus: string | null;
+  connectedAt: string | null;
+  healthCheckedAt: string | null;
+  /** A category code ('token', ...), never Meta's message. */
+  healthError: string | null;
+  metaAccountEvent: string | null;
+  metaAccountEventAt: string | null;
+}
+
+export interface PlatformInstagramAccount {
+  id: string;
+  username: string | null;
+  name: string | null;
+  status: string;
+  connectionKind: string;
+  connectedAt: string;
+  disconnectedAt: string | null;
+  tokenExpiresAt: string | null;
+  lastWebhookAt: string | null;
+  lastErrorCode: string | null;
+  webhookSubscribedAt: string | null;
+}
+
+/** GET /api/platform/tenants/:id/channels. */
+export interface PlatformTenantChannels {
+  whatsappNumbers: PlatformWhatsappNumber[];
+  instagramAccounts: PlatformInstagramAccount[];
+  /** workspace_channels rows; a missing row means the app's default for that channel. */
+  channels: { channel: 'whatsapp' | 'instagram'; enabled: boolean; enabledAt: string | null }[];
+}
+
+/** GET /api/platform/tenants/:id/activity: analytics_daily sums over `days` days ending `to` (India date). */
+export interface PlatformTenantActivity {
+  days: number;
+  /** YYYY-MM-DD, inclusive. */
+  from: string;
+  to: string;
+  messagesIn: number;
+  messagesOut: number;
+  messagesByChannel: Record<string, { in: number; out: number }>;
+  conversationsOpened: number;
+  conversationsResolved: number;
+  aiReplies: number;
+  aiHandoffs: number;
+  paidOrders: number;
+  bookings: number;
+  /** One entry per day, oldest first, zeros for days without a rollup. */
+  series: { day: string; messagesIn: number; messagesOut: number }[];
+}
+
+/** GET /api/platform/tenants/:id/members row. */
+export interface PlatformTenantMember {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  role: 'owner' | 'admin' | 'agent' | 'viewer';
+  joinedAt: string;
+  /** Newest session start in this workspace. */
+  lastSignInAt: string | null;
+  /** An agent or viewer limited to some channels (owners and admins never are). */
+  channelLimited: boolean;
 }
 
 /** Error codes the crm_platform_* functions raise (as the exception message). */
