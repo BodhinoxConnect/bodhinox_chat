@@ -211,7 +211,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 8 order and payment g
     expect(await resolve('c'.repeat(64))).toEqual([{ account_id: accountA, session_id: live }]);
     expect(await resolve('d'.repeat(64))).toEqual([]);
     await expect(getPrisma().$queryRaw`SELECT * FROM resolve_storefront_token(${'c'.repeat(64)})`).rejects.toThrow();
-    // Every plan names the key; since the feature locks (20261226000000) free does not include the store.
+    // Every plan names the key; since the feature locks (20261229000000) free does not include the store.
     const plans = (await db.query(`SELECT features->>'storefront' AS f FROM plans WHERE id IN ('free','basic','pro','enterprise') ORDER BY sort`)).rows;
     expect(plans.map((p) => p.f)).toEqual(['false', 'true', 'true', 'true']);
   });

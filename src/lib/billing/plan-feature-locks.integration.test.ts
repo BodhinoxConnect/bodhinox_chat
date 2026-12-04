@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-// Plan feature locks (migration 20261226000000_plan_feature_locks) on PostgreSQL: the seven new
+// Plan feature locks (migration 20261229000000_plan_feature_locks) on PostgreSQL: the seven new
 // keys are refused with 402 plan_limit on free and allowed on a plan that has them, inbound with
 // AI off is stored and gets no AI reply, a stored member channel restriction stays enforced when
 // the feature is locked, /api/v1 answers 402 without api_access, a workspace without a
@@ -80,7 +80,7 @@ describe.skipIf(!databases)('plan feature locks on PostgreSQL', { timeout: 120_0
     // Every key is written explicitly (a missing key would read as off).
     for (const plan of ['free', 'basic', 'pro', 'scale', 'enterprise']) {
       expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...FEATURES].sort());
-      expect(plans[plan].note, plan).toContain('20261226000000_plan_feature_locks');
+      expect(plans[plan].note, plan).toContain('20261229000000_plan_feature_locks');
     }
 
     // Neither workspace has a subscription yet: the live enterprise row, every feature on.

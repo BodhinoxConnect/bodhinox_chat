@@ -1,6 +1,6 @@
 /** Plan switches and caps (no imports, so the browser can use it too). */
 export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting', 'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram',
-  // 20261226000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
+  // 20261229000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
   'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',

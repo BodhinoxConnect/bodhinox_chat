@@ -27,7 +27,7 @@ export const BULK_JOB_TYPES = [
   'commerce.back_in_stock', 'commerce.price_drop', 'shop.email_send',
   // The nightly per-workspace analytics_daily rollup.
   'analytics.rollup',
-  // The downgrade archive for one workspace whose plan terms changed (queued by 20261226000000_plan_feature_locks).
+  // The downgrade archive for one workspace whose plan terms changed (queued by 20261229000000_plan_feature_locks).
   'billing.enforce_plan_limits',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',

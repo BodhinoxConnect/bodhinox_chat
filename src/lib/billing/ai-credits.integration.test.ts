@@ -217,7 +217,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI credits and knowledge ba
     const versions = (await owner.query(`SELECT p.id, v.id::text AS version_id, v.version, v.limits->'knowledge_base_bytes' AS kb, p.current_version
       FROM plans p JOIN plan_versions v ON v.plan_id = p.id WHERE p.id IN ('basic','pro','scale') ORDER BY p.id, v.version DESC`)).rows;
     for (const [id, bytes] of [['basic', 26214400], ['pro', 262144000], ['scale', 1073741824]] as const) {
-      // Later versions (the feature locks, 20261226000000) keep the size; the version before it had none.
+      // Later versions (the feature locks, 20261229000000) keep the size; the version before it had none.
       const own = versions.filter((v) => v.id === id);
       expect(own[0]).toMatchObject({ version: own[0].current_version, kb: bytes });
       const introduced = own.findLastIndex((v) => v.kb !== null);

@@ -25,7 +25,7 @@ A plan's `features` switch whole features on or off; a missing key is off. A loc
 never deletes anything and never refuses inbound (customer messages, Meta webhooks, lead
 forms): it refuses new actions with 402 `plan_limit`, and the app keeps the page in the
 navigation with an Upgrade pill and shows "not in your plan" in place of the page. Plan
-values since `20261226000000_plan_feature_locks` (which re-pinned every subscription to
+values since `20261229000000_plan_feature_locks` (which re-pinned every subscription to
 these versions and queued the downgrade archive for each moved workspace):
 
 | Key | free | basic | pro | scale | enterprise | Where it is checked |

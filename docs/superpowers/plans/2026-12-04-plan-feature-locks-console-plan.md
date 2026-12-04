@@ -21,7 +21,7 @@ Date: 2026-12-04. Design: Fable 5.2. Build: Opus 5.5. Approved by the owner on 2
 - UI: Apple-style, quiet; reuse existing components and classes (`UpgradeBadge`, console-ui). No new colours.
 - Use the ponytail skill in lite mode: smallest change that fully does the part, finishing every caller, test and fixture it touches.
 
-## Part A. Feature switches (branch `feat/plan-feature-locks`, migration `20261226000000_plan_feature_locks`)
+## Part A. Feature switches (branch `feat/plan-feature-locks`, migration `20261229000000_plan_feature_locks`)
 
 ### A1. New keys in `FEATURES` (`src/lib/billing/entitlements-catalogue.ts`)
 

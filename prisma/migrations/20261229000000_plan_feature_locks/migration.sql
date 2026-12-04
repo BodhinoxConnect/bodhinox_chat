@@ -59,7 +59,7 @@ BEGIN
     v_features := CASE WHEN item.features_on IS NULL THEN all_on
       ELSE all_off || (SELECT jsonb_object_agg(f, true) FROM jsonb_array_elements_text(item.features_on) f) END;
     PERFORM crm_platform_publish_plan_version(item.id, v_features, cur.limits,
-      'Feature locks (migration 20261226000000_plan_feature_locks)', 'migration@bodhinox.invalid',
+      'Feature locks (migration 20261229000000_plan_feature_locks)', 'migration@bodhinox.invalid',
       crm_platform_plan_hash(item.id, cur.current_version, v_features, cur.limits));
   END LOOP;
 END $$;
@@ -72,7 +72,7 @@ DECLARE p record; moved record;
 BEGIN
   FOR p IN SELECT id, current_version FROM plans ORDER BY sort, id LOOP
     FOR moved IN SELECT * FROM crm_platform_move_plan_subscribers(p.id, p.current_version, 'migration@bodhinox.invalid',
-        'Feature locks: existing workspaces follow the plans (migration 20261226000000_plan_feature_locks)') LOOP
+        'Feature locks: existing workspaces follow the plans (migration 20261229000000_plan_feature_locks)') LOOP
       CONTINUE WHEN NOT moved.changed;
       INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
         VALUES ('billing.enforce_plan_limits', moved.account_id, '{}'::jsonb,
