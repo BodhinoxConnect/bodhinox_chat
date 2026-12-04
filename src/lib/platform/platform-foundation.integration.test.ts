@@ -83,8 +83,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
       '20261112100000_platform_role_audit', '20261112100100_plan_versions', '20261112100200_usage_ledger',
       '20261112100300_billing_reconciliation', '20261112100400_tenant_lifecycle_support', '20261112100500_workspace_privacy',
       '20261112100600_platform_validate']);
-    const drift = await owner.query(`SELECT p.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=1
-      WHERE p.id IN ('free','basic','pro','enterprise') AND p.current_version=1 AND v.features=p.features AND v.limits=p.limits`);
+    // Every plan has its backfilled version 1, and the live row still equals its current version
+    // (basic and pro are at version 2 since 20261216000000_plan_catalogue_pricing).
+    const backfilled = await owner.query("SELECT plan_id FROM plan_versions WHERE version=1 AND plan_id IN ('free','basic','pro','enterprise')");
+    expect(backfilled.rows.map((r) => r.plan_id).sort()).toEqual(['basic', 'enterprise', 'free', 'pro']);
+    const drift = await owner.query(`SELECT p.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version
+      WHERE p.id IN ('free','basic','pro','enterprise') AND v.features=p.features AND v.limits=p.limits`);
     expect(drift.rows.map((r) => r.id).sort()).toEqual(['basic', 'enterprise', 'free', 'pro']);
     const fk = await owner.query("SELECT convalidated FROM pg_constraint WHERE conname='account_subscriptions_plan_version_fkey'");
     expect(fk.rows[0].convalidated).toBe(true);
@@ -102,7 +106,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic')", [accountA]);
     const live = await withTenant(a, (tx) => getEntitlements(tx, accountA));
     const basic = (await owner.query("SELECT limits FROM plans WHERE id='basic'")).rows[0].limits;
-    expect(live).toMatchObject({ planId: 'basic', limits: { seats: basic.seats, segments: basic.segments, contacts: null, integrations: null } });
+    expect(live).toMatchObject({ planId: 'basic', limits: { seats: basic.seats, segments: basic.segments, contacts: basic.contacts ?? null, integrations: null } });
 
     await owner.query("UPDATE account_subscriptions SET status='cancelled' WHERE account_id=$1", [accountA]);
     expect((await withTenant(a, (tx) => getEntitlements(tx, accountA))).planId).toBe('free');

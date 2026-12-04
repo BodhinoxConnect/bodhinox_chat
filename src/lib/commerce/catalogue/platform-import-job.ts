@@ -13,6 +13,7 @@
  * ends. Requests go through safeFetch (public hosts only, no redirects, size and time caps). Nothing
  * here logs a credential, a response body or product content.
  */
+import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isShopDomain } from '@/lib/integrations/shopify/oauth';
@@ -334,6 +335,8 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
   } catch (error) {
     // A refusal no retry can fix ends the import with its code; anything else is retried until the attempts run out.
     if (error instanceof PlatformError) return void (await finish(accountId, id, 'failed', error.code));
+    // The plan's products limit: pages already applied stay; retrying cannot help until the plan allows more.
+    if (error instanceof PlanLimitError) return void (await finish(accountId, id, 'failed', 'plan_limit'));
     if (attempt_.attempts >= attempt_.maxAttempts) await finish(accountId, id, 'failed', 'import_failed');
     throw error;
   }

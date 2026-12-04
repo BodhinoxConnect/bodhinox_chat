@@ -1,7 +1,8 @@
 'use client';
 
-// Settings → Billing → Add-ons (admins): buy extra AI messages, seats or
-// WhatsApp numbers on top of the plan, and see or stop the ones bought.
+// Settings → Billing → Add-ons (admins): buy extra AI messages, seats, WhatsApp
+// numbers, Instagram accounts, practitioners or storage on top of the plan, and
+// see or stop the ones bought.
 // Renders nothing for members who cannot manage billing. The server decides
 // every price, limit and status; a purchase whose outcome the provider did not
 // confirm stays "pending" until it is reconciled.
@@ -20,6 +21,7 @@ import type { AddonKind } from '@/lib/billing/entitlements-catalogue';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
+import { splitBytes } from './usage-meters';
 
 export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string }
 export interface AddonRowView {
@@ -62,6 +64,12 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
 
   if (data === 'hidden') return null;
   const money = (minor: number, currency: string) => format.number(minor / 100, { style: 'currency', currency });
+  // Storage packs are counted in bytes and shown in GB/TB.
+  const kindLabel = (kind: AddonKind, quantity: number) => {
+    if (kind !== 'extra_storage') return t(`kinds.${kind}`, { count: quantity });
+    const { value, unit } = splitBytes(quantity);
+    return t('kinds.extra_storage', { size: `${format.number(value)} ${unit}` });
+  };
   const date = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium' });
 
   const buy = async (pack: AddonPackView) => {
@@ -125,7 +133,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
             data.packs.map((pack) => (
               <div key={pack.kind} className={row}>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{t(`kinds.${pack.kind}`, { count: pack.quantity })}</p>
+                  <p className="text-sm font-medium text-foreground">{kindLabel(pack.kind, pack.quantity)}</p>
                   <p className="text-xs text-muted-foreground">{t('perPack', { price: money(pack.amountMinor, pack.currency) })}</p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -146,7 +154,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
             <div data-testid="add-ons-list" className={SETTINGS_ROW_HAIRLINE}>
               {data.addOns.map((addOn) => (
                 <div key={addOn.id} className={cn(row, 'text-sm')}>
-                  <span className="min-w-0 flex-1 text-foreground">{t(`kinds.${addOn.kind}`, { count: addOn.quantity })}</span>
+                  <span className="min-w-0 flex-1 text-foreground">{kindLabel(addOn.kind, addOn.quantity)}</span>
                   <Badge variant={STATUS_VARIANT[addOn.status]}>{t(`status.${addOn.status}`)}</Badge>
                   <span className="text-xs text-muted-foreground">
                     {addOn.status === 'active' && addOn.endsAt ? t('until', { date: date(addOn.endsAt) }) : date(addOn.createdAt)}

@@ -15,7 +15,7 @@ import type {
 import { compileMutation, compileSelect, resourceReferences } from './query';
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
-import { requireContactRoom } from '@/lib/billing/limits';
+import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
 import { loadPhoneMask, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
@@ -267,10 +267,16 @@ export async function executeInTransaction(
   // A member creating contacts (the contact form, a CSV import chunk) is held
   // to the plan's contacts limit in this transaction; inbound and server paths
   // never come through the browser transport, so they are never refused.
-  if (browser && spec.resource === 'contacts' && (spec.operation === 'insert' || spec.operation === 'upsert')) {
+  // Pipelines and custom fields a member adds are held to their plan limits the same way
+  // (an upsert counts as an addition, so it cannot be used to slip past the limit).
+  const limited = ['contacts', 'pipelines', 'custom_fields'].includes(spec.resource);
+  if (browser && limited && (spec.operation === 'insert' || spec.operation === 'upsert')) {
     const rows = Array.isArray(spec.values) ? spec.values.length : spec.values ? 1 : 0;
+    const ttx = tx as unknown as TenantTransaction;
     try {
-      await requireContactRoom(tx as unknown as TenantTransaction, context.accountId, rows);
+      if (spec.resource === 'pipelines') await requireItemRoom(ttx, context.accountId, 'pipelines', rows);
+      else if (spec.resource === 'custom_fields') await requireItemRoom(ttx, context.accountId, 'custom_fields', rows);
+      else await requireContactRoom(ttx, context.accountId, rows);
     } catch (error) {
       if (error instanceof PlanLimitError) throw new ContractError(error.message, 'plan_limit', 402);
       throw error;

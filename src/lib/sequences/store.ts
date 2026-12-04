@@ -14,6 +14,7 @@
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { requireItemRoom } from '@/lib/billing/limits';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { instagramConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
@@ -357,6 +358,8 @@ async function lockSequence(tx: TenantTransaction, accountId: string, id: string
 export async function createSequence(ctx: TenantContext, name: string, channel: SequenceChannel = 'instagram'): Promise<SequenceDetail> {
   if (channel === 'instagram') requireInstagram();
   return withTenant(ctx, async (tx) => {
+    await requireItemRoom(tx, ctx.accountId, 'sequences');
+    await requireItemRoom(tx, ctx.accountId, 'sequences');
     // New sequences send as soon as they have live messages and subscribers; Pause holds them.
     const [row] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO sequences(account_id, channel, name, status, created_by)

@@ -46,7 +46,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: product
     if (role[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
     await db.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'P4 csv', 'test-only-hash' FROM unnest($1::uuid[]) x", [users]);
     await db.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'P4 CSV A',$2),($3,'P4 CSV B',$4)", [accountA, ownerA, accountB, ownerB]);
-    await db.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic'),($2,'basic')", [accountA, accountB]);
+    // Pinned to Starter version 1, the terms this test was written for (version 2 caps the items it creates).
+    await db.query(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id) SELECT a,'basic',(SELECT id FROM plan_versions WHERE plan_id='basic' AND version=1) FROM unnest($1::uuid[]) a`, [[accountA, accountB]]);
     await db.query(`INSERT INTO account_memberships(account_id,user_id,role) VALUES ($1,$2,'owner'),($1,$3,'admin'),($1,$4,'agent'),($1,$5,'viewer'),($6,$7,'owner')`,
       [accountA, ownerA, adminA, agentA, viewerA, accountB, ownerB]);
     await db.query(`INSERT INTO commerce_settings(account_id,currency,default_tax_rate_bps) VALUES($1,'INR',1800),($2,'INR',1800)`, [accountA, accountB]);

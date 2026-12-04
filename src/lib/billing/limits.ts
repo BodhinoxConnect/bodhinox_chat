@@ -4,6 +4,7 @@
 //                   write (requireRoomFor: unlimited returns at once; else lock, count, check).
 //                   requireSeatRoom, requireActiveAutomationRoom, requireContactRoom,
 //                   requireWhatsAppNumberRoom and requireIntegrationRoom are the named gates;
+//                   requireItemRoom for the per-item keys (sequences, pipelines, products, ...);
 //                   gateWithinLimit for a count the caller already took (active_flows).
 //   Campaign sends: requireCampaignSendRoom(tx, accountId, recipients) where a campaign or a
 //                   scheduled automation commits its recipients (messages_monthly and
@@ -16,7 +17,7 @@
 // says to upgrade; a refusal also records the 100% usage notice. A workspace
 // without a subscription is unlimited. Inbound (customers writing in) is never gated.
 
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlements';
 import type { LimitKey } from './entitlements-catalogue';
@@ -90,6 +91,36 @@ export async function requireActiveAutomationRoom(tx: TenantTransaction, account
       WHERE account_id=${accountId}::uuid AND is_active AND id<>${automationId}::uuid`;
     return row?.n ?? 0;
   });
+}
+
+/**
+ * What each per-item limit counts: the items a workspace keeps (archived ones never count).
+ * products are storefront catalogue products (shop_products). Keep in step with currentUsage
+ * (usage.ts) and crm_platform_usage_value.
+ */
+const ITEM_COUNTS = {
+  sequences: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM sequences WHERE account_id=${a}::uuid AND status<>'archived'`,
+  pipelines: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM pipelines WHERE account_id=${a}::uuid`,
+  appointment_locations: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM appointment_locations WHERE account_id=${a}::uuid AND archived_at IS NULL`,
+  custom_fields: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM custom_fields WHERE account_id=${a}::uuid`,
+  whatsapp_forms: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM whatsapp_forms WHERE account_id=${a}::uuid`,
+  products: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM shop_products WHERE account_id=${a}::uuid AND status<>'archived'`,
+  ai_agents: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM ai_agents WHERE account_id=${a}::uuid`,
+} satisfies Partial<Record<LimitKey, (accountId: string) => Prisma.Sql>>;
+export type ItemLimit = keyof typeof ITEM_COUNTS;
+
+export async function countItems(tx: TenantTransaction, accountId: string, key: ItemLimit): Promise<number> {
+  const [row] = await tx.$queryRaw<{ n: number }[]>(ITEM_COUNTS[key](accountId));
+  return row?.n ?? 0;
+}
+
+/**
+ * Before a member (or an import a member started) adds `adding` items of a per-item limit, in the
+ * transaction that inserts them: restoring an archived item adds one too. Existing items over the
+ * limit are kept; only new additions are refused (402 'plan_limit'). Inbound never calls this.
+ */
+export async function requireItemRoom(tx: TenantTransaction, accountId: string, key: ItemLimit, adding = 1): Promise<void> {
+  await gateLimit(tx, accountId, key, () => countItems(tx, accountId, key), adding);
 }
 
 /**

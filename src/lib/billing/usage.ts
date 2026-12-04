@@ -38,7 +38,8 @@ export async function incrementUsage(tx: TenantTransaction, metric: UsageMetric,
  * storage_bytes counts member uploads only: inbound customer media the worker mirrors (chat-media, account-<id>/inbound/) is never refused, so it never
  * counts against the plan. whatsapp_numbers counts connected numbers and ones mid-setup; a number an admin removed (token cleared) frees its slot.
  * contacts counts every contact (inbound-created ones too); integrations counts what countIntegrations counts; messages_monthly is the outbound
- * messages (agent and bot) this IST month, cached like monthly active contacts. Keep in step with crm_platform_usage_value.
+ * messages (agent and bot) this IST month, cached like monthly active contacts. The per-item keys (sequences ... ai_agents) count as
+ * countItems does (limits.ts). Keep in step with crm_platform_usage_value.
  */
 export async function currentUsage(tx: TenantTransaction, accountId: string): Promise<Record<UsageKey, number>> {
   const period = usagePeriod();
@@ -63,7 +64,14 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
         AND NOT (w.status='disconnected' AND w.access_token='')) AS whatsapp_numbers,
       (SELECT count(*)::int FROM appointment_staff st WHERE st.account_id=${accountId}::uuid AND st.archived_at IS NULL) AS appointment_staff,
       (SELECT count(*)::int FROM instagram_accounts ia WHERE ia.account_id=${accountId}::uuid AND ia.status<>'disconnected') AS instagram_accounts,
-      (SELECT count(*)::int FROM contacts c WHERE c.account_id=${accountId}::uuid) AS contacts`;
+      (SELECT count(*)::int FROM contacts c WHERE c.account_id=${accountId}::uuid) AS contacts,
+      (SELECT count(*)::int FROM sequences q WHERE q.account_id=${accountId}::uuid AND q.status<>'archived') AS sequences,
+      (SELECT count(*)::int FROM pipelines p WHERE p.account_id=${accountId}::uuid) AS pipelines,
+      (SELECT count(*)::int FROM appointment_locations al WHERE al.account_id=${accountId}::uuid AND al.archived_at IS NULL) AS appointment_locations,
+      (SELECT count(*)::int FROM custom_fields cf WHERE cf.account_id=${accountId}::uuid) AS custom_fields,
+      (SELECT count(*)::int FROM whatsapp_forms wf WHERE wf.account_id=${accountId}::uuid) AS whatsapp_forms,
+      (SELECT count(*)::int FROM shop_products sp WHERE sp.account_id=${accountId}::uuid AND sp.status<>'archived') AS products,
+      (SELECT count(*)::int FROM ai_agents ag WHERE ag.account_id=${accountId}::uuid) AS ai_agents`;
   return { ...row, ai_messages: Number(row.ai_messages), storage_bytes: Number(row.storage_bytes), ai_tokens_monthly: Number(row.ai_tokens_monthly),
     integrations: await countIntegrations(tx, accountId),
     monthly_active_contacts: await monthlyActiveContacts(tx, accountId),

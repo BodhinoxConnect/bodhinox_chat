@@ -1,10 +1,12 @@
-// Add-on purchases: extra AI messages, seats or WhatsApp numbers on top of the
-// plan, charged through the platform billing provider as a one-time add-on on
-// the subscription's next invoice. Server only.
+// Add-on purchases: extra AI messages, seats, WhatsApp numbers, Instagram
+// accounts, practitioners or media storage on top of the plan, charged through
+// the platform billing provider as a one-time add-on on the subscription's next
+// invoice. Server only.
 //
 // Packs are configured in BILLING_ADDON_PRICES, a JSON array of
-//   { "kind": "ai_messages" | "extra_seats" | "extra_numbers",
-//     "quantity": units per pack, "amount_minor": price per pack in paise excl. GST,
+//   { "kind": "ai_messages" | "extra_seats" | "extra_numbers" | "extra_instagram_accounts" | "extra_staff" | "extra_storage",
+//     "quantity": units per pack (extra_storage: bytes, e.g. 10737418240 for 10 GB),
+//     "amount_minor": price per pack in paise excl. GST,
 //     "currency"?: "INR" (the only currency: subscriptions and invoices are INR) }
 //
 // GST: the pack price excludes GST (the UI says "+ GST"). The provider is
@@ -14,7 +16,7 @@
 //
 // What a purchase covers:
 //   ai_messages    the rest of the current usage month (India time)
-//   extra_seats, extra_numbers  the rest of the current billing period
+//   every other kind  the rest of the current billing period
 // It is not renewed automatically; buy again for the next period.
 //
 // Durability: the add-on row is written as 'pending' BEFORE the provider is
@@ -71,6 +73,10 @@ export class AddonInputError extends Error {
 }
 
 export const MAX_PACKS = 100;
+/** Most units one pack, or one purchase, may add: 1,000,000, or 1 TiB of storage (add_ons.quantity CHECK). */
+export const MAX_ADDON_QUANTITY = 1_000_000;
+export const MAX_STORAGE_ADDON_BYTES = 1_099_511_627_776;
+export const maxAddonQuantity = (kind: AddonKind): number => (kind === 'extra_storage' ? MAX_STORAGE_ADDON_BYTES : MAX_ADDON_QUANTITY);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** The configured packs. Invalid entries are dropped, as is a second pack of the same kind. */
@@ -85,7 +91,7 @@ export function addonPacks(env: Record<string, string | undefined> = process.env
     if (!entry || typeof entry !== 'object') continue;
     const { kind, quantity, amount_minor: amountMinor, currency = 'INR' } = entry as Record<string, unknown>;
     if (!ADDON_KINDS.includes(kind as AddonKind) || packs.some((p) => p.kind === kind)) continue;
-    if (!Number.isSafeInteger(quantity) || (quantity as number) <= 0 || (quantity as number) > 1_000_000) continue;
+    if (!Number.isSafeInteger(quantity) || (quantity as number) <= 0 || (quantity as number) > maxAddonQuantity(kind as AddonKind)) continue;
     if (!Number.isSafeInteger(amountMinor) || (amountMinor as number) <= 0) continue;
     if (currency !== 'INR') continue;
     packs.push({ kind: kind as AddonKind, quantity: quantity as number, amountMinor: amountMinor as number, currency });
@@ -100,17 +106,17 @@ export function parsePurchase(body: unknown, packs: AddonPack[]): { pack: AddonP
   if (!pack) throw new AddonInputError('unknown_pack');
   const count = input.packs ?? 1;
   if (!Number.isSafeInteger(count) || (count as number) < 1 || (count as number) > MAX_PACKS) throw new AddonInputError('invalid_packs');
-  if (pack.quantity * (count as number) > 1_000_000) throw new AddonInputError('invalid_packs');
+  if (pack.quantity * (count as number) > maxAddonQuantity(pack.kind)) throw new AddonInputError('invalid_packs');
   return { pack, packs: count as number };
 }
 
 export async function listAddons(tx: TenantTransaction, accountId: string): Promise<AddonView[]> {
-  const rows = await tx.$queryRaw<{ id: string; kind: AddonKind; quantity: number; status: AddonStatus; amount_minor: bigint | null;
+  const rows = await tx.$queryRaw<{ id: string; kind: AddonKind; quantity: bigint; status: AddonStatus; amount_minor: bigint | null;
     currency: string | null; starts_at: Date; ends_at: Date | null; created_at: Date }[]>`
     SELECT id::text, kind, quantity, status, amount_minor, currency, starts_at, ends_at, created_at FROM add_ons
     WHERE account_id=${accountId}::uuid ORDER BY created_at DESC, id LIMIT 100`;
   return rows.map((r) => ({
-    id: r.id, kind: r.kind, quantity: r.quantity, status: r.status,
+    id: r.id, kind: r.kind, quantity: Number(r.quantity), status: r.status,
     amountMinor: r.amount_minor === null ? null : Number(r.amount_minor), currency: r.currency,
     startsAt: r.starts_at.toISOString(), endsAt: r.ends_at?.toISOString() ?? null, createdAt: r.created_at.toISOString(),
   }));
@@ -126,7 +132,8 @@ export async function billableSubscription(tx: TenantTransaction, accountId: str
   return row?.provider_subscription_id ? { providerSubscriptionId: row.provider_subscription_id, periodEnd: row.current_period_end } : null;
 }
 
-const ADDON_NAMES: Record<AddonKind, string> = { ai_messages: 'AI messages', extra_seats: 'Team seats', extra_numbers: 'WhatsApp numbers' };
+const ADDON_NAMES: Record<AddonKind, string> = { ai_messages: 'AI messages', extra_seats: 'Team seats', extra_numbers: 'WhatsApp numbers',
+  extra_instagram_accounts: 'Instagram accounts', extra_staff: 'Practitioners', extra_storage: 'Media storage (bytes)' };
 
 export interface PurchaseArgs {
   accountId: string;
@@ -159,7 +166,7 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
     if (!subscription) throw new AddonInputError('needs_subscription', 409);
     // A pack raises a finite limit; on an unlimited one the buyer would pay for nothing.
     if ((await getEntitlements(tx, accountId)).limits[ADDON_LIMIT[pack.kind]] === null) throw new AddonInputError('limit_unlimited', 409);
-    // Seats and numbers last for the billing period they are charged in.
+    // Everything but AI messages lasts for the billing period it is charged in.
     if (pack.kind !== 'ai_messages' && !(subscription.periodEnd && subscription.periodEnd.getTime() > Date.now()))
       throw new AddonInputError('needs_subscription', 409);
     // One unconfirmed purchase per kind: a retry while the provider's answer is unclear could charge twice.
@@ -253,12 +260,12 @@ export async function reconcilePendingAddons(accountId: string, provider: Billin
     }, db);
   }
   await withTenant(scope, async (tx) => {
-    const stale = await tx.$queryRaw<{ id: string; kind: string; quantity: number; amount_minor: bigint | null; currency: string | null; created_at: Date }[]>`
+    const stale = await tx.$queryRaw<{ id: string; kind: string; quantity: bigint; amount_minor: bigint | null; currency: string | null; created_at: Date }[]>`
       SELECT id::text, kind, quantity, amount_minor, currency, created_at FROM add_ons
       WHERE account_id=${accountId}::uuid AND status='pending' AND created_at < ${new Date(now.getTime() - ADDON_OPERATOR_AFTER_MS)}`;
     for (const a of stale)
       await openReconciliationItem(tx, { accountId, kind: 'intent_unknown', sourceRef: `addon:${a.id}`, detail: {
-        object: 'add_on', add_on_id: a.id, add_on_kind: a.kind, quantity: a.quantity,
+        object: 'add_on', add_on_id: a.id, add_on_kind: a.kind, quantity: Number(a.quantity),
         amount_minor: a.amount_minor === null ? null : Number(a.amount_minor), currency: a.currency,
         created_at: a.created_at.toISOString(), reason: 'unconfirmed' } });
   }, db);

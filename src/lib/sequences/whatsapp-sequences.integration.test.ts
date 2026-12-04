@@ -107,7 +107,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp sequences and Exit
     await db.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'WA sequence test', 'test-only-hash' FROM unnest($1::uuid[]) x",
       [[ownerA, agentA, ownerB]]);
     await db.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'WA seq A',$2),($3,'WA seq B',$4)", [accountA, ownerA, accountB, ownerB]);
-    await db.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic'),($2,'basic')", [accountA, accountB]);
+    // Pinned to Starter version 1, the terms this test was written for (version 2 caps the items it creates).
+    await db.query(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id) SELECT a,'basic',(SELECT id FROM plan_versions WHERE plan_id='basic' AND version=1) FROM unnest($1::uuid[]) a`, [[accountA, accountB]]);
     await db.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'agent'),($4,$5,'owner')",
       [accountA, ownerA, agentA, accountB, ownerB]);
     await db.query(`INSERT INTO whatsapp_config(id,account_id,user_id,phone_number_id,access_token,status,is_default)

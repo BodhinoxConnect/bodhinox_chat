@@ -54,7 +54,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment booking guards 
     if (role[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
     await db.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Guard test', 'test-only-hash' FROM unnest($1::uuid[]) x", [users]);
     await db.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Booking guards',$2)", [account, owner]);
-    await db.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic')", [account]);
+    // Pinned to Starter version 1, the terms this test was written for (version 2 caps the items it creates).
+    await db.query(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id) VALUES($1,'basic',(SELECT id FROM plan_versions WHERE plan_id='basic' AND version=1))`, [account]);
     await db.query(`INSERT INTO account_memberships(account_id,user_id,role) VALUES ($1,$2,'owner'),($1,$3,'agent')`, [account, owner, agent]);
     await db.query(`INSERT INTO contacts(id,account_id,user_id,name,phone)
       SELECT c, $2, $3, 'Contact ' || n, '1415666' || lpad(n::text, 4, '0') FROM unnest($1::uuid[]) WITH ORDINALITY AS t(c, n)`, [contacts, account, owner]);

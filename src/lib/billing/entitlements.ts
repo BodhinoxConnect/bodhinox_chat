@@ -141,6 +141,13 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
   contacts: 'contacts',
   integrations: 'connected integrations',
   messages_monthly: 'messages this month',
+  sequences: 'sequences',
+  pipelines: 'sales pipelines',
+  appointment_locations: 'appointment locations',
+  custom_fields: 'custom contact fields',
+  whatsapp_forms: 'WhatsApp forms',
+  products: 'catalogue products',
+  ai_agents: 'AI agents',
 };
 
 /** The refusal message for a limit (English; the UI localises by the 402 'plan_limit' code). */

@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FEATURES, LIMIT_POLICIES, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS } from './entitlements-catalogue';
+import { ADDON_KINDS, ADDON_LIMIT, FEATURES, LIMIT_POLICIES, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS } from './entitlements-catalogue';
 
-const sql = readFileSync(resolve('prisma/migrations/20261112100100_plan_versions/migration.sql'), 'utf8');
+const DIR = resolve('prisma/migrations');
+const migrations = readdirSync(DIR).filter((name) => existsSync(resolve(DIR, name, 'migration.sql'))).sort()
+  .map((name) => readFileSync(resolve(DIR, name, 'migration.sql'), 'utf8'));
+/** The quoted keys of the latest definition of a key-list function (a later migration replaces it). */
 const sqlArray = (fn: string) => {
-  const body = sql.slice(sql.indexOf(`CREATE FUNCTION ${fn}()`));
+  const pattern = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION ${fn}\\(\\)`);
+  const sql = migrations.filter((m) => pattern.test(m)).at(-1) ?? '';
+  const body = sql.slice(sql.search(pattern));
   return [...body.slice(0, body.indexOf('$$;')).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 };
 
@@ -24,5 +29,16 @@ describe('plan catalogue', () => {
     for (const key of MONTHLY_LIMITS) expect(LIMITS).toContain(key);
     const doc = readFileSync(resolve('docs/billing-limits.md'), 'utf8');
     for (const key of LIMITS) expect(doc, key).toContain(`\`${key}\``);
+  });
+
+  it('lets the database accept every add-on kind, each raising a known limit', () => {
+    const check = migrations.filter((m) => m.includes('add_ons_kind_check')).at(-1) ?? '';
+    for (const kind of ADDON_KINDS) {
+      expect(check, kind).toContain(`'${kind}'`);
+      expect(LIMITS).toContain(ADDON_LIMIT[kind]);
+    }
+    expect(ADDON_LIMIT.extra_instagram_accounts).toBe('instagram_accounts');
+    expect(ADDON_LIMIT.extra_staff).toBe('appointment_staff');
+    expect(ADDON_LIMIT.extra_storage).toBe('storage_bytes');
   });
 });

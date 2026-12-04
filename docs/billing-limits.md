@@ -1,6 +1,7 @@
 # Plan limits: what each limit does at and over its value
 
-Plans are edited in the platform console (Plans & prices) and published as numbered
+The catalogue is Free, Starter (id `basic`), Growth (id `pro`), Scale (id `scale`) and
+Enterprise. Plans are edited in the platform console (Plans & prices) and published as numbered
 versions. Every limit is a key in a plan's `limits`; a missing key or JSON `null` means
 unlimited. A workspace with no subscription row resolves to `enterprise`, which is
 unrestricted and cannot be given a finite limit or lose a feature (`plan_locked`). Only
@@ -46,8 +47,27 @@ The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue
 | `appointment_staff` | hard | Practitioners who are not archived. |
 | `contacts` | hard_inbound_exempt | Every contact row. |
 | `integrations` | hard | Connected Razorpay (commerce), Shopify, WooCommerce, Zoom, Shiprocket and Meta Ads connections. Reconnecting or updating never checks. |
+| `sequences` | hard | Sequences that are not archived (WhatsApp and Instagram). |
+| `pipelines` | hard | Sales pipelines. |
+| `appointment_locations` | hard | Appointment locations that are not archived. |
+| `custom_fields` | hard | Custom contact field definitions. |
+| `whatsapp_forms` | hard | WhatsApp forms (a deleted form frees its slot). |
+| `products` | hard | Storefront catalogue products (`shop_products`) that are not archived. The WhatsApp catalogue mirror synced from Meta never counts. |
+| `ai_agents` | hard | AI agents, the default agent included; the flat cap of 20 per workspace (`MAX_AGENTS`) still applies. |
 
 Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
+
+`knowledge_base_bytes` (total size of AI knowledge sources) is not a limit yet: knowledge
+documents store their text but no byte size, so there is nothing honest to count.
+
+## Add-ons
+
+One-time packs (`BILLING_ADDON_PRICES`) raise a finite limit for the rest of the billing
+period (`ai_messages`: the rest of the IST month); nothing renews on its own. Kinds:
+`extra_seats` (`seats`), `ai_messages`, `extra_numbers` (`whatsapp_numbers`),
+`extra_instagram_accounts` (`instagram_accounts`), `extra_staff` (`appointment_staff`) and
+`extra_storage` (`storage_bytes`, one unit is one byte: a 10 GB pack is
+`"quantity": 10737418240`; at most 1 TiB per pack or purchase, every other kind 1,000,000).
 
 ## Where each limit is enforced
 
@@ -67,6 +87,7 @@ finite limit the gate takes a per-workspace advisory lock, counts, and refuses w
 | workspace `monthly_token_cap` | `reserveAi` with `workspaceCap` (assistant tasks only: summaries, suggested replies, assessments, insights) and the `requireAiBudget` pre-check | auto-replies, flow AI replies, Draft, the playground and the generators are counted in `ai_tokens` but never stopped by it |
 | `storage_bytes`, `whatsapp_numbers`, `segments`, `lists`, `appointment_staff`, `instagram_accounts` | unchanged since Phase 8, now through `gateLimit` / `gateWithinLimit` so a refusal records the 100% notice | |
 | `campaign_recipients` | unchanged since Phase 8 | a per-campaign size, so it sends no usage notice |
+| `sequences`, `pipelines`, `appointment_locations`, `custom_fields`, `whatsapp_forms`, `products`, `ai_agents` | `requireItemRoom` (`src/lib/billing/limits.ts`, counted by `countItems`) in the transaction that inserts: `createSequence`; a member's pipeline insert through the data API (`executeInTransaction`); `createLocation` and restoring an archived location; `createCustomField` and a member's custom-field insert through the data API; `createForm` and `duplicateForm`; `upsertProduct` (new product), `duplicateProduct`, restoring an archived product and `importFromMeta`; `createAgent` (and `duplicateAgent`) | existing items over a lowered limit are kept; nothing is archived for these keys on a downgrade. Product imports: the inline CSV import is refused whole (402); a queued CSV import or a Shopify/WooCommerce import stops at the refused chunk or page with `plan_limit` (what was already applied stays) |
 | `messages_monthly`, `monthly_active_contacts` | `requireCampaignSendRoom` (`src/lib/billing/limits.ts`) where recipients are committed: campaign creation (`src/lib/broadcasts/create-campaign.ts`), API campaigns (`src/lib/whatsapp/broadcast-core.ts`, `src/lib/broadcasts/api-campaign.ts`) and each scheduled-automation occurrence that sends (`src/lib/jobs/scheduled-audience.ts`) | `messages_monthly`: sent + queued + this campaign may not pass the limit; `monthly_active_contacts`: refused once the month has reached the limit. A refused scheduled automation is turned off with the reason logged (as for `campaign_recipients`). Manual replies, bot replies and inbound are never gated |
 
 A unit test (`src/lib/billing/limits-policy.test.ts`) fails when a limit that is not

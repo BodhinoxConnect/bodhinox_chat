@@ -11,6 +11,7 @@
  * mirrored product by products.retailer_id = shop_variants.sku;
  * importFromMeta creates drafts from the mirror and never overwrites.
  */
+import { requireItemRoom } from '@/lib/billing/limits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { likePattern } from '../catalog';
@@ -642,6 +643,7 @@ export async function upsertProduct(tx: TenantTransaction, accountId: string, us
     id: current?.id ?? null, name: next.name, current: current ? { slug: current.slug, name: current.name } : null, requested: parseSlugInput(b.slug),
   });
   if (!current) {
+    await requireItemRoom(tx, accountId, 'products');
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO shop_products(account_id,name,description,disclosure,category_id,follow_up_template,follow_up_template_language,
         follow_up_after_days,repurchase_after_days,cod_available,tags,brand,product_type,details,created_by,
@@ -766,6 +768,8 @@ export async function publishProduct(tx: TenantTransaction, accountId: string, u
 export async function archiveProduct(tx: TenantTransaction, accountId: string, userId: string, id: string, archived: boolean): Promise<ShopProduct> {
   const current = await lockProduct(tx, accountId, id);
   const status: ProductStatus = archived ? 'archived' : current.status === 'archived' ? 'draft' : current.status;
+  // Restoring an archived product takes a place in the plan's products again.
+  if (current.status === 'archived' && status !== 'archived') await requireItemRoom(tx, accountId, 'products');
   if (status !== current.status) {
     await tx.$executeRaw`UPDATE shop_products SET status=${status}, version=version+1 WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
     await auditCatalogue(tx, accountId, userId, archived ? 'commerce.product_archived' : 'commerce.product_restored', id);
@@ -807,6 +811,7 @@ export async function duplicateProduct(tx: TenantTransaction, accountId: string,
   const copyTitle = name ?? copyName(source.name);
   // The copy gets its own address from its name; the search listing text is copied, the share image is not (new image ids).
   const slug = await nextSlug(tx, accountId, 'product', { id: null, name: copyTitle, current: null });
+  await requireItemRoom(tx, accountId, 'products');
   const rows = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO shop_products(account_id,name,description,disclosure,category_id,follow_up_template,follow_up_template_language,
       follow_up_after_days,repurchase_after_days,cod_available,tags,brand,product_type,details,created_by,
@@ -1101,6 +1106,11 @@ export async function importFromMeta(tx: TenantTransaction, accountId: string, u
     seen.add(m.retailer_id);
     // One import at a time per SKU; a variant created meanwhile by an editor still fails the unique key (sku_taken).
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shop-sku:${accountId}:${m.retailer_id}`}, 0))`;
+    // A product this would add is held to the plan's limit; a refusal ends the whole import (nothing of it
+    // is kept), as a refused contacts import batch stops. A SKU that already exists adds nothing.
+    const taken = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM shop_variants
+      WHERE account_id=${accountId}::uuid AND sku=${m.retailer_id}`;
+    if ((taken[0]?.n ?? 0) === 0) await requireItemRoom(tx, accountId, 'products');
     const product = await tx.$queryRaw<{ id: string }[]>`
       WITH p AS (
         INSERT INTO shop_products(account_id,name,description,created_by)
