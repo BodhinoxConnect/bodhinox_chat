@@ -138,7 +138,8 @@
     "groupInsights": "인사이트",
     "breadcrumb": "이동 경로",
     "lists": "목록",
-    "tags": "태그"
+    "tags": "태그",
+    "basic": "기본"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -3013,12 +3014,6 @@
         "help": "이 채널의 활성 플로를 연락처에 대해 시작합니다.",
         "none": "플로 선택"
       }
-    },
-    "hub": {
-      "myAutomations": "내 자동화",
-      "basics": "기본",
-      "sequences": "시퀀스",
-      "templates": "템플릿"
     },
     "eventTriggers": {
       "help": "선택 사항: 필터를 '모두'로 두면 모든 이벤트에서 실행됩니다.",
@@ -18495,7 +18490,6 @@
   },
   "AutomationList": {
     "description": "WhatsApp과 Instagram의 플로우, 규칙, 시퀀스를 한곳에서 관리하세요.",
-    "kindFilterLabel": "자동화 유형",
     "tabs": {
       "flow": "플로우",
       "rule": "규칙",
@@ -18510,7 +18504,6 @@
     "searchPlaceholder": "자동화 검색",
     "noMatches": "일치하는 항목이 없습니다. 다른 검색어를 쓰거나 필터를 지우세요.",
     "clearFilters": "필터 지우기",
-    "typeColumn": "유형",
     "startsWhen": "시작 조건",
     "liveColumn": "라이브",
     "liveLabel": "{name} 라이브",
@@ -18543,24 +18536,54 @@
     },
     "dialog": {
       "scratch": "처음부터 시작",
-      "scratchHint": "유형과 채널을 고른 뒤 원하는 대로 만드세요.",
+      "scratchHint": "이름을 정하고 원하는 대로 만드세요.",
       "scratchTitle": "처음부터 시작",
-      "scratchDesc": "이름을 정하고, 어떤 자동화인지와 실행할 채널을 고르세요.",
+      "scratchDesc": "이름을 정하고 실행할 채널을 고르세요.",
       "backToTemplates": "템플릿",
       "name": "이름",
       "nameRequired": "이름을 입력하세요.",
-      "type": "유형",
       "channel": "채널",
-      "hints": {
-        "flow": "메시지, 질문, 버튼으로 이루어진 대화입니다.",
-        "rule": "어떤 일이 생기면 동작합니다. 대화가 필요 없습니다.",
-        "sequence": "몇 시간 또는 며칠에 걸쳐 나눠 보내는 메시지입니다."
-      },
-      "sequenceInstagramOnly": "시퀀스는 Instagram에서 실행됩니다.",
-      "createRule": "빈 규칙 만들기",
-      "createSequence": "시퀀스 만들기",
-      "templateKind": "{kind} · {channel}",
-      "flowTemplates": "플로우 템플릿"
+      "blankRule": "빈 규칙",
+      "blankSequence": "빈 시퀀스"
+    },
+    "clearKind": "필터 지우기: {kind}",
+    "statusColumn": "상태",
+    "modifiedColumn": "수정됨",
+    "when": {
+      "keyword": "메시지에 포함",
+      "keywordNot": "메시지에 미포함",
+      "keywordNone": "키워드 미설정",
+      "regex": "메시지가 패턴과 일치",
+      "templateReply": "버튼 응답:",
+      "firstInbound": "처음으로 메시지를 보낼 때",
+      "defaultReply": "다른 자동화가 응답하지 않을 때",
+      "outsideHours": "영업시간 외에 메시지를 보낼 때",
+      "contactCreated": "새 연락처가 메시지를 보낼 때",
+      "tagAdded": "태그가 추가될 때",
+      "orderReceived": "WhatsApp 장바구니가 도착할 때",
+      "adClick": "광고를 클릭할 때",
+      "igComment": "댓글을 달 때:",
+      "igStoryReply": "스토리에 답장할 때",
+      "igStoryMention": "스토리에서 언급될 때",
+      "igLiveComment": "라이브에 댓글을 달 때",
+      "igRef": "ref 링크를 열 때:",
+      "igShareToStory": "게시물을 스토리에 공유할 때",
+      "manual": "수동으로 시작",
+      "sequence": "시퀀스:",
+      "withWords": "포함:",
+      "anyPost": "모든 게시물",
+      "nextPost": "다음 게시물",
+      "posts": "게시물 {count}개",
+      "ads": "광고 {count}개",
+      "messages": "메시지 {count}개",
+      "more": "+{count}"
+    },
+    "gallery": {
+      "goalFilter": "목표",
+      "anyGoal": "모든 목표",
+      "goals": "목표",
+      "useCases": "활용 사례",
+      "triggerFilter": "트리거"
     }
   },
   "Campaigns": {
@@ -20289,5 +20312,28 @@
     "noAccessBody": "링크를 공유한 사람에게 확인하거나 워크스페이스 관리자에게 초대를 요청하세요.",
     "toDashboard": "대시보드로 이동",
     "switchFailed": "워크스페이스를 열 수 없습니다. 다시 시도하세요."
+  },
+  "AutomationBasics": {
+    "title": "기본",
+    "description": "각 채널에서 항상 켜져 있는 응답입니다.",
+    "on": "켜짐",
+    "off": "꺼짐",
+    "alwaysOn": "항상 켜짐",
+    "setUp": "설정",
+    "edit": "편집",
+    "loadFailed": "WhatsApp 기본 설정을 불러오지 못했습니다.",
+    "createFailed": "설정하지 못했습니다. 다시 시도하세요.",
+    "whatsapp": {
+      "defaultReply": "기본 응답",
+      "defaultReplyHint": "다른 자동화가 처리하지 않는 모든 메시지에 응답합니다.",
+      "iceBreakers": "아이스브레이커",
+      "iceBreakersHint": "채팅을 시작할 때 누를 수 있는 질문 최대 4개입니다. 설정 › WhatsApp에서 번호별로 설정합니다.",
+      "optOut": "수신 거부",
+      "optOutHint": "기본 제공: {words}를 보내면 마케팅 메시지 수신이 중단되고, START를 보내면 다시 수신합니다.",
+      "welcome": "환영 메시지",
+      "welcomeHint": "처음 메시지를 보낸 사람에게 인사합니다.",
+      "offHours": "영업시간 외 응답",
+      "offHoursHint": "영업시간 외에 도착한 메시지에 응답합니다."
+    }
   }
 }

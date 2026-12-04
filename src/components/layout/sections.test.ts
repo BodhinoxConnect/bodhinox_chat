@@ -30,9 +30,9 @@ describe('sections', () => {
   it('leaves Campaigns out without WhatsApp, and Instagram tools out without Instagram', () => {
     expect(buildSections(['instagram']).map((s) => s.id)).not.toContain('campaigns');
     const waOnly = buildSections(['whatsapp']);
-    // Rules list with flows and sequences under one Automation tab.
-    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation']);
-    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation', 'instagramTools']);
+    // Rules list with flows and sequences under one Automation tab; Basic holds the always-on replies.
+    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation', 'basic']);
+    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation', 'basic', 'instagramTools']);
     expect(waOnly.find((s) => s.id === 'inbox')!.href).toBe('/whatsapp/inbox');
   });
 
@@ -73,11 +73,12 @@ describe('sections', () => {
   });
 
   it('picks the most specific tab', () => {
-    // A rule, a sequence and the Instagram automation rail open from the Automation list.
+    // A rule and a sequence open from the Automation list; Instagram's old Basics page is the Basic tab.
     expect(tab('/whatsapp/automations/new')).toBe('/automation');
     expect(tab('/instagram/automations')).toBe('/automation');
     expect(tab('/instagram/sequences/9')).toBe('/automation');
-    expect(tab('/instagram/basics')).toBe('/automation');
+    expect(tab('/automation/basic')).toBe('/automation/basic');
+    expect(tab('/instagram/basics')).toBe('/automation/basic');
     expect(tab('/instagram/ref-links')).toBe('/instagram/home');
     expect(tab('/whatsapp/flows/abc')).toBe('/automation');
     expect(tab('/commerce/products/9')).toBe('/commerce/products');
@@ -121,6 +122,7 @@ describe('breadcrumb', () => {
 
   it('does not repeat a tab named like its section, and keeps Instagram tools in the trail', () => {
     expect(crumbs('/automation')).toEqual([{ labelKey: 'automation' }]);
+    expect(crumbs('/automation/basic')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'basic' }]);
     expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }]);
     expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'instagramTools' }]);
     expect(crumbs('/instagram/comments')).toEqual([

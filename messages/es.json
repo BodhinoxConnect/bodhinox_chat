@@ -138,7 +138,8 @@
     "groupInsights": "Análisis",
     "breadcrumb": "Ruta de navegación",
     "lists": "Listas",
-    "tags": "Etiquetas"
+    "tags": "Etiquetas",
+    "basic": "Básico"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -3013,12 +3014,6 @@
         "help": "Inicia un flujo activo de este canal para el contacto.",
         "none": "Elige un flujo"
       }
-    },
-    "hub": {
-      "myAutomations": "Mis automatizaciones",
-      "basics": "Básicos",
-      "sequences": "Secuencias",
-      "templates": "Plantillas"
     },
     "eventTriggers": {
       "help": "Opcional: deja un filtro en Cualquiera para que se ejecute con cada evento.",
@@ -18495,7 +18490,6 @@
   },
   "AutomationList": {
     "description": "Flujos, reglas y secuencias para WhatsApp e Instagram en un solo lugar.",
-    "kindFilterLabel": "Tipo de automatización",
     "tabs": {
       "flow": "Flujos",
       "rule": "Reglas",
@@ -18510,7 +18504,6 @@
     "searchPlaceholder": "Buscar automatizaciones",
     "noMatches": "No hay coincidencias. Prueba otra búsqueda o borra los filtros.",
     "clearFilters": "Borrar filtros",
-    "typeColumn": "Tipo",
     "startsWhen": "Empieza cuando",
     "liveColumn": "Activa",
     "liveLabel": "{name} activa",
@@ -18543,24 +18536,54 @@
     },
     "dialog": {
       "scratch": "Empezar desde cero",
-      "scratchHint": "Elige un tipo y un canal, y créala a tu manera.",
+      "scratchHint": "Ponle nombre y créala a tu manera.",
       "scratchTitle": "Empezar desde cero",
-      "scratchDesc": "Ponle nombre, elige qué tipo de automatización es y dónde se ejecuta.",
+      "scratchDesc": "Ponle nombre y elige dónde se ejecuta.",
       "backToTemplates": "Plantillas",
       "name": "Nombre",
       "nameRequired": "Ponle un nombre.",
-      "type": "Tipo",
       "channel": "Canal",
-      "hints": {
-        "flow": "Una conversación con mensajes, preguntas y botones.",
-        "rule": "Cuando pasa algo, haz algo. No hace falta una conversación.",
-        "sequence": "Mensajes repartidos a lo largo de horas o días."
-      },
-      "sequenceInstagramOnly": "Las secuencias funcionan en Instagram.",
-      "createRule": "Crear regla en blanco",
-      "createSequence": "Crear secuencia",
-      "templateKind": "{kind} · {channel}",
-      "flowTemplates": "Plantillas de flujos"
+      "blankRule": "Regla en blanco",
+      "blankSequence": "Secuencia en blanco"
+    },
+    "clearKind": "Quitar filtro: {kind}",
+    "statusColumn": "Estado",
+    "modifiedColumn": "Modificado",
+    "when": {
+      "keyword": "El mensaje contiene",
+      "keywordNot": "El mensaje no contiene",
+      "keywordNone": "Palabra clave sin definir",
+      "regex": "El mensaje coincide con un patrón",
+      "templateReply": "Respuesta de botón a",
+      "firstInbound": "Alguien escribe por primera vez",
+      "defaultReply": "Ninguna otra automatización responde",
+      "outsideHours": "Alguien escribe fuera de horario",
+      "contactCreated": "Escribe un contacto nuevo",
+      "tagAdded": "Se añade una etiqueta",
+      "orderReceived": "Llega un carrito de WhatsApp",
+      "adClick": "Alguien hace clic en un anuncio",
+      "igComment": "Alguien comenta en",
+      "igStoryReply": "Alguien responde a tu historia",
+      "igStoryMention": "Alguien te menciona en una historia",
+      "igLiveComment": "Alguien comenta en tu directo",
+      "igRef": "Alguien abre el enlace ref",
+      "igShareToStory": "Alguien comparte tu publicación en una historia",
+      "manual": "Se inicia a mano",
+      "sequence": "Secuencia de",
+      "withWords": "con",
+      "anyPost": "cualquier publicación",
+      "nextPost": "tu próxima publicación",
+      "posts": "{count, plural, one {# publicación} other {# publicaciones}}",
+      "ads": "{count, plural, one {# anuncio} other {# anuncios}}",
+      "messages": "{count, plural, one {# mensaje} other {# mensajes}}",
+      "more": "+{count}"
+    },
+    "gallery": {
+      "goalFilter": "Objetivo",
+      "anyGoal": "Cualquier objetivo",
+      "goals": "Objetivos",
+      "useCases": "Casos de uso",
+      "triggerFilter": "Disparador"
     }
   },
   "Campaigns": {
@@ -20289,5 +20312,28 @@
     "noAccessBody": "Comprueba el enlace con quien lo compartió o pide a un administrador del espacio de trabajo que te invite.",
     "toDashboard": "Ir a tu panel",
     "switchFailed": "No se pudo abrir ese espacio de trabajo. Inténtalo de nuevo."
+  },
+  "AutomationBasics": {
+    "title": "Básico",
+    "description": "Respuestas siempre activas para cada uno de tus canales.",
+    "on": "Activado",
+    "off": "Desactivado",
+    "alwaysOn": "Siempre activo",
+    "setUp": "Configurar",
+    "edit": "Editar",
+    "loadFailed": "No se pudieron cargar tus básicos de WhatsApp.",
+    "createFailed": "No se pudo configurar. Inténtalo de nuevo.",
+    "whatsapp": {
+      "defaultReply": "Respuesta predeterminada",
+      "defaultReplyHint": "Responde a cualquier mensaje que ninguna otra automatización atienda.",
+      "iceBreakers": "Rompehielos",
+      "iceBreakersHint": "Hasta 4 preguntas que se pueden tocar al iniciar un chat. Se configuran por número en Ajustes › WhatsApp.",
+      "optOut": "Baja",
+      "optOutHint": "Integrado: quien envía {words} deja de recibir mensajes de marketing, y START lo vuelve a suscribir.",
+      "welcome": "Mensaje de bienvenida",
+      "welcomeHint": "Saluda a alguien la primera vez que te escribe.",
+      "offHours": "Respuesta fuera de horario",
+      "offHoursHint": "Responde a los mensajes que llegan fuera de tu horario de atención."
+    }
   }
 }
