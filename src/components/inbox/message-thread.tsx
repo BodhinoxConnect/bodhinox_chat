@@ -31,6 +31,7 @@ import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
 import type { InboxFolders } from './use-inbox-folders';
 import { LabelDot } from './label-picker';
+import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
@@ -64,7 +65,6 @@ import {
   ChevronDown,
   Check,
   ArrowLeft,
-  RefreshCw,
   PanelRight,
   Bell,
   StickyNote,
@@ -80,7 +80,6 @@ import {
   Tag as TagIcon,
   EyeOff,
   Eye,
-  CircleDot,
   Star,
   Clock,
   UserMinus,
@@ -172,14 +171,6 @@ interface MessageThreadProps {
    * keep working.
    */
   resyncToken?: number;
-  /**
-   * Fired by the manual-refresh button in the thread header. The parent
-   * typically bumps the same `resyncToken` it controls — this gives the
-   * user a way to force a refetch when they suspect realtime missed an
-   * event (or they're impatient). Optional so existing callers keep
-   * working; the button is only rendered when this is provided.
-   */
-  onRefresh?: () => void;
   /**
    * Desktop-only contact-panel toggle. The page owns the open/closed
    * state (it's the one that renders the sidebar), so the thread just
@@ -276,17 +267,6 @@ function groupTimelineByDate(items: TimelineItem[]) {
   return groups;
 }
 
-const STATUS_OPTIONS: {
-  label: string;
-  value: ConversationStatus;
-  color: string;
-}[] = [
-  // "Pending" is never shown: a legacy pending chat reads as Open. 'Closed' names the
-  // statusClosed key, whose text is "Resolved".
-  { label: 'Open', value: 'open', color: 'text-primary' },
-  { label: 'Closed', value: 'closed', color: 'text-muted-foreground' },
-];
-
 // The empty and selected thread share the same quiet workspace surface.
 const THREAD_BG_CLASSES = 'studio-thread bg-card';
 
@@ -301,7 +281,6 @@ export function MessageThread({
   onAssignChange,
   onBack,
   resyncToken = 0,
-  onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
   jumpRequest = null,
@@ -398,28 +377,6 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken, hideSystem]);
-  // Purely visual spin state for the manual-refresh button. The actual
-  // refetch is fire-and-forget through `onRefresh` (which bumps the
-  // parent's resyncToken); the 700ms spin is just feedback so the click
-  // doesn't feel like a no-op. Cleared via the timer ref on unmount.
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current !== null) {
-        clearTimeout(refreshTimerRef.current);
-      }
-    };
-  }, []);
-  const handleRefreshClick = useCallback(() => {
-    if (isRefreshing || !onRefresh) return;
-    setIsRefreshing(true);
-    onRefresh();
-    refreshTimerRef.current = setTimeout(() => {
-      setIsRefreshing(false);
-      refreshTimerRef.current = null;
-    }, 700);
-  }, [isRefreshing, onRefresh]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -1027,21 +984,6 @@ export function MessageThread({
     [conversation, onNewMessage, onUpdateMessage, t]
   );
 
-  const handleStatusChange = useCallback(
-    async (status: ConversationStatus) => {
-      if (!conversation) return;
-
-      const db = createClient();
-      await db
-        .from('conversations')
-        .update({ status })
-        .eq('id', conversation.id);
-
-      onStatusChange(conversation.id, status);
-    },
-    [conversation, onStatusChange]
-  );
-
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
   // trigger moves lifecycle_state (closed → resolved, reopen → requesting or
   // assigned) and stamps resolved_at / reopened_count.
@@ -1520,9 +1462,6 @@ export function MessageThread({
   const lastOutgoingId = isInstagram
     ? [...messages].reverse().find((m) => m.sender_type === 'agent' || m.sender_type === 'bot')?.id
     : undefined;
-  const currentStatus = STATUS_OPTIONS.find(
-    (s) => s.value === (conversation.status === 'pending' ? 'open' : conversation.status)
-  );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
   const assignLabel = assignedAgentId
@@ -1758,108 +1697,129 @@ export function MessageThread({
             >
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="border-border bg-popover min-w-52">
-              {/* Conversation actions first (ManyChat order); Assign and Resolve sit in the header. */}
-              {canSendMessages && folders && folders.labels.length > 0 && (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="text-sm" data-thread-label>
-                    <TagIcon className="mr-2 h-4 w-4" />
-                    {t('label')}
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto">
-                    {folders.labels.map((label) => {
-                      const on = conversationLabels?.has(label.id) ?? false;
-                      return (
-                        <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
-                          <LabelDot color={label.color} />
-                          <span className="flex-1 truncate">{label.name}</span>
-                          {on && <Check className="ml-2 h-3 w-3" />}
-                        </DropdownMenuItem>
-                      );
-                    })}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              )}
-              {folders && (
-                <DropdownMenuItem onClick={() => void toggleFavourite()} className="text-sm" data-thread-favourite>
-                  <Star className={cn('mr-2 h-4 w-4', isFavourite && 'fill-amber-400 text-amber-500')} />
-                  {isFavourite ? tFavourites('remove') : tFavourites('add')}
-                </DropdownMenuItem>
-              )}
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void handleMarkUnread()} disabled={busyAction} className="text-sm">
-                  <Mail className="mr-2 h-4 w-4" />
-                  {t('markUnread')}
-                </DropdownMenuItem>
-              )}
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => setReminderOpen(true)} className="text-sm" data-thread-remind>
-                  <Bell className="mr-2 h-4 w-4" />
-                  {tReminders('add')}
-                </DropdownMenuItem>
-              )}
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void setAutomation(!automationPaused)} disabled={busyAction} className="text-sm">
-                  {automationPaused ? <PlayCircle className="mr-2 h-4 w-4" /> : <PauseCircle className="mr-2 h-4 w-4" />}
-                  {automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="text-sm">
-                  <CircleDot className="mr-2 h-4 w-4" />
-                  {t('status')}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="border-border bg-popover">
-                  {STATUS_OPTIONS.map((opt) => (
+            {/* Quick actions as tiles, then Label, what the thread shows, the contact, and Block last.
+                Resolve and Assign sit in the header; the chat updates live, so there is no Refresh. */}
+            <DropdownMenuContent
+              align="end"
+              className="border-border bg-popover w-64 p-1.5 [scrollbar-width:thin] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
+            >
+              {(folders || canSendMessages) && (
+                <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+                  {folders && (
                     <DropdownMenuItem
-                      key={opt.value}
-                      onClick={() => handleStatusChange(opt.value)}
-                      className={cn('text-sm', opt.color)}
+                      onClick={() => void toggleFavourite()}
+                      aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
+                      title={isFavourite ? tFavourites('remove') : tFavourites('add')}
+                      data-thread-favourite
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
                     >
-                      <span className="flex-1">{t(`status${opt.label}`)}</span>
-                      {currentStatus?.value === opt.value && <Check className="ml-2 h-3 w-3" />}
+                      <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
+                      <span className="w-full truncate text-center">{t('tileFavourite')}</span>
                     </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator className="bg-border" />
-              {/* View: what the thread shows. */}
-              <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
-                {hideSystem ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
-                {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
-                <StickyNote className="mr-2 h-4 w-4" />
-                {notesOpen ? t('hideNotes') : t('showNotes')}
-              </DropdownMenuItem>
-              {onRefresh && (
-                <DropdownMenuItem onClick={handleRefreshClick} disabled={isRefreshing} className="text-sm">
-                  <RefreshCw className={cn('mr-2 h-4 w-4', isRefreshing && 'animate-spin')} />
-                  {t('refresh')}
-                </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => void handleMarkUnread()}
+                      disabled={busyAction}
+                      aria-label={t('markUnread')}
+                      title={t('markUnread')}
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{t('tileUnread')}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => setReminderOpen(true)}
+                      aria-label={tReminders('add')}
+                      title={tReminders('add')}
+                      data-thread-remind
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{t('tileRemind')}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => void setAutomation(!automationPaused)}
+                      disabled={busyAction}
+                      aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
+                      title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>
+                    </DropdownMenuItem>
+                  )}
+                </div>
+              )}
+              {canSendMessages && folders && folders.labels.length > 0 && (
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="text-sm" data-thread-label>
+                      <PanelIcon icon={TagIcon} tone="amber" />
+                      <span className="flex-1">{t('label')}</span>
+                      {(conversationLabels?.size ?? 0) > 0 && (
+                        <span className="text-muted-foreground text-xs tabular-nums">{conversationLabels?.size}</span>
+                      )}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto [scrollbar-width:thin]">
+                      {folders.labels.map((label) => {
+                        const on = conversationLabels?.has(label.id) ?? false;
+                        return (
+                          <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
+                            <LabelDot color={label.color} />
+                            <span className="flex-1 truncate">{label.name}</span>
+                            <Check className={cn('size-3.5', on ? 'text-primary' : 'invisible')} />
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                </>
               )}
               <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
-                <UserRound className="mr-2 h-4 w-4" />
-                {tSidebar('viewContact')}
-              </DropdownMenuItem>
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
-                  <Download className="mr-2 h-4 w-4" />
-                  {t('exportChat')}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuView')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
+                  <PanelIcon icon={hideSystem ? Eye : EyeOff} tone="slate" />
+                  {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
                 </DropdownMenuItem>
-              )}
+                <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
+                  <PanelIcon icon={StickyNote} tone="amber" />
+                  {notesOpen ? t('hideNotes') : t('showNotes')}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator className="bg-border" />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuContact')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
+                  <PanelIcon icon={UserRound} tone="blue" />
+                  {tSidebar('viewContact')}
+                </DropdownMenuItem>
+                {canSendMessages && (
+                  <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
+                    <PanelIcon icon={Download} tone="green" />
+                    {t('exportChat')}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
               {canSendMessages && (
                 <>
                   <DropdownMenuSeparator className="bg-border" />
                   {contactBlocked ? (
                     <DropdownMenuItem onClick={() => void setBlocked(false)} disabled={busyAction} className="text-sm">
-                      <Ban className="mr-2 h-4 w-4" />
+                      <PanelIcon icon={Ban} tone="slate" />
                       {t('unblockContact')}
                     </DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem onClick={() => setBlockOpen(true)} className="text-destructive text-sm">
-                      <Ban className="mr-2 h-4 w-4" />
+                      <span aria-hidden className="bg-destructive/10 text-destructive flex size-6 shrink-0 items-center justify-center rounded-md">
+                        <Ban className="size-3.5" />
+                      </span>
                       {t('blockContact')}
                     </DropdownMenuItem>
                   )}

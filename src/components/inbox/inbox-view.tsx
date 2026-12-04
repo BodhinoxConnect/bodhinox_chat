@@ -599,16 +599,6 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
     };
   }, []);
 
-  /**
-   * Manual refresh trigger for the thread-header refresh button.
-   * Bumps the same resyncToken the reconnect / visibility paths use,
-   * so it goes through the existing dedupe & refetch plumbing — no
-   * separate code path to keep in sync.
-   */
-  const handleManualRefresh = useCallback(() => {
-    setResyncToken((n) => n + 1);
-  }, []);
-
   const resolveDeepLink = useCallback(
     (loaded: Conversation[]) => {
       // Resolve a pending deep-link here rather than in an effect — this
@@ -1088,7 +1078,6 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onAssignChange={handleAssignChange}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
-            onRefresh={handleManualRefresh}
             contactPanelOpen={panelShown}
             onToggleContactPanel={handleToggleContactPanel}
             jumpRequest={jumpRequestFor(jumpRequest, activeConversation?.id)}
