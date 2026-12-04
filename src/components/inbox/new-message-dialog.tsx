@@ -345,10 +345,11 @@ export function NewMessageDialog({
               )}
             </div>
 
-            <div className="border-border flex shrink-0 items-center gap-3 border-t px-4 py-3">
+            <div className="border-border flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t px-4 py-3">
+              {/* Phones put the hint on its own line so it is not squeezed beside the buttons. */}
               <p
                 role={error ? "alert" : undefined}
-                className={cn("line-clamp-2 min-w-0 flex-1 text-xs", error ? "text-destructive font-medium" : "text-muted-foreground")}
+                className={cn("line-clamp-2 min-w-0 basis-full text-xs sm:basis-0 sm:flex-1", error ? "text-destructive font-medium" : "text-muted-foreground")}
               >
                 {error || hint}
               </p>

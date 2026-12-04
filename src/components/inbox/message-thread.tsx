@@ -1632,7 +1632,9 @@ export function MessageThread({
               )}
             >
               <Clock className="size-3.5" aria-hidden />
-              {tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}
+              {/* A narrow pane (phones) shows just the time so the contact's name keeps its room. */}
+              <span className="hidden @md:inline">{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
+              <span aria-hidden className="@md:hidden">{windowTimeLeft(headerWindow.remainingMs)}</span>
               <span className="sr-only">{headerWindowLabel}</span>
             </TooltipTrigger>
             {/* What the chip means: when the window closes and what happens then. */}

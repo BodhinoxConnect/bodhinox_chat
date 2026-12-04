@@ -113,7 +113,11 @@ describe('Sidebar per channel set', () => {
         </NextIntlClientProvider>,
       );
     expect(withToggle(false)).toMatch(/data-testid="sidebar-collapse" aria-expanded="true"[^>]*title="Sidebar.collapseSidebar"/);
-    expect(withToggle(true)).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"[^>]*title="Sidebar.expandSidebar"/);
+    // Folded, the button shows a hover label instead of the browser's title tip; its name stays in the text.
+    const folded = withToggle(true);
+    expect(folded).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"/);
+    expect(folded).not.toMatch(/data-testid="sidebar-collapse"[^>]*title=/);
+    expect(folded).toMatch(/data-testid="sidebar-collapse"[\s\S]*?Sidebar\.expandSidebar<\/span><\/button>/);
   });
 
   it('marks the right section active for pages that live elsewhere (flows, Instagram tools, commerce, reports)', () => {
