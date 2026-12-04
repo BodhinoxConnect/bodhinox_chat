@@ -4,7 +4,7 @@
  * Version bar (Phase 12): what is live, whether the draft differs from it,
  * and the lifecycle actions.
  *
- * - Status pill: Draft · Live vN · Paused vN · Archived ("Live (republish to
+ * - Status pill: Draft · Testing (a draft with test numbers) · Live vN · Paused vN · Archived ("Live (republish to
  *   pin)" for an active flow that has no version yet).
  * - "Unpublished changes" when the saved draft differs from the live version.
  * - Publish / Pause / Resume / Archive. Publish sends the hash of the draft
@@ -263,6 +263,9 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
     if (status === 'archived') return { label: t('pill.archived'), cls: 'border-border bg-muted/50 text-muted-foreground' };
     if (status === 'paused') return { label: live ? t('pill.paused', { version: live.version }) : t('pill.pausedPlain'), cls: 'border-sky-600/40 bg-sky-500/10 text-sky-300' };
     if (status === 'active') return { label: live ? t('pill.live', { version: live.version }) : t('pill.liveUnpinned'), cls: 'border-emerald-600/40 bg-emerald-500/10 text-emerald-300' };
+    // AU10: a draft with test numbers (Instagram: usernames) runs for them only.
+    const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
+    if (testers > 0) return { label: t('pill.testing'), cls: 'border-amber-600/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' };
     return { label: t('pill.draft'), cls: 'border-border bg-muted text-muted-foreground' };
   })();
 

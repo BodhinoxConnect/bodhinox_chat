@@ -149,7 +149,7 @@ import {
   TriggerPickerDialog,
   TriggerTypeOptions,
 } from './triggers/trigger-stack';
-import { TRIGGER_TITLE_KEYS, TriggerForm } from './triggers/trigger-form';
+import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
 
@@ -1363,12 +1363,12 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside className={SIDE_PANEL} aria-label={t(TRIGGER_TITLE_KEYS[trigger.trigger_type])} data-testid="trigger-panel">
+    <aside className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
       <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
         <span className="flex size-9 items-center justify-center rounded-lg bg-card" style={{ color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: g.text }}>{index === 0 ? tm('primary') : tm('when')}</h3>
-          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</p>
+          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
       </div>
@@ -1377,7 +1377,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
           <div>
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
-              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</SelectValue></SelectTrigger>
+              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
               <SelectContent>
                 <TriggerTypeOptions offered={triggerTypes} scope={channelScope} />
               </SelectContent>
@@ -1398,7 +1398,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
           </fieldset>
         ) : (
           <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs font-medium text-foreground">{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</p>
+            <p className="text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
             {detail && <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p>}
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)} disabled={readOnly}>
               {tm('edit')}

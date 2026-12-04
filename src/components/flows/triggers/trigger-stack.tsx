@@ -28,7 +28,7 @@ import {
 } from "@/lib/flows/types";
 import type { BuilderState } from "../flow-editor-state";
 import { defaultTriggerConfig, placePrivateReply, readStrings } from "./ig-trigger-config";
-import { TRIGGER_TITLE_KEYS } from "./trigger-form";
+import { triggerTitleKey } from "./trigger-form";
 
 type Config = Record<string, unknown>;
 
@@ -173,7 +173,7 @@ export function TriggerStackRows({ triggers, selected, scope, onSelect, onRemove
             <button type="button" onClick={() => onSelect(i)} className="nodrag flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-primary">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary"><Zap className="size-3.5" /></span>
               <span className="min-w-0">
-                <span className="block truncate text-xs font-medium text-foreground">{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</span>
+                <span className="block truncate text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, scope))}</span>
                 {detail && !compact && <span className="block truncate text-[10.5px] text-muted-foreground">{detail}</span>}
               </span>
             </button>
@@ -207,7 +207,7 @@ export function TriggerTypeOptions({ offered, scope }: { offered: readonly FlowT
   return triggerPickerGroups(offered, scope).map(({ group, options }) => (
     <SelectGroup key={group}>
       <SelectLabel className="text-[10px] font-semibold uppercase tracking-widest">{tm(`groups.${group}`)}</SelectLabel>
-      {options.map(({ type }) => <SelectItem key={type} value={type}>{t(TRIGGER_TITLE_KEYS[type])}</SelectItem>)}
+      {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
     </SelectGroup>
   ));
 }
@@ -230,7 +230,7 @@ export function TriggerPickerDialog({ open, onOpenChange, offered, scope, onPick
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const matching = offered.filter((type) => !q || t(TRIGGER_TITLE_KEYS[type]).toLocaleLowerCase().includes(q));
+    const matching = offered.filter((type) => !q || t(triggerTitleKey(type, scope)).toLocaleLowerCase().includes(q));
     return triggerPickerGroups(matching, scope);
   }, [offered, query, scope, t]);
   return (
@@ -253,7 +253,7 @@ export function TriggerPickerDialog({ open, onOpenChange, offered, scope, onPick
                   <Button key={type} type="button" variant="ghost" disabled={!combinable} title={combinable ? undefined : tm("notCombinable")}
                     className="h-auto justify-start gap-2 py-2 text-left" onClick={() => { onPick(type); onOpenChange(false); setQuery(""); }}>
                     <Zap className="size-3.5 text-primary" />
-                    <span className="flex-1 text-sm">{t(TRIGGER_TITLE_KEYS[type])}</span>
+                    <span className="flex-1 text-sm">{t(triggerTitleKey(type, scope))}</span>
                     {!combinable && <span className="text-[10.5px] font-normal text-muted-foreground">{tm("worksAlone")}</span>}
                   </Button>
                 ))}

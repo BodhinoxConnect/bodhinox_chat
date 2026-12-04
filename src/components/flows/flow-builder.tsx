@@ -72,7 +72,7 @@ import {
 } from './shared';
 import { NodeConfigForm } from './forms/node-config-form';
 import { addStepGroups } from './canvas-extras';
-import { TRIGGER_TITLE_KEYS, TriggerForm } from './triggers/trigger-form';
+import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog, TriggerTypeOptions } from './triggers/trigger-stack';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType } from './triggers/ig-trigger-config';
@@ -198,7 +198,7 @@ export function FlowBuilder() {
             <span className="bg-primary-soft text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><Zap className="h-3.5 w-3.5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{tb('when')}</span>
-              <span className="text-muted-foreground block truncate text-xs">{t(TRIGGER_TITLE_KEYS[state.trigger_type])}</span>
+              <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
             {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />}
           </button>
@@ -530,7 +530,7 @@ function TriggerPanel({
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
             <SelectTrigger className="bg-muted">
-              <SelectValue>{t(TRIGGER_TITLE_KEYS[state.trigger_type])}</SelectValue>
+              <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} />
@@ -582,7 +582,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
             <div className="flex items-center gap-2 px-3 py-2">
               <button type="button" className="flex-1 text-left text-xs font-medium" aria-expanded={open === index}
                 onClick={() => setOpen(open === index ? null : index)}>
-                {t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}
+                {t(triggerTitleKey(trigger.trigger_type, scope))}
               </button>
               <Button type="button" variant="ghost" size="sm" aria-label={tm('removeTrigger')}
                 onClick={() => { setOpen(null); setState((s) => removeTrigger(s, index)); }}
