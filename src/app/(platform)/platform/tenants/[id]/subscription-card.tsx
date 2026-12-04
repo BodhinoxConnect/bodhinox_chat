@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { SUBSCRIPTION_STATUSES, type PlatformPlanRow, type PlatformTenantDetail, type SubscriptionStatusValue } from '@/types/platform';
 import { errorCode, platformApi } from '../../../_components/platform-api';
-import { ConsoleDate, ConsoleSection, Facts, PlanBadge, planLabel, StatusPill, subscriptionStatusTone } from '../../../_components/console-ui';
+import { ConsoleDate, ConsoleSection, Facts, PlanBadge, StatusPill, subscriptionStatusTone, usePlanLabel } from '../../../_components/console-ui';
 import { addMonths, fromDay, toDay } from '../../../_components/subscription-dates';
 
 const ERRORS = ['invalid', 'reason_required', 'unknown_account', 'unknown_plan', 'invalid_subscription_status',
@@ -50,6 +50,7 @@ export function SubscriptionCard({ tenant, canChange = true, onSaved }: {
   onSaved: (message: string) => Promise<void>;
 }) {
   const t = useTranslations('Platform.subscription');
+  const planLabel = usePlanLabel();
   const sub = tenant.subscription;
   const [open, setOpen] = useState(false);
   const [plans, setPlans] = useState<PlatformPlanRow[]>([]);
@@ -156,10 +157,10 @@ export function SubscriptionCard({ tenant, canChange = true, onSaved }: {
                   <Field id="sub-plan" label={t('plan')}>
                     <Select value={plan || null} onValueChange={(v) => { if (v) setPlan(String(v)); }}>
                       <SelectTrigger id="sub-plan" className="min-h-11 w-full sm:min-h-9">
-                        <SelectValue>{(v: string | null) => plans.find((p) => p.id === v)?.name ?? planLabel(v ?? '')}</SelectValue>
+                        <SelectValue>{(v: string | null) => planLabel(v ?? '', plans.find((p) => p.id === v)?.name)}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                        {plans.map((p) => <SelectItem key={p.id} value={p.id}>{planLabel(p.id, p.name)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </Field>

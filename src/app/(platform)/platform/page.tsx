@@ -12,7 +12,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import type { PlatformOverview } from '@/types/platform';
 import { platformApi } from '../_components/platform-api';
 import {
-  CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, planLabel, StatCard, StatsSkeleton,
+  CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
 
 const list = (query: string) => `/platform/tenants?${query}`;
@@ -20,6 +20,7 @@ const list = (query: string) => `/platform/tenants?${query}`;
 export default function PlatformHome() {
   const t = useTranslations('Platform');
   const format = useFormatter();
+  const planLabel = usePlanLabel();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);

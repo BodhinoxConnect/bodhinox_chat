@@ -5701,7 +5701,7 @@
         "ai_messages": "Créditos de IA este mes",
         "monthly_active_contacts": "Contactos activos este mes",
         "storage_bytes": "Almacenamiento de archivos (bytes)",
-        "knowledge_base_bytes": "Tamaño de la base de conocimiento de IA (bytes)",
+        "knowledge_base_bytes": "Tamaño de la base de conocimiento de IA",
         "whatsapp_numbers": "Números de WhatsApp",
         "appointment_staff": "Profesionales",
         "instagram_accounts": "Cuentas de Instagram",
@@ -16940,6 +16940,7 @@
   },
   "Platform": {
     "owners": {
+      "description": "Cada propietario y sus espacios de trabajo, los más recientes primero. Abre un espacio de trabajo para ver su plan, canales, uso y controles.",
       "viewLabel": "Vista",
       "viewOwners": "Por propietario",
       "viewWorkspaces": "Todos los espacios",

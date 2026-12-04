@@ -22,7 +22,7 @@ import { platformApi } from '../../_components/platform-api';
 import { usePlatformCan } from '../../_components/platform-role';
 import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
-  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
+  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr, usePlanLabel,
 } from '../../_components/console-ui';
 import { parseView, type SubscriberView } from '../../_components/console-model';
 import { OwnersView } from './owners-view';
@@ -41,6 +41,7 @@ function Subscribers() {
   const t = useTranslations('Platform.tenants');
   const tp = useTranslations('Platform');
   const to = useTranslations('Platform.owners');
+  const planLabel = usePlanLabel();
   const format = useFormatter();
   const router = useRouter();
   const params = useSearchParams();
@@ -109,7 +110,7 @@ function Subscribers() {
 
   return (
     <div className="flex flex-col gap-6">
-      <ConsolePageHeader title={t('title')} description={t('description')}>
+      <ConsolePageHeader title={t('title')} description={owners ? to('description') : t('description')}>
         <SegmentedControl<SubscriberView> aria-label={to('viewLabel')} value={view} onValueChange={setView}
           options={[{ value: 'owners', label: to('viewOwners') }, { value: 'workspaces', label: to('viewWorkspaces') }]} />
       </ConsolePageHeader>
@@ -144,11 +145,11 @@ function Subscribers() {
           </Select>
           <Select value={plan || ALL} onValueChange={(v) => setFilter('plan', !v || v === ALL ? '' : String(v))}>
             <SelectTrigger className="min-h-11 min-w-0 flex-1 sm:min-h-9 sm:w-40 sm:flex-none" aria-label={t('planFilter')}>
-              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : (planName(v) ?? v))}</SelectValue>
+              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : planLabel(v, planName(v)))}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>{t('allPlans')}</SelectItem>
-              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{planLabel(p.id, p.name)}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>}

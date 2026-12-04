@@ -5701,7 +5701,7 @@
         "ai_messages": "AI credits this month",
         "monthly_active_contacts": "Active contacts this month",
         "storage_bytes": "Media storage (bytes)",
-        "knowledge_base_bytes": "AI knowledge base size (bytes)",
+        "knowledge_base_bytes": "AI knowledge base size",
         "whatsapp_numbers": "WhatsApp numbers",
         "appointment_staff": "Practitioners",
         "instagram_accounts": "Instagram accounts",
@@ -16940,6 +16940,7 @@
   },
   "Platform": {
     "owners": {
+      "description": "Every owner and their workspaces, newest first. Open a workspace to see its plan, channels, usage and controls.",
       "viewLabel": "View",
       "viewOwners": "By owner",
       "viewWorkspaces": "All workspaces",

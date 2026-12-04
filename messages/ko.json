@@ -5701,7 +5701,7 @@
         "ai_messages": "이번 달 AI 크레딧",
         "monthly_active_contacts": "이번 달 활성 연락처",
         "storage_bytes": "미디어 저장 공간(바이트)",
-        "knowledge_base_bytes": "AI 지식 베이스 크기(바이트)",
+        "knowledge_base_bytes": "AI 지식 베이스 크기",
         "whatsapp_numbers": "WhatsApp 번호",
         "appointment_staff": "담당자",
         "instagram_accounts": "Instagram 계정",
@@ -16940,6 +16940,7 @@
   },
   "Platform": {
     "owners": {
+      "description": "모든 소유자와 워크스페이스를 최신순으로 표시합니다. 워크스페이스를 열어 요금제, 채널, 사용량과 관리 항목을 확인하세요.",
       "viewLabel": "보기",
       "viewOwners": "소유자별",
       "viewWorkspaces": "모든 워크스페이스",

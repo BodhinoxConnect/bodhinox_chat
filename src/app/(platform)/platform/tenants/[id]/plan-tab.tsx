@@ -94,7 +94,7 @@ export function PlanTab({ accountId, canEdit }: { accountId: string; canEdit: bo
       <section className="flex flex-col gap-2">
         <div className="px-1">
           <h2 className="text-headline text-foreground">{t('limitsTitle')}</h2>
-          <p className="text-footnote text-muted-foreground mt-1 max-w-[68ch]">{t('limitsHelp')}</p>
+          <p className="text-footnote text-muted-foreground mt-1">{t('limitsHelp')}</p>
         </div>
         <LimitsTable view={view} staged={staged} changed={changed} canEdit={canEdit}
           onChange={(key, d) => setStaged((s) => ({ ...s, limits: { ...s.limits, [key]: d } }))} />

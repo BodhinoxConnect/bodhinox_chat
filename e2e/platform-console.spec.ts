@@ -124,7 +124,7 @@ test('a platform admin uses every console page', async ({ page }) => {
   await visit('/platform', 'Overview');
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('overview-total')).toBeVisible();
-  await expect(page.getByTestId('overview-plans')).toContainText('Pro');
+  await expect(page.getByTestId('overview-plans')).toContainText('Growth');
   await shoot(page, 'overview', [...WIDE, ...PHONE]);
   await shoot(page, 'overview', [WIDE[0], ...PHONE], true);
 
