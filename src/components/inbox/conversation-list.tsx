@@ -355,6 +355,8 @@ export function ConversationList({
   );
 
   const [search, setSearch] = useState('');
+  // The app-header row shows search as an icon until it is opened (or holds a query).
+  const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   // The server filters by the search box; it waits until typing pauses.
   const [debouncedSearch, setDebouncedSearch] = useState('');
   useEffect(() => {
@@ -977,7 +979,7 @@ export function ConversationList({
     <WindowStrip conversations={filtered} now={now} activeConversationId={activeConversationId} onSelect={handleSelect} compact={stripInHeader} />
   );
 
-  const searchField = (className?: string) => (
+  const searchField = (className?: string, header = false) => (
     <div className={cn('relative min-w-0', className)}>
       <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
       <Input
@@ -987,6 +989,9 @@ export function ConversationList({
         placeholder={t('searchPlaceholder')}
         aria-label={t('searchPlaceholder')}
         data-list-search
+        autoFocus={header}
+        onBlur={header ? () => { if (!search) setHeaderSearchOpen(false); } : undefined}
+        onKeyDown={header ? (event) => { if (event.key === 'Escape' && !search) setHeaderSearchOpen(false); } : undefined}
         className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg pl-8 text-[13px] pointer-coarse:h-11"
       />
     </div>
@@ -1347,7 +1352,20 @@ export function ConversationList({
     <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
       <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
       <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
-      {searchField('w-52 min-w-32 shrink')}
+      {headerSearchOpen || search ? (
+        searchField('w-52 min-w-32 shrink animate-in fade-in duration-150', true)
+      ) : (
+        <button
+          type="button"
+          onClick={() => setHeaderSearchOpen(true)}
+          aria-label={t('searchPlaceholder')}
+          title={t('searchPlaceholder')}
+          data-header-search
+          className="border-border text-foreground hover:bg-muted inline-flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-2"
+        >
+          <Search className="size-4" aria-hidden />
+        </button>
+      )}
       {newMessageButton(true)}
     </div>
   );

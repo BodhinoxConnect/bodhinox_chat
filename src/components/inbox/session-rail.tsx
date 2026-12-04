@@ -78,25 +78,43 @@ export function WindowStrip({
   // and each arrow is dimmed once that end is reached.
   const listRef = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ overflow: false, start: true, end: true });
+  // The list is sized to whole avatars, so none shows cut in half beside an arrow.
+  const stride = (compact ? 48 : 56) + 6;
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
   const measure = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
     const overflow = el.scrollWidth > el.clientWidth + 1;
     setEdges({ overflow, start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
   }, []);
+  const fit = useCallback(() => {
+    const room = listRef.current?.parentElement?.parentElement?.clientWidth;
+    if (!room) return;
+    const all = open.length * stride - 6;
+    // Room for every avatar: no arrows, natural width. Otherwise leave room for two arrows.
+    const slots = all <= room ? open.length : Math.max(1, Math.floor((room - 2 * (28 + 6) + 6) / stride));
+    setFitWidth(slots >= open.length ? null : slots * stride - 6);
+  }, [open.length, stride]);
   useEffect(() => {
     const el = listRef.current;
-    if (!el) return;
-    measure();
-    const observer = new ResizeObserver(measure);
+    const room = el?.parentElement?.parentElement;
+    if (!el || !room) return;
+    // The observer reports both sizes once on observe, so this also takes the first measure.
+    const observer = new ResizeObserver(() => {
+      fit();
+      measure();
+    });
+    observer.observe(room);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [measure, open.length]);
+  }, [fit, measure, open.length]);
   const scrollBy = (direction: 1 | -1) => {
     const el = listRef.current;
     if (!el) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollBy({ left: direction * Math.max(120, el.clientWidth * 0.7), behavior: reduce ? 'auto' : 'smooth' });
+    // A page of whole avatars at a time.
+    const page = Math.max(stride, Math.floor((el.clientWidth + 6) / stride) * stride);
+    el.scrollBy({ left: direction * page, behavior: reduce ? 'auto' : 'smooth' });
   };
   const arrow = (direction: 1 | -1) => {
     const Icon = direction === 1 ? ChevronRight : ChevronLeft;
@@ -122,14 +140,19 @@ export function WindowStrip({
   return (
     <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-1.5">
       {edges.overflow && arrow(-1)}
-      <ul ref={listRef} onScroll={measure} className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      <ul
+        ref={listRef}
+        onScroll={measure}
+        style={fitWidth === null ? undefined : { width: fitWidth }}
+        className="flex min-w-0 shrink-0 snap-x snap-mandatory gap-1.5 overflow-x-auto [scrollbar-width:none]"
+      >
         {open.map(({ conversation, w }) => {
           const contact = conversation.contact;
           const name = contact?.name || (contact ? contactHandle(contact) : '') || '?';
           const label = t('windowStripItem', { name, time: w.left });
           const isActive = conversation.id === activeConversationId;
           return (
-            <li key={conversation.id} className="shrink-0">
+            <li key={conversation.id} className="shrink-0 snap-start">
               <button
                 type="button"
                 onClick={() => onSelect(conversation)}
