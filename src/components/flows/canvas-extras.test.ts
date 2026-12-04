@@ -4,20 +4,31 @@ import { describe, expect, it } from "vitest";
 
 import { ALL_CAPABILITIES } from "@/lib/flows/node-registry";
 import { CANVAS_NOTE_LIMITS } from "@/lib/flows/types";
-import { addNote, addStepGroups, isNoteNodeId, noteNodeId, parseNodeStats, readNotes, removeNote, updateNote } from "./canvas-extras";
+import { addNote, addStepGroups, groupOf, isNoteNodeId, menuGroupOf, noteNodeId, parseNodeStats, readNotes, removeNote, updateNote } from "./canvas-extras";
 import { commentTriggerOf, draftMarker, draftPayload, isDraftConflict, nodeTypesForScope, type BuilderState } from "./flow-editor-state";
 import { saveStateView } from "./header";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 
 describe("add-step menu groups", () => {
-  it("groups Instagram steps as Content, AI and Logic, without the private reply or the start step", () => {
+  it("groups Instagram steps as Content, AI step, Logic and Extras, without the private reply or the start step", () => {
     const groups = addStepGroups(nodeTypesForScope("instagram"), { ...ALL_CAPABILITIES });
-    expect(groups.map((g) => g.group)).toEqual(["content", "ai", "logic"]);
+    expect(groups.map((g) => g.group)).toEqual(["content", "ai", "logic", "extras"]);
     const all = groups.flatMap((g) => g.types);
     expect(all).not.toContain("ig_private_reply");
     expect(all).not.toContain("start");
-    expect(groups.find((g) => g.group === "logic")?.types).toEqual(expect.arrayContaining(["actions", "condition", "randomizer", "smart_delay"]));
+    // Logic holds the flow-control steps only; the rest of the old logic group sits under Extras.
+    expect([...groups.find((g) => g.group === "logic")!.types].sort()).toEqual(["actions", "condition", "randomizer", "smart_delay"]);
+    expect(groups.find((g) => g.group === "extras")?.types).toEqual(expect.arrayContaining(["set_tag", "api_request", "assign_agent", "handoff", "end"]));
     expect(groups.find((g) => g.group === "ai")?.types).toEqual(["ai_reply"]);
+    // "Start another automation" closes the Content group.
+    expect(groups.find((g) => g.group === "content")?.types.at(-1)).toBe("connect_flow");
+  });
+
+  it("lists a step under its menu group while the canvas card keeps the step group's colour", () => {
+    expect(menuGroupOf("condition")).toBe("logic");
+    expect(menuGroupOf("set_tag")).toBe("extras");
+    expect(groupOf("set_tag")).toBe("logic");
+    expect(menuGroupOf("send_message")).toBe("content");
   });
 
   it("hides Google Sheets unless the workspace has the sheets capability", () => {

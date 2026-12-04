@@ -3037,6 +3037,10 @@
     }
   },
   "Flows": {
+    "goLive": {
+      "progress": "Problema {index} de {total}. Toque em Ativar de novo para ver o próximo.",
+      "connectsToWhatsapp": "Leva a “{name}”, uma automação do WhatsApp. Contatos do Instagram podem não ter número de WhatsApp, então ela para aí."
+    },
     "menuFallback": {
       "label": "Quando um cliente digita em vez de escolher uma opção do menu",
       "reprompt": "Repetir o menu",
@@ -3177,6 +3181,33 @@
       "openDetails": "Detalhes"
     },
     "builder": {
+      "matchModes": {
+        "exact": {
+          "label": "é",
+          "help": "A mensagem é exatamente uma palavra-chave"
+        },
+        "contains": {
+          "label": "contém",
+          "help": "A mensagem contém uma palavra-chave"
+        },
+        "word": {
+          "label": "palavra inteira",
+          "help": "A mensagem contém uma palavra-chave como palavra inteira"
+        },
+        "starts_with": {
+          "label": "começa com",
+          "help": "A mensagem começa com uma palavra-chave"
+        },
+        "not_contains": {
+          "label": "não contém",
+          "help": "A mensagem não contém nenhuma das palavras-chave"
+        },
+        "regex": {
+          "label": "padrão",
+          "help": "A mensagem corresponde a um padrão (regex)"
+        },
+        "ignoresCase": "Não diferencia maiúsculas de minúsculas."
+      },
       "basic": {
         "stepsNav": "Etapas",
         "startingStep": "Etapa inicial",
@@ -3558,7 +3589,7 @@
           "blurb": "Atribui a conversa a um colega e continua"
         },
         "connect_flow": {
-          "label": "Conectar fluxo",
+          "label": "Iniciar outra automação",
           "blurb": "Encerra este fluxo e inicia outro"
         },
         "send_form": {
@@ -3983,6 +4014,11 @@
       "help": "Enquanto este fluxo for um rascunho, ele roda apenas para estes números (até 3, com código do país), que recebem mensagens reais. Use a simulação para testar sem enviar nada."
     },
     "versions": {
+      "reverted": "Rascunho revertido para v{version}.",
+      "revertBody": "O gatilho e as etapas voltam para a versão ativa. Desfazer traz suas alterações de volta.",
+      "revertTitle": "Reverter o rascunho para v{version}?",
+      "revertMenu": "Reverter para v{version}",
+      "revert": "Reverter",
       "pill": {
         "draft": "Rascunho",
         "live": "No ar v{version}",
@@ -3993,14 +4029,14 @@
       },
       "unpublishedChanges": "Alterações não publicadas",
       "versionsButton": "Versões ({count})",
-      "publish": "Publicar",
-      "publishNew": "Publicar alterações",
+      "publish": "Ativar",
+      "publishNew": "Atualizar versão ativa",
       "resume": "Retomar",
       "pause": "Pausar",
       "archive": "Arquivar",
       "back": "Voltar",
       "saveFirst": "Salve suas alterações primeiro",
-      "fixIssues": "Corrija os problemas antes de publicar",
+      "fixIssues": "Ainda não está pronta: toque para ver o que corrigir",
       "actionFailed": "Não funcionou. Tente novamente.",
       "done": {
         "active": "Publicado",
@@ -4244,6 +4280,9 @@
         "invalid": "Escolha uma espera de até 10 minutos."
       },
       "intent": {
+        "switchLabel": "Corresponder por",
+        "aiIntent": "Intenção com IA",
+        "detectWords": "Detectar palavras",
         "mode": "Corresponder pelo sentido",
         "modeKeywords": "Corresponder por palavras",
         "label": "Se a mensagem for sobre",
@@ -4472,6 +4511,13 @@
       "leave": "Sair"
     },
     "multiTrigger": {
+      "runCount": "{count, plural, =1 {# execução} other {# execuções}}",
+      "worksAlone": "Funciona sozinho",
+      "groups": {
+        "instagram": "Instagram",
+        "whatsapp": "WhatsApp",
+        "contact": "Eventos do contato"
+      },
       "when": "Quando…",
       "then": "Então",
       "addTrigger": "Novo gatilho",
@@ -4699,6 +4745,9 @@
       }
     },
     "canvas": {
+      "cardWindowOutside": "Modelo, a qualquer momento",
+      "cardWindowWithin": "Dentro da janela de 24 horas",
+      "groupContentOn": "Conteúdo · {channel}",
       "addStep": "Adicionar etapa",
       "addNote": "Nota",
       "noteNew": "Escreva uma nota",
@@ -4715,7 +4764,7 @@
       "groups": {
         "start": "Etapa inicial",
         "content": "Conteúdo",
-        "ai": "IA",
+        "ai": "Etapa de IA",
         "logic": "Lógica",
         "extras": "Extras"
       },

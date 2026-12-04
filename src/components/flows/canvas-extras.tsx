@@ -71,12 +71,23 @@ export function groupColors(group: CanvasGroup): { solid: string; soft: string; 
 
 export const groupOf = (type: NodeType): CanvasGroup => STEP_GROUP[type];
 
+/** The flow-control steps the add-step menu keeps under Logic; the other logic steps (tags, fields, agents, requests, end) sit under Extras. */
+const MENU_LOGIC = new Set<NodeType>(['actions', 'condition', 'randomizer', 'smart_delay']);
+
+/** Where the add-step menu lists a step (the canvas card keeps its step group's colour). */
+export function menuGroupOf(type: NodeType): CanvasGroup {
+  const group = groupOf(type);
+  return group === 'logic' && !MENU_LOGIC.has(type) ? 'extras' : group;
+}
+
 // ------------------------------------------------------------ add-step list
 
 /**
- * The step types the "+" menu offers, grouped. The private reply is not
- * listed: on a comment flow the message step's send mode picks it. Google
- * Sheets shows only with the `sheets` capability.
+ * The step types the "+" menu offers, grouped: Content (the channel's
+ * messages, then "Start another automation"), AI, Logic (actions, condition,
+ * randomizer, smart delay) and Extras (the other steps; the menu adds notes).
+ * The private reply is not listed: on a comment flow the message step's send
+ * mode picks it. Google Sheets shows only with the `sheets` capability.
  */
 export function addStepGroups(
   nodeTypes: readonly NodeType[],
@@ -88,8 +99,8 @@ export function addStepGroups(
   const matching = opts.query
     ? filterPaletteTypes(offered.map((type) => ({ type, label: label(type), description: '' })), opts.query).map((m) => m.type)
     : offered;
-  return (['content', 'ai', 'logic'] as const)
-    .map((group) => ({ group: group as CanvasGroup, types: matching.filter((type) => groupOf(type) === group) }))
+  return (['content', 'ai', 'logic', 'extras'] as const)
+    .map((group) => ({ group: group as CanvasGroup, types: matching.filter((type) => menuGroupOf(type) === group) }))
     .filter((g) => g.types.length > 0);
 }
 
@@ -103,8 +114,10 @@ export function addStepGroups(
  * a "Set up" link there. `list` (the next-step menu) keeps one compact row
  * per step with every group open.
  */
-export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlockedReason, onNote, autoFocus = true, variant = 'list' }: {
+export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlockedReason, onNote, autoFocus = true, variant = 'list', channel }: {
   nodeTypes: readonly NodeType[];
+  /** The flow's channels: the Content heading names them. */
+  channel?: FlowChannelScope;
   caps: WorkspaceCapabilities | null;
   onPick: (type: NodeType) => void;
   onTrigger?: () => void;
@@ -123,6 +136,19 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
   const q = query.trim().toLocaleLowerCase();
   const showTrigger = (onTrigger || triggerBlockedReason) && (!q || tm('addTrigger').toLocaleLowerCase().includes(q));
   const showNote = onNote && (!q || tc('addNote').toLocaleLowerCase().includes(q));
+  // Notes join the Extras section; without extras steps they get it to themselves.
+  const hasExtras = groups.some((g) => g.group === 'extras');
+  const groupTitle = (group: CanvasGroup) => group === 'content' && channel
+    ? tc('groupContentOn', { channel: tc(`summaryChannels.${channel}`) })
+    : tc(`groups.${group}`);
+  const noteButton = (
+    <button type="button" className={item} onClick={onNote}>
+      <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('extras').soft, color: groupColors('extras').solid }}>
+        <StickyNote size={tiles ? 15 : 12} />
+      </span>
+      {tc('addNote')}
+    </button>
+  );
   const tiles = variant === 'tiles';
   const item = tiles
     ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-solid hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
@@ -136,7 +162,7 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
         <section key={group} className="mb-1.5">
           <h3 className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             <span className="size-2 rounded-full" style={{ background: groupColors(group).solid }} aria-hidden />
-            {tc(`groups.${group}`)}
+            {groupTitle(group)}
           </h3>
           {body}
         </section>
@@ -159,13 +185,13 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
             }}
             className="group flex w-full items-center gap-2 rounded-lg px-1 py-3 text-left text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:text-foreground">
             <span className="size-2 rounded-full transition-transform duration-300 group-hover:scale-125" style={{ background: groupColors(group).solid }} aria-hidden />
-            <span className="flex-1">{tc(`groups.${group}`)}</span>
+            <span className="flex-1">{groupTitle(group)}</span>
             <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground" aria-hidden>{count}</span>
             <ChevronDown aria-hidden className={cn('size-4 text-muted-foreground transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', !open && '-rotate-90')} />
           </button>
         </h3>
         {/* Height animates through grid rows (0fr ↔ 1fr); the tiles fade and settle into place. A closed group is inert. */}
-        <div id={panelId} role="region" aria-label={tc(`groups.${group}`)} inert={!open}
+        <div id={panelId} role="region" aria-label={groupTitle(group)} inert={!open}
           className={cn('grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
           <div className="min-h-0 overflow-hidden">
             <div className={cn('pb-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', open ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0')}>
@@ -197,7 +223,7 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
             </button>
           </div>
         ))}
-        {groups.map((g) => section(g.group, g.types.length, (
+        {groups.map((g) => section(g.group, g.types.length + (g.group === 'extras' && showNote ? 1 : 0), (
           <div className={grid}>
             {g.types.map((type) => {
               const blocked = paletteBlock(type, caps);
@@ -222,18 +248,10 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
                 </button>
               );
             })}
+            {g.group === 'extras' && showNote && noteButton}
           </div>
         )))}
-        {showNote && section('extras', 1, (
-          <div className={grid}>
-            <button type="button" className={item} onClick={onNote}>
-              <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('extras').soft, color: groupColors('extras').solid }}>
-                <StickyNote size={tiles ? 15 : 12} />
-              </span>
-              {tc('addNote')}
-            </button>
-          </div>
-        ))}
+        {showNote && !hasExtras && section('extras', 1, <div className={grid}>{noteButton}</div>)}
         {!groups.length && !showTrigger && !showNote && <p className="px-2 py-4 text-center text-xs text-muted-foreground">{t('studioNoResults')}</p>}
       </div>
     </div>
@@ -248,6 +266,8 @@ export const WHEN_HANDLE = 'then';
 export interface WhenData extends Record<string, unknown> {
   triggers: StackTrigger[];
   scope: FlowChannelScope;
+  /** Runs the flow has started (every trigger together: runs are not counted per trigger). */
+  runs?: number;
   selected: number | null;
   locked: boolean;
   onSelect: (index: number) => void;
@@ -266,6 +286,9 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
       <div className="flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: c.soft }}>
         <Zap className="size-4" style={{ color: c.solid }} />
         <span className="text-sm font-semibold" style={{ color: c.text }}>{tm('when')}</span>
+        {typeof d.runs === 'number' && d.runs > 0 && (
+          <span className="ml-auto text-[11px] font-medium tabular-nums text-muted-foreground" data-testid="when-runs">{tm('runCount', { count: d.runs })}</span>
+        )}
       </div>
       <div className="px-3 py-3">
         <TriggerStackRows triggers={d.triggers} selected={d.selected} scope={d.scope} onSelect={d.onSelect}

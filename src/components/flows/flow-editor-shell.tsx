@@ -119,7 +119,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
               <PopoverContent align="end" className="w-96"><FlowSettings /></PopoverContent>
             </Popover>
           }
-          lifecycle={<FlowVersionBar />}
+          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} />}
         />
 
         {/* ---- stage: the active view, edge to edge, owning its own overflow ---- */}
