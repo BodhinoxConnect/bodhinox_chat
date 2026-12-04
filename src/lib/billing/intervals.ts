@@ -18,3 +18,17 @@ export function savePercent(amountMinor: number, interval: BillingInterval, mont
   const pct = Math.round((1 - amountMinor / (monthlyMinor * INTERVAL_MONTHS[interval])) * 100);
   return pct > 0 ? pct : null;
 }
+
+/** An add-on pack's price lines (excl. GST): per month, plus optional whole-period prices. */
+export interface AddonPackPrice { kind: string; amountMinor: number; amountMinorQuarter?: number; amountMinorYear?: number }
+
+/**
+ * What one pack costs for a billing period of `interval` (null: monthly), excl. GST: the explicit
+ * quarterly or yearly price when set, else the monthly price times the months. AI message packs are
+ * one-time and always cost their own price.
+ */
+export function addonPeriodMinor(pack: AddonPackPrice, interval: BillingInterval | null): number {
+  if (pack.kind === 'ai_messages' || !interval || interval === 'month') return pack.amountMinor;
+  const explicit = interval === 'quarter' ? pack.amountMinorQuarter : pack.amountMinorYear;
+  return explicit ?? pack.amountMinor * INTERVAL_MONTHS[interval];
+}

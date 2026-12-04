@@ -6133,9 +6133,12 @@
         "extra_storage": "{size} of media storage"
       },
       "perPack": "{price} per pack + GST",
+      "perMonth": "{price} per month + GST",
+      "perQuarter": "{price} per quarter + GST",
+      "perYear": "{price} per year + GST",
       "packs": "Packs",
       "buy": "Buy for {price}",
-      "coverage": "AI messages last until the end of this month (India time); everything else until the end of your billing period. Add-ons do not renew on their own.",
+      "coverage": "AI message packs last until the end of this month (India time) and do not renew. Everything else renews with your plan until you cancel it; the first charge covers the rest of the current billing period at the full period price.",
       "empty": "No add-ons yet.",
       "status": {
         "pending": "Confirming",
@@ -6143,9 +6146,13 @@
         "cancelled": "Cancelled",
         "failed": "Declined"
       },
-      "until": "Until {date}",
+      "renewsOn": "Renews on {date}",
+      "endsOn": "Ends on {date}",
       "cancel": "Stop",
       "cancelConfirm": "Stop this add-on now? The charge already added to your next invoice is not refunded.",
+      "cancelRenewal": "Cancel",
+      "cancelRenewalConfirm": "Cancel this add-on? It stays active until {date} and is then not renewed. Charges already on your invoice are not refunded.",
+      "renewalCancelled": "Add-on cancelled. It stays active until the end of the period.",
       "cancelled": "Add-on cancelled",
       "cancelFailed": "Could not stop the add-on",
       "purchased": "Add-on active",
@@ -8666,7 +8673,7 @@
         "unknown_pack": "That add-on is not available.",
         "invalid_packs": "Choose between 1 and 100 packs.",
         "needs_subscription": "Add-ons need an active paid subscription. Choose a plan first.",
-        "not_cancellable": "Only an active add-on can be stopped.",
+        "not_cancellable": "This add-on cannot be cancelled: it is not active, or it already ends with its period.",
         "notConfigured": "Billing is not set up yet, so add-ons cannot be bought.",
         "rejected": "The payment provider declined this purchase. Nothing was charged.",
         "limit_unlimited": "This pack raises a limit your plan does not cap, so there is nothing to buy.",
@@ -13585,6 +13592,10 @@
       "trial_ended": {
         "title": "Your {plan} trial has ended",
         "body": "Choose a plan in Settings → Plan & usage to keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working."
+      },
+      "addon_renewal_failed": {
+        "title": "An add-on could not be renewed",
+        "body": "One of your add-ons could not be renewed for the new billing period. Nothing you already use is removed, but new additions beyond your plan are paused until you buy it again in Settings → Plan & usage."
       }
     },
     "downgrade": {

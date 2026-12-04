@@ -61,7 +61,7 @@ export interface ProviderSnapshot {
 }
 
 export const BILLING_NOTICES = ['activated', 'payment_failed', 'grace_started', 'grace_ending', 'suspended', 'recovered', 'cancelled', 'invoice_issued',
-  'checkout_superseded', 'usage_warning', 'usage_reached', 'trial_ending', 'trial_ended'] as const;
+  'checkout_superseded', 'usage_warning', 'usage_reached', 'trial_ending', 'trial_ended', 'addon_renewal_failed'] as const;
 export type BillingNotice = (typeof BILLING_NOTICES)[number];
 
 export interface Transition {
@@ -140,6 +140,20 @@ export function applySnapshot(current: SubscriptionRow | null, snap: ProviderSna
     else if (status === 'cancelled') notices.push('cancelled');
   }
   return { next, notices };
+}
+
+/**
+ * Whether a transition renews the billing period, so recurring add-ons ending with the old period
+ * get one row for the new one (lib/billing/addons queueAddonRenewals): the same provider subscription
+ * moves its period end forward, from a status that kept the plan (not suspended) to active or
+ * trialing. A scheduled downgrade taking effect, or a move to 'free', renews no add-on.
+ */
+export function periodRenewed(prev: SubscriptionRow | null, next: SubscriptionRow): boolean {
+  if (!prev?.providerSubscriptionId || prev.providerSubscriptionId !== next.providerSubscriptionId) return false;
+  if (!prev.currentPeriodEnd || !next.currentPeriodEnd || next.currentPeriodEnd.getTime() <= prev.currentPeriodEnd.getTime()) return false;
+  if (!grantsPlan(prev.status) || !(next.status === 'active' || next.status === 'trialing')) return false;
+  if (next.planId === 'free' || (prev.scheduledPlan !== null && next.planId === prev.scheduledPlan && next.planId !== prev.planId)) return false;
+  return true;
 }
 
 /**

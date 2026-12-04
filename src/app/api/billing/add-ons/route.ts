@@ -1,7 +1,8 @@
 // /api/billing/add-ons — workspace admins only.
-//   GET                       the configured packs and this workspace's add-ons
+//   GET                       the configured packs, priced for this workspace's billing interval, and its add-ons
 //   POST { kind, packs? }     buy packs, charged on the subscription's next invoice
-//   DELETE ?id=<add-on id>    stop an active add-on now (no refund)
+//   DELETE ?id=<add-on id>    cancel: a recurring add-on stops renewing and ends with its period;
+//                             an AI message pack stops now (no refund either way)
 // Mutations need the live session's Origin + CSRF proof. Provider ids stay server-side.
 
 import { NextResponse } from 'next/server';
@@ -10,7 +11,9 @@ import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
-import { addonPacks, AddonInputError, cancelAddon, listAddons, parsePurchase, purchaseAddon } from '@/lib/billing/addons';
+import { addonPacks, AddonInputError, cancelAddon, listAddons, parsePurchase, purchaseAddon, workspaceInterval } from '@/lib/billing/addons';
+import { isRecurringAddon } from '@/lib/billing/entitlements-catalogue';
+import { addonPeriodMinor } from '@/lib/billing/intervals';
 import { sellerStateCode } from '@/lib/billing/gst';
 import { getBillingProvider } from '@/lib/billing/razorpay-billing';
 import { withTenant } from '@/lib/db/tenant';
@@ -37,10 +40,13 @@ function refusal(error: unknown): NextResponse | null {
 export async function GET(request: Request) {
   try {
     const session = await requireAdmin(request, false);
-    const addOns = await withTenant({ accountId: session.accountId, userId: session.userId, role: session.role },
-      (tx) => listAddons(tx, session.accountId));
-    const packs = addonPacks();
-    return NextResponse.json({ configured: getBillingProvider() !== null && sellerStateCode() !== null && packs.length > 0, packs, addOns }, { headers: noStore });
+    const { addOns, interval } = await withTenant({ accountId: session.accountId, userId: session.userId, role: session.role },
+      async (tx) => ({ addOns: await listAddons(tx, session.accountId), interval: await workspaceInterval(tx, session.accountId) }));
+    // One price per pack: for this workspace's interval (AI message packs: their one-time price).
+    const packs = addonPacks().map((p) => ({ kind: p.kind, quantity: p.quantity, currency: p.currency,
+      recurring: isRecurringAddon(p.kind), amountMinor: addonPeriodMinor(p, interval) }));
+    return NextResponse.json({ configured: getBillingProvider() !== null && sellerStateCode() !== null && packs.length > 0, interval, packs, addOns },
+      { headers: noStore });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -68,8 +74,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await requireAdmin(request, true);
-    await cancelAddon(session.accountId, session.userId, new URL(request.url).searchParams.get('id') ?? '');
-    return NextResponse.json({ status: 'cancelled' }, { headers: noStore });
+    const ends = await cancelAddon(session.accountId, session.userId, new URL(request.url).searchParams.get('id') ?? '');
+    return NextResponse.json({ status: 'cancelled', ends }, { headers: noStore });
   } catch (error) {
     return refusal(error) ?? toErrorResponse(error);
   }

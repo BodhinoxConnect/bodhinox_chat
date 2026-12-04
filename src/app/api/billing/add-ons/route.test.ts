@@ -5,8 +5,10 @@ const USER = '22222222-2222-4222-8222-222222222222';
 const ADDON = '33333333-3333-4333-8333-333333333333';
 const h = vi.hoisted(() => ({
   role: 'admin', mutationOk: true, limited: false, provider: {} as object | null, restricted: false, permissionChecks: [] as unknown[],
-  listAddons: vi.fn(), purchaseAddon: vi.fn(), cancelAddon: vi.fn(),
+  listAddons: vi.fn(), purchaseAddon: vi.fn(), cancelAddon: vi.fn(), interval: 'month',
+  packs: [] as unknown[],
 }));
+const AI_PACK = { kind: 'ai_messages', quantity: 1000, amountMinor: 49900, currency: 'INR' };
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }),
@@ -36,7 +38,8 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: u
 vi.mock('@/lib/billing/razorpay-billing', () => ({ getBillingProvider: () => h.provider }));
 vi.mock('@/lib/billing/addons', async (original) => ({
   ...(await original<typeof import('@/lib/billing/addons')>()),
-  addonPacks: () => [{ kind: 'ai_messages', quantity: 1000, amountMinor: 49900, currency: 'INR' }],
+  addonPacks: () => h.packs,
+  workspaceInterval: async () => h.interval,
   listAddons: h.listAddons, purchaseAddon: h.purchaseAddon, cancelAddon: h.cancelAddon,
 }));
 
@@ -49,10 +52,10 @@ const del = (id = ADDON) => DELETE(new Request(`http://localhost/api/billing/add
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('BILLING_SELLER_STATE_CODE', '29');
-  Object.assign(h, { role: 'admin', mutationOk: true, limited: false, provider: {}, restricted: false, permissionChecks: [] });
+  Object.assign(h, { role: 'admin', mutationOk: true, limited: false, provider: {}, restricted: false, permissionChecks: [], interval: 'month', packs: [AI_PACK] });
   h.listAddons.mockResolvedValue([{ id: ADDON, kind: 'ai_messages', quantity: 1000, status: 'active' }]);
   h.purchaseAddon.mockResolvedValue({ id: ADDON, status: 'active' });
-  h.cancelAddon.mockResolvedValue(undefined);
+  h.cancelAddon.mockResolvedValue('now');
 });
 
 describe('/api/billing/add-ons', () => {
@@ -62,6 +65,19 @@ describe('/api/billing/add-ons', () => {
     expect(await res.json()).toMatchObject({ configured: true, packs: [{ kind: 'ai_messages' }], addOns: [{ id: ADDON }] });
     h.role = 'agent';
     expect((await GET(new Request('http://localhost/api/billing/add-ons'))).status).toBe(403);
+  });
+
+  it("prices each pack for the workspace's interval; AI message packs keep their one-time price", async () => {
+    h.interval = 'quarter';
+    h.packs = [AI_PACK, { kind: 'extra_seats', quantity: 1, amountMinor: 49900, currency: 'INR' },
+      { kind: 'extra_numbers', quantity: 1, amountMinor: 99900, amountMinorQuarter: 269900, currency: 'INR' }];
+    const body = await (await GET(new Request('http://localhost/api/billing/add-ons'))).json();
+    expect(body.interval).toBe('quarter');
+    expect(body.packs).toEqual([
+      { kind: 'ai_messages', quantity: 1000, currency: 'INR', recurring: false, amountMinor: 49900 },
+      { kind: 'extra_seats', quantity: 1, currency: 'INR', recurring: true, amountMinor: 149700 },
+      { kind: 'extra_numbers', quantity: 1, currency: 'INR', recurring: true, amountMinor: 269900 },
+    ]);
   });
 
   it('requires an admin and the mutation proof to buy or cancel', async () => {
@@ -124,6 +140,8 @@ describe('/api/billing/add-ons', () => {
   it('cancels an active add-on and explains when it cannot', async () => {
     expect((await del()).status).toBe(200);
     expect(h.cancelAddon).toHaveBeenCalledWith(ACCOUNT, USER, ADDON);
+    h.cancelAddon.mockResolvedValueOnce('period_end');
+    expect(await (await del()).json()).toEqual({ status: 'cancelled', ends: 'period_end' });
     h.cancelAddon.mockRejectedValueOnce(new AddonInputError('not_cancellable', 409));
     expect((await del()).status).toBe(409);
   });
