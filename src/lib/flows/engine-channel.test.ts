@@ -590,6 +590,29 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
     expect(h.waText).toHaveBeenCalledTimes(1);
   });
 
+  it("an Instagram account's own default reply wins over the workspace-wide one, which stays the fallback", async () => {
+    const SHOP = "11111111-1111-4111-8111-111111111111";
+    const STUDIO = "22222222-2222-4222-8222-222222222222";
+    h.state.conversation = { channel: "instagram", whatsapp_config_id: null, instagram_account_id: SHOP } as typeof h.state.conversation;
+    const workspace = igFlow({ id: "flow-all", trigger_type: "default_reply", trigger_config: {}, created_at: "2025-01-01T00:00:00Z" });
+    const studio = igFlow({ id: "flow-studio", trigger_type: "default_reply", trigger_config: { instagram_account_id: STUDIO }, created_at: "2025-01-02T00:00:00Z" });
+    const shop = igFlow({ id: "flow-shop", trigger_type: "default_reply", trigger_config: { instagram_account_id: SHOP }, created_at: "2025-01-03T00:00:00Z" });
+    h.state.flows = [workspace, studio, shop];
+    await inbound({ kind: "text", text: "hello" });
+    expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-shop"]);
+    h.state.inserted = [];
+    h.state.insertedRun = null;
+    // No own reply for this account: the workspace-wide one answers, never another account's.
+    h.state.flows = [studio, workspace];
+    await inbound({ kind: "text", text: "hello" });
+    expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-all"]);
+    h.state.inserted = [];
+    h.state.insertedRun = null;
+    h.state.flows = [studio];
+    await inbound({ kind: "text", text: "hello" });
+    expect(runs()).toHaveLength(0);
+  });
+
   it("a conversation starter tap starts its listed flow; an unlisted one starts nothing", async () => {
     h.state.flows = [igFlow({ id: STARTER_FLOW, trigger_type: "manual", trigger_config: {} })];
     h.rawRow = { listed: false };

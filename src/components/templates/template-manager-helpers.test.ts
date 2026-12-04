@@ -21,6 +21,7 @@ import {
   setCardButtonType,
   templateHealth,
   templatePayloadFromForm,
+  templateOnNumber,
   templateTabOf,
   withTemplateKind,
   type CardForm,
@@ -110,6 +111,20 @@ function card(types: CardForm['buttons'][number]['type'][]): CardForm {
     ),
   };
 }
+
+describe('templateOnNumber', () => {
+  it("keeps a template on its own WABA's numbers, and one without a WABA on any number", () => {
+    expect(templateOnNumber({ waba_id: 'W1' }, 'W1')).toBe(true);
+    expect(templateOnNumber({ waba_id: 'W1' }, 'W2')).toBe(false);
+    expect(templateOnNumber({ waba_id: null }, 'W2')).toBe(true);
+    expect(templateOnNumber({}, 'W2')).toBe(true);
+    expect(templateOnNumber({ waba_id: 'W1' }, null)).toBe(true);
+  });
+
+  it('lists every template when no number is chosen (one number or none)', () => {
+    expect(templateOnNumber({ waba_id: 'W1' }, undefined)).toBe(true);
+  });
+});
 
 describe('carousel card button sync', () => {
   it('adding a button adds the same empty slot to every card, up to the card max', () => {

@@ -16,6 +16,23 @@ export interface InstagramFlowSummary {
   status: 'draft' | 'active' | 'paused' | 'archived';
   trigger_type: FlowTriggerType;
   channel_scope: 'whatsapp' | 'instagram' | 'any';
+  trigger_config?: Record<string, unknown> | null;
+}
+
+/** The Instagram account a flow's primary trigger is tied to; null for every account. */
+export function flowInstagramAccount(flow: Pick<InstagramFlowSummary, 'trigger_config'>): string | null {
+  const id = flow.trigger_config?.instagram_account_id;
+  return typeof id === 'string' && id ? id : null;
+}
+
+/**
+ * The default replies (not archived) the Default reply page lists: with two or
+ * more accounts, those of the account being edited (`account`; null = the
+ * workspace-wide reply every account without its own uses); otherwise all.
+ */
+export function defaultRepliesFor(flows: InstagramFlowSummary[], accountCount: number, account: string | null): InstagramFlowSummary[] {
+  const replies = flows.filter((f) => f.trigger_type === 'default_reply' && f.status !== 'archived');
+  return accountCount >= 2 ? replies.filter((f) => flowInstagramAccount(f) === account) : replies;
 }
 
 /** Fired on window when a component on the page created an Instagram flow some other way (rule conversion). */
