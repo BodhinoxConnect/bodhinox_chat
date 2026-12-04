@@ -1229,48 +1229,43 @@ export function ConversationList({
     </DropdownMenu>
   );
 
-  // Select, the Apple way: a "Select" pill enters select mode (rows show their tick circles);
-  // in it, Select All / Deselect All and Done replace the pill.
-  const someSelected = selected.size > 0 || allMatching;
-  const selectAll = canBulk && (
-    <span className="flex shrink-0 items-center gap-1">
-      {!selecting ? (
-        <button
-          type="button"
-          data-select-mode
-          onClick={() => setSelectMode(true)}
-          aria-label={t('select')}
-          title={t('select')}
-          className={cn(pill, 'px-2')}
-        >
-          <CircleCheck className="size-4" aria-hidden />
-          <span className={pillLabel}>{t('select')}</span>
-        </button>
-      ) : (
-        <>
-          <button
-            type="button"
-            data-select-all
-            onClick={() => {
-              if (allLoadedSelected) {
-                setSelected(new Set());
-                setAllMatching(false);
-                return;
-              }
-              setAllMatching(false);
-              setSelected(new Set(loadedIds));
-            }}
-            className={cn(pill, someSelected && pillOn)}
-          >
-            <CircleCheck className="size-4" aria-hidden />
-            {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
-          </button>
-          <button type="button" onClick={clearSelection} data-select-done className="text-primary h-8 px-2 text-[13px] font-semibold pointer-coarse:h-11">
-            {t('done')}
-          </button>
-        </>
-      )}
-    </span>
+  // Select, the Apple way: a "Select" pill enters select mode. While selecting, the whole toolbar
+  // becomes one bar: Select All / Deselect All on the left, the count in the middle, Done on the right.
+  const selectAll = canBulk && !selecting && (
+    <button
+      type="button"
+      data-select-mode
+      onClick={() => setSelectMode(true)}
+      aria-label={t('select')}
+      title={t('select')}
+      className={cn(pill, 'px-2')}
+    >
+      <CircleCheck className="size-4" aria-hidden />
+      <span className={pillLabel}>{t('select')}</span>
+    </button>
+  );
+  const selectBar = selecting && (
+    <div data-select-bar className="animate-in fade-in flex h-12 min-w-0 items-center gap-2 px-3 duration-150">
+      <button
+        type="button"
+        data-select-all
+        onClick={toggleAllLoaded}
+        className="text-primary hover:text-primary/80 h-8 w-32 shrink-0 truncate text-left text-[14px] transition-colors pointer-coarse:h-11"
+      >
+        {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
+      </button>
+      <span data-select-count aria-live="polite" className="text-foreground min-w-0 flex-1 truncate text-center text-[14px] font-semibold tabular-nums">
+        {t('selectedCount', { count: selectedCount })}
+      </span>
+      <button
+        type="button"
+        onClick={clearSelection}
+        data-select-done
+        className="text-primary hover:text-primary/80 h-8 w-32 shrink-0 text-right text-[14px] font-semibold transition-colors pointer-coarse:h-11"
+      >
+        {t('done')}
+      </button>
+    </div>
   );
 
   const newMessageButton = (labelled: boolean) =>
@@ -1329,12 +1324,14 @@ export function ConversationList({
   // of row width the Unread, channel and New message buttons fold to icons (the @container queries).
   const toolbar = (
     <div data-inbox-toolbar className="border-border bg-card @container flex flex-col border-b">
-      <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
-        <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
-        {searchField('ml-auto w-60 min-w-32 shrink')}
-        {newMessageButton(true)}
-      </div>
-      {chipRow && <div className="px-3 pb-2">{chipRow}</div>}
+      {selectBar || (
+        <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
+          <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
+          {searchField('ml-auto w-60 min-w-32 shrink')}
+          {newMessageButton(true)}
+        </div>
+      )}
+      {!selecting && chipRow && <div className="px-3 pb-2">{chipRow}</div>}
     </div>
   );
 
@@ -1458,7 +1455,8 @@ export function ConversationList({
   const listHead = showHead && (
     <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        {!toolbarInSlot && (
+        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5">{selectBar}</div>}
+        {!toolbarInSlot && !selecting && (
           <>
             <div className="flex min-w-0 items-center gap-1.5">
               {searchField('flex-1')}
@@ -1595,12 +1593,10 @@ export function ConversationList({
         <BulkBar
           count={selectedCount}
           busy={bulkBusy}
-          allLoadedSelected={allLoadedSelected}
           canSelectAll={!allMatching && allLoadedSelected && total > selected.size}
           total={total}
           members={agentFilter.members}
           labels={labels ?? []}
-          onToggleAllLoaded={toggleAllLoaded}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
         />
@@ -1728,23 +1724,19 @@ function RowContextMenu({
 function BulkBar({
   count,
   busy,
-  allLoadedSelected,
   canSelectAll,
   total,
   members,
   labels,
-  onToggleAllLoaded,
   onSelectAll,
   onAction,
 }: {
   count: number;
   busy: boolean;
-  allLoadedSelected: boolean;
   canSelectAll: boolean;
   total: number;
   members: { id: string; name: string }[];
   labels: ConversationLabel[];
-  onToggleAllLoaded: () => void;
   onSelectAll: () => void;
   onAction: (action: BulkAction, label: string) => void;
 }) {
@@ -1760,28 +1752,20 @@ function BulkBar({
       data-bulk-bar
       className="border-border bg-card flex shrink-0 flex-col border-t px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
     >
-      <div className="flex min-w-0 items-center gap-2 text-sm">
-        <button type="button" onClick={onToggleAllLoaded} className="text-primary h-11 shrink-0 px-1 font-medium" data-bulk-toggle-all>
-          {allLoadedSelected ? t('deselectAll') : t('selectAllLoaded')}
-        </button>
-        <span className="text-foreground min-w-0 flex-1 truncate text-center font-semibold tabular-nums" data-bulk-count aria-live="polite">
-          {t('selectedCount', { count })}
-        </span>
-        {canSelectAll ? (
-          total <= MAX_BULK ? (
-            <button type="button" onClick={onSelectAll} className="text-primary h-11 shrink-0 px-1 font-medium" data-bulk-select-all>
+      {/* The count and Select All live in the top bar; here only the offer to take every match. */}
+      {canSelectAll && (
+        <div className="flex min-w-0 justify-center text-sm">
+          {total <= MAX_BULK ? (
+            <button type="button" onClick={onSelectAll} className="text-primary h-9 px-1 font-medium" data-bulk-select-all>
               {t('selectAllMatching', { count: total })}
             </button>
           ) : (
-            <span className="text-muted-foreground max-w-32 shrink-0 truncate text-xs" title={tooMany}>
+            <span className="text-muted-foreground truncate py-2 text-xs" title={tooMany}>
               {tooMany}
             </span>
-          )
-        ) : (
-          // Keeps the count centred.
-          <span className="w-11 shrink-0" aria-hidden />
-        )}
-      </div>
+          )}
+        </div>
+      )}
       <div className="flex min-w-0 items-stretch gap-0.5">
         <DropdownMenu>
           <DropdownMenuTrigger className={item} disabled={off} data-bulk-assign>
