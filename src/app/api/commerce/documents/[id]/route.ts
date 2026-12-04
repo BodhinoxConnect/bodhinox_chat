@@ -4,7 +4,9 @@
 
 import { NextResponse } from 'next/server';
 
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { getCommerceDocument, renderCommerceDocumentHtml, type DocumentLabels } from '@/lib/commerce/documents';
+import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { lifecycleErrorResponse, staffContext } from '../../orders/_lib/http';
 
@@ -28,7 +30,9 @@ export async function GET(_request: Request, context: Context) {
     if (!doc) return NextResponse.json({ error: 'Document not found', code: 'not_found' }, { status: 404 });
     const t = getT('Commerce.documents.print');
     const labels = Object.fromEntries(LABEL_KEYS.map((k) => [k, t(k)])) as unknown as DocumentLabels;
-    return new NextResponse(renderCommerceDocumentHtml(doc, labels, appLocale()), {
+    // The issue date is the workspace's calendar day, as the document number's financial year is.
+    const timeZone = await withTenant(ctx, (tx) => workspaceTimezone(tx, ctx.accountId));
+    return new NextResponse(renderCommerceDocumentHtml(doc, labels, appLocale(), timeZone), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'private, no-store',

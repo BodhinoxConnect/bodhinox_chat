@@ -26,6 +26,7 @@ import { useSearchParams } from 'next/navigation';
 import { AtSign, Loader2, RefreshCw, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
 import { InstagramPageLogin } from '@/components/settings/instagram-page-login';
@@ -262,13 +263,14 @@ function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, onCheck
   const t = useTranslations('Settings.instagram');
   const tChannels = useTranslations('Channels.settings');
   const tPage = useTranslations('Instagram.pageLogin');
+  const { formatWith } = useWorkspaceTime();
   const handle = account.username ? `@${account.username}` : account.name ?? account.igUserId;
   const disconnected = account.status === 'disconnected';
   const commentsReady = !disconnected && account.missingScopes.comments.length === 0;
   const featureGap = account.missingScopes.dm.length
     ? { feature: t('features.dm'), scopes: account.missingScopes.dm.join(', ') }
     : null;
-  const date = (iso: string) => new Date(iso).toLocaleString();
+  const date = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
 
   const badge = account.status === 'active' ? <Badge variant="secondary">{t('statusActive')}</Badge>
     : account.status === 'disconnected' ? <Badge variant="outline">{t('statusDisconnected')}</Badge>

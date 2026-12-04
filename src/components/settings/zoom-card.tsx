@@ -14,6 +14,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2, Unplug, Video } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ const ERRORS = new Set([
 
 export function ZoomCard() {
   const t = useTranslations("Settings.zoom");
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canEdit = !!accountRole && hasMinRole(accountRole, "admin");
@@ -146,7 +148,7 @@ export function ZoomCard() {
             title={t("title")}
             subtitle={!state.available ? t("unavailableHelp")
               : state.status === "token_invalid" ? t("reconnectHelp")
-              : state.connected_at && stored ? t("connectedOn", { date: new Date(state.connected_at).toLocaleDateString() })
+              : state.connected_at && stored ? t("connectedOn", { date: formatWith(state.connected_at, { dateStyle: "medium" }) })
               : canEdit && state.status !== "active" ? t("connectHelp")
               : undefined}
             trailing={badge}

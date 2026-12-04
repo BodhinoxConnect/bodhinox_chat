@@ -93,24 +93,25 @@ describe('orders csv', () => {
   } as unknown as OrderListItem;
 
   it('writes one row per order with the columns of the header, tags joined, and never an internal note', () => {
-    const row = orderCsvRow(order, false);
+    const row = orderCsvRow(order, false, 'Asia/Kolkata');
     expect(row.split('","').length).toBe(EXPORT_HEADER.length);
     expect(row).toContain('"\'=HYPERLINK(""x"")"');
     expect(row).toContain('"\'+919876543210"');
     expect(row).toContain('"vip rush"');
     expect(row).toContain('"1234.50"');
+    expect(row).toContain('"2026-12-01T15:30:00+05:30"');
   });
 
   it('writes what the buyer asked for at checkout in its own columns, guarded against formulas', () => {
     const extras = { note: '=1+1', gift_message: 'Happy birthday', delivery_date: '2026-12-05', delivery_slot: '9am - 12pm', custom: [{ label: 'Wrap', value: 'yes' }] };
-    const row = orderCsvRow({ ...order, extras } as OrderListItem, false);
+    const row = orderCsvRow({ ...order, extras } as OrderListItem, false, 'Asia/Kolkata');
     expect(row.split('","').length).toBe(EXPORT_HEADER.length);
     expect(row).toContain(`"'=1+1"`);
     expect(row).toContain('"Happy birthday","2026-12-05","9am - 12pm","Wrap: yes"');
   });
 
   it('masks the number for a member who cannot see it', () => {
-    const row = orderCsvRow(order, true);
+    const row = orderCsvRow(order, true, 'Asia/Kolkata');
     expect(row).not.toContain('9876543210');
     expect(row).toContain('•');
   });

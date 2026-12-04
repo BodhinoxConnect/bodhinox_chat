@@ -21,6 +21,7 @@ import {
 import { createClient } from "@/lib/data/client"
 import { useCan } from "@/hooks/use-can"
 import { useTranslations } from "next-intl"
+import { useWorkspaceTime } from "@/hooks/use-workspace-time"
 import type { Automation } from "@/types"
 import { GatedButton } from "@/components/ui/gated-button"
 import { Switch } from "@/components/ui/switch"
@@ -252,6 +253,7 @@ function AutomationCard({
 }) {
   const tTriggers = useTranslations("Automations.builder.triggers")
   const tRelative = useTranslations("Automations.relative")
+  const { timeZone } = useWorkspaceTime()
   const triggerLabel = isKnownTrigger(automation.trigger_type)
     ? tTriggers(`${automation.trigger_type}.label`)
     : automation.trigger_type
@@ -291,7 +293,7 @@ function AutomationCard({
               : t("runsPlural", { count: automation.execution_count })}
           </span>
           <span aria-hidden>·</span>
-          <span>{t("lastRun", { time: formatRelative(automation.last_executed_at, tRelative) })}</span>
+          <span>{t("lastRun", { time: formatRelative(automation.last_executed_at, tRelative, timeZone) })}</span>
         </span>
       </button>
 

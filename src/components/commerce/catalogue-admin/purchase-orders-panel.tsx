@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,7 @@ type DraftLine = { variant: InventoryRow; qty: string; cost: string };
 export function PurchaseOrdersPanel({ canManage }: { canManage: boolean }) {
   const t = useTranslations("Commerce.purchaseOrders");
   const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const [orders, setOrders] = useState<PurchaseOrderSummary[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -83,7 +85,7 @@ export function PurchaseOrdersPanel({ canManage }: { canManage: boolean }) {
                   <TableCell><Badge variant={o.status === "cancelled" ? "outline" : o.status === "received" || o.status === "closed" ? "default" : "secondary"}>{t(`statuses.${o.status}`)}</Badge></TableCell>
                   <TableCell className="text-right tabular-nums">{o.units_received} / {o.units_ordered}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(o.total_cost_minor, o.currency, { locale })}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString(locale, { dateStyle: "medium" })}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatWith(o.created_at, { dateStyle: "medium" })}</TableCell>
                   <TableCell className="text-right"><Button size="sm" variant="ghost" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? t("hide") : t("view")}</Button></TableCell>
                 </TableRow>
               ))}

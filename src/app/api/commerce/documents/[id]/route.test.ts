@@ -17,6 +17,14 @@ vi.mock('@/lib/data/server', () => ({
     },
   }),
 }));
+vi.mock('@/lib/db/tenant', async (original) => ({
+  ...(await original<typeof import('@/lib/db/tenant')>()),
+  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({}),
+}));
+vi.mock('@/lib/analytics/range', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/range')>()),
+  workspaceTimezone: async () => 'Asia/Kolkata',
+}));
 vi.mock('@/lib/commerce/documents', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/documents')>()),
   getCommerceDocument: h.getCommerceDocument,
@@ -33,7 +41,7 @@ beforeEach(() => {
     id: DOC, kind: 'receipt', number: 'RCPT/2026-27/1', fy: '2026-27', currency: 'INR', order_id: null, appointment_id: null,
     payment_id: null, refund_id: null, seller: { legal_name: 'Shop', gstin: null, address: null, state_code: null },
     buyer: { name: '<i>x</i>' }, address: null, line_items: [], subtotal_minor: 100, discount_minor: 0, shipping_minor: 0,
-    tax_minor: 0, cgst_minor: 0, sgst_minor: 0, igst_minor: 0, total_minor: 100, tax_inclusive: null, issued_at: '2026-11-03T00:00:00Z',
+    tax_minor: 0, cgst_minor: 0, sgst_minor: 0, igst_minor: 0, total_minor: 100, tax_inclusive: null, issued_at: '2026-11-02T20:00:00Z',
   });
 });
 
@@ -47,6 +55,7 @@ describe('GET /api/commerce/documents/[id]', () => {
     const html = await res.text();
     expect(html).toContain('RCPT/2026-27/1');
     expect(html).toContain('&lt;i&gt;x&lt;/i&gt;');
+    expect(html).toContain('Nov 3, 2026'); // the issue day in the workspace zone (India), not UTC's 2 Nov
   });
 
   it('refuses viewers and hides missing or foreign documents as 404', async () => {

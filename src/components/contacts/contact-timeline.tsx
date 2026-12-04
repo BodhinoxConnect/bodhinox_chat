@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   CalendarCheck, CalendarClock, CalendarX, ClipboardCheck, CreditCard, GitBranch, PackageCheck, ShoppingBag,
   ShoppingCart, Truck, Undo2, UserX, type LucideIcon,
@@ -45,6 +46,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
   const t = useTranslations('Contacts.activity');
   const tDates = useTranslations('Contacts.redesign');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const [events, setEvents] = useState<TimelineItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -145,7 +147,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
                     <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">
                       {href ? <Link href={href} className="hover:underline">{line}</Link> : line}
                     </p>
-                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, tDates)}</small>
+                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, timeZone, tDates)}</small>
                   </div>
                 </li>
               );

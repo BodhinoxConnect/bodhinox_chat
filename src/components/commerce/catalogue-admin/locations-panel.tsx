@@ -9,7 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -60,7 +61,7 @@ export function VariantPicker({ onPick, label }: { onPick: (row: InventoryRow) =
 
 export function LocationsPanel({ canManage }: { canManage: boolean }) {
   const t = useTranslations("Commerce.locations");
-  const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const errorText = useCatalogueError();
   const [locations, setLocations] = useState<StockLocation[] | null>(null);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
@@ -134,7 +135,7 @@ export function LocationsPanel({ canManage }: { canManage: boolean }) {
                 <span className="truncate">{tr.product_name} <span className="font-mono text-xs text-muted-foreground">{tr.sku}</span></span>
                 <span className="text-muted-foreground">
                   {t("moved", { quantity: tr.quantity, from: nameOf(tr.from_location_id), to: nameOf(tr.to_location_id) })} ·{" "}
-                  {new Date(tr.created_at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
+                  {formatWith(tr.created_at, { dateStyle: "medium", timeStyle: "short" })}
                 </span>
               </li>
             ))}

@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -83,6 +84,7 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
@@ -806,7 +808,7 @@ export function WhatsAppConfig() {
                     dangerouslySetInnerHTML={{
                       __html: t('subscribedSince', {
                         date: config.registered_at
-                          ? new Date(config.registered_at).toLocaleString()
+                          ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' })
                           : t('unknownDate'),
                       }),
                     }}

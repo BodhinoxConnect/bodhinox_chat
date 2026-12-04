@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { useWorkspaceTime } from "@/hooks/use-workspace-time"
 
 import { createClient } from "@/lib/data/client"
 import type {
@@ -40,6 +41,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   const router = useRouter()
   const t = useTranslations("Automations.logs")
   const tRelative = useTranslations("Automations.relative")
+  const { timeZone } = useWorkspaceTime()
 
   const [automation, setAutomation] = useState<Automation | null>(null)
   const [logs, setLogs] = useState<AutomationLog[] | null>(null)
@@ -136,7 +138,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
                     </div>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {formatRelative(log.created_at, tRelative)}
+                    {formatRelative(log.created_at, tRelative, timeZone)}
                   </div>
                 </button>
                 {isOpen && (
