@@ -82,7 +82,6 @@ import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
-import { getSessionWindow } from "@/lib/inbox/session";
 import { InfoHint } from "@/components/ui/info-hint";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
@@ -277,8 +276,6 @@ export function MessageComposer({
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgentEnabled, new Date(now ?? Date.now()))
     : null;
   const windowClosed = igBanner ? igBanner.kind === "closed" : sessionExpired;
-  // WhatsApp: time left in the 24-hour window, for the toolbar chip (the thread decides `sessionExpired`).
-  const waWindow = !isInstagram && !sessionExpired ? getSessionWindow(lastCustomerAt, now ?? Date.now()) : null;
 
   const [text, setText] = useState("");
   // Reply goes to the customer; Note posts an internal note into the thread.
@@ -1224,21 +1221,7 @@ export function MessageComposer({
               {t("charCounter", { used: textChars, max: WHATSAPP_TEXT_MAX })}
             </span>
           )}
-          {waWindow?.active && !noteMode && (
-            <span
-              data-wa-window="open"
-              title={t("windowOpen", { time: windowTimeLeft(waWindow.remainingMs) })}
-              className={cn(
-                "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium tabular-nums",
-                waWindow.remainingMs < 3_600_000
-                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              )}
-            >
-              <Clock className="size-3" aria-hidden />
-              {windowTimeLeft(waWindow.remainingMs)}
-            </span>
-          )}
+          {/* The reply window's time left shows in the thread header. */}
           {!noteMode && windowClosed && !isInstagram ? (
             <GatedButton
               size="sm"

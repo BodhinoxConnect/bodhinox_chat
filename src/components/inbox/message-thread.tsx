@@ -82,6 +82,7 @@ import {
   Eye,
   CircleDot,
   Star,
+  Clock,
   UserMinus,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
@@ -91,6 +92,7 @@ import {
 } from './search/use-jump-to-message';
 import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
+import { shortTimeLeft } from './session-rail';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useFormatter, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
@@ -306,6 +308,7 @@ export function MessageThread({
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
+  const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
   const tFavourites = useTranslations('Inbox.favourites');
@@ -453,8 +456,10 @@ export function MessageThread({
     [messages, conversation?.last_customer_message_at]
   );
 
-  // 24-hour session window: only whether it is closed. The composer shows the time left.
-  const sessionExpired = !lastCustomerAt || !getSessionWindow(lastCustomerAt, sessionNow).active;
+  // 24-hour session window: closed or not, and (WhatsApp) the time left, shown as a chip in the header.
+  const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
+  const sessionExpired = !sessionWindow?.active;
+  const headerWindow = !isInstagram && sessionWindow?.active ? sessionWindow : null;
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -1644,6 +1649,23 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
+          {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
+          {headerWindow && (
+            <span
+              data-wa-window="open"
+              title={tComposer('windowOpen', { time: shortTimeLeft(headerWindow.remainingMs) })}
+              className={cn(
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums',
+                headerWindow.remainingMs < 3_600_000
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              )}
+            >
+              <Clock className="size-3.5" aria-hidden />
+              {shortTimeLeft(headerWindow.remainingMs)}
+              <span className="sr-only">{tComposer('windowOpen', { time: shortTimeLeft(headerWindow.remainingMs) })}</span>
+            </span>
+          )}
           {canSendMessages && (
             <button
               type="button"

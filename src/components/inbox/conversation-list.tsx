@@ -91,6 +91,9 @@ import {
   ChevronDown,
   MessagesSquare,
   CircleCheck,
+  Inbox as InboxIcon,
+  UserX,
+  Users,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -1344,10 +1347,11 @@ export function ConversationList({
     if (value === 'all') setSessionFilter('all');
     selectFilter(value);
   };
-  const folderItem = (value: InboxFilter, label: string, count?: number): RailItem => ({
+  const folderItem = (value: InboxFilter, label: string, count?: number, icon?: RailItem['icon']): RailItem => ({
     key: value,
     label,
     count,
+    icon,
     selected: filter === value,
     onPick: () => pickFolder(value),
   });
@@ -1356,16 +1360,16 @@ export function ConversationList({
     {
       key: 'folders',
       items: [
-        { ...folderItem('all', t('statusAll'), counts?.views.all), selected: filter === 'all' && sessionFilter === 'all' },
-        { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned), dot: (counts?.views.unassigned ?? 0) > 0 },
+        { ...folderItem('all', t('statusAll'), counts?.views.all, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
+        { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned, UserX), dot: (counts?.views.unassigned ?? 0) > 0 },
         ...(folders
           ? [
-              folderItem('mine', t('assignedToMe'), counts?.views.mine),
-              folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count),
+              folderItem('mine', t('assignedToMe'), counts?.views.mine, UserRound),
+              folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count, Bell),
             ]
           : []),
         // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
-        ...(myTeam ? [folderItem('my-team', t('filterMyTeam'))] : []),
+        ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
       ],
     },
     {

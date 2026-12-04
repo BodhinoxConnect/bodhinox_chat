@@ -4,7 +4,7 @@
 // then labels, tags, saved views and the team, each a filter the list already has.
 // Presentational only: the list builds the sections from its own state and counts.
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface RailItem {
@@ -15,6 +15,8 @@ export interface RailItem {
   dot?: boolean;
   /** Leading mark: a label or tag colour dot. */
   mark?: ReactNode;
+  /** The folder's icon: leads the row, and is the whole button when the rail is folded. */
+  icon?: LucideIcon;
   title?: string;
   selected: boolean;
   onPick: () => void;
@@ -109,7 +111,34 @@ export function InboxFolderRail({
   if (collapsed) {
     return (
       <nav aria-label={label} data-inbox-rail="collapsed" className="border-border bg-card flex h-full w-11 shrink-0 flex-col items-center border-r py-2">
-        <div className="flex-1" />
+        {/* Folded: the main folders stay one click away as icons, the label in the tooltip. */}
+        <ul className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
+          {(sections.find((section) => !section.title)?.items ?? [])
+            .filter((item) => item.icon)
+            .map((item) => {
+              const Icon = item.icon!;
+              const name = item.count !== undefined ? `${item.label} (${item.count})` : item.label;
+              return (
+                <li key={item.key}>
+                  <button
+                    type="button"
+                    aria-pressed={item.selected}
+                    aria-label={name}
+                    title={name}
+                    onClick={item.onPick}
+                    data-rail-item={item.key}
+                    className={cn(
+                      'relative inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2',
+                      item.selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {item.dot && <span className="ring-card absolute top-1 right-1 size-1.5 rounded-full bg-blue-500 ring-2" aria-hidden />}
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
         <button type="button" onClick={() => onCollapsedChange(false)} aria-label={expandLabel} title={expandLabel} className={toggle}>
           <ChevronsRight className="size-4" aria-hidden />
         </button>
@@ -151,7 +180,7 @@ export function InboxFolderRail({
                           item.selected ? 'bg-muted text-foreground font-semibold' : 'text-foreground/85 hover:bg-muted/60'
                         )}
                       >
-                        {item.mark}
+                        {item.icon ? <item.icon className="text-muted-foreground size-4 shrink-0" aria-hidden /> : item.mark}
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                         {item.dot && <span className="size-1.5 shrink-0 rounded-full bg-blue-500" aria-hidden />}
                         {item.count !== undefined && (
