@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { hasMinRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
 import { filterPages, type NavPage } from './page-search-navigation';
@@ -65,7 +66,8 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function PageSearch() {
+/** `hideTrigger`: the page has its own search box (the inbox); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = {}) {
   const t = useTranslations('PageSearch');
   const nav = useTranslations('Sidebar');
   const format = useFormatter();
@@ -112,7 +114,10 @@ export function PageSearch() {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
-        className="border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors"
+        className={cn(
+          'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
+          hideTrigger && 'hidden'
+        )}
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />

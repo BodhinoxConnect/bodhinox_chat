@@ -96,7 +96,6 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={active ? `${t('views')}: ${active.name}` : t('views')}
-          title={iconOnly ? (active ? `${t('views')}: ${active.name}` : t('views')) : undefined}
           className={cn(
             iconOnly
               ? 'inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150'

@@ -24,10 +24,40 @@ export interface RailSection {
   key: string;
   /** Untitled sections (the main folders) always show; titled ones fold. */
   title?: string;
+  /** Starts folded until the member opens it (Tags, which look like Labels). */
+  defaultFolded?: boolean;
   items: RailItem[];
 }
 
 const COLLAPSED_KEY = 'wacrm:inbox:folder-rail-collapsed';
+const FOLDED_KEY = 'wacrm:inbox:folder-rail-folded';
+
+/** Each titled section's fold, remembered in this browser: section key → folded. */
+function useSectionFolds(): [Readonly<Record<string, boolean>>, (key: string, folded: boolean) => void] {
+  const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '{}') as unknown;
+      if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+        const valid = Object.fromEntries(Object.entries(stored).filter(([, value]) => typeof value === 'boolean'));
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored folds are known only in the browser
+        setFolds(valid as Record<string, boolean>);
+      }
+    } catch {
+      // Storage blocked or unreadable: the defaults hold.
+    }
+  }, []);
+  const set = (key: string, folded: boolean) => {
+    const next = { ...folds, [key]: folded };
+    setFolds(next);
+    try {
+      window.localStorage.setItem(FOLDED_KEY, JSON.stringify(next));
+    } catch {
+      // Not remembered; the fold still holds for this visit.
+    }
+  };
+  return [folds, set];
+}
 
 /**
  * The rail's folded state, remembered in this browser. Without a stored choice it
@@ -72,7 +102,7 @@ export function InboxFolderRail({
   collapseLabel: string;
   expandLabel: string;
 }) {
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const [folds, setFold] = useSectionFolds();
   const toggle =
     'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150';
 
@@ -92,21 +122,14 @@ export function InboxFolderRail({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 [scrollbar-width:thin]">
         {sections.map((section) => {
           if (section.items.length === 0) return null;
-          const open = !section.title || !folded.has(section.key);
+          const open = !section.title || !(folds[section.key] ?? section.defaultFolded ?? false);
           return (
             <div key={section.key} className={cn(section.title && 'mt-3')} data-rail-section={section.key}>
               {section.title && (
                 <button
                   type="button"
                   aria-expanded={open}
-                  onClick={() =>
-                    setFolded((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(section.key)) next.delete(section.key);
-                      else next.add(section.key);
-                      return next;
-                    })
-                  }
+                  onClick={() => setFold(section.key, open)}
                   className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 rounded-md px-2 text-[11px] font-semibold tracking-wide uppercase transition-colors duration-150"
                 >
                   <span className="min-w-0 flex-1 truncate text-left">{section.title}</span>

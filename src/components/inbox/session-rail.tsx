@@ -123,9 +123,6 @@ export function WindowStrip({
                       conversationChannel(conversation) === 'instagram' ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : 'bg-emerald-500'
                     )}
                   />
-                  <span className={cn('bg-background absolute -bottom-1 rounded-full px-1 text-[9px] leading-[12px] font-semibold tabular-nums shadow-xs', WINDOW_TEXT[w.urgency])}>
-                    {w.left}
-                  </span>
                 </span>
                 {!compact && <span className="text-foreground mt-0.5 w-full truncate text-center text-[11px] leading-none">{name.split(' ')[0]}</span>}
               </button>

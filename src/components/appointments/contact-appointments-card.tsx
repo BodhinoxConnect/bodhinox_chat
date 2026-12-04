@@ -130,6 +130,29 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
     </GroupedList>
   );
 
+  // The chat side panel: one collapsed row like Orders / Payments / Deals, opening
+  // to the same lists (or "New booking" when there are none).
+  if (compact) {
+    const count = card.state === 'ready' ? card.upcoming.items.length + card.past.items.length : 0;
+    return (
+      <details data-testid="contact-appointments-card" open={count > 0}>
+        <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+          <h3>{t('title')}</h3>
+          {card.state === 'ready' ? (
+            <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{count}</span>
+          ) : null}
+        </summary>
+        <div className="mt-1 flex flex-col gap-2">
+          {card.state === 'loading' ? <PageLoading rows={2} /> : null}
+          {card.state === 'failed' ? <InlineError message={t('loadFailed')} onRetry={onRetry} /> : null}
+          {card.state === 'ready' && count === 0 ? <p className="text-muted-foreground text-xs">{t('empty')}</p> : null}
+          {card.state === 'ready' ? <>{section('upcoming', card.upcoming)}{section('past', card.past)}</> : null}
+          {card.state === 'ready' && newButton ? <div>{newButton}</div> : null}
+        </div>
+      </details>
+    );
+  }
+
   return (
     <section data-testid="contact-appointments-card" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">

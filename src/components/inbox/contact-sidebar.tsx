@@ -37,6 +37,7 @@ import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
+import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -83,6 +84,7 @@ export function ContactSidebar({
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
+  const tProfile = useTranslations('Contacts.redesign.profile');
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
@@ -100,6 +102,8 @@ export function ContactSidebar({
   const [values, setValues] = useState<Record<string, string>>({});
   const [newNote, setNewNote] = useState('');
   const [copied, setCopied] = useState(false);
+  /** Details shows only fields with a value until this is on. */
+  const [showAllFields, setShowAllFields] = useState(false);
   /** Bumped by Refresh and the panel's own saves, for the sections that load themselves. */
   const [panelToken, setPanelToken] = useState(0);
   const request = useRef(0);
@@ -221,6 +225,8 @@ export function ContactSidebar({
       value: current.created_at ? format.dateTime(new Date(current.created_at), { dateStyle: 'medium' }) : null,
     },
   ];
+  const filledRows = detailRows.filter((row) => row.value);
+  const visibleRows = showAllFields ? detailRows : filledRows;
   return (
     <aside
       aria-label={t('contactDetails')}
@@ -309,6 +315,12 @@ export function ContactSidebar({
                 {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-60" />}
               </button>
             )}
+              {/* The channel and its number or account, as one quiet line. */}
+              <span data-panel-section="channel" className="text-muted-foreground mt-0.5 inline-flex max-w-full min-w-0 items-center text-[12px]">
+                <span className="sr-only">{t('channel')}: </span>
+                <span className="truncate">{tChannel(channel)}</span>
+                {accountBadge}
+              </span>
               <Link
                 href={`/contacts/${encodeURIComponent(contact.id)}`}
                 className="text-primary mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold hover:underline"
@@ -316,6 +328,10 @@ export function ContactSidebar({
                 <UserRound className="size-3" aria-hidden />
                 {t('viewContact')}
               </Link>
+              {/* Started from an ad (moved here from the thread header); nothing otherwise. */}
+              {conversationId && channel !== 'instagram' && (
+                <span className="mt-1 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+              )}
             </div>
             </div>
           </div>
@@ -334,16 +350,7 @@ export function ContactSidebar({
           )}
           {data && (
             <>
-              {/* Status: the channel (and its number or account), opt-in and automation, grouped at the top. */}
-              <section data-panel-section="channel" aria-label={t('channel')}>
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-[13px]">
-                  <dt className="text-muted-foreground">{t('channel')}</dt>
-                  <dd className="min-w-0 text-right break-words">
-                    {tChannel(channel)}
-                    {accountBadge}
-                  </dd>
-                </dl>
-              </section>
+              {/* Status: opt-in and automation, grouped at the top (the channel is under the number). */}
               {/* WhatsApp consent; an Instagram chat shows its own subscription under Instagram facts. */}
               {channel !== 'instagram' && <ConsentSection
                 contact={current}
@@ -479,7 +486,7 @@ export function ContactSidebar({
                   </form>
                 ) : (
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">
-                    {detailRows.map((row) => (
+                    {visibleRows.map((row) => (
                       <div key={row.key} className="contents">
                         <dt className="text-muted-foreground max-w-32 break-words">{row.label}</dt>
                         <dd
@@ -491,6 +498,17 @@ export function ContactSidebar({
                       </div>
                     ))}
                   </dl>
+                )}
+                {/* Empty fields stay hidden until asked for. */}
+                {!editing && filledRows.length < detailRows.length && (
+                  <button
+                    type="button"
+                    aria-expanded={showAllFields}
+                    onClick={() => setShowAllFields((v) => !v)}
+                    className="text-primary mt-2 text-[12px] font-semibold hover:underline"
+                  >
+                    {showAllFields ? tProfile('showLess') : tProfile('showAll', { count: detailRows.length })}
+                  </button>
                 )}
                 {!editing && (
                   <div className="mt-3 flex flex-wrap gap-2">

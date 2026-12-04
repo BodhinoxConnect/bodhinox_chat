@@ -24,9 +24,6 @@ import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
 import { cn } from '@/lib/utils';
-import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
-import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
-import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
@@ -49,9 +46,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { ConsentChip, OptedOutBanner } from './consent';
+import { OptedOutBanner } from './consent';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
-import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import type {
   Conversation,
   Message,
@@ -66,7 +62,6 @@ import {
   MessageSquare,
   ChevronDown,
   Check,
-  Clock,
   ArrowLeft,
   RefreshCw,
   PanelRight,
@@ -85,20 +80,18 @@ import {
   EyeOff,
   Eye,
   CircleDot,
+  Star,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
   MESSAGE_ID_ATTRIBUTE,
   useJumpToMessage,
 } from './search/use-jump-to-message';
-import { LifecycleChip, SlaBadge } from './conversation-list';
-import { firstResponseSla, lifecycleOf } from '@/lib/inbox/lifecycle-view';
 import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useFormatter, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
-import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -125,7 +118,6 @@ import { TemplatePicker, type TemplateSendValues } from './template-picker';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
-import { AdReferralBadge } from './ad-referral-badge';
 import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
@@ -311,20 +303,14 @@ export function MessageThread({
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
-  const tList = useTranslations('Inbox.conversationList');
-  const tLifecycle = useTranslations('InboxLifecycle');
   const tChannel = useTranslations('Inbox.channel');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
+  const tFavourites = useTranslations('Inbox.favourites');
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
   const [resolving, setResolving] = useState(false);
-  const tTimer = useTranslations('Inbox.sessionTimer');
-  // Which number this conversation is on (shown with 2+ numbers only).
-  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
-  // Which Instagram account it is on (shown with 2+ accounts only).
-  const instagramAccounts = useInstagramAccounts();
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
@@ -465,24 +451,8 @@ export function MessageThread({
     [messages, conversation?.last_customer_message_at]
   );
 
-  // 24-hour session timer
-  const sessionInfo = useMemo(() => {
-    if (!lastCustomerAt)
-      return { expired: true, remaining: tTimer('noCustomerMessages') };
-    const window = getSessionWindow(lastCustomerAt, sessionNow);
-    if (!window.active) {
-      return { expired: true, remaining: tTimer('expired') };
-    }
-    const remaining =
-      window.remainingMs >= 3_600_000
-        ? tTimer('xhRemaining', {
-            hours: Math.ceil(window.remainingMs / 3_600_000),
-          })
-        : tTimer('xmRemaining', {
-            minutes: Math.ceil(window.remainingMs / 60_000),
-          });
-    return { expired: false, remaining };
-  }, [lastCustomerAt, sessionNow, tTimer]);
+  // 24-hour session window: only whether it is closed. The composer shows the time left.
+  const sessionExpired = !lastCustomerAt || !getSessionWindow(lastCustomerAt, sessionNow).active;
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -1497,6 +1467,12 @@ export function MessageThread({
     if (!folders) return;
     if (!(await folders.setLabel(conversation.id, labelId, on))) toast.error(t('labelFailed'));
   };
+  // Favourites are personal, so every member may mark one (moved here from the panel's Labels).
+  const isFavourite = folders?.favouriteIds.has(conversation.id) ?? false;
+  const toggleFavourite = async () => {
+    if (!folders) return;
+    if (!(await folders.setFavourite(conversation.id, !isFavourite))) toast.error(tSidebar('saveError'));
+  };
   const isAdmin = accountRole === 'owner' || accountRole === 'admin';
   const memberNames = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || '']));
   // Who sent an outgoing message: the member (by sender_id), automation, or the team when
@@ -1519,8 +1495,6 @@ export function MessageThread({
   const assignLabel = assignedAgentId
     ? (currentAssignee?.full_name ?? t('assigned'))
     : t('assign');
-  const lifecycle = lifecycleOf(conversation);
-  const sla = firstResponseSla(conversation, sessionNow);
   const isResolved = conversation.status === 'closed';
   const noteMembers = profiles.map((p) => ({
     id: p.user_id,
@@ -1571,6 +1545,7 @@ export function MessageThread({
               {initials(contact.name || displayName)}
             </span>
             <span className="flex min-w-0 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
               <button
                 type="button"
                 data-thread-who
@@ -1583,6 +1558,16 @@ export function MessageThread({
               >
                 {displayName}
               </button>
+              {/* The channel, as a dot; the side panel names it with the number and consent. */}
+              <span
+                aria-hidden
+                title={tChannel(threadChannel)}
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  isInstagram ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500'
+                )}
+              />
+              </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
                 <DropdownMenu>
@@ -1639,60 +1624,8 @@ export function MessageThread({
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <span
-                  aria-hidden
-                  className={cn(
-                    'size-2 shrink-0 rounded-full',
-                    isInstagram ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500'
-                  )}
-                />
-                <span className="text-muted-foreground truncate">
-                  {[tChannel(threadChannel), isInstagram ? null : contactHandle(contact), currentStatus ? t(`status${currentStatus.label}`) : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
               </span>
             </span>
-          </div>
-          <div data-thread-chips className="flex h-5 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1.5 self-end overflow-hidden text-xs">
-              {/* A flex line always keeps its first item, so a chip wider than the room
-                  left would be cut in half. This empty first item lets every chip that
-                  does not fit whole wrap onto the hidden second line instead. */}
-              <span aria-hidden className="-mr-1.5 h-5 w-0" />
-              {!isInstagram && (
-                <span className="hidden shrink-0 @2xl:inline-flex">
-                  <ConversationNumberBadge conversation={conversation} numbers={whatsappNumbers} />
-                </span>
-              )}
-              {isInstagram && instagramAccounts.length > 1 && (
-                <span className="hidden shrink-0 @2xl:inline-flex">
-                  <ConversationAccountBadge conversation={conversation} accounts={instagramAccounts} />
-                </span>
-              )}
-              {!isInstagram && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    // Only from a wide header: narrower, the badge was cut in half beside the assignee.
-                    'border-border hidden h-4 shrink-0 gap-1 px-1.5 text-[10px] @2xl:inline-flex',
-                    sessionInfo.expired ? 'text-red-400' : 'text-primary'
-                  )}
-                >
-                  <Clock className="h-3 w-3" />
-                  {sessionInfo.remaining}
-                </Badge>
-              )}
-              {/* WhatsApp consent: may templates and broadcasts reach this customer? */}
-              {!isInstagram && <ConsentChip contact={contact} className="hidden @3xl:inline-flex" />}
-              <span className="hidden shrink-0 items-center gap-1.5 @3xl:flex">
-                <LifecycleChip state={lifecycle} label={tLifecycle(lifecycle)} />
-                {sla && <SlaBadge sla={sla} t={tList} tl={tLifecycle} />}
-              </span>
-              {!isInstagram && (
-                <span className="hidden shrink-0 @3xl:inline-flex">
-                  <AdReferralBadge conversationId={conversation.id} />
-                </span>
-              )}
           </div>
         </div>
 
@@ -1768,6 +1701,12 @@ export function MessageThread({
                     })}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+              )}
+              {folders && (
+                <DropdownMenuItem onClick={() => void toggleFavourite()} className="text-sm" data-thread-favourite>
+                  <Star className={cn('mr-2 h-4 w-4', isFavourite && 'fill-amber-400 text-amber-500')} />
+                  {isFavourite ? tFavourites('remove') : tFavourites('add')}
+                </DropdownMenuItem>
               )}
               {canSendMessages && (
                 <DropdownMenuItem onClick={() => void handleMarkUnread()} disabled={busyAction} className="text-sm">
@@ -2105,7 +2044,7 @@ export function MessageThread({
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
-        sessionExpired={sessionInfo.expired}
+        sessionExpired={sessionExpired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

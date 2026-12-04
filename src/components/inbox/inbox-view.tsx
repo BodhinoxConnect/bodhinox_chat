@@ -64,6 +64,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Camera, TextSearch, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -678,7 +679,14 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       const activeId = activeIdRef.current;
-      setConversations(activeId ? loaded.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c)) : loaded);
+      // A page may hold the same conversation twice (a row moved while the page was read): keep the first.
+      const seen = new Set<string>();
+      const unique = loaded.filter((c) => {
+        if (seen.has(c.id)) return false;
+        seen.add(c.id);
+        return true;
+      });
+      setConversations(activeId ? unique.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c)) : unique);
       resolveDeepLinkOrFetch(loaded);
     },
     [resolveDeepLinkOrFetch]
@@ -1032,15 +1040,18 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             onRowAction={canSendMessages ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
             headerAction={
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                aria-label={tSearch('placeholder')}
-                title={tSearch('placeholder')}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors duration-150"
-              >
-                <TextSearch className="h-4 w-4" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger
+                  delay={300}
+                  onClick={() => setSearchOpen(true)}
+                  aria-label={tSearch('placeholder')}
+                  data-message-search
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 shrink-0 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors duration-150"
+                >
+                  <TextSearch className="h-4 w-4" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{tSearch('placeholder')}</TooltipContent>
+              </Tooltip>
             }
           />
         </div>

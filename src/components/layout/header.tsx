@@ -96,7 +96,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <PageSearch />
+        {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
+        <PageSearch hideTrigger={hasHeaderSlot(pathname)} />
         <Link
           href="/notifications"
           aria-label={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}

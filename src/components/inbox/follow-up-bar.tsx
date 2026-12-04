@@ -8,6 +8,7 @@ import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -69,13 +70,10 @@ interface FollowUpsOptions {
   hideReminders?: boolean;
 }
 
-const TOOL_BUTTON =
-  "text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
-
 /**
  * Reminders, snooze and scheduled replies for one conversation, in three
- * parts the composer places itself: `tools` (icon buttons for its tool row:
- * Schedule send, and Remind me unless the thread banner has reminders),
+ * parts the composer places itself: `menuItems` (its "+" menu's Schedule send,
+ * and Remind me unless the thread banner has reminders),
  * `list` (what is queued, above the text box; null when nothing is) and
  * `dialogs` (always rendered). The server decides everything (role, channel,
  * window); this only collects the time and shows what is queued.
@@ -166,18 +164,18 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   const hasItems = visibleReminders.length > 0 || scheduled.length > 0;
   const hasDraft = !!draftText.trim();
 
-  const tools = (
+  const menuItems = (
     <>
       {!hideReminders && (
-        <button type="button" disabled={readOnly} onClick={() => setReminderOpen(true)}
-          aria-label={t("add")} title={t("add")} data-follow-up-remind className={TOOL_BUTTON}>
-          <BellRing className="h-4 w-4" aria-hidden />
-        </button>
+        <DropdownMenuItem disabled={readOnly} onClick={() => setReminderOpen(true)} data-follow-up-remind>
+          <BellRing className="mr-2 h-4 w-4" aria-hidden />
+          {t("add")}
+        </DropdownMenuItem>
       )}
-      <button type="button" disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule}
-        aria-label={ts("schedule")} title={hasDraft ? ts("schedule") : ts("errors.empty")} data-follow-up-schedule className={TOOL_BUTTON}>
-        <CalendarClock className="h-4 w-4" aria-hidden />
-      </button>
+      <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
+        <CalendarClock className="mr-2 h-4 w-4" aria-hidden />
+        {ts("schedule")}
+      </DropdownMenuItem>
     </>
   );
 
@@ -261,7 +259,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     </>
   );
 
-  return { tools, list, dialogs };
+  return { menuItems, list, dialogs };
 }
 
 interface ReminderDialogProps {
