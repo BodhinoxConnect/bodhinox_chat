@@ -1,7 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
 import { getSessionWindow } from '@/lib/inbox/session';
@@ -42,9 +41,12 @@ export function rowWindow(lastCustomerMessageAt: string | null | undefined, now:
   return { remainingMs, urgency: windowUrgency(remainingMs), left: shortTimeLeft(remainingMs), share: Math.min(1, remainingMs / DAY_MS) };
 }
 
+/** The most open windows the strip shows. */
+export const WINDOW_STRIP_MAX = 10;
+
 /**
- * A strip: one bordered box of avatars for the chats whose window is
- * open, closing soonest first, with ‹ › to page through. Hidden when none are open.
+ * A strip of avatars for the chats whose window is open: the ten most recent
+ * (latest customer message first). Hidden when none are open.
  */
 export function WindowStrip({
   conversations,
@@ -61,26 +63,20 @@ export function WindowStrip({
   compact?: boolean;
 }) {
   const t = useTranslations('Inbox.conversationList');
-  const scroller = useRef<HTMLUListElement>(null);
   const open = useMemo(
     () =>
       conversations
         .map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now) }))
         .filter((x): x is { conversation: Conversation; w: NonNullable<ReturnType<typeof rowWindow>> } => x.w !== null)
-        .sort((a, b) => a.w.remainingMs - b.w.remainingMs),
+        .sort((a, b) => b.w.remainingMs - a.w.remainingMs)
+        .slice(0, WINDOW_STRIP_MAX),
     [conversations, now]
   );
   if (open.length === 0) return null;
-  const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * 180, behavior: 'smooth' });
-  const arrow =
-    'text-muted-foreground hover:bg-muted hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150';
 
   return (
     <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-0.5">
-      <button type="button" onClick={() => page(-1)} aria-label={t('windowStripPrev')} className={arrow}>
-        <ChevronLeft className="size-4" aria-hidden />
-      </button>
-      <ul ref={scroller} className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      <ul className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
         {open.map(({ conversation, w }) => {
           const contact = conversation.contact;
           const name = contact?.name || (contact ? contactHandle(contact) : '') || '?';
@@ -137,9 +133,6 @@ export function WindowStrip({
           );
         })}
       </ul>
-      <button type="button" onClick={() => page(1)} aria-label={t('windowStripNext')} className={arrow}>
-        <ChevronRight className="size-4" aria-hidden />
-      </button>
     </div>
   );
 }

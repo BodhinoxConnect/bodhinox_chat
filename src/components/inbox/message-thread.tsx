@@ -65,7 +65,6 @@ import type {
 import {
   MessageSquare,
   ChevronDown,
-  UserPlus,
   Check,
   Clock,
   ArrowLeft,
@@ -1555,33 +1554,91 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          {/* The contact: tapping it opens their details, like the panel button on the right.
-              The heading stays outside the button so screen readers can still jump to it. */}
+          {/* The contact: tapping the name (or avatar) opens their details, like the panel button
+              on the right. The assignee sits under the name (ManyChat). The heading stays
+              outside the button so screen readers can still jump to it. */}
           <h2 className="sr-only">{displayName}</h2>
-          <button
-            type="button"
-            data-thread-who
-            aria-label={`${displayName}: ${contactPanelOpen ? t('hideContact') : t('showContact')}`}
-            onClick={onToggleContactPanel}
-            disabled={!onToggleContactPanel}
-            aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
-            title={contactPanelOpen ? t('hideContact') : t('showContact')}
-            className="hover:bg-muted/60 -my-1 flex min-w-0 shrink items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 text-left transition-colors duration-150 disabled:pointer-events-none @md:gap-3"
-          >
+          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 pl-1 @md:gap-3">
             <span
               aria-hidden
+              onClick={onToggleContactPanel}
               className={cn(
                 'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                onToggleContactPanel && 'cursor-pointer',
                 avatarTone(displayName)
               )}
             >
               {initials(contact.name || displayName)}
             </span>
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-[15px] leading-5 font-semibold">
+            <span className="flex min-w-0 flex-col">
+              <button
+                type="button"
+                data-thread-who
+                aria-label={`${displayName}: ${contactPanelOpen ? t('hideContact') : t('showContact')}`}
+                onClick={onToggleContactPanel}
+                disabled={!onToggleContactPanel}
+                aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
+                title={contactPanelOpen ? t('hideContact') : t('showContact')}
+                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-left text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
+              >
                 {displayName}
-              </span>
-              <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs leading-4">
+              </button>
+              <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
+                {/* Assignee: a small menu under the name; it never wraps. */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    title={t('assign')}
+                    data-assignee
+                    className={cn(
+                      'hover:bg-muted data-popup-open:bg-muted -mx-1 inline-flex h-5 max-w-[10rem] shrink-0 items-center gap-0.5 rounded-md px-1 font-medium whitespace-nowrap transition-colors duration-150',
+                      assignedAgentId ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    <span className="min-w-0 truncate">{assignedAgentId ? assignLabel : t('unassigned')}</span>
+                    <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="border-border bg-popover">
+                    {profiles.length === 0 ? (
+                      <DropdownMenuItem disabled className="text-muted-foreground text-sm">
+                        {t('noTeammates')}
+                      </DropdownMenuItem>
+                    ) : (
+                      profiles.map((p) => {
+                        const isSelected = p.user_id === assignedAgentId;
+                        const presence = getPresence(p.user_id);
+                        return (
+                          <DropdownMenuItem
+                            key={p.id}
+                            onClick={() => handleAssignChange(p.user_id)}
+                            className={cn('text-sm', isSelected ? 'text-primary' : 'text-popover-foreground')}
+                          >
+                            <PresenceDot
+                              status={presence}
+                              label={presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now)}
+                              className="mr-2"
+                            />
+                            <span className="flex-1">
+                              {p.full_name}
+                              {p.user_id === user?.id ? t('me') : ''}
+                            </span>
+                            {isSelected && <Check className="ml-2 h-3 w-3" />}
+                          </DropdownMenuItem>
+                        );
+                      })
+                    )}
+                    {assignedAgentId && (
+                      <>
+                        <DropdownMenuSeparator className="bg-border" />
+                        <DropdownMenuItem
+                          onClick={() => handleAssignChange(null)}
+                          className="text-muted-foreground text-sm"
+                        >
+                          {t('unassign')}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <span
                   aria-hidden
                   className={cn(
@@ -1589,14 +1646,14 @@ export function MessageThread({
                     isInstagram ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500'
                   )}
                 />
-                <span className="truncate">
+                <span className="text-muted-foreground truncate">
                   {[tChannel(threadChannel), isInstagram ? null : contactHandle(contact), currentStatus ? t(`status${currentStatus.label}`) : null]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
               </span>
             </span>
-          </button>
+          </div>
           <div data-thread-chips className="flex h-5 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1.5 self-end overflow-hidden text-xs">
               {/* A flex line always keeps its first item, so a chip wider than the room
                   left would be cut in half. This empty first item lets every chip that
@@ -1640,71 +1697,6 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
-          {/* Assignee: their initials, and their name once there is room; it never wraps. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={assignLabel}
-              title={assignLabel}
-              data-assignee
-              className={cn(
-                'border-border hover:bg-muted data-popup-open:bg-muted inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-full border pr-2.5 pl-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150',
-                assignedAgentId ? 'text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              <span
-                className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
-                  assignedAgentId ? avatarTone(assignLabel) : 'bg-muted'
-                )}
-              >
-                {assignedAgentId ? initials(assignLabel) : <UserPlus className="h-3.5 w-3.5" />}
-              </span>
-              <span className="hidden min-w-0 truncate @2xl:inline">{assignLabel}</span>
-              <ChevronDown className="h-3 w-3 shrink-0" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="border-border bg-popover">
-              {profiles.length === 0 ? (
-                <DropdownMenuItem disabled className="text-muted-foreground text-sm">
-                  {t('noTeammates')}
-                </DropdownMenuItem>
-              ) : (
-                profiles.map((p) => {
-                  const isSelected = p.user_id === assignedAgentId;
-                  const presence = getPresence(p.user_id);
-                  return (
-                    <DropdownMenuItem
-                      key={p.id}
-                      onClick={() => handleAssignChange(p.user_id)}
-                      className={cn('text-sm', isSelected ? 'text-primary' : 'text-popover-foreground')}
-                    >
-                      <PresenceDot
-                        status={presence}
-                        label={presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now)}
-                        className="mr-2"
-                      />
-                      <span className="flex-1">
-                        {p.full_name}
-                        {p.user_id === user?.id ? t('me') : ''}
-                      </span>
-                      {isSelected && <Check className="ml-2 h-3 w-3" />}
-                    </DropdownMenuItem>
-                  );
-                })
-              )}
-              {assignedAgentId && (
-                <>
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem
-                    onClick={() => handleAssignChange(null)}
-                    className="text-muted-foreground text-sm"
-                  >
-                    {t('unassign')}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
           {canSendMessages && (
             <button
               type="button"

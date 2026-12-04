@@ -945,6 +945,9 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // it back to the list. On lg+ both panes render side-by-side as
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
+  // Desktop: the list renders its folder rail and toolbar into these (ManyChat's placement).
+  const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null);
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   // Each channel's banners show only in its own inbox (the channel layout
   // leaves the slim channel banner to this page).
   const instagramBanners = scope === 'instagram' ? instagramBannerRows(instagramAccounts, conversations) : [];
@@ -996,6 +999,12 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
       ))}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Folder rail (xl+), filled by the list. */}
+        <div ref={setRailSlot} data-inbox-rail-slot className="hidden h-full shrink-0 xl:flex" />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* One toolbar across the list and the chat (lg+), filled by the list. */}
+        <div ref={setToolbarSlot} data-inbox-toolbar-slot className="hidden shrink-0 lg:block" />
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
             thread can occupy the full width. Always visible on lg+. */}
@@ -1018,6 +1027,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             resyncToken={resyncToken}
             channel={scope}
             folders={folders}
+            railSlot={railSlot}
+            toolbarSlot={toolbarSlot}
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             onRowAction={canSendMessages ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
             headerAction={
@@ -1072,6 +1083,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             folders={folders}
           />
+        </div>
+        </div>
         </div>
 
         {/* Right panel: Contact sidebar. A side column from 1366px (the agent can

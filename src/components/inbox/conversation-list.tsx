@@ -11,7 +11,13 @@ import { contactHandle } from '@/lib/whatsapp/wa-identity';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
-import { MAX_SAVED_FILTER_NAME, savedViewChannel, viewsForScope } from '@/lib/inbox/saved-filters';
+import {
+  filtersInScope,
+  MAX_SAVED_FILTER_NAME,
+  sameInboxFilters,
+  savedViewChannel,
+  viewsForScope,
+} from '@/lib/inbox/saved-filters';
 import {
   labelFilter,
   labelOfFilter,
@@ -25,6 +31,7 @@ import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { LabelDot } from '@/components/inbox/label-picker';
 import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
+import { InboxFolderRail, useRailCollapsed, type RailItem, type RailSection } from '@/components/inbox/inbox-folder-rail';
 import type { ConversationLabel } from '@/lib/inbox/labels';
 import {
   Fragment,
@@ -79,7 +86,8 @@ import {
   BellOff,
   CheckCheck,
   AtSign,
-  SquareCheck,
+  Bookmark,
+  ChevronDown,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -100,7 +108,9 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -114,7 +124,6 @@ import {
 import type { ConversationLifecycleState } from '@/types';
 import {
   canSaveInboxView,
-  SavedFilterChips,
   SavedFiltersMenu,
   useSavedFilters,
   type InboxFilters,
@@ -186,6 +195,10 @@ interface ConversationListProps {
    * data they read. Without it the folders are not offered.
    */
   folders?: InboxFolders;
+  /** Desktop (xl+): where the folder rail renders, left of the list. */
+  railSlot?: HTMLElement | null;
+  /** Desktop (lg+): where the toolbar renders, across the list and the chat. */
+  toolbarSlot?: HTMLElement | null;
 }
 
 /** What a row's context menu can do. */
@@ -194,8 +207,10 @@ export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen';
 /** The most conversations one "Select all" action reaches (bulk-actions.ts MAX_BULK_CONVERSATIONS). */
 const MAX_BULK = 5000;
 
-/** Views shown as status tabs instead of in the views menu. */
+/** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
+/** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', ...TAB_VIEWS];
 
 export function ConversationList({
   activeConversationId,
@@ -207,6 +222,8 @@ export function ConversationList({
   headerAction,
   channel: scope = 'all',
   folders,
+  railSlot = null,
+  toolbarSlot = null,
   onNewMessage,
   onRowAction,
   onConversationsAppended,
@@ -879,8 +896,8 @@ export function ConversationList({
         ]
       : []),
   ];
-  // A view picked in the builder (not a folder or status tab, which show their own state) and an expired-window pick.
-  const viewPicked = filter !== 'all' && !TAB_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
+  // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
+  const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
   const expiredPicked = sessionFilter === 'expired';
   const pickedCount =
     (viewPicked ? 1 : 0) +
@@ -943,16 +960,17 @@ export function ConversationList({
     <WindowStrip conversations={filtered} now={now} activeConversationId={activeConversationId} onSelect={handleSelect} compact={stripInHeader} />
   );
 
-  const searchBox = (
-    <div className="relative min-w-0">
-      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" aria-hidden />
+  const searchField = (className?: string) => (
+    <div className={cn('relative min-w-0', className)}>
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
       <Input
         type="search"
         value={search}
         onChange={handleSearchChange}
         placeholder={t('searchPlaceholder')}
         aria-label={t('searchPlaceholder')}
-        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-9 rounded-full pl-9 text-[13px]"
+        data-list-search
+        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg pl-8 text-[13px] pointer-coarse:h-11"
       />
     </div>
   );
@@ -1041,77 +1059,14 @@ export function ConversationList({
         }
       : null;
 
-  // Search row: the builder, saved views and a new message beside the search box.
-  const tools = (
-    <>
-      <InboxFilterPicker categories={filterCategories} activeCount={pickedCount} iconOnly onClear={clearPicked} save={viewSave} />
-      <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
-      {onNewMessage && (
-        <button
-          type="button"
-          onClick={onNewMessage}
-          aria-label={t('newMessage')}
-          title={t('newMessage')}
-          data-new-message
-          className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
-        >
-          <SquarePen className="h-4 w-4" aria-hidden />
-        </button>
-      )}
-    </>
-  );
-  // Folder row: message search and select mode after the folder chips.
-  const rowTools = (
-    <>
-      {headerAction}
-      {canBulk && (
-        <button
-          type="button"
-          onClick={() => (selecting ? clearSelection() : setSelectMode(true))}
-          aria-pressed={selecting}
-          aria-label={selecting ? t('done') : t('select')}
-          title={selecting ? t('done') : t('select')}
-          data-select-mode
-          className={cn(
-            'inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
-            selecting ? 'text-primary px-2 text-sm font-medium' : 'text-muted-foreground hover:bg-muted hover:text-foreground size-8 pointer-coarse:size-11'
-          )}
-        >
-          {selecting ? t('done') : <SquareCheck className="h-4 w-4" aria-hidden />}
-        </button>
-      )}
-    </>
-  );
+  // ---------------------------------------------------------------- toolbar (ManyChat's one row)
+  // Small outlined pills; a pill that narrows the list turns accent.
+  const pill =
+    'border-border text-foreground hover:bg-muted data-popup-open:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 pointer-coarse:h-11';
+  const pillOn = 'bg-primary/10 text-primary hover:bg-primary/15 border-transparent';
 
-  const channelTabs =
-  allChannels && (
-      <div role="tablist" aria-label={tc('filterLabel')} className="bg-muted grid grid-cols-3 gap-0.5 rounded-lg p-0.5" data-channel-tabs>
-        {([null, 'whatsapp', 'instagram'] as const).map((value) => {
-          const on = activeChannelFilter === value;
-          return (
-            <button
-              key={value ?? 'all'}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setChannelFilter(value)}
-              title={value ? tc(value) : undefined}
-              className={cn(
-                'flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2',
-                on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {value && <ChannelDot channel={value} />}
-              <span className={value ? 'sr-only' : 'truncate'}>{value ? tc(value) : t('filterAll')}</span>
-              <span className="text-muted-foreground shrink-0 tabular-nums">{channelCounts[value ?? 'all']}</span>
-            </button>
-          );
-        })}
-      </div>
-  );
-
-  // Status tabs. Clicking the selected tab again goes back to every chat.
-  const statusTabs = [
+  // Stages: the open-window queue and two lifecycle states. Picking the selected one again goes back to every chat.
+  const stageOptions = [
     {
       key: 'active',
       label: t('tabActive'),
@@ -1133,66 +1088,321 @@ export function ConversationList({
       },
     })),
   ];
-  const statusTabBar = (
-    <div role="group" aria-label={t('views')} data-status-tabs className="border-border flex border-b">
-      {statusTabs.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          aria-pressed={tab.on}
-          onClick={tab.pick}
-          className={cn(
-            'relative flex h-10 min-w-0 flex-1 items-center justify-center gap-1 px-1 text-xs font-medium whitespace-nowrap transition-colors duration-150',
-            tab.on
-              ? 'text-primary after:bg-primary after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          <span className="truncate">{tab.label}</span><span className="text-muted-foreground tabular-nums">{tab.count ?? 0}</span>
+  const stageOn = stageOptions.find((stage) => stage.on);
+  const statusChoices = (['open', 'closed', 'all'] as const).map((value) => ({
+    value,
+    label: t(value === 'open' ? 'statusOpen' : value === 'closed' ? 'statusClosed' : 'statusAll'),
+    on: !stageOn && filter === value,
+  }));
+  const statusLabel = stageOn?.label ?? statusChoices.find((choice) => choice.on)?.label ?? t('statusAll');
+  const statusMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-status-menu
+        title={t('filterStatus')}
+        className={cn(pill, (stageOn || filter === 'open' || filter === 'closed') && pillOn)}
+      >
+        <span className="max-w-32 truncate">{statusLabel}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover min-w-52">
+        {statusChoices.map((choice) => (
+          <DropdownMenuItem
+            key={choice.value}
+            data-status-choice={choice.value}
+            onClick={() => {
+              setSessionFilter('all');
+              selectFilter(choice.value);
+            }}
+            className="gap-2 text-sm"
+          >
+            <span className="flex-1">{choice.label}</span>
+            <span className="text-muted-foreground text-xs tabular-nums">{viewCount(choice.value) ?? ''}</span>
+            <Check className={cn('size-3.5', choice.on ? 'text-primary' : 'invisible')} aria-hidden />
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator className="bg-border" />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('stages')}</DropdownMenuLabel>
+          {stageOptions.map((stage) => (
+            <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick} className="gap-2 text-sm">
+              <span className="flex-1">{stage.label}</span>
+              <span className="text-muted-foreground text-xs tabular-nums">{stage.count ?? 0}</span>
+              <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const unreadOn = filter === 'unread';
+  const unreadToggle = (
+    <button
+      type="button"
+      aria-pressed={unreadOn}
+      data-unread-toggle
+      onClick={() => selectFilter(unreadOn ? 'all' : 'unread')}
+      className={cn(pill, unreadOn && pillOn)}
+    >
+      <Mail className="size-3.5 shrink-0" aria-hidden />
+      {t('filterUnread')}
+      {(counts?.views.unread ?? 0) > 0 && <span className="text-muted-foreground tabular-nums">{counts?.views.unread}</span>}
+    </button>
+  );
+
+  // The All inbox lists both channels; a channel inbox has nothing to pick.
+  const channelMenu = allChannels && (
+    <DropdownMenu>
+      <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
+        {activeChannelFilter && <ChannelDot channel={activeChannelFilter} />}
+        <span>{activeChannelFilter ? tc(activeChannelFilter) : tc('all')}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover min-w-48">
+        {([null, 'whatsapp', 'instagram'] as const).map((value) => (
+          <DropdownMenuItem key={value ?? 'all'} data-channel-choice={value ?? 'all'} onClick={() => setChannelFilter(value)} className="gap-2 text-sm">
+            {value ? <ChannelDot channel={value} /> : <span className="size-2 shrink-0" aria-hidden />}
+            <span className="flex-1">{value ? tc(value) : tc('all')}</span>
+            <span className="text-muted-foreground text-xs tabular-nums">{channelCounts[value ?? 'all']}</span>
+            <Check className={cn('size-3.5', activeChannelFilter === value ? 'text-primary' : 'invisible')} aria-hidden />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // Ticks every loaded chat (the bulk Select mode); ticked again, it clears and leaves select mode.
+  const someSelected = selected.size > 0 || allMatching;
+  const selectAll = canBulk && (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className="flex size-8 items-center justify-center pointer-coarse:size-11">
+        <Checkbox
+          checked={selecting && allLoadedSelected && loadedIds.length > 0}
+          indeterminate={selecting && someSelected && !allLoadedSelected}
+          onCheckedChange={() => {
+            if (selecting && allLoadedSelected) {
+              clearSelection();
+              return;
+            }
+            setSelectMode(true);
+            setAllMatching(false);
+            setSelected(new Set(loadedIds));
+          }}
+          aria-label={t('selectAllLoaded')}
+          data-select-mode
+          className="relative size-[18px] rounded-md after:absolute after:-inset-2 after:content-['']"
+        />
+      </span>
+      {selecting && (
+        <button type="button" onClick={clearSelection} data-select-done className="text-primary h-8 px-1 text-[13px] font-medium pointer-coarse:h-11">
+          {t('done')}
         </button>
-      ))}
+      )}
+    </span>
+  );
+
+  const newMessageButton = (labelled: boolean) =>
+    onNewMessage && (
+      <button
+        type="button"
+        onClick={onNewMessage}
+        aria-label={labelled ? undefined : t('newMessage')}
+        title={t('newMessage')}
+        data-new-message
+        className={cn(
+          'bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors duration-150 pointer-coarse:h-11',
+          labelled ? 'px-3' : 'w-8 pointer-coarse:w-11'
+        )}
+      >
+        <SquarePen className="h-4 w-4" aria-hidden />
+        {labelled && t('newMessage')}
+      </button>
+    );
+
+  const toolbarPills = (
+    <>
+      {selectAll}
+      {statusMenu}
+      {unreadToggle}
+      {channelMenu}
+      <InboxFilterPicker
+        categories={filterCategories}
+        activeCount={pickedCount}
+        onClear={clearPicked}
+        save={viewSave}
+        triggerClassName="rounded-lg pointer-coarse:h-11"
+      />
+      <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
+      {headerAction}
+    </>
+  );
+
+  // Only the filters in use, each with its ×; the row shows only when there are some.
+  const chipRow = hasPickedChips && (
+    <div data-filter-chips className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      {pickedChips}
     </div>
   );
 
-  // Search and filters head the list; the open-window avatars join them below lg (desktop puts them in the app header).
-  const listHead = (
+  // Desktop: one row across the list and the chat, then the chips in use.
+  const toolbarInSlot = desktop && toolbarSlot !== null;
+  const toolbar = (
+    <div data-inbox-toolbar className="border-border bg-card flex flex-col border-b">
+      <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
+        <div className="-my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">{toolbarPills}</div>
+        {searchField('w-44 shrink xl:w-60')}
+        {newMessageButton(true)}
+      </div>
+      {chipRow && <div className="px-3 pb-2">{chipRow}</div>}
+    </div>
+  );
+
+  // ---------------------------------------------------------------- folder rail (xl+)
+  const wide = useMatchMedia('(min-width: 1280px)');
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed();
+  const railShown = wide && railSlot !== null;
+  const railOpen = railShown && !railCollapsed;
+  const pickFolder = (value: InboxFilter) => {
+    if (value === 'all') setSessionFilter('all');
+    selectFilter(value);
+  };
+  const folderItem = (value: InboxFilter, label: string, count?: number): RailItem => ({
+    key: value,
+    label,
+    count,
+    selected: filter === value,
+    onPick: () => pickFolder(value),
+  });
+  const swatch = (color: string) => <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
+  const railSections: RailSection[] = [
+    {
+      key: 'folders',
+      items: [
+        { ...folderItem('all', t('statusAll'), counts?.views.all), selected: filter === 'all' && sessionFilter === 'all' },
+        { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned), dot: (counts?.views.unassigned ?? 0) > 0 },
+        ...(folders
+          ? [
+              folderItem('mine', t('assignedToMe'), counts?.views.mine),
+              folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count),
+            ]
+          : []),
+        // The other views the list has, with a count where the server gives one.
+        ...(myTeam ? [folderItem('my-team', t('filterMyTeam'))] : []),
+        folderItem('waiting', t('filterWaiting')),
+        folderItem('expiring-soon', t('filterExpiringSoon')),
+        ...(folders ? [folderItem('favourites', tFolders('favourites')), folderItem('failed', tFolders('failed'))] : []),
+      ],
+    },
+    {
+      key: 'labels',
+      title: tFolders('labels'),
+      items: folderEntries
+        .filter((entry) => entry.color)
+        .map((entry) => ({
+          ...folderItem(entry.value, entry.label, entry.count),
+          mark: <LabelDot color={entry.color!} />,
+          onPick: () => pickFolder(filter === entry.value ? 'all' : entry.value),
+        })),
+    },
+    {
+      key: 'tags',
+      title: t('tags'),
+      items: tags.map((tag) => ({
+        key: `tag-${tag.id}`,
+        label: tag.name,
+        mark: swatch(tag.color),
+        selected: selectedTagIds.includes(tag.id),
+        onPick: () => toggleTag(tag.id),
+      })),
+    },
+    {
+      key: 'views',
+      title: t('views'),
+      items: viewsForScope(savedStore.allViews, scope).map((view) => {
+        const viewFilters = filtersInScope(view.filters, scope);
+        return {
+          key: `view-${view.id}`,
+          label: view.name,
+          title: tSaved('apply', { name: view.name }),
+          mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
+          selected: sameInboxFilters(viewFilters, currentFilters),
+          onPick: () => applySavedFilters(viewFilters),
+        };
+      }),
+    },
+    {
+      key: 'team',
+      title: t('team'),
+      items:
+        agentFilter.members.length > 1
+          ? [
+              { key: 'everyone', label: t('everyone'), selected: agentFilter.agent === null, onPick: () => setAgentFilter(null) },
+              ...agentFilter.members.map((member) => {
+                const on = agentFilter.agent?.memberId === member.id && agentFilter.agent.mode === 'assigned';
+                const name = member.name || ta('anyAgent');
+                return {
+                  key: `agent-${member.id}`,
+                  label: name,
+                  title: ta('assignedTo', { name }),
+                  mark: (
+                    <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold', avatarTone(name))} aria-hidden>
+                      {initials(name)}
+                    </span>
+                  ),
+                  selected: on,
+                  onPick: () => setAgentFilter(on ? null : { memberId: member.id, mode: 'assigned' }),
+                };
+              }),
+            ]
+          : [],
+    },
+  ];
+  const rail = (
+    <InboxFolderRail
+      sections={railSections}
+      collapsed={railCollapsed}
+      onCollapsedChange={setRailCollapsed}
+      label={tFolders('title')}
+      collapseLabel={t('railCollapse')}
+      expandLabel={t('railExpand')}
+    />
+  );
+
+  // The list's own head: below lg the toolbar (search first), the open-window avatars
+  // (desktop puts them in the app header) and, without an open rail, the folder chips.
+  const showHead = !toolbarInSlot || !stripInHeader || !railOpen;
+  const listHead = showHead && (
     <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        <div className="flex min-w-0 items-center gap-0.5">
-          <div className="min-w-0 flex-1 pr-1">{searchBox}</div>
-          {tools}
-        </div>
-        {!stripInHeader && windowStrip}
-        <div className="flex min-w-0 items-center gap-0.5">
-          <div className="min-w-0 flex-1">
-            <InboxFolderBar
-              entries={folderEntries}
-              active={filter}
-              label={tFolders('title')}
-              onPick={(value) => {
-                if (value === 'all') setSessionFilter('all');
-                selectFilter(value);
-              }}
-            />
-          </div>
-          {rowTools}
-        </div>
-        {channelTabs}
-        {/* One chip bar: the filters in use (each with its ×), then the saved views. */}
-        {(hasPickedChips || viewsForScope(savedStore.allViews, scope).length > 0) && (
-          <div data-filter-chips className="-mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
-            {pickedChips}
-            <SavedFilterChips store={savedStore} current={currentFilters} onApply={applySavedFilters} scope={scope} embedded />
-          </div>
+        {!toolbarInSlot && (
+          <>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {searchField('flex-1')}
+              {newMessageButton(false)}
+            </div>
+            <div className="-mx-3 flex min-w-0 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{toolbarPills}</div>
+          </>
         )}
+        {!stripInHeader && windowStrip}
+        {!railOpen && (
+          <InboxFolderBar
+            entries={folderEntries}
+            active={filter}
+            label={tFolders('title')}
+            onPick={pickFolder}
+          />
+        )}
+        {!toolbarInSlot && chipRow}
       </div>
-      {statusTabBar}
     </div>
   );
 
   return (
     <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-72 xl:w-80 2xl:w-[340px]">
       {stripInHeader && createPortal(windowStrip, headerSlot)}
+      {toolbarInSlot && toolbarSlot && createPortal(toolbar, toolbarSlot)}
+      {railShown && railSlot && createPortal(rail, railSlot)}
       {listHead}
 
       {/* Conversation Items.
@@ -1647,7 +1857,7 @@ function ConversationItem({
       aria-current={isActive ? 'true' : undefined}
       data-unread={conversation.unread_count > 0 || undefined}
       className={cn(
-        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-3 rounded-xl px-2.5 py-2.5 text-left',
+        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left',
         isActive && 'bg-primary/10 hover:bg-primary/10'
       )}
     >
@@ -1696,9 +1906,17 @@ function ConversationItem({
               </span>
             )}
             {timeAgo}
+            {conversation.unread_count > 0 && (
+              <span
+                className="studio-unread-count bg-primary size-2 shrink-0 rounded-full"
+                role="img"
+                aria-label={t('unreadCount', { count: conversation.unread_count })}
+                title={t('unreadCount', { count: conversation.unread_count })}
+              />
+            )}
           </span>
         </div>
-        <div className="mt-0.5 flex items-center justify-between gap-2">
+        <div className="mt-0.5 flex items-center gap-2">
           <p className={cn('truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
             {snippet
               ? splitSnippet(snippet).map((part, i) =>
@@ -1710,13 +1928,27 @@ function ConversationItem({
                 )
               : conversation.last_message_text || t('noMessagesYet')}
           </p>
-          {conversation.unread_count > 0 && (
-            <span className="studio-unread-count bg-primary text-primary-foreground flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
-              {conversation.unread_count}
-            </span>
-          )}
         </div>
-        <div className="mt-1.5 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">
+        {reminderAt && (
+          <p
+            data-row-reminder
+            title={t('reminderTag', { when: format.dateTime(new Date(reminderAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
+            className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400"
+          >
+            <Bell className="h-3 w-3 shrink-0" aria-hidden />
+            <span className="truncate">
+              {t('reminderDue', { when: format.dateTime(new Date(reminderAt), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) })}
+            </span>
+          </p>
+        )}
+        {/* Labels first (ManyChat), then the state chips the row already had. */}
+        <div className="mt-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">
+          {labels.map((label) => (
+            <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
+              <LabelDot color={label.color} className="h-1.5 w-1.5" />
+              <span className="max-w-20 truncate">{label.name}</span>
+            </span>
+          ))}
           <LifecycleChip state={lifecycle} label={tl(lifecycle)} />
           {sla && <SlaBadge sla={sla} t={t} tl={tl} />}
           {multiChannel && <ChannelBadge channel={channel} showWhatsApp compact />}
@@ -1726,22 +1958,6 @@ function ConversationItem({
           {channel === 'instagram' && (
             <ConversationAccountBadge conversation={conversation} accounts={igAccounts} className="min-w-0" />
           )}
-          {reminderAt && (
-            <span
-              data-row-reminder
-              title={t('reminderTag', { when: format.dateTime(new Date(reminderAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
-              className="studio-note inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium"
-            >
-              <Bell className="h-2.5 w-2.5 shrink-0" aria-hidden />
-              <span className="max-w-24 truncate">{format.dateTime(new Date(reminderAt), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
-            </span>
-          )}
-          {labels.map((label) => (
-            <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
-              <LabelDot color={label.color} className="h-1.5 w-1.5" />
-              <span className="max-w-20 truncate">{label.name}</span>
-            </span>
-          ))}
         </div>
       </div>
     </button>

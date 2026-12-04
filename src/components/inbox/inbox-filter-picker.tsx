@@ -47,7 +47,7 @@ export interface FilterSave {
  * handler, so the picker holds no filter state of its own. With `onClear` and
  * `save` a footer clears the filters in use or saves them (a view, a segment).
  */
-export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start' }: {
+export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start', triggerClassName }: {
   categories: FilterCategory[];
   activeCount: number;
   /** A square icon button (the list header); the label stays its accessible name. */
@@ -56,6 +56,8 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
   /** Offered only while the filters in use can be saved. */
   save?: FilterSave | null;
   align?: 'start' | 'end';
+  /** Extra trigger classes (the inbox toolbar's square-cornered pills). */
+  triggerClassName?: string;
 }) {
   const t = useTranslations('Inbox.conversationList');
   const [open, setOpen] = useState(false);
@@ -119,7 +121,8 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
             ? activeCount > 0 ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             : activeCount > 0
               ? 'bg-primary/10 text-primary border-transparent'
-              : 'border-border text-foreground hover:bg-muted'
+              : 'border-border text-foreground hover:bg-muted',
+          triggerClassName
         )}
       >
         {iconOnly ? <ListFilter className="size-4" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
