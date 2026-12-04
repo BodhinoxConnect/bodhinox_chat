@@ -2,10 +2,13 @@
 
 // Settings → Billing → Add-ons (admins): buy extra AI messages, seats, WhatsApp
 // numbers, Instagram accounts, practitioners or storage on top of the plan, and
-// see or stop the ones bought.
+// see or cancel the ones bought. Everything but AI messages renews with the plan
+// until cancelled ("Renews on"); a cancelled one stays until its period ends
+// ("Ends on"). Dates are in the workspace's time zone.
 // Renders nothing for members who cannot manage billing. The server decides
-// every price, limit and status; a purchase whose outcome the provider did not
-// confirm stays "pending" until it is reconciled.
+// every price (for the workspace's billing interval), limit and status; a
+// purchase whose outcome the provider did not confirm stays "pending" until it
+// is reconciled.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -16,14 +19,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import type { AddonKind } from '@/lib/billing/entitlements-catalogue';
+import type { BillingInterval } from '@/lib/billing/provider';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
+import { addonTerm, cancelMode, priceKey } from './add-ons-model';
 import { splitBytes } from './usage-meters';
 
-export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string }
+/** amountMinor: one pack for the workspace's billing period (AI messages: one-time), excl. GST. */
+export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string; recurring: boolean }
 export interface AddonRowView {
   id: string;
   kind: AddonKind;
@@ -33,9 +40,10 @@ export interface AddonRowView {
   currency: string | null;
   startsAt: string;
   endsAt: string | null;
+  renews: boolean;
   createdAt: string;
 }
-interface AddonsResponse { configured: boolean; packs: AddonPackView[]; addOns: AddonRowView[] }
+interface AddonsResponse { configured: boolean; interval: BillingInterval; packs: AddonPackView[]; addOns: AddonRowView[] }
 
 const MAX_PACKS = 100;
 const STATUS_VARIANT = { active: 'default', pending: 'secondary', cancelled: 'outline', failed: 'destructive' } as const;
@@ -45,6 +53,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
   const t = useTranslations('Settings.addOns');
   const confirm = useConfirm();
   const format = useFormatter();
+  const { formatWith } = useWorkspaceTime();
   const [data, setData] = useState<AddonsResponse | null | 'hidden' | 'failed'>(null);
   const [packs, setPacks] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,7 +79,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
     const { value, unit } = splitBytes(quantity);
     return t('kinds.extra_storage', { size: `${format.number(value)} ${unit}` });
   };
-  const date = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium' });
+  const date = (iso: string) => formatWith(iso, { dateStyle: 'medium' });
 
   const buy = async (pack: AddonPackView) => {
     const count = packs[pack.kind] ?? 1;
@@ -93,12 +102,16 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
   };
 
   const cancel = async (row: AddonRowView) => {
-    if (!(await confirm({ title: t('cancelConfirm'), confirmLabel: t('cancel'), destructive: true }))) return;
+    const atPeriodEnd = cancelMode(row) === 'period_end';
+    const ok = atPeriodEnd
+      ? await confirm({ title: t('cancelRenewalConfirm', { date: date(row.endsAt!) }), confirmLabel: t('cancelRenewal'), destructive: true })
+      : await confirm({ title: t('cancelConfirm'), confirmLabel: t('cancel'), destructive: true });
+    if (!ok) return;
     setBusy(row.id);
     try {
       const res = await authFetch(`/api/billing/add-ons?id=${encodeURIComponent(row.id)}`, { method: 'DELETE' });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (res.ok) toast.success(t('cancelled'));
+      if (res.ok) toast.success(t(atPeriodEnd ? 'renewalCancelled' : 'cancelled'));
       else toast.error(body.error || t('cancelFailed'));
       await load();
       onChanged?.();
@@ -134,7 +147,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
               <div key={pack.kind} className={row}>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{kindLabel(pack.kind, pack.quantity)}</p>
-                  <p className="text-xs text-muted-foreground">{t('perPack', { price: money(pack.amountMinor, pack.currency) })}</p>
+                  <p className="text-xs text-muted-foreground">{t(priceKey(pack, data.interval), { price: money(pack.amountMinor, pack.currency) })}</p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   {t('packs')}
@@ -152,19 +165,25 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
             <div className={row}><p className="text-sm text-muted-foreground">{t('empty')}</p></div>
           ) : (
             <div data-testid="add-ons-list" className={SETTINGS_ROW_HAIRLINE}>
-              {data.addOns.map((addOn) => (
+              {data.addOns.map((addOn) => {
+                const term = addonTerm(addOn);
+                const mode = cancelMode(addOn);
+                return (
                 <div key={addOn.id} className={cn(row, 'text-sm')}>
                   <span className="min-w-0 flex-1 text-foreground">{kindLabel(addOn.kind, addOn.quantity)}</span>
                   <Badge variant={STATUS_VARIANT[addOn.status]}>{t(`status.${addOn.status}`)}</Badge>
                   <span className="text-xs text-muted-foreground">
-                    {addOn.status === 'active' && addOn.endsAt ? t('until', { date: date(addOn.endsAt) }) : date(addOn.createdAt)}
+                    {term ? t(term.term, { date: date(term.date) }) : date(addOn.createdAt)}
                   </span>
-                  {addOn.status === 'active' && (
-                    <Button variant="ghost" size="sm" className="min-h-11 text-destructive sm:min-h-8" disabled={busy !== null} onClick={() => void cancel(addOn)}>{t('cancel')}</Button>
+                  {mode && (
+                    <Button variant="ghost" size="sm" className="min-h-11 text-destructive sm:min-h-8" disabled={busy !== null} onClick={() => void cancel(addOn)}>
+                      {t(mode === 'period_end' ? 'cancelRenewal' : 'cancel')}
+                    </Button>
                   )}
                   {addOn.status === 'pending' && <p className="basis-full text-xs text-muted-foreground">{t('pendingHint')}</p>}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

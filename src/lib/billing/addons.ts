@@ -1,12 +1,14 @@
 // Add-on purchases: extra AI messages, seats, WhatsApp numbers, Instagram
 // accounts, practitioners or media storage on top of the plan, charged through
-// the platform billing provider as a one-time add-on on the subscription's next
+// the platform billing provider as an add-on on the subscription's next
 // invoice. Server only.
 //
 // Packs are configured in BILLING_ADDON_PRICES, a JSON array of
 //   { "kind": "ai_messages" | "extra_seats" | "extra_numbers" | "extra_instagram_accounts" | "extra_staff" | "extra_storage",
 //     "quantity": units per pack (extra_storage: bytes, e.g. 10737418240 for 10 GB),
-//     "amount_minor": price per pack in paise excl. GST,
+//     "amount_minor": price per pack per month in paise excl. GST (ai_messages: the one-time pack price),
+//     "amount_minor_quarter"?, "amount_minor_year"?: the whole-period price for a quarterly or yearly
+//       subscription, excl. GST; when unset, amount_minor x 3 or x 12,
 //     "currency"?: "INR" (the only currency: subscriptions and invoices are INR) }
 //
 // GST: the pack price excludes GST (the UI says "+ GST"). The provider is
@@ -14,10 +16,24 @@
 // for an export), because invoices.ts treats every charge as GST-inclusive and
 // splits the tax out of it. add_ons.amount_minor records that charged amount.
 //
-// What a purchase covers:
-//   ai_messages    the rest of the current usage month (India time)
-//   every other kind  the rest of the current billing period
-// It is not renewed automatically; buy again for the next period.
+// What a purchase covers, at the full period price (no proration):
+//   ai_messages    the rest of the current usage month (India time); one-time, never renewed
+//   every other kind  the rest of the current billing period, then it renews with the
+//                  subscription (one new row per period) until an admin cancels it
+//
+// Renewal (recurring kinds): when the subscription's period moves forward
+// (commitTransition in subscriptions.ts, via lifecycle.periodRenewed), each active,
+// renewing add-on that ended with the old period gets ONE new row for the new
+// period, written 'pending' (provider_marker false: not yet sent) in that same
+// transaction. add_ons.renews_add_on_id is unique, so a replayed event or a second
+// worker cannot add a second row. chargeAddonRenewals then claims each unsent row
+// (provider_marker false -> true, in its own committed transaction, so only one
+// worker ever sends it) and charges it exactly like a purchase; an unknown answer
+// is left to reconcilePendingAddons and never re-sent. A renewal that cannot be
+// priced or charged notifies owners and admins once; nothing already in use is
+// removed (limits only refuse new additions). Cancelling keeps the add-on until
+// its period ends and stops the next renewal; a cancelled, suspended or downgraded
+// subscription renews nothing.
 //
 // Durability: the add-on row is written as 'pending' BEFORE the provider is
 // called, with provider_marker set: the provider call carries the row's id
@@ -34,19 +50,25 @@
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { ADDON_KINDS, ADDON_LIMIT, type AddonKind } from './entitlements-catalogue';
+import { ADDON_KINDS, ADDON_LIMIT, isRecurringAddon, type AddonKind } from './entitlements-catalogue';
 import { getEntitlements } from './entitlements';
 import { openReconciliationItem } from './reconciliation';
 import { computeGst, sellerStateCode } from './gst';
+import { addonPeriodMinor } from './intervals';
 import { invoiceBuyer } from './invoices';
-import type { BillingProvider } from './provider';
+import { recordBillingNotice } from './billing-notify';
+import type { SubscriptionRow } from './lifecycle';
+import type { BillingInterval, BillingProvider } from './provider';
 
 export interface AddonPack {
   kind: AddonKind;
   /** Units one pack adds (messages, seats or numbers). */
   quantity: number;
-  /** Price of one pack in minor units, excluding GST. */
+  /** Price of one pack per month (ai_messages: one-time) in minor units, excluding GST. */
   amountMinor: number;
+  /** Whole-quarter and whole-year prices of one pack, excluding GST, when set. */
+  amountMinorQuarter?: number;
+  amountMinorYear?: number;
   currency: string;
 }
 
@@ -62,6 +84,8 @@ export interface AddonView {
   currency: string | null;
   startsAt: string;
   endsAt: string | null;
+  /** Renews with the subscription when its period ends (a recurring add-on not cancelled). */
+  renews: boolean;
   createdAt: string;
 }
 
@@ -89,12 +113,16 @@ export function addonPacks(env: Record<string, string | undefined> = process.env
   const packs: AddonPack[] = [];
   for (const entry of parsed) {
     if (!entry || typeof entry !== 'object') continue;
-    const { kind, quantity, amount_minor: amountMinor, currency = 'INR' } = entry as Record<string, unknown>;
+    const { kind, quantity, amount_minor: amountMinor, amount_minor_quarter: quarter, amount_minor_year: year, currency = 'INR' } = entry as Record<string, unknown>;
     if (!ADDON_KINDS.includes(kind as AddonKind) || packs.some((p) => p.kind === kind)) continue;
     if (!Number.isSafeInteger(quantity) || (quantity as number) <= 0 || (quantity as number) > maxAddonQuantity(kind as AddonKind)) continue;
-    if (!Number.isSafeInteger(amountMinor) || (amountMinor as number) <= 0) continue;
+    const price = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0;
+    if (!price(amountMinor)) continue;
+    // A malformed period price drops the pack: charging monthly x months instead would be a silent mispricing.
+    if ((quarter !== undefined && !price(quarter)) || (year !== undefined && !price(year))) continue;
     if (currency !== 'INR') continue;
-    packs.push({ kind: kind as AddonKind, quantity: quantity as number, amountMinor: amountMinor as number, currency });
+    packs.push({ kind: kind as AddonKind, quantity: quantity as number, amountMinor: amountMinor as number,
+      ...(quarter !== undefined ? { amountMinorQuarter: quarter as number } : {}), ...(year !== undefined ? { amountMinorYear: year as number } : {}), currency });
   }
   return packs;
 }
@@ -112,28 +140,40 @@ export function parsePurchase(body: unknown, packs: AddonPack[]): { pack: AddonP
 
 export async function listAddons(tx: TenantTransaction, accountId: string): Promise<AddonView[]> {
   const rows = await tx.$queryRaw<{ id: string; kind: AddonKind; quantity: bigint; status: AddonStatus; amount_minor: bigint | null;
-    currency: string | null; starts_at: Date; ends_at: Date | null; created_at: Date }[]>`
-    SELECT id::text, kind, quantity, status, amount_minor, currency, starts_at, ends_at, created_at FROM add_ons
+    currency: string | null; starts_at: Date; ends_at: Date | null; renews: boolean; created_at: Date }[]>`
+    SELECT id::text, kind, quantity, status, amount_minor, currency, starts_at, ends_at, renews, created_at FROM add_ons
     WHERE account_id=${accountId}::uuid ORDER BY created_at DESC, id LIMIT 100`;
   return rows.map((r) => ({
     id: r.id, kind: r.kind, quantity: Number(r.quantity), status: r.status,
     amountMinor: r.amount_minor === null ? null : Number(r.amount_minor), currency: r.currency,
-    startsAt: r.starts_at.toISOString(), endsAt: r.ends_at?.toISOString() ?? null, createdAt: r.created_at.toISOString(),
+    startsAt: r.starts_at.toISOString(), endsAt: r.ends_at?.toISOString() ?? null, renews: r.renews, createdAt: r.created_at.toISOString(),
   }));
 }
 
-interface BillableSubscription { providerSubscriptionId: string; periodEnd: Date | null }
+interface BillableSubscription { providerSubscriptionId: string; periodEnd: Date | null; interval: BillingInterval | null }
 
 /** The provider subscription an add-on can be charged to: active or trialing, with an id. */
 export async function billableSubscription(tx: TenantTransaction, accountId: string, provider: string): Promise<BillableSubscription | null> {
-  const [row] = await tx.$queryRaw<{ provider_subscription_id: string | null; current_period_end: Date | null }[]>`
-    SELECT provider_subscription_id, current_period_end FROM account_subscriptions
+  const [row] = await tx.$queryRaw<{ provider_subscription_id: string | null; current_period_end: Date | null; interval: BillingInterval | null }[]>`
+    SELECT provider_subscription_id, current_period_end, "interval" FROM account_subscriptions
     WHERE account_id=${accountId}::uuid AND provider=${provider} AND status IN ('active','trialing') AND provider_subscription_id IS NOT NULL`;
-  return row?.provider_subscription_id ? { providerSubscriptionId: row.provider_subscription_id, periodEnd: row.current_period_end } : null;
+  return row?.provider_subscription_id
+    ? { providerSubscriptionId: row.provider_subscription_id, periodEnd: row.current_period_end, interval: row.interval ?? null } : null;
+}
+
+/** The billing interval add-on prices are shown for: the subscription's, else monthly. */
+export async function workspaceInterval(tx: TenantTransaction, accountId: string): Promise<BillingInterval> {
+  const [row] = await tx.$queryRaw<{ interval: BillingInterval | null }[]>`
+    SELECT "interval" FROM account_subscriptions WHERE account_id=${accountId}::uuid`;
+  return row?.interval ?? 'month';
 }
 
 const ADDON_NAMES: Record<AddonKind, string> = { ai_messages: 'AI messages', extra_seats: 'Team seats', extra_numbers: 'WhatsApp numbers',
   extra_instagram_accounts: 'Instagram accounts', extra_staff: 'Practitioners', extra_storage: 'Media storage (bytes)' };
+
+/** One notice to owners and admins per add-on that could not be renewed (nothing in use is removed). */
+const renewalFailed = (tx: TenantTransaction, accountId: string, addOnId: string) =>
+  recordBillingNotice(tx, accountId, 'addon_renewal_failed', `addon_renewal_failed:${addOnId}`);
 
 export interface PurchaseArgs {
   accountId: string;
@@ -142,11 +182,11 @@ export interface PurchaseArgs {
   packs: number;
 }
 
-/** What one pack is charged: its price plus the buyer's GST (none for an export). */
-export async function packChargeMinor(tx: TenantTransaction, accountId: string, pack: AddonPack, seller: string): Promise<number> {
+/** What a price excl. GST is charged: plus the buyer's GST (none for an export). */
+export async function packChargeMinor(tx: TenantTransaction, accountId: string, amountMinor: number, seller: string): Promise<number> {
   const buyer = await invoiceBuyer(tx, accountId, seller);
-  const gst = computeGst({ amountMinor: pack.amountMinor, sellerStateCode: seller, buyerStateCode: buyer.stateCode, buyerCountry: buyer.country });
-  return pack.amountMinor + gst.tax;
+  const gst = computeGst({ amountMinor, sellerStateCode: seller, buyerStateCode: buyer.stateCode, buyerCountry: buyer.country });
+  return amountMinor + gst.tax;
 }
 
 /**
@@ -177,10 +217,12 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
       WHERE account_id=${accountId}::uuid AND kind=${pack.kind} AND status='pending' AND provider_marker
         AND created_at > ${new Date(Date.now() - ADDON_OPERATOR_AFTER_MS)}`;
     if ((pending?.n ?? 0) > 0) throw new AddonInputError('purchase_pending', 409);
-    const unitMinor = await packChargeMinor(tx, accountId, pack, seller);
+    // The full price for the subscription's billing period (no proration), for every kind but AI messages.
+    const unitMinor = await packChargeMinor(tx, accountId, addonPeriodMinor(pack, subscription.interval), seller);
     const [row] = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO add_ons(account_id, kind, quantity, status, amount_minor, currency, requested_by, provider_marker)
-      VALUES (${accountId}::uuid, ${pack.kind}, ${pack.quantity * packs}, 'pending', ${unitMinor * packs}, ${pack.currency}, ${userId}::uuid, true)
+      INSERT INTO add_ons(account_id, kind, quantity, status, amount_minor, currency, requested_by, provider_marker, renews)
+      VALUES (${accountId}::uuid, ${pack.kind}, ${pack.quantity * packs}, 'pending', ${unitMinor * packs}, ${pack.currency}, ${userId}::uuid, true,
+        ${isRecurringAddon(pack.kind)})
       RETURNING id::text`;
     return { id: row.id, subscription, unitMinor };
   }, db);
@@ -208,16 +250,18 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
 
 /**
  * Marks a pending add-on active from the provider's add-on id. ai_messages: until
- * the IST month it was bought in ends; others: until the billing period ends.
+ * the IST month it was bought in ends; a renewal: its own period (set when it was
+ * queued); others: until the billing period ends.
  * Returns false (nothing changed) when it is no longer pending or that end has passed.
  */
 async function activateAddon(tx: TenantTransaction, id: string, providerAddonId: string, periodEnd: Date | null): Promise<boolean> {
-  const updated = await tx.$executeRaw`UPDATE add_ons SET status='active', provider_addon_id=${providerAddonId}, starts_at=now(),
-    ends_at = CASE WHEN kind='ai_messages'
+  const updated = await tx.$executeRaw`UPDATE add_ons SET status='active', provider_addon_id=${providerAddonId},
+    starts_at = CASE WHEN renews_add_on_id IS NULL THEN now() ELSE starts_at END,
+    ends_at = CASE WHEN renews_add_on_id IS NOT NULL THEN ends_at WHEN kind='ai_messages'
       THEN (date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') + interval '1 month') AT TIME ZONE 'Asia/Kolkata'
       ELSE ${periodEnd}::timestamptz END
     WHERE id=${id}::uuid AND status='pending'
-      AND CASE WHEN kind='ai_messages'
+      AND CASE WHEN renews_add_on_id IS NOT NULL THEN ends_at WHEN kind='ai_messages'
         THEN (date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') + interval '1 month') AT TIME ZONE 'Asia/Kolkata'
         ELSE ${periodEnd}::timestamptz END > now()`;
   return updated > 0;
@@ -255,7 +299,10 @@ export async function reconcilePendingAddons(accountId: string, provider: Billin
         await openReconciliationItem(tx, { accountId, kind: 'intent_unknown', sourceRef: `addon:${row.id}`,
           detail: { object: 'add_on', add_on_id: row.id, provider_addon_id: value.id, reason: 'period_over', created_at: row.created_at.toISOString() } });
       } else if (now.getTime() - row.created_at.getTime() > ADDON_ABSENT_AFTER_MS) {
-        await tx.$executeRaw`UPDATE add_ons SET status='failed' WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='pending'`;
+        const [failed] = await tx.$queryRaw<{ renewal: boolean }[]>`UPDATE add_ons SET status='failed'
+          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='pending' RETURNING renews_add_on_id IS NOT NULL AS renewal`;
+        // A renewal the provider never made: the add-on lapses, so admins are told once.
+        if (failed?.renewal) await renewalFailed(tx, accountId, row.id);
       }
     }, db);
   }
@@ -272,13 +319,124 @@ export async function reconcilePendingAddons(accountId: string, provider: Billin
 }
 
 /**
- * Stops an active add-on now. The provider charge already added to the next
- * invoice is not reversed (no refund); the UI says so before confirming.
+ * Cancels an add-on. A renewing (recurring) add-on stays active until its period
+ * ends and is then not renewed: renews is cleared on it and on a renewal already
+ * queued from it. An AI message pack stops now, as before. Charges already added
+ * to the next invoice are not reversed (no refund); the UI says so before
+ * confirming. Serialised with renewals by the workspace's billing lock, so a
+ * renewal is never queued from a row while it is being cancelled.
  */
-export async function cancelAddon(accountId: string, userId: string, id: string, db: PrismaClient = getWorkerPrisma()): Promise<void> {
+export async function cancelAddon(accountId: string, userId: string, id: string, db: PrismaClient = getWorkerPrisma()): Promise<'period_end' | 'now'> {
   if (!uuid.test(id)) throw new AddonInputError('not_cancellable', 404);
-  const updated = await withTenant({ accountId, userId }, (tx) => tx.$executeRaw`
-    UPDATE add_ons SET status='cancelled', ends_at=GREATEST(now(), starts_at + interval '1 millisecond')
-    WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='active'`, db);
-  if (!updated) throw new AddonInputError('not_cancellable', 409);
+  return withTenant({ accountId, userId }, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${accountId}`}))`;
+    const [row] = await tx.$queryRaw<{ kind: AddonKind; renews: boolean }[]>`
+      SELECT kind, renews FROM add_ons WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='active'`;
+    if (!row) throw new AddonInputError('not_cancellable', 409);
+    if (isRecurringAddon(row.kind)) {
+      // Already ending (cancelled, or bought before add-ons renewed): nothing to cancel.
+      if (!row.renews) throw new AddonInputError('not_cancellable', 409);
+      await tx.$executeRaw`UPDATE add_ons SET renews=false
+        WHERE account_id=${accountId}::uuid AND (id=${id}::uuid OR renews_add_on_id=${id}::uuid) AND renews`;
+      return 'period_end' as const;
+    }
+    await tx.$executeRaw`
+      UPDATE add_ons SET status='cancelled', ends_at=GREATEST(now(), starts_at + interval '1 millisecond')
+      WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='active'`;
+    return 'now' as const;
+  }, db);
+}
+
+// ---------------------------------------------------------------------------
+// Renewals of recurring add-ons.
+
+/**
+ * Called by commitTransition inside the workspace's locked worker transaction when
+ * lifecycle.periodRenewed(prev, next): queues one pending renewal row per active,
+ * renewing add-on that ended after the old period started and before the new one
+ * ends, for [its end, the new period end), priced for the subscription's interval
+ * plus GST. The unique renews_add_on_id makes a repeat a no-op. Nothing is charged
+ * here: chargeAddonRenewals sends it after commit. A pack no longer configured (or
+ * no seller state to add GST) ends the add-on with one notice; a limit the plan now
+ * leaves uncapped ends it quietly (there is nothing to buy).
+ */
+export async function queueAddonRenewals(tx: TenantTransaction, accountId: string, prev: SubscriptionRow, next: SubscriptionRow,
+  env: Record<string, string | undefined> = process.env): Promise<number> {
+  if (!next.currentPeriodEnd) return 0;
+  const due = await tx.$queryRaw<{ id: string; kind: AddonKind; quantity: bigint; ends_at: Date }[]>`
+    SELECT a.id::text, a.kind, a.quantity, a.ends_at FROM add_ons a
+    WHERE a.account_id=${accountId}::uuid AND a.status='active' AND a.renews AND a.kind <> 'ai_messages'
+      AND a.ends_at > ${prev.currentPeriodStart ?? new Date(0)} AND a.ends_at < ${next.currentPeriodEnd}
+      AND NOT EXISTS (SELECT 1 FROM add_ons r WHERE r.account_id=a.account_id AND r.renews_add_on_id=a.id)
+    ORDER BY a.created_at LIMIT 50`;
+  if (!due.length) return 0;
+  const packs = addonPacks(env);
+  const seller = sellerStateCode(env);
+  const limits = (await getEntitlements(tx, accountId)).limits;
+  let queued = 0;
+  for (const a of due) {
+    if (limits[ADDON_LIMIT[a.kind]] === null) continue;
+    const pack = packs.find((p) => p.kind === a.kind);
+    const quantity = Number(a.quantity);
+    if (!pack || !seller || quantity % pack.quantity !== 0) {
+      await renewalFailed(tx, accountId, a.id);
+      continue;
+    }
+    const amountMinor = (await packChargeMinor(tx, accountId, addonPeriodMinor(pack, next.interval), seller)) * (quantity / pack.quantity);
+    queued += await tx.$executeRaw`
+      INSERT INTO add_ons(account_id, kind, quantity, status, amount_minor, currency, provider_marker, renews, renews_add_on_id, starts_at, ends_at)
+      VALUES (${accountId}::uuid, ${a.kind}, ${quantity}, 'pending', ${amountMinor}, ${pack.currency}, false, true, ${a.id}::uuid,
+        ${a.ends_at}, ${next.currentPeriodEnd})
+      ON CONFLICT (renews_add_on_id) DO NOTHING`;
+  }
+  return queued;
+}
+
+/**
+ * Charges queued renewals (after the billing.event job that renewed the period, and
+ * in every lifecycle sweep). Each row is first claimed (provider_marker false ->
+ * true) in its own committed transaction, so of two workers only one ever calls
+ * the provider for it; then it is settled like a purchase: ok -> active for its
+ * period; rejected -> failed with one notice; unknown -> left pending for
+ * reconcilePendingAddons (the provider's add-on carries the row's id), never re-sent.
+ * A subscription that can no longer be charged fails the row without a call.
+ */
+export async function chargeAddonRenewals(accountId: string, provider: BillingProvider, db: PrismaClient = getWorkerPrisma()): Promise<void> {
+  const scope = { accountId, role: 'owner' as const };
+  const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string }[]>`
+    SELECT id::text FROM add_ons WHERE account_id=${accountId}::uuid AND status='pending' AND NOT provider_marker
+      AND renews_add_on_id IS NOT NULL ORDER BY created_at LIMIT 20`, db);
+  for (const { id } of rows) {
+    const claim = await withTenant(scope, async (tx) => {
+      const [row] = await tx.$queryRaw<{ kind: AddonKind; quantity: bigint; amount_minor: bigint; currency: string }[]>`
+        UPDATE add_ons SET provider_marker=true
+        WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='pending' AND NOT provider_marker
+        RETURNING kind, quantity, amount_minor, currency`;
+      if (!row) return null;
+      const subscription = await billableSubscription(tx, accountId, provider.name);
+      if (!subscription) {
+        await tx.$executeRaw`UPDATE add_ons SET status='failed' WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='pending'`;
+        await renewalFailed(tx, accountId, id);
+        return null;
+      }
+      return { ...row, subscription };
+    }, db);
+    if (!claim) continue;
+    // The whole renewal as one item (quantity 1): the pack size and price in force when it was queued are what is charged.
+    const result = await provider.createAddon({
+      subscriptionId: claim.subscription.providerSubscriptionId,
+      name: `${ADDON_NAMES[claim.kind]} (${Number(claim.quantity).toLocaleString('en')}) renewal`,
+      amountMinor: Number(claim.amount_minor),
+      currency: claim.currency,
+      quantity: 1,
+      reference: id,
+    });
+    if (result.outcome === 'unknown') continue;
+    await withTenant(scope, async (tx) => {
+      // ok but its period already over: it stays pending for the sweep and an operator, as a purchase does.
+      if (result.outcome === 'ok') return void (await activateAddon(tx, id, result.value.id, null));
+      const failed = await tx.$executeRaw`UPDATE add_ons SET status='failed' WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='pending'`;
+      if (failed) await renewalFailed(tx, accountId, id);
+    }, db);
+  }
 }

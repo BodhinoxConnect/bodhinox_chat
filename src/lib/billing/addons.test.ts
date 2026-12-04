@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => ({ profile: null as null | { gstin: string | null; state_code: string | null; country: string }, inserted: [] as unknown[][], updates: [] as string[], pending: 0, pendingSql: '', activated: 1 }));
+const db = vi.hoisted(() => ({ profile: null as null | { gstin: string | null; state_code: string | null; country: string }, inserted: [] as unknown[][], updates: [] as string[], pending: 0, pendingSql: '', activated: 1, interval: null as string | null }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join('?');
-      if (sql.includes('FROM account_subscriptions')) return [{ provider_subscription_id: 'sub_1', current_period_end: new Date(Date.now() + 86_400_000) }];
+      if (sql.includes('FROM account_subscriptions')) return [{ provider_subscription_id: 'sub_1', current_period_end: new Date(Date.now() + 86_400_000), interval: db.interval }];
       if (sql.includes('FROM billing_profiles')) return db.profile ? [db.profile] : [];
       if (sql.includes('INSERT INTO add_ons')) { db.inserted.push(values); return [{ id: 'addon-1' }]; }
       if (sql.includes("status='pending'")) { db.pendingSql = sql; return [{ n: db.pending }]; }
@@ -63,6 +63,15 @@ describe('addonPacks', () => {
     expect(addonPacks(env([{ kind: 'extra_storage', quantity: 2 ** 40, amount_minor: 1 }]))).toHaveLength(1);
   });
 
+  it('reads optional quarterly and yearly prices; a malformed one drops the pack', () => {
+    expect(addonPacks(env([{ kind: 'extra_seats', quantity: 1, amount_minor: 49900, amount_minor_quarter: 134700, amount_minor_year: 479000 }])))
+      .toEqual([{ kind: 'extra_seats', quantity: 1, amountMinor: 49900, amountMinorQuarter: 134700, amountMinorYear: 479000, currency: 'INR' }]);
+    expect(addonPacks(env([{ kind: 'extra_seats', quantity: 1, amount_minor: 49900, amount_minor_year: 479000 }]))[0])
+      .toEqual({ kind: 'extra_seats', quantity: 1, amountMinor: 49900, amountMinorYear: 479000, currency: 'INR' });
+    for (const bad of [0, -1, 1.5, '134700', null])
+      expect(addonPacks(env([{ kind: 'extra_seats', quantity: 1, amount_minor: 49900, amount_minor_quarter: bad }]))).toEqual([]);
+  });
+
   it('is empty when unset or malformed', () => {
     expect(addonPacks({})).toEqual([]);
     expect(addonPacks(env('{not json'))).toEqual([]);
@@ -101,7 +110,7 @@ describe('purchaseAddon GST', () => {
   };
   afterEach(() => {
     vi.unstubAllEnvs();
-    Object.assign(db, { profile: null, inserted: [], updates: [], pending: 0, pendingSql: '', activated: 1 });
+    Object.assign(db, { profile: null, inserted: [], updates: [], pending: 0, pendingSql: '', activated: 1, interval: null });
   });
 
   it.each([
@@ -118,6 +127,22 @@ describe('purchaseAddon GST', () => {
     expect(createAddon).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: unit, quantity: 3, currency: 'INR', reference: 'addon-1' }));
     // The recorded amount is what the provider charges, GST included (the invoice splits it back out).
     expect(db.inserted[0]).toContain(unit * 3);
+  });
+
+  it('charges a recurring pack the whole period price of a quarterly subscription and marks it renewing; an AI pack stays one-time', async () => {
+    vi.stubEnv('BILLING_SELLER_STATE_CODE', '29');
+    db.interval = 'quarter';
+    const { createAddon, p } = provider();
+    const seats = { kind: 'extra_seats' as const, quantity: 1, amountMinor: 49_900, currency: 'INR' };
+    await purchaseAddon(p, { accountId: ACCOUNT, userId: USER, pack: seats, packs: 2 }, {} as never);
+    // 3 x 49,900 = 149,700 + 18% GST = 176,646 per pack.
+    expect(createAddon).toHaveBeenLastCalledWith(expect.objectContaining({ amountMinor: 176_646, quantity: 2 }));
+    expect(db.inserted[0]).toEqual(expect.arrayContaining([176_646 * 2, true]));
+    await purchaseAddon(p, { accountId: ACCOUNT, userId: USER, pack: { ...seats, amountMinorQuarter: 120_000 }, packs: 1 }, {} as never);
+    expect(createAddon).toHaveBeenLastCalledWith(expect.objectContaining({ amountMinor: 141_600 }));
+    await purchaseAddon(p, { accountId: ACCOUNT, userId: USER, pack, packs: 1 }, {} as never);
+    expect(createAddon).toHaveBeenLastCalledWith(expect.objectContaining({ amountMinor: 118_000 }));
+    expect(db.inserted[2].at(-1)).toBe(false);
   });
 
   it('refuses a second purchase of the same kind while one is still pending, before charging anything (audit finding 53)', async () => {

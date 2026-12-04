@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTERVALS, isBillingInterval, savePercent } from './intervals';
+import { addonPeriodMinor, INTERVALS, isBillingInterval, savePercent } from './intervals';
 import { parsePlanPrice } from './prices';
 
 describe('billing intervals', () => {
@@ -23,5 +23,21 @@ describe('billing intervals', () => {
     expect(savePercent(99_900, 'month', 99_900)).toBeNull();
     expect(savePercent(1_000_000, 'year', null)).toBeNull();
     expect(savePercent(1_000_000, 'year', 0)).toBeNull();
+  });
+});
+
+describe('addonPeriodMinor', () => {
+  const seat = { kind: 'extra_seats', amountMinor: 49_900 };
+  it('multiplies the monthly price by the months unless a period price is set; no interval is monthly', () => {
+    expect(addonPeriodMinor(seat, null)).toBe(49_900);
+    expect(addonPeriodMinor(seat, 'month')).toBe(49_900);
+    expect(addonPeriodMinor(seat, 'quarter')).toBe(149_700);
+    expect(addonPeriodMinor(seat, 'year')).toBe(598_800);
+    expect(addonPeriodMinor({ ...seat, amountMinorQuarter: 134_700, amountMinorYear: 479_000 }, 'quarter')).toBe(134_700);
+    expect(addonPeriodMinor({ ...seat, amountMinorQuarter: 134_700, amountMinorYear: 479_000 }, 'year')).toBe(479_000);
+    expect(addonPeriodMinor({ ...seat, amountMinorYear: 479_000 }, 'quarter')).toBe(149_700);
+  });
+  it('keeps an AI message pack at its one-time price', () => {
+    expect(addonPeriodMinor({ kind: 'ai_messages', amountMinor: 49_900, amountMinorYear: 1 }, 'year')).toBe(49_900);
   });
 });

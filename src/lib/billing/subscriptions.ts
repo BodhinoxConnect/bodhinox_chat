@@ -33,6 +33,7 @@ import {
   applySnapshot,
   changeTiming,
   grantsPlan,
+  periodRenewed,
   needsReconcile,
   sweepTransition,
   switchesPlanLimits,
@@ -163,12 +164,17 @@ async function pinPlanVersion(tx: TenantTransaction, accountId: string, prev: Su
  * workspace is brought within the new limits in the same transaction: what does
  * not fit is archived (the admin's saved choice, else the most recently used
  * stay), never deleted, and archived items come back when there is room.
+ * This is the one place a renewed period is recorded: recurring add-ons that ended
+ * with the old period are queued for the new one here (charged after commit by
+ * chargeAddonRenewals).
  */
 async function commitTransition(tx: TenantTransaction, accountId: string, t: Transition, now: Date): Promise<void> {
   const prev = await readSubscription(tx, accountId);
   await writeSubscription(tx, accountId, t.next);
   await pinPlanVersion(tx, accountId, prev, t.next);
   if (switchesPlanLimits(prev, t.next)) await applyPlanLimits(tx, accountId);
+  // Loaded lazily, like the sweep's: addons.ts imports reconciliation.ts.
+  if (prev && periodRenewed(prev, t.next)) await (await import('./addons')).queueAddonRenewals(tx, accountId, prev, t.next);
   if (!t.notices.length) return;
   const plan = await planName(tx, t.next.planId);
   for (const notice of t.notices) {
@@ -684,6 +690,8 @@ export async function handleBillingEventJob(payload: Record<string, unknown>, pr
   }
   await markEvent(id, target.accountId, reconcile ?? null, reconcile && reconcileItem !== false ? reason ?? 'unmapped_plan' : null,
     reason === 'charge_unapplied' ? event : null);
+  // Add-on renewals this event queued (a renewed period); the sweep charges any left over.
+  await (await import('./addons')).chargeAddonRenewals(target.accountId, provider);
 }
 
 // ---------------------------------------------------------------------------
@@ -773,6 +781,8 @@ export async function runLifecycleSweep(accountId: string, provider: BillingProv
       const sub = await provider.fetchSubscription(before.providerSubscriptionId);
       if (sub.outcome === 'ok') await applyProviderState(accountId, sub.value, { now });
     }
+    // Renewals queued but not yet sent (a job that stopped after its transaction committed).
+    await (await import('./addons')).chargeAddonRenewals(accountId, provider);
   }
   await worker(accountId, async (tx) => {
     await lockAccount(tx, accountId);

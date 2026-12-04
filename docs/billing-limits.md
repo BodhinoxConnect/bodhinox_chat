@@ -64,12 +64,32 @@ documents store their text but no byte size, so there is nothing honest to count
 
 ## Add-ons
 
-One-time packs (`BILLING_ADDON_PRICES`) raise a finite limit for the rest of the billing
-period (`ai_messages`: the rest of the IST month); nothing renews on its own. Kinds:
+Packs (`BILLING_ADDON_PRICES`) raise a finite limit. Kinds:
 `extra_seats` (`seats`), `ai_messages`, `extra_numbers` (`whatsapp_numbers`),
 `extra_instagram_accounts` (`instagram_accounts`), `extra_staff` (`appointment_staff`) and
 `extra_storage` (`storage_bytes`, one unit is one byte: a 10 GB pack is
 `"quantity": 10737418240`; at most 1 TiB per pack or purchase, every other kind 1,000,000).
+
+- **AI message packs** are one-time: they last until the end of the IST month they were
+  bought in and never renew. `amount_minor` is the pack price.
+- **Every other kind is recurring**: `amount_minor` is the price per month; optional
+  `amount_minor_quarter` and `amount_minor_year` are the whole-period prices for a quarterly
+  or yearly subscription (when unset, `amount_minor` × 3 or × 12; a subscription with no
+  interval is monthly). All prices exclude GST, which is added at charge. The first
+  purchase covers the rest of the current billing period at the full period price (no
+  proration). The add-on then renews with the subscription until an admin cancels it.
+- **Renewal**: when the subscription's period moves forward (the one place that records it,
+  `commitTransition` in `src/lib/billing/subscriptions.ts`), each active, renewing add-on
+  that ended with the old period gets one `pending` row for the new period
+  (`add_ons.renews_add_on_id` is unique, so a replayed webhook or a second worker adds
+  nothing), then it is charged like a purchase: ok → active, rejected → failed, unknown →
+  pending for the reconciliation sweep (never re-sent, never granted without the provider's
+  add-on). A failed renewal sends owners and admins one `billing` notification; nothing in
+  use is removed or disconnected, only new additions over the limit are refused.
+- **Cancel**: the add-on stays active until its period ends and is not renewed. A
+  suspended or cancelled subscription, a scheduled downgrade taking effect, or a move to
+  Free renews nothing. A pack removed from `BILLING_ADDON_PRICES` is not renewed (one
+  notification). Add-ons bought before recurring add-ons shipped end with their period.
 
 ## Where each limit is enforced
 
