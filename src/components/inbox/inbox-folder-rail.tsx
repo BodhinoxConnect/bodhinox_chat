@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  Plus,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -27,6 +29,10 @@ export interface RailItem {
   title?: string;
   selected: boolean;
   onPick: () => void;
+  /** Offered on hover (a label or tag the member may delete); the caller confirms first. */
+  onDelete?: () => void;
+  /** The delete button's accessible name ("Delete label Urgent"). */
+  deleteLabel?: string;
 }
 
 export interface RailSection {
@@ -40,6 +46,8 @@ export interface RailSection {
   /** The heading icon's tile colour. */
   tone?: PanelTone;
   items: RailItem[];
+  /** A "+" on the heading (create a label or tag); the section then shows even while empty. */
+  add?: { label: string; onAdd: () => void };
 }
 
 const COLLAPSED_KEY = 'wacrm:inbox:folder-rail-collapsed';
@@ -253,7 +261,7 @@ export function InboxFolderRail({
             data-rail-group={index === 1 ? '' : undefined}
           >
             {group.map((section) => {
-              if (section.items.length === 0) return null;
+              if (section.items.length === 0 && !section.add) return null;
               const open =
                 !section.title ||
                 !(folds[section.key] ?? section.defaultFolded ?? true);
@@ -264,12 +272,14 @@ export function InboxFolderRail({
                   data-rail-section={section.key}
                 >
                   {section.title && (
+                    <div className="group/heading relative">
                     <button
                       type="button"
                       aria-expanded={open}
                       onClick={() => setFold(section.key, open)}
                       className={cn(
                         'hover:bg-card flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2',
+                        section.add && 'pr-8',
                         !open && section.items.some((item) => item.selected)
                           ? 'text-primary font-semibold'
                           : 'text-foreground/85'
@@ -295,13 +305,30 @@ export function InboxFolderRail({
                         aria-hidden
                       />
                     </button>
+                    {section.add && (
+                      <RailTip label={section.add.label}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!open) setFold(section.key, false);
+                            section.add?.onAdd();
+                          }}
+                          aria-label={section.add.label}
+                          data-rail-add={section.key}
+                          className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2"
+                        >
+                          <Plus className="size-3.5" aria-hidden />
+                        </button>
+                      </RailTip>
+                    )}
+                    </div>
                   )}
                   {open && (
                     <ul
                       className={cn('space-y-px', section.title && 'pb-1 pl-2')}
                     >
                       {section.items.map((item) => (
-                        <li key={item.key}>
+                        <li key={item.key} className="group/item relative">
                           <button
                             type="button"
                             aria-pressed={item.selected}
@@ -333,11 +360,28 @@ export function InboxFolderRail({
                               />
                             )}
                             {item.count !== undefined && (
-                              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                              <span
+                                className={cn(
+                                  'text-muted-foreground shrink-0 text-xs tabular-nums',
+                                  item.onDelete && 'group-hover/item:invisible group-focus-within/item:invisible pointer-coarse:invisible'
+                                )}
+                              >
                                 {item.count}
                               </span>
                             )}
                           </button>
+                          {item.onDelete && (
+                            <button
+                              type="button"
+                              onClick={item.onDelete}
+                              aria-label={item.deleteLabel}
+                              title={item.deleteLabel}
+                              data-rail-delete={item.key}
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 transition-[opacity,color,background-color] duration-150 group-hover/item:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 pointer-coarse:opacity-100"
+                            >
+                              <Trash2 className="size-3.5" aria-hidden />
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>

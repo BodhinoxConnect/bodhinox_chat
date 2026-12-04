@@ -30,7 +30,11 @@ import {
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
-import { LabelDot } from '@/components/inbox/label-picker';
+import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
+import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useAuth } from '@/hooks/use-auth';
+import { LABEL_COLORS } from '@/types';
 import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
 import { InboxFolderRail, useRailCollapsed, type RailItem, type RailSection } from '@/components/inbox/inbox-folder-rail';
 import type { ConversationLabel } from '@/lib/inbox/labels';
@@ -224,6 +228,18 @@ const MAX_BULK = 5000;
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
 const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', ...TAB_VIEWS];
+
+// The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
+const TAG_COLOURS = [
+  { name: 'red', hex: '#ef4444' },
+  { name: 'orange', hex: '#f97316' },
+  { name: 'amber', hex: '#f59e0b' },
+  { name: 'green', hex: '#10b981' },
+  { name: 'teal', hex: '#06b6d4' },
+  { name: 'blue', hex: '#3b82f6' },
+  { name: 'violet', hex: '#8b5cf6' },
+  { name: 'pink', hex: '#ec4899' },
+];
 
 export function ConversationList({
   activeConversationId,
@@ -426,6 +442,8 @@ export function ConversationList({
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
   const [tags, setTags] = useState<Tag[]>([]);
+  // Bumped after the rail creates or deletes a tag, so the list reloads them.
+  const [tagsVersion, setTagsVersion] = useState(0);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   // WhatsApp consent (opt-in / opt-out); not part of saved views.
@@ -571,7 +589,63 @@ export function ConversationList({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tagsVersion]);
+
+  // Create and delete labels and tags from the rail. Labels: agents and above, through
+  // /api/inbox/labels. Tags: admins and above (the tags resource's write role), as in Settings.
+  const { user, accountId, canSendMessages, canManageMembers } = useAuth();
+  const confirm = useConfirm();
+  const tLabels = useTranslations('Inbox.labels');
+  const tTags = useTranslations('Settings.tagsAndFields');
+  const tNewMessage = useTranslations('Inbox.newMessage');
+  const [creating, setCreating] = useState<'label' | 'tag' | null>(null);
+  const createLabel = async (name: string, color: string) => {
+    const res = await authFetch('/api/inbox/labels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, color }),
+    }).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as { code?: string } | null;
+    if (!res?.ok) {
+      toast.error(body?.code === 'name_taken' ? tLabels('nameTaken') : body?.code === 'limit' ? tLabels('limit') : tLabels('failed'));
+      return false;
+    }
+    folders?.reloadLabels();
+    return true;
+  };
+  const deleteLabel = async (id: string, name: string, value: InboxFilter) => {
+    if (!(await confirm({ title: tLabels('confirmDelete', { name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
+    const res = await authFetch(`/api/inbox/labels/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+    if (!res?.ok) {
+      toast.error(tLabels('failed'));
+      return;
+    }
+    if (filter === value) selectFilter('all');
+    folders?.reloadLabels();
+  };
+  const createTag = async (name: string, color: string) => {
+    if (!user || !accountId) return false;
+    // account_id is mandatory on every account-scoped insert (NOT NULL + row rules, no default).
+    const { error } = await createClient().from('tags').insert({ user_id: user.id, account_id: accountId, name, color });
+    if (error) {
+      toast.error(tTags('failedToCreateTag'));
+      return false;
+    }
+    toast.success(tTags('tagCreated'));
+    setTagsVersion((v) => v + 1);
+    return true;
+  };
+  const deleteTag = async (tag: Tag) => {
+    if (!(await confirm({ title: tTags('deleteConfirm', { name: tag.name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
+    const { error } = await createClient().from('tags').delete().eq('id', tag.id);
+    if (error) {
+      toast.error(tTags('failedToDeleteTag'));
+      return;
+    }
+    toast.success(tTags('tagDeleted'));
+    setSelectedTagIds((ids) => ids.filter((id) => id !== tag.id));
+    setTagsVersion((v) => v + 1);
+  };
 
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
@@ -1493,11 +1567,18 @@ export function ConversationList({
       title: tFolders('labels'),
       items: folderEntries
         .filter((entry) => entry.color)
-        .map((entry) => ({
-          ...folderItem(entry.value, entry.label, entry.count),
-          mark: <LabelDot color={entry.color!} />,
-          onPick: () => pickFolder(filter === entry.value ? 'all' : entry.value),
-        })),
+        .map((entry) => {
+          const id = labelOfFilter(entry.value);
+          return {
+            ...folderItem(entry.value, entry.label, entry.count),
+            mark: <LabelDot color={entry.color!} />,
+            onPick: () => pickFolder(filter === entry.value ? 'all' : entry.value),
+            ...(canSendMessages && id
+              ? { onDelete: () => void deleteLabel(id, entry.label, entry.value), deleteLabel: tLabels('deleteLabel', { name: entry.label }) }
+              : {}),
+          };
+        }),
+      ...(canSendMessages && folders ? { add: { label: tLabels('add'), onAdd: () => setCreating('label') } } : {}),
     },
     {
       key: 'tags',
@@ -1512,7 +1593,9 @@ export function ConversationList({
         mark: swatch(tag.color),
         selected: selectedTagIds.includes(tag.id),
         onPick: () => toggleTag(tag.id),
+        ...(canManageMembers ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
       })),
+      ...(canManageMembers ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
     },
     {
       key: 'views',
@@ -1642,6 +1725,24 @@ export function ConversationList({
       {stripInHeader && createPortal(combinedHeader ? headerBar : windowStrip, headerSlot)}
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
+      <RailCreateDialog
+        open={creating !== null}
+        onOpenChange={(open) => !open && setCreating(null)}
+        title={creating === 'tag' ? tTags('addTag') : tLabels('add')}
+        nameLabel={creating === 'tag' ? tTags('tagNameLabel') : tLabels('name')}
+        colourLabel={tLabels('color')}
+        submitLabel={creating === 'tag' ? tTags('addTag') : tLabels('add')}
+        cancelLabel={tNewMessage('cancel')}
+        key={creating ?? 'closed'}
+        colours={
+          creating === 'tag'
+            ? TAG_COLOURS.map((c) => ({ value: c.hex, label: tLabels(`colors.${c.name}`), hex: c.hex }))
+            : LABEL_COLORS.map((c) => ({ value: c, label: tLabels(`colors.${c}`), className: LABEL_DOT_CLASS[c] }))
+        }
+        defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
+        maxLength={creating === 'tag' ? 50 : 40}
+        onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
+      />
       {listHead}
 
       {/* Conversation Items.
