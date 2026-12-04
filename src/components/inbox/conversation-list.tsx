@@ -11,7 +11,7 @@ import { contactHandle } from '@/lib/whatsapp/wa-identity';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
-import { savedViewChannel } from '@/lib/inbox/saved-filters';
+import { MAX_SAVED_FILTER_NAME, savedViewChannel, viewsForScope } from '@/lib/inbox/saved-filters';
 import {
   labelFilter,
   labelOfFilter,
@@ -64,7 +64,8 @@ import {
   Mail,
   MailOpen,
   SlidersHorizontal,
-  ChevronDown,
+  ListChecks,
+  Activity,
   X,
   Bot,
   Clock,
@@ -78,6 +79,7 @@ import {
   BellOff,
   CheckCheck,
   AtSign,
+  SquareCheck,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -98,9 +100,7 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -113,6 +113,7 @@ import {
 } from '@/lib/inbox/lifecycle-view';
 import type { ConversationLifecycleState } from '@/types';
 import {
+  canSaveInboxView,
   SavedFilterChips,
   SavedFiltersMenu,
   useSavedFilters,
@@ -214,6 +215,7 @@ export function ConversationList({
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
   const tFolders = useTranslations('Inbox.folders');
+  const tSaved = useTranslations('Inbox.savedFilters');
   const tl = useTranslations('InboxLifecycle');
   const tn = useTranslations('whatsappNumbers');
   const tci = useTranslations('Inbox.channelInbox');
@@ -716,7 +718,49 @@ export function ConversationList({
   // Everything that narrows the list besides the view, channel and sort: the "+ Filter" picker.
   const consentLabel = (value: ConsentFilter) =>
     value === 'any' ? tConsent('any') : tConsent(value === 'opted_in' ? 'optedIn' : value === 'opted_out' ? 'optedOut' : 'none');
+  // Views that are not a folder or a status tab: one pick, shown as a removable chip.
+  const viewOptions = [
+    ...FILTER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
+    ...FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
+  ];
   const filterCategories: FilterCategory[] = [
+    {
+      id: 'status',
+      label: t('filterStatus'),
+      icon: <ListChecks />,
+      options: viewOptions.map((opt) => ({
+        id: opt.value,
+        label: opt.label,
+        reset: opt.value === 'all',
+        hint: viewCount(opt.value)?.toString(),
+        selected: filter === opt.value,
+        onSelect: () => selectFilter(opt.value),
+      })),
+    },
+    {
+      id: 'session',
+      label: t('session'),
+      icon: <Clock />,
+      options: (['all', 'active', 'expired'] as const).map((value) => ({
+        id: value,
+        label: t(value === 'all' ? 'allSessions' : value === 'active' ? 'sessionActive' : 'sessionExpired'),
+        reset: value === 'all',
+        hint: value === 'expired' ? String(sessionCounts.expired) : undefined,
+        selected: sessionFilter === value,
+        onSelect: () => setSessionFilter(value),
+      })),
+    },
+    {
+      id: 'lifecycle',
+      label: t('lifecycle'),
+      icon: <Activity />,
+      options: LIFECYCLE_OPTIONS.map((opt) => ({
+        id: opt.value,
+        label: opt.label,
+        selected: filter === opt.value,
+        onSelect: () => selectFilter(filter === opt.value ? 'all' : opt.value),
+      })),
+    },
     {
       id: 'consent',
       label: tConsent('filter'),
@@ -835,7 +879,12 @@ export function ConversationList({
         ]
       : []),
   ];
+  // A view picked in the builder (not a folder or status tab, which show their own state) and an expired-window pick.
+  const viewPicked = filter !== 'all' && !TAB_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
+  const expiredPicked = sessionFilter === 'expired';
   const pickedCount =
+    (viewPicked ? 1 : 0) +
+    (expiredPicked ? 1 : 0) +
     selectedTagIds.length +
     (selectedCompany !== null ? 1 : 0) +
     (activeNumberFilter !== null ? 1 : 0) +
@@ -908,76 +957,21 @@ export function ConversationList({
     </div>
   );
 
-  const chipClass = (on: boolean) =>
-    cn(
-      'inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1',
-      on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-    );
-  const inMoreMenu = (filter !== 'all' && !TAB_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter)) || sessionFilter === 'expired';
-
-  // Every view that is not a tab or folder: unread, waiting, expiring soon, open/resolved, favourites, failed, lifecycle.
-  const moreViews = (
-    <DropdownMenu>
-      <DropdownMenuTrigger data-view-menu className={cn(chipClass(inMoreMenu), 'gap-1')}>
-        <span className="max-w-32 truncate">
-          {sessionFilter === 'expired' && filter === 'all' ? t('sessionExpired') : inMoreMenu ? (activeFilter?.label ?? t('moreViews')) : t('moreViews')}
-        </span>
-        <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="border-border bg-popover max-h-[70vh] w-60 overflow-y-auto">
-        {FILTER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)).map((opt) => (
-          <DropdownMenuItem
-            key={opt.value}
-            onClick={() => {
-              if (opt.value === 'all') setSessionFilter('all');
-              selectFilter(opt.value);
-            }}
-            className={cn('gap-3 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-          >
-            <span className="flex-1">{opt.label}</span>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-border" />
-        <DropdownMenuItem
-          onClick={() => setSessionFilter(sessionFilter === 'expired' ? 'all' : 'expired')}
-          className={cn('gap-3 text-sm', sessionFilter === 'expired' ? 'text-primary' : 'text-popover-foreground')}
-        >
-          <span className="flex-1">{t('sessionExpired')}</span>
-          <span className="text-muted-foreground text-xs tabular-nums">{sessionCounts.expired}</span>
-        </DropdownMenuItem>
-        {FOLDER_OPTIONS.length > 0 && (
-          <>
-            <DropdownMenuSeparator className="bg-border" />
-            {FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)).map((opt) => (
-              <DropdownMenuItem
-                key={opt.value}
-                onClick={() => selectFilter(opt.value)}
-                className={cn('gap-3 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-              >
-                <span className="flex-1">{opt.label}</span>
-              </DropdownMenuItem>
-            ))}
-          </>
-        )}
-        <DropdownMenuSeparator className="bg-border" />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('lifecycle')}</DropdownMenuLabel>
-          {LIFECYCLE_OPTIONS.map((opt) => (
-            <DropdownMenuItem
-              key={opt.value}
-              onClick={() => selectFilter(opt.value)}
-              className={cn('text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-            >
-              {opt.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   const pickedChips = (
     <>
+      {viewPicked && (
+        <button type="button" data-view-chip={filter} onClick={() => selectFilter('all')} className={chip}>
+          <span className="max-w-32 truncate">{activeFilter?.label ?? t('views')}</span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
+      {expiredPicked && (
+        <button type="button" onClick={() => setSessionFilter('all')} className={chip}>
+          <Clock className="h-3 w-3" aria-hidden />
+          <span className="max-w-28 truncate">{t('sessionExpired')}</span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
       {agentFilter.agent && (
         <button type="button" data-agent-filter onClick={() => agentFilter.setAgent(null)} className={chip}>
           <span className="max-w-40 truncate">
@@ -1026,22 +1020,32 @@ export function ConversationList({
   // Only real chips, each with its own ×. The channel toggle and status tabs already show their own state.
   const hasPickedChips = pickedCount > 0;
 
+  // The builder's footer: clear what it picked, or save every current filter as a private view.
+  const clearPicked = () => {
+    if (viewPicked) selectFilter('all');
+    if (expiredPicked) setSessionFilter('all');
+    setSelectedTagIds([]);
+    setSelectedCompany(null);
+    setNumberFilter(null);
+    setAccountFilter(null);
+    setAgentFilter(null);
+    setConsentFilter('any');
+  };
+  const viewSave =
+    savedStore.loaded && canSaveInboxView(savedStore.allViews, currentFilters, scope)
+      ? {
+          label: t('saveAsView'),
+          placeholder: tSaved('namePlaceholder'),
+          maxLength: MAX_SAVED_FILTER_NAME,
+          onSaveNamed: (name: string) => savedStore.save(name, currentFilters),
+        }
+      : null;
+
+  // Search row: the builder, saved views and a new message beside the search box.
   const tools = (
     <>
-      <InboxFilterPicker categories={filterCategories} activeCount={pickedCount} iconOnly />
+      <InboxFilterPicker categories={filterCategories} activeCount={pickedCount} iconOnly onClear={clearPicked} save={viewSave} />
       <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
-      {headerAction}
-      {canBulk && (
-        <button
-          type="button"
-          onClick={() => (selecting ? clearSelection() : setSelectMode(true))}
-          aria-pressed={selecting}
-          data-select-mode
-          className="text-primary inline-flex h-11 shrink-0 items-center rounded-lg px-2 text-sm font-medium"
-        >
-          {selecting ? t('done') : t('select')}
-        </button>
-      )}
       {onNewMessage && (
         <button
           type="button"
@@ -1052,6 +1056,28 @@ export function ConversationList({
           className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
         >
           <SquarePen className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+    </>
+  );
+  // Folder row: message search and select mode after the folder chips.
+  const rowTools = (
+    <>
+      {headerAction}
+      {canBulk && (
+        <button
+          type="button"
+          onClick={() => (selecting ? clearSelection() : setSelectMode(true))}
+          aria-pressed={selecting}
+          aria-label={selecting ? t('done') : t('select')}
+          title={selecting ? t('done') : t('select')}
+          data-select-mode
+          className={cn(
+            'inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
+            selecting ? 'text-primary px-2 text-sm font-medium' : 'text-muted-foreground hover:bg-muted hover:text-foreground size-8 pointer-coarse:size-11'
+          )}
+        >
+          {selecting ? t('done') : <SquareCheck className="h-4 w-4" aria-hidden />}
         </button>
       )}
     </>
@@ -1132,25 +1158,32 @@ export function ConversationList({
   const listHead = (
     <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        <div className="flex min-w-0 items-center justify-end gap-0.5">
-          {moreViews}
+        <div className="flex min-w-0 items-center gap-0.5">
+          <div className="min-w-0 flex-1 pr-1">{searchBox}</div>
           {tools}
         </div>
         {!stripInHeader && windowStrip}
-        {searchBox}
-        <InboxFolderBar
-          entries={folderEntries}
-          active={filter}
-          label={tFolders('title')}
-          onPick={(value) => {
-            if (value === 'all') setSessionFilter('all');
-            selectFilter(value);
-          }}
-        />
+        <div className="flex min-w-0 items-center gap-0.5">
+          <div className="min-w-0 flex-1">
+            <InboxFolderBar
+              entries={folderEntries}
+              active={filter}
+              label={tFolders('title')}
+              onPick={(value) => {
+                if (value === 'all') setSessionFilter('all');
+                selectFilter(value);
+              }}
+            />
+          </div>
+          {rowTools}
+        </div>
         {channelTabs}
-        <SavedFilterChips store={savedStore} current={currentFilters} onApply={applySavedFilters} scope={scope} />
-        {hasPickedChips && (
-          <div className="-mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">{pickedChips}</div>
+        {/* One chip bar: the filters in use (each with its ×), then the saved views. */}
+        {(hasPickedChips || viewsForScope(savedStore.allViews, scope).length > 0) && (
+          <div data-filter-chips className="-mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
+            {pickedChips}
+            <SavedFilterChips store={savedStore} current={currentFilters} onApply={applySavedFilters} scope={scope} embedded />
+          </div>
         )}
       </div>
       {statusTabBar}

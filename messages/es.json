@@ -438,6 +438,9 @@
       "slaOverdue": "Vencido hace {value}{unit, select, m {min} h {h} other {d}}",
       "filterMyTeam": "Mi equipo",
       "addFilter": "Filtro",
+      "filterStatus": "Estado",
+      "saveAsView": "Guardar como vista",
+      "saveView": "Guardar",
       "filterSearch": "Buscar filtros",
       "noFilterMatches": "No hay filtros que coincidan",
       "title": "Bandeja de entrada",
@@ -629,7 +632,12 @@
       "addNote": "Añadir nota",
       "newOrder": "Nuevo pedido",
       "newQuote": "Nuevo presupuesto",
-      "newDeal": "Nuevo negocio"
+      "newDeal": "Nuevo negocio",
+      "windowClosedShort": "Fuera de la ventana de 24 horas",
+      "useTemplate": "Usar plantilla",
+      "windowOpen": "Quedan {time} de la ventana de 24 horas",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "Respuestas rápidas (o escribe /)"
     },
     "bubble": {
       "photo": "Foto",
@@ -1758,6 +1766,8 @@
         "owner": "Responsable",
         "city": "Ciudad",
         "lastSeen": "Última actividad",
+        "created": "Fecha de alta",
+        "picker": "Columnas",
         "actions": "Acciones"
       },
       "badges": {
@@ -1773,7 +1783,8 @@
         "optedOut": "Dado de baja",
         "clear": "Borrar",
         "clearAll": "Borrar búsqueda y filtros",
-        "title": "Filtros"
+        "title": "Filtros",
+        "saveSegment": "Guardar como segmento"
       },
       "sort": {
         "label": "Ordenar: {order}",
