@@ -230,9 +230,12 @@ export async function createScheduledReply(ctx: TenantContext, input: { conversa
 export async function listScheduledReplies(ctx: TenantContext, conversationId: string): Promise<ScheduledReply[]> {
   const me = member(ctx);
   if (!UUID.test(conversationId)) throw invalid();
+  // Nothing for a conversation this member cannot see (agent visibility, per-channel access).
   const rows = await withTenant(me, (tx) => tx.$queryRaw<Row[]>(Prisma.sql`
     SELECT ${COLUMNS} FROM scheduled_replies
     WHERE account_id=${me.accountId}::uuid AND conversation_id=${conversationId}::uuid
+      AND EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=scheduled_replies.account_id
+        AND c.id=scheduled_replies.conversation_id AND ${conversationVisible('c')})
       AND (status IN ('pending','sending','unknown') OR (status IN ('failed','skipped') AND updated_at > now() - interval '7 days'))
     ORDER BY send_at, id LIMIT 100`));
   return rows.map(toDto);
@@ -240,8 +243,9 @@ export async function listScheduledReplies(ctx: TenantContext, conversationId: s
 
 async function loadOwnRow(me: Member, id: string): Promise<{ status: string; channel: Channel; conversation_id: string; content: string; send_at: Date; created_at?: Date }> {
   const rows = await withTenant(me, (tx) => tx.$queryRaw<{ status: string; channel: Channel; conversation_id: string; content: string; send_at: Date; created_at?: Date }[]>`
-    SELECT status, channel, conversation_id::text AS conversation_id, content, send_at, created_at FROM scheduled_replies
-    WHERE account_id=${me.accountId}::uuid AND id=${id}::uuid`);
+    SELECT r.status, r.channel, r.conversation_id::text AS conversation_id, r.content, r.send_at, r.created_at FROM scheduled_replies r
+    JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
+    WHERE r.account_id=${me.accountId}::uuid AND r.id=${id}::uuid AND ${conversationVisible('c')}`);
   if (!rows.length) throw new ScheduledReplyError('notFound', 404);
   return rows[0];
 }

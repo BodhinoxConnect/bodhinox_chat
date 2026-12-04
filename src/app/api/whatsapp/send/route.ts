@@ -19,6 +19,7 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
+import { allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
@@ -201,6 +202,8 @@ export async function POST(request: Request) {
       try {
         const requested = typeof whatsappConfigIdInput === 'string' && whatsappConfigIdInput ? whatsappConfigIdInput : null
         numberId = (await loadSenderConfig(db, accountId, requested)).id
+        // Per-channel team access: a member limited to other numbers cannot open a chat on this one.
+        if (!allowsNumber(await channelAccessFor({ accountId, userId, role }), numberId)) throw new NoNumberError('not_found')
       } catch (err) {
         if (err instanceof NoNumberError) {
           return NextResponse.json(

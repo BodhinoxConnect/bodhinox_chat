@@ -9,6 +9,13 @@ vi.mock('@/lib/platform/demo', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/platform/demo')>()),
   storeDemoReply,
 }))
+// Per-channel team access: the numbers the caller may send from (null = every number).
+const channelAccess = vi.hoisted(() => ({ allowed: null as string[] | null }))
+vi.mock('@/lib/inbox/channel-access', () => ({
+  channelAccessFor: async () => (channelAccess.allowed
+    ? { restricted: true, whatsapp: new Set(channelAccess.allowed), instagram: new Set() } : { restricted: false }),
+  allowsNumber: (access: { restricted: boolean; whatsapp?: Set<string> }, id: string) => !access.restricted || !!access.whatsapp?.has(id),
+}))
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 
@@ -544,6 +551,20 @@ describe('POST /api/whatsapp/send — contact_id with two numbers', () => {
     expect(res.status).toBe(404)
     expect(conversationInserts).toHaveLength(0)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('refuses a number outside the channels of a limited member before anything is created or sent', async () => {
+    callerRole = 'agent'
+    channelAccess.allowed = [NUMBER_A]
+    try {
+      const res = await postContactTemplate({ whatsapp_config_id: NUMBER_B })
+      expect(res.status).toBe(404)
+      expect(conversationInserts).toHaveLength(0)
+      expect(sendTemplateMessage).not.toHaveBeenCalled()
+      expect((await postContactTemplate({ whatsapp_config_id: NUMBER_A })).status).toBe(200)
+    } finally {
+      channelAccess.allowed = null
+    }
   })
 
   it('refuses a disconnected number with 409 before anything is created or sent', async () => {

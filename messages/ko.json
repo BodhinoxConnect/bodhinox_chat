@@ -4826,7 +4826,24 @@
       "maskFailed": "전화번호 가리기 설정을 업데이트하지 못했습니다",
       "maskMenuOff": "전화번호 가리기",
       "maskMenuOn": "전체 전화번호 표시",
-      "memberActions": "{name}에 대한 추가 작업"
+      "memberActions": "{name}에 대한 추가 작업",
+      "channels": {
+        "menu": "채널",
+        "title": "{name}의 채널",
+        "description": "이 멤버가 보고 답장할 수 있는 채팅을 제한합니다. 연락처, 캠페인, 플로우, 설정은 제한되지 않습니다.",
+        "all": "모든 채널",
+        "selected": "선택한 채널",
+        "modeLabel": "채널 접근",
+        "whatsapp": "WhatsApp 번호",
+        "instagram": "Instagram 계정",
+        "noneWarning": "선택한 채널이 없습니다: 이 멤버는 어떤 채팅도 볼 수 없습니다.",
+        "save": "저장",
+        "cancel": "취소",
+        "savedToast": "{name}의 채널을 업데이트했습니다",
+        "saveFailed": "채널을 업데이트하지 못했습니다",
+        "badge": "{count, plural, other {채널 #개}}",
+        "badgeNone": "채널 없음"
+      }
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",

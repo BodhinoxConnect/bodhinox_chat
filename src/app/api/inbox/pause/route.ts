@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import {
   AutomationPauseError,
   parsePauseRequest,
@@ -32,9 +33,11 @@ export async function POST(request: Request) {
     const body = parsePauseRequest(await request.json().catch(() => null));
     if (!body) return invalid();
     const result = await withTenant(tenantOf(ctx), async (tx) => {
-      // As the member, under RLS: another workspace's conversation is simply not found.
+      // As the member, under RLS: another workspace's conversation, or one hidden from the
+      // member (agent visibility, per-channel team access), is simply not found.
       const [conversation] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text AS contact_id
-        FROM conversations WHERE account_id=${ctx.accountId}::uuid AND id=${body.conversationId}::uuid`;
+        FROM conversations WHERE account_id=${ctx.accountId}::uuid AND id=${body.conversationId}::uuid
+          AND ${conversationVisible('conversations')}`;
       if (!conversation) return null;
       const target = body.scope === 'contact' && conversation.contact_id
         ? { contactId: conversation.contact_id } : { conversationId: body.conversationId };

@@ -10,17 +10,20 @@ import { resolveSession } from '@/lib/auth/session';
 import { getWorkspaceChannels } from '@/lib/channels/workspace';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { isUuid } from '@/lib/inbox/saved-filters';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import type { Channel } from '@/types';
 import { channelOfConversation, inboxRedirectTarget, toSearchParams, type InboxScope } from './inbox-scope';
 
 /**
  * The channel of one of this workspace's conversations, or null when the id
- * is not a conversation of `accountId` (RLS and the account filter both apply).
+ * is not a conversation of `accountId` the member may see (RLS, the account
+ * filter and the member's visibility all apply).
  */
 export async function conversationChannelById(tx: TenantTransaction, accountId: string, conversationId: string): Promise<Channel | null> {
   if (!isUuid(conversationId)) return null;
   const rows = await tx.$queryRaw<{ channel: string | null }[]>(Prisma.sql`
-    SELECT channel FROM conversations WHERE id=${conversationId}::uuid AND account_id=${accountId}::uuid`);
+    SELECT channel FROM conversations WHERE id=${conversationId}::uuid AND account_id=${accountId}::uuid
+      AND ${conversationVisible('conversations')}`);
   return rows[0] ? channelOfConversation(rows[0]) : null;
 }
 

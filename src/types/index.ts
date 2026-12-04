@@ -77,6 +77,11 @@ export interface AccountMember {
   joined_at: string;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
+  /**
+   * Present for admins only: the member's channel list (per-channel team access),
+   * or null for every channel. Empty lists mean no channels.
+   */
+  channels?: { whatsapp: string[]; instagram: string[] } | null;
 }
 
 export interface Contact {

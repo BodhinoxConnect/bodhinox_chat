@@ -13,6 +13,7 @@ import type {
   LegacyData,
 } from '@/lib/data/types';
 import { compileMutation, compileSelect, resourceReferences } from './query';
+import { conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
@@ -95,8 +96,11 @@ export async function validateReferences(
           : target.table === 'profiles'
             ? null
             : 'account_id';
+      // A limited agent or viewer may not attach a record to a conversation they cannot see.
+      const visible = target.table === 'conversations' && visibilityRestricted(context.role)
+        ? ` AND ${conversationVisibleSql('ref')}` : '';
       const text = scope
-        ? `SELECT 1 FROM "${target.table}" WHERE "${reference.column}" = $1::uuid AND "${scope}" = $2::uuid LIMIT 1`
+        ? `SELECT 1 FROM "${target.table}" ref WHERE ref."${reference.column}" = $1::uuid AND ref."${scope}" = $2::uuid${visible} LIMIT 1`
         : `SELECT 1 FROM profiles p JOIN account_memberships m ON m.user_id=p.user_id WHERE p."${reference.column}"=$1::uuid AND m.account_id=$2::uuid LIMIT 1`;
       const found = await tx.$queryRawUnsafe<Row[]>(
         text,

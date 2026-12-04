@@ -79,7 +79,8 @@ export async function markConversationsUnread(
  * assignee must still be able to own conversations (owner, admin or agent):
  * the rule the shared assign action applies (src/lib/actions/assign.ts
  * resolveAssignee, routing.ts eligibleMembers), so a viewer or a removed member
- * is refused.
+ * is refused. A conversation on a channel the assignee is not allowed
+ * (per-channel team access, channel-access.ts) is left unchanged.
  */
 export async function assignConversations(
   tx: TenantTransaction,
@@ -98,6 +99,9 @@ export async function assignConversations(
     UPDATE conversations SET assigned_agent_id = ${agentId}::uuid
     WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid
       AND assigned_agent_id IS DISTINCT FROM ${agentId}::uuid AND ${conversationVisible('conversations')}
+      AND (${agentId}::uuid IS NULL OR member_channel_allows(conversations.account_id, ${agentId}::uuid,
+        (SELECT m.role FROM account_memberships m WHERE m.account_id=conversations.account_id AND m.user_id=${agentId}::uuid),
+        conversations.channel, conversations.whatsapp_config_id, conversations.instagram_account_id))
     RETURNING id::text AS id`;
   return rows.map((row) => row.id);
 }

@@ -26,7 +26,7 @@ const tx = {
     h.queried.push(sql);
     if (sql.includes('FOR UPDATE OF s SKIP LOCKED')) { const next = h.due.shift(); return next ? [next] : []; }
     if (sql.includes('FROM account_lifecycle')) return [{ block_manual: h.manualBlocked }];
-    if (sql.includes('send_at, created_at FROM scheduled_replies')) return h.ownRow ? [h.ownRow] : [];
+    if (sql.includes('created_at FROM scheduled_replies')) return h.ownRow ? [h.ownRow] : [];
     if (sql.includes('INSERT INTO messages')) return [{ id: 'message-row' }];
     if (sql.includes('FROM outbound_intents')) return h.intentRows;
     if (sql.includes('FROM conversations WHERE')) return h.channelRows;

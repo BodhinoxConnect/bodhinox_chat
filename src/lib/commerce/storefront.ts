@@ -18,6 +18,7 @@
  * repeated. Logs carry ids and codes only, never the token or the URL.
  */
 import { createHash } from 'node:crypto';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -221,7 +222,8 @@ export async function sendStaffStorefrontLink(ctx: TenantContext & { userId: str
   const session = await worker({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, async (tx) => {
     const [conversation] = await tx.$queryRaw<{ contact_id: string | null; whatsapp_config_id: string | null }[]>`
       SELECT contact_id::text AS contact_id, whatsapp_config_id::text AS whatsapp_config_id FROM conversations
-      WHERE account_id=${ctx.accountId}::uuid AND id=${input.conversationId}::uuid`;
+      WHERE account_id=${ctx.accountId}::uuid AND id=${input.conversationId}::uuid
+        AND ${conversationVisible('conversations')}`; // hidden from this member (visibility, channel access): not found
     if (!conversation?.contact_id) throw new StoreError('contact_not_found');
     await assertStoreOpenTx(tx, ctx.accountId, input.purpose);
     const orderId = input.purpose === 'status' ? await latestOrderId(tx, ctx.accountId, conversation.contact_id) : null;
