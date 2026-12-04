@@ -15,7 +15,7 @@ SET LOCAL lock_timeout = '5s';
 -- Daily analytics rows of the moved workspaces were bucketed by UTC days. They are derived data: deleting
 -- them makes the dashboards compute those days live in India days (as they do for any day not rolled yet),
 -- and the nightly rollup re-rolls recent days. No customer data is touched.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20261216000000_workspace_time_zone_default.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20261217000000_workspace_time_zone_default.
 
 ALTER TABLE workspace_inbox_settings ALTER COLUMN timezone SET DEFAULT 'Asia/Kolkata';
 

@@ -16,7 +16,7 @@ const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
 if (appUrl) process.env.DATABASE_URL = appUrl;
-const migration = readFileSync('prisma/migrations/20261216000000_workspace_time_zone_default/migration.sql', 'utf8')
+const migration = readFileSync('prisma/migrations/20261217000000_workspace_time_zone_default/migration.sql', 'utf8')
   .replace(/^SET LOCAL lock_timeout.*$/m, '');
 
 let db: pg.Client;
