@@ -31,7 +31,7 @@ const COLLAPSED_KEY = 'wacrm:inbox:folder-rail-collapsed';
 
 /**
  * The rail's folded state, remembered in this browser. Without a stored choice it
- * starts open only from 1536px: narrower, the rail beside the list and the contact
+ * starts open from 1280px: narrower, the rail beside the list and the contact
  * panel would squeeze the chat.
  */
 export function useRailCollapsed(): [boolean, (next: boolean) => void] {
@@ -44,7 +44,7 @@ export function useRailCollapsed(): [boolean, (next: boolean) => void] {
       // Storage blocked: the screen width decides.
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice and screen are known only in the browser
-    setCollapsed(stored === null ? !window.matchMedia('(min-width: 1536px)').matches : stored === '1');
+    setCollapsed(stored === null ? !window.matchMedia('(min-width: 1280px)').matches : stored === '1');
   }, []);
   const set = (next: boolean) => {
     setCollapsed(next);
