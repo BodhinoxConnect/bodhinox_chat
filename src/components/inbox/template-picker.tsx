@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import type { MessageTemplate } from "@/types";
+import { templateOnNumber } from "@/components/templates/template-manager-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +40,8 @@ interface TemplatePickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (template: MessageTemplate, values: TemplateSendValues) => void;
+  /** The sending number's WABA: only its templates are listed (templateOnNumber). Absent lists every approved template. */
+  numberWabaId?: string | null;
 }
 
 function renderBodyPreview(body: string, params: string[]): string {
@@ -101,10 +104,12 @@ export function TemplatePicker({
   open,
   onOpenChange,
   onSelect,
+  numberWabaId,
 }: TemplatePickerProps) {
   const t = useTranslations("Inbox.templatePicker");
 
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [loaded, setLoaded] = useState<MessageTemplate[]>([]);
+  const templates = useMemo(() => loaded.filter((tpl) => templateOnNumber(tpl, numberWabaId)), [loaded, numberWabaId]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
   const [params, setParams] = useState<string[]>([]);
@@ -129,7 +134,7 @@ export function TemplatePicker({
 
       if (!user) {
         if (!cancelled) {
-          setTemplates([]);
+          setLoaded([]);
           setLoading(false);
         }
         return;
@@ -148,9 +153,9 @@ export function TemplatePicker({
       if (cancelled) return;
       if (error) {
         console.error("Failed to fetch templates:", error);
-        setTemplates([]);
+        setLoaded([]);
       } else {
-        setTemplates((data as MessageTemplate[]) ?? []);
+        setLoaded((data as MessageTemplate[]) ?? []);
       }
       setLoading(false);
     })();

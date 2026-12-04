@@ -7,12 +7,15 @@
 // GET /api/analytics/instagram, which any member may read (revenue is for
 // agents and above). The Instagram section layout explains a channel that is off.
 // Apple's way (b7): one large title with the range and a By post / By flow
-// segmented control under it.
+// segmented control under it; with two or more Instagram accounts, an account
+// filter beside them narrows every figure (`account`).
 
 import { useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { RangePicker, rangeParams, type RangeValue } from '@/components/analytics/range-picker';
+import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ChartWithTable, DataTable, Panel, ReportState, reportQuery, useReport } from '@/components/analytics/shared';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { PageHeader } from '@/components/ui/page-header';
@@ -41,7 +44,10 @@ export default function InstagramInsightsPage() {
   const format = useFormatter();
   const [range, setRange] = useState<RangeValue>({ preset: '30d' });
   const [by, setBy] = useState<CommentFunnelBy>('post');
-  const report = useReport<InsightsReport>('instagram', reportQuery({ ...rangeParams(range), by }));
+  const accounts = useInstagramAccounts();
+  const [chosenAccount, setChosenAccount] = useState<string | null>(null);
+  const account = effectiveAccountFilter(accounts, chosenAccount);
+  const report = useReport<InsightsReport>('instagram', reportQuery({ ...rangeParams(range), by, account }));
   const funnel = report.data?.funnel ?? null;
   const rate = (row: { optIns: number; comments: number }) => {
     const value = percent(row.optIns, row.comments);
@@ -61,6 +67,7 @@ export default function InstagramInsightsPage() {
         <RangePicker value={range} onChange={setRange} today={range.preset === 'custom' ? undefined : report.data?.range.endDay} />
         <SegmentedControl aria-label={t('range')} value={by} onValueChange={setBy}
           options={[{ value: 'post', label: t('byPost') }, { value: 'flow', label: t('byFlow') }]} />
+        <InstagramAccountFilter accounts={accounts} value={account} onChange={setChosenAccount} />
       </PageHeader>
       <Panel title={by === 'post' ? t('byPost') : t('byFlow')} description={t('clicksNote')}>
         <ReportState loading={report.loading} error={report.error} onRetry={report.retry} empty={!!funnel && funnel.totals.comments === 0}>

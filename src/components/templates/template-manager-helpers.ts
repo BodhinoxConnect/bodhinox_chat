@@ -112,6 +112,17 @@ export function isLocalDraft(tpl: Pick<MessageTemplate, 'meta_template_id'>): bo
   return !tpl.meta_template_id;
 }
 
+/**
+ * Whether a template belongs to a WhatsApp number (its WABA), by the send
+ * route's rule (sender-config.ts): a template or number without a WABA (a
+ * local draft, a template from before multi-number) goes with any number.
+ * `numberWabaId` undefined means no number is chosen: every template.
+ */
+export function templateOnNumber(tpl: { waba_id?: string | null }, numberWabaId: string | null | undefined): boolean {
+  if (numberWabaId === undefined) return true;
+  return !tpl.waba_id || !numberWabaId || tpl.waba_id === numberWabaId;
+}
+
 // ---------------------------------------------------------------------------
 // Editor form state
 // ---------------------------------------------------------------------------

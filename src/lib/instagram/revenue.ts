@@ -17,6 +17,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from '@/lib/analytics/range';
+import { accountFilterSql } from './account-filter';
 import { rangeDays } from './contact-series';
 
 export interface RevenueRow {
@@ -81,9 +82,9 @@ export function summariseRevenue(rows: readonly RevenueRow[], days: readonly str
   return result.sort((a, b) => b.earned - a.earned || a.currency.localeCompare(b.currency));
 }
 
-/** Revenue in a range; `contacts` is the Instagram contact total at the end of the range. */
+/** Revenue in a range (on one Instagram account when given); `contacts` is the Instagram contact total at the end of the range. */
 export async function instagramRevenue(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
-  contacts: number): Promise<InstagramRevenue> {
+  contacts: number, instagramAccountId: string | null = null): Promise<InstagramRevenue> {
   // Payment links are agent-and-above under RLS: ask the database, which applies the same rule.
   const [{ visible }] = await tx.$queryRaw<{ visible: boolean }[]>`SELECT app_write_allowed('agent') AS visible`;
   if (!visible) return { visible: false, currencies: [] };
@@ -96,6 +97,7 @@ export async function instagramRevenue(tx: TenantTransaction, accountId: string,
     LEFT JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
     WHERE p.account_id=${accountId}::uuid AND p.status='paid' AND p.flow_run_id IS NOT NULL AND c.channel='instagram'
       AND p.paid_at >= ${range.from.toISOString()}::timestamptz AND p.paid_at < ${range.to.toISOString()}::timestamptz
+      ${accountFilterSql(Prisma.sql`c.instagram_account_id`, instagramAccountId)}
     LIMIT 50000`);
   return {
     visible: true,

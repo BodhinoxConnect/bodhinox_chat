@@ -3,7 +3,7 @@
 // the caller's own workspace.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ signedIn: true, role: 'viewer', sessions: 0, contexts: [] as unknown[] }));
+const h = vi.hoisted(() => ({ signedIn: true, role: 'viewer', sessions: 0, contexts: [] as unknown[], accounts: [] as unknown[] }));
 vi.mock('@/lib/auth/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/session')>()),
   requireSession: async () => {
@@ -14,12 +14,12 @@ vi.mock('@/lib/auth/session', async (importOriginal) => ({
 }));
 vi.mock('@/lib/instagram/home-summary', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/instagram/home-summary')>()),
-  instagramHomeSummary: async (context: unknown) => { h.contexts.push(context); return { since: 'x', defaults: [], nextMoves: [] }; },
+  instagramHomeSummary: async (context: unknown, _now: unknown, account: unknown) => { h.contexts.push(context); h.accounts.push(account); return { since: 'x', defaults: [], nextMoves: [] }; },
 }));
 
 import { GET } from './route';
 
-const request = () => new Request('https://app.example.test/api/instagram/home');
+const request = (query = '') => new Request(`https://app.example.test/api/instagram/home${query}`);
 const env = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123', INSTAGRAM_APP_SECRET: 's',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'v', APP_URL: 'https://app.example.test',
@@ -28,7 +28,7 @@ const env = {
 beforeEach(() => {
   vi.unstubAllEnvs();
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  h.signedIn = true; h.role = 'viewer'; h.sessions = 0; h.contexts = [];
+  h.signedIn = true; h.role = 'viewer'; h.sessions = 0; h.contexts = []; h.accounts = [];
 });
 
 describe('GET /api/instagram/home', () => {
@@ -51,5 +51,13 @@ describe('GET /api/instagram/home', () => {
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect((await response.json()).summary.since).toBe('x');
     expect(h.contexts).toEqual([{ accountId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222', role: 'viewer' }]);
+  });
+
+  it('passes a well-formed ?account= id and reads a malformed one as every account', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    expect((await GET(request(`?account=${id}`))).status).toBe(200);
+    expect((await GET(request('?account=not-a-uuid'))).status).toBe(200);
+    expect((await GET(request())).status).toBe(200);
+    expect(h.accounts).toEqual([id, null, null]);
   });
 });

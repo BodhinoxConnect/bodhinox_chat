@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { ConversationAccountBadge, conversationAccountLabel, inboxFilterAccounts, NO_ACCOUNT } from './conversation-account';
+import { ConversationAccountBadge, conversationAccountLabel, effectiveAccountFilter, inboxFilterAccounts, InstagramAccountFilter, NO_ACCOUNT } from './conversation-account';
 import type { InstagramAccountOption } from './use-instagram-accounts';
 
 const messages = {
@@ -48,5 +48,20 @@ describe('inboxFilterAccounts', () => {
     expect(inboxFilterAccounts(accounts, [{ instagram_account_id: 'a3' }], null)).toEqual([shop, gone]);
     expect(inboxFilterAccounts(accounts, [], 'a4')).toEqual([shop, quiet]);
     expect(NO_ACCOUNT).toBe('none');
+  });
+});
+
+describe('page account filter (Home, Insights, Default reply)', () => {
+  it('applies a choice only with two or more accounts and while the choice is one of them', () => {
+    expect(effectiveAccountFilter([], 'a1')).toBeNull();
+    expect(effectiveAccountFilter([shop], 'a1')).toBeNull();
+    expect(effectiveAccountFilter([shop, studio], 'a2')).toBe('a2');
+    expect(effectiveAccountFilter([shop, studio], 'gone')).toBeNull();
+    expect(effectiveAccountFilter([shop, studio], null)).toBeNull();
+  });
+
+  it('renders nothing with zero or one account', () => {
+    expect(render(<InstagramAccountFilter accounts={[]} value={null} onChange={() => {}} />)).toBe('');
+    expect(render(<InstagramAccountFilter accounts={[shop]} value={null} onChange={() => {}} />)).toBe('');
   });
 });

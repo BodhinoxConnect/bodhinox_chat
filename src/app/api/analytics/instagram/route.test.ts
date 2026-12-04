@@ -4,7 +4,7 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const h = vi.hoisted(() => ({
   role: 'viewer' as string, signedIn: true, limited: false, tenants: [] as unknown[], calls: [] as unknown[][],
   revenue: [] as unknown[], conversions: [] as unknown[][], flowRows: [] as Array<{ id: string | null }>,
-  ctrWindows: [] as unknown[][],
+  ctrWindows: [] as unknown[][], series: [] as unknown[][],
 }));
 
 vi.mock('@/lib/auth/session', () => ({
@@ -42,11 +42,11 @@ vi.mock('@/lib/instagram/funnel', async (original) => {
 
 vi.mock('@/lib/instagram/contact-series', async (original) => ({
   ...(await original<typeof import('@/lib/instagram/contact-series')>()),
-  instagramContactSeries: async () => [{ day: '2026-11-01', active: 1, inactive: 2, total: 3 }],
+  instagramContactSeries: async (...args: unknown[]) => { h.series.push(args.slice(1)); return [{ day: '2026-11-01', active: 1, inactive: 2, total: 3 }]; },
 }));
 vi.mock('@/lib/instagram/revenue', async (original) => ({
   ...(await original<typeof import('@/lib/instagram/revenue')>()),
-  instagramRevenue: async (...args: unknown[]) => { h.revenue.push(args[3]); return { visible: false, currencies: [] }; },
+  instagramRevenue: async (...args: unknown[]) => { h.revenue.push(args.length > 4 ? [args[3], args[4]] : args[3]); return { visible: false, currencies: [] }; },
 }));
 vi.mock('@/lib/analytics/conversion-log', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/conversion-log')>()),
@@ -66,7 +66,7 @@ const get = (query = '') => GET(new Request(`http://x/api/analytics/instagram?${
 
 beforeEach(() => {
   h.role = 'viewer'; h.signedIn = true; h.limited = false; h.tenants = []; h.calls = [];
-  h.revenue = []; h.conversions = []; h.flowRows = []; h.ctrWindows = [];
+  h.revenue = []; h.conversions = []; h.flowRows = []; h.ctrWindows = []; h.series = [];
 });
 
 describe('GET /api/analytics/instagram', () => {
@@ -98,7 +98,7 @@ describe('GET /api/analytics/instagram', () => {
     const body = await (await get('by=flow')).json();
     expect(body.contacts).toEqual([{ day: '2026-11-01', active: 1, inactive: 2, total: 3 }]);
     expect(body.revenue).toEqual({ visible: false, currencies: [] });
-    expect(h.revenue).toEqual([3]);
+    expect(h.revenue).toEqual([[3, null]]);
     expect(h.conversions[0][0]).toBe(ACCOUNT);
     expect(h.conversions[0][2]).toBe('instagram');
     expect(body.ctr).toEqual({ f1: 25 });
@@ -109,6 +109,18 @@ describe('GET /api/analytics/instagram', () => {
     expect(until.getTime()).toBeGreaterThan(since.getTime());
     // By post there is no per-flow CTR.
     expect((await (await get()).json()).ctr).toEqual({});
+  });
+
+  it('narrows every figure to the ?account= Instagram account, and reads a malformed id as every account', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    expect((await get(`account=${id}`)).status).toBe(200);
+    expect(h.calls[0][3]).toBe(id);
+    expect(h.series[0][2]).toBe(id);
+    expect(h.revenue[0]).toEqual([3, id]);
+    expect(h.conversions[0][3]).toBe(id);
+    expect((await get('account=1%20OR%201=1')).status).toBe(200);
+    expect(h.calls[1][3]).toBeNull();
+    expect(h.conversions[1][3]).toBeNull();
   });
 
   it('rate-limits reads', async () => {

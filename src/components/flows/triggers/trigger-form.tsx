@@ -78,7 +78,7 @@ export function TriggerForm({ type, config, onChange, instagramOnly, shareToStor
     case "ad_click":
       return <AdClickTriggerFields config={config} t={t} instagram={instagramOnly} onChange={onChange} />;
     case "default_reply":
-      return <DefaultReplyTriggerFields config={config} onChange={onChange} />;
+      return <DefaultReplyTriggerFields config={config} onChange={onChange} instagram={instagramOnly} />;
     case "ig_comment":
       return <IgCommentTriggerFields config={config} onChange={onChange} />;
     case "ig_story_reply":
