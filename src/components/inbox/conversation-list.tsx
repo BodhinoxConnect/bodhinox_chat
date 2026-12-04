@@ -1339,6 +1339,25 @@ export function ConversationList({
     </div>
   );
 
+  // Desktop with the app header free: one row there holds the toolbar, the open-window
+  // avatars (centred, scrolling when short of room) and search + New message. The row under
+  // the header then shows only while selecting or with filter chips in use.
+  const combinedHeader = toolbarInSlot && stripInHeader;
+  const headerBar = (
+    <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
+      <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
+      <div className="flex min-w-0 flex-1 justify-center [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">{windowStrip}</div>
+      {searchField('w-52 min-w-32 shrink')}
+      {newMessageButton(true)}
+    </div>
+  );
+  const underHeader = (selectBar || (!selecting && chipRow)) && (
+    <div data-inbox-toolbar className="border-border bg-card flex flex-col border-b">
+      {selectBar}
+      {!selecting && chipRow && <div className="px-3 py-2">{chipRow}</div>}
+    </div>
+  );
+
   // ---------------------------------------------------------------- folder rail (xl+)
   const wide = useMatchMedia('(min-width: 1280px)');
   const [railCollapsed, setRailCollapsed] = useRailCollapsed();
@@ -1488,8 +1507,8 @@ export function ConversationList({
 
   return (
     <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-72 xl:w-80 2xl:w-[340px]">
-      {stripInHeader && createPortal(windowStrip, headerSlot)}
-      {toolbarInSlot && toolbarSlot && createPortal(toolbar, toolbarSlot)}
+      {stripInHeader && createPortal(combinedHeader ? headerBar : windowStrip, headerSlot)}
+      {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
       {listHead}
 
