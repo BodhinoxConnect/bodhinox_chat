@@ -14,6 +14,11 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { QuerySpec } from '@/lib/data/types';
 import { executeQuery } from '@/lib/repositories/crm';
 import { contactOverview } from '@/lib/contacts/profile';
+import { readContactAssessments } from '@/lib/ai/assess/repo';
+import { pauseConversationForStaff } from '@/lib/ai/handoff';
+import { databaseAdmin } from '@/lib/automations/admin-client';
+import { createQuote } from '@/lib/commerce/quotes';
+import { sendStaffStorefrontLink } from '@/lib/commerce/storefront';
 import { allowsNumber, channelAccessFor, ChannelAccessError, listMemberChannels, setMemberChannels } from './channel-access';
 import { assignConversations } from './conversation-actions';
 import { countInboxConversations, listInboxConversations, matchInboxConversations } from './conversation-list';
@@ -22,7 +27,7 @@ import { applyInboundLifecycle } from './lifecycle';
 import { listConversationNotes } from './notes';
 import { createNotification } from './notify';
 import { createRoutingRule, deleteRoutingRule } from './routing';
-import { createScheduledReply } from './scheduled-replies';
+import { createScheduledReply, listScheduledReplies, updateScheduledReply } from './scheduled-replies';
 import { parseInboxSearchParams, searchInboxMessages } from './search';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -182,6 +187,81 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('per-channel team access on 
     expect(result.inApp).toEqual([freeA]);
   });
 
+  it('refuses a storefront link or quote from a conversation the member cannot see', async () => {
+    const link = (ctx: TenantContext, conversationId: string) => code(sendStaffStorefrontLink({ ...ctx, userId: ctx.userId! },
+      { conversationId, purpose: 'shop', ttlHours: 24, message: null, clientRequestId: randomUUID() }));
+    expect(await link(asLimited, c.wa2)).toBe('contact_not_found');
+    expect(await link(asFree, c.wa2)).not.toBe('contact_not_found');
+    // A contact whose only chat is on number two: the limited member has no conversation to send the quote into.
+    const other = await newContact();
+    await conversation(other, { wa: wa2 });
+    const quote = (ctx: TenantContext) => code(createQuote({ ...ctx, userId: ctx.userId! },
+      { contactId: other, lines: [], note: null, expiresInHours: 24, clientRequestId: randomUUID() }));
+    expect(await quote(asLimited)).toBe('number_unavailable');
+    expect(await quote(asFree)).not.toBe('number_unavailable');
+  });
+
+  it('hides scheduled replies of a hidden conversation from listing, editing and cancelling', async () => {
+    const reply = await createScheduledReply(asAdmin, { conversationId: c.wa2, content: 'Later', sendAt: new Date(Date.now() + 3_600_000) });
+    expect(await listScheduledReplies(asLimited, c.wa2)).toEqual([]);
+    expect((await listScheduledReplies(asFree, c.wa2)).map((r) => r.id)).toEqual([reply.id]);
+    expect(await code(updateScheduledReply(asLimited, reply.id, { kind: 'cancel' }))).toBe('notFound');
+    expect(await code(updateScheduledReply(asLimited, reply.id, { kind: 'edit', content: 'Changed' }))).toBe('notFound');
+    expect((await updateScheduledReply(asAdmin, reply.id, { kind: 'cancel' })).status).toBe('cancelled');
+  });
+
+  it('returns a contact\'s assessment only from a visible conversation', async () => {
+    const other = await newContact();
+    const hidden = await conversation(other, { wa: wa2 });
+    await owner.query(`INSERT INTO ai_assessments(account_id,contact_id,conversation_id,intent,intent_confidence,qualification,rationale,
+      source_message_ids,source,prompt_version) VALUES($1,$2,$3,'pricing',80,'{}','Asked about price',ARRAY[$4]::uuid[],'deterministic','t1')`,
+    [accountA, other, hidden.id, hidden.message]);
+    expect(await withTenant(asLimited, (tx) => readContactAssessments(tx, accountA, [other]))).toEqual([]);
+    expect(await withTenant(asFree, (tx) => readContactAssessments(tx, accountA, [other]))).toHaveLength(1);
+  });
+
+  it('a browser upsert cannot update or return a hidden conversation, nor attach a reaction to one', async () => {
+    const upsert = (ctx: TenantContext, id: string) => executeQuery({ resource: 'conversations', operation: 'upsert', projection: 'id', returning: true,
+      values: { id, contact_id: contact, last_message_text: `upsert ${ctx.userId}` } } as unknown as QuerySpec, ctx, true);
+    expect(await upsert(asLimited, c.wa2)).toMatchObject({ data: [], error: null });
+    expect((await owner.query('SELECT last_message_text FROM conversations WHERE id=$1', [c.wa2])).rows[0].last_message_text).toBeNull();
+    expect(await upsert(asFree, c.wa2)).toMatchObject({ data: [{ id: c.wa2 }], error: null });
+    const message = (await owner.query('SELECT id FROM messages WHERE conversation_id=$1 LIMIT 1', [c.wa2])).rows[0].id;
+    const react = async (ctx: TenantContext) => (await executeQuery({ resource: 'message_reactions', operation: 'insert',
+      values: { message_id: message, conversation_id: c.wa2, actor_type: 'agent', actor_id: ctx.userId, emoji: '👍' } } as unknown as QuerySpec,
+    ctx, true)).error?.code;
+    expect(await react(asLimited)).toBe('RELATED_RECORD_FORBIDDEN');
+    expect(await react(asFree)).not.toBe('RELATED_RECORD_FORBIDDEN');
+  });
+
+  it('flow run variables and events of a hidden conversation are not readable', async () => {
+    const flow = (await owner.query("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Chan','manual') RETURNING id",
+      [accountA, adminA])).rows[0].id;
+    const run = (await owner.query(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,vars)
+      VALUES($1,$2,$3,$4,$5,'completed','end','{"order":"secret"}') RETURNING id`, [accountA, flow, adminA, contact, c.wa2])).rows[0].id;
+    await owner.query("INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key) VALUES($1,$2,'started','start')", [accountA, run]);
+    const read = async (ctx: TenantContext, resource: string, field: string) => ((await executeQuery({ resource, operation: 'select',
+      projection: 'id', filters: [{ field, op: 'eq', value: run }] } as QuerySpec, ctx, true)).data as unknown[]).length;
+    expect(await read(asLimited, 'flow_runs', 'id')).toBe(0);
+    expect(await read(asLimited, 'flow_run_events', 'flow_run_id')).toBe(0);
+    expect(await read(asFree, 'flow_runs', 'id')).toBe(1);
+    expect(await read(asFree, 'flow_run_events', 'flow_run_id')).toBe(1);
+  });
+
+  it('an AI handoff to a member without access still pauses the bot and leaves the chat unassigned', async () => {
+    const db = databaseAdmin({ accountId: accountA, userId: adminA, role: 'owner' });
+    const handoff = (conversationId: string) => pauseConversationForStaff(db, { accountId: accountA, conversationId, contactId: contact,
+      summary: 'Needs a person', handoffAgentId: limitedA });
+    await handoff(c.wa2);
+    expect((await owner.query('SELECT bot_paused, ai_autoreply_disabled, assigned_agent_id FROM conversations WHERE id=$1', [c.wa2])).rows[0])
+      .toEqual({ bot_paused: true, ai_autoreply_disabled: true, assigned_agent_id: null });
+    await handoff(c.wa1);
+    expect((await owner.query('SELECT bot_paused, assigned_agent_id FROM conversations WHERE id=$1', [c.wa1])).rows[0])
+      .toEqual({ bot_paused: true, assigned_agent_id: limitedA });
+    await owner.query(`UPDATE conversations SET bot_paused=false, ai_autoreply_disabled=false, ai_handoff_summary=NULL, ai_handoff_at=NULL,
+      assigned_agent_id=NULL WHERE id = ANY($1::uuid[])`, [[c.wa1, c.wa2]]);
+  });
+
   it('round robin skips a member without access to the conversation channel', async () => {
     const rule = await createRoutingRule(asAdmin, { name: 'Brands', enabled: true, reassign_after_minutes: null, conditions: {},
       assign_to: { mode: 'round_robin', user_ids: [limitedA, freeA] } });
@@ -217,6 +297,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('per-channel team access on 
     expect(await list(asEmptied)).toEqual([]);
     // Back to every channel.
     await setMemberChannels(asAdmin, emptiedA, { mode: 'all' });
-    expect(await list(asEmptied)).toHaveLength(Object.keys(c).length + 3);
+    // Every conversation of the workspace, including the ones later tests added.
+    expect(await list(asEmptied)).toEqual(await list(asAdmin));
   });
 });

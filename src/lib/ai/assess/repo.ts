@@ -121,11 +121,13 @@ export async function readCurrentAssessment(tx: TenantTransaction, accountId: st
   return rows[0] ? toView(rows[0]) : null;
 }
 
-/** The newest current assessment per contact, for the given contacts. */
+/** The newest current assessment per contact, for the given contacts, among conversations the member can see. */
 export async function readContactAssessments(tx: TenantTransaction, accountId: string, contactIds: readonly string[]): Promise<AssessmentView[]> {
   if (!contactIds.length) return [];
-  const rows = await tx.$queryRaw<ViewRow[]>(Prisma.sql`SELECT DISTINCT ON (contact_id) ${VIEW_COLUMNS} FROM ai_assessments
+  const rows = await tx.$queryRaw<ViewRow[]>(Prisma.sql`SELECT DISTINCT ON (contact_id) ${VIEW_COLUMNS} FROM ai_assessments a
     WHERE account_id=${accountId}::uuid AND contact_id = ANY(${[...contactIds]}::uuid[]) AND superseded_at IS NULL
+      AND EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=a.account_id AND c.id=a.conversation_id
+        AND ${conversationVisible('c')})
     ORDER BY contact_id, created_at DESC`);
   return rows.map(toView);
 }

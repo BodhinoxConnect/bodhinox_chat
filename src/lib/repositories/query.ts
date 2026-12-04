@@ -201,6 +201,12 @@ class Compiler {
       if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
       if (resource.table === 'messages' || resource.table === 'message_reactions')
         return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+      // A flow run's variables and its events' payloads quote the conversation.
+      if (resource.table === 'flow_runs')
+        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+      if (resource.table === 'flow_run_events')
+        return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
+          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
     return tenant;
   }
@@ -453,7 +459,7 @@ export function compileMutation(
     }));
     const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
     keys.forEach((key) => columnFor(resource, key));
-    statement = `INSERT INTO ${identifier(resource.table)} (${keys.map(identifier).join(',')}) VALUES ${rows.map((row) => `(${keys.map((key) => (Object.hasOwn(row, key) ? c.parameter(row[key], columnFor(resource, key)) : 'DEFAULT')).join(',')})`).join(',')}`;
+    statement = `INSERT INTO ${identifier(resource.table)} AS t (${keys.map(identifier).join(',')}) VALUES ${rows.map((row) => `(${keys.map((key) => (Object.hasOwn(row, key) ? c.parameter(row[key], columnFor(resource, key)) : 'DEFAULT')).join(',')})`).join(',')}`;
     if (spec.operation === 'upsert') {
       const conflict = (spec.onConflict ?? 'id')
         .split(',')
@@ -471,7 +477,9 @@ export function compileMutation(
       const updates = keys.filter(
         (key) => !conflict.includes(key) && key !== 'account_id' && key !== 'id'
       );
-      statement += ` ON CONFLICT (${conflict.map(identifier).join(',')}) ${spec.ignoreDuplicates || !updates.length ? 'DO NOTHING' : `DO UPDATE SET ${updates.map((key) => `${identifier(key)} = EXCLUDED.${identifier(key)}`).join(',')}`}`;
+      // The existing row is updated (and returned) only when the caller could update it directly:
+      // the same scope as UPDATE (tenant, agent visibility, per-channel access); otherwise nothing.
+      statement += ` ON CONFLICT (${conflict.map(identifier).join(',')}) ${spec.ignoreDuplicates || !updates.length ? 'DO NOTHING' : `DO UPDATE SET ${updates.map((key) => `${identifier(key)} = EXCLUDED.${identifier(key)}`).join(',')} WHERE ${c.scope(resource, 't')}`}`;
     }
     statement += ' RETURNING *';
   }

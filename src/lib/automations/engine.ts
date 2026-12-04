@@ -1124,6 +1124,9 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         accountId: args.automation.account_id, agentId: assignee.agentId, touch: false,
         scope: { contactId: args.contactId, channel: automationChannel(args.automation), conversationId: conversationScopeId(args) },
       })
+      // The agent is limited to other channels (the assignee trigger refuses, 42501): like a removed member, left to routing.
+      if (error && (error as { code?: string }).code === '42501')
+        return `agent ${assignee.agentId} has no access to this channel; left to routing`
       if (error) throw new Error(tErr('assignFailed'))
       return `assigned to ${assignee.agentId}`
     }
