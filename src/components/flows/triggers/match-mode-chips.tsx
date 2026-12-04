@@ -25,7 +25,8 @@ export function MatchModeChips<M extends KeywordMatchMode>({ modes, value, onCha
   label: string;
   ignoresCase?: boolean;
 }) {
-  const t = useTranslations("Flows.builder.matchModes");
+  // Modes are generic here, so read the keys as plain strings.
+  const t = useTranslations("Flows.builder.matchModes") as unknown as (key: string) => string;
   return (
     <div className="flex flex-col gap-1">
       <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1" data-testid="match-modes">

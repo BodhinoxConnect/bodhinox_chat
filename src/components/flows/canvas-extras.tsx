@@ -141,6 +141,12 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
   const groupTitle = (group: CanvasGroup) => group === 'content' && channel
     ? tc('groupContentOn', { channel: tc(`summaryChannels.${channel}`) })
     : tc(`groups.${group}`);
+  const tiles = variant === 'tiles';
+  const item = tiles
+    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-solid hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
+    : 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
+  const chip = tiles ? 28 : 22;
+  const grid = tiles ? 'grid grid-cols-2 gap-2' : undefined;
   const noteButton = (
     <button type="button" className={item} onClick={onNote}>
       <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('extras').soft, color: groupColors('extras').solid }}>
@@ -149,12 +155,6 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
       {tc('addNote')}
     </button>
   );
-  const tiles = variant === 'tiles';
-  const item = tiles
-    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-solid hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
-    : 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
-  const chip = tiles ? 28 : 22;
-  const grid = tiles ? 'grid grid-cols-2 gap-2' : undefined;
 
   const section = (group: CanvasGroup, count: number, body: ReactNode) => {
     if (!tiles) {
