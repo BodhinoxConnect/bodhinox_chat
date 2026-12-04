@@ -50,6 +50,19 @@ describe('addonPacks', () => {
     ]))).toEqual([{ kind: 'extra_numbers', quantity: 1, amountMinor: 100, currency: 'INR' }]);
   });
 
+  it('reads the Instagram, practitioner and storage packs; storage counts bytes up to 1 TiB a pack', () => {
+    const tenGb = 10 * 1024 ** 3;
+    expect(addonPacks(env([
+      { kind: 'extra_instagram_accounts', quantity: 1, amount_minor: 49900 },
+      { kind: 'extra_staff', quantity: 5, amount_minor: 99900 },
+      { kind: 'extra_storage', quantity: tenGb, amount_minor: 19900 },
+    ])).map((p) => [p.kind, p.quantity])).toEqual([['extra_instagram_accounts', 1], ['extra_staff', 5], ['extra_storage', tenGb]]);
+    // Only storage may pass the 1,000,000-unit cap, and never 1 TiB.
+    expect(addonPacks(env([{ kind: 'extra_staff', quantity: 1_000_001, amount_minor: 1 }]))).toEqual([]);
+    expect(addonPacks(env([{ kind: 'extra_storage', quantity: 2 ** 40 + 1, amount_minor: 1 }]))).toEqual([]);
+    expect(addonPacks(env([{ kind: 'extra_storage', quantity: 2 ** 40, amount_minor: 1 }]))).toHaveLength(1);
+  });
+
   it('is empty when unset or malformed', () => {
     expect(addonPacks({})).toEqual([]);
     expect(addonPacks(env('{not json'))).toEqual([]);
@@ -68,6 +81,14 @@ describe('parsePurchase', () => {
   it.each([null, {}, { kind: 'extra_seats' }, { kind: 'ai_messages', packs: 0 }, { kind: 'ai_messages', packs: 101 },
     { kind: 'ai_messages', packs: '2' }, { kind: 'ai_messages', packs: 1.5 }])('rejects %j', (body) => {
     expect(() => parsePurchase(body, packs)).toThrow(AddonInputError);
+  });
+
+  it('caps a storage purchase at 1 TiB in all', () => {
+    const storage = addonPacks(env([{ kind: 'extra_storage', quantity: 10 * 1024 ** 3, amount_minor: 19900 }]));
+    expect(parsePurchase({ kind: 'extra_storage', packs: 100 }, storage).packs).toBe(100);
+    const big = addonPacks(env([{ kind: 'extra_storage', quantity: 2 ** 39, amount_minor: 1 }]));
+    expect(parsePurchase({ kind: 'extra_storage', packs: 2 }, big).packs).toBe(2);
+    expect(() => parsePurchase({ kind: 'extra_storage', packs: 3 }, big)).toThrow(AddonInputError);
   });
 });
 

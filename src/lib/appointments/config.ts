@@ -6,7 +6,7 @@
  * routes stay thin.
  */
 import { appOrigin } from '@/lib/auth/csrf';
-import { gateLimit } from '@/lib/billing/limits';
+import { gateLimit, requireItemRoom } from '@/lib/billing/limits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { loadSettings } from './availability';
@@ -199,6 +199,7 @@ function locationFields(b: Body, partial: boolean) {
 export async function createLocation(tx: TenantTransaction, accountId: string, userId: string | null, raw: unknown): Promise<LocationRow> {
   const f = locationFields(asBody(raw), false);
   f.timezone = await resolveLocationTimeZone(tx, f.timezone);
+  await requireItemRoom(tx, accountId, 'appointment_locations');
   const [row] = await tx.$queryRaw<LocationRow[]>`INSERT INTO appointment_locations(name,address,timezone,kind)
     VALUES(${f.name},${f.address ?? null},${f.timezone},${f.kind ?? 'physical'})
     RETURNING id, name, address, timezone, kind, archived_at`;
@@ -211,6 +212,12 @@ export async function updateLocation(tx: TenantTransaction, accountId: string, u
   const f = locationFields(b, true);
   if (f.timezone !== undefined) f.timezone = await resolveLocationTimeZone(tx, f.timezone);
   const archive = has(b, 'archived') ? bool(b, 'archived') : undefined;
+  if (archive === false) {
+    // Restoring a location takes a place again.
+    const [current] = await tx.$queryRaw<{ archived: boolean }[]>`SELECT archived_at IS NOT NULL AS archived FROM appointment_locations
+      WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+    if (current?.archived) await requireItemRoom(tx, accountId, 'appointment_locations');
+  }
   const [row] = await tx.$queryRaw<LocationRow[]>`UPDATE appointment_locations SET
       name=COALESCE(${f.name ?? null},name),
       address=CASE WHEN ${has(b, 'address')} THEN ${f.address ?? null} ELSE address END,

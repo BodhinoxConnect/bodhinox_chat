@@ -5682,7 +5682,14 @@
         "ai_tokens_monthly": "Tokens de IA este mes",
         "contacts": "Contactos",
         "integrations": "Integraciones conectadas",
-        "messages_monthly": "Mensajes enviados este mes"
+        "messages_monthly": "Mensajes enviados este mes",
+        "sequences": "Secuencias",
+        "pipelines": "Embudos de venta",
+        "appointment_locations": "Ubicaciones de citas",
+        "custom_fields": "Campos de contacto personalizados",
+        "whatsapp_forms": "Formularios de WhatsApp",
+        "products": "Productos del catálogo",
+        "ai_agents": "Agentes de IA"
       },
       "loadFailed": "No se pudo cargar tu plan",
       "retry": "Reintentar",
@@ -6096,19 +6103,22 @@
     },
     "addOns": {
       "title": "Complementos",
-      "description": "Añade más mensajes de IA, puestos de equipo o números de WhatsApp a tu plan. Se cobra en tu próxima factura, más GST.",
+      "description": "Añade más mensajes de IA, puestos de equipo, números de WhatsApp, cuentas de Instagram, profesionales o almacenamiento multimedia a tu plan. Se cobra en tu próxima factura, más GST.",
       "notConfigured": "Los complementos aún no están disponibles.",
       "loadFailed": "No se pudieron cargar los complementos",
       "retry": "Reintentar",
       "kinds": {
         "ai_messages": "{count, plural, one {# mensaje de IA} other {# mensajes de IA}}",
         "extra_seats": "{count, plural, one {# puesto de equipo} other {# puestos de equipo}}",
-        "extra_numbers": "{count, plural, one {# número de WhatsApp} other {# números de WhatsApp}}"
+        "extra_numbers": "{count, plural, one {# número de WhatsApp} other {# números de WhatsApp}}",
+        "extra_instagram_accounts": "{count, plural, one {# cuenta de Instagram} other {# cuentas de Instagram}}",
+        "extra_staff": "{count, plural, one {# profesional} other {# profesionales}}",
+        "extra_storage": "{size} de almacenamiento multimedia"
       },
       "perPack": "{price} por paquete + GST",
       "packs": "Paquetes",
       "buy": "Comprar por {price}",
-      "coverage": "Los mensajes de IA duran hasta el final de este mes (hora de India); los puestos y números, hasta el final de tu periodo de facturación. Los complementos no se renuevan solos.",
+      "coverage": "Los mensajes de IA duran hasta el final de este mes (hora de India); todo lo demás, hasta el final de tu periodo de facturación. Los complementos no se renuevan solos.",
       "empty": "Aún no hay complementos.",
       "status": {
         "pending": "Confirmando",
@@ -11031,6 +11041,7 @@
           "not_allowed": "Quien inició esta importación ya no es administrador, así que no se aplicó nada más.",
           "import_failed": "La importación se detuvo tras varios intentos. Las filas ya aplicadas se conservan; sube el archivo otra vez para terminar.",
           "queue_failed": "No se pudo poner en cola la importación. Inténtalo de nuevo.",
+          "plan_limit": "Se detuvo en el límite de productos de tu plan. Los productos ya importados se quedan; mejora el plan o archiva productos y luego importa el resto.",
           "csv_empty": "El archivo no tiene filas de productos.",
           "csv_missing_sku_column": "El archivo necesita una columna \"sku\".",
           "csv_unterminated_quote": "Una celda entre comillas no se cierra."
@@ -11136,6 +11147,7 @@
           "not_allowed": "Quien inició esta importación ya no es administrador, así que no se aplicó nada más.",
           "import_failed": "La importación se detuvo tras varios intentos. Los productos ya importados se quedan; inicia de nuevo para terminar.",
           "queue_failed": "No se pudo poner la importación en cola. Inténtalo de nuevo.",
+          "plan_limit": "Se detuvo en el límite de productos de tu plan. Los productos ya importados se quedan; mejora el plan o archiva productos y luego importa el resto.",
           "product_limit": "Se detuvo en 5.000 productos, el máximo que lee una importación."
         }
       },
@@ -13458,8 +13470,9 @@
       "changeHint": "Las mejoras se aplican ahora y se cobra la diferencia proporcional. Las reducciones se aplican al final del periodo actual.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
       }
     },
@@ -15832,6 +15845,7 @@
       "zoomHostHelp": "Las reuniones en línea de un profesional las organiza este usuario en tu cuenta de Zoom conectada. Déjalo vacío para usar el usuario de Zoom que conectó el espacio de trabajo."
     },
     "locations": {
+      "limitReachedGeneric": "Alcanzaste el límite de ubicaciones de tu plan. Mejora el plan o archiva una ubicación primero.",
       "title": "Ubicaciones",
       "add": "Añadir ubicación",
       "name": "Nombre",

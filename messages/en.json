@@ -5682,7 +5682,14 @@
         "ai_tokens_monthly": "AI tokens this month",
         "contacts": "Contacts",
         "integrations": "Connected integrations",
-        "messages_monthly": "Messages sent this month"
+        "messages_monthly": "Messages sent this month",
+        "sequences": "Sequences",
+        "pipelines": "Sales pipelines",
+        "appointment_locations": "Appointment locations",
+        "custom_fields": "Custom contact fields",
+        "whatsapp_forms": "WhatsApp forms",
+        "products": "Catalogue products",
+        "ai_agents": "AI agents"
       },
       "loadFailed": "Could not load your plan",
       "retry": "Retry",
@@ -6096,19 +6103,22 @@
     },
     "addOns": {
       "title": "Add-ons",
-      "description": "Add more AI messages, team seats or WhatsApp numbers on top of your plan. Charged on your next invoice, plus GST.",
+      "description": "Add more AI messages, team seats, WhatsApp numbers, Instagram accounts, practitioners or media storage on top of your plan. Charged on your next invoice, plus GST.",
       "notConfigured": "Add-ons are not available yet.",
       "loadFailed": "Could not load add-ons",
       "retry": "Retry",
       "kinds": {
         "ai_messages": "{count, plural, one {# AI message} other {# AI messages}}",
         "extra_seats": "{count, plural, one {# team seat} other {# team seats}}",
-        "extra_numbers": "{count, plural, one {# WhatsApp number} other {# WhatsApp numbers}}"
+        "extra_numbers": "{count, plural, one {# WhatsApp number} other {# WhatsApp numbers}}",
+        "extra_instagram_accounts": "{count, plural, one {# Instagram account} other {# Instagram accounts}}",
+        "extra_staff": "{count, plural, one {# practitioner} other {# practitioners}}",
+        "extra_storage": "{size} of media storage"
       },
       "perPack": "{price} per pack + GST",
       "packs": "Packs",
       "buy": "Buy for {price}",
-      "coverage": "AI messages last until the end of this month (India time); seats and numbers until the end of your billing period. Add-ons do not renew on their own.",
+      "coverage": "AI messages last until the end of this month (India time); everything else until the end of your billing period. Add-ons do not renew on their own.",
       "empty": "No add-ons yet.",
       "status": {
         "pending": "Confirming",
@@ -11031,6 +11041,7 @@
           "not_allowed": "The person who started this import is no longer an admin, so nothing more was applied.",
           "import_failed": "The import stopped after several attempts. Rows already applied stay; upload the file again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
+          "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
           "csv_empty": "The file has no product rows.",
           "csv_missing_sku_column": "The file needs a \"sku\" column.",
           "csv_unterminated_quote": "A quoted cell is never closed."
@@ -11136,6 +11147,7 @@
           "not_allowed": "The person who started this import is no longer an admin, so nothing more was applied.",
           "import_failed": "The import stopped after several attempts. Products already imported stay; start it again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
+          "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
           "product_limit": "Stopped at 5,000 products, the most one import reads."
         }
       },
@@ -13458,8 +13470,9 @@
       "changeHint": "Upgrades apply now, with the difference charged pro rata. Downgrades apply at the end of the current period.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
       }
     },
@@ -15832,6 +15845,7 @@
       "zoomHostHelp": "Online meetings for a practitioner are hosted by this user in your connected Zoom account. Leave it blank to use the Zoom user who connected the workspace."
     },
     "locations": {
+      "limitReachedGeneric": "Your plan's location limit is reached. Upgrade or archive a location first.",
       "title": "Locations",
       "add": "Add location",
       "name": "Name",

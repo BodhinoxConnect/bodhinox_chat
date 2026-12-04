@@ -20,6 +20,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { appOrigin } from '@/lib/auth/csrf';
+import { requireItemRoom } from '@/lib/billing/limits';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -235,6 +236,7 @@ export async function createForm(ctx: TenantContext, input: FormInput): Promise<
       // The chosen number, else the default. A workspace with no number yet
       // can still draft a form; publishing binds it to the default then.
       const number = await formNumber(tx, ctx, input.whatsapp_config_id ?? null, true);
+      await requireItemRoom(tx, ctx.accountId, 'whatsapp_forms');
       return serialiseForm(await tx.whatsapp_forms.create({
         data: {
           account_id: ctx.accountId,
@@ -312,6 +314,7 @@ export async function duplicateForm(ctx: TenantContext, id: string): Promise<Wha
       });
       const name = duplicateFormName(source.name, new Set(siblings.map((s) => s.name)));
       if (!name) throw new FormServiceError(409, t('forms.nameTaken'));
+      await requireItemRoom(tx, ctx.accountId, 'whatsapp_forms');
       return serialiseForm(await tx.whatsapp_forms.create({
         data: {
           account_id: ctx.accountId,

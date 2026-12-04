@@ -50,14 +50,14 @@ export function LocationsPanel({ config, canEdit, onChanged }: { config: Appoint
       ? await apiRequest('/api/appointments/locations', { method: 'POST', body })
       : await apiRequest(`/api/appointments/locations/${editing}`, { method: 'PATCH', body });
     setBusy(false);
-    if (!r.ok) return void toast.error(failureText(r));
+    if (!r.ok) return void toast.error(r.status === 402 ? t('locations.limitReachedGeneric') : failureText(r));
     setEditing(null);
     onChanged();
   }
 
   async function archive(l: LocationDto) {
     const r = await apiRequest(`/api/appointments/locations/${l.id}`, { method: 'PATCH', body: { archived: !l.archived_at } });
-    if (!r.ok) return void toast.error(failureText(r));
+    if (!r.ok) return void toast.error(r.status === 402 ? t('locations.limitReachedGeneric') : failureText(r));
     onChanged();
   }
 
