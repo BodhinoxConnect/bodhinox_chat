@@ -4826,7 +4826,24 @@
       "maskFailed": "Failed to update phone masking",
       "maskMenuOff": "Mask phone numbers",
       "maskMenuOn": "Show full phone numbers",
-      "memberActions": "More actions for {name}"
+      "memberActions": "More actions for {name}",
+      "channels": {
+        "menu": "Channels",
+        "title": "Channels for {name}",
+        "description": "Limits which chats this member can see and answer. Contacts, campaigns, flows and settings are not limited.",
+        "all": "All channels",
+        "selected": "Selected",
+        "modeLabel": "Channel access",
+        "whatsapp": "WhatsApp numbers",
+        "instagram": "Instagram accounts",
+        "noneWarning": "No channels selected: this member won't see any chats.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "savedToast": "Channels updated for {name}",
+        "saveFailed": "Couldn't update channels",
+        "badge": "{count, plural, one {# channel} other {# channels}}",
+        "badgeNone": "No channels"
+      }
     },
     "invite": {
       "inviteCreated": "Invite created",

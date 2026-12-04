@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   disconnectAndReport: vi.fn(),
   renameNumber: vi.fn(async () => true),
   tenants: [] as unknown[],
+  /** Per-channel team access: the numbers the caller may work on (null = every number). */
+  allowed: null as string[] | null,
 }));
 
 vi.mock("@/lib/auth/account", async () => {
@@ -17,6 +19,10 @@ vi.mock("@/lib/auth/account", async () => {
 });
 vi.mock("@/lib/db/tenant", () => ({
   withTenant: async (tenant: unknown, op: (tx: unknown) => unknown) => { h.tenants.push(tenant); return op({ tx: true }); },
+}));
+vi.mock("@/lib/inbox/channel-access", () => ({
+  loadChannelAccess: async () => (h.allowed ? { restricted: true, whatsapp: new Set(h.allowed), instagram: new Set() } : { restricted: false }),
+  allowsNumber: (access: { restricted: boolean; whatsapp?: Set<string> }, id: string) => !access.restricted || !!access.whatsapp?.has(id),
 }));
 vi.mock("@/lib/rate-limit", () => ({
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
@@ -54,6 +60,7 @@ const del = (id = ID) => DELETE(new Request(`http://localhost/api/whatsapp/numbe
 beforeEach(() => {
   vi.clearAllMocks();
   h.tenants = [];
+  h.allowed = null;
   h.getCurrentAccount.mockResolvedValue({ ...ctx, role: "agent" });
   h.requireRole.mockResolvedValue(ctx);
   h.listNumbers.mockResolvedValue([row({ is_default: true })]);
@@ -72,6 +79,15 @@ it("lists the workspace's numbers to any member, scoped to their tenant, with no
   expect(h.listNumbers).toHaveBeenCalledWith({ tx: true }, ACCOUNT);
   expect(h.tenants[0]).toEqual({ accountId: ACCOUNT, userId: "u-1", role: "agent" });
   expect(res.headers.get("Cache-Control")).toContain("no-store");
+});
+
+it("says which numbers a member limited to some channels may work on", async () => {
+  const OTHER = "55555555-5555-4555-8555-555555555555";
+  h.listNumbers.mockResolvedValue([row({ is_default: true }), row({ id: OTHER })]);
+  expect((await (await list()).json()).numbers.map((n: { accessible: boolean }) => n.accessible)).toEqual([true, true]);
+  h.allowed = [OTHER];
+  expect((await (await list()).json()).numbers.map((n: { id: string; accessible: boolean }) => [n.id, n.accessible]))
+    .toEqual([[ID, false], [OTHER, true]]);
 });
 
 it("refuses the list without a session", async () => {
