@@ -83,10 +83,13 @@ export function NewMessageDialog({
   const tn = useTranslations("whatsappNumbers");
   // "Send from": only with two or more connected numbers; null sends from the default.
   const { numbers } = useWhatsAppNumbers();
-  const sendable = pickableNumbers(numbers);
-  const defaultNumberId = sendable.find((n) => n.is_default)?.id ?? null;
+  // Per-channel team access: only the numbers this member may work on (the send route enforces it).
+  const limited = numbers.some((n) => n.accessible === false);
+  const sendable = pickableNumbers(numbers).filter((n) => n.accessible !== false);
+  const defaultNumberId = sendable.find((n) => n.is_default)?.id ?? (limited ? sendable[0]?.id ?? null : null);
   const [chosenNumber, setChosenNumber] = useState<string | null>(null);
-  const fromNumber = sendable.length > 1 ? (chosenNumber ?? defaultNumberId) : null;
+  // A limited member always names the number, since the workspace default may not be theirs.
+  const fromNumber = sendable.length > 1 || limited ? (chosenNumber ?? defaultNumberId) : null;
   const fromWaba = fromNumber ? (sendable.find((n) => n.id === fromNumber)?.waba_id ?? null) : undefined;
   const [search, setSearch] = useState("");
   const [contacts, setContacts] = useState<ContactOption[]>([]);

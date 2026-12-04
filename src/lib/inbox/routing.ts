@@ -1,6 +1,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
+import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
 import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
 
 /**
@@ -137,7 +138,14 @@ export interface RoutingContext {
    * routed by a guess at its channel.
    */
   channel?: 'whatsapp' | 'instagram';
+  /** The Instagram account of an Instagram conversation: per-channel team access skips members without it. */
+  instagramAccountId?: string | null;
   withinWorkingHours: boolean;
+}
+
+/** The conversation's channel ids for per-channel team access (channel-access.ts). */
+function channelRef(context: RoutingContext): ConversationChannelRef {
+  return { channel: context.channel ?? 'whatsapp', whatsapp_config_id: context.whatsappConfigId, instagram_account_id: context.instagramAccountId ?? null };
 }
 
 /** Every condition present must hold; a rule without conditions matches everything. */
@@ -372,7 +380,7 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
  * (applyInboundLifecycle; the cursor is worker-only by RLS and grants), and
  * locks the cursor so concurrent inbounds advance it one step each.
  */
-async function pickBasicAssignee(tx: TenantTransaction, accountId: string): Promise<string | null> {
+async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef): Promise<string | null> {
   const online = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT m.user_id::text AS user_id FROM account_memberships m
     JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
@@ -380,7 +388,8 @@ async function pickBasicAssignee(tx: TenantTransaction, accountId: string): Prom
       AND p.status='online' AND p.last_seen_at > now() - make_interval(secs => ${ONLINE_WITHIN_SECONDS})
     ORDER BY m.user_id::text`;
   const ordered = online.map((row) => row.user_id.toLowerCase());
-  const eligible = await withinCapacity(tx, accountId, new Set(ordered));
+  // A member limited to other channels is skipped (per-channel team access).
+  const eligible = await withinCapacity(tx, accountId, await membersWithChannelAccess(tx, accountId, ordered, conversation));
   if (!eligible.size) return null;
   await tx.$executeRaw`INSERT INTO assignment_cursors(account_id) VALUES (${accountId}::uuid) ON CONFLICT (account_id) DO NOTHING`;
   const [cursor] = await tx.$queryRaw<{ last_user_id: string | null }[]>`
@@ -406,7 +415,7 @@ export async function pickRoutingRule(
   const mode = await readAssignMode(tx, accountId);
   if (mode === 'off') return null;
   if (mode === 'basic') {
-    const assignee = await pickBasicAssignee(tx, accountId);
+    const assignee = await pickBasicAssignee(tx, accountId, channelRef(context));
     return assignee ? { ruleId: null, assignee, reassignAfterMinutes: null } : null;
   }
   const rules = await tx.$queryRaw<{ id: string; conditions: unknown; assign_to: unknown; reassign_after_minutes: number | null }[]>`
@@ -419,8 +428,9 @@ export async function pickRoutingRule(
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    // An agent at their max_open_conversations is skipped; if all are full the rule falls through.
-    const eligible = await withinCapacity(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)));
+    // An agent at their max_open_conversations, or limited to other channels, is skipped; if none is left the rule falls through.
+    const eligible = await withinCapacity(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context)));
     const assignee = pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;
@@ -490,8 +500,9 @@ export type ReassignOutcome = 'reassigned' | 'stale' | 'rule_off' | 'no_member';
 export async function runReassign(accountId: string, raw: Record<string, unknown>, now: Date = new Date()): Promise<ReassignOutcome> {
   const job = parseReassignPayload(raw);
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const conversation = await tx.$queryRaw<{ status: string; assigned_agent_id: string | null; reopened_count: number; answered: boolean }[]>`
-      SELECT c.status,c.assigned_agent_id::text AS assigned_agent_id,c.reopened_count,
+    const conversation = await tx.$queryRaw<({ status: string; assigned_agent_id: string | null; reopened_count: number; answered: boolean } & ConversationChannelRef)[]>`
+      SELECT c.status,c.assigned_agent_id::text AS assigned_agent_id,c.reopened_count,c.channel,
+        c.whatsapp_config_id::text AS whatsapp_config_id,c.instagram_account_id::text AS instagram_account_id,
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${new Date(job.assignedAt)}) AS answered
       FROM conversations c
@@ -508,7 +519,8 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     // Rules hand conversations on only while the workspace assigns by rules.
     if ((await readAssignMode(tx, accountId)) !== 'rules') return 'rule_off';
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    const eligible = await withinCapacity(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)));
+    const eligible = await withinCapacity(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row));
     const next = nextReassignee(assignTo, eligible, job.assignee);
     if (!next) return 'no_member';
     const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${next}::uuid

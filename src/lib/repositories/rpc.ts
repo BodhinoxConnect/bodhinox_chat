@@ -11,6 +11,7 @@ import type {
 import { validateRpc } from './rpc-contracts';
 import { executeMembershipRpc } from './memberships';
 import { dataError } from '@/lib/data/errors';
+import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import {
   loadPhoneMask,
   maskContactRow,
@@ -92,7 +93,8 @@ export async function executeRpc<T = LegacyData>(
           const rows =
             name === 'mark_conversation_read'
               ? await tx.$queryRawUnsafe<{ id: string }[]>(
-                  'UPDATE conversations SET unread_count=0,updated_at=NOW() WHERE account_id=$1::uuid AND id=$2::uuid RETURNING id',
+                  // Only a conversation the member may see (agent visibility, per-channel team access).
+                  `UPDATE conversations SET unread_count=0,updated_at=NOW() WHERE account_id=$1::uuid AND id=$2::uuid AND ${conversationVisibleSql('conversations')} RETURNING id`,
                   context.accountId,
                   args.p_conversation_id
                 )

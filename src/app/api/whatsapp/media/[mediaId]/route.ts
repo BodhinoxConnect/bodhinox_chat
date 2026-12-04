@@ -5,6 +5,9 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { orderNumbers } from '@/lib/whatsapp/sender-config'
 import { getT } from '@/lib/i18n/translate'
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers'
+import { getCurrentAccount } from '@/lib/auth/account'
+import { tenantOf } from '@/lib/audience/http'
+import { channelAccessFor } from '@/lib/inbox/channel-access'
 
 const t = getT('Api')
 
@@ -51,6 +54,20 @@ export async function GET(
         { error: t('common.profileNotLinked') },
         { status: 403 },
       )
+    }
+
+    // Per-channel team access: a member limited to some channels reads only media
+    // of a message they can see (the messages read applies their channel list).
+    const member = await getCurrentAccount()
+    if ((await channelAccessFor(tenantOf(member))).restricted) {
+      const { data: seen } = await db
+        .from('messages')
+        .select('id')
+        .eq('media_url', `/api/whatsapp/media/${mediaId}`)
+        .limit(1)
+      if (!(Array.isArray(seen) ? seen.length : seen)) {
+        return NextResponse.json({ error: t('media.fetchFailed') }, { status: 404 })
+      }
     }
 
     // The workspace's numbers, default first. Meta hands a media id only to

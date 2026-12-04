@@ -4826,7 +4826,24 @@
       "maskFailed": "Não foi possível atualizar a ocultação de números",
       "maskMenuOff": "Ocultar números de telefone",
       "maskMenuOn": "Mostrar números completos",
-      "memberActions": "Mais ações para {name}"
+      "memberActions": "Mais ações para {name}",
+      "channels": {
+        "menu": "Canais",
+        "title": "Canais de {name}",
+        "description": "Limita quais chats este membro pode ver e responder. Contatos, campanhas, fluxos e configurações não são limitados.",
+        "all": "Todos os canais",
+        "selected": "Selecionados",
+        "modeLabel": "Acesso a canais",
+        "whatsapp": "Números de WhatsApp",
+        "instagram": "Contas do Instagram",
+        "noneWarning": "Nenhum canal selecionado: este membro não verá nenhum chat.",
+        "save": "Salvar",
+        "cancel": "Cancelar",
+        "savedToast": "Canais atualizados para {name}",
+        "saveFailed": "Não foi possível atualizar os canais",
+        "badge": "{count, plural, one {# canal} other {# canais}}",
+        "badgeNone": "Sem canais"
+      }
     },
     "invite": {
       "inviteCreated": "Convite criado",

@@ -211,6 +211,8 @@ export const CASES: Case[] = [
   { route: 'account/api-keys/[id]', method: 'DELETE', params: id('apiKeyId') },
   { route: 'account/members/[id]', method: 'PATCH', params: (b) => ({ id: b.users.agent.userId }), body: () => ({ role: 'viewer' }) },
   { route: 'account/members/[id]', method: 'DELETE', params: (b) => ({ id: b.users.agent.userId }) },
+  { route: 'account/members/[id]/channels', method: 'PUT', params: (b) => ({ id: b.users.agent.userId }),
+    body: () => ({ mode: 'selected', whatsapp: [], instagram: [] }) },
   { route: 'workspace-attributes/[key]', method: 'DELETE', params: (b) => ({ key: b.extra.attribute }) },
   { route: 'teams/[id]', method: 'PUT', params: extra('team'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'teams/[id]', method: 'DELETE', params: extra('team') },

@@ -8,6 +8,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { dataError } from '@/lib/data/errors';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import type { AssessIntent, CrmFacts, QualificationFlags, TranscriptMessage } from './classify';
 import { AI_ASSESS_JOB, AI_ASSESS_SLOT_MS } from './job-contract';
 
@@ -131,8 +132,9 @@ export async function readContactAssessments(tx: TenantTransaction, accountId: s
 
 /** True when the conversation exists in the caller's workspace (RLS-scoped). */
 export async function conversationExists(tx: TenantTransaction, accountId: string, conversationId: string): Promise<boolean> {
+  // Visible to the member of this transaction (agent visibility, per-channel team access); the worker sees all.
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM conversations
-    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND ${conversationVisible('conversations')}`;
   return rows.length > 0;
 }
 

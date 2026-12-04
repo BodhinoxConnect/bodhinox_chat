@@ -28,6 +28,7 @@ import {
   Eye,
   EyeOff,
   Mail,
+  Radio,
   MailX,
   Plus,
   Trash2,
@@ -71,6 +72,9 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
+import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
 interface Member {
   user_id: string;
@@ -81,6 +85,8 @@ interface Member {
   joined_at: string;
   /** Admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
+  /** Admins only: the member's channel list, null for every channel. */
+  channels?: MemberChannelList;
 }
 
 interface Invitation {
@@ -129,6 +135,12 @@ export function MembersTab() {
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
+  // Per-channel team access: offered once the workspace has two or more channels.
+  const tChannels = useTranslations('Settings.members.channels');
+  const { numbers } = useWhatsAppNumbers();
+  const instagramAccounts = useInstagramAccounts();
+  const hasChannelChoice = numbers.length + instagramAccounts.length >= 2;
+  const [channelsMember, setChannelsMember] = useState<Member | null>(null);
 
   const loadEverything = useCallback(async () => {
     try {
@@ -413,6 +425,17 @@ export function MembersTab() {
                             {t('you')}
                           </Badge>
                         )}
+                        {(() => {
+                          // Limited to some channels (agents and viewers only); "No channels" stands out.
+                          if (member.role !== 'agent' && member.role !== 'viewer') return null;
+                          const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
+                          if (count === null) return null;
+                          return (
+                            <Badge className={`border-transparent text-[11px] font-medium ${count === 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>
+                              {count === 0 ? tChannels('badgeNone') : tChannels('badge', { count })}
+                            </Badge>
+                          );
+                        })()}
                       </div>
                       {member.email && (
                         <p className="truncate text-xs text-muted-foreground">
@@ -484,6 +507,13 @@ export function MembersTab() {
                             disabled: isBusy,
                             hidden: member.role !== 'agent' && member.role !== 'viewer',
                             onSelect: () => handleMaskChange(member, member.mask_phone_numbers !== true),
+                          },
+                          {
+                            label: tChannels('menu'),
+                            icon: Radio,
+                            disabled: isBusy,
+                            hidden: !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
+                            onSelect: () => setChannelsMember(member),
                           },
                           {
                             label: t('removeBtn'),
@@ -560,6 +590,23 @@ export function MembersTab() {
           </SettingsGroup>
         )}
       </RequireRole>
+
+      {channelsMember && (
+        <MemberChannelsDialog
+          open
+          onOpenChange={(open) => { if (!open) setChannelsMember(null); }}
+          member={{
+            user_id: channelsMember.user_id,
+            name: channelsMember.full_name || t('unnamed'),
+            channels: channelsMember.channels ?? null,
+          }}
+          numbers={numbers}
+          accounts={instagramAccounts}
+          onSaved={(channels) =>
+            setMembers((prev) => prev.map((m) => (m.user_id === channelsMember.user_id ? { ...m, channels } : m)))
+          }
+        />
+      )}
 
       <InviteMemberDialog
         open={inviteOpen}

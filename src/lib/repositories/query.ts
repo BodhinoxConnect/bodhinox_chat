@@ -194,11 +194,13 @@ class Compiler {
     columnFor(resource, 'account_id');
     const tenant = `${alias}."account_id" = ${this.parameter(this.context.accountId, { name: 'account_id', type: 'UUID' })}`;
     // Stage 5 agent visibility (src/lib/inbox/inbox-scope.ts): an agent or viewer
-    // under 'assigned_or_team' reads and changes only the conversations (and their
+    // under 'assigned_or_team', or limited to some channels (per-channel team access),
+    // reads and changes only the conversations (and their reactions and
     // messages) they may see. Other roles get exactly the query they always had.
     if (visibilityRestricted(this.context.role)) {
       if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
-      if (resource.table === 'messages') return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+      if (resource.table === 'messages' || resource.table === 'message_reactions')
+        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
     }
     return tenant;
   }

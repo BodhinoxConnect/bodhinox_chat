@@ -5,6 +5,10 @@ const h = vi.hoisted(() => ({
   /** The token Meta accepts for this media id (the WABA it arrived on). */
   acceptedToken: '',
   tried: [] as string[],
+  /** Per-channel team access: the caller is limited, and the media ids of messages they can see. */
+  restricted: false,
+  seen: [] as string[],
+  mediaFilter: '',
 }));
 
 vi.mock('@/lib/data/server', () => ({
@@ -13,15 +17,25 @@ vi.mock('@/lib/data/server', () => ({
     from(table: string) {
       const b: Record<string, unknown> = {
         select: () => b,
-        eq: () => b,
+        eq: (column: string, value: string) => {
+          if (column === 'media_url') h.mediaFilter = value;
+          return b;
+        },
+        limit: () => b,
         maybeSingle: async () => ({ data: table === 'profiles' ? { account_id: 'acct' } : null, error: null }),
         then: (resolve: (r: { data: unknown[]; error: null }) => unknown) =>
-          resolve({ data: table === 'whatsapp_config' ? h.numbers : [], error: null }),
+          resolve({
+            data: table === 'whatsapp_config' ? h.numbers
+              : table === 'messages' ? h.seen.filter((id) => h.mediaFilter === `/api/whatsapp/media/${id}`).map((id) => ({ id })) : [],
+            error: null,
+          }),
       };
       return b;
     },
   }),
 }));
+vi.mock('@/lib/auth/account', () => ({ getCurrentAccount: async () => ({ accountId: 'acct', userId: 'u-1', role: 'agent' }) }));
+vi.mock('@/lib/inbox/channel-access', () => ({ channelAccessFor: async () => ({ restricted: h.restricted }) }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   getMediaUrl: async ({ accessToken }: { accessToken: string }) => {
@@ -67,5 +81,23 @@ describe('GET /api/whatsapp/media/[mediaId] with numbers in two WABAs', () => {
     expect((await get()).status).toBe(500);
     h.numbers = [];
     expect((await get()).status).toBe(400);
+  });
+});
+
+describe('GET /api/whatsapp/media/[mediaId] for a member limited to some channels', () => {
+  beforeEach(() => {
+    h.numbers = [{ id: 'n1', is_default: true, created_at: '2026-01-01', access_token: 'tok-a' }];
+    h.acceptedToken = 'plain:tok-a';
+    h.tried = [];
+    h.restricted = true;
+  });
+
+  it('is not found unless a message they can see carries the media', async () => {
+    h.seen = [];
+    expect((await get()).status).toBe(404);
+    expect(h.tried).toEqual([]);
+    h.seen = ['123'];
+    expect((await get()).status).toBe(200);
+    h.restricted = false;
   });
 });

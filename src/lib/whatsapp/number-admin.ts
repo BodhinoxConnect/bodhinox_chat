@@ -21,6 +21,8 @@ export type WhatsAppNumberDto = Omit<WhatsAppNumber, 'health_checked_at' | 'conn
   health_checked_at: string | null;
   connected_at: string | null;
   created_at: string | null;
+  /** GET /api/whatsapp/numbers only: the caller may work on this number (per-channel team access). */
+  accessible?: boolean;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
