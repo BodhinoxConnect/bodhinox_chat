@@ -4,7 +4,6 @@
 // the "when" line, the sent percentage, and the phone-style message preview
 // used by the wizard and the campaign report.
 
-import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
@@ -97,20 +96,8 @@ export function ChannelDot({ channel, className }: { channel: 'whatsapp' | 'inst
   );
 }
 
-/** A phone frame around a chat, as the prototype draws message previews. */
-export function PhoneFrame({ who, children, className }: { who: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn('mx-auto w-full max-w-[270px] rounded-[28px] border border-border bg-card p-2 shadow-sm', className)}>
-      <div className="flex items-center gap-2 px-2 pt-1.5 pb-2.5 text-[13px] font-semibold text-foreground">
-        <span aria-hidden className="inline-flex size-6 items-center justify-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">
-          {who.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="truncate">{who}</span>
-      </div>
-      <div className="flex max-h-[400px] min-h-[200px] flex-col gap-1 overflow-y-auto rounded-[20px] bg-muted px-2.5 py-3">{children}</div>
-    </div>
-  );
-}
+/** The shared phone preview (components/ui/phone-frame), kept here for the campaign callers. */
+export { PhoneFrame } from '@/components/ui/phone-frame';
 
 /**
  * A text chat bubble. `{first name}` shows as the sample name in bold, or as

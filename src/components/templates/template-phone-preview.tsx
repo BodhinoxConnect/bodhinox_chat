@@ -1,7 +1,7 @@
 'use client';
 
-// The shared phone preview of a WhatsApp template: the campaign PhoneFrame
-// (broadcast-display) around the template bubble. Used by the campaign
+// The shared phone preview of a WhatsApp template: the shared PhoneFrame
+// (components/ui/phone-frame) around the template bubble. Used by the campaign
 // wizard, the campaign report and the template editor, so a template looks
 // the same everywhere. flows/phone-frame and instagram/android-phone are
 // older duplicates of the frame, still used by flows and Instagram.
@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
-import { PhoneFrame } from '@/components/broadcasts/broadcast-display';
+import { PhoneFrame } from '@/components/ui/phone-frame';
 import { TemplatePreview } from './template-preview';
 import type { TemplateDraftInput } from './types';
 

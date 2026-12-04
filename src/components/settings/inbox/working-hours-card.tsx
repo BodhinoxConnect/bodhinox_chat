@@ -205,7 +205,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         })}
       </SettingsGroup>
 
-      <SettingsGroup>
+      <SettingsGroup id="away-message">
         <SettingsSwitchRow
           title={t("awayTitle")}
           description={t("awayDescription")}

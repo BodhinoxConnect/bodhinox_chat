@@ -9298,6 +9298,16 @@
       "saved": "Visibility saved.",
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the visibility setting."
+    },
+    "pageDescription": "Hours, away reply, reply time and who gets each chat.",
+    "targetTitle": "Reply time",
+    "jump": {
+      "label": "Inbox settings",
+      "hours": "Hours",
+      "away": "Away reply",
+      "replyTime": "Reply time",
+      "routing": "Routing",
+      "assignment": "Assignment"
     }
   },
   "Plan": {
@@ -19259,7 +19269,16 @@
       },
       "overnightHint": "The start must be before the end. For overnight cover (for example 22:00 to 06:00), choose \"Only outside these hours\" and enter 06:00 to 22:00.",
       "noKnowledge": "When knowledge has no answer",
-      "noKnowledgeHint": "Hands over instead of replying without your knowledge."
+      "noKnowledgeHint": "Hands over instead of replying without your knowledge.",
+      "sentence": {
+        "label": "Start from one sentence",
+        "hint": "Describe your business or the agent’s goal. We fill in the role, name and instructions for you to review.",
+        "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
+        "apply": "Fill in",
+        "filled": "Filled in. Review and create.",
+        "name": "{role} assistant",
+        "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
+      }
     },
     "test": {
       "panelLabel": "Test {name}",
@@ -19296,7 +19315,8 @@
         "general1": "What are your working hours?",
         "general2": "How much is it?",
         "general3": "This is urgent"
-      }
+      },
+      "phoneSubtitle": "Test chat"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -19838,6 +19858,14 @@
       "es": "Spanish (Español)",
       "ko": "Korean (한국어)",
       "pt": "Portuguese (Português)"
+    },
+    "consentKeywords": {
+      "title": "Opt-out and opt-in keywords",
+      "optOut": "Opt out (STOP)",
+      "optIn": "Opt back in (START)",
+      "whatsappNote": "A message that is exactly one of these words opts the contact out of campaigns and marketing, or back in. Built in on WhatsApp; your team can still reply by hand.",
+      "instagramNote": "Built-in words in grey, your own in colour. An opted-out contact gets no automated Instagram messages; your team can still reply by hand.",
+      "edit": "Edit Instagram keywords and replies"
     }
   },
   "ShopPublic": {
@@ -20324,7 +20352,9 @@
       "contact-fields": "Contact fields",
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
-      "needs-review": "Needs review"
+      "needs-review": "Needs review",
+      "reply-target": "Reply-time target",
+      "consent-keywords": "Opt-out keywords"
     }
   },
   "Workspaces": {

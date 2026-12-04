@@ -9298,6 +9298,16 @@
       "saved": "Visibilidad guardada.",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar la configuración de visibilidad."
+    },
+    "pageDescription": "Horario, respuesta de ausencia, tiempo de respuesta y quién recibe cada chat.",
+    "targetTitle": "Tiempo de respuesta",
+    "jump": {
+      "label": "Ajustes de la bandeja",
+      "hours": "Horario",
+      "away": "Respuesta de ausencia",
+      "replyTime": "Tiempo de respuesta",
+      "routing": "Enrutamiento",
+      "assignment": "Asignación"
     }
   },
   "Plan": {
@@ -19259,7 +19269,16 @@
       },
       "overnightHint": "El inicio debe ser anterior al fin. Para cubrir la noche (por ejemplo, de 22:00 a 06:00), elige \"Solo fuera de este horario\" e introduce de 06:00 a 22:00.",
       "noKnowledge": "Cuando el conocimiento no tiene respuesta",
-      "noKnowledgeHint": "Pasa la conversación en lugar de responder sin tu conocimiento."
+      "noKnowledgeHint": "Pasa la conversación en lugar de responder sin tu conocimiento.",
+      "sentence": {
+        "label": "Empieza con una frase",
+        "hint": "Describe tu negocio o el objetivo del agente. Rellenamos el rol, el nombre y las instrucciones para que los revises.",
+        "placeholder": "p. ej. Tenemos un salón y aceptamos reservas por WhatsApp",
+        "apply": "Rellenar",
+        "filled": "Listo. Revísalo y créalo.",
+        "name": "Asistente de {role}",
+        "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
+      }
     },
     "test": {
       "panelLabel": "Probar {name}",
@@ -19296,7 +19315,8 @@
         "general1": "¿Cuál es su horario?",
         "general2": "¿Cuánto cuesta?",
         "general3": "Es urgente"
-      }
+      },
+      "phoneSubtitle": "Chat de prueba"
     },
     "knowledge": {
       "askTitle": "Pregunta a la base de conocimiento",
@@ -19838,6 +19858,14 @@
       "es": "Español",
       "ko": "Coreano (한국어)",
       "pt": "Portugués (Português)"
+    },
+    "consentKeywords": {
+      "title": "Palabras para darse de baja y de alta",
+      "optOut": "Baja (STOP)",
+      "optIn": "Volver a suscribirse (START)",
+      "whatsappNote": "Un mensaje que sea exactamente una de estas palabras da de baja al contacto de campañas y marketing, o lo vuelve a suscribir. Incluidas en WhatsApp; tu equipo puede seguir respondiendo a mano.",
+      "instagramNote": "Las palabras incluidas en gris, las tuyas en color. Un contacto dado de baja no recibe mensajes automáticos de Instagram; tu equipo puede seguir respondiendo a mano.",
+      "edit": "Editar palabras y respuestas de Instagram"
     }
   },
   "ShopPublic": {
@@ -20324,7 +20352,9 @@
       "contact-fields": "Campos de contacto",
       "store-settings": "Ajustes de la tienda",
       "booking-settings": "Ajustes de reservas",
-      "needs-review": "Por revisar"
+      "needs-review": "Por revisar",
+      "reply-target": "Objetivo de tiempo de respuesta",
+      "consent-keywords": "Palabras de baja"
     }
   },
   "Workspaces": {
