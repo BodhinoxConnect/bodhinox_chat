@@ -628,15 +628,6 @@ export function ConversationList({
     setAllMatching(false);
   }
   const selecting = canBulk && (selectMode || selected.size > 0 || allMatching);
-  // While selecting, the chat, the contact panel and the folder rail fade back (inbox.css),
-  // so the list reads as the one thing in play.
-  useEffect(() => {
-    if (!selecting) return;
-    document.documentElement.dataset.inboxSelecting = '';
-    return () => {
-      delete document.documentElement.dataset.inboxSelecting;
-    };
-  }, [selecting]);
   const toggleSelected = useCallback((id: string, range: boolean) => {
     setAllMatching(false);
     setSelected((prev) => {
@@ -1930,7 +1921,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="border-primary/50 size-10 scale-100 rounded-full border-2 border-dashed bg-transparent opacity-0 shadow-none transition-[opacity,transform,background-color] duration-200 ease-out hover:opacity-100 focus-visible:opacity-100 data-[checked]:scale-100 data-[checked]:border-solid data-[checked]:border-primary data-[checked]:opacity-100 data-[checked]:shadow-[0_2px_8px_-2px_color-mix(in_oklab,var(--primary)_60%,transparent)] [&_svg]:size-5 [&_svg]:stroke-[3] [&_[data-slot=checkbox-indicator]]:animate-in [&_[data-slot=checkbox-indicator]]:zoom-in-50 [&_[data-slot=checkbox-indicator]]:duration-200"
+          className="border-primary/50 size-10 scale-100 rounded-full border-2 border-dashed bg-transparent opacity-100 shadow-none transition-[opacity,transform,background-color,border-color] duration-200 ease-out hover:border-primary focus-visible:border-primary data-[checked]:scale-100 data-[checked]:border-solid data-[checked]:border-primary data-[checked]:opacity-100 data-[checked]:shadow-[0_2px_8px_-2px_color-mix(in_oklab,var(--primary)_60%,transparent)] [&_svg]:size-5 [&_svg]:stroke-[3] [&_[data-slot=checkbox-indicator]]:animate-in [&_[data-slot=checkbox-indicator]]:zoom-in-50 [&_[data-slot=checkbox-indicator]]:duration-200"
         />
       </div>
     )}
@@ -1952,8 +1943,9 @@ function ConversationItem({
         className={cn(
           'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
           avatarTone(avatarSeed),
-          selection?.selecting && selection.selected && 'scale-50 opacity-0',
-          'transition-[opacity,transform] duration-200 ease-out'
+          // Select mode: the avatar blurs back under the dashed select ring; ticked, it gives way to the blue disc.
+          selection?.selecting && (selection.selected ? 'scale-50 opacity-0' : 'scale-90 opacity-50 blur-[1.5px]'),
+          'transition-[opacity,transform,filter] duration-200 ease-out'
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}

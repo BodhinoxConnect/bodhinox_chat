@@ -215,24 +215,3 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-panel-body > .studio-panel-gap + details {
   border-top-color: transparent;
 }
-
-
-/* Select mode: everything but the list fades and softens, Apple-style, until Done. */
-.studio-inbox .studio-thread,
-.studio-inbox [data-contact-panel],
-.studio-inbox [data-inbox-rail] {
-  transition: opacity 200ms ease, filter 200ms ease;
-}
-[data-inbox-selecting] .studio-inbox .studio-thread,
-[data-inbox-selecting] .studio-inbox [data-contact-panel],
-[data-inbox-selecting] .studio-inbox [data-inbox-rail] {
-  opacity: 0.4;
-  filter: blur(1.5px) saturate(0.6);
-  pointer-events: none;
-  user-select: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .studio-inbox .studio-thread,
-  .studio-inbox [data-contact-panel],
-  .studio-inbox [data-inbox-rail] { transition: none; }
-}
