@@ -1377,6 +1377,15 @@ export function ConversationList({
   // avatars (centred, scrolling when short of room) and search + New message. The row under
   // the header then shows only while selecting or with filter chips in use.
   const combinedHeader = toolbarInSlot && stripInHeader;
+  // The folder rail shows from xl up.
+  const wide = useMatchMedia('(min-width: 1280px)');
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed();
+  const railShown = wide && railSlot !== null;
+  const railOpen = railShown && !railCollapsed;
+  // Wide screens with the rail: the labels live in the rail, so the list's own head is one
+  // always-visible search box (as in WhatsApp Web) and the header carries no search icon.
+  const listSearch = combinedHeader && railShown;
+  const pickedLabel = listSearch ? folderEntries.find((entry) => entry.color && entry.value === filter) : undefined;
   const headerBar = (
     <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
       <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
@@ -1393,7 +1402,7 @@ export function ConversationList({
           <span className="sr-only @5xl:hidden">{t('channelAttention', { channel: tc(kind) })}</span>
         </Link>
       ))}
-      {headerSearchOpen || search ? (
+      {listSearch ? null : headerSearchOpen || search ? (
         <div className="animate-in fade-in flex min-w-0 shrink items-center gap-1 duration-150">
           {searchField('w-52 min-w-32 shrink', true)}
           {/* One search: the same box can look inside messages instead of chat names. */}
@@ -1437,10 +1446,6 @@ export function ConversationList({
   );
 
   // ---------------------------------------------------------------- folder rail (xl+)
-  const wide = useMatchMedia('(min-width: 1280px)');
-  const [railCollapsed, setRailCollapsed] = useRailCollapsed();
-  const railShown = wide && railSlot !== null;
-  const railOpen = railShown && !railCollapsed;
   const pickFolder = (value: InboxFilter) => {
     if (value === 'all') setSessionFilter('all');
     selectFilter(value);
@@ -1561,7 +1566,7 @@ export function ConversationList({
 
   // The list's own head: below lg the toolbar (search first), the open-window avatars
   // (desktop puts them in the app header) and, without an open rail, the folder chips.
-  const showHead = !toolbarInSlot || !stripInHeader || !railOpen;
+  const showHead = !toolbarInSlot || !stripInHeader || !railOpen || listSearch;
   const listHead = showHead && (
     <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
@@ -1576,9 +1581,39 @@ export function ConversationList({
           </>
         )}
         {!stripInHeader && windowStrip}
+        {listSearch && (
+          <div data-list-search-row className="flex min-w-0 items-center gap-1.5">
+            {searchField('flex-1')}
+            {pickedLabel && (
+              <button type="button" data-picked-label={pickedLabel.value} onClick={() => pickFolder('all')} className={chip}>
+                <span className="max-w-20 truncate">{pickedLabel.label}</span>
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            )}
+            {onSearchMessages && (
+              <Tooltip>
+                <TooltipTrigger
+                  delay={300}
+                  render={
+                    <button
+                      type="button"
+                      onClick={() => onSearchMessages(search)}
+                      aria-label={t('searchInMessages')}
+                      data-search-messages
+                      className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 pointer-coarse:size-11"
+                    />
+                  }
+                >
+                  <TextSearch className="size-4" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('searchInMessages')}</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        )}
         {/* With the folded rail beside the list, its icons are All, Unassigned, Mine and Reminders:
             the row keeps only the labels, so the same folders are not listed twice. */}
-        {!railOpen && (!railShown || folderEntries.some((entry) => entry.color)) && (
+        {!listSearch && !railOpen && (!railShown || folderEntries.some((entry) => entry.color)) && (
           <InboxFolderBar
             entries={railShown ? folderEntries.filter((entry) => entry.color) : folderEntries}
             active={filter}
