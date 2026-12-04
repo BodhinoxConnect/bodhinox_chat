@@ -5,6 +5,7 @@
 
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,8 @@ export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
   const planLabel = (plan: string) => (plans.has(`names.${plan}`) ? plans(`names.${plan}`) : plan);
   const locale = useLocale();
   const s = overview.subscription;
-  const day = (iso: string | null) => formatDay(iso, locale);
+  const { timeZone } = useWorkspaceTime();
+  const day = (iso: string | null) => formatDay(iso, locale, timeZone);
   const pending = overview.pending.filter((p) => p.status !== 'created');
   // A no-card trial (no provider subscription) has no first payment to announce.
   const appTrial = trialState(s);

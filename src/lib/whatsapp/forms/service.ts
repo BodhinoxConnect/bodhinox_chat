@@ -48,6 +48,8 @@ import {
 } from '@/lib/whatsapp/meta-api';
 import { emptyFormDefinition, validateFormDefinition } from './definition';
 import { compileFlowJson, formInputFields } from './flow-json';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 import {
   FORM_CATEGORIES,
   type FormCategory,
@@ -794,11 +796,12 @@ export async function exportResponsesCsv(ctx: TenantContext, id: string): Promis
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'whatsapp_forms.responses_export',${form.id},${JSON.stringify({ rows: rows.length })}::jsonb)`;
 
+    const tz = await workspaceTimezone(tx, ctx.accountId);
     const header = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
     const lines = rows.map((r) => {
       const contact = r.contact_id ? byId.get(r.contact_id) : undefined;
       const answers = answersOf(r.response, ids);
-      return [r.created_at, contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))]
+      return [toZonedIso(r.created_at, tz), contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))]
         .map(csvCell)
         .join(',');
     });

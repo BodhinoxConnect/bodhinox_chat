@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 import {
   ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, GripVertical, ImageIcon, Loader2, Monitor, Plus, Smartphone, Trash2,
@@ -73,6 +74,7 @@ export function ThemeEditor() {
   const ts = useTranslations("Commerce.storeSite");
   const te = useTranslations("Commerce.settings.errors");
   const tp = useTranslations("ShopPublic");
+  const { formatWith } = useWorkspaceTime();
   const locale = useLocale();
   const canEdit = useCan("edit-settings");
   const [view, setView] = useState<ThemeEditorView | null>(null);
@@ -571,7 +573,7 @@ export function ThemeEditor() {
                         <span>
                           <span className="font-semibold">{t("versionN", { number: v.number })}</span>
                           <span className="block text-xs text-muted-foreground">
-                            {new Date(v.createdAt).toLocaleString(locale)}{v.publishedBy ? ` · ${v.publishedBy}` : ""}
+                            {formatWith(v.createdAt, { dateStyle: "medium", timeStyle: "short" })}{v.publishedBy ? ` · ${v.publishedBy}` : ""}
                           </span>
                         </span>
                         {canEdit && <Button type="button" size="sm" variant="outline" disabled={!!busy || dirty} onClick={() => restore(v.number)}>{t("restore")}</Button>}

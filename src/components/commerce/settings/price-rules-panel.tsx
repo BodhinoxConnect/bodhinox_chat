@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -610,6 +611,7 @@ function Balances({ currency, canEdit }: { currency: string; canEdit: boolean })
   const t = useTranslations("Commerce.priceRules");
   const te = useTranslations("Commerce.settings.errors");
   const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const [search, setSearch] = useState("");
   const contacts = useContactSearch(search);
   const [contactId, setContactId] = useState("");
@@ -652,7 +654,7 @@ function Balances({ currency, canEdit }: { currency: string; canEdit: boolean })
       setBusy(false);
     }
   }
-  const when = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const when = (value: string) => formatWith(value, { dateStyle: "medium", timeStyle: "short" });
   return (
     <Card>
       <CardHeader><CardTitle>{t("balancesTitle")}</CardTitle><CardDescription>{t("balancesHelp")}</CardDescription></CardHeader>

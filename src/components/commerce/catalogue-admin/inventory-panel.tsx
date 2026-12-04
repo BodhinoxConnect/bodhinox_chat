@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -130,7 +131,7 @@ export function InventoryPanel({ canManage }: { canManage: boolean }) {
 
 export function MovementsList({ variantId, label, reload = 0, onClear }: { variantId?: string; label?: string; reload?: number; onClear?: () => void }) {
   const t = useTranslations("Commerce.inventory.movements");
-  const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<MovementRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
 
@@ -172,7 +173,7 @@ export function MovementsList({ variantId, label, reload = 0, onClear }: { varia
               {rows.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                    {new Date(m.created_at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
+                    {formatWith(m.created_at, { dateStyle: "medium", timeStyle: "short" })}
                   </TableCell>
                   <TableCell className="max-w-[14rem] truncate text-xs">{m.product_name} <span className="font-mono">{m.sku}</span></TableCell>
                   <TableCell className="text-xs">

@@ -5,7 +5,7 @@ import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
 import { workspaceZoneOf } from '@/lib/analytics/range';
 import {
   DEFAULT_TIME_ZONE, dayInZone, isValidTimeZone, minutesOfDayInZone, resolveTimeZone, startOfDayInZone,
-  timeZoneLabel, timeZoneOptions, timeZoneShortLabel, wallTimeToUtc,
+  timeZoneLabel, timeZoneOptions, timeZoneShortLabel, toZonedIso, wallTimeToUtc,
 } from './workspace-time';
 
 describe('workspace time zone', () => {
@@ -65,5 +65,14 @@ describe('workspace time zone', () => {
     expect(wallTimeToUtc('2026-13-01', '09:00', 'Asia/Kolkata')).toBeNull();
     expect(wallTimeToUtc('2026-03-11', '9am', 'Asia/Kolkata')).toBeNull();
     expect(wallTimeToUtc('2026-03-11', '09:00', 'Mars/Olympus')).toBeNull();
+  });
+
+  it('writes export timestamps as ISO with the zone offset, DST included', () => {
+    expect(toZonedIso('2026-11-13T09:15:30.900Z', 'Asia/Kolkata')).toBe('2026-11-13T14:45:30+05:30');
+    expect(toZonedIso(new Date('2026-03-08T06:59:00Z'), 'America/New_York')).toBe('2026-03-08T01:59:00-05:00');
+    expect(toZonedIso(new Date('2026-03-09T13:00:00Z'), 'America/New_York')).toBe('2026-03-09T09:00:00-04:00');
+    expect(toZonedIso('2026-11-13T09:15:00Z', 'UTC')).toBe('2026-11-13T09:15:00+00:00');
+    expect(toZonedIso(null, 'UTC')).toBe('');
+    expect(toZonedIso('not a date', 'UTC')).toBe('');
   });
 });

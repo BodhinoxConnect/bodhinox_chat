@@ -4,7 +4,9 @@
  * masking. Internal notes are never exported. Reads at most EXPORT_MAX_ROWS orders, newest first.
  */
 
-import type { TenantContext } from '@/lib/db/tenant';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 import { maskContactIdentifier, resolvePhoneMask } from '@/lib/inbox/masking-apply';
 import { csvCell as quoteCell } from '@/lib/audience/csv-cell';
 import { minorToDecimalString } from './money';
@@ -23,12 +25,13 @@ export const csvRow = (cells: ReadonlyArray<string | number | null | undefined>)
 export const EXPORT_HEADER = ['order', 'date', 'status', 'source', 'payment', 'customer', 'phone', 'items', 'currency', 'total',
   'amount_paid', 'refund', 'tags', 'risk', 'order_note', 'gift_message', 'delivery_date', 'delivery_slot', 'custom_fields'] as const;
 
-export function orderCsvRow(o: OrderListItem, maskPhone: boolean): string {
+/** One order row; its times in the workspace zone (ISO with offset). */
+export function orderCsvRow(o: OrderListItem, maskPhone: boolean, timeZone: string): string {
   const phone = o.contact?.phone ?? '';
   return csvRow([
-    o.external_id ? `#${o.external_id}` : o.id.slice(0, 8).toUpperCase(), o.created_at, o.status, o.source, o.payment_method,
+    o.external_id ? `#${o.external_id}` : o.id.slice(0, 8).toUpperCase(), toZonedIso(o.created_at, timeZone), o.status, o.source, o.payment_method,
     o.contact?.name ?? '', maskPhone ? String(maskContactIdentifier(phone)) : phone, o.item_count, o.currency,
-    minorToDecimalString(o.total_minor ?? o.subtotal_minor, o.currency), o.paid_at ?? '', o.refund_state, o.tags.join(' '), o.risk.level,
+    minorToDecimalString(o.total_minor ?? o.subtotal_minor, o.currency), toZonedIso(o.paid_at, timeZone), o.refund_state, o.tags.join(' '), o.risk.level,
     // What the buyer typed at checkout: free text, so every cell goes through the formula guard.
     o.extras?.note ?? '', o.extras?.gift_message ?? '', o.extras?.delivery_date ?? '', o.extras?.delivery_slot ?? '', customExtrasText(o.extras),
   ]);
@@ -37,6 +40,7 @@ export function orderCsvRow(o: OrderListItem, maskPhone: boolean): string {
 /** The CSV text and whether more orders matched than the cap allows. Filters: the same as the list (parseOrderFilters). */
 export async function exportOrdersCsv(ctx: TenantContext, filters: OrderFilters): Promise<{ csv: string; rows: number; truncated: boolean }> {
   const mask = await resolvePhoneMask(ctx);
+  const tz = await withTenant(ctx, (tx) => workspaceTimezone(tx, ctx.accountId));
   const lines = [csvRow(EXPORT_HEADER)];
   let cursor: string | null = null;
   let rows = 0;
@@ -45,7 +49,7 @@ export async function exportOrdersCsv(ctx: TenantContext, filters: OrderFilters)
     const page = await listOrders(ctx, { ...filters, limit: Math.min(PAGE, EXPORT_MAX_ROWS + 1 - rows), ...(cursor ? { cursor } : {}) });
     for (const o of page.orders) {
       if (rows === EXPORT_MAX_ROWS) { truncated = true; break; }
-      lines.push(orderCsvRow(o, mask));
+      lines.push(orderCsvRow(o, mask, tz));
       rows++;
     }
     cursor = truncated ? null : page.next_cursor;

@@ -11,6 +11,7 @@ import { ExternalLink, Loader2, Plus, RefreshCw, Trash2, Users } from 'lucide-re
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
   canManage: boolean; accounts: LinkedAdAccount[]; refreshKey?: number;
 }) {
   const t = useTranslations('Ads.audiences');
+  const { formatWith } = useWorkspaceTime();
   const [audiences, setAudiences] = useState<AudienceDto[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ kind: 'customer_list' } | { kind: 'lookalike'; origin: AudienceDto } | null>(null);
@@ -123,7 +125,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
               <div className="text-right text-xs text-muted-foreground">
                 <p><span className="font-medium text-foreground">{size(a)}</span> {t('matched')}</p>
                 {a.kind === 'customer_list' && a.uploadedCount !== null && <p>{t('uploaded', { count: formatNumber(a.uploadedCount) })}</p>}
-                {a.lastSyncedAt && <p>{t('synced', { at: new Date(a.lastSyncedAt).toLocaleString() })}</p>}
+                {a.lastSyncedAt && <p>{t('synced', { at: formatWith(a.lastSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
               </div>
               <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
                 a.status === 'ready' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'

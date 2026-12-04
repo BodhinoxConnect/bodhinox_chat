@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 
 /**
  * Read side of audit_logs for the admin viewer (Settings → Audit log).
@@ -219,10 +221,11 @@ export async function exportAuditLogCsv(
     const rows = await tx.$queryRaw<Row[]>(auditRowsSql(tenant, { ...query, limit: AUDIT_EXPORT_MAX }, AUDIT_EXPORT_MAX + 1));
     const truncated = rows.length > AUDIT_EXPORT_MAX;
     const entries = rows.slice(0, AUDIT_EXPORT_MAX).map(toEntry);
+    const tz = await workspaceTimezone(tx, tenant.accountId);
     const lines = [
       ['time', 'member', 'action', 'category', 'resource', 'details'].map(csvCell).join(','),
       ...entries.map((e) => [
-        e.created_at,
+        toZonedIso(e.created_at, tz),
         e.actor ? e.actor.name ?? e.actor.user_id : 'system',
         e.action,
         categoryOf(e.action) ?? '',

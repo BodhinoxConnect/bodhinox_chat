@@ -15,6 +15,8 @@ import { LoadingRows, StatusChip } from '@/components/ads/ads-ui';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -42,15 +44,14 @@ const POLL_LIMIT = 30;
 const money = (minor: number | null, currency: string | null) =>
   minor === null ? '-' : currency && isCurrencyCode(currency) ? formatMoney(minor, currency, { locale: 'en' }) : minor.toLocaleString();
 
-/** A local date-time input value (YYYY-MM-DDTHH:mm) for an ISO time. */
-const localInput = (iso: string | null) => {
-  const d = iso ? new Date(iso) : new Date(Date.now() + 7 * 86_400_000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+/** A datetime-local value (YYYY-MM-DDTHH:mm) in the workspace zone for an ISO time (default: a week from now). */
+const localInput = (iso: string | null, timeZone: string) =>
+  toZonedInput(iso ? new Date(iso) : new Date(Date.now() + 7 * 86_400_000), timeZone);
 
 export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: boolean; adAccountId?: string | null }) {
   const t = useTranslations('Ads.manage');
+  const { formatWith, timeZone } = useWorkspaceTime();
+  const when = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const tAds = useTranslations('Ads');
   const [view, setView] = useState<AdManageView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -122,7 +123,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     if (next.kind === 'daily_budget' || next.kind === 'lifetime_budget') {
       const minor = next.kind === 'daily_budget' ? next.object.dailyBudget : next.object.lifetimeBudget;
       setDraft(minor !== null && currency && isCurrencyCode(currency) ? money(minor, currency).replace(/[^\d.,]/g, '') : '');
-    } else if (next.kind === 'end_time') setDraft(localInput(next.object.endTime));
+    } else if (next.kind === 'end_time') setDraft(localInput(next.object.endTime, timeZone));
     else if (next.kind === 'name') setDraft(next.object.name ?? '');
     else if (next.kind === 'cap') {
       setDraft(view?.maxDailyBudget != null && currency && isCurrencyCode(currency)
@@ -140,8 +141,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     if (current.kind === 'status') return current.value;
     if (current.kind === 'name') return draft.trim() || null;
     if (current.kind === 'end_time') {
-      const ms = Date.parse(draft);
-      return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+      return fromZonedInput(draft, timeZone)?.toISOString() ?? null;
     }
     if (!currency || !isCurrencyCode(currency)) return null;
     try {
@@ -234,7 +234,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
   const shown = (change: AdChangeDto, value: string | null) => {
     if (value === null) return '-';
     if (change.field === 'daily_budget' || change.field === 'lifetime_budget') return money(Number(value), currency);
-    if (change.field === 'end_time') return new Date(value).toLocaleString();
+    if (change.field === 'end_time') return when(value);
     if (change.field === 'status') return t(`status.${value === 'ACTIVE' ? 'active' : 'paused'}`);
     return value;
   };
@@ -279,7 +279,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
           )}
         </td>
         <td className="px-3.5 py-3 tabular-nums">{budgetCell(o)}</td>
-        <td className="px-3.5 py-3 text-muted-foreground">{o.endTime ? new Date(o.endTime).toLocaleDateString() : '-'}</td>
+        <td className="px-3.5 py-3 text-muted-foreground">{o.endTime ? formatWith(o.endTime, { dateStyle: 'medium' }) : '-'}</td>
         <td className="px-3.5 py-3 text-right tabular-nums">{o.spend === null ? '-' : formatSpend(o.spend, currency)}</td>
         <td className="px-3.5 py-3 text-right tabular-nums">{o.conversationsStarted === null ? '-' : o.conversationsStarted.toLocaleString()}</td>
         {canChange && (
@@ -343,7 +343,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
       )}
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span>{view.syncedAt ? t('syncedAt', { time: new Date(view.syncedAt).toLocaleString() }) : t('neverSynced')}</span>
+        <span>{view.syncedAt ? t('syncedAt', { time: when(view.syncedAt) }) : t('neverSynced')}</span>
         <span>
           {view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, currency) }) : t('noCap')}
         </span>
@@ -421,7 +421,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
                 <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'
                   : c.status === 'failed' ? 'text-destructive' : 'text-foreground')}>{t(`changeStatus.${c.status}`)}</span>
                 <span>{t('changeLine', { name: c.objectName ?? c.objectId, field: fieldLabel(c.field), from: shown(c, c.fromValue), to: shown(c, c.toValue) })}</span>
-                <span>· {new Date(c.createdAt).toLocaleString()}</span>
+                <span>· {when(c.createdAt)}</span>
               </li>
             ))}
           </ul>

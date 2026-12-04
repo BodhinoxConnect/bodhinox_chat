@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ const endpoint = (numberId: string | null) =>
 /** `numberId` preselects a number (the one the settings form is editing; remount with a key to change it); null means the default. */
 export function IceBreakersCard({ canEdit, numberId: initialNumberId = null }: { canEdit: boolean; numberId?: string | null }) {
   const t = useTranslations("Settings.iceBreakers");
+  const { formatWith } = useWorkspaceTime();
   const { numbers } = useWhatsAppNumbers();
   const [numberId, setNumberId] = useState<string | null>(initialNumberId);
   // The number the list was read from; saving writes there, even if the default changes meanwhile.
@@ -85,7 +87,7 @@ export function IceBreakersCard({ canEdit, numberId: initialNumberId = null }: {
 
   const status = (
     <span className={loadFailed ? "text-destructive" : undefined}>
-      {loadFailed ? t("loadFailed") : syncedAt ? t("syncedAt", { date: new Date(syncedAt).toLocaleString() }) : t("notSynced")}
+      {loadFailed ? t("loadFailed") : syncedAt ? t("syncedAt", { date: formatWith(syncedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("notSynced")}
     </span>
   );
 

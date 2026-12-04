@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Copy, ExternalLink, FlaskConical, Loader2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
@@ -25,6 +26,7 @@ const MAX_POLLS = 60;
 
 export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refreshKey: number }) {
   const t = useTranslations('Ads.drafts');
+  const { formatWith } = useWorkspaceTime();
   const [drafts, setDrafts] = useState<AdDraftDto[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [variantOf, setVariantOf] = useState<{ draft: AdDraftDto; replace: boolean } | null>(null);
@@ -94,7 +96,7 @@ export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refres
                 {d.variantOf && <span className="ml-1.5 rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-700 dark:text-violet-300">{t('variantBadge')}</span>}
               </p>
               <p className="text-xs text-muted-foreground">
-                {t(`kinds.${d.kind}`)} · {t('perDay', { amount: budget(d) })} · {new Date(d.createdAt).toLocaleString()}
+                {t(`kinds.${d.kind}`)} · {t('perDay', { amount: budget(d) })} · {formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
               </p>
             </div>
             <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
