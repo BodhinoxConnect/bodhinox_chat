@@ -1470,9 +1470,11 @@ export function ConversationList({
           </>
         )}
         {!stripInHeader && windowStrip}
-        {!railOpen && (
+        {/* With the folded rail beside the list, its icons are All, Unassigned, Mine and Reminders:
+            the row keeps only the labels, so the same folders are not listed twice. */}
+        {!railOpen && (!railShown || folderEntries.some((entry) => entry.color)) && (
           <InboxFolderBar
-            entries={folderEntries}
+            entries={railShown ? folderEntries.filter((entry) => entry.color) : folderEntries}
             active={filter}
             label={tFolders('title')}
             onPick={pickFolder}

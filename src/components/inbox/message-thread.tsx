@@ -93,6 +93,13 @@ import {
 import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { shortTimeLeft } from './session-rail';
+import { instagramWindowBanner } from '@/lib/instagram/window';
+
+/** The reply window's time left: the inbox's shared rounding (down), with days for Instagram's 7-day window. */
+function windowTimeLeft(ms: number): string {
+  if (ms >= 48 * 60 * 60_000) return `${Math.floor(ms / (24 * 60 * 60_000))}d`;
+  return shortTimeLeft(ms);
+}
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useFormatter, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
@@ -459,7 +466,25 @@ export function MessageThread({
   // 24-hour session window: closed or not, and (WhatsApp) the time left, shown as a chip in the header.
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
   const sessionExpired = !sessionWindow?.active;
-  const headerWindow = !isInstagram && sessionWindow?.active ? sessionWindow : null;
+  // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
+  // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
+  const igWindow = isInstagram
+    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
+    : null;
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isInstagram
+    ? igWindow && igWindow.kind !== 'closed'
+      ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
+      : null
+    : sessionWindow?.active
+      ? { remainingMs: sessionWindow.remainingMs, humanAgent: false }
+      : null;
+  const headerWindowLabel = headerWindow
+    ? headerWindow.humanAgent
+      ? tChannel('windowHumanAgent', { time: windowTimeLeft(headerWindow.remainingMs) })
+      : isInstagram
+        ? tChannel('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
+        : tComposer('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
+    : '';
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -1652,18 +1677,21 @@ export function MessageThread({
           {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
           {headerWindow && (
             <span
-              data-wa-window="open"
-              title={tComposer('windowOpen', { time: shortTimeLeft(headerWindow.remainingMs) })}
+              data-wa-window={isInstagram ? undefined : 'open'}
+              data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
+              title={headerWindowLabel}
               className={cn(
                 'inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums',
-                headerWindow.remainingMs < 3_600_000
+                headerWindow.humanAgent
+                  ? 'bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                  : headerWindow.remainingMs < 3_600_000
                   ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                   : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               )}
             >
               <Clock className="size-3.5" aria-hidden />
-              {shortTimeLeft(headerWindow.remainingMs)}
-              <span className="sr-only">{tComposer('windowOpen', { time: shortTimeLeft(headerWindow.remainingMs) })}</span>
+              {windowTimeLeft(headerWindow.remainingMs)}
+              <span className="sr-only">{headerWindowLabel}</span>
             </span>
           )}
           {canSendMessages && (

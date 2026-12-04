@@ -86,7 +86,6 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
 import { useFollowUps } from "./follow-up-bar";
-import { shortTimeLeft } from "./session-rail";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuickReplyList } from "./composer-extras";
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
@@ -226,13 +225,6 @@ interface MessageComposerProps {
 
 /** WhatsApp Cloud API text body limit (characters). */
 const WHATSAPP_TEXT_MAX = 4096;
-
-/** Time left in a reply window: "3d", "5h", "12m". */
-/** The reply window's time left: the inbox's shared rounding (down), with days for Instagram's 7-day window. */
-function windowTimeLeft(ms: number): string {
-  if (ms >= 48 * 60 * 60_000) return `${Math.floor(ms / (24 * 60 * 60_000))}d`;
-  return shortTimeLeft(ms);
-}
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -865,21 +857,13 @@ export function MessageComposer({
           />
         </div>
       )}
-      {igBanner && !noteMode && (
+      {/* An open Instagram window shows as the thread header's chip; only a closed one shows here. */}
+      {igBanner?.kind === "closed" && !noteMode && (
         <div
-          data-instagram-window={igBanner.kind}
-          className={cn(
-            "mb-2 rounded-xl px-3.5 py-2.5 text-[13px]",
-            igBanner.kind === "open"
-              ? "bg-muted text-muted-foreground"
-              : "studio-note",
-          )}
+          data-instagram-window="closed"
+          className="studio-note mb-2 rounded-xl px-3.5 py-2.5 text-[13px]"
         >
-          {igBanner.kind === "closed"
-            ? tc("windowClosed")
-            : tc(igBanner.kind === "open" ? "windowOpen" : "windowHumanAgent", {
-                time: windowTimeLeft(igBanner.closesAt.getTime() - (now ?? Date.now())),
-              })}
+          {tc("windowClosed")}
         </div>
       )}
       {!draft && !recording && !noteMode && followUps.list}
