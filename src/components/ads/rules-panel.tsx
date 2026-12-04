@@ -10,6 +10,7 @@ import { Loader2, Plus, Trash2, Zap } from 'lucide-react';
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ async function post(body: Record<string, unknown>) {
 
 export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPause: boolean }) {
   const t = useTranslations('Ads.rules');
+  const { formatWith } = useWorkspaceTime();
   const [data, setData] = useState<{ rules: AdRuleDto[]; actions: AdRuleActionDto[] } | null>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPau
               <div className="min-w-0 flex-1 basis-64">
                 <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
                 <p className="text-xs text-muted-foreground">{sentence(r)}</p>
-                {r.lastRunAt && <p className="text-xs text-muted-foreground">{t('lastChecked', { at: new Date(r.lastRunAt).toLocaleString() })}</p>}
+                {r.lastRunAt && <p className="text-xs text-muted-foreground">{t('lastChecked', { at: formatWith(r.lastRunAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
               </div>
               {canManage ? (
                 <>
@@ -130,7 +132,7 @@ export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPau
                   <span className={cn('rounded-full px-2 py-0.5 font-medium',
                     a.outcome === 'queued' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                       : a.outcome === 'skipped' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
-                    {t(`outcomes.${a.outcome}`)} · {new Date(a.createdAt).toLocaleString()}
+                    {t(`outcomes.${a.outcome}`)} · {formatWith(a.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
                   </span>
                 </li>
               );

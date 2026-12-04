@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, MessageSquareReply, MoreHorizontal, Plus, Repeat, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -73,6 +74,7 @@ export function CommentRulesEditor({ accountId }: { accountId: string }) {
   const tc = useTranslations('Settings.instagram');
   const tConvert = useTranslations('Instagram.comments');
   const tUi = useTranslations('UiKit');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const [converting, setConverting] = useState<string | null>(null);
   /** Rules converted on this page: rule id -> the new flow's id. */
@@ -114,7 +116,7 @@ export function CommentRulesEditor({ accountId }: { accountId: string }) {
   };
   const postById = (id: string) => posts?.find((post) => post.id === id) ?? null;
   const postTitle = (post: InstagramMedia) =>
-    post.caption ?? (post.timestamp ? new Date(post.timestamp).toLocaleDateString() : t('mediaLabel', { id: post.id }));
+    post.caption ?? (post.timestamp ? formatWith(post.timestamp, { dateStyle: 'medium' }) : t('mediaLabel', { id: post.id }));
   const closeForm = () => { setEditing(null); setDraft(EMPTY_DRAFT); setPickerOpen(false); };
 
   const fail = (json: Record<string, unknown>): void => {
@@ -324,7 +326,7 @@ export function CommentRulesEditor({ accountId }: { accountId: string }) {
                                 )}
                                 <span className="line-clamp-2 break-words">{post.caption ?? t('noCaption')}</span>
                                 {post.timestamp && (
-                                  <span className="text-muted-foreground">{new Date(post.timestamp).toLocaleDateString()}</span>
+                                  <span className="text-muted-foreground">{formatWith(post.timestamp, { dateStyle: 'medium' })}</span>
                                 )}
                               </button>
                             </li>

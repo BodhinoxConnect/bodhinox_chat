@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useSettingsDraft } from './settings-draft';
 import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
@@ -54,6 +55,7 @@ export function ProfileForm() {
   const tProfile = useTranslations('SettingsRedesign.profile');
   const router = useRouter();
   const shownLocale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const [language, setLanguage] = useState<AppLocale | null>(null);
   const [savedLanguage, setSavedLanguage] = useState<AppLocale | null>(null);
   const [workspaceLanguage, setWorkspaceLanguage] = useState<AppLocale | null>(null);
@@ -262,11 +264,7 @@ export function ProfileForm() {
   useSettingsDraft('profile', { dirty, saving, save: () => onSubmit(), discard });
 
   const joined = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })
+    ? formatWith(user.created_at, { year: 'numeric', month: 'long', day: 'numeric' })
     : '—';
   const inheritLabel = workspaceLanguage
     ? tProfile('languageWorkspace', { language: tLang(workspaceLanguage) })

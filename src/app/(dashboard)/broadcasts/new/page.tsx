@@ -25,6 +25,7 @@ import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
 import { Check } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
 // Details (the channel) comes first only when the workspace has two channels to choose from.
@@ -55,6 +56,7 @@ function NewBroadcastWizard() {
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
   const locale = useLocale();
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const { data: channelState } = useWorkspaceChannels();
   const enabled = channelState?.enabled ?? ['whatsapp'];
   const { createAndSendBroadcast, isProcessing } = useBroadcastSending();
@@ -104,8 +106,8 @@ function NewBroadcastWizard() {
   const nameBase = channel === 'instagram' ? tc('wizard.channelInstagram') : template?.name;
   useEffect(() => {
     if (nameEdited || !nameBase) return;
-    setName(defaultCampaignName(nameBase, new Date(), locale));
-  }, [nameEdited, nameBase, locale]);
+    setName(defaultCampaignName(nameBase, new Date(), locale, workspaceZone));
+  }, [nameEdited, nameBase, locale, workspaceZone]);
   const changeName = (next: string) => { setName(next); setNameEdited(true); };
 
   // ?segmentId= (from "Broadcast to these leads") preselects that segment, but

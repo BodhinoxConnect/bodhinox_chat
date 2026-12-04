@@ -88,6 +88,8 @@ export type RelativeTimeTranslator = (key: RelativeTimeKey, values?: { n: number
 export function formatRelative(
   iso: string | null | undefined,
   t: RelativeTimeTranslator,
+  /** The workspace time zone, for the date shown after 30 days. */
+  timeZone?: string,
 ): string {
   if (!iso) return t('never')
   const then = new Date(iso).getTime()
@@ -97,5 +99,5 @@ export function formatRelative(
   if (diffSec < 3600) return t('minutesAgo', { n: Math.floor(diffSec / 60) })
   if (diffSec < 86400) return t('hoursAgo', { n: Math.floor(diffSec / 3600) })
   if (diffSec < 2_592_000) return t('daysAgo', { n: Math.floor(diffSec / 86400) })
-  return new Date(iso).toLocaleDateString()
+  return new Date(iso).toLocaleDateString(undefined, { timeZone })
 }

@@ -55,6 +55,26 @@ export function fromZonedInput(local: string, timeZone: string): Date | null {
   return m ? wallTimeToUtc(m[1], m[2], timeZone) : null;
 }
 
+/**
+ * An instant as ISO 8601 with the zone's offset, e.g. "2026-11-13T14:45:00+05:30": the workspace's
+ * wall-clock time for exports, still unambiguous for spreadsheets and scripts. '' for empty or bad input.
+ */
+export function toZonedIso(value: Date | string | null | undefined, timeZone: string): string {
+  if (value === null || value === undefined || value === '') return '';
+  const instant = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(instant.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  const offset = Math.round((wall - Math.floor(instant.getTime() / 1000) * 1000) / 60_000);
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  const abs = Math.abs(offset);
+  return `${pad(get('year'), 4)}-${pad(get('month'))}-${pad(get('day'))}T${pad(get('hour') % 24)}:${pad(get('minute'))}:${pad(get('second'))}`
+    + `${offset < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
 /** Minutes since local midnight (0-1439) of an instant in the zone. */
 export function minutesOfDayInZone(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(instant);

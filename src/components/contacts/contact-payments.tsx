@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Button } from '@/components/ui/button';
 import { TablePagination } from '@/components/ui/table-pagination';
@@ -27,6 +28,7 @@ export function ContactPayments({ contactId, className, titleClassName }: { cont
   const tp = useTranslations('Contacts.page');
   const tPay = useTranslations('Payments.customer.statuses');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<PaymentsPage | null>(null);
   const [failed, setFailed] = useState(false);
@@ -79,7 +81,7 @@ export function ContactPayments({ contactId, className, titleClassName }: { cont
                 >
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate text-[13px] font-semibold text-foreground">{tPay.has(p.status) ? tPay(p.status) : p.status}</strong>
-                    <small className="block text-xs text-muted-foreground">{formatDay(p.created_at, locale)}</small>
+                    <small className="block text-xs text-muted-foreground">{formatDay(p.created_at, locale, timeZone)}</small>
                   </span>
                   <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{money(p.amount_minor, p.currency)}</b>
                 </Link>

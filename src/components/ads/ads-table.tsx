@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Columns3, Download, ImageOff, Loader2, RefreshCw, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -81,6 +82,7 @@ function readHidden(): OptionalColumn[] {
 
 export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTableProps) {
   const t = useTranslations('Ads.table');
+  const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
   const [level, setLevel] = useState<AdsLevel>('campaign');
   const [rows, setRows] = useState<AdRow[] | null>(null);
@@ -184,7 +186,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
           <Button type="button" variant="outline" size="sm" disabled={!rows?.length} onClick={() => exportCsv()} data-testid="ads-export">
             <Download className="size-3.5" /> {t('export')}
           </Button>
-          <span>{syncedAt ? t('syncedAt', { time: new Date(syncedAt).toLocaleString() }) : t('neverSynced')}</span>
+          <span>{syncedAt ? t('syncedAt', { time: formatWith(syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}</span>
           {canManage && (
             <Button type="button" variant="outline" size="sm" onClick={() => void sync()} disabled={syncing}>
               {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {t('sync')}

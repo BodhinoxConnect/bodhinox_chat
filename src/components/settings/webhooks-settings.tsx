@@ -41,20 +41,15 @@ import type { WebhookDelivery } from '@/lib/webhooks/manage';
 /** Hours of failure before delivery switches an endpoint off (DISABLE_AFTER_FAILING_MINUTES / 60). */
 const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export function WebhooksSettings() {
   const { canEditSettings } = useAuth();
   const t = useTranslations('Settings.webhooks');
+  const { formatWith } = useWorkspaceTime();
+  const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [webhooks, setWebhooks] = useState<ApiWebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -256,6 +251,7 @@ export function WebhooksSettings() {
 // Mounted per endpoint (keyed), so each opening starts from a fresh loading state.
 function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClose: () => void }) {
   const t = useTranslations('Settings.webhooks');
+  const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
   const [failed, setFailed] = useState(false);
   const id = hook.id;
@@ -312,7 +308,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
                   {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
                 </span>
-                <span className="text-muted-foreground ml-auto shrink-0">{new Date(row.created_at).toLocaleString()}</span>
+                <span className="text-muted-foreground ml-auto shrink-0">{formatWith(row.created_at, { dateStyle: 'medium', timeStyle: 'medium' })}</span>
               </li>
             ))}
           </ul>

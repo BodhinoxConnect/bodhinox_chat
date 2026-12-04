@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -31,6 +32,7 @@ const endpoint = (numberId: string | null) =>
 /** `numberId` preselects a number (the one the settings form is editing; remount with a key to change it); null means the default. */
 export function FormsEncryptionCard({ canEdit, numberId: initialNumberId = null }: { canEdit: boolean; numberId?: string | null }) {
   const t = useTranslations("Settings.formsEncryption");
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const { numbers } = useWhatsAppNumbers();
   const [numberId, setNumberId] = useState<string | null>(initialNumberId);
@@ -102,7 +104,7 @@ export function FormsEncryptionCard({ canEdit, numberId: initialNumberId = null 
               {loadFailed
                 ? t("loadFailed")
                 : status?.configured && status.uploaded_at
-                  ? t("configuredAt", { date: new Date(status.uploaded_at).toLocaleString() })
+                  ? t("configuredAt", { date: formatWith(status.uploaded_at, { dateStyle: "medium", timeStyle: "short" }) })
                   : t("notConfigured")}
             </span>
           }
