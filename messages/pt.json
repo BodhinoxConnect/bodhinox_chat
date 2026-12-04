@@ -4141,7 +4141,8 @@
       "needsMessageAccess": "Os clientes precisam ativar “Permitir acesso às mensagens” no Instagram; caso contrário, esses gatilhos não funcionam.",
       "defaultReply": {
         "help": "É executado quando uma mensagem não inicia nenhum outro fluxo e nenhum fluxo está aguardando resposta.",
-        "oneOnly": "Só pode haver uma resposta padrão ativa por canal."
+        "oneOnly": "Só pode haver uma resposta padrão ativa por canal.",
+        "accountHelp": "Uma resposta de uma conta é usada nessa conta no lugar da resposta de todas as contas."
       },
       "igComment": {
         "help": "Começa quando alguém comenta sua publicação.",
@@ -17686,7 +17687,10 @@
       "inactive": "Desativada",
       "saved": "Resposta padrão atualizada.",
       "saveFailed": "Não foi possível salvar a resposta padrão. Tente novamente.",
-      "adminOnly": "Só administradores podem alterar a resposta padrão."
+      "adminOnly": "Só administradores podem alterar a resposta padrão.",
+      "forAccount": "Resposta para",
+      "allAccounts": "Todas as contas (quando uma conta não tem a sua)",
+      "usesFallback": "Esta conta usa a resposta de todas as contas."
     },
     "quickAutomations": {
       "title": "Automações rápidas",

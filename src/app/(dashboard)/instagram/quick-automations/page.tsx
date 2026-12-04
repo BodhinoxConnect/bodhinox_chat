@@ -54,7 +54,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { InstagramMedia } from '@/lib/instagram/graph';
 import {
-  formFieldFor, keywordList, wizardBody, wizardFormProblem, type CommentChoices, type FieldProblem, type LinkRow, type WizardId as Wizard,
+  formFieldFor, keywordList, previewHandle, wizardBody, wizardFormProblem, type CommentChoices, type FieldProblem, type LinkRow, type WizardId as Wizard,
 } from '@/lib/instagram/wizard-form';
 import { cn } from '@/lib/utils';
 
@@ -95,6 +95,8 @@ export default function InstagramQuickAutomationsPage() {
   const [fieldError, setFieldError] = useState<{ field: string; problem: FieldProblem } | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('dm');
   const [posts, setPosts] = useState<InstagramMedia[]>([]);
+  // The account the posts are picked from (2+ accounts); the preview shows it too.
+  const [postsAccount, setPostsAccount] = useState<string | null>(null);
   const deepLinked = useRef(false);
 
   useEffect(() => {
@@ -147,6 +149,7 @@ export default function InstagramQuickAutomationsPage() {
     setChoices(freshChoices(id === 'story_leads' ? '' : d('publicReply')));
     setReactions(false);
     setFieldError(null);
+    setPostsAccount(null);
     setPreviewTab(id === 'story_leads' ? 'dm' : 'post');
     setWizard(id);
   }
@@ -279,13 +282,16 @@ export default function InstagramQuickAutomationsPage() {
                     choices={choices}
                     onChoices={(patch) => setChoices((current) => ({ ...current, ...patch }))}
                     onPosts={setPosts}
+                    postsAccount={postsAccount}
+                    onPostsAccount={setPostsAccount}
                     reactions={reactions}
                     onReactions={setReactions}
                     error={fieldError}
                   />
                 </div>
                 <div className="lg:sticky lg:top-0 lg:self-start">
-                  <WizardPreview wizard={active.id} values={values} choices={choices} posts={posts} tab={previewTab} onTab={setPreviewTab} />
+                  <WizardPreview wizard={active.id} values={values} choices={choices} posts={posts} postsAccount={postsAccount}
+                    tab={previewTab} onTab={setPreviewTab} />
                 </div>
               </div>
               <SheetFooter className="flex-row justify-end border-t border-border/50">
@@ -350,7 +356,7 @@ function SwitchRow({ label, help, checked, onChange, children }: {
 }
 
 function WizardFields({
-  wizard, values, onChange, choices, onChoices, onPosts, reactions, onReactions, error,
+  wizard, values, onChange, choices, onChoices, onPosts, postsAccount, onPostsAccount, reactions, onReactions, error,
 }: {
   wizard: Wizard;
   values: Values;
@@ -358,13 +364,14 @@ function WizardFields({
   choices: CommentChoices;
   onChoices: (patch: Partial<CommentChoices>) => void;
   onPosts: (posts: InstagramMedia[]) => void;
+  postsAccount: string | null;
+  onPostsAccount: (id: string) => void;
   reactions: boolean;
   onReactions: (value: boolean) => void;
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
   const accounts = useInstagramAccounts();
-  const [postsAccount, setPostsAccount] = useState<string | null>(null);
   const pickerAccount = postsAccount ?? accounts[0]?.id ?? null;
   const errorFor = (name: string) => (error?.field === name ? t(`errors.${error.problem}`) : undefined);
   const field = (name: string, label: string, options: { help?: string; long?: boolean; type?: string; required?: boolean } = {}) => (
@@ -426,7 +433,7 @@ function WizardFields({
               {accounts.length > 1 && (
                 <div className="text-muted-foreground flex items-center gap-2 text-xs">
                   <span>{t('postsFrom')}</span>
-                  <Select value={pickerAccount ?? ''} onValueChange={(v) => { if (typeof v === 'string' && v) setPostsAccount(v); }}>
+                  <Select value={pickerAccount ?? ''} onValueChange={(v) => { if (typeof v === 'string' && v) onPostsAccount(v); }}>
                     <SelectTrigger aria-label={t('postsFrom')} className="min-h-11 text-xs sm:min-h-8">
                       <SelectValue>{accounts.find((a) => a.id === pickerAccount)?.label ?? ''}</SelectValue>
                     </SelectTrigger>
@@ -599,12 +606,15 @@ function CharactersLeft({ value }: { value: string }) {
 const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('shrink-0 rounded-full bg-neutral-600', size)} aria-hidden />;
 
 /** A live Android-phone preview of what the setup sends: the post, the comment thread and the DMs. */
-function WizardPreview({ wizard, values, choices, posts, tab, onTab }: {
-  wizard: Wizard; values: Values; choices: CommentChoices; posts: InstagramMedia[]; tab: PreviewTab; onTab: (tab: PreviewTab) => void;
+function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTab }: {
+  wizard: Wizard; values: Values; choices: CommentChoices; posts: InstagramMedia[]; postsAccount: string | null;
+  tab: PreviewTab; onTab: (tab: PreviewTab) => void;
 }) {
   const t = useTranslations('Instagram.quickAutomations.preview');
   const accounts = useInstagramAccounts();
-  const handle = accounts[0]?.username ?? t('yourAccount');
+  // The posts picker starts on the first account, so the preview does too.
+  const shown = wizard === 'story_leads' ? null : (postsAccount ?? accounts[0]?.id ?? null);
+  const handle = previewHandle(accounts, shown) ?? t('yourAccount');
   const v = (name: string) => values[name] ?? '';
   const words = choices.words === 'specific' ? keywordList(v('keywords')) : [];
   const comment = (wizard === 'story_leads' ? keywordList(v('keywords'))[0] : words[0]) ?? t('anyWord');

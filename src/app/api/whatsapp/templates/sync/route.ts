@@ -23,7 +23,8 @@ import type {
 } from '@/types'
 import { getT } from '@/lib/i18n/translate'
 import { listTemplateWabaNumbers } from '@/lib/whatsapp/template-number'
-import type { SenderConfigRow } from '@/lib/whatsapp/sender-config'
+import { loadSenderConfig, numberErrorText, type SenderConfigRow } from '@/lib/whatsapp/sender-config'
+import { NoNumberError } from '@/lib/whatsapp/numbers'
 
 const t = getT('Api')
 
@@ -248,7 +249,27 @@ function keepCardMedia(
   })
 }
 
-export async function POST() {
+/**
+ * The optional `{ whatsapp_config_id }` body: sync only that number's WABA.
+ * No body (or no id) syncs every WABA, as before. Undefined = an unreadable body or id.
+ */
+async function requestedNumberId(request: Request): Promise<string | null | undefined> {
+  const text = await request.text().catch(() => '')
+  if (!text.trim()) return null
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined
+  const id = (body as { whatsapp_config_id?: unknown }).whatsapp_config_id
+  if (id === undefined || id === null) return null
+  // Anything but a non-empty string is refused (never read as "the default number").
+  return typeof id === 'string' && id ? id : undefined
+}
+
+export async function POST(request: Request) {
   try {
     // Syncing rewrites the account-wide template catalog, which is
     // settings-class data: `canEditSettings` and the message_templates
@@ -257,11 +278,33 @@ export async function POST() {
     const ctx = await requireRole('admin')
     const { db, accountId, userId } = ctx
 
+    const numberId = await requestedNumberId(request)
+    if (numberId === undefined) {
+      return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
+    }
+    // A chosen number must be this workspace's (account_id is matched with
+    // the id); another workspace's id reads as not found, before any Meta call.
+    let onlyWaba: string | null = null
+    if (numberId !== null) {
+      try {
+        const config = await loadSenderConfig(db, accountId, numberId)
+        if (!config.waba_id) return NextResponse.json({ error: t('common.wabaIdMissing') }, { status: 400 })
+        onlyWaba = config.waba_id
+      } catch (e) {
+        if (!(e instanceof NoNumberError)) throw e
+        return NextResponse.json(
+          { error: numberErrorText(e), ...(e.reason === 'disconnected' ? { code: 'whatsapp_number_disconnected' } : {}) },
+          { status: e.reason === 'disconnected' ? 409 : 400 },
+        )
+      }
+    }
+
     // A workspace can connect numbers in several WABAs; each WABA's
     // templates are fetched with one of its numbers' tokens.
     let wabaNumbers: SenderConfigRow[]
     try {
       wabaNumbers = await listTemplateWabaNumbers(db, accountId)
+      if (onlyWaba) wabaNumbers = wabaNumbers.filter((config) => config.waba_id === onlyWaba)
     } catch {
       return NextResponse.json(
         {

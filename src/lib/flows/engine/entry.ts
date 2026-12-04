@@ -1,5 +1,5 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
-import { adClickMatch, byPrecedence, defaultReplyApplies, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
+import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
 import { instagramConfig } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -127,6 +127,9 @@ export async function findEntryFlow(
   // Flag off: a share to story is treated as any other unrecognised attachment (the default reply still applies), exactly as before Stage 4.
   const igFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
     ? { ...storedFacts, shareToStory: undefined } : storedFacts;
+  // An Instagram account with a live default reply of its own skips the workspace-wide one.
+  const accountHasOwnDefaultReply = instagramAccountId !== null && typed.some((p) => p.trigger_type === "default_reply"
+    && (p.trigger.config as DefaultReplyTriggerConfig | null)?.instagram_account_id === instagramAccountId);
   // The workspace's working hours, read at most once and only for an outside_hours trigger.
   // A failed read counts as open: an away flow then stays quiet rather than firing by mistake.
   let hours: Promise<Pick<InboxSettings, "timezone" | "working_hours">> | undefined;
@@ -171,6 +174,7 @@ export async function findEntryFlow(
       const meant = await askIntents();
       if (meant) return meant;
       const cfg = config as DefaultReplyTriggerConfig;
+      if (!defaultReplyForAccount(cfg, instagramAccountId, accountHasOwnDefaultReply)) continue;
       if (defaultReplyApplies(message, igFacts, ourPostback) && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
         return found(flow, {});
       }

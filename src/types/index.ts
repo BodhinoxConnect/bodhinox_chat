@@ -626,6 +626,8 @@ export interface MessageTemplate {
   lto?: LimitedTimeOffer;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
+  /** The WABA the template was submitted to or synced from; null for a local draft or a template from before multi-number. */
+  waba_id?: string | null;
   rejection_reason?: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED';
   submission_error?: string;

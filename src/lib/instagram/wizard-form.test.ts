@@ -2,7 +2,7 @@
 // and a refused field the form has no box for is reported, never swallowed.
 import { describe, expect, it } from 'vitest';
 
-import { formFieldFor, wizardBody, wizardFormProblem, WIZARD_FORM_FIELDS, type CommentChoices, type WizardId } from './wizard-form';
+import { formFieldFor, previewHandle, wizardBody, wizardFormProblem, WIZARD_FORM_FIELDS, type CommentChoices, type WizardId } from './wizard-form';
 import { INSTAGRAM_WIZARDS, WIZARD_FIELDS } from './wizards';
 
 describe('wizard form fields', () => {
@@ -83,5 +83,17 @@ describe('the body the setup form sends', () => {
     expect(wizardFormProblem('comment_links', { ...values, keywords: ' , ' }, choices)).toEqual({ field: 'keywords', problem: 'keywords' });
     expect(wizardFormProblem('comment_links', values, choices)).toBeNull();
     expect(wizardFormProblem('story_leads', {}, { ...choices, postScope: 'specific', mediaIds: [] })).toBeNull();
+  });
+});
+
+describe('the preview account (quick automations)', () => {
+  const shop = { id: 'a1', username: 'shop' };
+  const studio = { id: 'a2', username: 'studio' };
+  it('shows the only account, the chosen one with two or more, and none without a choice', () => {
+    expect(previewHandle([], null)).toBeNull();
+    expect(previewHandle([shop], null)).toBe('shop');
+    expect(previewHandle([shop, studio], 'a2')).toBe('studio');
+    expect(previewHandle([shop, studio], null)).toBeNull();
+    expect(previewHandle([shop, studio], 'gone')).toBeNull();
   });
 });
