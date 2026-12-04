@@ -52,5 +52,6 @@ test('an agent starts from a gallery template, previews it, duplicates it and fi
   await page.goto('/flows');
   await page.getByPlaceholder('Search automations').fill('Copy of Welcome menu');
   await expect(page.getByText(/Copy of Welcome menu/).first()).toBeVisible();
-  await expect(page.getByText(/Created by/).first()).toBeVisible();
+  // Who made it shows on hover over the name.
+  await expect(page.getByRole('button', { name: /Copy of Welcome menu/ }).first()).toHaveAttribute('title', /Created by/);
 });

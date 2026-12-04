@@ -25,6 +25,9 @@ export interface Section {
   unread?: Channel | 'all';
 }
 
+/** Automation › Basic: each channel's always-on replies. */
+export const AUTOMATION_BASIC_PATH = '/automation/basic';
+
 /** No section has more tabs than this: more would not fit one row of tabs. */
 export const MAX_TABS = 5;
 
@@ -60,10 +63,11 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
     },
     {
       id: 'automation', href: '/automation', labelKey: 'automation',
-      // Flows, rules and sequences share one list at /automation (All / Flows / Rules / Sequences);
-      // the per-channel rule pages keep their URLs and open from that list.
+      // Flows, rules and sequences share one list at /automation; the per-channel rule pages keep
+      // their URLs and open from that list. Basic holds each channel's always-on replies.
       tabs: [
         { href: '/automation', labelKey: 'automation' },
+        { href: AUTOMATION_BASIC_PATH, labelKey: 'basic' },
         ...(channels.includes('instagram') ? [{ href: channelPath('instagram', 'home'), labelKey: 'instagramTools' }] : []),
       ],
     },
@@ -152,8 +156,10 @@ export function sectionFor(pathname: string, sections: readonly Section[]): Sect
 export function activeTab(pathname: string, section: Section): SectionTab | null {
   const matching = section.tabs.filter((tab) => under(pathname, tab.href));
   if (matching.length) return matching.sort((a, b) => b.href.length - a.href.length)[0];
-  // Rules (the old channel-less URLs too), sequences and the Instagram automation rail open from the one Automation list.
-  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname) || /^\/(instagram\/(sequences|basics)|whatsapp\/sequences)(\/|$)/.test(pathname)) {
+  // Instagram's old Basics page is the Basic tab now.
+  if (/^\/instagram\/basics(\/|$)/.test(pathname)) return section.tabs.find((tab) => tab.href === AUTOMATION_BASIC_PATH) ?? null;
+  // Rules (the old channel-less URLs too) and sequences open from the one Automation list.
+  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname) || /^\/(instagram|whatsapp)\/sequences(\/|$)/.test(pathname)) {
     return section.tabs.find((tab) => tab.href === '/automation') ?? null;
   }
   // Instagram tools other than its home page sit under the Instagram tools tab.
