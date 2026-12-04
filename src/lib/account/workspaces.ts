@@ -71,8 +71,8 @@ export async function createWorkspace(
     await tx.$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${accountId}::uuid,${context.userId}::uuid,'owner')`;
     await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${context.userId}::uuid,${user.full_name},${user.email},${accountId}::uuid,'owner')
       ON CONFLICT(user_id) DO NOTHING`;
-    // NEW_WORKSPACE_PLAN, or the lowest plan when unset (never the unrestricted default).
-    await assignInitialPlan(tx, accountId);
+    // NEW_WORKSPACE_PLAN, else a one-per-person trial or the lowest plan (never the unrestricted default).
+    await assignInitialPlan(tx, accountId, context.userId);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${context.userId}::uuid,'workspace.created',${accountId},${JSON.stringify({ from_account: context.accountId, slug })}::jsonb)`;
     return { accountId, name, slug };

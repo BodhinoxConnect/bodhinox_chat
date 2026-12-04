@@ -82,7 +82,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Phase 14 limits and meterin
     expect(await count('SELECT count(*)::int AS n FROM account_invitations WHERE account_id=$1', [A])).toBe(1);
     // The refusal recorded the 100% notice once, with a billing notification for the owner and admin.
     expect(await count("SELECT count(*)::int AS n FROM usage_notices WHERE account_id=$1 AND limit_key='seats' AND threshold=100", [A])).toBe(1);
-    expect(await count("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='billing' AND dedupe_key LIKE 'billing:usage:seats:%'", [A])).toBe(2);
+    expect(await count("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='billing' AND dedupe_key LIKE 'billing:usage:seats:%:100'", [A])).toBe(2);
+    // A limit under 5 (3 seats here) records no 80% notice: filling the last seat warns only on the refusal.
+    expect(await count("SELECT count(*)::int AS n FROM usage_notices WHERE account_id=$1 AND limit_key='seats' AND threshold=80", [A])).toBe(0);
   });
 
   it('active automations: three simultaneous activations with a cap of one -> exactly one; an active one is never refused', async () => {

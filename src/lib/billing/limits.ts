@@ -14,7 +14,8 @@
 //                   releaseStorage(tx, accountId, reservation) when the put fails
 //
 // Refusals are PlanLimitError (HTTP 402) whose message names the limit and
-// says to upgrade; a refusal also records the 100% usage notice. A workspace
+// says to upgrade; a refusal also records the 100% usage notice, and an allowed
+// count addition that reaches 80% of a finite limit records the 80% notice. A workspace
 // without a subscription is unlimited. Inbound (customers writing in) is never gated.
 
 import { Prisma, type PrismaClient } from '@prisma/client';
@@ -23,19 +24,22 @@ import { PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlemen
 import type { LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
 import { BILLING_TIME_ZONE, incrementUsage, monthlyActiveContacts, usagePeriod } from './usage';
-import { notifyLimitRefused } from './usage-notices';
+import { notifyLimitRefused, notifyLimitWarning } from './usage-notices';
 
 /**
- * requireRoomFor plus the 100% usage notice when it refuses. The check and the
- * caller's write must be in one transaction (`tx`).
+ * requireRoomFor plus the usage notices: 100% when it refuses, 80% when an allowed addition
+ * reaches it (from the count the gate already took). The check and the caller's write must be
+ * in one transaction (`tx`).
  */
 export async function gateLimit(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<void> {
+  let use;
   try {
-    await requireRoomFor(tx, accountId, key, count, adding);
+    use = await requireRoomFor(tx, accountId, key, count, adding);
   } catch (error) {
     if (error instanceof PlanLimitError) await notifyLimitRefused(accountId, key);
     throw error;
   }
+  if (use) await notifyLimitWarning(accountId, key, use);
 }
 
 /**
@@ -44,12 +48,14 @@ export async function gateLimit(tx: TenantTransaction, accountId: string, key: L
  * Not for campaign_recipients, which is a per-campaign size, not a usage level.
  */
 export async function gateWithinLimit(tx: TenantTransaction, accountId: string, key: LimitKey, wanted: number): Promise<void> {
+  let use;
   try {
-    await requireWithinLimit(tx, accountId, key, wanted);
+    use = await requireWithinLimit(tx, accountId, key, wanted);
   } catch (error) {
     if (error instanceof PlanLimitError) await notifyLimitRefused(accountId, key);
     throw error;
   }
+  if (use) await notifyLimitWarning(accountId, key, use);
 }
 
 /**

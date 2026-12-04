@@ -167,20 +167,29 @@ export async function requireFeature(tx: TenantTransaction, accountId: string, f
  * an unlimited key returns at once, with no lock and no count, so unlimited
  * workspaces (every workspace without a subscription) stay on the flat path.
  * `adding` is how many items the action creates (an import adds several).
+ * Returns the usage after the action against the finite limit (for the 80% notice), or null
+ * when the key is unlimited or nothing is added.
  */
-export async function requireRoomFor(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<void> {
+export async function requireRoomFor(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<LimitUse | null> {
   if (!Number.isSafeInteger(adding) || adding < 0) throw new Error('adding must be a non-negative integer');
   const e = await getEntitlements(tx, accountId);
   const limit = e.limits[key];
-  if (limit === null || adding === 0) return;
+  if (limit === null || adding === 0) return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:${key}`}))`;
-  if ((await count()) + adding > limit) throw new PlanLimitError(limitMessage(e.planName, key, limit));
+  const used = (await count()) + adding;
+  if (used > limit) throw new PlanLimitError(limitMessage(e.planName, key, limit));
+  return { used, limit, planName: e.planName };
 }
 
-/** Throws when `wanted` (the count after the action) would exceed the plan's limit. */
-export async function requireWithinLimit(tx: TenantTransaction, accountId: string, key: LimitKey, wanted: number): Promise<void> {
+/** Usage after an allowed action against a finite limit. */
+export interface LimitUse { used: number; limit: number; planName: string }
+
+/** Throws when `wanted` (the count after the action) would exceed the plan's limit; else returns it against a finite limit. */
+export async function requireWithinLimit(tx: TenantTransaction, accountId: string, key: LimitKey, wanted: number): Promise<LimitUse | null> {
   const e = await getEntitlements(tx, accountId);
   const limit = e.limits[key];
-  if (limit !== null && wanted > limit) throw new PlanLimitError(limitMessage(e.planName, key, limit));
+  if (limit === null) return null;
+  if (wanted > limit) throw new PlanLimitError(limitMessage(e.planName, key, limit));
+  return { used: wanted, limit, planName: e.planName };
 }
 

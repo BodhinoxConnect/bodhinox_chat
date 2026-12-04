@@ -13439,7 +13439,8 @@
       },
       "interval": {
         "month": "mensalmente",
-        "year": "anualmente"
+        "year": "anualmente",
+        "quarter": "trimestralmente"
       },
       "renewsOn": "Renova {interval} em {date}.",
       "endsOn": "Termina em {date}.",
@@ -13463,11 +13464,13 @@
       "intervalLabel": "Período de cobrança",
       "interval": {
         "month": "Mensal",
-        "year": "Anual"
+        "year": "Anual",
+        "quarter": "Trimestral"
       },
       "per": {
         "month": "mês",
-        "year": "ano"
+        "year": "ano",
+        "quarter": "trimestre"
       },
       "gstNote": "Inclui GST quando aplicável",
       "current": "Plano atual",
@@ -13481,7 +13484,8 @@
         "pro": "Growth",
         "scale": "Scale",
         "enterprise": "Enterprise"
-      }
+      },
+      "save": "Economize {percent}%"
     },
     "profile": {
       "title": "Dados de faturamento",
@@ -13556,6 +13560,14 @@
       "usage_reached": {
         "title": "Limite do plano atingido",
         "body": "Este espaço de trabalho atingiu {number} no plano {plan}. Novas adições ficam pausadas até você fazer upgrade ou liberar espaço."
+      },
+      "trial_ending": {
+        "title": "Seu teste do {plan} termina em {date}",
+        "body": "Escolha um plano em Configurações → Plano e uso antes de {date} para manter campanhas, fluxos, automações e respostas de IA funcionando. Mensagens recebidas sempre continuam funcionando."
+      },
+      "trial_ended": {
+        "title": "Seu teste do {plan} terminou",
+        "body": "Escolha um plano em Configurações → Plano e uso para manter campanhas, fluxos, automações e respostas de IA funcionando. Seus dados estão seguros e as mensagens recebidas continuam funcionando."
       }
     },
     "downgrade": {
@@ -13577,6 +13589,12 @@
       "ends": "Se a assinatura terminar ou ficar sem pagamento, o espaço de trabalho passa para o plano Free. Nada é excluído: segmentos, listas, fluxos e automações além dos limites do Free são arquivados e voltam quando você assinar novamente.",
       "inbound": "Mensagens recebidas, descadastros e notificações de pagamento continuam funcionando em todos os planos.",
       "terms": "Os recursos e limites do seu plano permanecem como eram quando você assinou, inclusive na renovação. Mudanças em um plano só chegam até você se trocar de plano ou se avisarmos sobre uma migração."
+    },
+    "trial": {
+      "daysLeft": "Teste do {plan}: {days, plural, one {# dia restante} other {# dias restantes}}.",
+      "ended": "Seu teste do {plan} terminou. Escolha um plano para manter campanhas, fluxos, automações e respostas de IA funcionando.",
+      "paused": "Seu teste do {plan} terminou. Os envios estão pausados até você escolher um plano.",
+      "choose": "Escolher um plano"
     }
   },
   "AiAgentFoundation": {
@@ -16899,7 +16917,8 @@
         "interval": "Periodicidade",
         "intervals": {
           "month": "Mensal",
-          "year": "Anual"
+          "year": "Anual",
+          "quarter": "Trimestral"
         },
         "amount": "Valor",
         "amountInr": "Valor em ₹ (GST incluído)",
@@ -17551,7 +17570,9 @@
       "contactTitle": "Fale conosco",
       "contactBody": "Os planos online ainda não estão disponíveis. Crie uma conta para começar e fale conosco sobre um plano para o seu negócio.",
       "contactCta": "Criar uma conta",
-      "limitsNote": "Leia <link>como funcionam os planos e os limites</link>."
+      "limitsNote": "Leia <link>como funcionam os planos e os limites</link>.",
+      "quarterly": "ou {price} por trimestre",
+      "save": "Economize {percent}%"
     },
     "help": {
       "title": "Ajuda",

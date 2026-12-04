@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
-const h = vi.hoisted(() => ({ notify: vi.fn() }));
-vi.mock('./usage-notices', () => ({ notifyLimitRefused: h.notify }));
+const h = vi.hoisted(() => ({ notify: vi.fn(), warn: vi.fn() }));
+vi.mock('./usage-notices', () => ({ notifyLimitRefused: h.notify, notifyLimitWarning: h.warn }));
 
 import { PlanLimitError } from './entitlements';
 import { LIMIT_POLICY, LIMITS } from './entitlements-catalogue';
@@ -38,7 +38,10 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-beforeEach(() => h.notify.mockReset().mockResolvedValue(undefined));
+beforeEach(() => {
+  h.notify.mockReset().mockResolvedValue(undefined);
+  h.warn.mockReset().mockResolvedValue(undefined);
+});
 
 describe('LIMIT_POLICY coverage', () => {
   it('every limit that is not soft is enforced by a gate somewhere in the server code', () => {
@@ -114,10 +117,18 @@ describe('refusal notices on every count gate (Phase 14 review F4)', () => {
     expect(h.notify).toHaveBeenLastCalledWith(ACCOUNT, 'storage_bytes');
   });
 
-  it('records nothing when the gate passes', async () => {
+  it('records no refusal when the gate passes, and hands the usage it already counted to the 80% notice', async () => {
     const { tx } = fakeTx({ active_flows: 5 });
     await gateWithinLimit(tx, ACCOUNT, 'active_flows', 3);
     expect(h.notify).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenLastCalledWith(ACCOUNT, 'active_flows', { used: 3, limit: 5, planName: 'Basic' });
+    const counted = fakeTx({ sequences: 10 }, 7);
+    await requireItemRoom(counted.tx, ACCOUNT, 'sequences');
+    expect(h.warn).toHaveBeenLastCalledWith(ACCOUNT, 'sequences', { used: 8, limit: 10, planName: 'Basic' });
+    expect(counted.statements.filter((s) => s.includes('FROM sequences'))).toHaveLength(1);
+    h.warn.mockClear();
+    await gateWithinLimit(fakeTx({}).tx, ACCOUNT, 'active_flows', 3);
+    expect(h.warn).not.toHaveBeenCalled();
   });
 
   it('lists, segments, staff and Instagram go through the notifying gate, not bare requireRoomFor', () => {

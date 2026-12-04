@@ -22,6 +22,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   auth_users: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   auth_verifications: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   billing_events: { reason: "provider billing webhook ledger, worker only (forced RLS, worker policy)", appAccess: "none" },
+  billing_trials: { reason: "one row per person given a new-workspace trial (ids and dates), owner policy only, written by billing_assign_initial_plan", appAccess: "none" },
   billing_reconciliation_items: { reason: "platform/worker reconciliation queue (forced RLS, no app grant)", appAccess: "none" },
   invoice_sequences: { reason: "global invoice numbering, used inside definer functions", appAccess: "none" },
   meta_data_deletion_requests: { reason: "Meta data deletion callback ledger (hashed Facebook user id), worker only", appAccess: "none" },

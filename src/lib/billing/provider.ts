@@ -12,7 +12,7 @@
 import type { SubscriptionStatus } from './entitlements-catalogue';
 
 export type BillingProviderName = 'razorpay';
-export type BillingInterval = 'month' | 'year';
+export type BillingInterval = 'month' | 'quarter' | 'year';
 
 export type ProviderRejectReason = 'auth' | 'invalid_request' | 'not_found' | 'rate_limited' | 'conflict';
 export type ProviderResult<T> =

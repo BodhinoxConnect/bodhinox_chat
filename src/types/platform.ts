@@ -237,7 +237,7 @@ export interface PlatformPlanVersion {
 
 export interface PlatformPlanPrice {
   plan: string;
-  interval: 'month' | 'year';
+  interval: 'month' | 'quarter' | 'year';
   currency: string;
   amountMinor: number;
   providerPlanId: string;

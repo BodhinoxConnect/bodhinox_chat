@@ -1,4 +1,4 @@
-// POST /api/billing/checkout — admins (with the 'settings.billing' permission) start a subscription. Body { plan, interval: 'month'|'year' }.
+// POST /api/billing/checkout — admins (with the 'settings.billing' permission) start a subscription. Body { plan, interval: 'month'|'quarter'|'year' }.
 // Requires a billing profile. Creates (or reuses) the provider customer and a
 // subscription, and returns what Razorpay Checkout needs:
 //   200 { state: 'ready', subscription_id, short_url, key_id, prefill: { name, email } }
@@ -14,6 +14,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { badRequest, billingErrorResponse, jsonBody, NO_STORE } from '@/lib/billing/http';
+import { isBillingInterval } from '@/lib/billing/intervals';
 import { startCheckout } from '@/lib/billing/subscriptions';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const body = await jsonBody(request);
     const plan = body?.plan, interval = body?.interval;
-    if (typeof plan !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(plan) || (interval !== 'month' && interval !== 'year')) return badRequest('invalid_request');
+    if (typeof plan !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(plan) || !isBillingInterval(interval)) return badRequest('invalid_request');
     const result = await startCheckout({ accountId: ctx.accountId, userId: ctx.userId, plan, interval });
     if (result.state === 'pending') return NextResponse.json({ state: 'pending' }, { status: 202, headers: NO_STORE });
     return NextResponse.json({

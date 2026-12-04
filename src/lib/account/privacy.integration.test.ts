@@ -101,7 +101,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('Privacy & acces
   beforeEach(() => {
     for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) process.env[name] = 'configured-in-test';
     for (const name of ['BILLING_RAZORPAY_KEY_ID', 'BILLING_RAZORPAY_KEY_SECRET', 'BILLING_RAZORPAY_WEBHOOK_SECRET']) delete process.env[name];
-    delete process.env.NEW_WORKSPACE_PLAN;
+    // The defaults: no fixed plan, a 14-day Growth trial for a person's first workspace.
+    for (const name of ['NEW_WORKSPACE_PLAN', 'NEW_WORKSPACE_TRIAL_PLAN', 'NEW_WORKSPACE_TRIAL_DAYS']) delete process.env[name];
   });
 
   afterAll(async () => {
@@ -270,8 +271,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('Privacy & acces
     const row = await q('SELECT a.name, a.owner_user_id, m.role FROM accounts a JOIN account_memberships m ON m.account_id=a.id AND m.user_id=$2 WHERE a.id=$1',
       [created.accountId, loner]);
     expect(row.rows).toEqual([{ name: 'Second business', owner_user_id: loner, role: 'owner' }]);
-    // NEW_WORKSPACE_PLAN is unset here: the workspace starts on the lowest plan, never the unrestricted default (audit finding 41).
-    expect((await q('SELECT plan_id FROM account_subscriptions WHERE account_id=$1', [created.accountId])).rows).toEqual([{ plan_id: 'free' }]);
+    // NEW_WORKSPACE_PLAN is unset here and this person never had a trial: a Growth trial, never the unrestricted default (audit finding 41).
+    expect((await q('SELECT plan_id, status FROM account_subscriptions WHERE account_id=$1', [created.accountId])).rows).toEqual([{ plan_id: 'pro', status: 'trialing' }]);
     expect((await q("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='workspace.created'", [created.accountId])).rows[0].n).toBe(1);
 
     const filler = await q(`WITH a AS (INSERT INTO accounts(id,name,owner_user_id) SELECT gen_random_uuid(), 'Filler', $1 FROM generate_series(2, $2) RETURNING id)

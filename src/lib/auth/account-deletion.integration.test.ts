@@ -72,7 +72,8 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
   }, 30000);
   beforeEach(() => {
     delete process.env.TERMS_VERSION;
-    delete process.env.NEW_WORKSPACE_PLAN;
+    // The defaults: no fixed plan, a 14-day Growth trial for a person's first workspace.
+    for (const name of ['NEW_WORKSPACE_PLAN', 'NEW_WORKSPACE_TRIAL_PLAN', 'NEW_WORKSPACE_TRIAL_DAYS']) delete process.env[name];
   });
   afterAll(async () => {
     if (connectionString) {
@@ -193,7 +194,7 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
     expect(none[0].terms_version).toBeNull();
   }, 30000);
 
-  it('gives a new signup workspace NEW_WORKSPACE_PLAN, or the lowest plan (free) when unset, and never touches an existing workspace', async () => {
+  it('gives a new signup workspace NEW_WORKSPACE_PLAN, or a Growth trial when unset, and never touches an existing workspace', async () => {
     const plan = async (email: string) => {
       const rows = await getAuthPrisma().$queryRaw<{ id: string; account: string }[]>`
         SELECT u.id, a.id AS account FROM auth_users u JOIN accounts a ON a.owner_user_id=u.id WHERE u.email=${email}`;
@@ -216,8 +217,10 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
     await owner.connect();
     try {
       const plans = async (account: string) => (await owner.query('SELECT plan_id, status FROM account_subscriptions WHERE account_id=$1', [account])).rows;
-      expect(await plans(unsetAccount)).toEqual([{ plan_id: 'free', status: 'active' }]);
+      expect(await plans(unsetAccount)).toEqual([{ plan_id: 'pro', status: 'trialing' }]);
       expect(await plans(setAccount)).toEqual([{ plan_id: 'basic', status: 'active' }]);
+      // NEW_WORKSPACE_PLAN wins: no trial is recorded for that person.
+      expect((await owner.query('SELECT 1 FROM billing_trials WHERE account_id=$1', [setAccount])).rows).toEqual([]);
       // An existing workspace (older than an hour, no subscription row) is never given a plan, so it keeps resolving as before.
       const old = randomUUID(), oldOwner = randomUUID();
       await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'Old','test-only-hash')", [oldOwner, `${oldOwner}@example.invalid`]);
@@ -229,6 +232,66 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
       } finally {
         await owner.query('DELETE FROM accounts WHERE id=$1', [old]);
       }
+    } finally {
+      await owner.end();
+    }
+  }, 30000);
+
+  it('starts a sign-up on a 14-day Growth trial pinned to the current version, once per person, even under concurrent creates', async () => {
+    const email = `${randomUUID()}@example.invalid`;
+    await signup({ email, password, fullName: 'Trial owner' });
+    const [{ id: userId, account }] = await getAuthPrisma().$queryRaw<{ id: string; account: string }[]>`
+      SELECT u.id, a.id AS account FROM auth_users u JOIN accounts a ON a.owner_user_id=u.id WHERE u.email=${email}`;
+    users.push(userId);
+    const owner = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await owner.connect();
+    /** A workspace owned by `user`, created just now (as createWorkspace would), with no subscription row. */
+    const fresh = async (user: string) => {
+      const id = randomUUID();
+      accounts.push(id);
+      await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Another',$2)", [id, user]);
+      await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+      return id;
+    };
+    const assign = (account: string, user: string) => getAuthPrisma().$transaction((tx) => tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT billing_assign_initial_plan(${account}::uuid, NULL::text, ${user}::uuid, 'pro'::text, 14::integer) AS ok`).then((r) => r[0].ok);
+    const row = async (id: string) => (await owner.query(`SELECT s.plan_id, s.status, s.provider, s.provider_subscription_id, s.provider_customer_id,
+        s.trial_ends_at BETWEEN now() + interval '14 days' - interval '5 minutes' AND now() + interval '14 days' AS fourteen_days,
+        s.plan_version_id = (SELECT v.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id='pro') AS pinned
+      FROM account_subscriptions s WHERE s.account_id=$1`, [id])).rows;
+    try {
+      expect(await row(account)).toEqual([{ plan_id: 'pro', status: 'trialing', provider: null, provider_subscription_id: null, provider_customer_id: null,
+        fourteen_days: true, pinned: true }]);
+      // "Create another workspace": the same person gets no second trial, but the lowest plan as before.
+      const second = await fresh(userId);
+      expect(await assign(second, userId)).toBe(true);
+      expect(await owner.query('SELECT plan_id, status, trial_ends_at FROM account_subscriptions WHERE account_id=$1', [second]).then((r) => r.rows))
+        .toEqual([{ plan_id: 'free', status: 'active', trial_ends_at: null }]);
+      // Someone who now owns a workspace that had a trial (an ownership transfer) gets none either.
+      const heir = randomUUID();
+      users.push(heir);
+      await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'Heir','test-only-hash')", [heir, `${heir}@example.invalid`]);
+      await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [account, heir]);
+      const heirs = await fresh(heir);
+      expect(await assign(heirs, heir)).toBe(true);
+      expect((await row(heirs))[0]).toMatchObject({ plan_id: 'free', status: 'active' });
+      // Two creates at once by a person who never had a trial: exactly one trial.
+      const racer = randomUUID();
+      users.push(racer);
+      await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'Racer','test-only-hash')", [racer, `${racer}@example.invalid`]);
+      const [a, b] = [await fresh(racer), await fresh(racer)];
+      expect(await Promise.all([assign(a, racer), assign(b, racer)])).toEqual([true, true]);
+      const statuses = [(await row(a))[0].status, (await row(b))[0].status].sort();
+      expect(statuses).toEqual(['active', 'trialing']);
+      expect((await owner.query('SELECT count(*)::int AS n FROM billing_trials WHERE user_id=$1', [racer])).rows[0].n).toBe(1);
+      // NEW_WORKSPACE_TRIAL_DAYS=0 restores the plain lowest plan.
+      process.env.NEW_WORKSPACE_TRIAL_DAYS = '0';
+      const plain = `${randomUUID()}@example.invalid`;
+      await signup({ email: plain, password, fullName: 'No trial' });
+      const [{ id: plainUser, account: plainAccount }] = await getAuthPrisma().$queryRaw<{ id: string; account: string }[]>`
+        SELECT u.id, a.id AS account FROM auth_users u JOIN accounts a ON a.owner_user_id=u.id WHERE u.email=${plain}`;
+      users.push(plainUser);
+      expect((await row(plainAccount))[0]).toMatchObject({ plan_id: 'free', status: 'active' });
     } finally {
       await owner.end();
     }
