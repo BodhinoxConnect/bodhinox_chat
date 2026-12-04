@@ -90,6 +90,7 @@ import {
   Bookmark,
   ChevronDown,
   MessagesSquare,
+  CircleCheck,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -110,9 +111,7 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -1084,7 +1083,8 @@ export function ConversationList({
   const toolbarInSlot = desktop && toolbarSlot !== null;
   const pillLabel = toolbarInSlot ? 'sr-only @4xl:not-sr-only' : undefined;
 
-  // Stages: the open-window queue and two lifecycle states. Picking the selected one again goes back to every chat.
+  // The open-window queue (chats you can still answer for free). Requesting and Intervened are not offered:
+  // Requesting is the rail's Unassigned, and the rail's Team covers who has a chat. Picking it again goes back to every chat.
   const stageOptions = [
     {
       key: 'active',
@@ -1096,16 +1096,6 @@ export function ConversationList({
         selectFilter('all');
       },
     },
-    ...(['lifecycle-requesting', 'lifecycle-assigned'] as const).map((value) => ({
-      key: value,
-      label: t(value === 'lifecycle-requesting' ? 'tabRequesting' : 'tabIntervened'),
-      count: viewCount(value),
-      on: filter === value && sessionFilter !== 'active',
-      pick: () => {
-        setSessionFilter('all');
-        selectFilter(filter === value ? 'all' : value);
-      },
-    })),
   ];
   const stageOn = stageOptions.find((stage) => stage.on);
   // "All" here, not "All chats": the rail's first folder already says that.
@@ -1115,26 +1105,27 @@ export function ConversationList({
     on: !stageOn && filter === value,
   }));
   // Views without a count of their own (the server counts only the rail's folders), so they live here.
-  const moreViews = [
+  // Needs attention: waiting on your reply, the window closing soon, and sends that failed.
+  const attentionViews = [
     { value: 'waiting' as const, label: t('filterWaiting') },
     { value: 'expiring-soon' as const, label: t('filterExpiringSoon') },
-    ...(folders
-      ? [
-          { value: 'favourites' as const, label: tFolders('favourites') },
-          { value: 'failed' as const, label: tFolders('failed') },
-        ]
-      : []),
+    ...(folders ? [{ value: 'failed' as const, label: tFolders('failed') }] : []),
   ];
+  const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
-  const statusLabel = stageOn?.label ?? moreViewOn?.label ?? statusPicked?.label ?? t('filterStatus');
+  // A link can still open a lifecycle view (Analytics' handoffs opens Requesting): name it on the button.
+  const linkedStage =
+    filter === 'lifecycle-requesting' ? t('tabRequesting') : filter === 'lifecycle-assigned' ? t('tabIntervened') : null;
+  const statusLabel = stageOn?.label ?? linkedStage ?? moreViewOn?.label ?? statusPicked?.label ?? t('filterStatus');
   const statusMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger
         data-status-menu
         title={t('filterStatus')}
-        className={cn(pill, (stageOn || moreViewOn || statusPicked) && pillOn)}
+        className={cn(pill, (stageOn || linkedStage || moreViewOn || statusPicked) && pillOn)}
       >
         <span className="max-w-32 truncate">{statusLabel}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
@@ -1156,18 +1147,29 @@ export function ConversationList({
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator className="bg-border" />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('stages')}</DropdownMenuLabel>
-          {stageOptions.map((stage) => (
-            <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick} className="gap-2 text-sm">
-              <span className="flex-1">{stage.label}</span>
-              <span className="text-muted-foreground text-xs tabular-nums">{stage.count ?? 0}</span>
-              <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} aria-hidden />
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
+        {attentionViews.map((view) => (
+          <DropdownMenuItem
+            key={view.value}
+            data-status-choice={view.value}
+            onClick={() => {
+              setSessionFilter('all');
+              selectFilter(filter === view.value ? 'all' : view.value);
+            }}
+            className="gap-2 text-sm"
+          >
+            <span className="flex-1">{view.label}</span>
+            <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} aria-hidden />
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuSeparator className="bg-border" />
-        {moreViews.map((view) => (
+        {stageOptions.map((stage) => (
+          <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick} className="gap-2 text-sm">
+            <span className="flex-1">{stage.label}</span>
+            <span className="text-muted-foreground text-xs tabular-nums">{stage.count ?? 0}</span>
+            <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} aria-hidden />
+          </DropdownMenuItem>
+        ))}
+        {favouriteViews.map((view) => (
           <DropdownMenuItem
             key={view.value}
             data-status-choice={view.value}
@@ -1227,32 +1229,46 @@ export function ConversationList({
     </DropdownMenu>
   );
 
-  // Ticks every loaded chat (the bulk Select mode); ticked again, it clears and leaves select mode.
+  // Select, the Apple way: a "Select" pill enters select mode (rows show their tick circles);
+  // in it, Select All / Deselect All and Done replace the pill.
   const someSelected = selected.size > 0 || allMatching;
   const selectAll = canBulk && (
     <span className="flex shrink-0 items-center gap-1">
-      <span className="flex size-8 items-center justify-center pointer-coarse:size-11">
-        <Checkbox
-          checked={selecting && allLoadedSelected && loadedIds.length > 0}
-          indeterminate={selecting && someSelected && !allLoadedSelected}
-          onCheckedChange={() => {
-            if (selecting && allLoadedSelected) {
-              clearSelection();
-              return;
-            }
-            setSelectMode(true);
-            setAllMatching(false);
-            setSelected(new Set(loadedIds));
-          }}
-          aria-label={t('selectAllLoaded')}
+      {!selecting ? (
+        <button
+          type="button"
           data-select-mode
-          className="relative size-[18px] rounded-full border-[1.5px] border-foreground/35 after:absolute after:-inset-2 after:content-[''] data-[checked]:border-primary data-[indeterminate]:border-primary [&_svg]:size-3 [&_svg]:stroke-[3]"
-        />
-      </span>
-      {selecting && (
-        <button type="button" onClick={clearSelection} data-select-done className="text-primary h-8 px-1 text-[13px] font-medium pointer-coarse:h-11">
-          {t('done')}
+          onClick={() => setSelectMode(true)}
+          aria-label={t('select')}
+          title={t('select')}
+          className={cn(pill, 'px-2')}
+        >
+          <CircleCheck className="size-4" aria-hidden />
+          <span className={pillLabel}>{t('select')}</span>
         </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            data-select-all
+            onClick={() => {
+              if (allLoadedSelected) {
+                setSelected(new Set());
+                setAllMatching(false);
+                return;
+              }
+              setAllMatching(false);
+              setSelected(new Set(loadedIds));
+            }}
+            className={cn(pill, someSelected && pillOn)}
+          >
+            <CircleCheck className="size-4" aria-hidden />
+            {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
+          </button>
+          <button type="button" onClick={clearSelection} data-select-done className="text-primary h-8 px-2 text-[13px] font-semibold pointer-coarse:h-11">
+            {t('done')}
+          </button>
+        </>
       )}
     </span>
   );
