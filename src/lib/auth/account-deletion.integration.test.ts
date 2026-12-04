@@ -72,7 +72,7 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
   }, 30000);
   beforeEach(() => {
     delete process.env.TERMS_VERSION;
-    // The defaults: no fixed plan, a 14-day Growth trial for a person's first workspace.
+    // The defaults: no fixed plan, a 7-day Growth trial for a person's first workspace.
     for (const name of ['NEW_WORKSPACE_PLAN', 'NEW_WORKSPACE_TRIAL_PLAN', 'NEW_WORKSPACE_TRIAL_DAYS']) delete process.env[name];
   });
   afterAll(async () => {
@@ -237,7 +237,7 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
     }
   }, 30000);
 
-  it('starts a sign-up on a 14-day Growth trial pinned to the current version, once per person, even under concurrent creates', async () => {
+  it('starts a sign-up on a 7-day Growth trial pinned to the current version, once per person, even under concurrent creates', async () => {
     const email = `${randomUUID()}@example.invalid`;
     await signup({ email, password, fullName: 'Trial owner' });
     const [{ id: userId, account }] = await getAuthPrisma().$queryRaw<{ id: string; account: string }[]>`
@@ -256,12 +256,12 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
     const assign = (account: string, user: string) => getAuthPrisma().$transaction((tx) => tx.$queryRaw<{ ok: boolean }[]>`
       SELECT billing_assign_initial_plan(${account}::uuid, NULL::text, ${user}::uuid, 'pro'::text, 14::integer) AS ok`).then((r) => r[0].ok);
     const row = async (id: string) => (await owner.query(`SELECT s.plan_id, s.status, s.provider, s.provider_subscription_id, s.provider_customer_id,
-        s.trial_ends_at BETWEEN now() + interval '14 days' - interval '5 minutes' AND now() + interval '14 days' AS fourteen_days,
+        s.trial_ends_at BETWEEN now() + interval '7 days' - interval '5 minutes' AND now() + interval '7 days' AS seven_days,
         s.plan_version_id = (SELECT v.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id='pro') AS pinned
       FROM account_subscriptions s WHERE s.account_id=$1`, [id])).rows;
     try {
       expect(await row(account)).toEqual([{ plan_id: 'pro', status: 'trialing', provider: null, provider_subscription_id: null, provider_customer_id: null,
-        fourteen_days: true, pinned: true }]);
+        seven_days: true, pinned: true }]);
       // "Create another workspace": the same person gets no second trial, but the lowest plan as before.
       const second = await fresh(userId);
       expect(await assign(second, userId)).toBe(true);

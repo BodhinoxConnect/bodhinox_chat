@@ -31,6 +31,8 @@ export interface BillingOverview {
   can_manage: boolean;
   subscription: SubscriptionView | null;
   pending: PendingChange[];
+  /** Adding a payment method now extends the no-card trial to `days` days in total, ending at endsAt. */
+  trialExtension: { endsAt: string; days: number } | null;
 }
 
 export interface PlanPrice {

@@ -13472,6 +13472,7 @@
       "renewsOn": "Renova {interval} em {date}.",
       "endsOn": "Termina em {date}.",
       "trialBanner": "Sua avaliação termina em {date}. O primeiro pagamento é cobrado nessa data.",
+      "trialPaidBanner": "Avaliação gratuita até {date}; depois, {plan} por {price}.",
       "pastDueBanner": "Um pagamento falhou. O provedor está tentando novamente; você também pode pagar agora.",
       "graceBanner": "O pagamento está em atraso. Pague até {date} ou os envios automáticos serão suspensos.",
       "suspendedBanner": "Este espaço de trabalho está suspenso: campanhas, fluxos, automações e respostas de IA estão pausados. Pague agora para retomar.",
@@ -13590,11 +13591,13 @@
       },
       "trial_ending": {
         "title": "Seu teste do {plan} termina em {date}",
-        "body": "Escolha um plano em Configurações → Plano e uso antes de {date} para manter campanhas, fluxos, automações e respostas de IA funcionando. Mensagens recebidas sempre continuam funcionando."
+        "body": "Escolha um plano em Configurações → Plano e uso antes de {date} para manter campanhas, fluxos, automações e respostas de IA funcionando. Mensagens recebidas sempre continuam funcionando.",
+        "bodyExtend": "Adicione uma forma de pagamento em Configurações → Plano e uso para estender sua avaliação gratuita para {days} dias, ou escolha um plano antes de {date} para manter campanhas, fluxos, automações e respostas de IA em execução. As mensagens recebidas sempre continuam funcionando."
       },
       "trial_ended": {
         "title": "Seu teste do {plan} terminou",
-        "body": "Escolha um plano em Configurações → Plano e uso para manter campanhas, fluxos, automações e respostas de IA funcionando. Seus dados estão seguros e as mensagens recebidas continuam funcionando."
+        "body": "Escolha um plano em Configurações → Plano e uso para manter campanhas, fluxos, automações e respostas de IA funcionando. Seus dados estão seguros e as mensagens recebidas continuam funcionando.",
+        "bodyExtend": "Adicione uma forma de pagamento em Configurações → Plano e uso para estender sua avaliação gratuita para {days} dias e manter campanhas, fluxos, automações e respostas de IA em execução. Seus dados estão seguros e as mensagens recebidas continuam funcionando."
       },
       "addon_renewal_failed": {
         "title": "Não foi possível renovar um complemento",
@@ -13625,7 +13628,9 @@
       "daysLeft": "Teste do {plan}: {days, plural, one {# dia restante} other {# dias restantes}}.",
       "ended": "Seu teste do {plan} terminou. Escolha um plano para manter campanhas, fluxos, automações e respostas de IA funcionando.",
       "paused": "Seu teste do {plan} terminou. Os envios estão pausados até você escolher um plano.",
-      "choose": "Escolher um plano"
+      "choose": "Escolher um plano",
+      "extend": "Adicione uma forma de pagamento para estender sua avaliação gratuita para {days} dias.",
+      "addPaymentMethod": "Adicionar forma de pagamento"
     }
   },
   "AiAgentFoundation": {

@@ -61,6 +61,13 @@ describe('emails to staff', () => {
     expect(noticeText('activated', { plan: 'Pro' }).title).toBe(getLocaleT('en', 'Billing.notices')('activated.title', { plan: 'Pro' }));
   });
 
+  it('offers the payment-method extension in trial notices only when it applies', () => {
+    expect(noticeText('trial_ended', { plan: 'Growth', days: 14 }, 'en').body).toMatch(/extend your free trial to 14 days/);
+    expect(noticeText('trial_ending', { plan: 'Growth', days: 14 }, 'es').body).toMatch(/14 días/);
+    expect(noticeText('trial_ended', { plan: 'Growth' }, 'en').body).not.toMatch(/extend/);
+    expect(noticeText('activated', { plan: 'Growth', days: 14 }, 'en').body).not.toMatch(/extend/);
+  });
+
   it('sends billing emails to admins in each one’s language, workspace language first, one address once', () => {
     const groups = groupByLocale([
       { email: 'ko@x.test', locale: 'ko' },

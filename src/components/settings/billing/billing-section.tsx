@@ -219,7 +219,7 @@ export function BillingSection() {
   return (
     <div className="space-y-4" data-testid="billing-section">
       <h2 className="text-lg font-semibold text-foreground">{t('title')}</h2>
-      <SubscriptionCard overview={overview} busy={busyAction} onCancel={cancel} onPay={pay} />
+      <SubscriptionCard overview={overview} prices={prices} busy={busyAction} onCancel={cancel} onPay={pay} />
       {payLink && (
         <SettingsGroup testId="billing-pay-link">
           <SettingsSwitchRow
