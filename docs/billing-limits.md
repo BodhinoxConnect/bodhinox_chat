@@ -103,6 +103,33 @@ Packs (`BILLING_ADDON_PRICES`) raise a finite limit. Kinds:
   Free renews nothing. A pack removed from `BILLING_ADDON_PRICES` is not renewed (one
   notification). Add-ons bought before recurring add-ons shipped end with their period.
 
+## Per-workspace overrides
+
+A platform super admin (console permission `entitlements`) can lock or unlock any feature and
+change any limit for one workspace (`account_entitlement_overrides`, migration
+`20261227000000_entitlement_overrides`). `getEntitlements` applies an unexpired override after
+the plan, in its one query (`billing_entitlement_override()`, scoped to the transaction's
+workspace): an overridden feature wins over the plan; an overridden limit replaces the plan's
+limit (a JSON `null` = unlimited), and add-ons still add to a finite value; a key without an
+override follows the plan. An override with an end date stops applying when it passes (read
+time, no sweeper). The downgrade archive evaluates the same effective limits, and a change of an
+effective limit runs it at once (lowered: archives the excess, never deletes; raised or
+removed: restores). Settings → Plan & usage marks overridden rows "Adjusted by Bodhinox for
+this workspace".
+
+- `GET /api/platform/tenants/:id/entitlements` (permission `read`): `{ plan: { id, name, version },
+  features: [{ key, plan, override, effective }], limits: [{ key, plan, addon, override?, effective,
+  used }], override: { reason, setByEmail, updatedAt, expiresAt } | null }`. A limit's `override`
+  is absent for none and `null` for unlimited; per-row overrides show the stored value even when
+  expired (then `effective` ignores it).
+- `PUT` (permission `entitlements`, super_admin only; CSRF, MFA-recent): `{ features: { key: boolean },
+  limits: { key: integer >= 0 | null }, expiresAt: ISO | null, reason }` replaces the whole set
+  (two empty objects remove it). `crm_platform_set_entitlement_overrides` checks keys against
+  `crm_plan_feature_keys()` / `crm_plan_limit_keys()` (400 `invalid_entitlement_override`), the end
+  date (future, within 10 years: 400 `invalid_override_expiry`) and the reason (3..500), and writes
+  `entitlements.admin_changed` to the platform trail and the workspace's audit log (before/after
+  overrides, the reason) in the same call. Answers the GET shape plus `archived`, `archiveFailed`.
+
 ## Where each limit is enforced
 
 Every gate resolves the plan limit first. An unlimited limit returns at once, with no
