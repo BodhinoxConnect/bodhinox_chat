@@ -58,7 +58,7 @@ const tx = {
     if (sql.includes('SET fetched_at=now()')) { const d = h.docs.find((x) => x.id === v[1]); if (d) d.fetched = Date.now(); return 1 }
     if (sql.includes('SET content_hash=')) { const d = h.docs.find((x) => x.id === v[2]); if (d) d.hash = v[0] as string; return 1 }
     if (sql.includes('UPDATE ai_knowledge_sources SET status=?')) {
-      if (!owns(v[7])) return 0
+      if (!owns(v[9])) return 0
       h.source = { ...h.source, status: v[0], error: v[1] }
       h.statusUpdates.push({ status: v[0] as string, error: v[1] as string | null })
       return 1

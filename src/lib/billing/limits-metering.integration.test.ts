@@ -155,25 +155,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Phase 14 limits and meterin
   });
 
   it('AI ledger: live reservations count, a settled source event replays without metering, release and expiry free the hold', async () => {
-    const first = await reserveAi(A, 'inbound:wamid.one', { message: true, tokens: 10 });
-    const second = await reserveAi(A, 'inbound:wamid.two', { message: true, tokens: 10 });
-    await expect(reserveAi(A, 'inbound:wamid.three', { message: true, tokens: 10 })).rejects.toThrow(/AI replies this month/);
+    const first = await reserveAi(A, 'inbound:wamid.one', { site: 'auto_reply', tokens: 10 });
+    const second = await reserveAi(A, 'inbound:wamid.two', { site: 'auto_reply', tokens: 10 });
+    await expect(reserveAi(A, 'inbound:wamid.three', { site: 'auto_reply', tokens: 10 })).rejects.toThrow(/AI credits this month/);
     await releaseAi(second);
-    const third = await reserveAi(A, 'inbound:wamid.three', { message: true, tokens: 10 });
+    const third = await reserveAi(A, 'inbound:wamid.three', { site: 'auto_reply', tokens: 10 });
     await settleAi(first, { tokens: 120 });
     await settleAi(first, { tokens: 120 });
     // Replay of a settled inbound message: allowed (the provider may run again), metered once.
-    const replay = await reserveAi(A, 'inbound:wamid.one', { message: true, tokens: 10 });
+    const replay = await reserveAi(A, 'inbound:wamid.one', { site: 'auto_reply', tokens: 10 });
     await settleAi(replay, { tokens: 999 });
     const counters = async () => Object.fromEntries((await owner.query(
-      "SELECT metric, value::int AS v FROM usage_counters WHERE account_id=$1 AND metric IN ('ai_messages','ai_tokens')", [A])).rows.map((r) => [r.metric, r.v]));
-    expect(await counters()).toEqual({ ai_messages: 1, ai_tokens: 120 });
+      "SELECT metric, value::int AS v FROM usage_counters WHERE account_id=$1 AND metric IN ('ai_credit_quarters','ai_tokens')", [A])).rows.map((r) => [r.metric, r.v]));
+    expect(await counters()).toEqual({ ai_credit_quarters: 4, ai_tokens: 120 });
     // A reservation older than 15 minutes stops counting by itself.
-    await expect(reserveAi(A, 'inbound:wamid.four', { message: true, tokens: 10 })).rejects.toBeInstanceOf(PlanLimitError);
+    await expect(reserveAi(A, 'inbound:wamid.four', { site: 'auto_reply', tokens: 10 })).rejects.toBeInstanceOf(PlanLimitError);
     await owner.query("UPDATE usage_events SET reserved_at = now() - interval '16 minutes' WHERE account_id=$1 AND source_key='inbound:wamid.three'", [A]);
-    const fourth = await reserveAi(A, 'inbound:wamid.four', { message: true, tokens: 10 });
+    const fourth = await reserveAi(A, 'inbound:wamid.four', { site: 'auto_reply', tokens: 10 });
     await settleAi(fourth, { tokens: 5 });
-    expect(await counters()).toEqual({ ai_messages: 2, ai_tokens: 125 });
+    expect(await counters()).toEqual({ ai_credit_quarters: 8, ai_tokens: 125 });
     // 2 of 2: the 80% and 100% notices exist once for this month, however often usage settles.
     await settleAi(third, { tokens: 1 });
     expect((await owner.query("SELECT threshold FROM usage_notices WHERE account_id=$1 AND limit_key='ai_messages' ORDER BY threshold", [A])).rows.map((r) => r.threshold))
@@ -184,22 +184,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Phase 14 limits and meterin
 
   it('AI ledger: one workspace can neither see nor settle another workspace\'s source event', async () => {
     // B (no subscription: unlimited) records on the fast path, with no reservation.
-    const b = await reserveAi(B, 'inbound:wamid.one', { message: true, tokens: 10 });
-    expect(b.held).toEqual({ ai_messages: false, ai_tokens: false });
+    const b = await reserveAi(B, 'inbound:wamid.one', { site: 'auto_reply', tokens: 10 });
+    expect(b.held).toEqual({ credits: false, tokens: false });
     await settleAi(b, { tokens: 7 });
     const rows = await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$queryRaw<{ account_id: string }[]>`
       SELECT account_id::text FROM usage_events WHERE source_key='inbound:wamid.one'`, getWorkerPrisma());
     expect(rows.map((r) => r.account_id)).toEqual([B, B]);
     // Settling A's held key from B's scope changes nothing in A: the function only sees B's rows.
     await owner.query("UPDATE plans SET limits = limits || '{\"ai_messages\":10}' WHERE id=$1", [plan]);
-    const held = await reserveAi(A, 'req:cross-tenant', { message: true, tokens: 1 });
-    expect(held.held.ai_messages).toBe(true);
-    const before = await count("SELECT value::int AS n FROM usage_counters WHERE account_id=$1 AND metric='ai_messages'", [A]);
+    const held = await reserveAi(A, 'req:cross-tenant', { site: 'auto_reply', tokens: 1 });
+    expect(held.held.credits).toBe(true);
+    const before = await count("SELECT value::int AS n FROM usage_counters WHERE account_id=$1 AND metric='ai_credit_quarters'", [A]);
     await settleAi({ ...held, accountId: B }, { tokens: 50 });
-    expect((await owner.query("SELECT state FROM usage_events WHERE account_id=$1 AND metric='ai_messages' AND source_key='req:cross-tenant'", [A])).rows)
+    expect((await owner.query("SELECT state FROM usage_events WHERE account_id=$1 AND metric='ai_credit_quarters' AND source_key='req:cross-tenant'", [A])).rows)
       .toEqual([{ state: 'reserved' }]);
-    expect(await count("SELECT value::int AS n FROM usage_counters WHERE account_id=$1 AND metric='ai_messages'", [A])).toBe(before);
-    expect(await count("SELECT count(*)::int AS n FROM usage_events WHERE account_id=$1 AND metric='ai_messages' AND source_key='req:cross-tenant'", [B])).toBe(0);
+    expect(await count("SELECT value::int AS n FROM usage_counters WHERE account_id=$1 AND metric='ai_credit_quarters'", [A])).toBe(before);
+    expect(await count("SELECT count(*)::int AS n FROM usage_events WHERE account_id=$1 AND metric='ai_credit_quarters' AND source_key='req:cross-tenant'", [B])).toBe(0);
   });
 
   it('housekeeping removes only settled or released ledger rows older than 13 months, never held ones or counters', async () => {

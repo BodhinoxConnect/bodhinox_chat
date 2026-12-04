@@ -1,7 +1,8 @@
 // POST /api/ai/knowledge/upload multipart { file, title? } — add a PDF, DOCX, TXT or Markdown file to the
 //   knowledge base (admin, rate limited). The text is extracted here, within size and page caps, and stored as
 //   a 'file' source; chunking and embedding are queued for the worker.
-//   201 { source, truncated }; 400 no file; 413 over 10 MB or 300 pages; 415 unsupported type; 422 unreadable or empty.
+//   201 { source, truncated }; 400 no file; 402 plan_limit (knowledge base full); 413 over 10 MB or 300 pages;
+//   415 unsupported type; 422 unreadable or empty.
 // The file itself is not kept, only its extracted text.
 
 import { NextResponse } from 'next/server'
@@ -33,7 +34,8 @@ export async function POST(request: Request) {
     const title = (typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle : file.name || 'Document')
       .replace(/\s+/g, ' ').trim().slice(0, SOURCE_TITLE_MAX)
     const extracted = await extractFileText(new Uint8Array(await file.arrayBuffer()), { name: file.name, contentType: file.type })
-    const source = await createFileSource(tenantOf(ctx), { title, text: extracted.text })
+    // The uploaded file's size is what counts toward the plan's knowledge base size (402 plan_limit when full).
+    const source = await createFileSource(tenantOf(ctx), { title, text: extracted.text, bytes: file.size })
     return NextResponse.json({ source, truncated: extracted.truncated }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     return knowledgeSourceErrorResponse(error)

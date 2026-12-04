@@ -10,7 +10,10 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'contacts', 'integrations', 'messages_monthly',
   // Pricing-page catalogue (20261216000000_plan_catalogue_pricing): items a workspace keeps, counted by countItems
   // (src/lib/billing/limits.ts); products are storefront catalogue products (shop_products).
-  'sequences', 'pipelines', 'appointment_locations', 'custom_fields', 'whatsapp_forms', 'products', 'ai_agents'] as const;
+  'sequences', 'pipelines', 'appointment_locations', 'custom_fields', 'whatsapp_forms', 'products', 'ai_agents',
+  // 20261221000000_ai_credits_knowledge_size: total size of AI knowledge sources (usage.ts knowledgeBaseBytes).
+  // ai_messages is shown as "AI credits": a reply uses one, a helper action a quarter (src/lib/ai/credits.ts).
+  'knowledge_base_bytes'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
@@ -20,7 +23,7 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 export const ADDON_KINDS = ['extra_seats', 'ai_messages', 'extra_numbers', 'extra_instagram_accounts', 'extra_staff', 'extra_storage'] as const;
 export type AddonKind = (typeof ADDON_KINDS)[number];
-/** Add-ons that renew with the subscription until cancelled; AI message packs are one-time (end of the IST month). */
+/** Add-ons that renew with the subscription until cancelled; AI credit packs are one-time (90 days, spent down after the plan's credits). */
 export const isRecurringAddon = (kind: AddonKind): boolean => kind !== 'ai_messages';
 /** The limit each add-on raises, by its quantity (extra_storage: one unit is one byte). */
 export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', ai_messages: 'ai_messages', extra_numbers: 'whatsapp_numbers',
@@ -62,6 +65,7 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   whatsapp_forms: 'hard',
   products: 'hard',
   ai_agents: 'hard',
+  knowledge_base_bytes: 'hard',
 };
 /** Limits counted per IST calendar month (reset on the 1st, India time). */
 export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly'];

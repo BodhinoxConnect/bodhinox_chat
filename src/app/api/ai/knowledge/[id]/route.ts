@@ -9,8 +9,13 @@ import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { tenantOf } from '@/lib/audience/http'
+import { textBytes } from '@/lib/ai/knowledge-sources'
+import { requireKnowledgeRoom } from '@/lib/billing/limits'
+import { withTenant } from '@/lib/db/tenant'
 
 const t = getT('Api')
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -44,7 +49,8 @@ export async function GET(_request: Request, { params }: Params) {
  */
 export async function PATCH(request: Request, { params }: Params) {
   try {
-    const { db, accountId, userId } = await requireRole('admin')
+    const ctx = await requireRole('admin')
+    const { db, accountId, userId } = ctx
     const limit = await checkRateLimit(`ai-kb:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
@@ -62,21 +68,23 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: t('ai.knowledge.contentEmpty') }, { status: 400 })
     }
 
-    const update: Record<string, string> = {}
-    if (title !== undefined) update.title = title
-    if (content !== undefined) update.content = content
-
-    const { data: updated, error } = await db
-      .from('ai_knowledge_documents')
-      .update(update)
-      .eq('account_id', accountId)
-      .eq('id', id)
-      .select('id')
-      .maybeSingle()
-    if (error) {
-      console.error('[ai/knowledge/[id] PATCH] error:', error)
-      return NextResponse.json({ error: t('ai.knowledge.updateDocFailed') }, { status: 500 })
-    }
+    // Growth of the text counts toward the plan's knowledge base size (402 plan_limit), checked in the
+    // updating transaction; a source's byte_size follows its document (a file keeps its upload size).
+    const updated = UUID.test(id) && await withTenant(tenantOf(ctx), async (tx) => {
+      const [doc] = await tx.$queryRaw<{ bytes: number; source_id: string | null }[]>`
+        SELECT octet_length(content)::int AS bytes, source_id::text FROM ai_knowledge_documents
+        WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`
+      if (!doc) return false
+      if (content !== undefined) {
+        const growth = textBytes(content) - doc.bytes
+        await requireKnowledgeRoom(tx, accountId, growth)
+        if (doc.source_id) await tx.$executeRaw`UPDATE ai_knowledge_sources SET byte_size=GREATEST(0, byte_size + ${growth}::bigint)
+          WHERE account_id=${accountId}::uuid AND id=${doc.source_id}::uuid AND kind <> 'file'`
+      }
+      await tx.$executeRaw`UPDATE ai_knowledge_documents SET title=COALESCE(${title ?? null}, title), content=COALESCE(${content ?? null}, content)
+        WHERE account_id=${accountId}::uuid AND id=${id}::uuid`
+      return true
+    })
     if (!updated) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
     if (content !== undefined) {

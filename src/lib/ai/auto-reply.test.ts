@@ -221,9 +221,9 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     )
   })
 
-  it('meters one AI message per inbound message (its id is the source key) and settles once', async () => {
+  it('meters one AI reply (a whole credit) per inbound message (its id is the source key) and settles once', async () => {
     await dispatchInboundToAiReply(ARGS)
-    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', `inbound:${ARGS.inboundMessageId}`, { message: true, tokens: 100, workspaceCap: true }, { worker: true })
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', `inbound:${ARGS.inboundMessageId}`, { site: 'auto_reply', tokens: 100, workspaceCap: true }, { worker: true })
     expect(h.settleAi).toHaveBeenCalledTimes(1)
     expect(h.settleAi).toHaveBeenCalledWith(RESERVATION, expect.objectContaining({ log: expect.objectContaining({ mode: 'auto_reply', conversationId: 'conv-1' }) }))
   })
@@ -245,14 +245,14 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })
 
-  it('stands down without calling the model when the plan has no AI messages left', async () => {
+  it('hands the chat to the team without calling the model when the AI credits are used up, even without the handoff fallback', async () => {
     const { PlanLimitError } = await import('@/lib/billing/entitlements')
     h.reserveAi.mockRejectedValueOnce(new PlanLimitError('used up'))
-    await dispatchInboundToAiReply({ ...ARGS, requireHandoffOnUnavailable: true })
+    await dispatchInboundToAiReply({ ...ARGS, requireHandoffOnUnavailable: false })
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.settleAi).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
-    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true, ai_handoff_summary: expect.stringContaining("plan's AI credits are used up") })
   })
 
   it("over the workspace's monthly token cap: no model call, handed to staff with the reason", async () => {

@@ -162,7 +162,7 @@ export async function POST(request: Request) {
     // ai_usage_log row. settleAi and failAi never throw.
     const redacted = redactChat(messages);
     const promptChars = promptCharsOf(systemPrompt, redacted.messages);
-    const reservation = await reserveAi(accountId, newRequestKey(), { message: true, tokens: chatTokenEstimate(systemPrompt, redacted.messages) });
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'draft', tokens: chatTokenEstimate(systemPrompt, redacted.messages) });
     let generated: Awaited<ReturnType<typeof generateReply>>;
     try {
       generated = await generateReply({

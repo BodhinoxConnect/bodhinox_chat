@@ -42,12 +42,12 @@ describe('requireRoomFor', () => {
 });
 
 describe('entitlementsFromTerms', () => {
-  it('treats missing and null limits as unlimited and adds active add-ons to finite ones', () => {
+  it('treats missing and null limits as unlimited and adds active add-ons to finite ones; AI packs are spent down, not added to the plan credits', () => {
     const e = entitlementsFromTerms({ planId: 'basic', planName: 'Basic', versionId: 'v', version: 2,
       features: { appointments: true, storefront: 'yes' }, limits: { seats: 3, ai_messages: 100, contacts: null } },
     { extra_seats: 2, ai_messages: 50 });
     expect(e.features.appointments).toBe(true);
     expect(e.features.storefront).toBe(false);
-    expect(e.limits).toMatchObject({ seats: 5, ai_messages: 150, contacts: null, integrations: null, messages_monthly: null });
+    expect(e.limits).toMatchObject({ seats: 5, ai_messages: 100, contacts: null, integrations: null, messages_monthly: null });
   });
 });

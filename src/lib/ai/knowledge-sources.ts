@@ -46,6 +46,7 @@ import { createAdminClient } from '@/lib/data/admin'
 import type { DataClient } from '@/lib/data/types'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
+import { requireKnowledgeRoom } from '@/lib/billing/limits'
 import { loadEmbeddingsKey } from './config'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
   type CrawlDeps, type CrawlFetcher, type CrawlState, type PageOutcome } from './crawler'
@@ -274,24 +275,34 @@ export async function getSource(ctx: TenantContext, id: string): Promise<{ sourc
   })
 }
 
-async function assertRoom(tx: TenantTransaction, accountId: string): Promise<void> {
+/** UTF-8 bytes of stored knowledge text (what byte_size counts for everything but an uploaded file). */
+export const textBytes = (text: string): number => Buffer.byteLength(text, 'utf8')
+
+/**
+ * The source count cap, then the plan's knowledge base size (knowledge_base_bytes) for `addedBytes`
+ * more, in the transaction that inserts. A website or sitemap adds its pages' text as it is crawled,
+ * so it is checked for one byte: refused only once the knowledge base is full.
+ */
+async function assertRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid AND kind <> 'learning'`
   if (n >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
+  await requireKnowledgeRoom(tx, accountId, addedBytes)
 }
 
 /** Adds a website, sitemap or text source and queues its first run (admin). */
 export async function createSource(ctx: TenantContext, input: SourceInput): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
+  const text = input.kind === 'text' ? input.content : input.kind === 'qa' ? qaDocument(input.question, input.answer) : null
   return withTenant(ctx, async (tx) => {
-    await assertRoom(tx, ctx.accountId)
+    await assertRoom(tx, ctx.accountId, text === null ? 1 : textBytes(text))
     const runId = randomUUID()
     let row: SourceRow
     const access = resolveAccess(input)
     if (input.kind === 'text') {
-      row = await insertSourceWithDocument(tx, ctx, 'text', input.title, input.content, runId, access)
+      row = await insertSourceWithDocument(tx, ctx, 'text', input.title, input.content, runId, textBytes(input.content), access)
     } else if (input.kind === 'qa') {
-      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, qaDocument(input.question, input.answer), runId, access, true)
+      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, text as string, runId, textBytes(text as string), access, true)
     } else {
       const name = input.title ?? new URL(input.url).hostname
       row = (await tx.$queryRawUnsafe<SourceRow[]>(
@@ -307,26 +318,30 @@ export async function createSource(ctx: TenantContext, input: SourceInput): Prom
   })
 }
 
-/** Adds an uploaded file's extracted text as a source and queues its indexing (admin). */
-export async function createFileSource(ctx: TenantContext, input: { title: string; text: string }): Promise<KnowledgeSource> {
+/**
+ * Adds an uploaded file's extracted text as a source and queues its indexing (admin). `bytes` is the
+ * uploaded file's size, what the knowledge base size counts for it (default: the text's size).
+ */
+export async function createFileSource(ctx: TenantContext, input: { title: string; text: string; bytes?: number }): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
   const name = input.title.replace(/\s+/g, ' ').trim().slice(0, SOURCE_TITLE_MAX)
   if (!name || !input.text.trim()) throw new KnowledgeSourceError('invalid_input')
+  const bytes = input.bytes !== undefined && Number.isSafeInteger(input.bytes) && input.bytes > 0 ? input.bytes : textBytes(input.text)
   return withTenant(ctx, async (tx) => {
-    await assertRoom(tx, ctx.accountId)
+    await assertRoom(tx, ctx.accountId, bytes)
     const runId = randomUUID()
-    const row = await insertSourceWithDocument(tx, ctx, 'file', name, input.text, runId)
+    const row = await insertSourceWithDocument(tx, ctx, 'file', name, input.text, runId, bytes)
     await queueCrawlJob(tx, ctx.accountId, { sourceId: row.id, runId })
     return toSource(row)
   })
 }
 
 async function insertSourceWithDocument(tx: TenantTransaction, ctx: TenantContext, kind: 'text' | 'file', name: string, content: string,
-  runId: string, access: SourceAccess = resolveAccess({}), qa = false): Promise<SourceRow> {
+  runId: string, byteSize: number, access: SourceAccess = resolveAccess({}), qa = false): Promise<SourceRow> {
   const row = (await tx.$queryRawUnsafe<SourceRow[]>(
-    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa)
-     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8) RETURNING ${SOURCE_COLUMNS}`,
-    ctx.accountId, kind, name.slice(0, SOURCE_TITLE_MAX), ctx.userId ?? null, runId, access.min_role, access.customer_facing, qa,
+    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa, byte_size)
+     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8, $9) RETURNING ${SOURCE_COLUMNS}`,
+    ctx.accountId, kind, name.slice(0, SOURCE_TITLE_MAX), ctx.userId ?? null, runId, access.min_role, access.customer_facing, qa, byteSize,
   ))[0]
   // content_hash is set only once the document is indexed.
   await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
@@ -394,7 +409,12 @@ export async function updateSourceContent(ctx: TenantContext, id: string, input:
     if (current.kind !== 'text' || current.qa !== isQa) throw new KnowledgeSourceError('invalid_input')
     const name = (isQa ? input.question : input.title).slice(0, SOURCE_TITLE_MAX)
     const text = isQa ? qaDocument(input.question, input.answer) : input.content
-    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name} WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
+    // Only growth is checked: a shorter text always saves, and the source is kept either way.
+    const bytes = textBytes(text)
+    const [old] = await tx.$queryRaw<{ bytes: bigint }[]>`SELECT byte_size AS bytes FROM ai_knowledge_sources
+      WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
+    await requireKnowledgeRoom(tx, ctx.accountId, bytes - Number(old?.bytes ?? 0))
+    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name}, byte_size=${bytes} WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
     // One document per text source: replace it (chunks cascade), then re-index from it.
     await tx.$executeRaw`DELETE FROM ai_knowledge_documents WHERE account_id=${ctx.accountId}::uuid AND source_id=${id}::uuid`
     await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
@@ -504,6 +524,8 @@ async function setStatus(run: Run, status: SourceStatus, error: SourceErrorCode 
   const write = (t: TenantTransaction) => t.$executeRaw`
     UPDATE ai_knowledge_sources SET status=${status}, error=${error},
       pages_indexed=(SELECT count(*)::int FROM ai_knowledge_documents WHERE account_id=${run.accountId}::uuid AND source_id=${run.sourceId}::uuid),
+      byte_size=CASE WHEN kind IN ('website','sitemap','learning') THEN (SELECT COALESCE(sum(octet_length(content)), 0)
+        FROM ai_knowledge_documents WHERE account_id=${run.accountId}::uuid AND source_id=${run.sourceId}::uuid) ELSE byte_size END,
       last_crawled_at=CASE WHEN ${finished} THEN now() ELSE last_crawled_at END
     WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
       AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling')`

@@ -326,21 +326,24 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // The plan's monthly AI messages and tokens, and the workspace's own
-    // monthly token cap (when it pauses the AI), held for this inbound message
-    // (one meter per message, however often it is replayed): when used up, the
-    // provider is not called and the inbound waits for a human. The token hold
-    // is the conversation plus the output cap; it settles to the actual usage.
+    // The plan's monthly AI credits (one per reply, then AI packs) and tokens,
+    // and the workspace's own monthly token cap (when it pauses the AI), held
+    // for this inbound message (one meter per message, however often it is
+    // replayed): when used up, the provider is not called and the chat is
+    // handed to the team (always for the plan: "the AI pauses and hands chats
+    // to your team until you top up"). The token hold is the conversation plus
+    // the output cap; it settles to the actual usage.
     let reservation: AiReservation
     try {
       reservation = await reserveAi(accountId, inboundMessageId ? `inbound:${inboundMessageId}` : newRequestKey(),
-        { message: true, tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true }, getWorkerPrisma())
+        { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true }, getWorkerPrisma())
     } catch (error) {
       if (!(error instanceof PlanLimitError)) throw error
       const workspaceCap = error instanceof AiWorkspaceCapError
       const reason = workspaceCap ? 'workspace_ai_cap' : 'plan_ai_limit'
       console.info('[ai auto-reply] skipped', { reason })
-      await unavailable(workspaceCap ? WORKSPACE_CAP_SUMMARY : undefined)
+      if (workspaceCap) await unavailable(WORKSPACE_CAP_SUMMARY)
+      else await pauseForHuman(PLAN_CREDITS_SUMMARY)
       await record('skipped', reason)
       return
     }
@@ -767,7 +770,8 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
 }
 
 /** The internal note staff see when the workspace's monthly AI token cap stopped a reply. */
-export const WORKSPACE_CAP_SUMMARY = "AI agent handed off: this workspace's monthly AI token cap is reached. A human should review the latest customer message."
+export const PLAN_CREDITS_SUMMARY = "AI agent handed off: the plan's AI credits are used up. A human should review the latest customer message."
+export const WORKSPACE_CAP_SUMMARY ="AI agent handed off: this workspace's monthly AI token cap is reached. A human should review the latest customer message."
 
 /** The activity-log reason for a handoff decided by assessConfidence. */
 const CONFIDENCE_HANDOFF_REASON: Record<ConfidenceReason, ReplyEventReason> = {

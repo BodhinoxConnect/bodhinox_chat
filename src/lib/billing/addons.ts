@@ -1,15 +1,17 @@
-// Add-on purchases: extra AI messages, seats, WhatsApp numbers, Instagram
+// Add-on purchases: AI credit packs, seats, WhatsApp numbers, Instagram
 // accounts, practitioners or media storage on top of the plan, charged through
 // the platform billing provider as an add-on on the subscription's next
 // invoice. Server only.
 //
 // Packs are configured in BILLING_ADDON_PRICES, a JSON array of
 //   { "kind": "ai_messages" | "extra_seats" | "extra_numbers" | "extra_instagram_accounts" | "extra_staff" | "extra_storage",
-//     "quantity": units per pack (extra_storage: bytes, e.g. 10737418240 for 10 GB),
+//     "quantity": units per pack (ai_messages: AI credits; extra_storage: bytes, e.g. 10737418240 for 10 GB),
 //     "amount_minor": price per pack per month in paise excl. GST (ai_messages: the one-time pack price),
 //     "amount_minor_quarter"?, "amount_minor_year"?: the whole-period price for a quarterly or yearly
 //       subscription, excl. GST; when unset, amount_minor x 3 or x 12,
 //     "currency"?: "INR" (the only currency: subscriptions and invoices are INR) }
+// ai_messages may list several packs of distinct quantities (1,000, 5,000, 20,000 credits);
+// every other kind has one pack. A purchase names the pack by kind and quantity.
 //
 // GST: the pack price excludes GST (the UI says "+ GST"). The provider is
 // charged the pack price plus the buyer's GST for their place of supply (none
@@ -17,7 +19,10 @@
 // splits the tax out of it. add_ons.amount_minor records that charged amount.
 //
 // What a purchase covers, at the full period price (no proration):
-//   ai_messages    the rest of the current usage month (India time); one-time, never renewed
+//   ai_messages    its credits, valid 90 days from purchase; one-time, never renewed. A pack is
+//                  spent only after the plan's monthly credits, oldest-expiring first, and its
+//                  unused credits carry across months until day 90 (used_quarters,
+//                  billing_settle_ai_credits); then they lapse
 //   every other kind  the rest of the current billing period, then it renews with the
 //                  subscription (one new row per period) until an admin cancels it
 //
@@ -50,6 +55,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { creditsToQuarters, quartersToCredits } from '@/lib/ai/credits';
 import { ADDON_KINDS, ADDON_LIMIT, isRecurringAddon, type AddonKind } from './entitlements-catalogue';
 import { getEntitlements } from './entitlements';
 import { openReconciliationItem } from './reconciliation';
@@ -87,6 +93,8 @@ export interface AddonView {
   /** Renews with the subscription when its period ends (a recurring add-on not cancelled). */
   renews: boolean;
   createdAt: string;
+  /** An AI credit pack's unspent credits (one decimal at most); null for other kinds. */
+  creditsLeft: number | null;
 }
 
 /** A refusal that is safe to show; `code` picks the message. */
@@ -103,7 +111,13 @@ export const MAX_STORAGE_ADDON_BYTES = 1_099_511_627_776;
 export const maxAddonQuantity = (kind: AddonKind): number => (kind === 'extra_storage' ? MAX_STORAGE_ADDON_BYTES : MAX_ADDON_QUANTITY);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** The configured packs. Invalid entries are dropped, as is a second pack of the same kind. */
+/** How long an AI credit pack lasts from purchase (activateAddon). */
+export const AI_PACK_VALID_DAYS = 90;
+
+/**
+ * The configured packs. Invalid entries are dropped, as is a second pack of the same kind
+ * (ai_messages: a second pack of the same quantity).
+ */
 export function addonPacks(env: Record<string, string | undefined> = process.env): AddonPack[] {
   const raw = env.BILLING_ADDON_PRICES;
   if (!raw) return [];
@@ -114,7 +128,8 @@ export function addonPacks(env: Record<string, string | undefined> = process.env
   for (const entry of parsed) {
     if (!entry || typeof entry !== 'object') continue;
     const { kind, quantity, amount_minor: amountMinor, amount_minor_quarter: quarter, amount_minor_year: year, currency = 'INR' } = entry as Record<string, unknown>;
-    if (!ADDON_KINDS.includes(kind as AddonKind) || packs.some((p) => p.kind === kind)) continue;
+    if (!ADDON_KINDS.includes(kind as AddonKind)
+      || packs.some((p) => p.kind === kind && (kind !== 'ai_messages' || p.quantity === quantity))) continue;
     if (!Number.isSafeInteger(quantity) || (quantity as number) <= 0 || (quantity as number) > maxAddonQuantity(kind as AddonKind)) continue;
     const price = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0;
     if (!price(amountMinor)) continue;
@@ -127,10 +142,14 @@ export function addonPacks(env: Record<string, string | undefined> = process.env
   return packs;
 }
 
-/** Validates a purchase body { kind, packs }. */
+/**
+ * Validates a purchase body { kind, quantity?, packs? }. `quantity` names the pack of that kind;
+ * it may be left out only when the kind has one pack.
+ */
 export function parsePurchase(body: unknown, packs: AddonPack[]): { pack: AddonPack; packs: number } {
   const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const pack = packs.find((p) => p.kind === input.kind);
+  const ofKind = packs.filter((p) => p.kind === input.kind);
+  const pack = input.quantity === undefined ? (ofKind.length === 1 ? ofKind[0] : undefined) : ofKind.find((p) => p.quantity === input.quantity);
   if (!pack) throw new AddonInputError('unknown_pack');
   const count = input.packs ?? 1;
   if (!Number.isSafeInteger(count) || (count as number) < 1 || (count as number) > MAX_PACKS) throw new AddonInputError('invalid_packs');
@@ -140,13 +159,14 @@ export function parsePurchase(body: unknown, packs: AddonPack[]): { pack: AddonP
 
 export async function listAddons(tx: TenantTransaction, accountId: string): Promise<AddonView[]> {
   const rows = await tx.$queryRaw<{ id: string; kind: AddonKind; quantity: bigint; status: AddonStatus; amount_minor: bigint | null;
-    currency: string | null; starts_at: Date; ends_at: Date | null; renews: boolean; created_at: Date }[]>`
-    SELECT id::text, kind, quantity, status, amount_minor, currency, starts_at, ends_at, renews, created_at FROM add_ons
+    currency: string | null; starts_at: Date; ends_at: Date | null; renews: boolean; created_at: Date; used_quarters: bigint }[]>`
+    SELECT id::text, kind, quantity, status, amount_minor, currency, starts_at, ends_at, renews, created_at, used_quarters FROM add_ons
     WHERE account_id=${accountId}::uuid ORDER BY created_at DESC, id LIMIT 100`;
   return rows.map((r) => ({
     id: r.id, kind: r.kind, quantity: Number(r.quantity), status: r.status,
     amountMinor: r.amount_minor === null ? null : Number(r.amount_minor), currency: r.currency,
     startsAt: r.starts_at.toISOString(), endsAt: r.ends_at?.toISOString() ?? null, renews: r.renews, createdAt: r.created_at.toISOString(),
+    creditsLeft: r.kind === 'ai_messages' ? quartersToCredits(creditsToQuarters(Number(r.quantity)) - Number(r.used_quarters)) : null,
   }));
 }
 
@@ -168,7 +188,7 @@ export async function workspaceInterval(tx: TenantTransaction, accountId: string
   return row?.interval ?? 'month';
 }
 
-const ADDON_NAMES: Record<AddonKind, string> = { ai_messages: 'AI messages', extra_seats: 'Team seats', extra_numbers: 'WhatsApp numbers',
+const ADDON_NAMES: Record<AddonKind, string> = { ai_messages: 'AI credits', extra_seats: 'Team seats', extra_numbers: 'WhatsApp numbers',
   extra_instagram_accounts: 'Instagram accounts', extra_staff: 'Practitioners', extra_storage: 'Media storage (bytes)' };
 
 /** One notice to owners and admins per add-on that could not be renewed (nothing in use is removed). */
@@ -206,7 +226,7 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
     if (!subscription) throw new AddonInputError('needs_subscription', 409);
     // A pack raises a finite limit; on an unlimited one the buyer would pay for nothing.
     if ((await getEntitlements(tx, accountId)).limits[ADDON_LIMIT[pack.kind]] === null) throw new AddonInputError('limit_unlimited', 409);
-    // Everything but AI messages lasts for the billing period it is charged in.
+    // Everything but AI credit packs lasts for the billing period it is charged in.
     if (pack.kind !== 'ai_messages' && !(subscription.periodEnd && subscription.periodEnd.getTime() > Date.now()))
       throw new AddonInputError('needs_subscription', 409);
     // One unconfirmed purchase per kind: a retry while the provider's answer is unclear could charge twice.
@@ -217,7 +237,7 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
       WHERE account_id=${accountId}::uuid AND kind=${pack.kind} AND status='pending' AND provider_marker
         AND created_at > ${new Date(Date.now() - ADDON_OPERATOR_AFTER_MS)}`;
     if ((pending?.n ?? 0) > 0) throw new AddonInputError('purchase_pending', 409);
-    // The full price for the subscription's billing period (no proration), for every kind but AI messages.
+    // The full price for the subscription's billing period (no proration), for every kind but AI credit packs.
     const unitMinor = await packChargeMinor(tx, accountId, addonPeriodMinor(pack, subscription.interval), seller);
     const [row] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO add_ons(account_id, kind, quantity, status, amount_minor, currency, requested_by, provider_marker, renews)
@@ -250,7 +270,7 @@ export async function purchaseAddon(provider: BillingProvider, args: PurchaseArg
 
 /**
  * Marks a pending add-on active from the provider's add-on id. ai_messages: until
- * the IST month it was bought in ends; a renewal: its own period (set when it was
+ * AI_PACK_VALID_DAYS after it was bought; a renewal: its own period (set when it was
  * queued); others: until the billing period ends.
  * Returns false (nothing changed) when it is no longer pending or that end has passed.
  */
@@ -258,11 +278,11 @@ async function activateAddon(tx: TenantTransaction, id: string, providerAddonId:
   const updated = await tx.$executeRaw`UPDATE add_ons SET status='active', provider_addon_id=${providerAddonId},
     starts_at = CASE WHEN renews_add_on_id IS NULL THEN now() ELSE starts_at END,
     ends_at = CASE WHEN renews_add_on_id IS NOT NULL THEN ends_at WHEN kind='ai_messages'
-      THEN (date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') + interval '1 month') AT TIME ZONE 'Asia/Kolkata'
+      THEN created_at + make_interval(days => ${AI_PACK_VALID_DAYS})
       ELSE ${periodEnd}::timestamptz END
     WHERE id=${id}::uuid AND status='pending'
       AND CASE WHEN renews_add_on_id IS NOT NULL THEN ends_at WHEN kind='ai_messages'
-        THEN (date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') + interval '1 month') AT TIME ZONE 'Asia/Kolkata'
+        THEN created_at + make_interval(days => ${AI_PACK_VALID_DAYS})
         ELSE ${periodEnd}::timestamptz END > now()`;
   return updated > 0;
 }
@@ -321,7 +341,7 @@ export async function reconcilePendingAddons(accountId: string, provider: Billin
 /**
  * Cancels an add-on. A renewing (recurring) add-on stays active until its period
  * ends and is then not renewed: renews is cleared on it and on a renewal already
- * queued from it. An AI message pack stops now, as before. Charges already added
+ * queued from it. An AI credit pack stops now (its unspent credits lapse). Charges already added
  * to the next invoice are not reversed (no refund); the UI says so before
  * confirming. Serialised with renewals by the workspace's billing lock, so a
  * renewal is never queued from a row while it is being cancelled.

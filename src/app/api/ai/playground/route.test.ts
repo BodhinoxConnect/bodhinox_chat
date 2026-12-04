@@ -71,7 +71,7 @@ describe('Gemini agent playground workflow', () => {
     const payload = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(payload.systemInstruction.parts[0].text).toContain('Our opening hours are 9am to 5pm.')
     expect(payload.contents[0].parts[0].text).toBe('When are you open?')
-    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { message: true, tokens: 10 })
+    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { site: 'playground', tokens: 10 })
     expect(mocks.settleAi).toHaveBeenCalledWith({ reservation: true }, { tokens: expect.any(Number) })
   })
 
