@@ -5733,6 +5733,7 @@
         }
       },
       "upgradeHintBilling": "Escolha ou altere seu plano em Faturamento, abaixo.",
+      "adjusted": "Ajustado pela Bodhinox para este espaço de trabalho",
       "policies": {
         "hard": "Novas inclusões param no limite",
         "hard_inbound_exempt": "Inclusões manuais e importadas param no limite; clientes que escrevem são sempre adicionados",

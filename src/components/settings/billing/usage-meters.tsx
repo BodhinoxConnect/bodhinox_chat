@@ -63,6 +63,9 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
               {limit !== null && used !== undefined && pct >= 100 && (
                 <p className="text-xs text-red-600 dark:text-red-400">{t('meters.reached')}</p>
               )}
+              {plan.overridden?.limits.includes(key) && (
+                <p className="text-xs text-muted-foreground" data-testid={`adjusted-${key}`}>{t('adjusted')}</p>
+              )}
               {key === 'monthly_active_contacts' && (
                 <p className="text-xs text-muted-foreground">{tIg('activeContactsNote')}</p>
               )}

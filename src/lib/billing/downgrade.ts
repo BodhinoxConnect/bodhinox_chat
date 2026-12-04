@@ -15,7 +15,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { entitlementsFromTerms, getEntitlements, planTerms } from './entitlements';
+import { entitlementsFromTerms, getEntitlements, planTerms, type EntitlementOverride } from './entitlements';
 import type { LimitKey } from './entitlements-catalogue';
 
 export const ARCHIVABLE_KINDS = ['segments', 'lists', 'flows', 'automations'] as const;
@@ -128,7 +128,7 @@ export async function itemsInUse(tx: TenantTransaction, accountId: string, kind:
 }
 
 /**
- * A plan's limits plus this workspace's active add-ons (null = unlimited), from
+ * A plan's limits plus this workspace's active add-ons and unexpired override (null = unlimited), from
  * the same terms the gates enforce (planTerms): `versionId` is the version the
  * workspace is held to, null for the live row (a plan it is moving to is pinned
  * to its current version, which is the live row).
@@ -138,9 +138,10 @@ export async function planLimits(tx: TenantTransaction, planId: string, versionI
   const [known] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plans WHERE id=${planId}`;
   if (!known) throw new DowngradeInputError('stale_plan', 409);
   const terms = await planTerms(tx, planId, versionId);
-  const [row] = await tx.$queryRaw<{ addons: Record<string, unknown> }[]>`
-    SELECT (SELECT COALESCE(jsonb_object_agg(a.kind, a.quantity), '{}'::jsonb) FROM billing_addon_totals() a) AS addons`;
-  const e = entitlementsFromTerms(terms, row?.addons);
+  const [row] = await tx.$queryRaw<{ addons: Record<string, unknown>; override: EntitlementOverride | null }[]>`
+    SELECT (SELECT COALESCE(jsonb_object_agg(a.kind, a.quantity), '{}'::jsonb) FROM billing_addon_totals() a) AS addons,
+      (SELECT to_jsonb(o) FROM billing_entitlement_override() o) AS override`;
+  const e = entitlementsFromTerms(terms, row?.addons, row?.override);
   return { name: e.planName, limits: e.limits };
 }
 

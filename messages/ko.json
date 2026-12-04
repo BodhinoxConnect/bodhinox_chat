@@ -5733,6 +5733,7 @@
         }
       },
       "upgradeHintBilling": "아래 결제에서 플랜을 선택하거나 변경하세요.",
+      "adjusted": "Bodhinox가 이 워크스페이스에 맞게 조정함",
       "policies": {
         "hard": "한도에 도달하면 새로 추가할 수 없습니다",
         "hard_inbound_exempt": "수동 추가와 가져오기는 한도에서 멈추며, 먼저 메시지를 보낸 고객은 항상 추가됩니다",

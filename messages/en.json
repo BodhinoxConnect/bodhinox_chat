@@ -5733,6 +5733,7 @@
         }
       },
       "upgradeHintBilling": "Choose or change your plan under Billing below.",
+      "adjusted": "Adjusted by Bodhinox for this workspace",
       "policies": {
         "hard": "New additions stop at the limit",
         "hard_inbound_exempt": "Manual and imported additions stop at the limit; customers who write in are always added",

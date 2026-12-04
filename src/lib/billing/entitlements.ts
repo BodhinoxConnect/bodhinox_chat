@@ -7,6 +7,9 @@
 // so plans change nothing until billing assigns a smaller one; a
 // suspended, cancelled or incomplete subscription falls back to 'free'.
 // Active add-ons raise the limit they apply to (a null limit stays unlimited).
+// A platform super admin's unexpired per-workspace override (account_entitlement_overrides) applies
+// after the plan: an overridden feature wins, an overridden limit replaces the plan's (add-ons still
+// add to a finite value).
 // ============================================================
 
 import { AuthError } from '@/lib/auth/errors';
@@ -23,7 +26,19 @@ export interface Entitlements {
   features: Record<Feature, boolean>;
   /** null = unlimited. */
   limits: Record<LimitKey, number | null>;
+  /** Keys a platform admin's unexpired override sets for this workspace. */
+  overridden: { features: Feature[]; limits: LimitKey[] };
 }
+
+/** A workspace's override as billing_entitlement_override() returns it; an absent key is no override. */
+export interface EntitlementOverride {
+  features?: Record<string, unknown> | null;
+  /** A non-negative integer, or null = unlimited. */
+  limits?: Record<string, unknown> | null;
+  expires_at?: string | Date | null;
+}
+
+const overrideLimit = (value: unknown) => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 
 /** The plan that would unlock a feature or raise a limit, for upgrade messages. */
 export class PlanLimitError extends AuthError {
@@ -79,17 +94,30 @@ export function addonExtras(addons: Record<string, unknown> | null | undefined):
   return extra;
 }
 
-/** Features and limits from raw terms plus add-ons. A missing key or JSON null is unlimited. */
-export function entitlementsFromTerms(terms: PlanTerms, addons?: Record<string, unknown> | null): Entitlements {
+/**
+ * Features and limits from raw terms plus add-ons, then the override when it has not expired.
+ * A missing key or JSON null is unlimited.
+ */
+export function entitlementsFromTerms(terms: PlanTerms, addons?: Record<string, unknown> | null,
+  override?: EntitlementOverride | null, now = Date.now()): Entitlements {
   const extra = addonExtras(addons);
+  const active = override && (override.expires_at == null || new Date(override.expires_at).getTime() > now) ? override : null;
+  const featureSet = active?.features ?? {};
+  const limitSet = active?.limits ?? {};
+  const overridden: Entitlements['overridden'] = {
+    features: FEATURES.filter((f) => typeof featureSet[f] === 'boolean'),
+    limits: LIMITS.filter((k) => Object.hasOwn(limitSet, k) && overrideLimit(limitSet[k])),
+  };
   return {
     planId: terms.planId,
     planName: terms.planName,
-    features: Object.fromEntries(FEATURES.map((f) => [f, terms.features?.[f] === true])) as Record<Feature, boolean>,
+    features: Object.fromEntries(FEATURES.map((f) =>
+      [f, overridden.features.includes(f) ? featureSet[f] === true : terms.features?.[f] === true])) as Record<Feature, boolean>,
     limits: Object.fromEntries(LIMITS.map((k) => {
-      const value = terms.limits?.[k];
+      const value = overridden.limits.includes(k) ? limitSet[k] : terms.limits?.[k];
       return [k, typeof value === 'number' && Number.isFinite(value) ? value + (extra[k] ?? 0) : null];
     })) as Record<LimitKey, number | null>,
+    overridden,
   };
 }
 
@@ -99,21 +127,23 @@ export function entitlementsFromTerms(terms: PlanTerms, addons?: Record<string, 
  * version when plan_version_id is set (renewals keep the pin), else the live row.
  */
 export async function getEntitlements(tx: TenantTransaction, accountId: string): Promise<Entitlements> {
-  // addons: per-kind totals of this workspace's active add-ons (the rows themselves are admin-only).
-  const rows = await tx.$queryRaw<(TermsRow & { addons?: Record<string, unknown> })[]>`
+  // addons: per-kind totals of this workspace's active add-ons (the rows themselves are admin-only);
+  // override: this workspace's unexpired override, if any (the table is admin-only too).
+  const rows = await tx.$queryRaw<(TermsRow & { addons?: Record<string, unknown>; override?: EntitlementOverride | null })[]>`
     WITH sub AS (
       SELECT CASE WHEN s.status IN ('suspended','cancelled','incomplete') THEN 'free' ELSE s.plan_id END AS plan_id,
         CASE WHEN s.status IN ('suspended','cancelled','incomplete') THEN NULL ELSE s.plan_version_id END AS version_id
       FROM account_subscriptions s WHERE s.account_id=${accountId}::uuid)
     SELECT p.id, p.name, COALESCE(v.features, p.features) AS features, COALESCE(v.limits, p.limits) AS limits,
       v.id AS version_id, v.version,
-      (SELECT COALESCE(jsonb_object_agg(a.kind, a.quantity), '{}'::jsonb) FROM billing_addon_totals() a) AS addons
+      (SELECT COALESCE(jsonb_object_agg(a.kind, a.quantity), '{}'::jsonb) FROM billing_addon_totals() a) AS addons,
+      (SELECT to_jsonb(o) FROM billing_entitlement_override() o) AS override
     FROM plans p
     LEFT JOIN plan_versions v ON v.id = (SELECT version_id FROM sub) AND v.plan_id = p.id
     WHERE p.id = COALESCE((SELECT plan_id FROM sub), ${DEFAULT_PLAN})`;
   const plan = rows[0];
   if (!plan) throw new Error('Plan catalogue is missing');
-  return entitlementsFromTerms(toTerms(plan), plan.addons);
+  return entitlementsFromTerms(toTerms(plan), plan.addons, plan.override);
 }
 
 const FEATURE_NAMES: Record<Feature, string> = {

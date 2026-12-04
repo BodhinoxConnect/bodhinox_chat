@@ -5733,6 +5733,7 @@
         }
       },
       "upgradeHintBilling": "Elige o cambia tu plan en Facturación, más abajo.",
+      "adjusted": "Ajustado por Bodhinox para este espacio de trabajo",
       "policies": {
         "hard": "Las nuevas altas se detienen al llegar al límite",
         "hard_inbound_exempt": "Las altas manuales e importadas se detienen en el límite; los clientes que escriben siempre se añaden",
