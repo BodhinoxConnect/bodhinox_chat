@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   BookOpen, Copy, Eye, FileText, Globe, HelpCircle, Loader2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Users,
@@ -214,6 +215,7 @@ export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, can
       <div className="flex min-w-0 flex-col items-start gap-1">
         <Badge variant={s.status === 'failed' ? 'destructive' : s.status === 'ready' ? 'secondary' : 'outline'} className="rounded-full">{t(`status.${s.status}`)}</Badge>
         {reason && <small className={cn('text-xs', s.status === 'failed' ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300')}>{tk(`reasons.${reason}`)}</small>}
+        {reason === 'storage_limit' && <Link href="/settings?tab=plan" className="text-xs font-medium text-primary underline-offset-4 hover:underline">{tk('upgradeForStorage')}</Link>}
       </div>
     );
   };

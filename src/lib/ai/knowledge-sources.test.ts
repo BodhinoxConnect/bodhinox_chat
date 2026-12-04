@@ -34,9 +34,9 @@ const tx = {
     if (sql.includes('SELECT 1 AS ok FROM ai_knowledge_sources')) return owns(v[2]) ? [{ ok: 1 }] : []
     if (sql.includes('FROM jobs WHERE type=')) return h.attempt ? [h.attempt] : []
     if (sql.includes('SELECT id::text FROM ai_knowledge_sources')) return h.source && (!running() || (h.source.updated_at as Date) < (v[1] as Date)) ? [{ id: h.source.id }] : []
-    if (sql.includes('SELECT id::text, content_hash FROM ai_knowledge_documents')) {
+    if (sql.includes('SELECT id::text, content_hash, octet_length(content)::int AS bytes FROM ai_knowledge_documents')) {
       const d = h.docs.find((x) => x.url === v[2])
-      return d ? [{ id: d.id, content_hash: d.hash }] : []
+      return d ? [{ id: d.id, content_hash: d.hash, bytes: Buffer.byteLength(d.content) }] : []
     }
     if (sql.includes('INSERT INTO ai_knowledge_documents')) {
       const url = v[5] as string
@@ -69,6 +69,7 @@ const tx = {
       h.statusUpdates.push({ status: 'crawling', error: null })
       return 1
     }
+    if (sql.includes('SET byte_size=GREATEST(0, byte_size + ?::bigint)')) return 1
     if (sql.includes('INSERT INTO jobs')) { h.jobs.push({ payload: JSON.parse(v[2] as string), dedupe: v[3] as string }); return 1 }
     if (sql.includes('DELETE FROM ai_knowledge_documents')) {
       h.deletedBefore = v[2] as Date
@@ -84,8 +85,11 @@ const tx = {
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (t: unknown) => unknown) => fn(tx) }))
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({}) }))
+const room = vi.hoisted(() => ({ requireKnowledgeRoom: vi.fn(async (...args: unknown[]): Promise<void> => { void args }) }))
+vi.mock('@/lib/billing/limits', () => room)
 
 import type { CrawlFetcher } from './crawler'
+import { PlanLimitError } from '@/lib/billing/entitlements'
 import {
   createSource, deleteSource, handleCrawlSourceJob, KnowledgeSourceError, listSources, parseSourceInput, queueReindexAllSources,
   recrawlSource, REINDEX_BATCH,
@@ -118,6 +122,8 @@ beforeEach(() => {
   h.attempt = null
   ingest.mockReset()
   ingest.mockResolvedValue(undefined)
+  room.requireKnowledgeRoom.mockReset()
+  room.requireKnowledgeRoom.mockResolvedValue(undefined)
   site = {
     'https://shop.com/': page('Home', 'Welcome', '<a href="/about">About</a>'),
     'https://shop.com/about': page('About', 'About us'),
@@ -402,6 +408,29 @@ describe('transient fetch failures on a re-crawl', () => {
     const urls = h.docs.map((d) => d.url)
     expect(urls).toContain('https://shop.com/p1')
     expect(urls).not.toContain('https://shop.com/gone')
+  })
+})
+
+describe('the knowledge base size limit during a crawl', () => {
+  it('checks each new page for its growth, stops once one does not fit, keeps every page and ends the run', async () => {
+    h.docs.push({ id: 'old', url: 'https://shop.com/old', hash: 'a'.repeat(64), content: 'x', fetched: 1 })
+    room.requireKnowledgeRoom.mockImplementation(async (_tx, _account, bytes) => {
+      if (room.requireKnowledgeRoom.mock.calls.length > 1) throw new PlanLimitError(`full (${String(bytes)})`)
+    })
+    await expect(handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, deps())).resolves.toBeUndefined()
+    expect(room.requireKnowledgeRoom).toHaveBeenCalledTimes(2)
+    expect(room.requireKnowledgeRoom.mock.calls[0][2]).toBeGreaterThan(40) // the new page's bytes
+    expect(h.docs.map((d) => d.url).sort()).toEqual(['https://shop.com/', 'https://shop.com/old'])
+    expect(h.deletedBefore).toBeNull()
+    expect(h.jobs).toEqual([])
+    expect(h.statusUpdates.at(-1)).toEqual({ status: 'ready', error: 'storage_limit' })
+  })
+
+  it('marks a run that could store nothing failed, with the same reason', async () => {
+    room.requireKnowledgeRoom.mockRejectedValue(new PlanLimitError('full'))
+    await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, deps())
+    expect(h.docs).toEqual([])
+    expect(h.statusUpdates.at(-1)).toEqual({ status: 'failed', error: 'storage_limit' })
   })
 })
 

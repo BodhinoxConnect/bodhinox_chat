@@ -13767,6 +13767,7 @@
       "failed": "Falhou",
       "disabled": "Desativada"
     },
+    "upgradeForStorage": "Faça upgrade para ter mais espaço",
     "reasons": {
       "embeddings_key_missing": "Não há chave de embeddings. Adicione uma nas configurações de IA e rastreie novamente.",
       "embeddings_key_corrupt": "Não foi possível ler a chave de embeddings salva. Informe-a de novo nas configurações de IA e rastreie novamente.",
@@ -13779,7 +13780,8 @@
       "embedding_partial": "Algumas páginas não puderam ser indexadas. Elas serão tentadas de novo no próximo rastreamento.",
       "unknown": "A indexação falhou.",
       "crawl_failed": "A última execução falhou repetidamente e foi interrompida. Rastreie novamente para tentar outra vez.",
-      "crawl_partial": "Desta vez não foi possível acessar algumas páginas, então nenhuma página foi removida. Rastreie novamente mais tarde para atualizá-las."
+      "crawl_partial": "Desta vez não foi possível acessar algumas páginas, então nenhuma página foi removida. Rastreie novamente mais tarde para atualizá-las.",
+      "storage_limit": "Interrompido: o limite de armazenamento da base de conhecimento foi atingido. As páginas já salvas foram mantidas."
     },
     "errors": {
       "forbidden": "Somente administradores podem gerenciar as fontes de conhecimento.",

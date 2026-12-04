@@ -10,7 +10,7 @@ import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 import { tenantOf } from '@/lib/audience/http'
-import { textBytes } from '@/lib/ai/knowledge-sources'
+import { deleteDocument, lockDocumentSource, textBytes } from '@/lib/ai/knowledge-sources'
 import { requireKnowledgeRoom } from '@/lib/billing/limits'
 import { withTenant } from '@/lib/db/tenant'
 
@@ -71,6 +71,7 @@ export async function PATCH(request: Request, { params }: Params) {
     // Growth of the text counts toward the plan's knowledge base size (402 plan_limit), checked in the
     // updating transaction; a source's byte_size follows its document (a file keeps its upload size).
     const updated = UUID.test(id) && await withTenant(tenantOf(ctx), async (tx) => {
+      await lockDocumentSource(tx, accountId, id)
       const [doc] = await tx.$queryRaw<{ bytes: number; source_id: string | null }[]>`
         SELECT octet_length(content)::int AS bytes, source_id::text FROM ai_knowledge_documents
         WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`
@@ -121,23 +122,15 @@ export async function PATCH(request: Request, { params }: Params) {
 }
 
 /**
- * DELETE /api/ai/knowledge/[id]  (admin+) — chunks cascade.
+ * DELETE /api/ai/knowledge/[id]  (admin+) — chunks cascade; the space it used is freed at once
+ * (deleteDocument).
  */
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const { db, accountId } = await requireRole('admin')
+    const ctx = await requireRole('admin')
     const { id } = await params
-    const { data, error } = await db
-      .from('ai_knowledge_documents')
-      .delete()
-      .eq('account_id', accountId)
-      .eq('id', id)
-      .select('id')
-    if (error) {
-      console.error('[ai/knowledge/[id] DELETE] error:', error)
-      return NextResponse.json({ error: t('ai.knowledge.deleteDocFailed') }, { status: 500 })
-    }
-    if (!data?.length) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
+    const deleted = await deleteDocument(tenantOf(ctx), id)
+    if (!deleted) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)
