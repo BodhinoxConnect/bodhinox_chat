@@ -771,31 +771,42 @@ export function ConversationList({
   const consentLabel = (value: ConsentFilter) =>
     value === 'any' ? tConsent('any') : tConsent(value === 'opted_in' ? 'optedIn' : value === 'opted_out' ? 'optedOut' : 'none');
   // Views that are not a folder or a status tab: one pick, shown as a removable chip.
+  // The picker leaves out what the toolbar's Status menu and Unread toggle or a rail folder already offer:
+  // one filter, one place. Whatever view is left (Unassigned without folders, My team) stays here.
   const viewOptions = [
     ...FILTER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
     ...FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
-  ];
+  ].filter((opt) => !TOOLBAR_VIEWS.includes(opt.value));
+  // Wide screens show the rail, whose Tags section is the same list.
+  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null;
   const filterCategories: FilterCategory[] = [
-    {
-      id: 'status',
-      label: t('filterStatus'),
-      icon: <ListChecks />,
-      options: viewOptions.map((opt) => ({
-        id: opt.value,
-        label: opt.label,
-        reset: opt.value === 'all',
-        hint: viewCount(opt.value)?.toString(),
-        selected: filter === opt.value,
-        onSelect: () => selectFilter(opt.value),
-      })),
-    },
+    ...(viewOptions.length > 0
+      ? [
+          {
+            id: 'status',
+            label: t('filterStatus'),
+            icon: <ListChecks />,
+            options: [
+              { id: 'all', label: t('filterAll'), reset: true, selected: !viewOptions.some((opt) => opt.value === filter), onSelect: () => selectFilter('all') },
+              ...viewOptions.map((opt) => ({
+                id: opt.value,
+                label: opt.label,
+                hint: viewCount(opt.value)?.toString(),
+                selected: filter === opt.value,
+                onSelect: () => selectFilter(opt.value),
+              })),
+            ],
+          },
+        ]
+      : []),
     {
       id: 'session',
       label: t('session'),
       icon: <Clock />,
-      options: (['all', 'active', 'expired'] as const).map((value) => ({
+      // "Active" is in the Status menu; the picker offers only the closed window.
+      options: (['all', 'expired'] as const).map((value) => ({
         id: value,
-        label: t(value === 'all' ? 'allSessions' : value === 'active' ? 'sessionActive' : 'sessionExpired'),
+        label: t(value === 'all' ? 'allSessions' : 'sessionExpired'),
         reset: value === 'all',
         hint: value === 'expired' ? String(sessionCounts.expired) : undefined,
         selected: sessionFilter === value,
@@ -852,7 +863,7 @@ export function ConversationList({
           },
         ]
       : []),
-    ...(tags.length > 0
+    ...(tags.length > 0 && !tagsInRail
       ? [
           {
             id: 'tags',

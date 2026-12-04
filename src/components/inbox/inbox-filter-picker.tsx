@@ -139,23 +139,22 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
         )}
       </PopoverTrigger>
       <PopoverContent align={align} sideOffset={8} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0">
-        <div className="border-border border-b p-2">
-          <div className="relative">
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
-            <input
-              type="search"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('filterSearch')}
-              aria-label={t('filterSearch')}
-              className="bg-muted text-foreground placeholder:text-muted-foreground focus-visible:ring-ring/40 h-9 w-full rounded-xl pr-3 pl-9 text-sm outline-none focus-visible:ring-2"
-            />
-          </div>
+        {/* One borderless search across every option, as in the message search window. */}
+        <div className="border-border flex h-12 items-center gap-2.5 border-b px-3.5">
+          <Search className="text-muted-foreground size-4 shrink-0" aria-hidden />
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('filterSearch')}
+            aria-label={t('filterSearch')}
+            className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none! [&::-webkit-search-cancel-button]:hidden"
+          />
         </div>
         <div className="flex h-72">
           {!matches && (
-            <ul className="border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-r p-1.5 sm:w-44">
+            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-r p-1.5 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin] sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
                 const count = c.options.filter((o) => o.selected && !o.reset).length;
@@ -167,19 +166,23 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                       onClick={() => setPicked(c.id)}
                       className={cn(
                         'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150',
-                        on ? 'bg-muted text-foreground font-semibold' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                        on ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                       )}
                     >
-                      <span className="shrink-0 [&_svg]:size-4" aria-hidden>{c.icon}</span>
+                      <span className={cn('shrink-0 [&_svg]:size-4', on && 'text-primary')} aria-hidden>{c.icon}</span>
                       <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                      {count > 0 && <span className="bg-primary size-1.5 shrink-0 rounded-full" aria-hidden />}
+                      {count > 0 && (
+                        <span className="bg-primary text-primary-foreground flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
+                          {count}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
               })}
             </ul>
           )}
-          <ul className="min-w-0 flex-1 overflow-y-auto p-1.5">
+          <ul className="min-w-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
             {list.length === 0 && <li className="text-muted-foreground px-3 py-6 text-center text-sm">{t('noFilterMatches')}</li>}
             {list.map((option, index) => (
               <li key={`${option.section ?? ''}-${option.id}`}>
@@ -192,13 +195,13 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   onClick={() => choose(option, option.multi)}
                   className={cn(
                     'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150',
-                    option.selected ? 'text-primary font-medium' : 'text-foreground hover:bg-muted'
+                    option.selected ? 'bg-primary/10 text-primary font-medium' : 'text-foreground hover:bg-muted'
                   )}
                 >
                   {option.mark}
                   <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {option.hint && <span className="text-muted-foreground text-xs tabular-nums">{option.hint}</span>}
-                  {option.selected && <Check className="size-4 shrink-0" aria-hidden />}
+                  {option.hint && <span className={cn('text-xs tabular-nums', option.selected ? 'text-primary/70' : 'text-muted-foreground')}>{option.hint}</span>}
+                  <Check className={cn('size-4 shrink-0', !option.selected && 'invisible')} aria-hidden />
                 </button>
               </li>
             ))}
