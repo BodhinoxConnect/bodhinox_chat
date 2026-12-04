@@ -17,7 +17,9 @@ import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { listTimeZones } from "@/lib/automations/time-of-day";
+import { isValidTimeZone, listTimeZones } from "@/lib/automations/time-of-day";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { fromZonedInput, timeZoneShortLabel, toZonedInput } from "@/lib/time/workspace-time";
 import { FLOW_STEP_LIMITS, type SendWindow, type SmartDelayUnit } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
@@ -61,18 +63,16 @@ const readWindow = (value: unknown): SendWindow | null => {
   return w && typeof w === "object" && typeof w.from === "string" && typeof w.to === "string" && Array.isArray(w.weekdays) ? w : null;
 };
 
-/** `datetime-local` value (local wall time) for an ISO date, and back. */
-export function toLocalInput(iso: unknown): string {
+/** `datetime-local` value (wall time in `timeZone`) for an ISO date, and back. */
+export function toLocalInput(iso: unknown, timeZone: string): string {
   if (typeof iso !== "string" || !iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return toZonedInput(d, timeZone);
 }
-export function fromLocalInput(value: string): string | undefined {
+export function fromLocalInput(value: string, timeZone: string): string | undefined {
   if (!value) return undefined;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+  return fromZonedInput(value, timeZone)?.toISOString();
 }
 
 export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
@@ -84,7 +84,11 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
   const t = useTranslations("Flows.nodes.smartDelay");
   const tf = useTranslations("Flows.builder.form");
   const fields = useCustomFields();
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = node.config;
+  // The fixed date is wall time in the step's zone, else the workspace's (as the engine reads it).
+  const dateZone = isValidTimeZone(cfg.timezone) ? cfg.timezone : workspaceZone;
   const mode = cfg.mode === "until_date" ? "until_date" : "duration";
   const unit = (UNITS as string[]).includes(cfg.unit as string) ? (cfg.unit as SmartDelayUnit) : "hours";
   const amountField = typeof cfg.amount_field_id === "string" ? cfg.amount_field_id : "";
@@ -152,7 +156,8 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
           ) : (
             <div>
               <label htmlFor={id("date")} className={label}>{t("specificDate")}</label>
-              <Input id={id("date")} type="datetime-local" value={toLocalInput(cfg.date)} onChange={(e) => onUpdateConfig({ date: fromLocalInput(e.target.value) })} className="bg-muted" />
+              <Input id={id("date")} type="datetime-local" value={toLocalInput(cfg.date, dateZone)} onChange={(e) => onUpdateConfig({ date: fromLocalInput(e.target.value, dateZone) })} className="bg-muted" />
+              <p className={help}>{isValidTimeZone(cfg.timezone) ? dateZone : tZone("inZone", { zone: timeZoneShortLabel(dateZone) })}</p>
             </div>
           )}
           <p className={help}>{t("pastDate")}</p>

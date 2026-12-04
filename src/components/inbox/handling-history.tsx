@@ -7,10 +7,10 @@
 // changes, so an assignment made in the thread appears here.
 
 import { useEffect, useState } from "react";
-import { format } from "date-fns";
 import { CheckCircle2, RotateCcw, UserMinus, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
 import type { HandlingEvent } from "@/lib/inbox/handling-history";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
   className?: string;
 }) {
   const t = useTranslations("Inbox.history");
+  const { formatWith } = useWorkspaceTime();
   // Keyed by the conversation it was read for, so switching chats never shows the previous chat's history.
   const [loaded, setLoaded] = useState<{ conversationId: string; events: HandlingEvent[] | null } | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -89,7 +90,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
                   <Icon className={cn("mt-0.5 size-3.5 shrink-0", event.kind === "resolved" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} aria-hidden />
                   <div className="min-w-0">
                     <p className="text-foreground break-words">{handlingSentence(event, t)}</p>
-                    <time dateTime={event.at} className="text-muted-foreground text-[11px]">{format(new Date(event.at), "d MMM, HH:mm")}</time>
+                    <time dateTime={event.at} className="text-muted-foreground text-[11px]">{formatWith(event.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</time>
                   </div>
                 </li>
               );

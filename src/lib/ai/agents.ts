@@ -23,6 +23,7 @@ import { z } from 'zod'
 import { hasMinRole } from '@/lib/auth/roles'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { getWorkerPrisma } from '@/lib/db/prisma'
+import { workspaceTimezone } from '@/lib/analytics/range'
 import { dataError } from '@/lib/data/errors'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
@@ -499,15 +500,14 @@ export type AgentPick =
 export async function pickAgentTx(tx: TenantTransaction, accountId: string, channel: AgentChannel, conversationId: string, now: Date = new Date()): Promise<AgentPick> {
   const rows = await selectAgents(tx, accountId)
   if (!rows.length) return { kind: 'legacy' }
-  const [zone] = await tx.$queryRaw<{ timezone: string }[]>`
-    SELECT timezone FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`
+  const timeZone = await workspaceTimezone(tx, accountId)
   const [previous] = await tx.$queryRaw<{ agent_id: string | null }[]>`
     SELECT agent_id::text AS agent_id FROM ai_reply_events
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND agent_id IS NOT NULL AND outcome='replied'
     ORDER BY created_at DESC LIMIT 1`
   const profile = await loadAgentProfileTx(tx, accountId)
   const agents = rows.map((r) => toAgent(r, profile))
-  const chosen = chooseAgent(agents, channel, localMinutes(now, zone?.timezone || 'UTC'), previous?.agent_id ?? null)
+  const chosen = chooseAgent(agents, channel, localMinutes(now, timeZone), previous?.agent_id ?? null)
   return chosen ? { kind: 'agent', agent: chosen } : { kind: 'none' }
 }
 

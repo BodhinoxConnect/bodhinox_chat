@@ -13,6 +13,7 @@
 import { z } from 'zod'
 import { parseAudienceFilter, AudienceFilterError, type AudienceFilter } from '@/lib/audience/filter'
 import { isValidTimeZone } from '@/lib/automations/time-of-day'
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone'
 import { cardVariableKey, templateSendNeeds, templateSendRefusal } from '@/lib/whatsapp/template-send-params'
 import { getT } from '@/lib/i18n/translate'
 import type { VariableMapping } from '@/lib/broadcast-create'
@@ -275,8 +276,9 @@ export function parseCampaignSuggestion(raw: string, ctx: CampaignAssistantConte
   return normalizeCampaignSuggestion(json, ctx)
 }
 
+/** The zone send times are suggested in (the client sends the workspace zone); India time when unusable. */
 export function safeTimeZone(value: unknown): string {
-  return isValidTimeZone(value) ? value : 'UTC'
+  return isValidTimeZone(value) ? value : DEFAULT_TIME_ZONE
 }
 
 export async function suggestCampaign(args: {

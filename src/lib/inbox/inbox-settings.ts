@@ -1,3 +1,4 @@
+import { CURRENT_ZONE_NAMES } from '@/lib/appointments/time-zone-names';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
 import {
@@ -136,6 +137,18 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
 }
 
 /**
+ * The workspace zone to store: its current IANA name when it is an old alias, and only a name
+ * Postgres also knows, because analytics and reports bucket days with AT TIME ZONE on it.
+ */
+async function storableTimeZone(tx: TenantTransaction, value: string): Promise<string> {
+  const candidates = [...new Set([CURRENT_ZONE_NAMES[value], value].filter((z): z is string => !!z))];
+  const known = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM pg_timezone_names WHERE name = ANY(${candidates}::text[])`;
+  const zone = candidates.find((c) => known.some((k) => k.name === c));
+  if (!zone) throw new InboxSettingsError('invalid_timezone');
+  return zone;
+}
+
+/**
  * Replace the settings. An input without the Instagram switch keeps the stored
  * one, except that clearing the away text also turns it off (it has nothing to send).
  * An input without a Stage 5 setting keeps the stored one (a new row gets the default).
@@ -147,10 +160,11 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const assign = settings.auto_assign_mode ?? null;
   const visibility = settings.agent_visibility ?? null;
   return withTenant(tenant, async (tx) => {
+    const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
         agent_reply_pause_minutes,auto_assign_mode,agent_visibility)
-      VALUES(${tenant.accountId}::uuid,${settings.timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
+      VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
         ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
         ${pause}::integer,COALESCE(${assign}::text,'rules'),COALESCE(${visibility}::text,'all'))

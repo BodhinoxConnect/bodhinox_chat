@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import type { TimeRange } from '@/lib/inbox/working-hours';
 import type { ExceptionRow } from '@/lib/appointments/types';
 import { localDay } from '@/lib/appointments/time';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { RangesEditor } from './hours-editor';
 import { apiRequest, formatDay, useFailureText, type AppointmentConfig } from './shared';
 
@@ -34,7 +35,8 @@ export function ExceptionsPanel({ config, canEdit }: { config: AppointmentConfig
   const staff = config.staff.filter((s) => !s.archived_at);
   const [rows, setRows] = useState<ExceptionRow[] | null>(null);
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
-  const tz = locations.find((l) => l.id === locationId)?.timezone ?? 'UTC';
+  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const tz = locations.find((l) => l.id === locationId)?.timezone ?? workspaceZone;
   const [staffId, setStaffId] = useState('');
   const [from, setFrom] = useState(() => localDay(new Date(), tz));
   const [to, setTo] = useState(() => localDay(new Date(), tz));

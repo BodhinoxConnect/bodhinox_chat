@@ -3,7 +3,9 @@
 // than MAX_RANGE_DAYS. Every analytics query takes the [from, to) instants this
 // produces, so its time predicate always hits a (account_id, <time>) index.
 
+import { CURRENT_ZONE_NAMES } from '@/lib/appointments/time-zone-names';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 
 export const RANGE_PRESETS = ['today', '7d', '30d', '90d', 'this_week', 'last_week', 'this_month', 'last_month', 'custom'] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
@@ -65,12 +67,20 @@ export function isValidTimezone(timezone: string): boolean {
   }
 }
 
-/** The workspace timezone from inbox settings; UTC when unset or invalid. */
+/**
+ * The workspace time zone (Settings > Workspace, stored in workspace_inbox_settings), read in
+ * the caller's tenant transaction: the one server read every module uses. India time
+ * (DEFAULT_TIME_ZONE) when unset or invalid; an old alias comes back under its current name.
+ */
 export async function workspaceTimezone(tx: TenantTransaction, accountId: string): Promise<string> {
   const rows = await tx.$queryRaw<{ timezone: string }[]>`
     SELECT timezone FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
-  const tz = rows[0]?.timezone;
-  return tz && isValidTimezone(tz) ? tz : 'UTC';
+  return workspaceZoneOf(rows[0]?.timezone);
+}
+
+/** A stored workspace zone value made usable: valid and current-named, else India time. */
+export function workspaceZoneOf(value: string | null | undefined): string {
+  return value && isValidTimezone(value) ? CURRENT_ZONE_NAMES[value] ?? value : DEFAULT_TIME_ZONE;
 }
 
 function zonedParts(instant: number, timezone: string) {

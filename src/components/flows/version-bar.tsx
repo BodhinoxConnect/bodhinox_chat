@@ -28,6 +28,7 @@ import { Archive, Eye, GitBranch, History, Loader2, PauseCircle, PlayCircle, Roc
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -84,6 +85,7 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
 
 export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
   const t = useTranslations('Flows.versions');
+  const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
   const { flow, state, dirty, canActivate, publish: publishDraft } = useFlowEditor();
   const [info, setInfo] = useState<VersionsResponse | null>(null);
@@ -305,7 +307,7 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
                           {status === 'paused' ? t('pausedTag') : t('liveTag')}
                         </span>
                       )}
-                      <span className="ml-auto text-xs text-muted-foreground">{new Date(v.published_at).toLocaleString()}</span>
+                      <span className="ml-auto text-xs text-muted-foreground">{formatDate(v.published_at)}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t('versionMeta', { by: v.published_by_name ?? '—', steps: v.node_count, runs: v.active_runs })}

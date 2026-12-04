@@ -13296,6 +13296,13 @@
       "description": "A customer did not come to a confirmed appointment."
     }
   },
+  "TimeZonePicker": {
+    "search": "Search time zones",
+    "results": "Time zones",
+    "empty": "No time zone matches",
+    "now": "Local time now: {time}",
+    "inZone": "Times are in workspace time ({zone})"
+  },
   "Weekdays": {
     "mon": "Monday",
     "tue": "Tuesday",
@@ -19531,7 +19538,7 @@
       "adminsOnly": "Only admins and owners can change these settings.",
       "name": "Workspace name",
       "nameHint": "Your team sees this name",
-      "timezoneHint": "Used for working hours and reports",
+      "timezoneHint": "Every date and time in this workspace uses it: inbox, appointments, campaigns, automations and reports",
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",

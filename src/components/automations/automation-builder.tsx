@@ -1,11 +1,11 @@
 'use client';
 import { authFetch } from '@/lib/auth/client';
 import {
-  browserTimeZone,
   editConditionConfig,
   LEGACY_CONDITION_TIMEZONE,
   listTimeZones,
 } from '@/lib/automations/time-of-day';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import {
   createContext,
@@ -918,7 +918,11 @@ export function AutomationBuilder({
   const tChannels = useTranslations('Channels.names');
   const tBasic = useTranslations('Flows.builder.basic');
   const isEditing = !!initial.id;
-  const [state, setState] = useState<BuilderInitial>(initial);
+  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const [state, setState] = useState<BuilderInitial>(() =>
+    !initial.id && initial.trigger_type === 'time_based' && typeof initial.trigger_config.timezone !== 'string'
+      ? { ...initial, trigger_config: { ...initial.trigger_config, timezone: workspaceZone } }
+      : initial);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -1083,7 +1087,12 @@ export function AutomationBuilder({
               type={state.trigger_type}
               config={state.trigger_config}
               savedKeywordRule={isEditing && initial.trigger_type === 'keyword_match'}
-              onTypeChange={(tVal) => patchTop('trigger_type', tVal)}
+              onTypeChange={(tVal) => {
+                patchTop('trigger_type', tVal);
+                // A new schedule runs in the workspace time zone (saved, so a later zone change never moves it).
+                if (tVal === 'time_based' && typeof state.trigger_config.timezone !== 'string')
+                  patchTop('trigger_config', { ...state.trigger_config, timezone: workspaceZone });
+              }}
               onConfigChange={(c) => patchTop('trigger_config', c)}
               t={t}
             />
@@ -1947,6 +1956,7 @@ function StepEditor({
   onChange: (s: BuilderStep) => void;
 }) {
   const t = useTranslations('Automations.builder');
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = step.step_config;
   const set = (patch: Record<string, unknown>) =>
     onChange({ ...step, step_config: { ...cfg, ...patch } });
@@ -2133,7 +2143,7 @@ function StepEditor({
                   editConditionConfig(
                     cfg,
                     { subject },
-                    browserTimeZone()
+                    workspaceZone
                   )
                 )
               }

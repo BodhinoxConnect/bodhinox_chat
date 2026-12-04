@@ -4,6 +4,7 @@ import { ContactAppointmentsCard } from "@/components/appointments/contact-appoi
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { RefreshCw, Copy, Check, ChevronRight, Pencil, Plus, UserRound, Sparkles } from 'lucide-react';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
@@ -83,6 +84,7 @@ export function ContactSidebar({
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
+  const { formatDate } = useWorkspaceTime();
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
@@ -559,7 +561,7 @@ export function ContactSidebar({
                   {data.notes.map((note) => (
                     <div key={note.id} className="studio-note rounded-xl px-3 py-2.5 text-[13px]">
                       <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
-                      <p className="mt-1 text-[11px] opacity-75">{new Date(note.created_at).toLocaleString()}</p>
+                      <p className="mt-1 text-[11px] opacity-75">{formatDate(note.created_at)}</p>
                     </div>
                   ))}
                 </div>
@@ -578,7 +580,7 @@ export function ContactSidebar({
                       <summary className="cursor-pointer">
                         {data.flowNames[run.flow_id] || t('flow')}
                         <span className="text-muted-foreground block text-[10px]">
-                          {new Date(run.last_advanced_at).toLocaleString()}
+                          {formatDate(run.last_advanced_at)}
                         </span>
                       </summary>
                       <dl className="mt-2 space-y-2">
