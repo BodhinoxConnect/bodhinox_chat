@@ -47,8 +47,8 @@ export function rowWindow(lastCustomerMessageAt: string | null | undefined, now:
 export const WINDOW_STRIP_MAX = 10;
 
 /**
- * A strip of avatars for the chats whose window is open: the ten most recent
- * (latest customer message first). Hidden when none are open.
+ * A strip of avatars for the chats waiting on a reply while their window is open: the ten
+ * closest to closing first. Hidden when none are waiting.
  */
 export function WindowStrip({
   conversations,
@@ -70,7 +70,14 @@ export function WindowStrip({
       conversations
         .map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now) }))
         .filter((x): x is { conversation: Conversation; w: NonNullable<ReturnType<typeof rowWindow>> } => x.w !== null)
-        .sort((a, b) => b.w.remainingMs - a.w.remainingMs)
+        // Only chats waiting on your reply (the customer wrote last), the window closing soonest first:
+        // the ones you are about to lose, not the ones you already answered.
+        .filter(({ conversation }) => {
+          const customerAt = conversation.last_customer_message_at;
+          const replyAt = conversation.last_reply_at;
+          return !!customerAt && (!replyAt || new Date(replyAt).getTime() < new Date(customerAt).getTime());
+        })
+        .sort((a, b) => a.w.remainingMs - b.w.remainingMs)
         .slice(0, WINDOW_STRIP_MAX),
     [conversations, now]
   );

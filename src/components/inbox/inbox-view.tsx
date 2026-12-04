@@ -863,6 +863,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // Message search: picking a hit opens its conversation (loading it when the
   // list doesn't hold it) and asks the thread to scroll to the message.
   const [searchOpen, setSearchOpen] = useState(false);
+  // What the header's search box held when "Search in messages" was picked.
+  const [searchSeed, setSearchSeed] = useState('');
   const handleOpenSearchResult = useCallback(
     async (conversationId: string, messageId: string) => {
       setSearchOpen(false);
@@ -1039,6 +1041,10 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             toolbarSlot={toolbarSlot}
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             onRowAction={canSendMessages ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
+            onSearchMessages={(query) => {
+              setSearchSeed(query);
+              setSearchOpen(true);
+            }}
             headerAction={
               <Tooltip>
                 <TooltipTrigger
@@ -1156,6 +1162,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           </DialogHeader>
           <div className="min-h-0 flex-1">
             <InboxSearch
+              key={searchSeed}
+              initialQuery={searchSeed}
               onOpen={(conversationId, messageId) =>
                 void handleOpenSearchResult(conversationId, messageId)
               }

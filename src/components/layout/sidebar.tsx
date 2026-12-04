@@ -39,7 +39,11 @@ import {
   Users,
   Workflow,
   X,
+  Moon,
+  Sun,
 } from 'lucide-react';
+import { useTheme } from '@/hooks/use-theme';
+import { setManualAway, useManualAway } from '@/lib/presence-manual';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -88,6 +92,9 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const unread = useTotalUnread();
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
+  const away = useManualAway();
+  const { mode, toggleMode } = useTheme();
+  const tMode = useTranslations('ModeToggle');
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
   const sections = buildSections(channels?.enabled);
@@ -225,12 +232,20 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
 
           <DropdownMenu onOpenChange={(next) => { if (next) void workspaces.load(); }}>
             <DropdownMenuTrigger disabled={!!switcher.switching} data-testid="account-menu" className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
+              <span className="relative shrink-0">
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
                 <AvatarFallback className="bg-primary/12 text-primary text-sm font-semibold">
                   {profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U'}
                 </AvatarFallback>
               </Avatar>
+              {/* Your availability: green when new chats can be assigned to you, amber when away. */}
+              <span
+                data-availability={away ? 'away' : 'available'}
+                aria-hidden
+                className={cn('ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
+              />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
                 <p className="text-muted-foreground truncate text-[11px]" title={account?.name ?? undefined}>
@@ -248,6 +263,21 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
                 <Check className="text-primary size-4 shrink-0" aria-hidden />
               </div>
               <DropdownMenuSeparator className="bg-border" />
+              {/* Availability: Away keeps new chats from being auto-assigned to you. */}
+              <DropdownMenuItem onClick={() => setManualAway(false)} data-availability-option="available">
+                <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-emerald-500" /></span>
+                <span className="flex-1">{t('availability.available')}</span>
+                {!away && <Check className="text-primary size-4" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setManualAway(true)} data-availability-option="away">
+                <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-amber-500" /></span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{t('availability.away')}</span>
+                  <span className="text-muted-foreground text-[11px] leading-tight">{t('availability.awayHint')}</span>
+                </span>
+                {away && <Check className="text-primary size-4" />}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-border" />
               <WorkspaceSwitcherSection
                 workspaces={workspaces.workspaces}
                 error={workspaces.error}
@@ -263,6 +293,10 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
               <DropdownMenuItem render={<Link href="/settings" onClick={onClose} />}>
                 <Settings className="size-4" />
                 {t('menuSettings')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={toggleMode} data-theme-toggle>
+                {mode === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                {tMode('switchMode', { mode: mode === 'dark' ? 'light' : 'dark' })}
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuItem onClick={signOut}>

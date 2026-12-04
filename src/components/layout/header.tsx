@@ -111,7 +111,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </span>
           )}
         </Link>
-        <ModeToggle />
+        {/* Desktop: in the sidebar's account menu. */}
+        <ModeToggle className="lg:hidden" />
 
         {/* The account menu lives in the sidebar on desktop; phones keep it here. */}
         <DropdownMenu>

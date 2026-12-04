@@ -49,6 +49,11 @@
     "continueTo": "Sign in to continue to <b>{slug}</b>"
   },
   "Sidebar": {
+    "availability": {
+      "available": "Available",
+      "away": "Away",
+      "awayHint": "New chats aren't assigned to you"
+    },
     "campaigns": "Campaigns",
     "sales": "Sales",
     "overview": "Overview",
@@ -452,7 +457,9 @@
       "activeChip": "Active",
       "windowLeft": "{time} left in the 24-hour window",
       "lastMessageAt": "Last message {time}",
-      "windowStrip": "Open windows",
+      "windowStrip": "Waiting for your reply",
+      "searchInMessages": "Search in messages",
+      "channelAttention": "{channel} needs attention",
       "windowStripItem": "{name}, {time} left",
       "windowStripPrevious": "Earlier chats",
       "windowStripNext": "More chats",

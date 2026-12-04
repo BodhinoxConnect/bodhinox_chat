@@ -49,6 +49,11 @@
     "continueTo": "<b>{slug}</b>(으)로 계속하려면 로그인하세요"
   },
   "Sidebar": {
+    "availability": {
+      "available": "대화 가능",
+      "away": "자리 비움",
+      "awayHint": "새 채팅이 배정되지 않습니다"
+    },
     "campaigns": "캠페인",
     "sales": "판매",
     "overview": "개요",
@@ -452,7 +457,9 @@
       "activeChip": "활성",
       "windowLeft": "24시간 창 {time} 남음",
       "lastMessageAt": "마지막 메시지 {time}",
-      "windowStrip": "열린 창",
+      "windowStrip": "답장 대기 중",
+      "searchInMessages": "메시지에서 검색",
+      "channelAttention": "{channel} 확인 필요",
       "windowStripItem": "{name}, {time} 남음",
       "windowStripPrevious": "이전 채팅",
       "windowStripNext": "채팅 더 보기",

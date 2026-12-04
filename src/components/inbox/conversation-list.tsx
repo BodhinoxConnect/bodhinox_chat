@@ -59,6 +59,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import type { Conversation, Tag } from '@/types';
 import { authFetch } from '@/lib/auth/client';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
@@ -92,6 +95,7 @@ import {
   MessagesSquare,
   CircleCheck,
   Inbox as InboxIcon,
+  TextSearch,
   UserX,
   Users,
   Hash,
@@ -187,6 +191,8 @@ interface ConversationListProps {
   resyncToken?: number;
   /** Extra control in the list header (the page puts message search here). */
   headerAction?: ReactNode;
+  /** Opens message search (the header's search box offers it), seeded with what was typed. */
+  onSearchMessages?: (query: string) => void;
   /** Opens the New message dialog (list header and empty list). */
   onNewMessage?: () => void;
   /** A row's right-click (or Shift+F10) menu action. */
@@ -227,6 +233,7 @@ export function ConversationList({
   onConversationsChanged,
   resyncToken = 0,
   headerAction,
+  onSearchMessages,
   channel: scope = 'all',
   folders,
   railSlot = null,
@@ -259,6 +266,14 @@ export function ConversationList({
   // Channel filter: only the All view lists more than one channel.
   const tc = useTranslations('Inbox.channel');
   const allChannels = scope === 'all';
+  // Connected channels: the channel picker shows only with two, and a channel that needs
+  // attention (a lost connection) is flagged in the header until it is fixed.
+  const { data: workspaceChannels } = useWorkspaceChannels();
+  const channelKinds = ['whatsapp', 'instagram'] as const;
+  const connectedChannels = channelKinds.filter((kind) => workspaceChannels?.channels[kind]?.enabled);
+  const attentionChannels = channelKinds.filter(
+    (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
+  );
   const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
   const activeChannelFilter = allChannels ? channelFilter : null;
   // Disconnected numbers are offered only while listed conversations are on
@@ -1214,7 +1229,7 @@ export function ConversationList({
   );
 
   // The All inbox lists both channels; a channel inbox has nothing to pick.
-  const channelMenu = allChannels && (
+  const channelMenu = allChannels && (connectedChannels.length !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
         {activeChannelFilter ? (
@@ -1299,19 +1314,32 @@ export function ConversationList({
 
   // The saved view the current filters match, named in the Views icon's tooltip.
   const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
+  const filterPicker = (
+    <InboxFilterPicker
+      categories={filterCategories}
+      activeCount={pickedCount}
+      onClear={clearPicked}
+      save={viewSave}
+      triggerClassName="shrink-0 rounded-lg pointer-coarse:h-11"
+    />
+  );
+  // The header row: saved views live in the rail, message search in the search box.
+  const headerPills = (
+    <>
+      {selectAll}
+      {statusMenu}
+      {unreadToggle}
+      {channelMenu}
+      {filterPicker}
+    </>
+  );
   const toolbarPills = (
     <>
       {selectAll}
       {statusMenu}
       {unreadToggle}
       {channelMenu}
-      <InboxFilterPicker
-        categories={filterCategories}
-        activeCount={pickedCount}
-        onClear={clearPicked}
-        save={viewSave}
-        triggerClassName="shrink-0 rounded-lg pointer-coarse:h-11"
-      />
+      {filterPicker}
       <Tooltip>
         <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
           <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
@@ -1351,10 +1379,41 @@ export function ConversationList({
   const combinedHeader = toolbarInSlot && stripInHeader;
   const headerBar = (
     <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
-      <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
+      <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
       <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
+      {attentionChannels.map((kind) => (
+        <Link
+          key={kind}
+          href={CHANNELS_SETTINGS_PATH}
+          data-channel-attention={kind}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-500/12 px-2.5 text-[12px] font-semibold text-amber-800 transition-colors duration-150 hover:bg-amber-500/20 dark:text-amber-300"
+        >
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden @5xl:inline">{t('channelAttention', { channel: tc(kind) })}</span>
+          <span className="sr-only @5xl:hidden">{t('channelAttention', { channel: tc(kind) })}</span>
+        </Link>
+      ))}
       {headerSearchOpen || search ? (
-        searchField('w-52 min-w-32 shrink animate-in fade-in duration-150', true)
+        <div className="animate-in fade-in flex min-w-0 shrink items-center gap-1 duration-150">
+          {searchField('w-52 min-w-32 shrink', true)}
+          {/* One search: the same box can look inside messages instead of chat names. */}
+          {onSearchMessages && (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onSearchMessages(search);
+                setHeaderSearchOpen(false);
+              }}
+              title={t('searchInMessages')}
+              data-search-messages
+              className="text-primary hover:bg-primary/10 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold whitespace-nowrap transition-colors duration-150"
+            >
+              <TextSearch className="size-3.5" aria-hidden />
+              {t('searchInMessages')}
+            </button>
+          )}
+        </div>
       ) : (
         <button
           type="button"

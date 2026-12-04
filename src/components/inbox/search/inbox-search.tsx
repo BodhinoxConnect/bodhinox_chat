@@ -21,6 +21,8 @@ import { fetchSearchPage, type SearchFailure } from './search-request';
 
 export interface InboxSearchProps {
   onOpen: (conversationId: string, messageId: string) => void;
+  /** Text to start with (the inbox header's search box hands it over). */
+  initialQuery?: string;
 }
 
 export interface InboxSearchFilterState {
@@ -71,13 +73,13 @@ export function buildInboxSearchUrl(query: string, filters: InboxSearchFilterSta
 
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'rate_limited';
 
-export function InboxSearch({ onOpen }: InboxSearchProps) {
+export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
   const t = useTranslations('InboxSearch');
   const format = useFormatter();
   const { numbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const tAccount = useTranslations('Instagram.accountPicker');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [filters, setFilters] = useState<InboxSearchFilterState>(EMPTY_FILTERS);
   const [results, setResults] = useState<InboxSearchHitDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
