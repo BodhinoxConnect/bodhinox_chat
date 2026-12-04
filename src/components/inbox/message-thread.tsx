@@ -47,6 +47,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptedOutBanner } from './consent';
+import { ChannelGlyph } from './channel-glyph';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import type {
   Conversation,
@@ -81,6 +82,7 @@ import {
   Eye,
   CircleDot,
   Star,
+  UserMinus,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
@@ -1559,14 +1561,7 @@ export function MessageThread({
                 {displayName}
               </button>
               {/* The channel, as a dot; the side panel names it with the number and consent. */}
-              <span
-                aria-hidden
-                title={tChannel(threadChannel)}
-                className={cn(
-                  'size-2 shrink-0 rounded-full',
-                  isInstagram ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500'
-                )}
-              />
+              <ChannelGlyph channel={threadChannel} title={tChannel(threadChannel)} className="size-4" />
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
@@ -1582,7 +1577,12 @@ export function MessageThread({
                     <span className="min-w-0 truncate">{assignedAgentId ? assignLabel : t('unassigned')}</span>
                     <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="border-border bg-popover">
+                  {/* Assign to: a roomy list of teammates, each with avatar, presence and last seen. */}
+                  <DropdownMenuContent align="start" className="border-border bg-popover w-64 p-1.5">
+                    <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+                      {t('assign')}
+                    </DropdownMenuLabel>
                     {profiles.length === 0 ? (
                       <DropdownMenuItem disabled className="text-muted-foreground text-sm">
                         {t('noTeammates')}
@@ -1591,33 +1591,47 @@ export function MessageThread({
                       profiles.map((p) => {
                         const isSelected = p.user_id === assignedAgentId;
                         const presence = getPresence(p.user_id);
+                        const seen = presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now);
                         return (
                           <DropdownMenuItem
                             key={p.id}
                             onClick={() => handleAssignChange(p.user_id)}
-                            className={cn('text-sm', isSelected ? 'text-primary' : 'text-popover-foreground')}
+                            aria-checked={isSelected}
+                            className={cn('gap-2.5 rounded-lg px-2 py-1.5 text-sm', isSelected && 'bg-primary/8')}
                           >
-                            <PresenceDot
-                              status={presence}
-                              label={presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now)}
-                              className="mr-2"
-                            />
-                            <span className="flex-1">
-                              {p.full_name}
-                              {p.user_id === user?.id ? t('me') : ''}
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'relative flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                                avatarTone(p.full_name || p.user_id)
+                              )}
+                            >
+                              {initials(p.full_name || '?')}
+                              <PresenceDot status={presence} className="ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 ring-2" />
                             </span>
-                            {isSelected && <Check className="ml-2 h-3 w-3" />}
+                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                              <span className={cn('truncate font-medium', isSelected && 'text-primary')}>
+                                {p.full_name}
+                                {p.user_id === user?.id && <span className="text-muted-foreground font-normal">{t('me')}</span>}
+                              </span>
+                              <span className="text-muted-foreground truncate text-[11px]">{seen}</span>
+                            </span>
+                            {isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden />}
                           </DropdownMenuItem>
                         );
                       })
                     )}
+                    </DropdownMenuGroup>
                     {assignedAgentId && (
                       <>
-                        <DropdownMenuSeparator className="bg-border" />
+                        <DropdownMenuSeparator className="bg-border my-1" />
                         <DropdownMenuItem
                           onClick={() => handleAssignChange(null)}
-                          className="text-muted-foreground text-sm"
+                          className="text-muted-foreground gap-2.5 rounded-lg px-2 py-1.5 text-sm"
                         >
+                          <span aria-hidden className="border-border flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed">
+                            <UserMinus className="size-3.5" />
+                          </span>
                           {t('unassign')}
                         </DropdownMenuItem>
                       </>

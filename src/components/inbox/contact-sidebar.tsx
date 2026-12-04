@@ -4,7 +4,8 @@ import { ContactAppointmentsCard } from "@/components/appointments/contact-appoi
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
-import { RefreshCw, Copy, Check, ChevronRight, Pencil, Plus, UserRound, Sparkles } from 'lucide-react';
+import { RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Sparkles, Workflow } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
@@ -37,6 +38,7 @@ import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
@@ -275,15 +277,7 @@ export function ContactSidebar({
                 ) : (
                   initials(current.name || handle)
                 )}
-                <span
-                  aria-hidden
-                  className={cn(
-                    'ring-card absolute right-0.5 bottom-0.5 size-3.5 rounded-full ring-[3px]',
-                    channel === 'instagram'
-                      ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600'
-                      : 'bg-emerald-500'
-                  )}
-                />
+                <ChannelGlyph channel={channel} className="ring-card absolute -right-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>
               <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
                 {current.name || handle}
@@ -369,7 +363,7 @@ export function ContactSidebar({
               {conversationId && canSendMessages && assist?.summary.ok && (
                 <details open data-panel-section="ai-summary">
                   <summary className={summaryClass}>
-                    <Sparkles className="text-primary size-3.5" aria-hidden />
+                    <PanelIcon icon={Sparkles} tone="blue" />
                     <h3>{tPanel('aiSummary')}</h3>
                   </summary>
                   <AiSummaryPanel key={conversationId} conversationId={conversationId} embedded />
@@ -379,6 +373,7 @@ export function ContactSidebar({
               <div aria-hidden className="studio-panel-gap" />
               <details open>
                 <summary className={summaryClass}>
+                  <PanelIcon icon={Tag} tone="blue" />
                   <h3>{t('tags')}</h3>
                   {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
                 </summary>
@@ -431,7 +426,10 @@ export function ContactSidebar({
               )}
               <div aria-hidden className="studio-panel-gap" />
               <details open>
-                <summary className={summaryClass}><h3>{t('details')}</h3></summary>
+                <summary className={summaryClass}>
+                  <PanelIcon icon={IdCard} tone="slate" />
+                  <h3>{t('details')}</h3>
+                </summary>
                 {editing ? (
                   <form
                     className="mt-2 space-y-3"
@@ -546,6 +544,7 @@ export function ContactSidebar({
               <div aria-hidden className="studio-panel-gap" />
               <details open>
                 <summary className={summaryClass}>
+                  <PanelIcon icon={StickyNote} tone="amber" />
                   <h3>{t('notes')}</h3>
                   {data.notes.length > 0 && <span className={countClass}>{data.notes.length}</span>}
                 </summary>
@@ -606,7 +605,10 @@ export function ContactSidebar({
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />
               )}
               <details>
-                <summary className={summaryClass}><h3 title={t('flowAnswersHint')}>{t('flowAnswers')}</h3></summary>
+                <summary className={summaryClass}>
+                  <PanelIcon icon={Workflow} tone="green" />
+                  <h3 title={t('flowAnswersHint')}>{t('flowAnswers')}</h3>
+                </summary>
                 {data.flowRuns
                   .filter((run) => flowAnswers(run.vars).length)
                   .map((run, index) => (

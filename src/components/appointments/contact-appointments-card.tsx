@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarDays, CalendarPlus } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
@@ -137,6 +138,7 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
     return (
       <details data-testid="contact-appointments-card" open={count > 0}>
         <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+          <PanelIcon icon={CalendarDays} tone="pink" />
           <h3>{t('title')}</h3>
           {card.state === 'ready' ? (
             <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{count}</span>

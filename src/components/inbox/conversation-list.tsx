@@ -132,7 +132,8 @@ import {
 } from '@/components/inbox/saved-filters/saved-filters-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ChannelBadge, conversationChannel } from '@/components/inbox/channel-badge';
+import { conversationChannel } from '@/components/inbox/channel-badge';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import type { ConversationChannel } from '@/types';
 import {
   ConversationNumberBadge,
@@ -299,7 +300,6 @@ export function ConversationList({
   const connectedAccounts = igAccounts.filter((a) => a.status !== 'disconnected').length;
   const rowNumbers = multiNumber && connectedNumbers > 1 ? numbers : NO_NUMBERS;
   const rowAccounts = multiAccount && connectedAccounts > 1 ? igAccounts : NO_ACCOUNTS;
-  const rowChannels = allChannels && connectedNumbers + connectedAccounts > 1;
   useEffect(() => {
     writeAccountFilter(scope, withoutStaleIds({ numberId: numberFilter, instagramAccountId: accountFilter }, numberIds, accountIds));
   }, [scope, numberFilter, accountFilter, numberIds, accountIds]);
@@ -1544,7 +1544,6 @@ export function ConversationList({
                 now={now}
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
-                multiChannel={rowChannels}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
@@ -1813,7 +1812,7 @@ function BulkBar({
 }
 
 function ChannelDot({ channel }: { channel: ConversationChannel }) {
-  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', channel === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />;
+  return <ChannelGlyph channel={channel} className="size-3.5" />;
 }
 
 interface ConversationItemProps {
@@ -1828,8 +1827,6 @@ interface ConversationItemProps {
   numbers: WhatsAppNumberDto[];
   /** The workspace's Instagram accounts when it has two or more, else empty. */
   igAccounts: InstagramAccountOption[];
-  /** The All view: every row names its channel. A channel inbox marks none. */
-  multiChannel?: boolean;
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
   /** Stage 5: its labels, in name order. */
@@ -1872,7 +1869,6 @@ function ConversationItem({
   now,
   numbers,
   igAccounts,
-  multiChannel = false,
   favourite = false,
   labels = NO_LABELS,
   favouriteLabel,
@@ -1903,13 +1899,13 @@ function ConversationItem({
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
     {selection && (
-      // Over the avatar: the shared tick box with a 44px hit area. Shift-click ticks every row from the last one ticked.
+      // In the avatar's place (the avatar hides while it shows, so they never overlap). Shift-click ticks every row from the last one ticked.
       <div
         onClickCapture={(event) => {
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'absolute top-0.5 left-0.5 z-10 flex size-11 items-center justify-center transition-opacity duration-150 focus-within:opacity-100',
+          'absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center transition-opacity duration-150 focus-within:opacity-100',
           selection.selecting ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
         )}
       >
@@ -1918,7 +1914,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="relative size-[22px] rounded-full border-[1.5px] border-foreground/35 bg-card/95 shadow-sm backdrop-blur-sm after:absolute after:-inset-3 after:content-[''] data-[checked]:border-primary [&_svg]:size-3.5 [&_svg]:stroke-[3]"
+          className="relative size-[22px] rounded-full border-[1.5px] border-foreground/35 bg-card after:absolute after:-inset-3 after:content-[''] data-[checked]:border-primary [&_svg]:size-3.5 [&_svg]:stroke-[3]"
         />
       </div>
     )}
@@ -1935,7 +1931,13 @@ function ConversationItem({
       )}
     >
       {/* Avatar */}
-      <div className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold', avatarTone(avatarSeed))}>
+      <div
+        className={cn(
+          'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-opacity duration-150',
+          avatarTone(avatarSeed),
+          selection && (selection.selecting ? 'opacity-0' : 'group-hover/row:opacity-0 group-has-[[data-row-checkbox]:focus-visible]/row:opacity-0')
+        )}
+      >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
         {contact?.avatar_url ? (
           <img
@@ -1946,14 +1948,7 @@ function ConversationItem({
         ) : (
           avatarText
         )}
-        <span
-          aria-hidden
-          data-channel-dot={channel}
-          className={cn(
-            'border-card absolute -right-0.5 -bottom-0.5 size-[15px] rounded-full border-2',
-            channel === 'instagram' ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : 'bg-emerald-500'
-          )}
-        />
+        <ChannelGlyph channel={channel} className="ring-card absolute -right-1 -bottom-1 size-[18px] ring-2" />
       </div>
 
       {/* Content */}
@@ -2027,7 +2022,6 @@ function ConversationItem({
           {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}
           {lifecycle !== DEFAULT_LIFECYCLE && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
           {sla && <SlaBadge sla={sla} t={t} tl={tl} />}
-          {multiChannel && <ChannelBadge channel={channel} showWhatsApp compact />}
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />
           )}

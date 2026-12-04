@@ -6,7 +6,8 @@
 // create them, viewers see them. The personal favourite sits in the thread's ⋯ menu.
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Bookmark, Check, Plus, Trash2 } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -99,7 +100,10 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
   return (
     <section className="space-y-2 pt-1" aria-label={t('title')}>
       <div className="flex h-9 items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">{t('title')}</h3>
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold">
+          <PanelIcon icon={Bookmark} tone="amber" />
+          {t('title')}
+        </h3>
         {canEdit && (
           <Button
             type="button"

@@ -8,7 +8,8 @@
 
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { CheckCircle2, RotateCcw, UserMinus, UserPlus } from "lucide-react";
+import { CheckCircle2, History, RotateCcw, UserMinus, UserPlus } from "lucide-react";
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { useTranslations } from "next-intl";
 
 import { authFetch } from "@/lib/auth/client";
@@ -72,7 +73,10 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
   const shown = events ? (showAll ? events : events.slice(0, COLLAPSED)) : [];
   return (
     <section className={className} aria-labelledby={`handling-${conversationId}`}>
-      <h3 id={`handling-${conversationId}`} className="text-[13px] font-semibold">{t("title")}</h3>
+      <h3 id={`handling-${conversationId}`} className="flex h-9 items-center gap-2 text-[13px] font-semibold">
+        <PanelIcon icon={History} tone="slate" />
+        {t("title")}
+      </h3>
       {failed ? (
         <p className="text-muted-foreground mt-2 text-xs">{t("loadFailed")}</p>
       ) : events === null ? (

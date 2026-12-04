@@ -7,7 +7,9 @@
 import { orderRef } from '@/lib/commerce/order-state';
 import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
+import type { PanelTone } from '@/components/inbox/panel-icon';
 
 import { formatMoney } from '@/lib/format/money';
 import type { ContactCommerceSummary } from '@/lib/contacts/commerce-summary';
@@ -23,13 +25,14 @@ const ROW = 'hover:bg-muted flex min-h-11 items-center gap-2 rounded-lg px-2 py-
 const SUMMARY = 'studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold';
 const COUNT = 'bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums';
 
-function Section({ title, count, empty, seeAll, children }: {
-  title: string; count: number; empty: string; seeAll: string; children: React.ReactNode;
+function Section({ title, count, empty, seeAll, icon, tone, children }: {
+  title: string; count: number; empty: string; seeAll: string; icon: LucideIcon; tone: PanelTone; children: React.ReactNode;
 }) {
   const t = useTranslations('Inbox.sidebar');
   return (
     <details open={count > 0}>
       <summary className={SUMMARY}>
+        <PanelIcon icon={icon} tone={tone} />
         <h3>{title}</h3>
         <span className={COUNT}>{count}</span>
       </summary>
@@ -72,7 +75,7 @@ export function SidebarCommerce({ contactId, summary }: { contactId: string; sum
   return (
     <>
       {summary.orders && (
-        <Section title={t('orders')} count={summary.orders.count} empty={t('noOrders')} seeAll={`${profile}#ct-orders`}>
+        <Section icon={ShoppingBag} tone="orange" title={t('orders')} count={summary.orders.count} empty={t('noOrders')} seeAll={`${profile}#ct-orders`}>
           {summary.orders.items.map((o) => (
             <li key={o.id}>
               <Link href={`/commerce/orders/${encodeURIComponent(o.id)}`} className={ROW}>
@@ -90,7 +93,7 @@ export function SidebarCommerce({ contactId, summary }: { contactId: string; sum
         </Section>
       )}
       {summary.payments && (
-        <Section title={t('payments')} count={summary.payments.count} empty={t('noPayments')} seeAll={`${profile}#ct-payments`}>
+        <Section icon={CreditCard} tone="green" title={t('payments')} count={summary.payments.count} empty={t('noPayments')} seeAll={`${profile}#ct-payments`}>
           {summary.payments.items.map((p) => (
             <li key={p.id}>
               {/* A payment has no page of its own: it opens its order, else the payments list. */}
@@ -106,7 +109,7 @@ export function SidebarCommerce({ contactId, summary }: { contactId: string; sum
           ))}
         </Section>
       )}
-      <Section title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
+      <Section icon={Handshake} tone="violet" title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
         {summary.deals.items.map((d) => (
           <li key={d.id}>
             <Link href={`/pipelines?deal=${encodeURIComponent(d.id)}`} className={ROW}>

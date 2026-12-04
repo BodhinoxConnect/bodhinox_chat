@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
+import { Gauge, RefreshCw, ShieldAlert } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
@@ -155,8 +156,8 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
   return (
     <section className="border-border border-t pt-4" aria-label={t('title')}>
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="flex items-center gap-1 text-[13px] font-semibold">
-          <Sparkles className="size-3" aria-hidden />
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold">
+          <PanelIcon icon={Gauge} tone="violet" />
           {t('title')}
         </h3>
         {enabled && onRefresh && (

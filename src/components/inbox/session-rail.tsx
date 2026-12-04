@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { conversationChannel } from '@/components/inbox/channel-badge';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
@@ -116,13 +117,7 @@ export function WindowStrip({
                   >
                     {initials(name)}
                   </span>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'ring-background absolute top-0 right-0 size-2.5 rounded-full ring-2',
-                      conversationChannel(conversation) === 'instagram' ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : 'bg-emerald-500'
-                    )}
-                  />
+                  <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -right-0.5 size-3.5 ring-2" />
                 </span>
                 {!compact && <span className="text-foreground mt-0.5 w-full truncate text-center text-[11px] leading-none">{name.split(' ')[0]}</span>}
               </button>

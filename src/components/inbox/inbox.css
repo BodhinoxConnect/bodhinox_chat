@@ -182,7 +182,7 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-panel-body > details {
   border-top: 1px solid var(--border);
   margin: 0;
-  padding: 14px 16px;
+  padding: 8px 14px;
 }
 
 .studio-inbox .studio-panel-body > section > h3,
@@ -199,7 +199,7 @@ html[data-mode='dark'] .studio-inbox {
 
 /* Contact panel groups (status, tags, details, notes, orders, activity): a grouped-list gap between them. */
 .studio-inbox .studio-panel-body > .studio-panel-gap {
-  height: 8px;
+  height: 6px;
   border-top: 1px solid var(--border);
   background: color-mix(in oklab, var(--muted) 55%, transparent);
 }
