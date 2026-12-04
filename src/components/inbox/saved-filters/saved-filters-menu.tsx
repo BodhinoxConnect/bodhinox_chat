@@ -53,6 +53,12 @@ interface SavedFiltersMenuProps {
   iconOnly?: boolean;
 }
 
+/** The current filters narrow the list and are not a saved view yet (a channel inbox's own channel is not a filter the member chose). */
+export function canSaveInboxView(allViews: SavedFilter[], current: InboxFilters, scope: InboxScope): boolean {
+  if (isDefaultInboxFilters(scope === 'all' ? current : { ...current, channel: null })) return false;
+  return !viewsForScope(allViews, scope).some((view) => sameInboxFilters(filtersInScope(view.filters, scope), current));
+}
+
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
   return typeof data?.error === 'string' ? data.error : fallback;
@@ -72,8 +78,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
   const [name, setName] = useState('');
 
   const active = views.find((view) => sameInboxFilters(filtersInScope(view.filters, scope), current)) ?? null;
-  // A channel inbox's own channel is not a filter the member chose.
-  const canSave = !isDefaultInboxFilters(scope === 'all' ? current : { ...current, channel: null }) && !active;
+  const canSave = canSaveInboxView(allViews, current, scope);
   const trimmed = name.trim();
 
   const openDialog = () => {
@@ -294,11 +299,14 @@ export function SavedFilterChips({
   current,
   onApply,
   scope = 'all',
+  embedded = false,
 }: {
   store: SavedFiltersStore;
   current: InboxFilters;
   onApply: (filters: InboxFilters) => void;
   scope?: InboxScope;
+  /** Inside the caller's own chip row (no row of its own). */
+  embedded?: boolean;
 }) {
   const t = useTranslations('Inbox.savedFilters');
   const [confirming, setConfirming] = useState<SavedFilter | null>(null);
@@ -307,7 +315,7 @@ export function SavedFilterChips({
   return (
     <>
       <div data-saved-filter-chips aria-label={t('views')} role="group"
-        className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
+        className={embedded ? 'contents' : '-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]'}>
         {views.map((view) => {
           const on = sameInboxFilters(filtersInScope(view.filters, scope), current);
           return (

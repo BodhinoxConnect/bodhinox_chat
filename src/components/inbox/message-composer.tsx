@@ -77,6 +77,8 @@ import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
+import { getSessionWindow } from "@/lib/inbox/session";
+import { InfoHint } from "@/components/ui/info-hint";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslateMenu, TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
 import { useFollowUps } from "./follow-up-bar";
@@ -217,7 +219,10 @@ interface MessageComposerProps {
   contact?: ComposerContact | null;
 }
 
-/** Time left in an Instagram reply window: "3d", "5h", "12m". */
+/** WhatsApp Cloud API text body limit (characters). */
+const WHATSAPP_TEXT_MAX = 4096;
+
+/** Time left in a reply window: "3d", "5h", "12m". */
 function windowTimeLeft(ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000));
   if (minutes >= 48 * 60) return `${Math.floor(minutes / (24 * 60))}d`;
@@ -267,6 +272,8 @@ export function MessageComposer({
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgentEnabled, new Date(now ?? Date.now()))
     : null;
   const windowClosed = igBanner ? igBanner.kind === "closed" : sessionExpired;
+  // WhatsApp: time left in the 24-hour window, for the toolbar chip (the thread decides `sessionExpired`).
+  const waWindow = !isInstagram && !sessionExpired ? getSessionWindow(lastCustomerAt, now ?? Date.now()) : null;
 
   const [text, setText] = useState("");
   // Reply goes to the customer; Note posts an internal note into the thread.
@@ -285,6 +292,9 @@ export function MessageComposer({
   // Instagram caps a message at 1000 UTF-8 bytes (checked again on the server).
   const textBytes = isInstagram ? utf8Bytes(text.trim()) : 0;
   const overInstagramLimit = isInstagram && textBytes > INSTAGRAM_LIMITS.textBytes;
+  // WhatsApp caps a text message at 4096 characters.
+  const textChars = isInstagram ? 0 : text.trim().length;
+  const overWhatsAppLimit = textChars > WHATSAPP_TEXT_MAX;
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   // Suggested replies panel, and the suggestion the current text came from.
@@ -405,6 +415,7 @@ export function MessageComposer({
     }
     if (!trimmed || sending || windowClosed) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
+    if (!isInstagram && trimmed.length > WHATSAPP_TEXT_MAX) return;
 
     setSending(true);
     try {
@@ -871,20 +882,11 @@ export function MessageComposer({
       {!draft && !recording && !noteMode && followUps.list}
       {followUps.dialogs}
       {!isInstagram && sessionExpired && !noteMode && (
-        <div className="studio-note mb-2 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5">
-          <p className="flex min-w-0 items-center gap-2 text-[13px]">
-            <Clock className="size-4 shrink-0" aria-hidden />
-            {t("sessionExpiredHint")}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 shrink-0 text-xs"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="mr-1 h-3 w-3" />
-            {t("templates")}
-          </Button>
+        // Outside the 24-hour window only a template can reach the customer: the send button becomes "Use template".
+        <div data-wa-window="closed" className="studio-note mb-2 flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]">
+          <Clock className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{t("windowClosedShort")}</span>
+          <InfoHint text={t("sessionExpiredHint")} />
         </div>
       )}
 
@@ -1161,8 +1163,19 @@ export function MessageComposer({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* From 768px; phones reach both through the + menu. */}
+          {/* From 768px; phones reach these through the + menu. */}
           <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+            <button
+              type="button"
+              disabled={readOnly || windowClosed}
+              onClick={() => setQuickReplyOpen(true)}
+              title={t("quickRepliesHint")}
+              aria-label={t("quickReplies")}
+              data-composer-quick-replies
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Zap className="h-4 w-4" />
+            </button>
             {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
             <GatedButton
               variant="ghost"
@@ -1222,18 +1235,55 @@ export function MessageComposer({
               {tc("byteCounter", { used: textBytes, max: INSTAGRAM_LIMITS.textBytes })}
             </span>
           )}
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sending || (noteMode ? false : windowClosed || overInstagramLimit)}
-            onClick={handleSend}
-            aria-label={noteMode ? t("addNote") : t("send")}
-            title={noteMode ? t("addNote") : t("send")}
-            className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
+          {!isInstagram && textChars > 0 && !noteMode && (
+            <span
+              data-whatsapp-chars
+              className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @md:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
+            >
+              {t("charCounter", { used: textChars, max: WHATSAPP_TEXT_MAX })}
+            </span>
+          )}
+          {waWindow?.active && !noteMode && (
+            <span
+              data-wa-window="open"
+              title={t("windowOpen", { time: windowTimeLeft(waWindow.remainingMs) })}
+              className={cn(
+                "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium tabular-nums",
+                waWindow.remainingMs < 3_600_000
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+              )}
+            >
+              <Clock className="size-3" aria-hidden />
+              {windowTimeLeft(waWindow.remainingMs)}
+            </span>
+          )}
+          {!noteMode && windowClosed && !isInstagram ? (
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              onClick={onOpenTemplates}
+              data-composer-use-template
+              className="h-8 shrink-0 gap-1 rounded-full bg-primary px-3 text-xs hover:bg-primary/90"
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" />
+              {t("useTemplate")}
+            </GatedButton>
+          ) : (
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={!text.trim() || sending || (noteMode ? false : windowClosed || overInstagramLimit || overWhatsAppLimit)}
+              onClick={handleSend}
+              aria-label={noteMode ? t("addNote") : t("send")}
+              title={noteMode ? t("addNote") : t("send")}
+              className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
+            >
+              <Send className="h-4 w-4" />
+            </GatedButton>
+          )}
           </div>
         </div>
       )}

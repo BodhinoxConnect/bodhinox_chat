@@ -438,6 +438,9 @@
       "slaOverdue": "Overdue {value}{unit, select, m {m} h {h} other {d}}",
       "filterMyTeam": "My team",
       "addFilter": "Filter",
+      "filterStatus": "Status",
+      "saveAsView": "Save as view",
+      "saveView": "Save",
       "filterSearch": "Search filters",
       "noFilterMatches": "No matching filters",
       "title": "Inbox",
@@ -629,7 +632,12 @@
       "addNote": "Add note",
       "newOrder": "New order",
       "newQuote": "New quote",
-      "newDeal": "New deal"
+      "newDeal": "New deal",
+      "windowClosedShort": "Outside the 24-hour window",
+      "useTemplate": "Use template",
+      "windowOpen": "{time} left in the 24-hour window",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "Quick replies (or type /)"
     },
     "bubble": {
       "photo": "Photo",
@@ -1758,6 +1766,8 @@
         "owner": "Owner",
         "city": "City",
         "lastSeen": "Last active",
+        "created": "Date added",
+        "picker": "Columns",
         "actions": "Actions"
       },
       "badges": {
@@ -1773,7 +1783,8 @@
         "optedOut": "Opted out",
         "clear": "Clear",
         "clearAll": "Clear search and filters",
-        "title": "Filters"
+        "title": "Filters",
+        "saveSegment": "Save as segment"
       },
       "sort": {
         "label": "Sort: {order}",

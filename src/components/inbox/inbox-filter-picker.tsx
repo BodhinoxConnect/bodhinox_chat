@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Check, ListFilter, Plus, Search } from 'lucide-react';
+import { Bookmark, Check, ListFilter, Loader2, Plus, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -30,21 +30,52 @@ export interface FilterCategory {
   options: FilterOption[];
 }
 
+/** Saving the filters in use: under a name typed here (`onSaveNamed`) or through the caller's own flow (`onSave`). */
+export interface FilterSave {
+  label: string;
+  /** Opens the caller's own save flow (the segment builder). */
+  onSave?: () => void;
+  /** Saves under the typed name; resolves false when the server refused it. */
+  onSaveNamed?: (name: string) => Promise<boolean>;
+  placeholder?: string;
+  maxLength?: number;
+}
+
 /**
  * "+ Filter": a two-pane picker (categories on the left, their options on the
  * right) with one search box across every option. Each option calls its own
- * handler, so the picker holds no filter state of its own.
+ * handler, so the picker holds no filter state of its own. With `onClear` and
+ * `save` a footer clears the filters in use or saves them (a view, a segment).
  */
-export function InboxFilterPicker({ categories, activeCount, iconOnly = false }: {
+export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start' }: {
   categories: FilterCategory[];
   activeCount: number;
   /** A square icon button (the list header); the label stays its accessible name. */
   iconOnly?: boolean;
+  onClear?: () => void;
+  /** Offered only while the filters in use can be saved. */
+  save?: FilterSave | null;
+  align?: 'start' | 'end';
 }) {
   const t = useTranslations('Inbox.conversationList');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  // The name box of a named save; null while closed.
+  const [saveName, setSaveName] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const submitSave = async () => {
+    const name = saveName?.trim();
+    if (!name || saving || !save?.onSaveNamed) return;
+    setSaving(true);
+    const ok = await save.onSaveNamed(name).catch(() => false);
+    setSaving(false);
+    if (ok) {
+      setSaveName(null);
+      setOpen(false);
+    }
+  };
+  const canClear = !!onClear && activeCount > 0;
   const category = categories.find((c) => c.id === picked) ?? categories[0];
 
   const q = query.trim().toLowerCase();
@@ -70,7 +101,10 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false }:
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setQuery('');
+        if (!next) {
+          setQuery('');
+          setSaveName(null);
+        }
       }}
     >
       <PopoverTrigger
@@ -101,7 +135,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false }:
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0">
+      <PopoverContent align={align} sideOffset={8} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0">
         <div className="border-border border-b p-2">
           <div className="relative">
             <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
@@ -167,6 +201,67 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false }:
             ))}
           </ul>
         </div>
+        {(canClear || save) && (
+          <div className="border-border flex min-h-11 items-center gap-2 border-t px-2 py-1.5" data-filter-picker-footer>
+            {saveName !== null && save?.onSaveNamed ? (
+              <form
+                className="flex min-w-0 flex-1 items-center gap-1.5"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitSave();
+                }}
+              >
+                <input
+                  autoFocus
+                  value={saveName}
+                  onChange={(e) => setSaveName(e.target.value)}
+                  maxLength={save.maxLength}
+                  placeholder={save.placeholder}
+                  aria-label={save.label}
+                  className="bg-muted text-foreground placeholder:text-muted-foreground focus-visible:ring-ring/40 h-8 min-w-0 flex-1 rounded-lg px-2.5 text-[13px] outline-none focus-visible:ring-2"
+                />
+                <button
+                  type="submit"
+                  disabled={!saveName.trim() || saving}
+                  className="bg-primary text-primary-foreground inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-3 text-[13px] font-medium disabled:opacity-50"
+                >
+                  {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+                  {t('saveView')}
+                </button>
+              </form>
+            ) : (
+              <>
+                {canClear && (
+                  <button
+                    type="button"
+                    onClick={onClear}
+                    className="text-muted-foreground hover:text-foreground h-8 rounded-lg px-2 text-[13px] transition-colors duration-150"
+                  >
+                    {t('clearAll')}
+                  </button>
+                )}
+                <span className="flex-1" />
+                {save && (
+                  <button
+                    type="button"
+                    data-filter-save
+                    onClick={() => {
+                      if (save.onSaveNamed) setSaveName('');
+                      else {
+                        setOpen(false);
+                        save.onSave?.();
+                      }
+                    }}
+                    className="text-primary hover:bg-primary/10 inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150"
+                  >
+                    <Bookmark className="size-3.5" aria-hidden />
+                    {save.label}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

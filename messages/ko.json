@@ -438,6 +438,9 @@
       "slaOverdue": "{value}{unit, select, m {분} h {시간} other {일}} 지연",
       "filterMyTeam": "내 팀",
       "addFilter": "필터",
+      "filterStatus": "상태",
+      "saveAsView": "보기로 저장",
+      "saveView": "저장",
       "filterSearch": "필터 검색",
       "noFilterMatches": "일치하는 필터가 없습니다",
       "title": "받은편지함",
@@ -629,7 +632,12 @@
       "addNote": "메모 추가",
       "newOrder": "새 주문",
       "newQuote": "새 견적",
-      "newDeal": "새 거래"
+      "newDeal": "새 거래",
+      "windowClosedShort": "24시간 창이 지났습니다",
+      "useTemplate": "템플릿 사용",
+      "windowOpen": "24시간 창 {time} 남음",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "빠른 답장 (또는 / 입력)"
     },
     "bubble": {
       "photo": "사진",
@@ -1758,6 +1766,8 @@
         "owner": "담당자",
         "city": "도시",
         "lastSeen": "최근 활동",
+        "created": "추가한 날짜",
+        "picker": "열",
         "actions": "작업"
       },
       "badges": {
@@ -1773,7 +1783,8 @@
         "optedOut": "수신 거부",
         "clear": "지우기",
         "clearAll": "검색어와 필터 지우기",
-        "title": "필터"
+        "title": "필터",
+        "saveSegment": "세그먼트로 저장"
       },
       "sort": {
         "label": "정렬: {order}",
