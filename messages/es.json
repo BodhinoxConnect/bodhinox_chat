@@ -2437,7 +2437,11 @@
         "noTemplates": "No hay plantillas disponibles.",
         "createFirst": "Crear una plantilla",
         "errorLoad": "Error al cargar las plantillas",
-        "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API."
+        "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API.",
+        "newTemplate": "Nueva plantilla",
+        "waitingTitle": "Esperando aprobación",
+        "checkStatus": "Ver estado",
+        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla."
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",
@@ -11400,7 +11404,10 @@
         "waiting": "{count, plural, one {# persona está esperando esto} other {# personas están esperando esto}}",
         "madeToOrder": "Bajo pedido",
         "sku": "SKU",
-        "price": "Precio ({currency})"
+        "price": "Precio ({currency})",
+        "previewTitle": "Vista previa en el chat",
+        "previewName": "Nombre del producto",
+        "previewView": "Ver"
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",

@@ -2437,7 +2437,11 @@
         "noTemplates": "사용 가능한 템플릿이 없습니다.",
         "createFirst": "템플릿 만들기",
         "errorLoad": "템플릿을 불러오지 못했습니다",
-        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요."
+        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요.",
+        "newTemplate": "새 템플릿",
+        "waitingTitle": "승인 대기 중",
+        "checkStatus": "상태 확인",
+        "waitingHint": "Meta가 새 템플릿을 검토하며 보통 몇 분 안에 끝납니다. 승인되면 아래 목록에서 선택할 수 있습니다."
       },
       "selectAudience": {
         "title": "대상 선택",
@@ -11400,7 +11404,10 @@
         "waiting": "{count, plural, other {#명이 이 상품을 기다리고 있습니다}}",
         "madeToOrder": "주문 제작",
         "sku": "SKU",
-        "price": "가격 ({currency})"
+        "price": "가격 ({currency})",
+        "previewTitle": "채팅 미리보기",
+        "previewName": "상품 이름",
+        "previewView": "보기"
       },
       "list": {
         "selected": "{count, plural, other {#개 선택됨}}",

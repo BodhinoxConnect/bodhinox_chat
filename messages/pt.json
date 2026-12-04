@@ -2437,7 +2437,11 @@
         "noTemplates": "Nenhum modelo disponível.",
         "createFirst": "Criar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
-        "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API."
+        "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API.",
+        "newTemplate": "Novo modelo",
+        "waitingTitle": "Aguardando aprovação",
+        "checkStatus": "Verificar status",
+        "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher."
       },
       "selectAudience": {
         "title": "Selecionar público",
@@ -11400,7 +11404,10 @@
         "waiting": "{count, plural, one {# pessoa está esperando por isto} other {# pessoas estão esperando por isto}}",
         "madeToOrder": "Sob encomenda",
         "sku": "SKU",
-        "price": "Preço ({currency})"
+        "price": "Preço ({currency})",
+        "previewTitle": "Prévia no chat",
+        "previewName": "Nome do produto",
+        "previewView": "Ver"
       },
       "list": {
         "selected": "{count, plural, one {# selecionado} other {# selecionados}}",

@@ -2437,7 +2437,11 @@
         "noTemplates": "No templates available.",
         "createFirst": "Create a template",
         "errorLoad": "Failed to load templates",
-        "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API."
+        "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API.",
+        "newTemplate": "New template",
+        "waitingTitle": "Waiting for approval",
+        "checkStatus": "Check status",
+        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick."
       },
       "selectAudience": {
         "title": "Select Audience",
@@ -11400,7 +11404,10 @@
         "waiting": "{count, plural, one {# person is waiting for this} other {# people are waiting for this}}",
         "madeToOrder": "Made to order",
         "sku": "SKU",
-        "price": "Price ({currency})"
+        "price": "Price ({currency})",
+        "previewTitle": "Chat preview",
+        "previewName": "Product name",
+        "previewView": "View"
       },
       "list": {
         "selected": "{count, plural, one {# selected} other {# selected}}",
