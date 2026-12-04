@@ -5,6 +5,7 @@
 // the session's MFA confirmation ages out mid-visit, a reload lets the
 // layout show the step-up form.
 
+import { useEffect, useState } from 'react';
 import { authFetch } from '@/lib/auth/client';
 
 export class PlatformApiError extends Error {
@@ -27,6 +28,32 @@ export async function platformApi<T>(path: string, init?: { method?: string; bod
     throw new PlatformApiError(response.status, code);
   }
   return data as T;
+}
+
+/**
+ * GET one console resource when the component opens (and again when `path` changes): the data, an
+ * error (the PlatformApiError, or another failure), and `retry`. A slower earlier answer never
+ * replaces a later one.
+ */
+export function usePlatformData<T>(path: string) {
+  const [state, setState] = useState<{ path: string; data: T | null; error: unknown }>({ path, data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    platformApi<T>(path).then(
+      (data) => { if (live) setState({ path, data, error: null }); },
+      (error: unknown) => { if (live) setState({ path, data: null, error: error ?? new Error('failed') }); },
+    );
+    return () => { live = false; };
+  }, [path, attempt]);
+  const current = state.path === path;
+  return {
+    data: current ? state.data : null,
+    error: current ? state.error : null,
+    /** Replace the data with a server answer (after a save). */
+    setData: (data: T) => setState({ path, data, error: null }),
+    retry: () => { setState({ path, data: null, error: null }); setAttempt((n) => n + 1); },
+  };
 }
 
 /** The error code of a failed call, for `t(\`errors.${code}\`)` with a generic fallback. */

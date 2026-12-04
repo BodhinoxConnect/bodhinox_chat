@@ -6,10 +6,11 @@
 // them (audited, archives extras, never deletes). 'enterprise' is the legacy
 // fallback of every workspace without a subscription: no finite limit and no
 // feature turned off. Prices (monthly and yearly, GST-inclusive, history kept)
-// are saved through PUT /api/billing/admin/prices.
+// are saved through PUT /api/billing/admin/prices. Above the editors, a read-only comparison of
+// every plan's live terms (features as ticks, limits as values), grouped like the plan panel.
 
-import { useCallback, useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Check, Lock, X } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
+import { FEATURE_GROUPS, FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import { INTERVALS } from '@/lib/billing/intervals';
 import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersion } from '@/types/platform';
 import { errorCode, platformApi } from '../../_components/platform-api';
@@ -25,6 +26,7 @@ import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
   CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, keyLabel, PlanBadge, StatusMessage, StatusPill, Tag, Td, Th, Tr,
 } from '../../_components/console-ui';
+import { useLimitText } from '../../_components/limit-text';
 
 const PLAN_ERRORS = ['invalid_plan_terms', 'plan_locked', 'unknown_plan', 'invalid_request', 'reason_required', 'stale_version', 'preview_mismatch'] as const;
 const PRICE_ERRORS = ['invalidPrice'] as const;
@@ -55,6 +57,7 @@ function PlatformPlansPageContent() {
       {!catalogue && !failed && <CardSkeleton count={3} lines={5} />}
       {catalogue && (
         <>
+          <PlanComparison plans={catalogue.plans} />
           <h2 className="text-title-3 text-foreground mt-2">{t('plansHeading')}</h2>
           {catalogue.plans.map((plan) => <PlanEditor key={`${plan.id}:${plan.currentVersion}`} plan={plan} onChanged={load} />)}
           <h2 className="text-title-3 text-foreground mt-4">{t('prices.title')}</h2>
@@ -62,6 +65,66 @@ function PlatformPlansPageContent() {
         </>
       )}
     </div>
+  );
+}
+
+/** Every plan's live terms side by side; read-only. */
+function PlanComparison({ plans }: { plans: PlatformPlanRow[] }) {
+  const t = useTranslations('Platform.compare');
+  const groups = useTranslations('Plan.groups');
+  const features = useTranslations('Settings.plan.features');
+  const text = useLimitText();
+  const groupRow = (label: string) => (
+    <tr>
+      <th scope="colgroup" colSpan={plans.length + 1}
+        className="bg-card-2 border-border text-muted-foreground border-b px-5 py-2 text-left text-[11px] font-semibold tracking-[0.04em] uppercase">
+        {label}
+      </th>
+    </tr>
+  );
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="compare-plans">
+      <h2 id="compare-plans" className="text-title-3 text-foreground mt-2">{t('title')}</h2>
+      <p className="text-subhead text-muted-foreground -mt-1 max-w-[68ch]">{t('description')}</p>
+      <ConsoleTable label={t('title')} testId="platform-plan-comparison">
+        <thead>
+          <tr>
+            <Th>{t('item')}</Th>
+            {plans.map((p) => <Th key={p.id} align="right"><span className="normal-case">{p.name}</span></Th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {FEATURE_GROUPS.map((group) => (
+            <Fragment key={group.id}>
+              {groupRow(groups(group.id))}
+              {group.features.map((f) => (
+                <Tr key={f}>
+                  <th scope="row" className="border-border text-foreground border-b px-3 py-2 pl-5 text-left font-normal">{features(f)}</th>
+                  {plans.map((p) => (
+                    <Td key={p.id} align="right" className="h-10 py-2">
+                      {p.features[f] === true
+                        ? <Check className="ml-auto size-4 text-emerald-500" aria-label={t('included')} />
+                        : <X className="text-muted-foreground/70 ml-auto size-4" aria-label={t('notIncluded')} />}
+                    </Td>
+                  ))}
+                </Tr>
+              ))}
+            </Fragment>
+          ))}
+          {groupRow(t('limits'))}
+          {LIMITS.map((k) => (
+            <Tr key={k}>
+              <th scope="row" className="border-border text-foreground border-b px-3 py-2 pl-5 text-left font-normal">{text.label(k)}</th>
+              {plans.map((p) => (
+                <Td key={p.id} align="right" className="h-10 py-2 whitespace-nowrap">
+                  {text.amount(k, typeof p.limits[k] === 'number' ? (p.limits[k] as number) : null)}
+                </Td>
+              ))}
+            </Tr>
+          ))}
+        </tbody>
+      </ConsoleTable>
+    </section>
   );
 }
 
@@ -87,6 +150,8 @@ function toBody(draft: Draft): { features: Record<string, boolean>; limits: Reco
 
 function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () => Promise<void> }) {
   const t = useTranslations('Platform.plans');
+  const groups = useTranslations('Plan.groups');
+  const features = useTranslations('Settings.plan.features');
   const format = useFormatter();
   const locked = plan.id === 'enterprise';
   const [draft, setDraft] = useState<Draft>(() => toDraft(plan));
@@ -183,15 +248,20 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-footnote text-muted-foreground mb-2 font-semibold tracking-wide uppercase">{t('features')}</legend>
-            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-              {FEATURES.map((f) => (
-                <label key={f} title={f} className="flex min-h-11 items-center gap-2.5 sm:min-h-9">
-                  <Checkbox checked={draft.features[f]} disabled={locked && plan.features[f] === true}
-                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, features: { ...d.features, [f]: checked === true } }))} />
-                  <span className="text-foreground">{keyLabel(f)}</span>
-                </label>
-              ))}
-            </div>
+            {FEATURE_GROUPS.map((group) => (
+              <div key={group.id} role="group" aria-labelledby={`${plan.id}-group-${group.id}`} className="flex flex-col">
+                <p id={`${plan.id}-group-${group.id}`} className="text-footnote text-muted-foreground mt-1">{groups(group.id)}</p>
+                <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                  {group.features.map((f) => (
+                    <label key={f} title={f} className="flex min-h-11 items-center gap-2.5 sm:min-h-9">
+                      <Checkbox checked={draft.features[f]} disabled={locked && plan.features[f] === true}
+                        onCheckedChange={(checked) => setDraft((d) => ({ ...d, features: { ...d.features, [f]: checked === true } }))} />
+                      <span className="text-foreground">{features(f)}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
           </fieldset>
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-footnote text-muted-foreground mb-2 font-semibold tracking-wide uppercase">{t('limits')}</legend>

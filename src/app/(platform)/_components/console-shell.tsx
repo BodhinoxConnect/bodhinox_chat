@@ -37,6 +37,8 @@ const brandSrcSet = (name: string) => `/brand/${name}@1x.webp 1x, /brand/${name}
 
 function activeKey(pathname: string): ConsoleNavKey | null {
   if (pathname === '/platform' || pathname === '/platform/') return 'overview';
+  // Owner pages are opened from Subscribers.
+  if (pathname.startsWith('/platform/owners')) return 'tenants';
   for (const { items } of CONSOLE_NAV) for (const item of items) if (item.key !== 'overview' && pathname.startsWith(item.href)) return item.key;
   return null;
 }

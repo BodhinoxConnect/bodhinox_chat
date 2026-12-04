@@ -1,10 +1,11 @@
 'use client';
 
-// Console: Subscribers. Every workspace, newest first, searchable by name, link
-// name, owner email or id, filtered by subscription state and plan (the
-// overview's counts link here with ?state= or ?plan=). Plan, subscription
-// state and dates, lifecycle, members, connected channels, newest member
-// sign-in. Stored columns only; no customer content.
+// Console: Subscribers, in two views kept in the URL (?view=owners|workspaces). By owner (the
+// default): one row per workspace owner that opens to their workspaces (owners-view.tsx). All
+// workspaces: every workspace, newest first, searchable by name, link name, owner email or id,
+// filtered by subscription state and plan (the overview's counts link here with ?state= or ?plan=,
+// which opens this view). Plan, subscription state and dates, lifecycle, members, connected
+// channels, newest member sign-in. Stored columns only; no customer content.
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -13,6 +14,7 @@ import { Building2, Camera, ChevronRight, MessageCircle, Search } from 'lucide-r
 import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TenantListRow, TenantPage } from '@/lib/platform/tenants';
 import { TENANT_STATE_FILTERS, type PlatformDemo, type PlatformPlanRow } from '@/types/platform';
@@ -20,8 +22,10 @@ import { platformApi } from '../../_components/platform-api';
 import { usePlatformCan } from '../../_components/platform-role';
 import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
-  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr,
+  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr, usePlanLabel,
 } from '../../_components/console-ui';
+import { parseView, type SubscriberView } from '../../_components/console-model';
+import { OwnersView } from './owners-view';
 
 const ALL = 'all';
 
@@ -36,12 +40,17 @@ export default function PlatformTenantsPage() {
 function Subscribers() {
   const t = useTranslations('Platform.tenants');
   const tp = useTranslations('Platform');
+  const to = useTranslations('Platform.owners');
+  const planLabel = usePlanLabel();
   const format = useFormatter();
   const router = useRouter();
   const params = useSearchParams();
   const state = params.get('state') ?? '';
   const plan = params.get('plan') ?? '';
   const query = params.get('search') ?? '';
+  // A state or plan link (from the overview) means the workspace list, which is the one they filter.
+  const view: SubscriberView = state || plan ? 'workspaces' : parseView(params.get('view'));
+  const owners = view === 'owners';
   const [search, setSearch] = useState(query);
   const [plans, setPlans] = useState<PlatformPlanRow[]>([]);
   const [rows, setRows] = useState<TenantListRow[] | null>(null);
@@ -70,8 +79,8 @@ function Subscribers() {
     }
   }, [query, state, plan]);
   useEffect(() => {
-    void load(null);
-  }, [load]);
+    if (!owners) void load(null);
+  }, [load, owners]);
   useEffect(() => {
     platformApi<{ plans: PlatformPlanRow[] }>('/api/platform/plans').then((c) => setPlans(c.plans), () => setPlans([]));
   }, []);
@@ -82,7 +91,7 @@ function Subscribers() {
   }, [canDemo]);
 
   /** Filters live in the URL, so the overview can link to them and a reload keeps them. */
-  const setFilter = (key: 'state' | 'plan' | 'search', value: string) => {
+  const setFilter = (key: 'state' | 'plan' | 'search' | 'view', value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
@@ -90,12 +99,21 @@ function Subscribers() {
   };
   const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? null;
   const filtered = !!(state || plan || query);
+  const setView = (next: SubscriberView) => {
+    const q = new URLSearchParams();
+    if (query) q.set('search', query);
+    if (next === 'workspaces') q.set('view', 'workspaces');
+    router.replace(`/platform/tenants${q.size ? `?${q}` : ''}`);
+  };
   // Set by the workspace page after a deletion was ordered.
   const deleted = params.get('deleted') === '1';
 
   return (
     <div className="flex flex-col gap-6">
-      <ConsolePageHeader title={t('title')} description={t('description')} />
+      <ConsolePageHeader title={t('title')} description={owners ? to('description') : t('description')}>
+        <SegmentedControl<SubscriberView> aria-label={to('viewLabel')} value={view} onValueChange={setView}
+          options={[{ value: 'owners', label: to('viewOwners') }, { value: 'workspaces', label: to('viewWorkspaces') }]} />
+      </ConsolePageHeader>
       {deleted && <StatusMessage>{t('deletedNotice')}</StatusMessage>}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" role="search">
@@ -108,14 +126,14 @@ function Subscribers() {
         >
           <div className="relative min-w-0 flex-1">
             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
-            <Input value={search} maxLength={200} placeholder={t('searchPlaceholder')} onChange={(e) => setSearch(e.target.value)}
-              aria-label={t('searchPlaceholder')} className="min-h-11 pl-9 sm:min-h-9" />
+            <Input value={search} maxLength={200} placeholder={owners ? to('searchPlaceholder') : t('searchPlaceholder')} onChange={(e) => setSearch(e.target.value)}
+              aria-label={owners ? to('searchPlaceholder') : t('searchPlaceholder')} className="min-h-11 pl-9 sm:min-h-9" />
           </div>
           <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy}>
             {t('search')}
           </Button>
         </form>
-        <div className="flex gap-2">
+        {owners ? <p className="text-footnote text-muted-foreground">{to('filtersNote')}</p> : <div className="flex gap-2">
           <Select value={state || ALL} onValueChange={(v) => setFilter('state', !v || v === ALL ? '' : String(v))}>
             <SelectTrigger className="min-h-11 min-w-0 flex-1 sm:min-h-9 sm:w-52 sm:flex-none" aria-label={t('stateFilter')}>
               <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allStates') : tp(`states.${v}`))}</SelectValue>
@@ -127,25 +145,27 @@ function Subscribers() {
           </Select>
           <Select value={plan || ALL} onValueChange={(v) => setFilter('plan', !v || v === ALL ? '' : String(v))}>
             <SelectTrigger className="min-h-11 min-w-0 flex-1 sm:min-h-9 sm:w-40 sm:flex-none" aria-label={t('planFilter')}>
-              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : (planName(v) ?? v))}</SelectValue>
+              <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allPlans') : planLabel(v, planName(v)))}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>{t('allPlans')}</SelectItem>
-              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{planLabel(p.id, p.name)}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
+        </div>}
         {filtered && (
-          <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" onClick={() => { setSearch(''); router.replace('/platform/tenants'); }}>
+          <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9"
+            onClick={() => { setSearch(''); router.replace(owners ? '/platform/tenants' : '/platform/tenants?view=workspaces'); }}>
             {t('clearFilters')}
           </Button>
         )}
       </div>
 
-      {failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load(null)} />}
-      {rows === null && !failed && <TableSkeleton columns={7} />}
-      {rows !== null && rows.length === 0 && !failed && <ConsoleEmpty icon={Building2} title={t('empty')} />}
-      {rows !== null && rows.length > 0 && (
+      {owners && <OwnersView search={query} />}
+      {!owners && failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load(null)} />}
+      {!owners && rows === null && !failed && <TableSkeleton columns={7} />}
+      {!owners && rows !== null && rows.length === 0 && !failed && <ConsoleEmpty icon={Building2} title={t('empty')} />}
+      {!owners && rows !== null && rows.length > 0 && (
         <ConsoleTable label={t('title')} testId="platform-tenants">
           <thead>
             <tr>
@@ -237,7 +257,7 @@ function Subscribers() {
           </tbody>
         </ConsoleTable>
       )}
-      {rows !== null && rows.length > 0 && (
+      {!owners && rows !== null && rows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-footnote text-muted-foreground">{t('shown', { count: rows.length })}</p>
           {cursor && (

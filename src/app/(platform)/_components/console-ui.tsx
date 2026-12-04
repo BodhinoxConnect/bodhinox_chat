@@ -70,7 +70,7 @@ export function ConsoleSection({ title, description, action, children, className
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
             {title ? <h2 className="text-headline text-foreground flex flex-wrap items-center gap-2">{title}</h2> : null}
-            {description ? <div className="text-footnote text-muted-foreground mt-1 max-w-[68ch]">{description}</div> : null}
+            {description ? <div className="text-footnote text-muted-foreground mt-1">{description}</div> : null}
           </div>
           {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
         </div>
@@ -185,15 +185,22 @@ export const keyLabel = (key: string) => {
   return words.join(' ');
 };
 
-/** A plan id as people say it: "pro" -> "Pro". */
+/** A plan id as people say it: "pro" -> "Pro". Fallback for ids without a customer-facing name. */
 export const planLabel = (id: string, name?: string | null) => name || (id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ') : '');
+
+/** The customer-facing plan name the app's plan picker shows (pro -> Growth, basic -> Starter). */
+export function usePlanLabel() {
+  const t = useTranslations('Billing.plans');
+  return (id: string, name?: string | null) => (id && t.has(`names.${id}`) ? t(`names.${id}`) : planLabel(id, name));
+}
 
 /** The plan's name with its version as a quiet "v1". */
 export function PlanBadge({ id, name, version, className }: { id: string; name?: string | null; version?: number | null; className?: string }) {
+  const label = usePlanLabel();
   return (
     <span data-slot="plan-badge" title={id}
       className={cn('border-border bg-card-2 text-foreground inline-flex h-6 w-fit shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap', className)}>
-      {planLabel(id, name)}
+      {label(id, name)}
       {version !== null && version !== undefined ? <span className="text-muted-foreground font-normal tabular-nums">v{version}</span> : null}
     </span>
   );
