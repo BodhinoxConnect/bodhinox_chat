@@ -13767,6 +13767,7 @@
       "failed": "Failed",
       "disabled": "Disabled"
     },
+    "upgradeForStorage": "Upgrade for more space",
     "reasons": {
       "embeddings_key_missing": "No embeddings key is set. Add one in AI settings, then re-crawl.",
       "embeddings_key_corrupt": "The saved embeddings key can't be read. Enter it again in AI settings, then re-crawl.",
@@ -13779,7 +13780,8 @@
       "embedding_partial": "Some pages couldn't be indexed. They'll be retried on the next re-crawl.",
       "unknown": "Indexing failed.",
       "crawl_failed": "The last run kept failing and was stopped. Re-crawl to try again.",
-      "crawl_partial": "Some pages couldn't be reached this time, so no pages were removed. Re-crawl later to refresh them."
+      "crawl_partial": "Some pages couldn't be reached this time, so no pages were removed. Re-crawl later to refresh them.",
+      "storage_limit": "Stopped: the knowledge base storage limit was reached. Pages already saved are kept."
     },
     "errors": {
       "forbidden": "Only admins can manage knowledge sources.",

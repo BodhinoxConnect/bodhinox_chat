@@ -24,6 +24,14 @@
 // Without an embeddings key nothing is fetched and the source is marked
 // failed with a reason code. Fetched text, titles and URLs are never logged.
 //
+// Knowledge base size: each page that grows the stored text is checked against
+// the plan's knowledge_base_bytes (requireKnowledgeRoom) in the transaction that
+// stores it, and the source's byte_size follows in that transaction, so two
+// crawls cannot both pass the limit. A refused page ends the run: the pages
+// already stored are kept (none are removed as unseen), the source reports
+// 'storage_limit' and the usage notice is sent. A later re-crawl, after an
+// upgrade or after freeing space, carries on from there.
+//
 // Access (Phase 13): each source says who may see it (min_role: 'agent' =
 // agents and above, 'admin' = admins only) and whether it may ground
 // customer-facing text (customer_facing). An admin-only source never grounds
@@ -46,6 +54,7 @@ import { createAdminClient } from '@/lib/data/admin'
 import type { DataClient } from '@/lib/data/types'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
+import { PlanLimitError } from '@/lib/billing/entitlements'
 import { requireKnowledgeRoom } from '@/lib/billing/limits'
 import { loadEmbeddingsKey } from './config'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
@@ -76,6 +85,7 @@ export type SourceStatus = 'queued' | 'crawling' | 'ready' | 'failed' | 'disable
 export type SourceErrorCode =
   | 'embeddings_key_missing' | 'embeddings_key_corrupt' | 'invalid_url' | 'blocked' | 'robots_disallowed'
   | 'robots_unreachable' | 'no_pages' | 'embedding_failed' | 'embedding_partial' | 'crawl_failed' | 'crawl_partial'
+  | 'storage_limit'
 
 export type SourceMinRole = 'agent' | 'admin'
 
@@ -433,6 +443,35 @@ export async function deleteSource(ctx: TenantContext, id: string): Promise<bool
     DELETE FROM ai_knowledge_sources WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`) > 0)
 }
 
+/**
+ * Locks the source of a document, if it has one, before the document itself: the order the crawler
+ * uses (source, then the knowledge base size lock, then the page), so the two cannot deadlock.
+ */
+export async function lockDocumentSource(tx: TenantTransaction, accountId: string, documentId: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid
+    AND id=(SELECT source_id FROM ai_knowledge_documents WHERE account_id=${accountId}::uuid AND id=${documentId}::uuid) FOR UPDATE`
+}
+
+/**
+ * Deletes one knowledge document; its chunks cascade (admin). The space is freed at once: its source's
+ * byte_size drops by the document's text in the same transaction, which is what the next run would
+ * count anyway (a file keeps its upload size until the file source itself is deleted).
+ */
+export async function deleteDocument(ctx: TenantContext, id: string): Promise<boolean> {
+  assertRole(ctx, 'admin')
+  if (!UUID.test(id)) return false
+  return withTenant(ctx, async (tx) => {
+    await lockDocumentSource(tx, ctx.accountId, id)
+    const [doc] = await tx.$queryRaw<{ bytes: number; source_id: string | null }[]>`
+      DELETE FROM ai_knowledge_documents WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid
+      RETURNING octet_length(content)::int AS bytes, source_id::text`
+    if (!doc) return false
+    if (doc.source_id) await tx.$executeRaw`UPDATE ai_knowledge_sources SET byte_size=GREATEST(0, byte_size - ${doc.bytes}::bigint)
+      WHERE account_id=${ctx.accountId}::uuid AND id=${doc.source_id}::uuid AND kind <> 'file'`
+    return true
+  })
+}
+
 /** Re-crawls a website or sitemap, or re-indexes a file, text or learned source (admin). */
 export async function recrawlSource(ctx: TenantContext, id: string, now: number = Date.now()): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
@@ -512,11 +551,19 @@ interface Run {
   source: SourceRow; db: DataClient; ingest: typeof ingestDocument; tenant: Tenant; deps: JobDeps
 }
 
-/** Locks the source row (shared) for the rest of the transaction and checks this run still owns it. */
-async function assertCurrent(tx: TenantTransaction, run: Run): Promise<void> {
-  const rows = await tx.$queryRaw<{ ok: number }[]>`
-    SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
-      AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR SHARE`
+/**
+ * Locks the source row for the rest of the transaction and checks this run still owns it: shared,
+ * or exclusive to store a page (pages of one run then take turns, and the source is locked before
+ * the knowledge base size lock and the page, the order the document routes use too).
+ */
+async function assertCurrent(tx: TenantTransaction, run: Run, exclusive = false): Promise<void> {
+  const rows = exclusive
+    ? await tx.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
+        AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR UPDATE`
+    : await tx.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
+        AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR SHARE`
   if (rows.length === 0) throw new SupersededRunError()
 }
 
@@ -646,23 +693,38 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
     return res
   }
 
+  let storageFull = false
   const onPage = async (page: { url: string; title: string; text: string; hash: string }): Promise<PageOutcome> => {
     const doc = await tenant(async (tx) => {
-      await assertCurrent(tx, run)
-      const existing = (await tx.$queryRaw<{ id: string; content_hash: string | null }[]>`
-        SELECT id::text, content_hash FROM ai_knowledge_documents
+      await assertCurrent(tx, run, true)
+      const existing = (await tx.$queryRaw<{ id: string; content_hash: string | null; bytes: number }[]>`
+        SELECT id::text, content_hash, octet_length(content)::int AS bytes FROM ai_knowledge_documents
         WHERE account_id=${accountId}::uuid AND source_id=${sourceId}::uuid AND source_url=${page.url}`)[0]
       if (existing?.content_hash === page.hash) {
         await tx.$executeRaw`UPDATE ai_knowledge_documents SET fetched_at=now() WHERE account_id=${accountId}::uuid AND id=${existing.id}::uuid`
         return null
       }
-      return (await tx.$queryRaw<{ id: string }[]>`
+      // Only growth is checked, so a page that shrinks or stays the same size is always stored.
+      const growth = textBytes(page.text) - (existing?.bytes ?? 0)
+      try {
+        await requireKnowledgeRoom(tx, accountId, growth)
+      } catch (err) {
+        if (!(err instanceof PlanLimitError)) throw err
+        storageFull = true
+        return 'full' as const
+      }
+      const row = (await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, source_url, content_hash, fetched_at)
         VALUES (${accountId}::uuid, ${source.created_by ?? null}::uuid, ${page.title}, ${page.text}, ${sourceId}::uuid, ${page.url}, NULL, now())
         ON CONFLICT (account_id, source_id, source_url) DO UPDATE
           SET title=EXCLUDED.title, content=EXCLUDED.content, content_hash=NULL, fetched_at=now(), updated_at=now()
         RETURNING id::text`)[0]
+      // The size the next page is checked against; setStatus recounts it from the pages when the run ends.
+      await tx.$executeRaw`UPDATE ai_knowledge_sources SET byte_size=GREATEST(0, byte_size + ${growth}::bigint)
+        WHERE account_id=${accountId}::uuid AND id=${sourceId}::uuid`
+      return row
     })
+    if (doc === 'full') return 'skipped'
     if (!doc) return 'unchanged'
     return indexDocument(run, doc.id, page.text, page.hash, key)
   }
@@ -671,10 +733,16 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
     pageLimit: source.page_limit,
     budgetMs: deps.budgetMs ?? SLICE_BUDGET_MS,
     onPage,
+    stop: () => storageFull,
     fetcher, sleep: deps.sleep, now: deps.now, delayMs: deps.delayMs,
   })
   const carry: FetchFailures = { pages: [...failedPages], structural: failures.structural }
 
+  if (storageFull) {
+    // The knowledge base is full: keep every page (stored now or before) and end the run.
+    await setStatus(run, state.kept === 0 ? 'failed' : 'ready', 'storage_limit', true)
+    return
+  }
   if (!done) {
     await continueRun(run, { sourceId, runId, step: run.step + 1, startedAt, state, failures: carry }, state.kept)
     return

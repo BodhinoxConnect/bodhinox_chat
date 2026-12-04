@@ -685,6 +685,8 @@ export async function runCrawlSlice(state: CrawlState, opts: {
   pageLimit: number
   budgetMs: number
   onPage: (page: PageForIndex) => Promise<PageOutcome>
+  /** True once the caller wants no more pages (the knowledge base is full); the slice then ends as done. */
+  stop?: () => boolean
 } & CrawlDeps): Promise<{ done: boolean }> {
   const fetcher = opts.fetcher ?? defaultFetcher
   const sleep = opts.sleep ?? realSleep
@@ -692,7 +694,7 @@ export async function runCrawlSlice(state: CrawlState, opts: {
   const deadline = now() + opts.budgetMs
   const maxAttempts = opts.pageLimit * 3
 
-  const finished = () => state.kept >= opts.pageLimit || state.attempted >= maxAttempts
+  const finished = () => opts.stop?.() === true || state.kept >= opts.pageLimit || state.attempted >= maxAttempts
     || (state.pending.length === 0 && state.sitemapQueue.length === 0)
 
   while (!finished() && now() < deadline) {

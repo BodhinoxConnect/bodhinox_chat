@@ -28,7 +28,7 @@ export interface KnowledgeSourceView {
 /** Reason codes the worker stores in `error`; anything else is shown as a generic failure. */
 export const SOURCE_REASONS = [
   'embeddings_key_missing', 'embeddings_key_corrupt', 'invalid_url', 'blocked', 'robots_disallowed', 'robots_unreachable',
-  'no_pages', 'embedding_failed', 'embedding_partial',
+  'no_pages', 'embedding_failed', 'embedding_partial', 'crawl_failed', 'crawl_partial', 'storage_limit',
 ] as const
 export type SourceReason = (typeof SOURCE_REASONS)[number]
 
