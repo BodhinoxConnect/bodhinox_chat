@@ -9302,6 +9302,16 @@
       "saved": "공개 범위를 저장했습니다.",
       "saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
       "loadFailed": "공개 범위 설정을 불러오지 못했습니다."
+    },
+    "pageDescription": "운영 시간, 부재 응답, 응답 시간, 채팅 배정을 설정합니다.",
+    "targetTitle": "응답 시간",
+    "jump": {
+      "label": "받은 편지함 설정",
+      "hours": "운영 시간",
+      "away": "부재 응답",
+      "replyTime": "응답 시간",
+      "routing": "라우팅",
+      "assignment": "배정"
     }
   },
   "Plan": {
@@ -19266,7 +19276,16 @@
       },
       "overnightHint": "시작 시간은 종료 시간보다 빨라야 합니다. 야간 운영(예: 22:00~06:00)은 \"이 시간 외에만\"을 선택하고 06:00~22:00을 입력하세요.",
       "noKnowledge": "지식에 답이 없을 때",
-      "noKnowledgeHint": "지식 없이 답하는 대신 인계합니다."
+      "noKnowledgeHint": "지식 없이 답하는 대신 인계합니다.",
+      "sentence": {
+        "label": "한 문장으로 시작",
+        "hint": "비즈니스나 에이전트의 목표를 설명하세요. 역할, 이름, 지침을 채워 드리니 검토하세요.",
+        "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
+        "apply": "채우기",
+        "filled": "채웠습니다. 검토 후 만드세요.",
+        "name": "{role} 도우미",
+        "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
+      }
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -19303,7 +19322,8 @@
         "general1": "영업시간이 어떻게 되나요?",
         "general2": "가격이 얼마인가요?",
         "general3": "급한 일이에요"
-      }
+      },
+      "phoneSubtitle": "테스트 채팅"
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -19845,6 +19865,14 @@
       "es": "스페인어 (Español)",
       "ko": "한국어",
       "pt": "포르투갈어 (Português)"
+    },
+    "consentKeywords": {
+      "title": "수신 거부 및 재수신 키워드",
+      "optOut": "수신 거부 (STOP)",
+      "optIn": "다시 수신 (START)",
+      "whatsappNote": "메시지가 이 단어 중 하나와 정확히 같으면 연락처가 캠페인과 마케팅 수신을 거부하거나 다시 수신합니다. WhatsApp에 기본 제공되며, 팀은 계속 직접 답장할 수 있습니다.",
+      "instagramNote": "기본 단어는 회색, 직접 추가한 단어는 색으로 표시됩니다. 수신 거부한 연락처에는 Instagram 자동 메시지가 가지 않으며, 팀은 계속 직접 답장할 수 있습니다.",
+      "edit": "Instagram 키워드와 답장 편집"
     }
   },
   "ShopPublic": {
@@ -20331,7 +20359,9 @@
       "contact-fields": "연락처 필드",
       "store-settings": "스토어 설정",
       "booking-settings": "예약 설정",
-      "needs-review": "검토 필요"
+      "needs-review": "검토 필요",
+      "reply-target": "응답 시간 목표",
+      "consent-keywords": "수신 거부 키워드"
     }
   },
   "Workspaces": {

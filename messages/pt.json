@@ -9302,6 +9302,16 @@
       "saved": "Visibilidade salva.",
       "saveFailed": "Não foi possível salvar. Tente novamente.",
       "loadFailed": "Não foi possível carregar a configuração de visibilidade."
+    },
+    "pageDescription": "Horário, resposta de ausência, tempo de resposta e quem recebe cada chat.",
+    "targetTitle": "Tempo de resposta",
+    "jump": {
+      "label": "Configurações da caixa",
+      "hours": "Horário",
+      "away": "Resposta de ausência",
+      "replyTime": "Tempo de resposta",
+      "routing": "Roteamento",
+      "assignment": "Atribuição"
     }
   },
   "Plan": {
@@ -19266,7 +19276,16 @@
       },
       "overnightHint": "O início deve ser antes do fim. Para cobrir a noite (por exemplo, das 22:00 às 06:00), escolha \"Somente fora deste horário\" e informe das 06:00 às 22:00.",
       "noKnowledge": "Quando o conhecimento não tem resposta",
-      "noKnowledgeHint": "Transfere a conversa em vez de responder sem o seu conhecimento."
+      "noKnowledgeHint": "Transfere a conversa em vez de responder sem o seu conhecimento.",
+      "sentence": {
+        "label": "Comece com uma frase",
+        "hint": "Descreva seu negócio ou o objetivo do agente. Preenchemos a função, o nome e as instruções para você revisar.",
+        "placeholder": "ex.: Temos um salão e recebemos reservas pelo WhatsApp",
+        "apply": "Preencher",
+        "filled": "Pronto. Revise e crie.",
+        "name": "Assistente de {role}",
+        "instructions": "{goal}\n\nResponda com a base de conhecimento em mensagens curtas e simpáticas. Nunca invente preços, datas ou políticas. Na dúvida, passe para um colega."
+      }
     },
     "test": {
       "panelLabel": "Testar {name}",
@@ -19303,7 +19322,8 @@
         "general1": "Qual é o horário de atendimento?",
         "general2": "Quanto custa?",
         "general3": "É urgente"
-      }
+      },
+      "phoneSubtitle": "Chat de teste"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -19845,6 +19865,14 @@
       "es": "Espanhol (Español)",
       "ko": "Coreano (한국어)",
       "pt": "Português"
+    },
+    "consentKeywords": {
+      "title": "Palavras para cancelar e reativar",
+      "optOut": "Cancelar (STOP)",
+      "optIn": "Reativar (START)",
+      "whatsappNote": "Uma mensagem que seja exatamente uma dessas palavras cancela o contato de campanhas e marketing, ou o reativa. Já incluídas no WhatsApp; sua equipe ainda pode responder manualmente.",
+      "instagramNote": "Palavras incluídas em cinza, as suas em cor. Um contato cancelado não recebe mensagens automáticas no Instagram; sua equipe ainda pode responder manualmente.",
+      "edit": "Editar palavras e respostas do Instagram"
     }
   },
   "ShopPublic": {
@@ -20331,7 +20359,9 @@
       "contact-fields": "Campos de contato",
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
-      "needs-review": "Para revisar"
+      "needs-review": "Para revisar",
+      "reply-target": "Meta de tempo de resposta",
+      "consent-keywords": "Palavras de cancelamento"
     }
   },
   "Workspaces": {
