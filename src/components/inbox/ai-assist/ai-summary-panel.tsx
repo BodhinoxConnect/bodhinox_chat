@@ -77,7 +77,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
             variant="ghost"
             size="sm"
             className={embedded
-              ? "h-9 w-full gap-2 rounded-xl bg-orange-50/70 text-[13px] font-medium text-orange-800 ring-1 ring-orange-200/80 hover:bg-orange-100 hover:text-orange-900 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/25 dark:hover:bg-orange-500/15"
+              ? "h-8 w-full gap-1.5 rounded-lg bg-transparent text-[12px] font-medium text-orange-800 ring-1 ring-orange-200/80 hover:bg-orange-100 hover:text-orange-900 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/25 dark:hover:bg-orange-500/15"
               : "h-7 gap-1.5 px-2 text-xs"}
             disabled={state.kind === "loading"}
             onClick={onRun}

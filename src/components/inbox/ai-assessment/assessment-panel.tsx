@@ -197,65 +197,47 @@ export function AssessmentBody({ assessment, action }: { assessment: AssessmentP
     );
   }
   const scored = assessment.lead_score !== null;
+  const temperature = scored ? leadTemperature(assessment.lead_score!) : null;
+  const meta = `${assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')} · ${t('assessedAt', { at: new Date(assessment.created_at) })}`;
   return (
-    <div className="space-y-2.5 text-xs">
+    <div className="space-y-2 text-xs">
       {assessment.qualification?.route_to_staff && (
         <div role="alert" className="border-destructive/40 text-destructive flex gap-2 rounded-xl border p-2.5">
           <ShieldAlert className="size-4 shrink-0" aria-hidden />
           <span>{t('routeToStaff')}</span>
         </div>
       )}
-      {/* The score card: ring, temperature, score and intent, then the signals Khaga found. */}
-      <div
-        data-score-card
-        className="relative rounded-2xl bg-[linear-gradient(145deg,#fff7ed,#ffffff_55%,#fffbeb)] p-3 ring-1 ring-orange-100 dark:bg-[linear-gradient(145deg,rgb(249_115_22/0.12),transparent_60%)] dark:ring-orange-500/20"
-      >
-        {action && <div className="absolute top-1.5 right-1.5">{action}</div>}
-        <div className="flex items-center gap-3 pr-6">
-          {scored && <ScoreRing score={assessment.lead_score!} label={t(`temperature.${leadTemperature(assessment.lead_score!)}`)} />}
-          <div className="min-w-0">
-            {scored ? (
-              <p className="text-foreground text-[15px] leading-tight font-semibold tracking-tight">{t(`temperature.${leadTemperature(assessment.lead_score!)}`)}</p>
-            ) : (
-              <p className="text-foreground text-[13px] font-semibold">{t('leadScore')}</p>
-            )}
-            <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
-              {scored ? `${assessment.lead_score}/100` : t('noScore')}
-              {' · '}
-              {t('confidence', { value: assessment.intent_confidence })}
+      {/* One compact card: ring, temperature and intent, the signals, then Khaga's reason. */}
+      <div data-score-card className="rounded-xl bg-orange-50/50 p-2.5 ring-1 ring-orange-100 dark:bg-orange-500/[0.06] dark:ring-orange-500/20">
+        <div className="flex items-center gap-2.5">
+          {scored && <ScoreRing score={assessment.lead_score!} label={t(`temperature.${temperature}`)} />}
+          <div className="min-w-0 flex-1">
+            <p className="text-foreground truncate text-[13px] leading-tight font-semibold">
+              {scored ? t(`temperature.${temperature}`) : t('leadScore')}
+              <span className="text-muted-foreground font-normal"> · {intentLabel(assessment.intent)}</span>
             </p>
-            <span className="text-foreground mt-1.5 inline-flex rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10">
-              {intentLabel(assessment.intent)}
-            </span>
+            <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px] tabular-nums">
+              <span className="truncate">{scored ? `${assessment.lead_score}/100` : t('noScore')} · {t('confidence', { value: assessment.intent_confidence })}</span>
+              <span title={`${meta}. ${t('advisory')}`} className="shrink-0 cursor-help"><Info className="size-3" aria-hidden /></span>
+              <span className="sr-only">{meta}. {t('advisory')}</span>
+            </p>
           </div>
+          {action}
         </div>
         {signals.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1">
+          <ul className="mt-2 flex flex-wrap gap-x-2.5 gap-y-0.5">
             {signals.map((key) => (
-              <li key={key} className="text-foreground/80 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-[11px] ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10">
+              <li key={key} className="text-foreground/75 inline-flex items-center gap-1 text-[11px]">
                 <Check className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden />
                 {t(`signals.${key}`)}
               </li>
             ))}
           </ul>
         )}
+        {assessment.rationale && (
+          <p className="text-foreground/80 mt-2 border-t border-orange-100 pt-2 text-[12px] leading-snug break-words whitespace-pre-wrap dark:border-orange-500/15">{assessment.rationale}</p>
+        )}
       </div>
-      {/* Khaga's reasoning, said in its own bubble. */}
-      {assessment.rationale && (
-        <div className="flex items-start gap-2">
-          <KhagaIcon className="mt-1 size-5" />
-          <p className="bg-muted/60 text-foreground flex-1 rounded-2xl rounded-tl-sm px-3 py-2 leading-relaxed break-words whitespace-pre-wrap">{assessment.rationale}</p>
-        </div>
-      )}
-      <p className="text-muted-foreground flex items-center gap-1 pl-7 text-[10.5px]">
-        <span className="truncate">
-          {assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')}
-          {' · '}
-          {t('assessedAt', { at: new Date(assessment.created_at) })}
-        </span>
-        <span title={t('advisory')} className="shrink-0 cursor-help"><Info className="size-3" aria-hidden /></span>
-        <span className="sr-only">{t('advisory')}</span>
-      </p>
     </div>
   );
 }
@@ -265,20 +247,18 @@ function ScoreRing({ score, label }: { score: number; label: string }) {
   const r = 20;
   const length = 2 * Math.PI * r;
   const temp = TEMPERATURE_STYLE[leadTemperature(score)];
-  const Icon = temp.icon;
   return (
-    <span data-score-ring={leadTemperature(score)} aria-hidden title={label} className="relative grid size-16 shrink-0 place-items-center">
+    <span data-score-ring={leadTemperature(score)} aria-hidden title={label} className="relative grid size-10 shrink-0 place-items-center">
       <svg viewBox="0 0 48 48" className="absolute inset-0 size-full -rotate-90">
-        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="5" className="stroke-muted" />
         <circle
-          cx="24" cy="24" r={r} fill="none" strokeWidth="4" strokeLinecap="round" stroke={temp.ring}
+          cx="24" cy="24" r={r} fill="none" strokeWidth="5" strokeLinecap="round" stroke={temp.ring}
           strokeDasharray={length} strokeDashoffset={length * (1 - Math.min(Math.max(score, 0), 100) / 100)}
           className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
         />
       </svg>
       <span className={cn('flex flex-col items-center leading-none', temp.chip.split(' ').filter((c) => c.includes('text-')).join(' '))}>
-        <Icon className="mb-0.5 size-3" />
-        <span className="text-lg font-bold tracking-tight tabular-nums">{score}</span>
+        <span className="text-[13px] font-bold tracking-tight tabular-nums">{score}</span>
       </span>
     </span>
   );

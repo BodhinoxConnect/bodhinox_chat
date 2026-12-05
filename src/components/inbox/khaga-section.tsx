@@ -36,7 +36,7 @@ export function KhagaSection({
   const ScoreIcon = style?.icon;
 
   return (
-    <details data-panel-section="khaga">
+    <details data-panel-section="khaga" className="group">
       <summary className={summaryClassName}>
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30">
           <KhagaIcon activity={reading?.busy ? 'thinking' : 'idle'} className="size-4" />
@@ -46,7 +46,7 @@ export function KhagaSection({
           <span
             data-khaga-score={temperature}
             title={`${tScore(`temperature.${temperature}`)} · ${score}/100`}
-            className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-semibold ring-1', style.chip)}
+            className={cn('inline-flex h-6 items-center group-open:hidden gap-1 rounded-full px-2 text-[11px] font-semibold ring-1', style.chip)}
           >
             <ScoreIcon className="size-3" aria-hidden />
             {tScore(`temperatureShort.${temperature}`)}
@@ -54,7 +54,7 @@ export function KhagaSection({
           </span>
         )}
       </summary>
-      <div className="space-y-3 pt-1 pb-2">
+      <div className="space-y-1.5 pt-0.5 pb-2">
         {reading && (
           <section aria-label={tScore('title')}>
             <AssessmentBody
