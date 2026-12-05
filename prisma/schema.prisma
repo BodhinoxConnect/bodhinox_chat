@@ -3280,6 +3280,31 @@ model platform_staff {
   removed_at DateTime? @db.Timestamptz(6)
 }
 
+/// 20270101000000_platform_console_insights: private staff notes about a workspace (staff text, never
+/// copied customer content); FORCE RLS, no role grants; read and written only through crm_platform_notes,
+/// crm_platform_note_add and crm_platform_note_delete (author only). account_id references accounts
+/// (ON DELETE CASCADE).
+model platform_workspace_notes {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  author_email String
+  body String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "platform_workspace_notes_account_idx")
+}
+
+/// 20270101000000_platform_console_insights: one row per acknowledged failure of a failed job (the job's
+/// updated_at when it failed); the job itself is never changed. FORCE RLS, no role grants; written only
+/// through crm_platform_dismiss_job.
+model platform_job_dismissals {
+  job_id String @db.Uuid
+  job_failed_at DateTime @db.Timestamptz(6)
+  dismissed_by_email String
+  reason String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([job_id, job_failed_at])
+}
+
 /// Phase 14 (20261112100200_usage_ledger): one row per metered source event.
 model usage_events {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
