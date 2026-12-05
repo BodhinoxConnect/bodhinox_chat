@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   role: 'admin', limited: false,
   listSources: vi.fn(), createSource: vi.fn(), getSource: vi.fn(), deleteSource: vi.fn(), recrawlSource: vi.fn(),
   createFileSource: vi.fn(), extractFileText: vi.fn(), updateSourceAccess: vi.fn(), restricted: false,
+  fileLimit: { maxBytes: 50 * 1024 * 1024, refusal: null as Error | null },
 }))
 
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }) }))
@@ -40,7 +41,12 @@ vi.mock('@/lib/ai/file-extract', async (original) => ({
   extractFileText: h.extractFileText,
 }))
 
+// The plan's file size (knowledge_file_bytes); the gate itself is covered by limits-policy.test.ts.
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, fn: (t: unknown) => unknown) => fn({}) }))
+vi.mock('@/lib/billing/limits', () => ({ knowledgeFileLimit: async () => h.fileLimit }))
+
 import { FileExtractError } from '@/lib/ai/file-extract'
+import { PlanLimitError } from '@/lib/billing/entitlements'
 import { KnowledgeSourceError } from '@/lib/ai/knowledge-sources'
 import { GET, POST } from './route'
 import { DELETE, GET as GET_ONE, PATCH, POST as RECRAWL } from './[id]/route'
@@ -61,6 +67,7 @@ beforeEach(() => {
   h.role = 'admin'
   h.limited = false
   h.restricted = false
+  h.fileLimit = { maxBytes: 50 * 1024 * 1024, refusal: null }
   h.updateSourceAccess.mockResolvedValue({ id: SOURCE, min_role: 'admin', customer_facing: false })
   h.listSources.mockResolvedValue([{ id: SOURCE }])
   h.createSource.mockResolvedValue({ id: SOURCE, status: 'queued' })
@@ -204,8 +211,21 @@ describe('/api/ai/knowledge/upload', () => {
   })
 
   it('refuses a body over the size cap before parsing it', async () => {
-    const big = new Request('http://localhost/x', { method: 'POST', body: 'x', headers: { 'content-length': String(20 * 1024 * 1024), 'content-type': 'multipart/form-data; boundary=x' } })
+    const big = new Request('http://localhost/x', { method: 'POST', body: 'x', headers: { 'content-length': String(60 * 1024 * 1024), 'content-type': 'multipart/form-data; boundary=x' } })
     expect((await UPLOAD(big)).status).toBe(413)
     expect(h.extractFileText).not.toHaveBeenCalled()
+  })
+
+  it("refuses a file over the plan's size with the plan's message, before reading or extracting it", async () => {
+    h.fileLimit = { maxBytes: 5 * 1024 * 1024, refusal: new PlanLimitError('The Starter plan allows knowledge files up to 5 MB. Upgrade for larger files.') }
+    const big = new Request('http://localhost/x', { method: 'POST', body: 'x', headers: { 'content-length': String(6 * 1024 * 1024), 'content-type': 'multipart/form-data; boundary=x' } })
+    const res = await UPLOAD(big)
+    expect(res.status).toBe(402)
+    expect((await res.json()).error).toBe('The Starter plan allows knowledge files up to 5 MB. Upgrade for larger files.')
+    // A file just over the plan's size inside a body that fits the envelope is refused too.
+    h.fileLimit = { maxBytes: 2, refusal: new PlanLimitError('too big for the plan') }
+    expect((await UPLOAD(upload(new File(['xyz'], 'a.pdf')))).status).toBe(402)
+    expect(h.extractFileText).not.toHaveBeenCalled()
+    expect(h.createFileSource).not.toHaveBeenCalled()
   })
 })

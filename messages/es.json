@@ -5726,7 +5726,10 @@
         "custom_fields": "Campos de contacto personalizados",
         "whatsapp_forms": "Formularios de WhatsApp",
         "products": "Productos del catálogo",
-        "ai_agents": "Agentes de IA"
+        "ai_agents": "Agentes de IA",
+        "knowledge_sources": "Fuentes de conocimiento de IA",
+        "knowledge_file_bytes": "Archivo de conocimiento más grande",
+        "ai_context_tokens": "Contexto de IA por respuesta (tokens)"
       },
       "loadFailed": "No se pudo cargar tu plan",
       "retry": "Reintentar",
@@ -5751,7 +5754,9 @@
         "hard_addon": "Se detiene en el límite; los paquetes adicionales lo amplían",
         "hard_per_campaign": "Se comprueba en cada campaña",
         "hard_campaign": "Detiene las campañas nuevas al llegar al límite; las respuestas a los clientes nunca se bloquean",
-        "soft": "Solo informativo; nunca bloquea"
+        "soft": "Solo informativo; nunca bloquea",
+        "hard_per_file": "Se comprueba en cada archivo; se rechaza un archivo más grande",
+        "per_reply": "Cuánto conocimiento y conversación lee cada respuesta de IA; nunca bloquea"
       }
     },
     "iceBreakers": {
@@ -13802,7 +13807,7 @@
     "hints": {
       "website": "Seguimos los enlaces del mismo sitio, respetamos robots.txt y nos detenemos en el límite de páginas.",
       "sitemap": "Solo leemos las páginas que aparecen en el mapa del sitio (y en los mapas que enlaza).",
-      "file": "PDF, DOCX, TXT o Markdown, de hasta 10 MB y 300 páginas."
+      "file": "PDF, DOCX, TXT o Markdown, de hasta 300 páginas. Tu plan define el tamaño máximo de archivo."
     },
     "add": "Añadir fuente",
     "upload": "Subir",
@@ -13860,7 +13865,7 @@
       "busy": "Esta fuente ya se está indexando.",
       "limit_reached": "Has alcanzado el límite de fuentes de conocimiento de este espacio de trabajo.",
       "file_unsupported_type": "Sube un archivo PDF, DOCX, TXT o Markdown.",
-      "file_too_large": "Los archivos pueden tener hasta 10 MB y 300 páginas.",
+      "file_too_large": "Los archivos pueden tener hasta 50 MB y 300 páginas.",
       "file_too_many_pages": "Los PDF pueden tener hasta 300 páginas.",
       "file_unreadable": "No se pudo leer este archivo. Puede estar dañado o protegido con contraseña.",
       "file_empty": "No se encontró texto en este archivo. Los documentos escaneados aún no son compatibles."
@@ -20005,7 +20010,7 @@
         "namePlaceholder": "Centro de ayuda",
         "nameHint": "Opcional. Si lo dejas vacío, usamos el nombre del sitio.",
         "file": "Elegir un archivo",
-        "fileHint": "PDF, Word, texto o Markdown, hasta 10 MB",
+        "fileHint": "PDF, Word, texto o Markdown. Tu plan define el tamaño máximo de archivo.",
         "question": "Pregunta",
         "questionPlaceholder": "¿Hacen entregas los domingos?",
         "answer": "Respuesta",
@@ -20019,7 +20024,7 @@
           "pageLimit": "Escribe un número de páginas del 1 al 500.",
           "file": "Elige un archivo para subir.",
           "fileType": "Usa un archivo PDF, Word, de texto o Markdown.",
-          "fileSize": "Este archivo supera los 10 MB.",
+          "fileSize": "Este archivo supera los 50 MB.",
           "question": "Escribe la pregunta.",
           "answer": "Escribe la respuesta.",
           "title": "Dale un título al texto.",

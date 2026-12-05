@@ -5726,7 +5726,10 @@
         "custom_fields": "맞춤 연락처 필드",
         "whatsapp_forms": "WhatsApp 양식",
         "products": "카탈로그 상품",
-        "ai_agents": "AI 에이전트"
+        "ai_agents": "AI 에이전트",
+        "knowledge_sources": "AI 지식 소스",
+        "knowledge_file_bytes": "지식 파일 최대 크기",
+        "ai_context_tokens": "답변당 AI 컨텍스트(토큰)"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",
@@ -5751,7 +5754,9 @@
         "hard_addon": "한도에서 멈추며, 추가 팩으로 늘릴 수 있습니다",
         "hard_per_campaign": "캠페인마다 확인합니다",
         "hard_campaign": "한도에 도달하면 새 캠페인을 중지하며, 고객 답장은 막지 않습니다",
-        "soft": "참고용이며 차단하지 않습니다"
+        "soft": "참고용이며 차단하지 않습니다",
+        "hard_per_file": "파일마다 확인하며 더 큰 파일은 거부됩니다",
+        "per_reply": "AI 답변 하나가 읽는 지식과 대화의 양이며, 차단하지 않습니다"
       }
     },
     "iceBreakers": {
@@ -13802,7 +13807,7 @@
     "hints": {
       "website": "같은 사이트의 링크만 따라가고, robots.txt를 준수하며, 페이지 한도에 도달하면 멈춥니다.",
       "sitemap": "사이트맵(및 연결된 사이트맵)에 나열된 페이지만 읽습니다.",
-      "file": "PDF, DOCX, TXT 또는 Markdown, 최대 10MB 및 300페이지."
+      "file": "PDF, DOCX, TXT 또는 Markdown, 최대 300페이지. 최대 파일 크기는 요금제에 따라 다릅니다."
     },
     "add": "소스 추가",
     "upload": "업로드",
@@ -13860,7 +13865,7 @@
       "busy": "이 소스는 이미 색인 중입니다.",
       "limit_reached": "이 워크스페이스의 지식 소스 한도에 도달했습니다.",
       "file_unsupported_type": "PDF, DOCX, TXT 또는 Markdown 파일을 업로드하세요.",
-      "file_too_large": "파일은 최대 10MB, 300페이지까지 가능합니다.",
+      "file_too_large": "파일은 최대 50MB, 300페이지까지 가능합니다.",
       "file_too_many_pages": "PDF는 최대 300페이지까지 가능합니다.",
       "file_unreadable": "이 파일을 읽을 수 없습니다. 손상되었거나 암호로 보호되어 있을 수 있습니다.",
       "file_empty": "이 파일에서 텍스트를 찾지 못했습니다. 스캔한 문서는 아직 지원하지 않습니다."
@@ -20005,7 +20010,7 @@
         "namePlaceholder": "고객센터",
         "nameHint": "선택 사항입니다. 비워 두면 사이트 이름을 사용합니다.",
         "file": "파일 선택",
-        "fileHint": "PDF, Word, 텍스트 또는 Markdown, 최대 10MB",
+        "fileHint": "PDF, Word, 텍스트 또는 Markdown. 최대 파일 크기는 요금제에 따라 다릅니다.",
         "question": "질문",
         "questionPlaceholder": "일요일에도 배송하나요?",
         "answer": "답변",
@@ -20019,7 +20024,7 @@
           "pageLimit": "1에서 500 사이의 페이지 수를 입력하세요.",
           "file": "업로드할 파일을 선택하세요.",
           "fileType": "PDF, Word, 텍스트 또는 Markdown 파일을 사용하세요.",
-          "fileSize": "이 파일은 10MB보다 큽니다.",
+          "fileSize": "이 파일은 50MB보다 큽니다.",
           "question": "질문을 입력하세요.",
           "answer": "답변을 입력하세요.",
           "title": "텍스트 제목을 입력하세요.",

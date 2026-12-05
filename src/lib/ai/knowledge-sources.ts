@@ -55,15 +55,17 @@ import { createAdminClient } from '@/lib/data/admin'
 import type { DataClient } from '@/lib/data/types'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
-import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements'
-import { requireKnowledgeRoom } from '@/lib/billing/limits'
+import { assertFeature, getEntitlements, PlanLimitError, requireFeature } from '@/lib/billing/entitlements'
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
+import { countKnowledgeSources, requireKnowledgeRoom, requireKnowledgeSourceRoom } from '@/lib/billing/limits'
 import { loadEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
   type CrawlDeps, type CrawlFetcher, type CrawlState, type PageOutcome } from './crawler'
 import { ingestDocument } from './knowledge'
 
 export const AI_CRAWL_JOB = 'ai.crawl_source'
-export const MAX_SOURCES_PER_ACCOUNT = 50
+/** Sources on any plan, an unlimited one included; the plan's knowledge_sources is usually lower. */
+export const MAX_SOURCES_PER_ACCOUNT = LIMIT_CEILINGS.knowledge_sources
 export const DEFAULT_PAGE_LIMIT = 50
 export const MAX_PAGE_LIMIT = 500
 export const TEXT_SOURCE_MAX_CHARS = 100_000
@@ -290,15 +292,18 @@ export async function getSource(ctx: TenantContext, id: string): Promise<{ sourc
 export const textBytes = (text: string): number => Buffer.byteLength(text, 'utf8')
 
 /**
- * The source count cap, then the plan's knowledge base size (knowledge_base_bytes) for `addedBytes`
- * more, in the transaction that inserts. A website or sitemap adds its pages' text as it is crawled,
- * so it is checked for one byte: refused only once the knowledge base is full.
+ * The fixed source ceiling (every plan, unlimited ones included), the plan's knowledge_sources, then its
+ * knowledge base size (knowledge_base_bytes) for `addedBytes` more, in the transaction that inserts.
+ * The count runs under the knowledge_sources lock the plan gate takes, held to the end of the
+ * transaction, so parallel adds cannot pass either limit. A website or sitemap adds its pages' text as
+ * it is crawled, so it is checked for one byte: refused only once the knowledge base is full.
  */
 async function assertRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
-  await requireFeature(tx, accountId, 'ai_assistant')
-  const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid AND kind <> 'learning'`
-  if (n >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
+  const plan = await getEntitlements(tx, accountId)
+  assertFeature(plan, 'ai_assistant')
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:knowledge_sources`}))`
+  if (await countKnowledgeSources(tx, accountId) >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
+  await requireKnowledgeSourceRoom(tx, accountId, plan)
   await requireKnowledgeRoom(tx, accountId, addedBytes)
 }
 

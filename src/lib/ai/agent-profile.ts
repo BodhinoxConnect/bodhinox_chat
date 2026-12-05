@@ -13,11 +13,14 @@
 // data. It can never change the agent's role or rules.
 // ============================================================
 
+import type { PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { hasMinRole } from '@/lib/auth/roles'
+import { aiContextTokens } from '@/lib/billing/limits'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { HANDOFF_SENTINEL, buildSystemPrompt } from './defaults'
 import { NO_ANSWER_SENTINEL } from './confidence'
+import { promptTokenBound } from './feature-budgets'
 
 export const AGENT_TONES = ['friendly', 'professional', 'concise', 'enthusiastic', 'formal'] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
@@ -265,7 +268,53 @@ function stripUndefined<T extends object>(value: T): Partial<T> {
 
 /** Longest single knowledge excerpt quoted into the prompt. */
 const MAX_EXCERPT_CHARS = 2000
-const MAX_EXCERPTS = 8
+/** Excerpts quoted when the caller passes no context budget (the earlier fixed count). */
+const DEFAULT_EXCERPTS = 8
+/** Hard upper bound on excerpts, whatever the budget. */
+export const MAX_EXCERPTS = 24
+
+/** What one reply may read: the plan's ai_context_tokens, and the conversation sent with the prompt. */
+export interface ReplyContext {
+  /** Tokens of knowledge plus conversation (aiContextTokens). */
+  tokens: number
+  /** The conversation messages sent with this prompt: they are read first, knowledge fills the rest. */
+  history?: readonly { content: string }[]
+}
+
+/**
+ * The knowledge excerpts one reply quotes, best first, each cut to MAX_EXCERPT_CHARS. With a budget,
+ * excerpts are added in rank order while they fit in what the conversation leaves (an excerpt that
+ * does not fit is skipped), never more than MAX_EXCERPTS; without one, the first DEFAULT_EXCERPTS.
+ * Tokens are counted with promptTokenBound (conservative for non-Latin scripts).
+ */
+export function fitKnowledge(knowledge: readonly string[] | undefined, context?: ReplyContext | null): string[] {
+  const excerpts = (knowledge ?? []).map((k) => k.trim()).filter(Boolean).map((k) => k.slice(0, MAX_EXCERPT_CHARS))
+  if (!context) return excerpts.slice(0, DEFAULT_EXCERPTS)
+  let room = context.tokens - (context.history ?? []).reduce((n, m) => n + promptTokenBound(m.content), 0)
+  const fitted: string[] = []
+  for (const excerpt of excerpts) {
+    if (fitted.length >= MAX_EXCERPTS) break
+    const cost = promptTokenBound(excerpt)
+    if (cost > room) continue
+    fitted.push(excerpt)
+    room -= cost
+  }
+  return fitted
+}
+
+/**
+ * The plan's context budget for one reply (aiContextTokens), read in its own tenant transaction.
+ * Null when it cannot be read: the prompt then keeps the default excerpt count, so a failed read
+ * never costs the reply.
+ */
+export async function loadReplyContextTokens(ctx: TenantContext, db?: PrismaClient): Promise<number | null> {
+  try {
+    return await withTenant(ctx, (tx) => aiContextTokens(tx, ctx.accountId), db)
+  } catch (error) {
+    console.warn('[ai] context budget unavailable (using the default)', { error: error instanceof Error ? error.name : 'unknown' })
+    return null
+  }
+}
 
 /**
  * Neutralise text that is quoted into the prompt but is not
@@ -320,12 +369,16 @@ export function buildAgentSystemPrompt(
     agent?: { name: string; role: string } | null
     /** The shop's and this customer's own records (customer-context.ts), quoted as data. */
     customerData?: string | null
+    /** The plan's per-reply budget (fitKnowledge); without one, up to DEFAULT_EXCERPTS excerpts. */
+    context?: ReplyContext | null
   } = {},
 ): string {
   const mode = opts.mode ?? 'auto_reply'
   const customerData = customerDataSection(opts.customerData)
   if (!profile) {
-    const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: opts.knowledge })
+    // Without a budget the legacy prompt keeps its knowledge exactly as before.
+    const legacyKnowledge = opts.context ? fitKnowledge(opts.knowledge, opts.context) : opts.knowledge
+    const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: legacyKnowledge })
     return customerData ? `${legacy}\n\n${customerData}` : legacy
   }
   const p = profile
@@ -356,10 +409,10 @@ export function buildAgentSystemPrompt(
     )
   }
 
-  const excerpts = (opts.knowledge ?? []).map((k) => k.trim()).filter(Boolean).slice(0, MAX_EXCERPTS)
+  const excerpts = fitKnowledge(opts.knowledge, opts.context)
   if (excerpts.length) {
     const quoted = excerpts
-      .map((k, i) => `<reference id="${i + 1}">\n${defuseUntrustedText(k.slice(0, MAX_EXCERPT_CHARS))}\n</reference>`)
+      .map((k, i) => `<reference id="${i + 1}">\n${defuseUntrustedText(k)}\n</reference>`)
       .join('\n')
     parts.push(
       'Reference material retrieved from the business\'s knowledge base for this question follows. ' +

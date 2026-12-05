@@ -4,7 +4,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { loadAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
-import { buildAgentSystemPrompt, loadAgentProfile, matchHandoffKeyword, type AgentProfile } from '@/lib/ai/agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from '@/lib/ai/agent-profile'
 import { agentProfileFor, getAgent, isAgentId } from '@/lib/ai/agents'
 import { assessConfidence, noKnowledgeHandoff } from '@/lib/ai/confidence'
 import { autoReplyThreshold } from '@/lib/ai/auto-reply'
@@ -139,11 +139,14 @@ export async function POST(request: Request) {
         diagnostics: diagnostics({ knowledgeMatches: 0, retrievalMs, generationMs: 0 }),
       })
     }
+    // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
+    const contextTokens = await loadReplyContextTokens({ accountId, userId, role })
     const systemPrompt = buildAgentSystemPrompt(profile, {
       mode: 'auto_reply',
       knowledge,
       legacyPrompt: config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
+      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
     })
 
     const generationStartedAt = performance.now()
