@@ -3702,6 +3702,24 @@ model ai_agents {
   @@index([account_id, position, created_at], map: "ai_agents_order_idx")
 }
 
+/// 20270114000000_ai_agent_account_bindings: whether one agent answers on one WhatsApp number or Instagram account.
+/// No row = the default (the agent answers there when it has the channel). Composite FKs, partial unique indexes,
+/// the target check and forced RLS are owned by the SQL.
+model ai_agent_account_bindings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  agent_id String @db.Uuid
+  /// 'whatsapp' | 'instagram'
+  channel String
+  whatsapp_config_id String? @db.Uuid
+  instagram_account_id String? @db.Uuid
+  enabled Boolean
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
 /// 20261123009000_ai_reply_ratings: one helpful / not helpful rating per member per AI reply.
 model ai_reply_ratings {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -263,6 +263,18 @@ export async function dispatchInboundToAiReply(
         return
       }
     }
+    // Exactly one agent answers: the conversation's previous agent when it is
+    // still on for this channel, hour and the conversation's number or Instagram
+    // account, else the first eligible agent (one chosen for that account first).
+    // Not best-effort: a failed read throws (an agent that is off never answers).
+    const pick = await pickAgent(accountId, instagram ? 'instagram' : 'whatsapp', conversationId)
+    if (pick.kind === 'none' && pick.accountOff) {
+      // The AI is switched off for this number or Instagram account (AI → Channels):
+      // the same once-a-day channel_off row as a switched-off channel, before any wait.
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
+      return
+    }
     observedCustomerTimestamp = conv.last_customer_message_at
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) { await unavailable(); await record('skipped', 'reply_cap'); return }
     // Customers type in fragments ("hi", "i want", "to know about..."). Answer
@@ -278,11 +290,7 @@ export async function dispatchInboundToAiReply(
     // The workspace's agent profile (setup wizard). Missing or unreadable
     // means the defaults: no keywords, no turn limit.
     const profile = await loadProfile(accountId)
-    // Exactly one agent answers: the conversation's previous agent when it is
-    // still on for this channel and hour, else the first eligible agent in
-    // list order. Agents exist but none is on now: a person answers. Not
-    // best-effort: a failed read throws (an agent that is off never answers).
-    const pick = await pickAgent(accountId, instagram ? 'instagram' : 'whatsapp', conversationId)
+    // Agents exist but none is on now (pick, read before the gate below): a person answers.
     if (pick.kind === 'none') {
       console.info('[ai auto-reply] skipped', { reason: 'no_agent' })
       await unavailable()

@@ -149,39 +149,43 @@ describe('AI activity loader', () => {
 });
 
 describe('AI Agents tabs', () => {
-  it('has at most five tabs, with Learnings, Usage and Quality inside Activity', () => {
-    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'features', 'setup', 'activity']);
-    expect(visibleActivitySections('owner')).toEqual(['quality', 'learnings', 'usage', 'log']);
+  it('has six tabs in order, with Learnings and Quality inside Activity', () => {
+    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'channels', 'usage', 'activity', 'setup']);
+    expect(visibleActivitySections('owner')).toEqual(['quality', 'learnings', 'log']);
   });
 
-  it('shows an agent only Learnings inside Activity', () => {
-    expect(visibleAgentTabs('agent')).toContain('activity');
-    expect(visibleAgentTabs('agent')).not.toContain('features');
+  it('shows an agent Channels (read-only) and only Learnings inside Activity, never Usage', () => {
+    expect(visibleAgentTabs('agent')).toEqual(['agents', 'knowledge', 'channels', 'activity', 'setup']);
     expect(visibleActivitySections('agent')).toEqual(['learnings']);
   });
 
-  it('hides Activity from a viewer', () => {
+  it('hides Activity and Usage from a viewer', () => {
     expect(visibleAgentTabs('viewer')).not.toContain('activity');
+    expect(visibleAgentTabs('viewer')).not.toContain('usage');
     expect(visibleActivitySections('viewer')).toEqual([]);
   });
 
-  it.each(['owner', 'admin'] as const)('shows Activity to an %s', (role) => {
-    expect(visibleAgentTabs(role)).toContain('activity');
+  it.each(['owner', 'admin'] as const)('shows Activity and Usage to an %s', (role) => {
+    expect(visibleAgentTabs(role)).toEqual(expect.arrayContaining(['activity', 'usage', 'channels']));
   });
 
   it('shows no admin tab before the role is known', () => {
     expect(visibleAgentTabs(null)).not.toContain('activity');
+    expect(visibleAgentTabs(null)).not.toContain('usage');
   });
 
-  it('opens old Quality, Learnings and Usage links on Activity', () => {
-    expect(requestedTab('usage')).toBe('activity');
+  it('opens old links on the tab that now holds them', () => {
+    expect(requestedTab('usage')).toBe('usage');
+    expect(requestedTab('channels')).toBe('channels');
+    expect(requestedTab('features')).toBe('setup');
     expect(requestedTab('learnings')).toBe('activity');
     expect(requestedTab('quality')).toBe('activity');
     expect(requestedTab('playground')).toBe('agents');
     expect(requestedTab('nope')).toBeNull();
     // Old links open their section inside Activity.
     expect(requestedActivitySection('quality')).toBe('quality');
-    expect(requestedActivitySection('usage')).toBe('usage');
+    expect(requestedActivitySection('learnings')).toBe('learnings');
+    expect(requestedActivitySection('usage')).toBeNull();
     expect(requestedActivitySection('activity')).toBeNull();
   });
 });
