@@ -15,9 +15,10 @@ import { cn } from '@/lib/utils';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import type { AgentProfile } from '@/lib/ai/agent-profile';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { CONFIDENCE_CHOICES, confidenceChoiceFor, confidenceChoiceValue, type ConfidenceChoice } from '@/lib/ai/confidence-choices';
 import {
   BUSINESS_TYPE_SUGGESTIONS,
-  MIN_CONFIDENCE_THRESHOLD,
   WIZARD_STEPS,
   WIZARD_TONES,
   draftToInput,
@@ -55,6 +56,7 @@ export interface AgentSetupWizardProps {
  */
 export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOpenProvider, onFinished }: AgentSetupWizardProps) {
   const t = useTranslations('AgentSetup');
+  const tc = useTranslations('AiConfidence');
   const [draft, setDraft] = useState<WizardDraft | null>(null);
   const [completedAt, setCompletedAt] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -264,12 +266,16 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
                 onCheckedChange={(checked) => update('on_low_confidence', checked === true)} />
             </div>
             {draft.on_low_confidence && (
-              <Field id="wiz-threshold" label={t('handoff.threshold', { value: Math.round(draft.confidence_threshold * 100) })}
-                hint={t('handoff.thresholdHint')}>
-                <input id="wiz-threshold" type="range" min={MIN_CONFIDENCE_THRESHOLD} max={1} step={0.05} className="w-full accent-primary"
-                  value={draft.confidence_threshold} disabled={disabled}
-                  onChange={(e) => update('confidence_threshold', Number(e.target.value))} />
-              </Field>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">{tc('label')}</p>
+                <SegmentedControl<ConfidenceChoice>
+                  aria-label={tc('label')}
+                  value={confidenceChoiceFor(draft.confidence_threshold)}
+                  onValueChange={(choice) => update('confidence_threshold', confidenceChoiceValue(choice))}
+                  options={CONFIDENCE_CHOICES.map((c) => ({ value: c.key, label: tc(`choices.${c.key}`), disabled }))}
+                />
+                <p className="text-xs text-muted-foreground">{tc(`hints.${confidenceChoiceFor(draft.confidence_threshold)}`)}</p>
+              </div>
             )}
             <div className="flex items-start justify-between gap-4">
               <div>
