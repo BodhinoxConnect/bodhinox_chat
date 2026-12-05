@@ -85,6 +85,7 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
+import type { ComposerAiTools } from "./ai-thread-banner";
 import { useFollowUps } from "./follow-up-bar";
 import { PanelIcon } from "./panel-icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -220,8 +221,8 @@ interface MessageComposerProps {
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
-  /** The AI assistant's tool (status + take over / resume), shown at the end of the toolbar. */
-  aiControl?: React.ReactNode;
+  /** The AI assistant (Khaga), shown at the end of the toolbar; a function receives the AI helpers it may offer. */
+  aiControl?: React.ReactNode | ((tools: ComposerAiTools) => React.ReactNode);
   /** The chat's contact, for + > New order / New quote / New deal (hidden without it). */
   contact?: ComposerContact | null;
 }
@@ -1214,7 +1215,13 @@ export function MessageComposer({
               {t("charCounter", { used: textChars, max: WHATSAPP_TEXT_MAX })}
             </span>
           )}
-          {aiControl}
+          {typeof aiControl === "function"
+            ? aiControl({
+                suggestReply: !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
+                translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
+                busy: drafting || translate.busy,
+              })
+            : aiControl}
           {/* The reply window's time left shows in the thread header. */}
           {!noteMode && windowClosed && !isInstagram ? (
             <GatedButton

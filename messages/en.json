@@ -847,6 +847,25 @@
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
     },
+    "khaga": {
+      "name": "Khaga",
+      "statusOn": "Replying for you",
+      "statusPaused": "Stepped back",
+      "statusOwned": "Listening",
+      "lineOn": "I'm answering new messages in this chat.",
+      "linePaused": "I've stepped back. Your team has this chat.",
+      "lineOwned": "A teammate has this chat, so I'm staying quiet.",
+      "lineHandoff": "I handed this over: {summary}",
+      "suggest": "Suggest a reply",
+      "catchUp": "Catch me up",
+      "translate": "Translate their message",
+      "takeOver": "I'll take it from here",
+      "handBack": "Hand back to Khaga",
+      "reading": "Reading the chat…",
+      "summaryFailed": "I couldn't summarise this chat right now.",
+      "nextStep": "Next: {step}",
+      "staffOnly": "Only your team sees this."
+    },
     "sendForm": {
       "title": "Send a form",
       "form": "Form",

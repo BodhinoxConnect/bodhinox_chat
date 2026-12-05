@@ -1,8 +1,8 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Hand, Undo2, Loader2 } from "lucide-react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { FileText, Hand, Languages, Loader2, Sparkles, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import {
@@ -11,11 +11,13 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
+import { parseSummary } from "./ai-assist/ai-summary-panel";
 
 // ------------------------------------------------------------
 // Account AI status is the same for every conversation, so cache it per
@@ -89,6 +91,17 @@ interface AiThreadBannerProps {
   }) => void;
   /** "chip": a compact AI tool for the composer's toolbar; "banner" (default): a row above it. */
   variant?: "banner" | "chip";
+  /** Chip only: the composer's AI helpers Khaga can offer here (absent ones are not shown). */
+  tools?: ComposerAiTools;
+  /** Chip only: the member may ask for a chat summary. */
+  canSummarize?: boolean;
+}
+
+/** AI helpers the composer lends to Khaga's menu; each is absent when it can't be used right now. */
+export interface ComposerAiTools {
+  suggestReply?: () => void;
+  translateIncoming?: () => void;
+  busy: boolean;
 }
 
 /**
@@ -108,6 +121,8 @@ export function AiThreadBanner({
   currentUserId,
   onChange,
   variant = "banner",
+  tools,
+  canSummarize = false,
 }: AiThreadBannerProps) {
   const t = useTranslations("Inbox.aiBanner");
   const { accountId } = useAuth();
@@ -171,18 +186,17 @@ export function AiThreadBanner({
   if (!autoReplyOn) return null;
 
   if (variant === "chip") {
-    const state: "on" | "paused" = paused || assignedAgentId ? "paused" : "on";
-    const detail = paused ? (handoffSummary || t("pausedDetail")) : assignedAgentId ? t("ownedShort") : t("activeDetail");
+    const mood: KhagaMood = paused ? "paused" : assignedAgentId ? "owned" : "on";
     return (
-      <AiChip
-        state={state}
-        label={state === "on" ? t("chipOn") : t("chipPaused")}
-        title={state === "on" ? t("menuOn") : t("menuPaused")}
-        detail={detail}
-        action={state === "on" ? t("takeOver") : t("resume")}
-        actionIcon={state === "on" ? Hand : Undo2}
+      <KhagaChip
+        key={conversationId}
+        conversationId={conversationId}
+        mood={mood}
+        handoffSummary={paused ? handoffSummary ?? null : null}
         busy={busy}
-        onAction={() => toggle(state === "on")}
+        tools={tools}
+        canSummarize={canSummarize}
+        onToggle={() => toggle(mood === "on")}
       />
     );
   }
@@ -270,49 +284,107 @@ function Banner({
   );
 }
 
-/** The composer's AI tool: a gradient-ringed chip with the AI mark and a live dot; its menu explains and acts. */
-function AiChip({
-  state,
-  label,
-  title,
-  detail,
-  action,
-  actionIcon: ActionIcon,
+type KhagaMood = "on" | "paused" | "owned";
+type SummaryState = { kind: "idle" } | { kind: "loading" } | { kind: "done"; text: string; next: string | null } | { kind: "error" };
+
+/**
+ * Khaga, the AI assistant, in the composer toolbar: a named chip with a live
+ * status dot. Tapping it opens Khaga's card: who it is, what it is doing in
+ * this chat (in its own words), and only the actions that work right now:
+ * suggest a reply, catch me up (a staff-only summary, shown in Khaga's
+ * bubble and never sent), translate their message, and take over / hand back.
+ * Its eyes glance around when opened, blink on hover and think while working.
+ */
+function KhagaChip({
+  conversationId,
+  mood,
+  handoffSummary,
   busy,
-  onAction,
+  tools,
+  canSummarize,
+  onToggle,
 }: {
-  state: "on" | "paused";
-  label: string;
-  title: string;
-  detail: string;
-  action: string;
-  actionIcon: typeof Hand;
+  conversationId: string;
+  mood: KhagaMood;
+  handoffSummary: string | null;
   busy: boolean;
-  onAction: () => void;
+  tools?: ComposerAiTools;
+  canSummarize: boolean;
+  onToggle: () => void;
 }) {
-  const on = state === "on";
+  const t = useTranslations("Inbox.khaga");
+  const on = mood === "on";
+  const [hover, setHover] = useState(false);
+  const [glance, setGlance] = useState(false);
+  const [summary, setSummary] = useState<SummaryState>({ kind: "idle" });
+  const glanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (glanceTimer.current) clearTimeout(glanceTimer.current);
+  }, []);
+
+  const working = busy || !!tools?.busy || summary.kind === "loading";
+  const activity = working ? "thinking" : glance ? "searching" : hover ? "typing" : "idle";
+  const status = t(on ? "statusOn" : mood === "paused" ? "statusPaused" : "statusOwned");
+  const line = handoffSummary ? t("lineHandoff", { summary: handoffSummary }) : t(on ? "lineOn" : mood === "paused" ? "linePaused" : "lineOwned");
+
+  const catchUp = async () => {
+    setSummary({ kind: "loading" });
+    try {
+      const res = await authFetch("/api/ai/assist/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId }),
+      });
+      const view = parseSummary(await res.json().catch(() => null));
+      setSummary(view ? { kind: "done", text: view.summary, next: view.nextSteps[0] ?? null } : { kind: "error" });
+    } catch {
+      setSummary({ kind: "error" });
+    }
+  };
+
+  const bubble =
+    summary.kind === "loading" ? t("reading")
+    : summary.kind === "error" ? t("summaryFailed")
+    : summary.kind === "done" ? summary.text
+    : line;
+  const helpers = [
+    tools?.suggestReply && { key: "suggest", icon: Sparkles, label: t("suggest"), run: tools.suggestReply, keepOpen: false },
+    canSummarize && { key: "catchUp", icon: FileText, label: t("catchUp"), run: () => void catchUp(), keepOpen: true },
+    tools?.translateIncoming && { key: "translate", icon: Languages, label: t("translate"), run: tools.translateIncoming, keepOpen: false },
+  ].filter(Boolean) as { key: string; icon: typeof Hand; label: string; run: () => void; keepOpen: boolean }[];
+
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) return;
+        // A quick look around as the card opens, like someone glancing up.
+        setGlance(true);
+        if (glanceTimer.current) clearTimeout(glanceTimer.current);
+        glanceTimer.current = setTimeout(() => setGlance(false), 1400);
+      }}
+    >
       <DropdownMenuTrigger
-        data-ai-chip={state}
-        aria-label={title}
-        title={title}
+        data-ai-chip={on ? "on" : "paused"}
+        data-khaga-chip={mood}
+        aria-label={`${t("name")}: ${status}`}
         disabled={busy}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => setHover(false)}
         className={cn(
-          "group/ai relative inline-flex h-8 shrink-0 items-center rounded-full p-px transition-transform duration-150 active:scale-95 disabled:opacity-60",
+          "group/ai relative inline-flex h-8 shrink-0 items-center rounded-full p-px transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-px active:scale-90 disabled:opacity-60",
           on
-            ? "bg-[linear-gradient(120deg,#7c3aed,#2563eb,#06b6d4)] shadow-[0_2px_10px_-2px_rgb(99_102_241/0.45)]"
+            ? "bg-[linear-gradient(120deg,#f28a24,#7c3aed,#2563eb)] shadow-[0_2px_12px_-3px_rgb(124_58_237/0.5)]"
             : "bg-border",
         )}
       >
-        <span className="bg-card group-hover/ai:bg-muted/60 flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors">
-          <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-primary/10" : "bg-muted grayscale")}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KhagaIcon className="size-4" />}
+        <span className="bg-card group-hover/ai:bg-muted/50 flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors">
+          <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-amber-50 dark:bg-amber-500/10" : "bg-muted")}>
+            <KhagaIcon activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
             <span
               aria-hidden
               className={cn(
                 "border-card absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
-                on ? "bg-emerald-500" : "bg-muted-foreground/60",
+                on ? "bg-emerald-500" : mood === "paused" ? "bg-amber-400" : "bg-muted-foreground/50",
               )}
             >
               {on && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/60 motion-reduce:hidden" />}
@@ -321,27 +393,66 @@ function AiChip({
           <span
             className={cn(
               "text-xs font-semibold whitespace-nowrap",
-              on ? "bg-[linear-gradient(120deg,#7c3aed,#2563eb)] bg-clip-text text-transparent" : "text-muted-foreground",
+              on ? "bg-[linear-gradient(120deg,#c2410c,#7c3aed)] bg-clip-text text-transparent" : "text-muted-foreground",
             )}
           >
-            {label}
+            {t("name")}
           </span>
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-52 p-1">
+      <DropdownMenuContent
+        align="end"
+        side="top"
+        sideOffset={8}
+        className="border-border bg-popover w-64 p-1.5 data-open:zoom-in-90 data-open:duration-200 data-open:ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+      >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2 px-2 py-1.5">
-            <KhagaIcon className={cn("size-4 shrink-0", !on && "grayscale")} />
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-[13px] leading-tight font-semibold">{title}</span>
-              <span className="text-muted-foreground block line-clamp-2 text-[11px] leading-snug font-normal" title={detail}>{detail}</span>
+          <DropdownMenuLabel className="px-1.5 pt-1 pb-2 font-normal">
+            <span className="flex items-center gap-2">
+              <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-full ring-1", on ? "bg-amber-50 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30" : "bg-muted ring-border")}>
+                <KhagaIcon activity={activity} className={cn("size-6", !on && "opacity-70 grayscale")} />
+              </span>
+              <span className="min-w-0">
+                <span className="text-foreground block text-[13px] leading-tight font-semibold">{t("name")}</span>
+                <span className="text-muted-foreground flex items-center gap-1 text-[11px] leading-tight">
+                  <span aria-hidden className={cn("size-1.5 rounded-full", on ? "bg-emerald-500" : mood === "paused" ? "bg-amber-400" : "bg-muted-foreground/50")} />
+                  {status}
+                </span>
+              </span>
+            </span>
+            {/* Khaga speaking: its status in its own words, or the summary it just read. */}
+            <span
+              data-khaga-says
+              aria-live="polite"
+              className="bg-muted/70 text-foreground mt-2 block max-h-40 overflow-y-auto rounded-2xl rounded-tl-sm px-3 py-2 text-xs leading-snug whitespace-pre-wrap"
+            >
+              {summary.kind === "loading" && <Loader2 className="text-muted-foreground mr-1.5 inline size-3 animate-spin align-[-2px]" />}
+              {bubble}
+              {summary.kind === "done" && summary.next && (
+                <span className="text-muted-foreground mt-1.5 block">{t("nextStep", { step: summary.next })}</span>
+              )}
+              {summary.kind === "done" && <span className="text-muted-foreground mt-1.5 block text-[10px]">{t("staffOnly")}</span>}
             </span>
           </DropdownMenuLabel>
-          <DropdownMenuItem onClick={onAction} disabled={busy} className="min-h-8 gap-2 font-medium">
-            <ActionIcon className="size-4" />
-            {action}
-          </DropdownMenuItem>
+          {helpers.map(({ key, icon: Icon, label, run, keepOpen }) => (
+            <DropdownMenuItem
+              key={key}
+              data-khaga-action={key}
+              closeOnClick={!keepOpen}
+              disabled={working}
+              onClick={run}
+              className="min-h-8 gap-2"
+            >
+              <Icon className="size-4 text-violet-600 dark:text-violet-400" />
+              {label}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
+        {helpers.length > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuItem data-khaga-action={on ? "takeOver" : "handBack"} onClick={onToggle} disabled={busy} className="min-h-8 gap-2 font-medium">
+          {on ? <Hand className="size-4" /> : <Undo2 className="size-4" />}
+          {on ? t("takeOver") : t("handBack")}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

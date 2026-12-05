@@ -847,6 +847,25 @@
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
     },
+    "khaga": {
+      "name": "Khaga",
+      "statusOn": "대신 답하는 중",
+      "statusPaused": "물러나 있음",
+      "statusOwned": "듣는 중",
+      "lineOn": "이 채팅의 새 메시지에 제가 답하고 있어요.",
+      "linePaused": "잠시 물러났어요. 이 채팅은 팀이 맡고 있어요.",
+      "lineOwned": "팀원이 이 채팅을 맡고 있어서 조용히 있을게요.",
+      "lineHandoff": "이 채팅을 팀에 넘겼어요: {summary}",
+      "suggest": "답장 제안",
+      "catchUp": "요약해 줘",
+      "translate": "고객 메시지 번역",
+      "takeOver": "제가 맡을게요",
+      "handBack": "Khaga에게 돌려주기",
+      "reading": "채팅을 읽는 중…",
+      "summaryFailed": "지금은 이 채팅을 요약할 수 없어요.",
+      "nextStep": "다음: {step}",
+      "staffOnly": "팀에게만 보여요."
+    },
     "sendForm": {
       "title": "양식 보내기",
       "form": "양식",

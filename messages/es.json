@@ -847,6 +847,25 @@
       "updateError": "No se pudo actualizar el asistente de IA.",
       "networkError": "No se pudo conectar con el servidor."
     },
+    "khaga": {
+      "name": "Khaga",
+      "statusOn": "Respondiendo por ti",
+      "statusPaused": "En pausa",
+      "statusOwned": "Escuchando",
+      "lineOn": "Estoy respondiendo los nuevos mensajes de este chat.",
+      "linePaused": "Me he hecho a un lado. Tu equipo lleva este chat.",
+      "lineOwned": "Un compañero lleva este chat, así que me quedo en silencio.",
+      "lineHandoff": "Pasé este chat al equipo: {summary}",
+      "suggest": "Sugerir una respuesta",
+      "catchUp": "Ponme al día",
+      "translate": "Traducir su mensaje",
+      "takeOver": "Yo me encargo",
+      "handBack": "Devolver a Khaga",
+      "reading": "Leyendo el chat…",
+      "summaryFailed": "No pude resumir este chat ahora.",
+      "nextStep": "Siguiente: {step}",
+      "staffOnly": "Solo tu equipo ve esto."
+    },
     "sendForm": {
       "title": "Enviar un formulario",
       "form": "Formulario",

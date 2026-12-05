@@ -2145,8 +2145,10 @@ export function MessageThread({
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
-        aiControl={<AiThreadBanner
+        aiControl={(tools) => <AiThreadBanner
             variant="chip"
+            tools={tools}
+            canSummarize={canSendMessages && (assist?.summary.ok ?? false)}
             conversationId={conversation.id}
             disabled={conversation.ai_autoreply_disabled ?? false}
             channel={conversation.channel}
