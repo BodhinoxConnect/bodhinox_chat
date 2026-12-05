@@ -3,6 +3,7 @@
 import './inbox.css';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { WindowRing, WindowStrip, WINDOW_TEXT, rowWindow } from './session-rail';
+import { PIN_LIMIT, usePinnedChats } from './pinned-chats';
 import { createPortal } from 'react-dom';
 import { useHeaderSlot } from '@/components/layout/header-slot';
 import { useMatchMedia } from '@/hooks/use-match-media';
@@ -86,6 +87,8 @@ import {
   Clock,
   AlertTriangle,
   Star,
+  Pin,
+  PinOff,
   UserRound,
   Tag as TagIcon,
   Building2,
@@ -220,6 +223,8 @@ interface ConversationListProps {
 
 /** What a row's context menu can do. */
 export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen';
+/** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
+type RowMenuAction = RowAction | 'pin' | 'unpin';
 
 /** The most conversations one "Select all" action reaches (bulk-actions.ts MAX_BULK_CONVERSATIONS). */
 const MAX_BULK = 5000;
@@ -594,6 +599,9 @@ export function ConversationList({
   // Create and delete labels and tags from the rail. Labels: agents and above, through
   // /api/inbox/labels. Tags: admins and above (the tags resource's write role), as in Settings.
   const { user, accountId, canSendMessages, canManageMembers } = useAuth();
+  // Pinned chats lead the avatar strip; saved in this browser for this member.
+  const pins = usePinnedChats(accountId, user?.id);
+  const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
   const confirm = useConfirm();
   const tLabels = useTranslations('Inbox.labels');
   const tTags = useTranslations('Settings.tagsAndFields');
@@ -1062,6 +1070,11 @@ export function ConversationList({
   }, [activeConversationId, onSelect]);
 
   const [rowMenu, setRowMenu] = useState<{ conversation: Conversation; x: number; y: number } | null>(null);
+  // The pinned chats this list has loaded, in pin order (newest pin first).
+  const pinnedConversations = useMemo(() => {
+    const byId = new Map(conversations.map((c) => [c.id.toLowerCase(), c]));
+    return pins.ids.map((id) => byId.get(id)).filter((c): c is Conversation => !!c);
+  }, [conversations, pins.ids]);
   const remindersById = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of folders?.reminders ?? []) {
@@ -1077,7 +1090,14 @@ export function ConversationList({
   const desktop = useMatchMedia('(min-width: 1024px)');
   const stripInHeader = desktop && headerSlot !== null;
   const windowStrip = (
-    <WindowStrip conversations={filtered} now={now} activeConversationId={activeConversationId} onSelect={handleSelect} compact={stripInHeader} />
+    <WindowStrip
+      conversations={filtered}
+      pinned={pinnedConversations}
+      now={now}
+      activeConversationId={activeConversationId}
+      onSelect={handleSelect}
+      compact={stripInHeader}
+    />
   );
 
   const searchField = (className?: string, header = false) => (
@@ -1825,6 +1845,8 @@ export function ConversationList({
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
+                pinned={pinnedSet.has(conv.id.toLowerCase())}
+                pinnedLabel={t('pinned')}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
                 optedOutLabel={tConsent('optedOut')}
@@ -1883,10 +1905,15 @@ export function ConversationList({
           x={rowMenu.x}
           y={rowMenu.y}
           conversation={rowMenu.conversation}
+          pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
             setRowMenu(null);
+            if (action === 'pin' || action === 'unpin') {
+              if (!pins.setPinned(target.id, action === 'pin')) toast.error(t('pinLimit', { count: PIN_LIMIT }));
+              return;
+            }
             onRowAction(target, action);
           }}
         />
@@ -1904,14 +1931,17 @@ function RowContextMenu({
   x,
   y,
   conversation,
+  pinned,
   onClose,
   onAction,
 }: {
   x: number;
   y: number;
   conversation: Conversation;
+  /** Pinned to the front of the avatar strip (this browser). */
+  pinned: boolean;
   onClose: () => void;
-  onAction: (action: RowAction) => void;
+  onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
   const ref = useRef<HTMLDivElement>(null);
@@ -1939,7 +1969,8 @@ function RowContextMenu({
   }, [onClose]);
   const unread = conversation.unread_count > 0;
   const closed = conversation.status === 'closed';
-  const items: { action: RowAction; label: string; icon: ReactNode }[] = [
+  const items: { action: RowMenuAction; label: string; icon: ReactNode }[] = [
+    { action: pinned ? 'unpin' : 'pin', label: pinned ? t('unpin') : t('pin'), icon: pinned ? <PinOff className="size-4" /> : <Pin className="size-4" /> },
     { action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> },
     { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
     { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
@@ -2095,6 +2126,9 @@ interface ConversationItemProps {
   igAccounts: InstagramAccountOption[];
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
+  /** Pinned to the front of the avatar strip (this browser). */
+  pinned?: boolean;
+  pinnedLabel?: string;
   /** Stage 5: its labels, in name order. */
   labels?: ConversationLabel[];
   favouriteLabel?: string;
@@ -2136,6 +2170,8 @@ function ConversationItem({
   numbers,
   igAccounts,
   favourite = false,
+  pinned = false,
+  pinnedLabel,
   labels = NO_LABELS,
   favouriteLabel,
   optedOutLabel,
@@ -2224,6 +2260,9 @@ function ConversationItem({
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-foreground flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
             <span className="truncate">{displayName}</span>
+            {pinned && (
+              <Pin className="text-muted-foreground h-3 w-3 shrink-0 rotate-45" aria-label={pinnedLabel} data-row-pinned />
+            )}
             {favourite && (
               <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-label={favouriteLabel} />
             )}

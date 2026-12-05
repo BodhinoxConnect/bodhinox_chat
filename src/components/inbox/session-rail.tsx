@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
 import { getSessionWindow } from '@/lib/inbox/session';
@@ -47,17 +47,21 @@ export function rowWindow(lastCustomerMessageAt: string | null | undefined, now:
 export const WINDOW_STRIP_MAX = 10;
 
 /**
- * A strip of avatars for the chats waiting on a reply while their window is open: the ten
- * closest to closing first. Hidden when none are waiting.
+ * A strip of avatars: the member's pinned chats first (with a pin), then the chats waiting
+ * on a reply while their window is open, the ten closest to closing first. Hidden when
+ * there are neither.
  */
 export function WindowStrip({
   conversations,
+  pinned = [],
   now,
   activeConversationId,
   onSelect,
   compact = false,
 }: {
   conversations: Conversation[];
+  /** The member's pinned chats, in pin order; always shown first. */
+  pinned?: Conversation[];
   now: number;
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
@@ -65,7 +69,7 @@ export function WindowStrip({
   compact?: boolean;
 }) {
   const t = useTranslations('Inbox.conversationList');
-  const open = useMemo(
+  const waiting = useMemo(
     () =>
       conversations
         .map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now) }))
@@ -81,6 +85,14 @@ export function WindowStrip({
         .slice(0, WINDOW_STRIP_MAX),
     [conversations, now]
   );
+  // Pinned first (a closed window shows a plain ring), then the waiting chats not already pinned.
+  const open = useMemo(() => {
+    const pinnedIds = new Set(pinned.map((c) => c.id));
+    return [
+      ...pinned.map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now), pinned: true })),
+      ...waiting.filter(({ conversation }) => !pinnedIds.has(conversation.id)).map((x) => ({ ...x, pinned: false })),
+    ];
+  }, [pinned, waiting, now]);
   // Arrows at both ends when the avatars do not all fit: nothing is cut or faded,
   // and each arrow is dimmed once that end is reached.
   const listRef = useRef<HTMLUListElement>(null);
@@ -153,13 +165,15 @@ export function WindowStrip({
         style={fitWidth === null ? undefined : { width: fitWidth }}
         className="flex min-w-0 shrink-0 snap-x snap-mandatory gap-1.5 overflow-x-auto [scrollbar-width:none]"
       >
-        {open.map(({ conversation, w }) => {
+        {open.map(({ conversation, w, pinned: isPinned }) => {
           const contact = conversation.contact;
           const name = contact?.name || (contact ? contactHandle(contact) : '') || '?';
-          const label = t('windowStripItem', { name, time: w.left });
+          const label = isPinned
+            ? w ? t('windowStripPinnedItem', { name, time: w.left }) : t('windowStripPinned', { name })
+            : t('windowStripItem', { name, time: w!.left });
           const isActive = conversation.id === activeConversationId;
           return (
-            <li key={conversation.id} className="shrink-0 snap-start">
+            <li key={conversation.id} data-strip-pinned={isPinned ? '' : undefined} className="shrink-0 snap-start">
               <button
                 type="button"
                 onClick={() => onSelect(conversation)}
@@ -171,17 +185,19 @@ export function WindowStrip({
                 <span className="relative flex size-10 items-center justify-center">
                   <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
                     <circle cx="22" cy="22" r="20" fill="none" strokeWidth="3" className="stroke-border" />
-                    <circle
-                      cx="22"
-                      cy="22"
-                      r="20"
-                      fill="none"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      pathLength={100}
-                      strokeDasharray={`${Math.max(2, w.share * 100)} 100`}
-                      className={RING[w.urgency]}
-                    />
+                    {w && (
+                      <circle
+                        cx="22"
+                        cy="22"
+                        r="20"
+                        fill="none"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        pathLength={100}
+                        strokeDasharray={`${Math.max(2, w.share * 100)} 100`}
+                        className={RING[w.urgency]}
+                      />
+                    )}
                   </svg>
                   <span
                     className={cn(
@@ -193,6 +209,11 @@ export function WindowStrip({
                     {initials(name)}
                   </span>
                   <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -right-0.5 size-3.5 ring-2" />
+                  {isPinned && (
+                    <span aria-hidden className="bg-foreground text-background ring-background absolute -top-0.5 -left-0.5 grid size-3.5 place-items-center rounded-full ring-2">
+                      <Pin className="size-2 rotate-45" />
+                    </span>
+                  )}
                 </span>
                 {!compact && <span className="text-foreground mt-0.5 w-full truncate text-center text-[11px] leading-none">{name.split(' ')[0]}</span>}
               </button>
