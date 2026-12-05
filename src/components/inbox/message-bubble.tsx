@@ -535,7 +535,40 @@ export function MessageBubble({
     };
   }, [infoOpen]);
   const fullTime = formatter.dateTime(new Date(message.created_at), { dateStyle: 'medium', timeStyle: 'short' });
-  const infoState = !isAgent ? 'received' : message.status;
+  // Hover (with a short delay) or tap opens the card; leaving the message closes it.
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHover = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = null; };
+  useEffect(() => clearHover, []);
+  const hoverIn = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    hoverTimer.current = setTimeout(() => setInfoOpen(true), 250);
+  };
+  const hoverOut = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    setInfoOpen(false);
+  };
+  // The delivery steps: each one reached is lit; only the send time is stored,
+  // so it is the one step with a date.
+  const STEPS = ['sent', 'delivered', 'read'] as const;
+  const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
+  const infoRows: { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean }[] = !isAgent
+    ? [{ key: 'received', icon: <CheckCheck className="h-3 w-3" />, label: t('info.received'), time: fullTime, lit: true }]
+    : message.status === 'sending' || message.status === 'unknown'
+      ? [{ key: message.status, icon: <StatusIcon status={message.status} />, label: t(`info.${message.status}`), time: fullTime, lit: true }]
+      : [
+          ...STEPS.map((step, index) => ({
+            key: step,
+            icon: step === 'sent' ? <Check className="h-3 w-3" /> : <CheckCheck className={cn('h-3 w-3', step === 'read' && index <= reached && 'text-blue-500')} />,
+            label: t(`info.${step}`),
+            time: step === 'sent' ? fullTime : undefined,
+            lit: index <= reached,
+          })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          ...(message.status === 'failed'
+            ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
+            : []),
+        ];
 
   if (channel === 'instagram') {
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
@@ -579,7 +612,7 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div ref={bubbleRef} className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
         onClick={toggleInfo}
         className={cn(
@@ -625,16 +658,20 @@ export function MessageBubble({
           role="status"
           aria-hidden={!infoOpen}
           className={cn(
-            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-40 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
+            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
             isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
             infoOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'
           )}
         >
-          <div className="flex items-center gap-1.5 font-semibold">
-            {isAgent ? <StatusIcon status={message.status} /> : <CheckCheck className="text-muted-foreground h-3 w-3" />}
-            {t(`info.${infoState}`)}
-          </div>
-          <div className="text-muted-foreground mt-0.5 tabular-nums">{fullTime}</div>
+          <ul className="space-y-1.5">
+            {infoRows.map((row) => (
+              <li key={row.key} data-info-step={row.key} className={cn('flex items-center gap-2', !row.lit && 'opacity-40')}>
+                <span className="text-muted-foreground inline-flex w-3 justify-center">{row.icon}</span>
+                <span className="font-semibold">{row.label}</span>
+                {row.time && <span className="text-muted-foreground ml-auto pl-3 tabular-nums">{row.time}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
       {failure && (
