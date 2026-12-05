@@ -1,8 +1,11 @@
 'use client';
 
 // The agent editor (AI page, Agents tab): one sheet with name, role, goal and
-// instructions, tone, channels, handover rules and working hours, as in the
-// prototype. Saves through POST /api/ai/agents or PATCH /api/ai/agents/:id.
+// instructions, tone, handover rules, working hours and "Where this agent
+// answers" (the numbers and Instagram accounts, saved at once through
+// PUT /api/ai/agents/:id/accounts). A new agent picks its channels; after it
+// is created the list chooses the exact accounts. Saves the rest through
+// POST /api/ai/agents or PATCH /api/ai/agents/:id.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -18,6 +21,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
+import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import {
   AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode,
@@ -27,13 +32,16 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: {
+export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
   takenNames: readonly string[];
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
+  /** Hears "Where this agent answers" changes (the cards' counts). */
+  onChannelsChange?: (view: AiChannelsView) => void;
+  onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio');
   const [form, setForm] = useState<AgentForm>(() => formFrom(agent));
@@ -42,7 +50,8 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
   const set = <K extends keyof AgentForm>(key: K, value: AgentForm[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = async () => {
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name) });
+    // An existing agent's channels follow "Where this agent answers", never this form.
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -113,6 +122,13 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
               </SelectContent>
             </Select>
           </div>
+          {agent ? (
+            <section className="space-y-2" aria-labelledby="agent-where-label">
+              <h3 id="agent-where-label" className="text-sm font-medium">{t('where.agentTitle')}</h3>
+              <WhereAiAnswers agentId={agent.id} onChange={onChannelsChange} onOpenSetup={onOpenSetup ? () => { onOpenChange(false); onOpenSetup(); } : undefined} />
+            </section>
+          ) : (
+            <>
           <div className="space-y-1.5">
             <span className="text-sm font-medium" id="agent-channels-label">{t('editor.channels')}</span>
             <div className="flex flex-wrap gap-2" role="group" aria-labelledby="agent-channels-label">
@@ -131,6 +147,9 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
             </div>
             {err('channels', t('editor.errors.channels'))}
           </div>
+            <p className="text-xs text-muted-foreground">{t('where.newAgentHint')}</p>
+            </>
+          )}
 
           <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
             <legend className="px-1.5 text-xs font-semibold text-muted-foreground">{t('editor.handoffLegend')}</legend>

@@ -101,8 +101,10 @@ export interface AgentStats {
 }
 
 export type AgentErrorCode = 'forbidden' | 'invalid_input' | 'not_found' | 'name_taken' | 'limit_reached' | 'default_agent'
+  | 'not_configured' | 'account_disconnected'
 const STATUS: Record<AgentErrorCode, number> = {
   forbidden: 403, invalid_input: 400, not_found: 404, name_taken: 409, limit_reached: 409, default_agent: 409,
+  not_configured: 409, account_disconnected: 409,
 }
 
 export class AgentError extends Error {
@@ -181,14 +183,20 @@ export function withinHours(hours: AgentHours, minutes: number): boolean {
 export type AgentChoice = Pick<AiAgent, 'id' | 'enabled' | 'channels' | 'hours'>
 
 /**
- * The one agent that answers: the previous agent of the conversation when it
- * is still eligible, otherwise the first eligible agent in list order.
+ * The one agent that answers. Eligible: on, has the channel, inside its hours,
+ * and not switched off for the conversation's number or Instagram account
+ * (`bindings`: agent id -> the stored choice for that account; no entry is the
+ * default). An agent chosen explicitly for the account wins over agents that
+ * cover it only by default. Within that group: the previous agent of the
+ * conversation when it is in it, otherwise the first in list order.
  */
-export function chooseAgent<T extends AgentChoice>(agents: readonly T[], channel: AgentChannel, minutes: number, previousAgentId: string | null): T | null {
-  const eligible = (a: T) => a.enabled && a.channels.includes(channel) && withinHours(a.hours, minutes)
-  const previous = previousAgentId ? agents.find((a) => a.id === previousAgentId) : undefined
-  if (previous && eligible(previous)) return previous
-  return agents.find(eligible) ?? null
+export function chooseAgent<T extends AgentChoice>(agents: readonly T[], channel: AgentChannel, minutes: number, previousAgentId: string | null,
+  bindings: ReadonlyMap<string, boolean> = new Map()): T | null {
+  const eligible = agents.filter((a) => a.enabled && a.channels.includes(channel) && withinHours(a.hours, minutes) && bindings.get(a.id) !== false)
+  const explicit = eligible.filter((a) => bindings.get(a.id) === true)
+  const group = explicit.length ? explicit : eligible
+  const previous = previousAgentId ? group.find((a) => a.id === previousAgentId) : undefined
+  return previous ?? group[0] ?? null
 }
 
 /**
@@ -210,13 +218,13 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
   to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, enabled, is_default, position, created_at, updated_at`
 
-interface AgentRow {
+export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
   hours_mode: string; hours_from: string | null; hours_to: string | null; handoff_rules: unknown
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
-function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
+export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
   const mode = (HOURS_MODES as readonly string[]).includes(r.hours_mode) ? (r.hours_mode as HoursMode) : 'always'
   const own = {
     instructions: r.instructions,
@@ -238,7 +246,7 @@ function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
   }
 }
 
-async function selectAgents(tx: TenantTransaction, accountId: string): Promise<AgentRow[]> {
+export async function selectAgents(tx: TenantTransaction, accountId: string): Promise<AgentRow[]> {
   return tx.$queryRawUnsafe<AgentRow[]>(
     `SELECT ${COLUMNS} FROM ai_agents WHERE account_id=$1::uuid ORDER BY position, created_at, id LIMIT ${MAX_AGENTS + 5}`, accountId)
 }
@@ -250,7 +258,7 @@ async function selectAgent(tx: TenantTransaction, accountId: string, id: string,
 }
 
 /** Creates the default agent when the workspace has no agents yet (admin transaction). */
-async function ensureDefaultAgent(tx: TenantTransaction, accountId: string, userId: string | null): Promise<void> {
+export async function ensureDefaultAgent(tx: TenantTransaction, accountId: string, userId: string | null): Promise<void> {
   await tx.$executeRaw`INSERT INTO ai_agents(account_id, name, role, enabled, is_default, position, created_by)
     SELECT ${accountId}::uuid, ${DEFAULT_AGENT_NAME}, 'general', true, true, 0, ${userId}::uuid
     WHERE NOT EXISTS (SELECT 1 FROM ai_agents WHERE account_id=${accountId}::uuid)
@@ -496,16 +504,51 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
 export type AgentPick =
   | { kind: 'legacy' }
   | { kind: 'agent'; agent: AiAgent }
-  | { kind: 'none' }
+  /** accountOff: an agent would answer, but every such agent is switched off for this number or account. */
+  | { kind: 'none'; accountOff?: true }
+
+/**
+ * The conversation's own number or Instagram account: its row id, or null when
+ * it has none. An old WhatsApp conversation with no number is the workspace's
+ * default number (else its only connected number), as sending resolves it.
+ */
+export async function conversationAccountTx(tx: TenantTransaction, accountId: string, conversationId: string):
+  Promise<{ channel: AgentChannel; id: string } | null> {
+  const [conv] = await tx.$queryRaw<{ channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null }[]>`
+    SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id
+    FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
+  if (!conv) return null
+  if (conv.channel === 'instagram') return conv.instagram_account_id ? { channel: 'instagram', id: conv.instagram_account_id } : null
+  if (conv.whatsapp_config_id) return { channel: 'whatsapp', id: conv.whatsapp_config_id }
+  const numbers = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`
+    SELECT id::text AS id, is_default FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND NOT (status='disconnected' AND access_token='')
+    ORDER BY is_default DESC, created_at, id LIMIT 2`
+  return numbers[0] && (numbers[0].is_default || numbers.length === 1) ? { channel: 'whatsapp', id: numbers[0].id } : null
+}
+
+/** The stored per-account choices for one number or Instagram account: agent id -> on/off. */
+export async function accountBindingsTx(tx: TenantTransaction, accountId: string, account: { channel: AgentChannel; id: string } | null):
+  Promise<Map<string, boolean>> {
+  if (!account) return new Map()
+  const rows = account.channel === 'whatsapp'
+    ? await tx.$queryRaw<{ agent_id: string; enabled: boolean }[]>`SELECT agent_id::text AS agent_id, enabled FROM ai_agent_account_bindings
+        WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${account.id}::uuid`
+    : await tx.$queryRaw<{ agent_id: string; enabled: boolean }[]>`SELECT agent_id::text AS agent_id, enabled FROM ai_agent_account_bindings
+        WHERE account_id=${accountId}::uuid AND instagram_account_id=${account.id}::uuid`
+  return new Map(rows.map((r) => [r.agent_id, r.enabled]))
+}
 
 /**
  * The agent that answers this conversation now (worker transaction).
  * 'legacy': the workspace has no agents (the single legacy agent answers);
- * 'none': agents exist but none is on for this channel at this hour.
+ * 'none': agents exist but none is on for this channel, this hour and this
+ * conversation's number or Instagram account.
  */
 export async function pickAgentTx(tx: TenantTransaction, accountId: string, channel: AgentChannel, conversationId: string, now: Date = new Date()): Promise<AgentPick> {
   const rows = await selectAgents(tx, accountId)
   if (!rows.length) return { kind: 'legacy' }
+  const bindings = await accountBindingsTx(tx, accountId, await conversationAccountTx(tx, accountId, conversationId))
   const timeZone = await workspaceTimezone(tx, accountId)
   const [previous] = await tx.$queryRaw<{ agent_id: string | null }[]>`
     SELECT agent_id::text AS agent_id FROM ai_reply_events
@@ -513,8 +556,10 @@ export async function pickAgentTx(tx: TenantTransaction, accountId: string, chan
     ORDER BY created_at DESC LIMIT 1`
   const profile = await loadAgentProfileTx(tx, accountId)
   const agents = rows.map((r) => toAgent(r, profile))
-  const chosen = chooseAgent(agents, channel, localMinutes(now, timeZone), previous?.agent_id ?? null)
-  return chosen ? { kind: 'agent', agent: chosen } : { kind: 'none' }
+  const minutes = localMinutes(now, timeZone)
+  const chosen = chooseAgent(agents, channel, minutes, previous?.agent_id ?? null, bindings)
+  if (chosen) return { kind: 'agent', agent: chosen }
+  return bindings.size && chooseAgent(agents, channel, minutes, null) ? { kind: 'none', accountOff: true } : { kind: 'none' }
 }
 
 /** pickAgentTx on the worker role (the auto-reply path). Throws on a database failure (fail closed). */

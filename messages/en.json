@@ -19894,12 +19894,71 @@
     }
   },
   "AiStudio": {
+    "where": {
+      "title": "Where the AI answers",
+      "intro": "Turn the AI on or off for each WhatsApp number and Instagram account, and choose the agent that answers there.",
+      "agentTitle": "Where this agent answers",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "No WhatsApp number connected.",
+      "noInstagram": "No Instagram account connected.",
+      "connect": "Connect",
+      "instagramPlan": "Instagram is not in your plan.",
+      "seePlans": "See plans",
+      "defaultNote": "New numbers and accounts you connect later are answered by default.",
+      "agentDefaultNote": "New numbers and accounts you connect later are answered by this agent.",
+      "pickAgent": "Agent that answers on {name}",
+      "toggle": "AI answers on {name}",
+      "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
+      "needsPageLink": "Open Channels settings",
+      "openSetup": "Open Setup",
+      "saved": "Saved.",
+      "failed": "Could not save. Try again.",
+      "loadFailed": "Could not load where the AI answers.",
+      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
+      "blocked": {
+        "read_only": "Only admins can change where the AI answers.",
+        "not_set_up": "Not set up: add a model in Setup first.",
+        "plan": "Your plan does not include AI replies.",
+        "paused": "AI is paused for the whole workspace."
+      },
+      "state": {
+        "on": "AI answers here with {agent}",
+        "onMore": "AI answers here with {agent}, and {count} more by hours",
+        "off": "Off: messages go to your team",
+        "noAgent": "On, but its agent is switched off in Agents",
+        "notSetUp": "Not set up: add a model in Setup",
+        "plan": "Your plan does not include AI replies",
+        "paused": "Paused: the AI is off for the whole workspace",
+        "instagramPlan": "Instagram is not in your plan",
+        "disconnected": "Disconnected. Reconnect to use.",
+        "agentOn": "This agent answers here",
+        "agentOnButOff": "Chosen, but this agent is switched off",
+        "agentOff": "This agent does not answer here",
+        "agentOffElse": "{agent} answers here"
+      }
+    },
+    "master": {
+      "line": "AI answers customers: {state}",
+      "on": "On",
+      "off": "Off",
+      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
+      "hintOff": "Paused: messages go to your team.",
+      "notSetUp": "Not set up: add a model in Setup.",
+      "plan": "Your plan does not include AI replies.",
+      "openSetup": "Open Setup",
+      "toastOn": "The AI is answering customers.",
+      "toastOff": "The AI is paused.",
+      "failed": "Could not change the AI switch. Try again."
+    },
+    "setupHelpers": "Helpers",
     "title": "AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
     "newAgent": "New agent",
     "addSource": "Add source",
     "sectionsLabel": "AI sections",
     "tabs": {
+      "channels": "Channels",
       "agents": "Agents",
       "knowledge": "Knowledge",
       "features": "Assistant features",
@@ -19917,6 +19976,7 @@
       "failed": "That did not work. Try again."
     },
     "agents": {
+      "count": "{channel} {on} of {total}",
       "filterAll": "All",
       "filterOn": "On",
       "filterOff": "Off",
@@ -19986,6 +20046,8 @@
         "loadFailed": "The agents could not be loaded."
       },
       "errors": {
+        "not_configured": "Add a model in Setup first.",
+        "account_disconnected": "This number or account is disconnected. Reconnect it first.",
         "forbidden": "Only admins can change agents.",
         "invalid_input": "Check the agent's details and try again.",
         "not_found": "This agent no longer exists.",
@@ -21072,6 +21134,8 @@
       "ai": "AI assistant",
       "ai-setup": "AI provider and model",
       "ai-knowledge": "AI knowledge",
+      "ai-channels": "Where the AI answers",
+      "ai-activity": "AI activity",
       "ai-usage": "AI usage",
       "integrations": "Integrations",
       "payments": "Payments",

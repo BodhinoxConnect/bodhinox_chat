@@ -365,6 +365,20 @@ describe('auto-reply with several agents', () => {
     expect(h.recordReplyEvent).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'skipped', reason: 'no_agent' }))
   })
 
+  it('records a once-a-day channel_off row, calls no model and sends nothing when the AI is off for this number', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    h.pickAgent.mockResolvedValue({ kind: 'none', accountOff: true })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.buildConversationContext).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).toHaveBeenCalledWith({ accountId: 'acct-1', conversationId: 'conv-1', contactId: expect.anything(), reason: 'channel_off' })
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+    // Reason codes only in the logs: no customer text.
+    expect(JSON.stringify(log.mock.calls)).not.toContain('ship')
+    log.mockRestore()
+  })
+
   it("replies with the chosen agent's own instructions and name, and records the agent", async () => {
     h.loadAgentProfileTx.mockResolvedValue(profile({}, { business_name: 'Acme Tea', instructions: 'Workspace instructions.' }))
     h.pickAgent.mockResolvedValue({ kind: 'agent', agent: agent() })
