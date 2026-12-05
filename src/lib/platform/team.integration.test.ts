@@ -3,7 +3,10 @@
 // duplicate (any case) and your own email; role change and removal refuse your
 // own row and unknown or removed rows; each change writes one platform audit
 // row; a removed member has no role; the list shows env owners read-only with
-// account and two-step state. Runs only against an isolated *test* database.
+// account and two-step state. A role change or removal re-checks, under the staff
+// lock, that a non-owner actor is still an active super_admin, and never demotes or
+// removes the last super_admin while no env owner exists.
+// Runs only against an isolated *test* database.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -24,6 +27,9 @@ const boss = `boss-${tag}@bodhinox.test`, owner = `owner-${tag}@bodhinox.test`;
 const member = `member-${tag}@bodhinox.test`, later = `later-${tag}@bodhinox.test`;
 const memberUser = randomUUID();
 const denied = expect.objectContaining({ code: '42501' });
+// boss is an env owner (PLATFORM_ADMIN_EMAILS), as the server computes it.
+const asOwner = { actorIsOwner: true, envOwner: true };
+const asStaff = { actorIsOwner: false, envOwner: true };
 const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: { platformCode?: string; message?: string }) => e.platformCode ?? e.message);
 let db: pg.Client, app: pg.Client, worker: pg.Client, auth: pg.Client, platform: pg.Client;
 
@@ -98,11 +104,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
 
   it('changes a role (not your own), audits it, and is a no-op for the same role', async () => {
     const id = (await platformStaffList([])).find((r) => r.email === member)!.id!;
-    expect(await code(platformStaffSetRole({ adminEmail: member, id, role: 'super_admin', reason: 'Promote myself' }))).toBe('staff_self');
-    expect(await code(platformStaffSetRole({ adminEmail: boss, id: randomUUID(), role: 'billing', reason: 'Nobody' }))).toBe('unknown_staff');
-    expect(await code(platformStaffSetRole({ adminEmail: boss, id, role: 'billing', reason: '' }))).toBe('reason_required');
-    expect(await platformStaffSetRole({ adminEmail: boss, id, role: 'billing', reason: 'Moves to billing' })).toBe(true);
-    expect(await platformStaffSetRole({ adminEmail: boss, id, role: 'billing', reason: 'Moves to billing' })).toBe(false);
+    // A support member is no super_admin: refused before anything else; as a (hypothetical) owner, still not their own row.
+    expect(await code(platformStaffSetRole({ ...asStaff, adminEmail: member, id, role: 'super_admin', reason: 'Promote myself' }))).toBe('platform_forbidden');
+    expect(await code(platformStaffSetRole({ ...asOwner, adminEmail: member, id, role: 'super_admin', reason: 'Promote myself' }))).toBe('staff_self');
+    expect(await code(platformStaffSetRole({ ...asOwner, adminEmail: boss, id: randomUUID(), role: 'billing', reason: 'Nobody' }))).toBe('unknown_staff');
+    expect(await code(platformStaffSetRole({ ...asOwner, adminEmail: boss, id, role: 'billing', reason: '' }))).toBe('reason_required');
+    expect(await platformStaffSetRole({ ...asOwner, adminEmail: boss, id, role: 'billing', reason: 'Moves to billing' })).toBe(true);
+    expect(await platformStaffSetRole({ ...asOwner, adminEmail: boss, id, role: 'billing', reason: 'Moves to billing' })).toBe(false);
     expect(await platformStaffRole(member)).toBe('billing');
     expect((await audit(id)).map((r) => [r.action, r.detail])).toEqual([
       ['staff.added', { email: member, role: 'support' }],
@@ -112,15 +120,55 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
 
   it('removes (not yourself), after which the role is gone and the email can be added again', async () => {
     const id = (await platformStaffList([])).find((r) => r.email === member)!.id!;
-    expect(await code(platformStaffRemove({ adminEmail: member.toUpperCase(), id, reason: 'Leaving' }))).toBe('staff_self');
-    await platformStaffRemove({ adminEmail: boss, id, reason: 'Left the company' });
+    expect(await code(platformStaffRemove({ ...asOwner, adminEmail: member.toUpperCase(), id, reason: 'Leaving' }))).toBe('staff_self');
+    await platformStaffRemove({ ...asOwner, adminEmail: boss, id, reason: 'Left the company' });
     expect(await platformStaffRole(member)).toBeNull();
-    expect(await code(platformStaffRemove({ adminEmail: boss, id, reason: 'Again' }))).toBe('unknown_staff');
-    expect(await code(platformStaffSetRole({ adminEmail: boss, id, role: 'support', reason: 'Back?' }))).toBe('unknown_staff');
+    expect(await code(platformStaffRemove({ ...asOwner, adminEmail: boss, id, reason: 'Again' }))).toBe('unknown_staff');
+    expect(await code(platformStaffSetRole({ ...asOwner, adminEmail: boss, id, role: 'support', reason: 'Back?' }))).toBe('unknown_staff');
     expect((await audit(id)).at(-1)).toMatchObject({ action: 'staff.removed', reason: 'Left the company', detail: { email: member, role: 'billing' } });
     expect((await db.query('SELECT removed_at FROM platform_staff WHERE id=$1', [id])).rows[0].removed_at).toBeInstanceOf(Date);
     const again = await platformStaffAdd({ adminEmail: boss, email: member, role: 'support', reason: 'Rejoined' });
     expect(again).not.toBe(id);
     expect(await platformStaffRole(member)).toBe('support');
+  });
+
+  it('re-checks a staff actor under the lock: a demoted super_admin is refused, a current one may act', async () => {
+    const chief = `chief-${tag}@bodhinox.test`, deputy = `deputy-${tag}@bodhinox.test`;
+    const chiefId = await platformStaffAdd({ adminEmail: boss, email: chief, role: 'super_admin', reason: 'Runs the console' });
+    const deputyId = await platformStaffAdd({ adminEmail: boss, email: deputy, role: 'support', reason: 'Helps support' });
+    expect(await platformStaffSetRole({ ...asStaff, adminEmail: chief, id: deputyId, role: 'billing', reason: 'Moves to billing' })).toBe(true);
+    // The chief is demoted (their request was already let in): the next change is refused and writes nothing.
+    await platformStaffSetRole({ ...asOwner, adminEmail: boss, id: chiefId, role: 'support', reason: 'No longer runs it' });
+    expect(await code(platformStaffSetRole({ ...asStaff, adminEmail: chief, id: deputyId, role: 'support', reason: 'Back to support' })))
+      .toBe('platform_forbidden');
+    expect(await code(platformStaffRemove({ ...asStaff, adminEmail: chief, id: deputyId, reason: 'Removing deputy' }))).toBe('platform_forbidden');
+    expect(await platformStaffRole(deputy)).toBe('billing');
+    // A removed email is refused too; the flag only ever comes from the server's owner list.
+    await platformStaffRemove({ ...asOwner, adminEmail: boss, id: chiefId, reason: 'Left the company' });
+    expect(await code(platformStaffRemove({ ...asStaff, adminEmail: chief, id: deputyId, reason: 'Removing deputy' }))).toBe('platform_forbidden');
+  });
+
+  it('never demotes or removes the last super_admin while no env owner exists', async () => {
+    const solo = `solo-${tag}@bodhinox.test`;
+    const soloId = await platformStaffAdd({ adminEmail: boss, email: solo, role: 'super_admin', reason: 'Only super admin' });
+    const noOwner = { actorIsOwner: true, envOwner: false };
+    // Isolated from other active super_admins in this database: every other one is hidden in a rolled-back transaction.
+    await db.query('BEGIN');
+    try {
+      await db.query("UPDATE platform_staff SET removed_at=now() WHERE removed_at IS NULL AND role='super_admin' AND id<>$1", [soloId]);
+      for (const sql of ["SELECT crm_platform_staff_set_role($1,$2,'support','Step down now',$3,$4)",
+        "SELECT crm_platform_staff_remove($1,$2,'Remove the last one',$3,$4)"]) {
+        await db.query('SAVEPOINT s');
+        await expect(db.query(sql, [boss, soloId, noOwner.actorIsOwner, noOwner.envOwner]))
+          .rejects.toThrow(/staff_last_super_admin/);
+        await db.query('ROLLBACK TO SAVEPOINT s');
+      }
+      // With an env owner configured, the owner may.
+      await db.query("SELECT crm_platform_staff_set_role($1,$2,'support','Step down now',true,true)", [boss, soloId]);
+      expect((await db.query('SELECT role FROM platform_staff WHERE id=$1', [soloId])).rows[0].role).toBe('support');
+    } finally {
+      await db.query('ROLLBACK');
+    }
+    expect(await platformStaffRole(solo)).toBe('super_admin');
   });
 });

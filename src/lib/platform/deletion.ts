@@ -10,8 +10,11 @@
 //
 // The admin re-confirms with a current authenticator or recovery code
 // (replay-protected checkMfa) and types the workspace's exact name; the database
-// compares the name. Refusals: unknown_account, demo_workspace, own_workspace,
-// live_subscription, name_mismatch, reason_required, mfa_required, mfa_invalid.
+// compares the name. The preview's refusals and the name are checked before the
+// code, so a typo does not use up a one-time code; the database repeats every
+// check under its lock. Refusals: unknown_account, demo_workspace, locked_workspace,
+// own_workspace, live_subscription, name_mismatch, reason_required, mfa_required,
+// mfa_invalid.
 
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
@@ -19,7 +22,7 @@ import { checkMfa } from '@/lib/auth/mfa';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { checkRateLimit } from '@/lib/rate-limit';
 import type { PlatformAdmin, PlatformDeletionPreview } from '@/types/platform';
-import { platformDeleteWorkspace, platformDeletionPreview } from './db';
+import { PlatformDbError, platformDeleteWorkspace, platformDeletionPreview } from './db';
 
 /** DELETE /api/platform/tenants/:id body. Unknown keys are refused. */
 export const deleteWorkspaceSchema = z.strictObject({
@@ -46,6 +49,16 @@ export async function orderWorkspaceDeletion(admin: PlatformAdmin, accountId: st
   const limit = await checkRateLimit(`platform:delete-workspace:${admin.userId}`, { limit: 5, windowMs: 15 * 60_000 });
   if (!limit.success) throw new AuthError('Too many requests. Try again shortly.', 429, 'rate_limited');
   if (!input.mfaCode) throw new AuthError('Enter your authenticator or recovery code', 401, 'mfa_required');
+  // Refusals the database would raise, before the one-time code is consumed (an existing order answers created=false).
+  const preview = await platformDeletionPreview(accountId);
+  if (!preview) throw new PlatformDbError('unknown_account');
+  if (!preview.ordered) {
+    if (preview.is_demo) throw new PlatformDbError('demo_workspace');
+    if (preview.deletion_locked) throw new PlatformDbError('locked_workspace');
+    if (preview.account_id === admin.accountId) throw new PlatformDbError('own_workspace');
+    if (preview.live_subscription) throw new PlatformDbError('live_subscription');
+    if (input.confirmName !== preview.name) throw new PlatformDbError('name_mismatch');
+  }
   const checked = await getAuthPrisma().$transaction((tx) => checkMfa(tx, admin.userId, input.mfaCode));
   // Every console admin has a verified factor (requirePlatformAdmin); refuse rather than skip the check.
   if (!checked) throw new AuthError('Set up two-step verification to use platform administration', 403, 'mfa_enrollment_required');

@@ -142,7 +142,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const terms = await withTenant({ accountId: accountB, role: 'owner' }, (tx) => planTerms(tx, plan, v1));
     expect(terms).toMatchObject({ version: 1, limits: { segments: 2 } });
     const audit = await owner.query("SELECT detail FROM platform_audit_log WHERE action='plan.publish' AND target_ref=$1", [`${plan}:v2`]);
-    expect(audit.rows[0].detail).toMatchObject({ plan, version: 2, previous_version: 1 });
+    expect(audit.rows[0].detail).toMatchObject({ plan, version: 2, previous_version: 1, archive_queued: true });
+    // The tightened limit queued the clean-up, in the publish's transaction, for the live-row audience only (C, not pinned B).
+    const limitJobs = async (acct: string) => (await owner.query(
+      "SELECT status FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits'", [acct])).rows;
+    expect(await limitJobs(accountC)).toEqual([{ status: 'pending' }]);
+    expect(await limitJobs(accountB)).toEqual([]);
 
     // Moving subscribers is explicit and re-pins B to v2.
     // The version the admin saw is re-checked under the plan lock.
@@ -151,6 +156,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const moved = await platform.query('SELECT account_id, changed FROM crm_platform_move_plan_subscribers($1,2,$2,$3)', [plan, admin, 'Apply version 2 to everyone']);
     expect(moved.rows.map((r) => r.account_id).sort()).toEqual([accountB, accountC].sort());
     expect((await withTenant({ accountId: accountB, role: 'owner' }, (tx) => getEntitlements(tx, accountB))).limits.segments).toBe(1);
+    // The move queued B's clean-up; C's pending job already covers it (no duplicate).
+    expect(await limitJobs(accountB)).toEqual([{ status: 'pending' }]);
+    expect(await limitJobs(accountC)).toEqual([{ status: 'pending' }]);
     // One audit row per moved workspace, in both trails.
     for (const acct of moved.rows.filter((r) => r.changed).map((r) => r.account_id)) {
       expect((await owner.query("SELECT 1 FROM platform_audit_log WHERE action='plan.subscriber_moved' AND target_account_id=$1", [acct])).rowCount).toBe(1);

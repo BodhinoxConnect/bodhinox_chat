@@ -144,9 +144,13 @@ the plan, in its one query (`billing_entitlement_override()`, scoped to the tran
 workspace): an overridden feature wins over the plan; an overridden limit replaces the plan's
 limit (a JSON `null` = unlimited), and add-ons still add to a finite value; a key without an
 override follows the plan. An override with an end date stops applying when it passes (read
-time, no sweeper). The downgrade archive evaluates the same effective limits, and a change of an
-effective limit runs it at once (lowered: archives the excess, never deletes; raised or
-removed: restores). Settings → Plan & usage marks overridden rows "Adjusted by Bodhinox for
+time). The downgrade archive evaluates the same effective limits. A change of an effective limit
+queues it (`billing.enforce_plan_limits`, in the same transaction as the change; the worker runs it
+within seconds: lowered archives the excess, never deletes; raised or removed restores). A limit
+override with an end date also queues one run 5 seconds after that date (dedupe key
+`platform-override-expiry:<account>:<end>`), so the plan's limits are applied when it lapses:
+items a lowering override archived are restored while the plan has room, and items over a plan
+limit that the override had allowed are archived. Nothing is deleted either way. Settings → Plan & usage marks overridden rows "Adjusted by Bodhinox for
 this workspace".
 
 - `GET /api/platform/tenants/:id/entitlements` (permission `read`): `{ plan: { id, name, version },
@@ -160,7 +164,17 @@ this workspace".
   `crm_plan_feature_keys()` / `crm_plan_limit_keys()` (400 `invalid_entitlement_override`), the end
   date (future, within 10 years: 400 `invalid_override_expiry`) and the reason (3..500), and writes
   `entitlements.admin_changed` to the platform trail and the workspace's audit log (before/after
-  overrides, the reason) in the same call. Answers the GET shape plus `archived`, `archiveFailed`.
+  overrides, the reason) in the same call. Answers the GET shape plus `archiveQueued` (true when an
+  effective limit changed and the clean-up was queued); `archived` is always `null` and
+  `archiveFailed` always `false` (kept for older clients).
+
+The other console actions that change which limits apply queue the same job in their own
+transaction and never archive in the request: a manual subscription change whose effective plan
+changes (`archiveQueued` in the answer), moving subscribers to a plan version (`archiveQueued`, one
+job per moved workspace that is not suspended), and publishing a plan version that lowers
+`segments`, `lists`, `active_flows` or `active_automations` (one job per workspace on the plan's
+live row, suspended ones skipped). A workspace never gets a second immediate job while one is
+still pending; running the job twice changes nothing.
 
 ## Where each limit is enforced
 

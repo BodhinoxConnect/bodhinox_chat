@@ -470,10 +470,12 @@ export interface PlatformEntitlements {
 
 /** PUT /api/platform/tenants/:id/entitlements response. */
 export interface PlatformEntitlementsChange extends PlatformEntitlements {
-  /** Items archived to fit lowered limits; null when no effective limit changed or the archive step failed. */
+  /** Null: the clean-up runs in the background (archiveQueued). Kept for older clients. */
   archived: number | null;
-  /** The archive step failed (the gates still enforce the new limits on additions). */
+  /** False (kept for older clients). */
   archiveFailed: boolean;
+  /** The live limits changed: items beyond them are archived (never deleted) by a background job queued with the change. */
+  archiveQueued: boolean;
 }
 
 /** Error codes the crm_platform_* functions raise (as the exception message). */
@@ -482,5 +484,6 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
-  'invalid_entitlement_override', 'invalid_override_expiry'] as const;
+  'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
+  'staff_last_super_admin', 'platform_forbidden'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

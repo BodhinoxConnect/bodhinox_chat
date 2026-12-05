@@ -3,8 +3,9 @@
 // table nor write it; only the platform role runs the crm_platform_* functions (and still reads no
 // table); an override unlocks a feature on a small plan and locks one on a big plan without touching
 // another workspace; the SQL validates keys against the catalogue functions, values, reason and end
-// date; both audit rows are written; an expired override stops applying; lowering a limit archives
-// the excess (deleting nothing) and removing the override restores it.
+// date; both audit rows are written; an expired override stops applying; lowering a limit queues the
+// clean-up job in the same transaction (the worker archives the excess, deleting nothing) and removing
+// the override restores it; a limit override with an end date also queues a run just after it lapses.
 // Runs only against an isolated *test* database.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -13,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { getEntitlements, PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
+import { enforcePlanLimits } from '@/lib/billing/downgrade';
 import type { PlatformAdmin } from '@/types/platform';
 import { platformSetEntitlementOverrides } from './db';
 import { getWorkspaceEntitlements, setWorkspaceEntitlements } from './entitlements';
@@ -39,6 +41,8 @@ const ent = (key: keyof typeof ids) =>
   withTenant({ accountId: ids[key], userId: owners[key], role: 'owner' }, (tx) => getEntitlements(tx, ids[key]));
 const day = (n: number) => new Date(Date.now() + n * 86_400_000);
 const count = async (sql: string, values: unknown[]) => (await owner.query(sql, values)).rows[0].n as number;
+const limitJobs = async (account: string) => (await owner.query(
+  "SELECT dedupe_key, run_at FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits' AND status='pending' ORDER BY run_at", [account])).rows;
 /** Runs `sql` as a tenant role inside a transaction scoped to `account`. */
 async function asTenant(client: pg.Client, account: string, sql: string, values: unknown[] = []) {
   await client.query('BEGIN');
@@ -127,7 +131,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Per-workspa
     expect(await count('SELECT count(*)::int AS n FROM account_entitlement_overrides WHERE account_id=$1', [ids.small])).toBe(0);
     expect(await count("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='entitlements.admin_changed'", [ids.small])).toBe(0);
     // Nothing to remove: no row, no audit.
-    expect(await set({ features: {}, limits: {} })).toEqual({ changed: false });
+    expect(await set({ features: {}, limits: {} })).toEqual({ changed: false, archiveQueued: false });
   });
 
   it('unlocks a feature on a small plan and locks one on a big plan, each workspace reading only its own', async () => {
@@ -139,6 +143,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Per-workspa
     expect((await ent('big')).features.contact_export).toBe(false);
     await expect(withTenant({ accountId: ids.big, userId: owners.big, role: 'owner' }, (tx) => requireFeature(tx, ids.big, 'contact_export')))
       .rejects.toBeInstanceOf(PlanLimitError);
+    // Feature-only overrides change no limit: no clean-up is queued.
+    expect(await limitJobs(ids.small)).toEqual([]);
+    expect(await limitJobs(ids.big)).toEqual([]);
     // Another workspace on the same small plan is unaffected.
     expect(await ent('other')).toMatchObject({ features: expect.objectContaining({ contact_export: false }), overridden: { features: [], limits: [] } });
 
@@ -181,20 +188,44 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('Per-workspa
 
   it('archives the excess when a limit is lowered, deleting nothing, and restores it when the override is removed', async () => {
     const lowered = await setWorkspaceEntitlements(ops, ids.big, { features: {}, limits: { segments: 1 }, expiresAt: null, reason: 'Trial of a smaller limit' });
-    expect(lowered).toMatchObject({ archived: 2, archiveFailed: false });
-    expect(lowered!.limits.find((l) => l.key === 'segments')).toEqual({ key: 'segments', plan: null, addon: 0, override: 1, effective: 1, used: 1 });
+    expect(lowered).toMatchObject({ archived: null, archiveFailed: false, archiveQueued: true });
+    expect(lowered!.limits.find((l) => l.key === 'segments')).toEqual({ key: 'segments', plan: null, addon: 0, override: 1, effective: 1, used: 3 });
+    expect(await limitJobs(ids.big)).toEqual([expect.objectContaining({ dedupe_key: null })]);
+    // The worker's run archives; running it again changes nothing.
+    expect((await enforcePlanLimits(ids.big)).segments).toMatchObject({ archived: 2 });
+    expect((await enforcePlanLimits(ids.big)).segments).toMatchObject({ archived: 0, restored: 0 });
     expect(await count('SELECT count(*)::int AS n FROM segments WHERE account_id=$1', [ids.big])).toBe(3);
     expect(await count('SELECT count(*)::int AS n FROM segments WHERE account_id=$1 AND archived_at IS NOT NULL', [ids.big])).toBe(2);
     expect((await ent('big')).limits.segments).toBe(1);
 
     // Two empty objects remove the override: the limit is unlimited again and the archive restores.
     const removed = await setWorkspaceEntitlements(ops, ids.big, { features: {}, limits: {}, expiresAt: null, reason: 'Trial over' });
-    expect(removed).toMatchObject({ archived: 0, archiveFailed: false, override: null });
+    expect(removed).toMatchObject({ archived: null, archiveFailed: false, archiveQueued: true, override: null });
+    // The first job is still pending (not yet picked up): no second immediate job is added.
+    expect(await limitJobs(ids.big)).toHaveLength(1);
+    expect((await enforcePlanLimits(ids.big)).segments).toMatchObject({ restored: 2 });
     expect(await count('SELECT count(*)::int AS n FROM account_entitlement_overrides WHERE account_id=$1', [ids.big])).toBe(0);
     expect(await count('SELECT count(*)::int AS n FROM segments WHERE account_id=$1 AND archived_at IS NULL', [ids.big])).toBe(3);
     expect(await count("SELECT count(*)::int AS n FROM platform_audit_log WHERE target_account_id=$1 AND action='entitlements.admin_changed'", [ids.big])).toBe(3);
     // A change that leaves every effective limit as it was runs no archive.
     expect(await setWorkspaceEntitlements(ops, ids.big, { features: { contact_export: true }, limits: {}, expiresAt: null, reason: 'Feature only' }))
-      .toMatchObject({ archived: null, archiveFailed: false });
+      .toMatchObject({ archived: null, archiveFailed: false, archiveQueued: false });
+  });
+
+  it('queues a clean-up at once and another just after a limit override lapses, once per end date', async () => {
+    await owner.query("DELETE FROM jobs WHERE tenant_id=$1", [ids.small]);
+    const ends = day(10);
+    const set = (reason: string) => setWorkspaceEntitlements(ops, ids.small, { features: {}, limits: { segments: 1 }, expiresAt: ends.toISOString(), reason });
+    expect(await set('Short limit for a week')).toMatchObject({ archiveQueued: true });
+    const jobs = await limitJobs(ids.small);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0].run_at.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(jobs[1].dedupe_key).toMatch(new RegExp(`^platform-override-expiry:${ids.small}:`));
+    expect(jobs[1].run_at.getTime() - ends.getTime()).toBe(5000);
+    // The same end date again (the effective limit unchanged): nothing more is queued.
+    expect(await set('Same limit, new reason')).toMatchObject({ archiveQueued: false });
+    expect(await limitJobs(ids.small)).toHaveLength(2);
+    // Another tenant role cannot see or add jobs here; only the definer queues them.
+    await expect(platform.query('SELECT crm_platform_queue_plan_limits($1, now(), NULL)', [ids.small])).rejects.toEqual(denied);
   });
 });

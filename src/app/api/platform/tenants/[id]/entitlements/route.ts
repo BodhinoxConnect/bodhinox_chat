@@ -5,8 +5,9 @@
 //   { features: { key: boolean }, limits: { key: integer >= 0 | null (unlimited) }, expiresAt: ISO | null,
 //   reason (3..500) }. Replaces the whole override set (two empty objects remove it); keys are checked
 //   against the plan catalogue in SQL. Validated and audited (platform trail and the workspace's audit
-//   log) in one database call. When an effective limit changes, the downgrade archive brings the
-//   workspace within its limits (never deletes). 200 PlatformEntitlementsChange; 400 invalid; 404 unknown workspace.
+//   log) in one database call, which also queues the downgrade clean-up when the live limits change
+//   (and again for the end date); the worker archives beyond the limits, never deletes. 200
+//   PlatformEntitlementsChange (archived: null, archiveFailed: false, archiveQueued); 400 invalid; 404 unknown workspace.
 
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';

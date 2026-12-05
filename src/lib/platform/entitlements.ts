@@ -4,12 +4,12 @@
 // crm_plan_limit_keys(), the values, the reason and the end date, replaces the whole set and writes
 // both audit rows in one call. getEntitlements reads the override on every request, so a change
 // applies at once. The view below is computed by the same merge the gates use (entitlementsFromTerms),
-// from the raw inputs crm_platform_entitlements returns. When an effective limit changes, the
-// workspace is brought within its limits by the existing downgrade archive (never deletes; a raised
-// limit restores archived items), as a manual subscription change does.
+// from the raw inputs crm_platform_entitlements returns. When the override's live limits change, the
+// same call queues the existing downgrade clean-up ('billing.enforce_plan_limits': archives beyond the
+// limits, never deletes; a raised limit restores archived items) in its transaction, and another for
+// the end date, when the plan's limits apply again. The worker runs it, never this request.
 
 import { z } from 'zod';
-import { enforcePlanLimits } from '@/lib/billing/downgrade';
 import { addonExtras, entitlementsFromTerms, FEATURES, LIMITS, type EntitlementOverride, type PlanTerms } from '@/lib/billing/entitlements';
 import type { PlatformAdmin, PlatformEntitlements, PlatformEntitlementsChange } from '@/types/platform';
 import { platformEntitlements, platformSetEntitlementOverrides, type EntitlementsSnapshot } from './db';
@@ -72,22 +72,12 @@ export async function getWorkspaceEntitlements(accountId: string): Promise<Platf
   return snapshot ? entitlementsView(snapshot) : null;
 }
 
-const effectiveLimits = (view: PlatformEntitlements) => JSON.stringify(view.limits.map((l) => [l.key, l.effective]));
-
+/** null for an unknown workspace (refused in SQL as unknown_account, too). */
 export async function setWorkspaceEntitlements(admin: PlatformAdmin, accountId: string, change: EntitlementOverridesChange):
   Promise<PlatformEntitlementsChange | null> {
-  const before = await getWorkspaceEntitlements(accountId);
-  if (!before) return null;
-  await platformSetEntitlementOverrides({ accountId, features: change.features, limits: change.limits,
+  if (!(await platformEntitlements(accountId))) return null;
+  const { archiveQueued } = await platformSetEntitlementOverrides({ accountId, features: change.features, limits: change.limits,
     expiresAt: change.expiresAt ? new Date(change.expiresAt) : null, adminEmail: admin.email, reason: change.reason });
   const after = (await getWorkspaceEntitlements(accountId))!;
-  if (effectiveLimits(before) === effectiveLimits(after)) return { ...after, archived: null, archiveFailed: false };
-  try {
-    const applied = await enforcePlanLimits(accountId);
-    const archived = Object.values(applied).reduce((n, r) => n + r.archived, 0);
-    return { ...((await getWorkspaceEntitlements(accountId)) ?? after), archived, archiveFailed: false };
-  } catch (error) {
-    console.error('Plan limits after an entitlement override failed', error instanceof Error ? error.name : 'unknown');
-    return { ...after, archived: null, archiveFailed: true };
-  }
+  return { ...after, archived: null, archiveFailed: false, archiveQueued };
 }

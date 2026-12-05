@@ -7,7 +7,7 @@ import { getTenant, isPurgeDue, listTenants, parsePageQuery, parseTenantFilters 
 import { parseLifecycleChange } from './lifecycle';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
-const row = (createdAt: string, extra: object = {}) => ({ accountId: ACCOUNT, name: 'A', createdAt, ownerEmail: null, planId: 'enterprise',
+const row = (createdAt: string, extra: object = {}) => ({ cursorAt: createdAt.replace(/Z$/, '123Z'), accountId: ACCOUNT, name: 'A', createdAt, ownerEmail: null, planId: 'enterprise',
   planVersion: null, subscriptionStatus: null, lifecycleStatus: 'active', blockManual: false, purgeAfter: null, memberCount: 1, usage: {}, ...extra });
 
 beforeEach(() => vi.clearAllMocks());
@@ -15,17 +15,23 @@ beforeEach(() => vi.clearAllMocks());
 describe('console paging', () => {
   it('reads cursor and limit, refusing malformed values', () => {
     expect(parsePageQuery(new URLSearchParams())).toEqual({ cursor: null, limit: 50 });
-    expect(parsePageQuery(new URLSearchParams('cursor=2026-11-01T00:00:00.000Z&limit=100'))).toEqual({ cursor: new Date('2026-11-01T00:00:00.000Z'), limit: 100 });
-    for (const q of ['limit=0', 'limit=101', 'limit=2.5', 'limit=x', 'cursor=yesterday', `cursor=${'9'.repeat(41)}`])
+    const at = '2026-11-01T00:00:00.123456Z';
+    expect(parsePageQuery(new URLSearchParams(`cursor=${at}|${ACCOUNT.toUpperCase()}&limit=100`)))
+      .toEqual({ cursor: { at, id: ACCOUNT }, limit: 100 });
+    // An older client's bare time still pages (every row at that instant is included again, never skipped).
+    expect(parsePageQuery(new URLSearchParams('cursor=2026-11-01T00:00:00.000Z'))).toEqual({ cursor: { at: '2026-11-01T00:00:00.000Z', id: null }, limit: 50 });
+    for (const q of ['limit=0', 'limit=101', 'limit=2.5', 'limit=x', 'cursor=yesterday', `cursor=${'9'.repeat(41)}`, `cursor=${at}|nope`,
+      `cursor=${at}|${ACCOUNT}|x`, `cursor=2026-13-45T99:00:00Z|${ACCOUNT}`])
       expect(parsePageQuery(new URLSearchParams(q))).toBeNull();
   });
 
-  it('pages tenants by created_at and flags closing workspaces past their purge date', async () => {
+  it('pages tenants by (created_at, id) and flags closing workspaces past their purge date', async () => {
     db.platformTenants.mockResolvedValueOnce([row('2026-11-02T00:00:00.000Z'),
       row('2026-11-01T00:00:00.000Z', { lifecycleStatus: 'closing', purgeAfter: '2026-10-01T00:00:00.000Z' })]);
     const page = await listTenants({ search: '  acme ', cursor: null, limit: 2 }, Date.parse('2026-11-05T00:00:00Z'));
     expect(db.platformTenants).toHaveBeenCalledWith({ search: 'acme', cursor: null, limit: 2, state: null, plan: null });
-    expect(page.nextCursor).toBe('2026-11-01T00:00:00.000Z');
+    expect(page.nextCursor).toBe(`2026-11-01T00:00:00.000123Z|${ACCOUNT}`);
+    expect(page.tenants[0]).not.toHaveProperty('cursorAt');
     expect(page.tenants.map((t) => t.purgeDue)).toEqual([false, true]);
     expect(page.tenants.map((t) => t.deletionOrdered)).toEqual([false, false]);
     // Only closing workspaces are looked up for a deletion order.
@@ -71,6 +77,8 @@ describe('lifecycle change body', () => {
     expect(parseLifecycleChange({ accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: ' Abuse report filed ' }))
       .toEqual({ accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: 'Abuse report filed' });
     expect(parseLifecycleChange({ accountId: ACCOUNT, status: 'active', reason: 'Review finished' }))
+      .toEqual({ accountId: ACCOUNT, status: 'active', blockManual: null, reason: 'Review finished' });
+    expect(parseLifecycleChange({ accountId: ACCOUNT, status: 'active', blockManual: false, reason: 'Review finished' }))
       .toEqual({ accountId: ACCOUNT, status: 'active', blockManual: false, reason: 'Review finished' });
     for (const bad of [
       { accountId: ACCOUNT, status: 'closing', reason: 'Owner wants to delete' },

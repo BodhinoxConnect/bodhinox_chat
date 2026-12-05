@@ -1,7 +1,9 @@
 // POST /api/platform/plans/{id}/publish (platform admins only, recent MFA, origin checked) -
 //   body { features, limits, note?, previewHash }. Publishes the draft as the plan's next
 //   version and makes it the live row, in one audited database call. Subscribers stay on the
-//   version they are pinned to. 200 { version }; 400 invalid_plan_terms / invalid_request,
+//   version they are pinned to; when a segments, lists, active_flows or active_automations limit is
+//   tightened, the same call queues the background archive (never deletes) for every workspace on the
+//   live row. 200 { version }; 400 invalid_plan_terms / invalid_request,
 //   403 plan_locked, 404 unknown_plan, 409 preview_mismatch (preview again).
 
 import { NextResponse } from 'next/server';
