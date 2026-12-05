@@ -51,6 +51,8 @@ vi.mock('@/lib/analytics/report-schedules', async (original) => ({
 
 import { ScheduleError } from '@/lib/analytics/report-schedules';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
+import { PlanLimitError } from '@/lib/billing/entitlements';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { GET, POST } from './route';
 import { DELETE, PATCH } from './[id]/route';
 
@@ -119,4 +121,20 @@ it('pauses and deletes for admins, behind CSRF', async () => {
 it('rate limits schedule changes', async () => {
   for (let i = 0; i < 10; i++) await patch({ paused: true });
   expect((await patch({ paused: true })).status).toBe(429);
+});
+
+it('on a plan without advanced reports, allows only pausing and deleting', async () => {
+  vi.mocked(requirePlanFeature).mockRejectedValue(new PlanLimitError('Advanced reports are not included in your plan.'));
+  try {
+    expect((await patch({ paused: true })).status).toBe(200);
+    expect((await del()).status).toBe(204);
+    expect((await patch({ paused: false })).status).toBe(402);
+    expect((await patch({ paused: true, hour_local: 9 })).status).toBe(402);
+    expect((await post({ kind: 'campaign_summary', format: 'pdf', cadence: 'weekly', hour_local: 9, recipients: ['u'] })).status).toBe(402);
+    expect(h.updated).toEqual([{ id: S, input: expect.objectContaining({ paused: true }) }]);
+    expect(h.deleted).toEqual([S]);
+    expect(h.created).toEqual([]);
+  } finally {
+    vi.mocked(requirePlanFeature).mockReset();
+  }
 });

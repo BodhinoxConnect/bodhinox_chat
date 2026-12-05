@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 
 import { appointmentStats } from '@/lib/appointments/stats';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, staffCaller } from '../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, isId, json, staffCaller } from '../_lib/http';
 
 export async function GET(request: Request) {
   try {
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const serviceId = params.get('service_id');
     if (serviceId && !isId(serviceId)) throw new AppointmentError('invalid');
-    const result = await inTenant(caller, (tx) => appointmentStats(tx, caller.accountId, {
+    const result = await inTenantOpen(caller, (tx) => appointmentStats(tx, caller.accountId, {
       from: params.get('from') ?? '', to: params.get('to') ?? '', serviceId,
     }));
     return json(result);

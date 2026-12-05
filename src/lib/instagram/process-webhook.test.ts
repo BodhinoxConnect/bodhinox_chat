@@ -21,6 +21,7 @@ vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn(async () =
 vi.mock('@/lib/whatsapp/ingest', () => ({ ingestInboundMessage: h.ingest }));
 vi.mock('@/lib/contacts/dedupe', () => ({ findExistingContact: h.findExistingContact, pickBestPhoneMatch: h.pickBestPhoneMatch }));
 
+import { getEntitlements } from '@/lib/billing/entitlements';
 import {
   isEmojiOnly,
   matchCommentRule,
@@ -354,6 +355,39 @@ describe('processInstagramWebhookJob', () => {
     await processInstagramWebhookJob({ receiptId: RECEIPT });
     expect(jobs()).toHaveLength(1);
     expect(status()).toContain('queued');
+  });
+
+  it('on a plan without Instagram, still stores messages and comments but queues no private reply', async () => {
+    vi.mocked(getEntitlements).mockResolvedValueOnce({ features: { instagram: false }, limits: {} } as never);
+    const accountId = '22222222-2222-4222-8222-222222222222';
+    h.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?');
+      if (sql.includes('FROM webhook_receipts'))
+        return [{ status: 'received', payload: { object: 'instagram', entry: [{ id: ACCOUNT_IG,
+          messaging: [msg({ mid: 'm1', text: 'hi' })],
+          changes: [{ field: 'comments', value: { id: '555', text: 'price?', media: { id: '777' }, from: { id: '9001' } } }] }] } }];
+      if (sql.includes('crm_resolve_instagram_account')) return [{ account_id: accountId, instagram_account_id: 'ig' }];
+      if (sql.includes('FROM instagram_accounts a JOIN accounts'))
+        return [{ scopes: ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'],
+          connected_by_user_id: 'u', owner_user_id: 'u' }];
+      if (sql.includes('FROM contact_channel_identities')) return [{ id: 'ident-1', contact_id: 'c1' }];
+      if (sql.includes('FROM conversations')) return [{ id: 'conv-1' }];
+      if (sql.includes('INSERT INTO instagram_comment_events')) return [{ id: 'ev-1' }];
+      if (sql.includes('SELECT dm_igsid')) return [];
+      // Neither rules nor flows are read: nothing automatic may answer.
+      throw new Error(`unexpected query: ${sql}`);
+    });
+    h.executeRaw.mockResolvedValue(1);
+    await processInstagramWebhookJob({ receiptId: RECEIPT });
+    // The DM is stored through the shared ingest (which queues inbound.actions: routing runs, automation is skipped there).
+    expect(h.ingest).toHaveBeenCalledTimes(1);
+    expect(h.ingest.mock.calls[0][0]).toMatchObject({ metaMessageId: 'm1', contentText: 'hi' });
+    // The comment is recorded with no reply wanted and no job.
+    const status = h.executeRaw.mock.calls.find((c) => (c[0] as TemplateStringsArray).join('?').includes('private_reply_status'))!.slice(1);
+    expect(status).toContain('no_rule');
+    expect(h.executeRaw.mock.calls.some((c) => (c[0] as TemplateStringsArray).join('?').includes('INSERT INTO jobs'))).toBe(false);
+    const receipt = h.executeRaw.mock.calls.find((c) => (c[0] as TemplateStringsArray).join('?').includes('UPDATE webhook_receipts'))!;
+    expect(receipt.slice(1)).toContain('processed');
   });
 
   it('uses the DM IGSID a private reply taught us for a known commenter (Unified Login)', async () => {

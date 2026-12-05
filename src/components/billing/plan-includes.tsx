@@ -77,7 +77,7 @@ export function PlanComparison({ plans }: { plans: readonly PlanTermsView[] }) {
           ))}
           {FEATURE_GROUPS.map((group) => [
             <tr key={group.id}>
-              <th scope="colgroup" colSpan={plans.length + 1} className="bg-muted/50 px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground">
+              <th colSpan={plans.length + 1} className="bg-muted/50 px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground">
                 {t(`groups.${group.id}`)}
               </th>
             </tr>,

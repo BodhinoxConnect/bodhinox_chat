@@ -8,7 +8,7 @@
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { planIncludes } from '@/lib/billing/feature-gate';
+import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { parseSchedule } from './create-campaign';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
@@ -18,14 +18,17 @@ const initialJob = (id: string) => `broadcast:${id}:initial`;
  * closing workspace, or a plan without campaigns (held, nothing sent; Resume after upgrading).
  */
 export async function broadcastDispatchable(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ ok: boolean }[]>`
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const rows = await tx.$queryRaw<{ ok: boolean }[]>`
     SELECT (status NOT IN ('cancelled','paused') AND (status<>'scheduled' OR scheduled_at<=now())
       -- A suspended workspace (unpaid after grace) holds its campaigns; Resume after paying.
       AND NOT EXISTS (SELECT 1 FROM account_subscriptions s WHERE s.account_id=broadcasts.account_id AND s.status='suspended')
       -- So does an admin-suspended or closing workspace (the same rule as suspensionReason); Resume after reactivation.
       AND NOT EXISTS (SELECT 1 FROM account_lifecycle l WHERE l.account_id=broadcasts.account_id AND l.status IN ('admin_suspended','closing'))) AS ok
-    FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  return rows[0]?.ok === true && await planIncludes(accountId, 'broadcasts');
+    FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+    // The plan is read in the same transaction (no second one per dispatch pass).
+    return rows[0]?.ok === true && (await getEntitlements(tx, accountId)).features.broadcasts === true;
+  }, getWorkerPrisma());
 }
 
 /**
@@ -152,6 +155,8 @@ export function planSendNow(input: {
  */
 export async function startScheduledNow(scope: TenantContext, broadcastId: string): Promise<void> {
   await withTenant(scope, async (tx) => {
+    // Starting a campaign needs campaigns on the plan (cancelling never does).
+    assertFeature(await getEntitlements(tx, scope.accountId), 'broadcasts');
     const rows = await tx.$queryRaw<{ id: string; channel: string; template_name: string; template_language: string | null }[]>`
       UPDATE broadcasts SET scheduled_at=now(), updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled'
@@ -201,6 +206,10 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
   const at = parseSchedule(typeof value === 'string' ? value : undefined, now);
   if (!at) throw new AuthError('Choose a new time', 400, 'campaign_input');
   await withTenant(scope, async (tx) => {
+    // Moving a schedule needs campaigns and scheduled campaigns on the plan, as creating one does.
+    const plan = await getEntitlements(tx, scope.accountId);
+    assertFeature(plan, 'broadcasts');
+    assertFeature(plan, 'campaign_scheduling');
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET scheduled_at=${at}, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled' RETURNING id`;

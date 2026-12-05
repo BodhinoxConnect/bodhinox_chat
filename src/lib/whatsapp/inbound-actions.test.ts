@@ -20,6 +20,7 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message: string, stage: string, action: () => Promise<unknown>) => {
   if (h.stages.has(stage)) return h.stages.get(stage);

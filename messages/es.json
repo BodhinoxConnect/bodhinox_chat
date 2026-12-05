@@ -2366,6 +2366,8 @@
       "toastDeleted": "Difusión eliminada",
       "resumeTitle": "Algunos destinatarios necesitan otro intento",
       "resumeStalledTitle": "Esta campaña se detuvo a medio camino",
+      "heldPlanTitle": "En espera: tu plan no incluye campañas",
+      "heldPlanHint": "No se envía nada más. Mejora tu plan y luego reanuda esta campaña para enviar el resto.",
       "resumeHint": "{count} destinatarios fallaron. Reintentar les vuelve a enviar desde el servidor.",
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
       "resumePending": "Reanudar envío ({count})",
@@ -7001,7 +7003,8 @@
         "dispatch_failed": "Algo salió mal",
         "no_agent": "Ningún agente está activo para este canal a esta hora",
         "no_knowledge": "Nada del conocimiento coincidió",
-        "workspace_ai_cap": "Límite mensual de tokens de IA alcanzado"
+        "workspace_ai_cap": "Límite mensual de tokens de IA alcanzado",
+        "plan_feature": "El plan no incluye respuestas con IA"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -9297,6 +9300,9 @@
     "lockedTitle": "{feature} no está incluido en tu plan",
     "lockedBody": "Mejora tu plan para usarlo. No se elimina nada de lo que ya tienes.",
     "lockedCta": "Ver planes",
+    "lockedIncludedIn": "Incluido en {plan} y superiores.",
+    "lockedNoticeBody": "Lo que ya tienes sigue aquí y sigue funcionando. Mejora tu plan para añadir más.",
+    "lockedAskAdmin": "Pide al propietario o a un administrador del espacio de trabajo que mejore el plan.",
     "unlimited": "Ilimitado",
     "included": "Incluido",
     "notIncluded": "No incluido",
@@ -14270,7 +14276,8 @@
         "paused": {
           "manual": "En pausa",
           "creator_lost_access": "En pausa: su creador ya no es administrador. Crea una nueva programación.",
-          "no_recipients": "En pausa: no quedan destinatarios"
+          "no_recipients": "En pausa: no quedan destinatarios",
+          "plan": "En pausa: tu plan ya no incluye informes avanzados. Mejora tu plan y luego reanúdalo."
         },
         "pause": "Pausar",
         "resume": "Reanudar",

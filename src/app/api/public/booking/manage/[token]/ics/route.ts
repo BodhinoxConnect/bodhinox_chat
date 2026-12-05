@@ -1,6 +1,6 @@
 // GET /api/public/booking/manage/<token>/ics  the booking as a calendar file.
 // Token-checked exactly like the manage route (format, per-token durable
-// limit, sha256 lookup, plan and suspension). Only confirmed (or finished)
+// limit, sha256 lookup, suspension; open on a locked plan like the manage view). Only confirmed (or finished)
 // bookings get a file; the event carries service, place and the manage link,
 // never customer data.
 
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: Params) {
     await enforceManageLimit(token);
     const ref = await resolveToken(token);
     if (!ref) return notFound();
-    const view = await inPublicTenant(ref.accountId, (tx) => loadManageView(tx, ref.accountId, ref.appointmentId));
+    const view = await inPublicTenant(ref.accountId, (tx) => loadManageView(tx, ref.accountId, ref.appointmentId), { plan: false });
     if (!view || (view.status !== 'confirmed' && view.status !== 'completed')) return notFound();
     const place = view.online ? null : [view.location?.name, view.location?.address].filter(Boolean).join(', ') || null;
     const link = manageUrl(token);

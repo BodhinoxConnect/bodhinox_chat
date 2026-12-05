@@ -30,11 +30,10 @@
 import type { DataClient } from '@/lib/data/types';
 
 import { databaseAdmin } from '@/lib/flows/admin-client';
-import { creatorIsChannelLimited, findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
+import { findActiveKeyByHash, keyAccountState, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
-import { planIncludes } from '@/lib/billing/feature-gate';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export interface ApiKeyContext {
@@ -95,9 +94,11 @@ export async function requireApiKey(
     // key ever existed.
     throw unauthorized();
   }
+  // One transaction for the workspace checks (creator limits and the plan), read once per request.
+  const state = await keyAccountState(row.account_id, row.created_by);
   // A key whose creator is now limited to some channels would act past that
   // limit (keys are workspace-wide): refused like an unknown key.
-  if (await creatorIsChannelLimited(row.account_id, row.created_by)) {
+  if (state.creatorLimited) {
     throw unauthorized();
   }
 
@@ -113,7 +114,7 @@ export async function requireApiKey(
   }
 
   // A plan without API access refuses every request (the key is kept for when the plan allows it again).
-  if (!(await planIncludes(row.account_id, 'api_access'))) {
+  if (!state.apiAccess) {
     throw new ApiError('plan_limit', "The API is not included in this workspace's plan. Upgrade to use it.", 402);
   }
 

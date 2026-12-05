@@ -328,6 +328,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Shiprocket shipments on Pos
     expect(await shipmentOf(order)).toMatchObject({ awb_state: 'assigned', awb: 'SRX12345', courier_name: 'Bluedart' });
   });
 
+  it('lets staff finish an existing shipment after a downgrade, but not start a new one', async () => {
+    const free = await one("SELECT (features->>'courier_shipping')::boolean AS on FROM plans WHERE id='free'");
+    if (free?.on !== false) return;
+    const order = await paidOrder();
+    const { shipmentId } = await mod.requestShipment(asAdmin, order, DIMS);
+    routes['/courier/assign/awb'] = [json({ message: 'Insufficient wallet balance, please recharge' }, 400)];
+    await mod.handleCreateShipmentJob(accountA, { shipmentId }, META);
+    await db.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'free')", [accountA]);
+    try {
+      // Assign courier again on the shipment that already exists: allowed on any plan.
+      await mod.reassignAwb(asAdmin, order);
+      expect(await one(`SELECT status FROM jobs WHERE dedupe_key=$1`, [`shpcreate:${shipmentId}`])).toEqual({ status: 'pending' });
+      // A new shipment still needs courier shipping on the plan.
+      await expect(mod.requestShipment(asAdmin, await paidOrder(), DIMS)).rejects.toMatchObject({ status: 402 });
+    } finally {
+      await db.query('DELETE FROM account_subscriptions WHERE account_id=$1', [accountA]);
+    }
+  });
+
   it('lets staff assign again only after a definite refusal', async () => {
     const order = await paidOrder();
     const { shipmentId } = await mod.requestShipment(asAdmin, order, DIMS);

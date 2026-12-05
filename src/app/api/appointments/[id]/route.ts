@@ -14,6 +14,7 @@
 export const runtime = 'nodejs';
 
 import { can } from '@/lib/auth/permissions';
+import { requireFeature } from '@/lib/billing/entitlements';
 import {
   cancelAppointment, getAppointment, markOutcome, rescheduleAppointment, updateAppointmentDetails,
 } from '@/lib/appointments/booking';
@@ -21,7 +22,7 @@ import { recordRefundRequested } from '@/lib/appointments/connections';
 import { moveDealOnCompleted, setAppointmentDeal } from '@/lib/appointments/deals';
 import { getAppointmentDetail } from '@/lib/appointments/listing';
 import { AppointmentError, type AppointmentRow } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, mutationLimit, publicRow, readJson, staffCaller } from '../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, publicRow, readJson, staffCaller } from '../_lib/http';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -30,7 +31,7 @@ export async function GET(request: Request, context: Context) {
     const { id } = await context.params;
     const caller = await staffCaller(request, { min: 'viewer' });
     if (!isId(id)) throw new AppointmentError('not_found');
-    const { detail, manage } = await inTenant(caller, async (tx) => ({
+    const { detail, manage } = await inTenantOpen(caller, async (tx) => ({
       detail: await getAppointmentDetail(tx, caller.accountId, id),
       manage: await can(tx, caller, 'appointments.manage'),
     }));
@@ -56,9 +57,12 @@ export async function PATCH(request: Request, context: Context) {
     const body = (await readJson(request)) as Record<string, unknown> | null;
     if (!body || typeof body !== 'object') throw new AppointmentError('invalid');
     const base = { accountId: caller.accountId, appointmentId: id };
-    const appointment = await inTenant(caller, async (tx): Promise<AppointmentRow> => {
+    // Open on a locked plan: cancel, outcome, notes, deal and refund records act on an existing
+    // booking. Rescheduling checks the plan (here and in rescheduleAppointment).
+    const appointment = await inTenantOpen(caller, async (tx): Promise<AppointmentRow> => {
       switch (body.action) {
         case 'reschedule': {
+          await requireFeature(tx, caller.accountId, 'appointments');
           const startAt = typeof body.start_at === 'string' ? new Date(body.start_at) : null;
           if (!startAt || Number.isNaN(startAt.getTime()) || (body.staff_id != null && !isId(body.staff_id))) throw new AppointmentError('invalid');
           const row = await rescheduleAppointment(tx, { ...base, startAt, staffId: (body.staff_id as string | undefined) ?? null,
@@ -110,7 +114,7 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 async function audit(
-  tx: Parameters<Parameters<typeof inTenant>[1]>[0],
+  tx: Parameters<Parameters<typeof inTenantOpen>[1]>[0],
   caller: { accountId: string; userId: string },
   action: string,
   id: string,

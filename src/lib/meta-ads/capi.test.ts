@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   queried: [] as string[],
   dispatch: vi.fn(),
   connection: null as unknown,
+  metaAds: true,
 }));
 
 const fakeTx = {
@@ -34,6 +35,10 @@ vi.mock('@/lib/jobs/dispatch', async (orig) => ({
   dispatchOnce: h.dispatch,
 }));
 vi.mock('./connection', () => ({ loadActiveConnectionTx: async () => h.connection }));
+vi.mock('@/lib/billing/entitlements', async (orig) => ({
+  ...(await orig<typeof import('@/lib/billing/entitlements')>()),
+  getEntitlements: async () => ({ features: { meta_ads: h.metaAds } }),
+}));
 vi.mock('./graph', async (orig) => ({ ...(await orig<typeof import('./graph')>()), postCapiEvents: vi.fn(async () => ({ eventsReceived: 1 })) }));
 
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -66,6 +71,7 @@ beforeEach(() => {
   h.queried = [];
   h.respond = () => [];
   h.connection = active;
+  h.metaAds = true;
   h.dispatch.mockReset();
   fakeTx.$queryRaw.mockClear();
   fakeTx.$executeRaw.mockClear();
@@ -184,6 +190,23 @@ describe('handleCapiEventJob', () => {
     expect(h.dispatch).toHaveBeenCalledTimes(1);
     expect(h.dispatch.mock.calls[0][3]).toEqual({ retryRejected: true });
     expect(statusUpdates()).toHaveLength(1);
+    expect(fakeTx.$executeRaw.mock.calls.at(-1)).toContain('sent');
+  });
+
+  it('settles a queued event as skipped, never sent, when the plan no longer includes Meta ads', async () => {
+    h.metaAds = false;
+    h.respond = stateResponder();
+    await handleCapiEventJob(ACCOUNT, { capiEventId: EVENT }, { attempts: 1, maxAttempts: 5 });
+    expect(h.dispatch).not.toHaveBeenCalled();
+    expect(statusUpdates()).toHaveLength(1);
+    expect(fakeTx.$executeRaw.mock.calls.at(-1)).toEqual(expect.arrayContaining(['skipped', 'disabled']));
+  });
+
+  it('still lets a send claimed before the plan changed settle from its intent', async () => {
+    h.metaAds = false;
+    h.respond = stateResponder({ intent: [{ status: 'accepted' }] });
+    await handleCapiEventJob(ACCOUNT, { capiEventId: EVENT });
+    expect(h.dispatch).not.toHaveBeenCalled();
     expect(fakeTx.$executeRaw.mock.calls.at(-1)).toContain('sent');
   });
 

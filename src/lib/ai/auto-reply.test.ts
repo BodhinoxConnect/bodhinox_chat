@@ -721,6 +721,23 @@ describe('dispatchInboundToAiReply — AI activity log', () => {
     return h.recordReplyEvent.mock.calls[0][0] as Record<string, unknown>
   }
 
+  it('records a skipped row with the plan reason when the plan lacks AI replies, with no model call', async () => {
+    const { planIncludes } = await import('@/lib/billing/feature-gate')
+    vi.mocked(planIncludes).mockResolvedValueOnce(false)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'plan_feature' })
+  })
+
+  it('records nothing for a plan without AI replies on a thread a human owns', async () => {
+    const { planIncludes } = await import('@/lib/billing/feature-gate')
+    vi.mocked(planIncludes).mockResolvedValueOnce(false)
+    h.state.conv!.assigned_agent_id = 'agent-9'
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
   it('records one replied row with the question, reply, model and timing', async () => {
     await dispatchInboundToAiReply(ARGS)
     expect(recorded()).toMatchObject({

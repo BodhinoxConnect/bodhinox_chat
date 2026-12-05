@@ -196,7 +196,10 @@ export async function dispatchInboundToAiReply(
     // A plan without AI replies is treated like AI switched off: the message is already stored and routed.
     if (!(await planIncludes(accountId, 'ai_assistant'))) {
       console.info('[ai auto-reply] skipped', { reason: 'plan_feature' })
+      const conv = await eligible()
       await unavailable()
+      // The AI activity log says why, for a thread the agent would otherwise have answered.
+      if (conv && autoReplyOn(config, conv.channel)) await record('skipped', 'plan_feature')
       return
     }
 
