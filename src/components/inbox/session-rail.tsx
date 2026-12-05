@@ -210,8 +210,13 @@ export function WindowStrip({
                   </span>
                   <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -right-0.5 size-3.5 ring-2" />
                   {isPinned && (
-                    <span aria-hidden className="bg-foreground text-background ring-background absolute -top-0.5 -left-0.5 grid size-3.5 place-items-center rounded-full ring-2">
-                      <Pin className="size-2 rotate-45" />
+                    // A light badge at the bottom-left (the channel sits top-right): the accent pin on white.
+                    <span
+                      aria-hidden
+                      data-strip-pin
+                      className="bg-card text-primary ring-background absolute -bottom-0.5 -left-0.5 grid size-4 place-items-center rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.18)] ring-2"
+                    >
+                      <Pin className="size-2.5 rotate-45 fill-current" strokeWidth={2.25} />
                     </span>
                   )}
                 </span>
