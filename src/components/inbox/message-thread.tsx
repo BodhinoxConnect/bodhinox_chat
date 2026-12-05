@@ -2079,29 +2079,27 @@ export function MessageThread({
         )}
       </div>
 
-      {/* AI auto-reply banner — take over an active bot, or resume it
-          after a handoff. Renders nothing unless the account has
-          auto-reply configured. */}
-      <AiThreadBanner
-        conversationId={conversation.id}
-        disabled={conversation.ai_autoreply_disabled ?? false}
-        channel={conversation.channel}
-        handoffSummary={conversation.ai_handoff_summary}
-        assignedAgentId={assignedAgentId}
-        currentUserId={user?.id}
-        onChange={(patch) => {
-          if ('assigned_agent_id' in patch) {
-            onAssignChange(conversation.id, patch.assigned_agent_id ?? null);
-          }
-        }}
-      />
-
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && <OptedOutBanner contact={contact} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
+        // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
+        aiControl={<AiThreadBanner
+            variant="chip"
+            conversationId={conversation.id}
+            disabled={conversation.ai_autoreply_disabled ?? false}
+            channel={conversation.channel}
+            handoffSummary={conversation.ai_handoff_summary}
+            assignedAgentId={assignedAgentId}
+            currentUserId={user?.id}
+            onChange={(patch) => {
+              if ('assigned_agent_id' in patch) {
+                onAssignChange(conversation.id, patch.assigned_agent_id ?? null);
+              }
+            }}
+          />}
         sessionExpired={sessionExpired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}

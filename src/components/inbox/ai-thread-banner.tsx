@@ -5,6 +5,14 @@ import { useState, useEffect, useCallback } from "react";
 import { Hand, Undo2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
@@ -79,6 +87,8 @@ interface AiThreadBannerProps {
     bot_paused?: boolean;
     assigned_agent_id?: string | null;
   }) => void;
+  /** "chip": a compact AI tool for the composer's toolbar; "banner" (default): a row above it. */
+  variant?: "banner" | "chip";
 }
 
 /**
@@ -97,6 +107,7 @@ export function AiThreadBanner({
   assignedAgentId,
   currentUserId,
   onChange,
+  variant = "banner",
 }: AiThreadBannerProps) {
   const t = useTranslations("Inbox.aiBanner");
   const { accountId } = useAuth();
@@ -158,6 +169,23 @@ export function AiThreadBanner({
 
   // Account has no auto-reply → nothing to show. (Still loading → nothing.)
   if (!autoReplyOn) return null;
+
+  if (variant === "chip") {
+    const state: "on" | "paused" = paused || assignedAgentId ? "paused" : "on";
+    const detail = paused ? (handoffSummary || t("pausedDetail")) : assignedAgentId ? t("humanOwned") : t("activeDetail");
+    return (
+      <AiChip
+        state={state}
+        label={state === "on" ? t("chipOn") : t("chipPaused")}
+        title={state === "on" ? t("activeText") : t("pausedTitle")}
+        detail={detail}
+        action={state === "on" ? t("takeOver") : t("resume")}
+        actionIcon={state === "on" ? Hand : Undo2}
+        busy={busy}
+        onAction={() => toggle(state === "on")}
+      />
+    );
+  }
 
   // Paused here (a human took over, or the model handed off).
   if (paused) {
@@ -239,6 +267,83 @@ function Banner({
         {children}
       </div>
     </div>
+  );
+}
+
+/** The composer's AI tool: a gradient-ringed chip with the AI mark and a live dot; its menu explains and acts. */
+function AiChip({
+  state,
+  label,
+  title,
+  detail,
+  action,
+  actionIcon: ActionIcon,
+  busy,
+  onAction,
+}: {
+  state: "on" | "paused";
+  label: string;
+  title: string;
+  detail: string;
+  action: string;
+  actionIcon: typeof Hand;
+  busy: boolean;
+  onAction: () => void;
+}) {
+  const on = state === "on";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-ai-chip={state}
+        aria-label={title}
+        title={title}
+        disabled={busy}
+        className={cn(
+          "group/ai relative inline-flex h-8 shrink-0 items-center rounded-full p-px transition-transform duration-150 active:scale-95 disabled:opacity-60",
+          on
+            ? "bg-[linear-gradient(120deg,#7c3aed,#2563eb,#06b6d4)] shadow-[0_2px_10px_-2px_rgb(99_102_241/0.45)]"
+            : "bg-border",
+        )}
+      >
+        <span className="bg-card group-hover/ai:bg-muted/60 flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors">
+          <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-primary/10" : "bg-muted grayscale")}>
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KhagaIcon className="size-4" />}
+            <span
+              aria-hidden
+              className={cn(
+                "border-card absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
+                on ? "bg-emerald-500" : "bg-muted-foreground/60",
+              )}
+            >
+              {on && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/60 motion-reduce:hidden" />}
+            </span>
+          </span>
+          <span
+            className={cn(
+              "text-xs font-semibold whitespace-nowrap",
+              on ? "bg-[linear-gradient(120deg,#7c3aed,#2563eb)] bg-clip-text text-transparent" : "text-muted-foreground",
+            )}
+          >
+            {label}
+          </span>
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-64 p-1.5">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex items-start gap-2 px-2 py-1.5">
+            <KhagaIcon className={cn("mt-0.5 size-4 shrink-0", !on && "grayscale")} />
+            <span className="min-w-0">
+              <span className="text-foreground block text-[13px] font-semibold">{title}</span>
+              <span className="text-muted-foreground mt-0.5 block text-xs leading-snug font-normal">{detail}</span>
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuItem onClick={onAction} disabled={busy} className="mt-1 min-h-9 gap-2 font-medium">
+            <ActionIcon className="size-4" />
+            {action}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
