@@ -41,9 +41,9 @@ function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
       </summary>
       {lead}
       {count > 0 ? (
-        <ul className="mt-1 space-y-0.5">
+        <ul className="space-y-0.5" style={{ marginLeft: 24, marginRight: -8 }}>
           {children}
-          {/* The panel shows the newest few; the profile lists them all. */}
+          {/* The panel shows the newest few; the profile lists them all. (The list sits 8px left so each row's text lines up with the title.) */}
           <li>
             <Link href={seeAll} className="text-primary inline-flex min-h-11 items-center gap-1 px-2 text-[12px] font-semibold hover:underline">
               {t('seeAll', { count })}
@@ -51,7 +51,7 @@ function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
           </li>
         </ul>
       ) : (
-        <p className="text-muted-foreground mt-1 text-xs">{empty}</p>
+        <p className="text-muted-foreground text-xs">{empty}</p>
       )}
     </details>
   );

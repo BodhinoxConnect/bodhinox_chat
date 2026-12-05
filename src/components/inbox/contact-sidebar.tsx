@@ -108,6 +108,9 @@ export function ContactSidebar({
   const [values, setValues] = useState<Record<string, string>>({});
   const [newNote, setNewNote] = useState('');
   const [copied, setCopied] = useState(false);
+  /** Tags section open, and its picker showing (the header's + opens both). */
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [pickingTags, setPickingTags] = useState(false);
   /** Details shows only fields with a value until this is on. */
   const [showAllFields, setShowAllFields] = useState(false);
   /** Bumped by Refresh and the panel's own saves, for the sections that load themselves. */
@@ -388,55 +391,85 @@ export function ContactSidebar({
                 />
               )}
               <div aria-hidden className="studio-panel-gap" />
-              <details>
+              {/* Tags: the contact's tags as chips; + opens the picker below them (like Labels). */}
+              <details data-panel-section="tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={Tag} tone="blue" />
                   <h3>{t('tags')}</h3>
                   {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
+                  <span className="flex-1" />
+                  {canSendMessages && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('manageTags')}
+                      title={t('manageTags')}
+                      aria-expanded={pickingTags}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setTagsOpen(true);
+                        setPickingTags((v) => !v);
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Plus className="size-4" aria-hidden />
+                    </Button>
+                  )}
                 </summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {data.tags.length ? (
-                    data.tags.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-                        style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
-                      >
-                        {tag.name}
-                      </span>
-                    ))
+                <div className="space-y-2">
+                  {data.tags.length > 0 ? (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {data.tags.map((tag) => (
+                        <li
+                          key={tag.id}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
+                          style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
+                        >
+                          <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                          <span className="max-w-32 truncate">{tag.name}</span>
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
-                    <p className="text-muted-foreground text-xs">{t('noTags')}</p>
+                    !pickingTags && <p className="text-muted-foreground text-xs">{t('noTags')}</p>
+                  )}
+                  {canSendMessages && pickingTags && (
+                    <div className="border-border rounded-xl border p-2">
+                      {lists && !lists.availableTags.length ? (
+                        <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
+                      ) : (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {(lists?.availableTags ?? []).map((tag) => {
+                            const selected = data.tags.some((item) => item.id === tag.id);
+                            return (
+                              <li key={tag.id}>
+                                <button
+                                  type="button"
+                                  aria-pressed={selected}
+                                  disabled={disabled}
+                                  className={cn(
+                                    'focus-visible:ring-ring inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none transition-colors duration-150 focus-visible:ring-2 disabled:opacity-50',
+                                    selected ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted'
+                                  )}
+                                  onClick={() =>
+                                    void mutate(() =>
+                                      selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
+                                    )
+                                  }
+                                >
+                                  <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                                  <span className="max-w-32 truncate">{tag.name}</span>
+                                  {selected && <Check className="size-3" aria-hidden />}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
                   )}
                 </div>
-                {canSendMessages && (
-                  <details className="mt-3 text-xs">
-                    <summary className="text-primary cursor-pointer font-medium">{t('manageTags')}</summary>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {(lists?.availableTags ?? []).map((tag) => {
-                        const selected = data.tags.some((item) => item.id === tag.id);
-                        return (
-                          <button
-                            type="button"
-                            key={tag.id}
-                            aria-pressed={selected}
-                            disabled={disabled}
-                            className="border-border aria-pressed:bg-primary/10 aria-pressed:text-primary rounded-full border px-2.5 py-1 transition-colors duration-150 aria-pressed:border-transparent disabled:opacity-50"
-                            onClick={() =>
-                              void mutate(() =>
-                                selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
-                              )
-                            }
-                          >
-                            {selected && '✓ '}
-                            {tag.name}
-                          </button>
-                        );
-                      })}
-                      {lists && !lists.availableTags.length && <p>{t('noAvailableTags')}</p>}
-                    </div>
-                  </details>
-                )}
               </details>
               {conversationId && folders && (
                 <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
@@ -633,14 +666,17 @@ export function ContactSidebar({
                 {data.flowRuns
                   .filter((run) => flowAnswers(run.vars).length)
                   .map((run, index) => (
-                    <details key={run.id} open={index === 0} className="border-border mt-3 rounded-xl border p-2.5 text-xs">
-                      <summary className="cursor-pointer">
-                        {data.flowNames[run.flow_id] || t('flow')}
-                        <span className="text-muted-foreground block text-[10px]">
-                          {new Date(run.last_advanced_at).toLocaleString()}
+                    <details key={run.id} open={index === 0} className="group/run bg-muted/40 mt-2 rounded-xl px-3 py-2.5 text-xs first:mt-0">
+                      <summary className="flex cursor-pointer items-center gap-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium">{data.flowNames[run.flow_id] || t('flow')}</span>
+                          <span className="text-muted-foreground block text-[11px]">
+                            {new Date(run.last_advanced_at).toLocaleString()}
+                          </span>
                         </span>
+                        <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open/run:rotate-90" aria-hidden />
                       </summary>
-                      <dl className="mt-2 space-y-2">
+                      <dl className="border-border mt-2 space-y-2 border-t pt-2">
                         {flowAnswers(run.vars).map((answer) => (
                           <div key={answer.key}>
                             <dt className="font-medium break-words">{answer.key}</dt>
@@ -651,7 +687,7 @@ export function ContactSidebar({
                     </details>
                   ))}
                 {!data.flowRuns.some((run) => flowAnswers(run.vars).length) && (
-                  <p className="text-muted-foreground mt-2 text-xs">{t('noFlowAnswers')}</p>
+                  <p className="text-muted-foreground text-xs">{t('noFlowAnswers')}</p>
                 )}
               </details>
             </>
