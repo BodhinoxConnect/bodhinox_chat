@@ -13367,6 +13367,10 @@
     "appointment_no_show": {
       "label": "No-shows",
       "description": "A customer did not come to a confirmed appointment."
+    },
+    "usage_limit": {
+      "label": "Límites del plan",
+      "description": "Tu espacio de trabajo llega al 80 % o al 100 % de un límite del plan."
     }
   },
   "TimeZonePicker": {
@@ -17303,7 +17307,8 @@
       "support": "Acceso de soporte",
       "audit": "Auditoría de la plataforma",
       "team": "Equipo",
-      "demo": "Demo"
+      "demo": "Demo",
+      "announcements": "Anuncios"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -17742,6 +17747,10 @@
         },
         "analytics": {
           "rate_cards_updated": "Lista de precios de mensajes actualizada"
+        },
+        "announcement": {
+          "created": "Anuncio publicado",
+          "ended": "Anuncio finalizado"
         }
       }
     },
@@ -17915,6 +17924,68 @@
         "token": "Meta ya no acepta el inicio de sesión",
         "unavailable": "No se pudo contactar con Meta"
       }
+    },
+    "announcements": {
+      "title": "Anuncios",
+      "intro": "Un aviso breve en la parte superior de la app para todos los espacios de trabajo o solo para algunos planes. Publicar y finalizar uno queda registrado en la auditoría de la plataforma.",
+      "loadFailed": "No se pudieron cargar los anuncios.",
+      "empty": "Aún no hay anuncios",
+      "emptyBody": "Escribe uno a la derecha. Se muestra en la parte superior de la app entre las horas que elijas.",
+      "columns": {
+        "announcement": "Anuncio",
+        "audience": "Quién lo ve",
+        "when": "Cuándo",
+        "status": "Estado",
+        "actions": "Acciones"
+      },
+      "window": "Del {start} al {end}",
+      "allPlans": "Todos los planes",
+      "somePlans": "Algunos planes",
+      "statuses": {
+        "active": "Visible",
+        "scheduled": "Programado",
+        "ended": "Finalizado"
+      },
+      "endNow": "Finalizar ahora",
+      "newTitle": "Nuevo anuncio",
+      "newHelp": "Que sea breve y con palabras sencillas. Se ve encima de cada página hasta que termina.",
+      "fields": {
+        "title": "Título",
+        "body": "Mensaje (opcional)",
+        "link": "Enlace (opcional)",
+        "audience": "Quién lo ve",
+        "startsAt": "Empieza",
+        "endsAt": "Termina",
+        "dismissible": "Se puede cerrar",
+        "reason": "Motivo"
+      },
+      "left": "{count, plural, one {Queda # carácter} other {Quedan # caracteres}}",
+      "plainText": "Solo texto: el formato y los enlaces dentro del mensaje se muestran tal como se escriben.",
+      "linkHelp": "Debe empezar por https://. Se abre en una pestaña nueva.",
+      "datesHelp": "El final debe ser posterior al inicio y estar en el futuro.",
+      "dismissibleHelp": "Cada persona puede ocultarlo para sí misma. Desactívalo para avisos que todos deben seguir viendo.",
+      "reasonHelp": "Escribe al menos 10 caracteres. El motivo se guarda en la auditoría de la plataforma.",
+      "publish": "Publicar anuncio",
+      "published": "Anuncio publicado.",
+      "ended": "Anuncio finalizado.",
+      "endTitle": "¿Finalizar este anuncio ahora?",
+      "endBody": "Deja de mostrarse en todos los espacios de trabajo de inmediato. No se puede deshacer, pero puedes publicarlo de nuevo.",
+      "cancel": "Cancelar",
+      "errors": {
+        "invalid": "Revisa el título, el mensaje, el enlace y las fechas, y vuelve a intentarlo.",
+        "invalid_announcement": "Revisa el título, el mensaje, el enlace y las fechas, y vuelve a intentarlo.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres.",
+        "unknown_plan": "Uno de los planes elegidos ya no existe. Vuelve a elegir los planes.",
+        "unknown_announcement": "Ese anuncio ya no existe.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
+    "nearLimits": {
+      "title": "Cerca de un límite",
+      "description": "Espacios de trabajo que usan el 80 % o más de un límite del plan. Un buen momento para sugerir una mejora.",
+      "empty": "Ningún espacio de trabajo está cerca de un límite ahora mismo.",
+      "loadFailed": "No se pudieron cargar los espacios de trabajo cerca de un límite.",
+      "usedOf": "{used} de {cap}"
     }
   },
   "Marketing": {
@@ -20657,5 +20728,11 @@
     "noAccessBody": "Comprueba el enlace con quien lo compartió o pide a un administrador del espacio de trabajo que te invite.",
     "toDashboard": "Ir a tu panel",
     "switchFailed": "No se pudo abrir ese espacio de trabajo. Inténtalo de nuevo."
+  },
+  "AnnouncementBanner": {
+    "label": "Anuncio de Bodhinox",
+    "learnMore": "Más información",
+    "newTab": "(se abre en una pestaña nueva)",
+    "dismiss": "Cerrar anuncio"
   }
 }

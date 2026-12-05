@@ -11,6 +11,7 @@ import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
 import { DemoBanner } from '@/components/layout/demo-banner';
+import { AnnouncementBanner } from '@/components/layout/announcement-banner';
 import { TrialBanner } from '@/components/settings/billing/trial-notice';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
@@ -96,6 +97,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <TermsBanner />
           {/* Nothing unless this is the demo workspace, which never sends. */}
           <DemoBanner />
+          <AnnouncementBanner />
           {/* Owners/admins on a no-card trial: days left, then that it ended. */}
           <TrialBanner />
           {/* The section's pages as tabs (none in the full-screen flow editor). */}

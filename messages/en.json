@@ -13367,6 +13367,10 @@
     "appointment_no_show": {
       "label": "No-shows",
       "description": "A customer did not come to a confirmed appointment."
+    },
+    "usage_limit": {
+      "label": "Plan limits",
+      "description": "Your workspace reaches 80% or 100% of a plan limit."
     }
   },
   "TimeZonePicker": {
@@ -17303,7 +17307,8 @@
       "support": "Support access",
       "audit": "Platform audit",
       "team": "Team",
-      "demo": "Demo"
+      "demo": "Demo",
+      "announcements": "Announcements"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17742,6 +17747,10 @@
         },
         "analytics": {
           "rate_cards_updated": "Message price list updated"
+        },
+        "announcement": {
+          "created": "Announcement published",
+          "ended": "Announcement ended"
         }
       }
     },
@@ -17915,6 +17924,68 @@
         "token": "Meta no longer accepts the sign-in",
         "unavailable": "Meta could not be reached"
       }
+    },
+    "announcements": {
+      "title": "Announcements",
+      "intro": "A short notice at the top of the app for every workspace, or only for some plans. Publishing and ending one are recorded in the platform audit.",
+      "loadFailed": "Could not load the announcements.",
+      "empty": "No announcements yet",
+      "emptyBody": "Write one on the right. It shows at the top of the app between the times you choose.",
+      "columns": {
+        "announcement": "Announcement",
+        "audience": "Who sees it",
+        "when": "When",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "window": "{start} to {end}",
+      "allPlans": "Every plan",
+      "somePlans": "Some plans",
+      "statuses": {
+        "active": "Showing",
+        "scheduled": "Scheduled",
+        "ended": "Ended"
+      },
+      "endNow": "End now",
+      "newTitle": "New announcement",
+      "newHelp": "Keep it short and in plain words. People see it above every page until it ends.",
+      "fields": {
+        "title": "Title",
+        "body": "Message (optional)",
+        "link": "Link (optional)",
+        "audience": "Who sees it",
+        "startsAt": "Starts",
+        "endsAt": "Ends",
+        "dismissible": "People can close it",
+        "reason": "Reason"
+      },
+      "left": "{count, plural, one {# character left} other {# characters left}}",
+      "plainText": "Plain text only: formatting and links inside the message are shown as typed.",
+      "linkHelp": "Must start with https://. It opens in a new tab.",
+      "datesHelp": "The end must be later than the start and in the future.",
+      "dismissibleHelp": "Each person can hide it for themselves. Turn this off for notices everyone must keep seeing.",
+      "reasonHelp": "Write at least 10 characters. The reason is kept in the platform audit.",
+      "publish": "Publish announcement",
+      "published": "Announcement published.",
+      "ended": "Announcement ended.",
+      "endTitle": "End this announcement now?",
+      "endBody": "It stops showing in every workspace straight away. This cannot be undone, but you can publish it again.",
+      "cancel": "Cancel",
+      "errors": {
+        "invalid": "Check the title, message, link and dates, then try again.",
+        "invalid_announcement": "Check the title, message, link and dates, then try again.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "unknown_plan": "One of the chosen plans no longer exists. Choose the plans again.",
+        "unknown_announcement": "That announcement no longer exists.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "nearLimits": {
+      "title": "Near a limit",
+      "description": "Workspaces using 80% or more of a plan limit. A good moment to suggest an upgrade.",
+      "empty": "No workspace is near a limit right now.",
+      "loadFailed": "Could not load the workspaces near a limit.",
+      "usedOf": "{used} of {cap}"
     }
   },
   "Marketing": {
@@ -20657,5 +20728,11 @@
     "noAccessBody": "Check the link with the person who shared it, or ask a workspace admin to invite you.",
     "toDashboard": "Go to your dashboard",
     "switchFailed": "Could not open that workspace. Try again."
+  },
+  "AnnouncementBanner": {
+    "label": "Announcement from Bodhinox",
+    "learnMore": "Learn more",
+    "newTab": "(opens in a new tab)",
+    "dismiss": "Dismiss announcement"
   }
 }

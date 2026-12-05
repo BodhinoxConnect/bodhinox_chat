@@ -8,7 +8,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Activity, ArrowLeft, Building2, Layers, LayoutDashboard, LifeBuoy, Menu, MonitorPlay, ReceiptText, ScrollText, Users,
+  Activity, ArrowLeft, Building2, Layers, LayoutDashboard, LifeBuoy, Megaphone, Menu, MonitorPlay, ReceiptText, ScrollText, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,19 +18,19 @@ import { cn } from '@/lib/utils';
 import type { PlatformRole } from '@/lib/platform/permissions';
 import { Initials } from './console-ui';
 
-export type ConsoleNavKey = 'overview' | 'tenants' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'demo';
+export type ConsoleNavKey = 'overview' | 'tenants' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'announcements' | 'demo';
 
 export const CONSOLE_NAV: { group: 'top' | 'customers' | 'revenue' | 'operations' | 'administration'; items: { key: ConsoleNavKey; href: string }[] }[] = [
   { group: 'top', items: [{ key: 'overview', href: '/platform' }] },
   { group: 'customers', items: [{ key: 'tenants', href: '/platform/tenants' }, { key: 'support', href: '/platform/support' }] },
   { group: 'revenue', items: [{ key: 'plans', href: '/platform/plans' }, { key: 'billing', href: '/platform/billing' }] },
   { group: 'operations', items: [{ key: 'health', href: '/platform/health' }, { key: 'audit', href: '/platform/audit' }] },
-  { group: 'administration', items: [{ key: 'team', href: '/platform/team' }, { key: 'demo', href: '/platform/demo' }] },
+  { group: 'administration', items: [{ key: 'team', href: '/platform/team' }, { key: 'announcements', href: '/platform/announcements' }, { key: 'demo', href: '/platform/demo' }] },
 ];
 
 const ICONS: Record<ConsoleNavKey, LucideIcon> = {
   overview: LayoutDashboard, tenants: Building2, support: LifeBuoy, plans: Layers, billing: ReceiptText,
-  health: Activity, audit: ScrollText, team: Users, demo: MonitorPlay,
+  health: Activity, audit: ScrollText, team: Users, announcements: Megaphone, demo: MonitorPlay,
 };
 
 const brandSrcSet = (name: string) => `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;

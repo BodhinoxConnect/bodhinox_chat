@@ -11,6 +11,7 @@ import { Camera, MessageCircle } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { PlatformOverview } from '@/types/platform';
 import { platformApi } from '../_components/platform-api';
+import { NearLimitsSection } from '../_components/near-limits-section';
 import {
   CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
@@ -110,6 +111,7 @@ export default function PlatformHome() {
           </ConsoleSection>
         </>
       )}
+      <NearLimitsSection />
     </div>
   );
 }
