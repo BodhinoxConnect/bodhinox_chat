@@ -29,6 +29,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   plan_prices: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plan_versions: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plans: { reason: "public plan catalogue, read-only", appAccess: "select" },
+  platform_ai_cost_alert: { reason: "platform daily AI cost alert threshold (one row or none), owner policy only, crm_platform_ai_cost_alert* definers", appAccess: "none" },
   platform_ai_model_prices: { reason: "AI model list prices (money, platform-only): owner policy, read-only worker policy for settleAi", appAccess: "none" },
   platform_ai_settings: { reason: "platform AI provider, model and encrypted key per kind (chat, embedding), owner policy only, crm_platform_ai_settings* and platform_ai_runtime definers", appAccess: "none" },
   platform_audit_log: { reason: "platform console audit, owner policy only, append-only", appAccess: "none" },

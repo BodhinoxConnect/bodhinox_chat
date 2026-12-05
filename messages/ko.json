@@ -17341,7 +17341,9 @@
       "team": "팀",
       "demo": "데모",
       "announcements": "공지",
-      "ai": "AI 키"
+      "ai": "AI 키",
+      "aiUsage": "AI 사용량과 비용",
+      "aiPrices": "AI 가격"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -17799,6 +17801,15 @@
         "ai_settings": {
           "changed": "AI 키 또는 모델 변경됨"
         },
+        "ai_price": {
+          "changed": "AI 가격 변경"
+        },
+        "ai_cost_alert": {
+          "changed": "AI 비용 알림 변경"
+        },
+        "ai_usage": {
+          "exported": "AI 사용량 내보냄"
+        },
         "announcement": {
           "created": "공지 게시됨",
           "ended": "공지 종료됨"
@@ -17852,7 +17863,7 @@
       "save": "저장",
       "roleHelp": {
         "super_admin": "팀 관리를 포함한 모든 권한.",
-        "billing": "구독자와 감사 기록, 구독 변경, 요금제와 가격, 결제 대사.",
+        "billing": "구독자와 감사 기록, 구독 변경, 요금제와 가격, 결제 대사, AI 사용량과 비용(읽기 전용).",
         "support": "구독자와 감사 기록, 정지와 재활성화, 연동 상태, 지원 접근."
       },
       "errors": {
@@ -18114,6 +18125,156 @@
         "ai_test_provider_error": "공급자가 오류를 반환했습니다. 모델 이름을 확인하세요.",
         "ai_test_failed": "테스트 호출이 실패했습니다. 아무것도 저장되지 않았습니다.",
         "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
+    "aiUsage": {
+      "title": "AI 사용량과 비용",
+      "intro": "AI가 플랫폼에 든 비용을 워크스페이스, 모델, 날짜별로 보여줍니다. 날짜는 인도 시간 기준입니다. 워크스페이스에는 이 금액이 보이지 않습니다.",
+      "rangeLabel": "기간",
+      "ranges": {
+        "7": "7일",
+        "30": "30일",
+        "90": "90일",
+        "month": "이번 달"
+      },
+      "loadFailed": "AI 사용량을 불러오지 못했습니다.",
+      "emptyTitle": "이 기간에 AI 사용이 없습니다",
+      "emptyBody": "워크스페이스가 AI 답장, 도우미 또는 지식 베이스를 사용하면 비용이 여기에 표시됩니다.",
+      "none": "이 기간에는 없습니다.",
+      "totals": {
+        "cost": "비용",
+        "calls": "AI 호출",
+        "tokens": "토큰",
+        "credits": "사용한 AI 크레딧",
+        "perCredit": "크레딧당 {amount}",
+        "range": "{from}부터 {to}까지"
+      },
+      "unpriced": "{calls}건의 호출은 당시 가격이 없어서, 표시된 비용이 실제보다 적습니다.",
+      "unpricedLink": "빠진 가격 추가",
+      "unpricedRow": "일부 호출에 가격이 없었습니다",
+      "rowFacts": "호출 {calls}건 · 토큰 {tokens}개",
+      "creditsShort": "크레딧 {credits}",
+      "priceMissing": "가격 없음",
+      "kind": {
+        "title": "채팅과 임베딩",
+        "chat": "채팅(답장과 도우미)",
+        "embedding": "임베딩(지식 베이스)"
+      },
+      "keySource": {
+        "title": "결제한 키",
+        "platform": "Bodhinox 키",
+        "workspace": "워크스페이스 자체 키",
+        "unknown": "기록 없음(이전 호출)"
+      },
+      "workspaces": {
+        "title": "워크스페이스별",
+        "help": "크레딧당 비용은 비용을 워크스페이스가 사용한 AI 크레딧으로 나눈 값입니다."
+      },
+      "models": {
+        "title": "모델별"
+      },
+      "days": {
+        "title": "날짜별"
+      },
+      "columns": {
+        "workspace": "워크스페이스",
+        "plan": "요금제",
+        "credits": "크레딧",
+        "tokens": "토큰",
+        "cost": "비용",
+        "perCredit": "크레딧당 비용",
+        "model": "모델",
+        "kind": "종류",
+        "calls": "호출",
+        "day": "날짜"
+      },
+      "csv": "CSV 다운로드",
+      "csvBusy": "준비 중…",
+      "csvFailed": "파일을 다운로드하지 못했습니다. 다시 시도하세요.",
+      "csvRateLimited": "다운로드가 너무 많습니다. 몇 분 후 다시 시도하세요.",
+      "alert": {
+        "title": "일일 비용 알림",
+        "help": "하루 AI 비용이 설정한 금액을 넘은 워크스페이스를 보여줍니다.",
+        "loadFailed": "비용 알림을 불러오지 못했습니다.",
+        "threshold": "하루 {amount} 초과",
+        "off": "꺼짐",
+        "offHelp": "설정된 금액이 없어 표시되는 워크스페이스가 없습니다.",
+        "noneAbove": "이 기간에 금액을 넘은 워크스페이스가 없습니다.",
+        "lastChanged": "마지막 변경: {email}",
+        "window": "기간",
+        "lastDays": "{days, plural, one {오늘} other {최근 #일}}",
+        "amount": "워크스페이스당 하루 금액(미국 달러)",
+        "amountHelp": "예: 25달러는 25",
+        "reason": "사유",
+        "reasonHelp": "사유를 10자 이상 입력하세요.",
+        "save": "저장",
+        "saving": "저장 중…",
+        "turnOff": "끄기",
+        "saved": "저장했습니다.",
+        "unchanged": "변경된 내용이 없습니다.",
+        "errors": {
+          "failed": "실패했습니다. 다시 시도하세요.",
+          "invalid": "0보다 큰 금액과 사유를 입력하세요.",
+          "invalid_ai_cost_alert": "0보다 큰 금액을 입력하세요.",
+          "reason_required": "사유를 10자 이상 입력하세요.",
+          "rate_limited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요."
+        }
+      }
+    },
+    "aiPrices": {
+      "title": "AI 가격",
+      "intro": "각 AI 모델의 비용을 토큰 100만 개당 미국 달러로 보여줍니다. 새 가격은 지금부터의 호출에 적용되며, 이미 한 호출은 기록된 비용을 유지합니다.",
+      "loadFailed": "AI 가격을 불러오지 못했습니다.",
+      "kinds": {
+        "chat": "채팅",
+        "embedding": "임베딩"
+      },
+      "sources": {
+        "manual": "직접 설정",
+        "openrouter": "OpenRouter에서"
+      },
+      "missing": {
+        "title": "가격 없음",
+        "help": "이 모델들은 최근 30일 동안 가격 없이 사용되어 비용이 기록되지 않았습니다. 새 호출이 집계되도록 가격을 설정하세요.",
+        "calls": "호출 {calls}건"
+      },
+      "setPrice": "가격 설정",
+      "table": {
+        "title": "적용 중인 가격",
+        "help": "토큰 100만 개당."
+      },
+      "columns": {
+        "model": "모델",
+        "kind": "종류",
+        "input": "입력",
+        "output": "출력",
+        "since": "적용 시작"
+      },
+      "edit": "편집",
+      "editor": {
+        "title": "가격 설정",
+        "help": "사용량에 표시된 그대로 제공업체와 모델 이름을 입력하세요. 가격은 지금부터 적용됩니다."
+      },
+      "fields": {
+        "provider": "제공업체",
+        "model": "모델",
+        "kind": "종류",
+        "input": "입력 가격(토큰 100만 개당 미국 달러)",
+        "output": "출력 가격(토큰 100만 개당 미국 달러)",
+        "priceHelp": "소수점 6자리까지, 예: 0.15. 임베딩은 출력 가격이 없으니 0을 입력하세요.",
+        "reason": "사유"
+      },
+      "reasonHelp": "사유를 10자 이상 입력하세요.",
+      "save": "가격 저장",
+      "saving": "저장 중…",
+      "saved": "가격을 저장했습니다.",
+      "unchanged": "이미 그 가격입니다.",
+      "errors": {
+        "failed": "실패했습니다. 다시 시도하세요.",
+        "invalid": "제공업체, 모델, 가격, 사유를 확인하세요.",
+        "invalid_ai_price": "제공업체, 모델, 가격을 확인하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "rate_limited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요."
       }
     },
     "nearLimits": {
