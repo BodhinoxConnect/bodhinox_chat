@@ -5,6 +5,7 @@ Every `*_ENABLED`, `*_DISABLED` and `*_DRY_RUN` variable the application reads m
 | Variable | Read in | Default (unset) | Meaning | Production today | Decision owner | Gates |
 |---|---|---|---|---|---|---|
 | `AI_ENABLED` | `src/lib/ai/gate.ts` | AI allowed | `false`/`0`/`off` (any case) blocks every outbound AI call. Assistant features are also off per workspace until an admin enables them. | owner to confirm | owner | AI features |
+| `PLATFORM_AI_CHAT_KEY`, `PLATFORM_AI_EMBEDDING_KEY` (with `_PROVIDER`, `_MODEL`, `_BASE_URL`) | `src/lib/platform/ai.ts` | unset: no platform AI key from the environment | Fallback platform AI key per kind, used only while Platform → AI keys has no row for that kind. Nothing calls it yet (managed AI PR 4 and 5). | unset; set keys on the console | owner | Platform AI keys |
 | `ZOOM_ENABLED` | `src/lib/meetings/config.ts` | off | `true` enables Zoom meetings (also needs Zoom app keys). | owner to confirm (expected unset) | owner | APT-05 |
 | `META_ADS_ENABLED` | `src/lib/meta-ads/config.ts` | off | `true` enables Meta Ads insights/leads (needs app review). | owner to confirm (expected unset) | owner | ADS-01..04, ADS-06 |
 | `SHIPROCKET_DISABLED` | `src/lib/fulfilment/shiprocket-client.ts` | Shiprocket allowed where a tenant connects it | `true` is a kill switch for all Shiprocket calls. | owner to confirm | owner | FUL-02 |

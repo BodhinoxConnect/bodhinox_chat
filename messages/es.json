@@ -17358,7 +17358,8 @@
       "audit": "Auditoría de la plataforma",
       "team": "Equipo",
       "demo": "Demo",
-      "announcements": "Anuncios"
+      "announcements": "Anuncios",
+      "ai": "Claves de IA"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -17813,6 +17814,9 @@
         "analytics": {
           "rate_cards_updated": "Lista de precios de mensajes actualizada"
         },
+        "ai_settings": {
+          "changed": "Claves o modelo de IA cambiados"
+        },
         "announcement": {
           "created": "Anuncio publicado",
           "ended": "Anuncio finalizado"
@@ -18050,6 +18054,83 @@
         "reason_required": "Escribe un motivo de al menos 10 caracteres.",
         "unknown_plan": "Uno de los planes elegidos ya no existe. Vuelve a elegir los planes.",
         "unknown_announcement": "Ese anuncio ya no existe.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
+    "ai": {
+      "title": "Claves y modelos de IA",
+      "intro": "El proveedor, modelo y clave de IA propios de la plataforma, usados cuando un espacio de trabajo funciona con Bodhinox AI. Una clave no se vuelve a mostrar después de guardarla. Cada cambio necesita un motivo y queda registrado en la auditoría de la plataforma.",
+      "loadFailed": "No se pudieron cargar los ajustes de IA.",
+      "kinds": {
+        "chat": {
+          "title": "Modelo de chat",
+          "help": "Escribe respuestas y textos de ayuda."
+        },
+        "embedding": {
+          "title": "Modelo de embeddings",
+          "help": "Lee la base de conocimiento para la búsqueda. Debe devolver 1536 números por texto."
+        }
+      },
+      "status": {
+        "active": "Activado",
+        "disabled": "Desactivado"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "Compatible con OpenAI (por ejemplo OpenRouter)"
+      },
+      "fields": {
+        "provider": "Proveedor",
+        "model": "Modelo",
+        "baseUrl": "Endpoint",
+        "newKey": "Clave nueva",
+        "keepPrevious": "Mantener la clave anterior activa durante",
+        "on": "Activado",
+        "reason": "Motivo"
+      },
+      "keySet": "Clave guardada, termina en …{hint}",
+      "keyNone": "No hay clave",
+      "keyEnv": "No hay clave guardada aquí; se usa la clave del entorno del servidor",
+      "previousKey": "La clave anterior que termina en …{hint} funciona hasta",
+      "lastChanged": "Último cambio por {email},",
+      "keepKey": "Déjalo vacío para mantener la clave actual",
+      "keyHelp": "Se guarda cifrada. Después de guardar solo se muestran los últimos 4 caracteres.",
+      "keyNeededHelp": "Un proveedor o endpoint nuevo necesita una clave nueva; la clave guardada nunca se envía a otro endpoint.",
+      "baseUrlHelp": "La dirección de la API del proveedor, sin /chat/completions al final.",
+      "keepHelp": "Las llamadas que ya usan la clave anterior siguen funcionando mientras entra la nueva.",
+      "keep": {
+        "0": "Detenerla ahora",
+        "1": "1 hora",
+        "24": "24 horas",
+        "72": "3 días",
+        "168": "7 días"
+      },
+      "onHelp": "Desactivado: la plataforma no tiene clave de este tipo y tampoco se usa la clave del entorno del servidor.",
+      "reasonHelp": "Escribe un motivo de al menos 10 caracteres.",
+      "test": "Probar",
+      "testing": "Probando…",
+      "testOk": "La llamada de prueba funcionó.",
+      "save": "Guardar",
+      "saving": "Probando y guardando…",
+      "saved": "Guardado tras una llamada de prueba correcta.",
+      "unchanged": "No cambió nada.",
+      "errors": {
+        "invalid": "Revisa los campos e inténtalo de nuevo.",
+        "invalid_ai_settings": "Revisa los campos e inténtalo de nuevo.",
+        "ai_key_required": "Introduce una clave: no hay clave guardada para este proveedor y endpoint.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres.",
+        "rate_limited": "Demasiados intentos. Espera un minuto.",
+        "ai_test_invalid_key": "El proveedor rechazó esta clave.",
+        "ai_test_rate_limited": "El proveedor está limitando las solicitudes. Inténtalo en breve.",
+        "ai_test_timeout": "El proveedor tardó demasiado en responder.",
+        "ai_test_network": "No se pudo conectar con el proveedor.",
+        "ai_test_blocked_url": "Este endpoint no es accesible desde el servidor.",
+        "ai_test_invalid_base_url": "El endpoint no es una dirección https válida.",
+        "ai_test_embedding_dimensions": "Este modelo no devuelve 1536 números por texto, así que la base de conocimiento no puede usarlo.",
+        "ai_test_ai_disabled": "La IA está desactivada en este despliegue (AI_ENABLED).",
+        "ai_test_provider_error": "El proveedor devolvió un error. Revisa el nombre del modelo.",
+        "ai_test_failed": "La llamada de prueba falló. No se guardó nada.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     },

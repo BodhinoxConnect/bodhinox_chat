@@ -12,10 +12,10 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
  * support access requests and diagnostics. team: platform staff. demo: the demo workspace.
  * delete_workspace: permanently delete a workspace (super_admin only). entitlements: per-workspace
  * feature and limit overrides (super_admin only). announcements: the app-wide announcement banner
- * (create, end early, list; super_admin only).
+ * (create, end early, list; super_admin only). ai_settings: the platform's own AI keys and models (super_admin only).
  */
 export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team', 'demo', 'delete_workspace',
-  'entitlements', 'announcements'] as const;
+  'entitlements', 'announcements', 'ai_settings'] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
 const GRANTS: Record<PlatformRole, readonly PlatformPermission[]> = {
