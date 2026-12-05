@@ -17344,7 +17344,8 @@
       "audit": "Platform audit",
       "team": "Team",
       "demo": "Demo",
-      "announcements": "Announcements"
+      "announcements": "Announcements",
+      "ai": "AI keys"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17799,6 +17800,9 @@
         "analytics": {
           "rate_cards_updated": "Message price list updated"
         },
+        "ai_settings": {
+          "changed": "AI keys or model changed"
+        },
         "announcement": {
           "created": "Announcement published",
           "ended": "Announcement ended"
@@ -18036,6 +18040,83 @@
         "reason_required": "Write a reason of at least 10 characters.",
         "unknown_plan": "One of the chosen plans no longer exists. Choose the plans again.",
         "unknown_announcement": "That announcement no longer exists.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "ai": {
+      "title": "AI keys and models",
+      "intro": "The platform's own AI provider, model and key, used when a workspace runs on Bodhinox AI. A key is never shown again after it is saved. Every change needs a reason and is recorded in the platform audit.",
+      "loadFailed": "Could not load the AI settings.",
+      "kinds": {
+        "chat": {
+          "title": "Chat model",
+          "help": "Writes replies and helper text."
+        },
+        "embedding": {
+          "title": "Embedding model",
+          "help": "Reads the knowledge base for search. It must return 1536 numbers per text."
+        }
+      },
+      "status": {
+        "active": "On",
+        "disabled": "Off"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "OpenAI-compatible (for example OpenRouter)"
+      },
+      "fields": {
+        "provider": "Provider",
+        "model": "Model",
+        "baseUrl": "Endpoint",
+        "newKey": "New key",
+        "keepPrevious": "Keep the old key working for",
+        "on": "On",
+        "reason": "Reason"
+      },
+      "keySet": "Key set, ends in …{hint}",
+      "keyNone": "No key set",
+      "keyEnv": "No key saved here; the server's environment key is used",
+      "previousKey": "Old key ending in …{hint} works until",
+      "lastChanged": "Last changed by {email},",
+      "keepKey": "Leave empty to keep the current key",
+      "keyHelp": "Saved encrypted. Only the last 4 characters are shown after saving.",
+      "keyNeededHelp": "A new provider or endpoint needs a new key; the saved key is never sent to a different endpoint.",
+      "baseUrlHelp": "The provider's API address, ending before /chat/completions.",
+      "keepHelp": "Calls already using the old key keep working while the new one takes over.",
+      "keep": {
+        "0": "Stop it now",
+        "1": "1 hour",
+        "24": "24 hours",
+        "72": "3 days",
+        "168": "7 days"
+      },
+      "onHelp": "Off: the platform has no key of this kind and the server's environment key is not used either.",
+      "reasonHelp": "Write a reason of at least 10 characters.",
+      "test": "Test",
+      "testing": "Testing…",
+      "testOk": "The test call worked.",
+      "save": "Save",
+      "saving": "Testing and saving…",
+      "saved": "Saved after a successful test call.",
+      "unchanged": "Nothing changed.",
+      "errors": {
+        "invalid": "Check the fields and try again.",
+        "invalid_ai_settings": "Check the fields and try again.",
+        "ai_key_required": "Enter a key: there is no saved key for this provider and endpoint.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "rate_limited": "Too many tries. Wait a minute.",
+        "ai_test_invalid_key": "The provider refused this key.",
+        "ai_test_rate_limited": "The provider is limiting requests. Try again shortly.",
+        "ai_test_timeout": "The provider took too long to answer.",
+        "ai_test_network": "The provider could not be reached.",
+        "ai_test_blocked_url": "This endpoint is not reachable from the server.",
+        "ai_test_invalid_base_url": "The endpoint is not a valid https address.",
+        "ai_test_embedding_dimensions": "This model does not return 1536 numbers per text, so the knowledge base cannot use it.",
+        "ai_test_ai_disabled": "AI is turned off on this deployment (AI_ENABLED).",
+        "ai_test_provider_error": "The provider returned an error. Check the model name.",
+        "ai_test_failed": "The test call failed. Nothing was saved.",
         "failed": "Something went wrong. Try again."
       }
     },

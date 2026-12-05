@@ -17344,7 +17344,8 @@
       "audit": "플랫폼 감사",
       "team": "팀",
       "demo": "데모",
-      "announcements": "공지"
+      "announcements": "공지",
+      "ai": "AI 키"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -17799,6 +17800,9 @@
         "analytics": {
           "rate_cards_updated": "메시지 가격표 업데이트"
         },
+        "ai_settings": {
+          "changed": "AI 키 또는 모델 변경됨"
+        },
         "announcement": {
           "created": "공지 게시됨",
           "ended": "공지 종료됨"
@@ -18036,6 +18040,83 @@
         "reason_required": "사유를 10자 이상 입력하세요.",
         "unknown_plan": "선택한 요금제 중 하나가 더 이상 없습니다. 요금제를 다시 선택하세요.",
         "unknown_announcement": "해당 공지가 더 이상 없습니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
+    "ai": {
+      "title": "AI 키와 모델",
+      "intro": "워크스페이스가 Bodhinox AI로 실행될 때 쓰는 플랫폼 자체의 AI 공급자, 모델, 키입니다. 키는 저장한 뒤 다시 표시되지 않습니다. 모든 변경에는 사유가 필요하며 플랫폼 감사 기록에 남습니다.",
+      "loadFailed": "AI 설정을 불러오지 못했습니다.",
+      "kinds": {
+        "chat": {
+          "title": "채팅 모델",
+          "help": "답장과 도우미 문구를 작성합니다."
+        },
+        "embedding": {
+          "title": "임베딩 모델",
+          "help": "검색을 위해 지식 베이스를 읽습니다. 텍스트마다 1536개의 숫자를 반환해야 합니다."
+        }
+      },
+      "status": {
+        "active": "켜짐",
+        "disabled": "꺼짐"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "OpenAI 호환 (예: OpenRouter)"
+      },
+      "fields": {
+        "provider": "공급자",
+        "model": "모델",
+        "baseUrl": "엔드포인트",
+        "newKey": "새 키",
+        "keepPrevious": "이전 키 유지 기간",
+        "on": "켜기",
+        "reason": "사유"
+      },
+      "keySet": "키 설정됨, 끝자리 …{hint}",
+      "keyNone": "설정된 키 없음",
+      "keyEnv": "여기에 저장된 키가 없어 서버 환경 키를 사용합니다",
+      "previousKey": "끝자리 …{hint}인 이전 키 사용 가능 기한:",
+      "lastChanged": "마지막 변경: {email},",
+      "keepKey": "현재 키를 유지하려면 비워 두세요",
+      "keyHelp": "암호화되어 저장됩니다. 저장 후에는 마지막 4자만 표시됩니다.",
+      "keyNeededHelp": "공급자나 엔드포인트를 바꾸면 새 키가 필요합니다. 저장된 키는 다른 엔드포인트로 보내지지 않습니다.",
+      "baseUrlHelp": "공급자의 API 주소이며 /chat/completions 앞까지입니다.",
+      "keepHelp": "새 키로 바뀌는 동안 이전 키를 쓰는 호출도 계속 작동합니다.",
+      "keep": {
+        "0": "지금 중지",
+        "1": "1시간",
+        "24": "24시간",
+        "72": "3일",
+        "168": "7일"
+      },
+      "onHelp": "꺼짐: 플랫폼에 이 종류의 키가 없으며 서버 환경 키도 사용하지 않습니다.",
+      "reasonHelp": "사유를 10자 이상 입력하세요.",
+      "test": "테스트",
+      "testing": "테스트 중…",
+      "testOk": "테스트 호출이 성공했습니다.",
+      "save": "저장",
+      "saving": "테스트 후 저장 중…",
+      "saved": "테스트 호출 성공 후 저장했습니다.",
+      "unchanged": "변경된 내용이 없습니다.",
+      "errors": {
+        "invalid": "입력 내용을 확인하고 다시 시도하세요.",
+        "invalid_ai_settings": "입력 내용을 확인하고 다시 시도하세요.",
+        "ai_key_required": "키를 입력하세요. 이 공급자와 엔드포인트에 저장된 키가 없습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "rate_limited": "시도가 너무 많습니다. 1분 후 다시 시도하세요.",
+        "ai_test_invalid_key": "공급자가 이 키를 거부했습니다.",
+        "ai_test_rate_limited": "공급자가 요청을 제한하고 있습니다. 잠시 후 다시 시도하세요.",
+        "ai_test_timeout": "공급자 응답이 너무 오래 걸렸습니다.",
+        "ai_test_network": "공급자에 연결할 수 없습니다.",
+        "ai_test_blocked_url": "서버에서 이 엔드포인트에 연결할 수 없습니다.",
+        "ai_test_invalid_base_url": "엔드포인트가 올바른 https 주소가 아닙니다.",
+        "ai_test_embedding_dimensions": "이 모델은 텍스트마다 1536개의 숫자를 반환하지 않아 지식 베이스에서 사용할 수 없습니다.",
+        "ai_test_ai_disabled": "이 배포에서 AI가 꺼져 있습니다 (AI_ENABLED).",
+        "ai_test_provider_error": "공급자가 오류를 반환했습니다. 모델 이름을 확인하세요.",
+        "ai_test_failed": "테스트 호출이 실패했습니다. 아무것도 저장되지 않았습니다.",
         "failed": "문제가 발생했습니다. 다시 시도하세요."
       }
     },

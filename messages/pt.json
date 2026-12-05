@@ -17344,7 +17344,8 @@
       "audit": "Auditoria da plataforma",
       "team": "Equipe",
       "demo": "Demo",
-      "announcements": "Anúncios"
+      "announcements": "Anúncios",
+      "ai": "Chaves de IA"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -17799,6 +17800,9 @@
         "analytics": {
           "rate_cards_updated": "Tabela de preços de mensagens atualizada"
         },
+        "ai_settings": {
+          "changed": "Chaves ou modelo de IA alterados"
+        },
         "announcement": {
           "created": "Anúncio publicado",
           "ended": "Anúncio encerrado"
@@ -18036,6 +18040,83 @@
         "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
         "unknown_plan": "Um dos planos escolhidos não existe mais. Escolha os planos de novo.",
         "unknown_announcement": "Esse anúncio não existe mais.",
+        "failed": "Algo deu errado. Tente de novo."
+      }
+    },
+    "ai": {
+      "title": "Chaves e modelos de IA",
+      "intro": "O provedor, modelo e chave de IA da própria plataforma, usados quando um espaço de trabalho usa o Bodhinox AI. Uma chave nunca é exibida de novo depois de salva. Toda alteração precisa de um motivo e fica registrada na auditoria da plataforma.",
+      "loadFailed": "Não foi possível carregar as configurações de IA.",
+      "kinds": {
+        "chat": {
+          "title": "Modelo de chat",
+          "help": "Escreve respostas e textos de ajuda."
+        },
+        "embedding": {
+          "title": "Modelo de embeddings",
+          "help": "Lê a base de conhecimento para a busca. Precisa retornar 1536 números por texto."
+        }
+      },
+      "status": {
+        "active": "Ligado",
+        "disabled": "Desligado"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "Compatível com OpenAI (por exemplo OpenRouter)"
+      },
+      "fields": {
+        "provider": "Provedor",
+        "model": "Modelo",
+        "baseUrl": "Endpoint",
+        "newKey": "Nova chave",
+        "keepPrevious": "Manter a chave antiga funcionando por",
+        "on": "Ligado",
+        "reason": "Motivo"
+      },
+      "keySet": "Chave definida, termina em …{hint}",
+      "keyNone": "Nenhuma chave definida",
+      "keyEnv": "Nenhuma chave salva aqui; a chave do ambiente do servidor é usada",
+      "previousKey": "A chave antiga que termina em …{hint} funciona até",
+      "lastChanged": "Última alteração por {email},",
+      "keepKey": "Deixe vazio para manter a chave atual",
+      "keyHelp": "Salva criptografada. Depois de salvar, só os últimos 4 caracteres aparecem.",
+      "keyNeededHelp": "Um novo provedor ou endpoint precisa de uma nova chave; a chave salva nunca é enviada a outro endpoint.",
+      "baseUrlHelp": "O endereço da API do provedor, sem /chat/completions no final.",
+      "keepHelp": "Chamadas que já usam a chave antiga continuam funcionando enquanto a nova assume.",
+      "keep": {
+        "0": "Parar agora",
+        "1": "1 hora",
+        "24": "24 horas",
+        "72": "3 dias",
+        "168": "7 dias"
+      },
+      "onHelp": "Desligado: a plataforma não tem chave deste tipo e a chave do ambiente do servidor também não é usada.",
+      "reasonHelp": "Escreva um motivo com pelo menos 10 caracteres.",
+      "test": "Testar",
+      "testing": "Testando…",
+      "testOk": "A chamada de teste funcionou.",
+      "save": "Salvar",
+      "saving": "Testando e salvando…",
+      "saved": "Salvo após uma chamada de teste bem-sucedida.",
+      "unchanged": "Nada mudou.",
+      "errors": {
+        "invalid": "Confira os campos e tente de novo.",
+        "invalid_ai_settings": "Confira os campos e tente de novo.",
+        "ai_key_required": "Informe uma chave: não há chave salva para este provedor e endpoint.",
+        "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
+        "rate_limited": "Tentativas demais. Aguarde um minuto.",
+        "ai_test_invalid_key": "O provedor recusou esta chave.",
+        "ai_test_rate_limited": "O provedor está limitando as solicitações. Tente de novo em breve.",
+        "ai_test_timeout": "O provedor demorou demais para responder.",
+        "ai_test_network": "Não foi possível acessar o provedor.",
+        "ai_test_blocked_url": "Este endpoint não é acessível a partir do servidor.",
+        "ai_test_invalid_base_url": "O endpoint não é um endereço https válido.",
+        "ai_test_embedding_dimensions": "Este modelo não retorna 1536 números por texto, então a base de conhecimento não pode usá-lo.",
+        "ai_test_ai_disabled": "A IA está desligada nesta implantação (AI_ENABLED).",
+        "ai_test_provider_error": "O provedor retornou um erro. Confira o nome do modelo.",
+        "ai_test_failed": "A chamada de teste falhou. Nada foi salvo.",
         "failed": "Algo deu errado. Tente de novo."
       }
     },
