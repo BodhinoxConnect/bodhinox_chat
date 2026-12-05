@@ -6,6 +6,8 @@
 // plan again. An offline payment is entered in rupees and recorded in paise. The admin is an active
 // platform_staff super_admin with a verified factor (and a recovery code) and an MFA-confirmed
 // session, as in platform-console.spec.ts; everything is seeded into the isolated test database.
+// A second test extends a no-card trial by 14 days with a reason and keeps a private note on the
+// workspace (added, shown with its author, deleted again; never in the workspace's own audit log).
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { login, settled } from './fixtures';
@@ -13,6 +15,7 @@ import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journ
 
 let admin: Workspace;
 let free: Workspace;
+let trial: Workspace;
 let staffId = '';
 const RECOVERY_CODE = 'E2E-STEPUP-0001';
 
@@ -20,11 +23,14 @@ test.beforeAll(async () => {
   test.setTimeout(120_000);
   admin = await seedWorkspace('redesign-admin');
   free = await seedWorkspace('redesign-free');
+  trial = await seedWorkspace('redesign-trial');
   await withDb(async (db) => {
     const staff = await db.query<{ id: string }>(
       "INSERT INTO platform_staff(email,role,added_by_email) VALUES($1,'super_admin','e2e-owner@example.invalid') RETURNING id", [admin.owner.email]);
     staffId = staff.rows[0].id;
     await db.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,'free','active')", [free.accountId]);
+    await db.query("INSERT INTO account_subscriptions(account_id,plan_id,status,trial_ends_at) VALUES($1,'pro','trialing',now()+interval '3 days')",
+      [trial.accountId]);
   });
 });
 
@@ -34,9 +40,22 @@ test.afterAll(async () => {
     if (admin) await db.query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [admin.owner.id]);
     if (free) await db.query('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [free.accountId]);
   });
-  const all = [admin, free].filter(Boolean);
+  const all = [admin, free, trial].filter(Boolean);
   await removeWorkspaces(all.map((w) => w.accountId), all.map((w) => w.owner.id));
 });
+
+// Signs the admin in with a password only (an earlier test may have enrolled a factor), then gives the
+// session a verified factor and a fresh MFA confirmation.
+async function confirmedAdmin(page: import('@playwright/test').Page) {
+  await withDb((db) => db.query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [admin.owner.id]));
+  await login(page, admin.owner);
+  await withDb(async (db) => {
+    await db.query(`INSERT INTO auth_mfa_factors(user_id,secret_encrypted,verified_at,recovery_hashes) VALUES($1,'e2e-unused',NOW(),$2)
+      ON CONFLICT (user_id) DO UPDATE SET recovery_hashes=EXCLUDED.recovery_hashes`,
+    [admin.owner.id, [createHash('sha256').update(RECOVERY_CODE).digest('hex')]]);
+    await db.query('UPDATE auth_sessions SET mfa_verified_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL', [admin.owner.id]);
+  });
+}
 
 test('a super admin finds an owner and unlocks a feature for a free workspace', async ({ page, browser }) => {
   test.setTimeout(240_000);
@@ -144,4 +163,43 @@ test('a super admin finds an owner and unlocks a feature for a free workspace', 
     `SELECT detail->'offline_payment'->>'amount_minor' AS amount FROM platform_audit_log
      WHERE target_account_id=$1 AND action='subscription.admin_changed' ORDER BY created_at DESC LIMIT 1`, [free.accountId]));
   expect(recorded.rows[0]?.amount).toBe('499900');
+});
+
+test('a super admin extends a trial and keeps a private note on the workspace', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await confirmedAdmin(page);
+  const endsAt = async () => (await withDb((db) => db.query<{ at: Date }>('SELECT trial_ends_at AS at FROM account_subscriptions WHERE account_id=$1',
+    [trial.accountId]))).rows[0].at;
+  const before = await endsAt();
+
+  await page.goto(`/platform/tenants/${trial.accountId}`);
+  await settled(page);
+  const card = page.getByTestId('trial-extension');
+  await expect(card).toContainText('Extend trial');
+  await card.getByRole('radio', { name: '+14 days' }).click();
+  const confirm = card.getByRole('button', { name: 'Extend by 14 days' });
+  await expect(confirm).toBeDisabled();
+  await card.getByLabel('Reason (at least 10 characters)').fill('e2e: owner asked for more time');
+  await confirm.click();
+  await expect(page.getByText(/Trial extended to/)).toBeVisible();
+  expect((await endsAt()).getTime() - before.getTime()).toBe(14 * 86_400_000);
+
+  const notes = page.getByTestId('workspace-notes');
+  await expect(notes).toContainText('No notes yet.');
+  await expect(notes).toContainText('Never paste messages');
+  await notes.getByLabel('New note').fill('e2e: prefers a call on Mondays');
+  await notes.getByRole('button', { name: 'Add note' }).click();
+  const note = notes.getByTestId('workspace-note');
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText('e2e: prefers a call on Mondays');
+  await expect(note).toContainText(admin.owner.email.toLowerCase());
+  await page.reload();
+  await settled(page);
+  await expect(notes.getByTestId('workspace-note')).toHaveCount(1);
+  await notes.getByRole('button', { name: /Delete your note from/ }).click();
+  await expect(notes).toContainText('No notes yet.');
+  const tenantTrail = await withDb((db) => db.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action LIKE 'note.%'",
+    [trial.accountId]));
+  expect(tenantTrail.rows[0].n).toBe(0);
 });
