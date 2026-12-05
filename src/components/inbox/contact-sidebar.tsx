@@ -24,6 +24,7 @@ import {
 } from '@/lib/inbox/contact-details';
 import { CONTACT_RECORDS_CHANGED, type PanelChange } from '@/lib/inbox/panel-reload';
 import type { ContactCommerceSummary } from '@/lib/contacts/commerce-summary';
+import { LeadStageSection } from '@/components/inbox/lead-stage-section';
 import { SidebarCommerce, loadContactSummary } from '@/components/inbox/sidebar-commerce';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { MASK_CHAR } from '@/lib/inbox/masking';
@@ -606,6 +607,8 @@ export function ContactSidebar({
                   ))}
                 </div>
               </details>
+              <div aria-hidden className="studio-panel-gap" />
+              <LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} />
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce contactId={contact.id} summary={summary} />
