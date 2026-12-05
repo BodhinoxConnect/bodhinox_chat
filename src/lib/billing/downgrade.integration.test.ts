@@ -122,7 +122,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
     expect(rows[0].n).toBe(0);
   });
 
-  it('counts a draft testing on Instagram (test usernames only) as a live flow, as the publish gates do', async () => {
+  it('counts a draft testing on Instagram (test usernames only) as a live flow, as the publish gates and the console do', async () => {
     const draft = randomUUID();
     await owner.query(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,test_numbers,test_usernames)
       VALUES($1,$2,$3,'IG test','draft','manual','{}','{tester_one}')`, [draft, accountB, ownerB]);
@@ -131,6 +131,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
       expect(items).toEqual([expect.objectContaining({ id: draft, state: 'draft' })]);
       const usage = await withTenant(otherOwner, (tx) => currentUsage(tx, accountB));
       expect(usage.active_flows).toBe(1);
+      // The console's usage figure (migration 20270103000000) counts it the same way.
+      const consoleUsage = await owner.query("SELECT crm_platform_usage_value($1,'active_flows')::int AS v", [accountB]);
+      expect(consoleUsage.rows[0].v).toBe(1);
     } finally {
       await owner.query('DELETE FROM flows WHERE id=$1', [draft]);
     }
