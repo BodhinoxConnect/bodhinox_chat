@@ -80,9 +80,8 @@ export function AiConfig() {
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [hasStoredKey, setHasStoredKey] = useState(false);
-  const [embeddingsKey, setEmbeddingsKey] = useState('');
-  const [embeddingsKeyEdited, setEmbeddingsKeyEdited] = useState(false);
-  const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
+  // Knowledge search uses embeddings (the platform's; no workspace key is entered here).
+  const [semanticSearch, setSemanticSearch] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isActive, setIsActive] = useState(false);
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
@@ -113,6 +112,7 @@ export function AiConfig() {
         toast.error(data.error ?? t('loadFailed'));
         return;
       }
+      setSemanticSearch(data.semantic_search === true);
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
@@ -130,9 +130,6 @@ export function AiConfig() {
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
-        setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
-        setEmbeddingsKey(data.has_embeddings_key ? MASKED_KEY : '');
-        setEmbeddingsKeyEdited(false);
       }
     } catch {
       toast.error(t('loadFailed'));
@@ -198,16 +195,11 @@ export function AiConfig() {
 
   const keyPayload = () => (provider !== 'gemini' && keyEdited ? apiKey.trim() : undefined);
 
-  // undefined = leave unchanged; '' typed = null (clear); text = set.
-  const embeddingsKeyPayload = () =>
-    embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
-
   const buildBody = () => ({
     provider,
     model: model.trim(),
     base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
     api_key: keyPayload(),
-    embeddings_api_key: embeddingsKeyPayload(),
     system_prompt: systemPrompt.trim() || null,
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
@@ -496,35 +488,6 @@ export function AiConfig() {
             </div>
           )}
 
-          <SettingsRow
-            label={t('embeddingsKey')}
-            htmlFor="ai-embeddings-key"
-            hint={<>
-              {t('optionalSemanticSearch')}{' '}
-              {t('embeddingsHint', {
-                sameKeyText: provider === 'openai' ? t('sameKeyText') : '',
-              })}
-            </>}
-          >
-            <Input
-              id="ai-embeddings-key"
-              type="password"
-              value={embeddingsKey}
-              onChange={(e) => {
-                setEmbeddingsKey(e.target.value);
-                setEmbeddingsKeyEdited(true);
-              }}
-              onFocus={() => {
-                if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                  setEmbeddingsKey('');
-                  setEmbeddingsKeyEdited(true);
-                }
-              }}
-              placeholder="sk-... (OpenAI)"
-              disabled={disabled}
-              autoComplete="off"
-            />
-          </SettingsRow>
         </SettingsGroup>
 
         <SettingsGroup title={t('behaviour')} footer={t('behaviourDesc')}>
@@ -634,11 +597,7 @@ export function AiConfig() {
         <AiKnowledgeCard
           accountId={accountId}
           canEdit={canEdit}
-          hasEmbeddingsKey={
-            embeddingsKeyEdited
-              ? embeddingsKey.trim().length > 0
-              : hasStoredEmbeddingsKey
-          }
+          semanticSearch={semanticSearch}
         />
 
         <div className="flex justify-end">

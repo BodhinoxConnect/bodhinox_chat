@@ -292,8 +292,13 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
 - **Knowledge embeddings** (indexing a document and embedding a search query) write one
   `ai_usage_log` row each, mode `embedding`, with its cost. They are never charged in AI credits
   and never counted in the workspace's AI tokens (`ai_tokens`, the token budget card and the
-  analytics AI tokens leave them out). Today they run on the workspace's own embeddings key
-  (`key_source = 'workspace'`).
+  analytics AI tokens leave them out). They run on the platform's embedding settings
+  (Platform → AI keys, or the `PLATFORM_AI_EMBEDDING_*` variables; `key_source = 'platform'`),
+  whether or not the workspace has switched its own AI on. Workspaces no longer enter an
+  embeddings key. During the move only, while the platform has no embedding key, a workspace
+  that saved its own key earlier keeps using it (`key_source = 'workspace'`). A platform key
+  that fails never falls back to a workspace key: indexing keeps the text and search uses
+  keywords, with no error shown to the customer.
 - **Usage view** (AI → Activity → Usage, admins): this billing month's credits used of the plan
   plus packs, tokens used of the cap, calls and tokens by feature (replies = mode `auto_reply`,
   knowledge = `embedding`, helpers = everything else), by day and by model, which key the AI

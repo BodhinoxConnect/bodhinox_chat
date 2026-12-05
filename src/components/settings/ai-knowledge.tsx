@@ -26,11 +26,12 @@ type EditTarget = 'new' | string | null;
 export function AiKnowledgeCard({
   accountId,
   canEdit,
-  hasEmbeddingsKey,
+  semanticSearch,
 }: {
   accountId: string | null;
   canEdit: boolean;
-  hasEmbeddingsKey: boolean;
+  /** Knowledge search can use embeddings (the platform's); otherwise keywords only. */
+  semanticSearch: boolean;
 }) {
   const [docs, setDocs] = useState<DocSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,7 +160,7 @@ export function AiKnowledgeCard({
     <SettingsGroup
       title={<><BookOpen className="h-4 w-4 text-primary" /> {t('title')}</>}
       footer={<>{t('description', {
-            searchType: hasEmbeddingsKey ? t('semanticSearchOn') : t('keywordSearchOn')
+            searchType: semanticSearch ? t('semanticSearchOn') : t('keywordSearchOn')
           })}
           <span className="mt-2 block">{t('connectionHint')}</span></>}
       more={[{
@@ -167,7 +168,7 @@ export function AiKnowledgeCard({
         icon: RefreshCw,
         onSelect: () => void reindex(),
         disabled: reindexing,
-        hidden: !canEdit || !hasEmbeddingsKey || docs.length === 0 || loading,
+        hidden: !canEdit || !semanticSearch || docs.length === 0 || loading,
       }]}
     >
       {loading ? (

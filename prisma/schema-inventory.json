@@ -4294,6 +4294,14 @@
         "definition": "embedding    vector(1536)"
       },
       {
+        "name": "embedding_model",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "embedding_model text"
+      },
+      {
         "name": "created_at",
         "type": "timestamptz",
         "nullable": false,

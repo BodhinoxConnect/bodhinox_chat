@@ -492,6 +492,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.crawl_source')
       // One time-boxed slice of a knowledge-source crawl or re-index; queues its own continuation.
       await (await import('@/lib/ai/knowledge-sources')).handleCrawlSourceJob(accountId, job.payload);
+    else if (job.type === 'ai.embedding_reindex')
+      // A few documents re-embedded with the platform's new embedding model; queues its next slice (idempotent per document and model).
+      await (await import('@/lib/ai/embedding-reindex')).handleEmbeddingReindexJob(accountId, job.payload);
     else if (job.type === 'analytics.report' || job.type === 'analytics.report_sweep')
       // Builds one CSV or PDF report into private storage, or expires old report files.
       await (await import('@/lib/analytics/reports')).handleReportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

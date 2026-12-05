@@ -15,9 +15,9 @@
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
 export const BULK_JOB_TYPES = [
-  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl slice, a report or export build,
+  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
-  'broadcast.dispatch', 'ai.crawl_source', 'ai.insight_run', 'analytics.report', 'workspace.export',
+  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export',
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',

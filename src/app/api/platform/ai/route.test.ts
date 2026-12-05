@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   save: vi.fn(async (): Promise<unknown> => ({ changed: true, settings: {} })),
   stored: vi.fn(async (): Promise<string | null> => null),
   probe: vi.fn(async () => {}),
+  count: vi.fn(async (): Promise<number> => 0),
 }));
 
 vi.mock('@/lib/auth/session', () => ({
@@ -40,18 +41,21 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: (key: string) => ({ success
 vi.mock('@/lib/platform/db', () => ({ platformStaffRole: async () => h.staffRole, platformDbError: (e: unknown) => { throw e; } }));
 vi.mock('@/lib/platform/ai', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/platform/ai')>();
-  return { ...actual, listPlatformAiSettings: h.list, savePlatformAiSettings: h.save, storedPlatformAiKey: h.stored, testPlatformAi: h.probe };
+  return { ...actual, listPlatformAiSettings: h.list, savePlatformAiSettings: h.save, storedPlatformAiKey: h.stored, testPlatformAi: h.probe,
+    embeddingReindexCount: h.count };
 });
 
 import { GET, PUT } from './route';
 import { POST as TEST } from './test/route';
+import { GET as REINDEX } from './reindex/route';
 
 const url = 'https://crm.test/api/platform/ai';
 const body = (over: Record<string, unknown> = {}) => ({ kind: 'chat', provider: 'openai', model: 'gpt-4o-mini', apiKey: KEY, status: 'active',
   keepPreviousHours: 24, reason: 'Rotating the platform key', ...over });
 const put = (b: unknown) => PUT(new Request(url, { method: 'PUT', body: JSON.stringify(b) }));
 const test = (b: unknown) => TEST(new Request(`${url}/test`, { method: 'POST', body: JSON.stringify(b) }));
-const reached = () => h.list.mock.calls.length + h.save.mock.calls.length + h.stored.mock.calls.length + h.probe.mock.calls.length;
+const reached = () => h.list.mock.calls.length + h.save.mock.calls.length + h.stored.mock.calls.length + h.probe.mock.calls.length
+  + h.count.mock.calls.length;
 
 beforeEach(() => {
   vi.stubEnv('PLATFORM_ADMIN_EMAILS', 'ops@bodhinox.test');
@@ -63,6 +67,7 @@ beforeEach(() => {
   h.save.mockResolvedValue({ changed: true, settings: VIEW });
   h.stored.mockResolvedValue(null);
   h.probe.mockResolvedValue(undefined);
+  h.count.mockResolvedValue(0);
 });
 afterEach(() => {
   vi.clearAllMocks();
@@ -176,5 +181,65 @@ describe('platform AI routes', () => {
     expect((await test({ kind: 'chat', provider: 'openai', model: 'gpt-4o-mini', apiKey: KEY })).status).toBe(403);
     expect(reached()).toBe(0);
     h.assertMutation.mockReset();
+  });
+});
+
+describe('embedding model change (managed AI PR 4)', () => {
+  const embedding = (over: Record<string, unknown> = {}) => body({ kind: 'embedding', model: 'acme-embed-2', ...over });
+
+  it('needs the model name typed to confirm when workspaces would be re-indexed, before any test call', async () => {
+    h.count.mockResolvedValue(3);
+    for (const b of [embedding(), embedding({ confirm: 'yes' }), embedding({ confirm: 'text-embedding-3-small' })]) {
+      const res = await put(b);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'reindex_confirmation_required', code: 'reindex_confirmation_required' });
+    }
+    expect(h.count).toHaveBeenCalledWith('acme-embed-2');
+    expect(h.probe).not.toHaveBeenCalled();
+    expect(h.save).not.toHaveBeenCalled();
+
+    h.save.mockResolvedValueOnce({ changed: true, settings: { ...VIEW, kind: 'embedding' }, reindexQueued: 3 });
+    const res = await put(embedding({ confirm: ' acme-embed-2 ' }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ reindexQueued: 3 });
+    expect(h.save).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ confirm: expect.anything() }));
+  });
+
+  it('needs no confirmation when nothing would be re-indexed, nor to turn embeddings off', async () => {
+    expect((await put(embedding())).status).toBe(200);
+    h.count.mockResolvedValue(5);
+    expect((await put(embedding({ status: 'disabled', apiKey: null }))).status).toBe(200);
+    expect(h.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a confirmed model change without super_admin, a recent MFA or the CSRF check, before counting', async () => {
+    h.count.mockResolvedValue(3);
+    const confirmed = embedding({ confirm: 'acme-embed-2' });
+    for (const role of ['billing', 'support']) {
+      h.staffRole = role;
+      expect((await put(confirmed)).status).toBe(403);
+    }
+    h.staffRole = 'super_admin';
+    h.mfa = { factor: true, mfa_verified_at: new Date(Date.now() - 13 * 3_600_000) };
+    expect(await (await put(confirmed)).json()).toMatchObject({ code: 'mfa_step_up_required' });
+    h.mfa = { factor: true, mfa_verified_at: new Date() };
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
+    expect((await put(confirmed)).status).toBe(403);
+    expect(reached()).toBe(0);
+    expect((await put({ ...confirmed, confirm: 42 })).status).toBe(400);
+    expect(reached()).toBe(0);
+  });
+
+  it('previews how many workspaces a model re-indexes: a count only, super_admin only', async () => {
+    h.count.mockResolvedValue(7);
+    const res = await REINDEX(new Request(`${url}/reindex?model=acme-embed-2`));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ workspaces: 7 });
+    expect((await REINDEX(new Request(`${url}/reindex?model=bad%20model`))).status).toBe(400);
+    h.staffRole = 'support';
+    expect((await REINDEX(new Request(`${url}/reindex?model=acme-embed-2`))).status).toBe(403);
+    h.staffRole = null;
+    expect((await REINDEX(new Request(`${url}/reindex?model=acme-embed-2`))).status).toBe(404);
+    expect(h.count).toHaveBeenCalledTimes(1);
   });
 });
