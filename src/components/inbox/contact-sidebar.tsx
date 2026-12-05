@@ -7,8 +7,7 @@ import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
-import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
-import { KhagaIcon } from '@/components/agents/khaga-icon';
+import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/data/client';
@@ -34,7 +33,6 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { AssessmentPanel } from '@/components/inbox/ai-assessment/assessment-panel';
 import { HandlingHistory } from '@/components/inbox/handling-history';
 import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
@@ -87,7 +85,6 @@ export function ContactSidebar({
   pauseKey,
   lastMessageAt = null,
 }: ContactSidebarProps) {
-  const tPanel = useTranslations('Inbox.contactPanel');
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
@@ -378,16 +375,15 @@ export function ContactSidebar({
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
-              {conversationId && canSendMessages && assist?.summary.ok && (
-                <details data-panel-section="ai-summary">
-                  <summary className={summaryClass}>
-                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30"><KhagaIcon className="size-4" /></span>
-                    <h3>{tPanel('aiSummary')}</h3>
-                  </summary>
-                  <AiSummaryPanel key={conversationId} conversationId={conversationId} embedded />
-                </details>
+              {conversationId && (
+                <KhagaSection
+                  key={conversationId}
+                  conversationId={conversationId}
+                  refreshToken={panelToken}
+                  canSummarize={canSendMessages && !!assist?.summary.ok}
+                  summaryClassName={summaryClass}
+                />
               )}
-              <AssessmentPanel conversationId={conversationId} refreshToken={panelToken} />
               <div aria-hidden className="studio-panel-gap" />
               <details>
                 <summary className={summaryClass}>

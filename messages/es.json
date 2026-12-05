@@ -1314,6 +1314,8 @@
     },
     "contactPanel": {
       "aiSummary": "Resumen de Khaga",
+      "khaga": "Khaga AI",
+      "khagaSummary": "Resumen",
       "automation": "Automatización",
       "automationHint": "Pausa los flujos y las respuestas de IA de este chat; siguen apagados hasta la hora elegida o hasta que los reanudes."
     },

@@ -1314,6 +1314,8 @@
     },
     "contactPanel": {
       "aiSummary": "Khaga 요약",
+      "khaga": "Khaga AI",
+      "khagaSummary": "요약",
       "automation": "자동화",
       "automationHint": "이 채팅의 플로우와 AI 답장을 일시 중지합니다. 선택한 시간까지 또는 다시 시작할 때까지 꺼져 있습니다."
     },

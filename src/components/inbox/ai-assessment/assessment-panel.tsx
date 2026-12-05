@@ -66,7 +66,16 @@ interface AssessmentPanelProps {
   refreshToken?: string | number;
 }
 
-export function AssessmentPanel({ conversationId, refreshToken }: AssessmentPanelProps) {
+/** What the assessment shows: null while unread, hidden or off with nothing stored. */
+export interface AssessmentReading {
+  enabled: boolean;
+  assessment: AssessmentPanelData | null;
+  busy: boolean;
+  refresh: () => void;
+}
+
+/** Reads the stored assessment of a conversation and offers a refresh (queued; re-read until it lands). */
+export function useAssessment(conversationId: string | null | undefined, refreshToken?: string | number): AssessmentReading | null {
   const t = useTranslations('AiAssessment');
   const canUse = useCan('send-messages');
   const [state, setState] = useState<{ enabled: boolean; assessment: AssessmentPanelData | null } | null>(null);
@@ -141,7 +150,13 @@ export function AssessmentPanel({ conversationId, refreshToken }: AssessmentPane
     }
   };
 
-  return <AssessmentPanelView enabled={enabled} assessment={assessment} busy={busy} onRefresh={() => void refresh()} />;
+  return { enabled, assessment, busy, refresh: () => void refresh() };
+}
+
+export function AssessmentPanel({ conversationId, refreshToken }: AssessmentPanelProps) {
+  const reading = useAssessment(conversationId, refreshToken);
+  if (!reading) return null;
+  return <AssessmentPanelView enabled={reading.enabled} assessment={reading.assessment} busy={reading.busy} onRefresh={reading.refresh} />;
 }
 
 /** The panel's markup (no data loading), for the sidebar and tests. */
@@ -152,8 +167,6 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
   onRefresh?: () => void;
 }) {
   const t = useTranslations('AiAssessment');
-  const intentLabel = (intent: string) => (t.has(`intents.${intent}`) ? t(`intents.${intent}`) : intent);
-  const signals = assessment ? SIGNALS.filter((key) => assessment.qualification?.[key] === true) : [];
 
   return (
     <details aria-label={t('title')}>
@@ -166,6 +179,18 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
           </Button>
         )}
       </summary>
+      <AssessmentBody assessment={assessment} />
+    </details>
+  );
+}
+
+/** The assessment itself: score ring, intent, signals, Khaga's reasoning, when. Shared by the panel and the Khaga section. */
+export function AssessmentBody({ assessment }: { assessment: AssessmentPanelData | null }) {
+  const t = useTranslations('AiAssessment');
+  const intentLabel = (intent: string) => (t.has(`intents.${intent}`) ? t(`intents.${intent}`) : intent);
+  const signals = assessment ? SIGNALS.filter((key) => assessment.qualification?.[key] === true) : [];
+  return (
+    <>
       {!assessment ? (
         <p className="text-muted-foreground mt-1 text-xs">{t('empty')}</p>
       ) : (
@@ -210,7 +235,7 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
           <p className="text-muted-foreground italic">{t('advisory')}</p>
         </div>
       )}
-    </details>
+    </>
   );
 }
 
