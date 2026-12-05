@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 vi.mock('@/lib/billing/entitlements', async (original) => ({
   ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+  getEntitlements: vi.fn(async () => ({ planId: 'pro', planName: 'Pro', features: { ai_assistant: true }, limits: {}, overridden: { features: [], limits: [] } })),
 }));
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'
 const USER = '22222222-2222-4222-8222-222222222222'
@@ -43,8 +44,8 @@ const tx = {
 }
 
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, fn: (t: unknown) => unknown) => fn(tx) }))
-// The knowledge base size gate has its own tests (knowledge-sources.test.ts, ai-credits.integration.test.ts).
-vi.mock('@/lib/billing/limits', () => ({ requireKnowledgeRoom: async () => {} }))
+// The knowledge base size and source gates have their own tests (limits-policy.test.ts, knowledge-limits.integration.test.ts).
+vi.mock('@/lib/billing/limits', () => ({ requireKnowledgeRoom: async () => {}, requireKnowledgeSourceRoom: async () => {}, countKnowledgeSources: async () => 0 }))
 
 import {
   KnowledgeSourceError, listSources, getSource, parseAccessPatch, parseSourceInput, resolveAccess, updateSourceAccess, createSource,

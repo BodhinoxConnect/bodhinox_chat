@@ -5730,7 +5730,10 @@
         "custom_fields": "Campos de contato personalizados",
         "whatsapp_forms": "Formulários do WhatsApp",
         "products": "Produtos do catálogo",
-        "ai_agents": "Agentes de IA"
+        "ai_agents": "Agentes de IA",
+        "knowledge_sources": "Fontes de conhecimento de IA",
+        "knowledge_file_bytes": "Maior arquivo de conhecimento",
+        "ai_context_tokens": "Contexto de IA por resposta (tokens)"
       },
       "loadFailed": "Não foi possível carregar seu plano",
       "retry": "Tentar novamente",
@@ -5755,7 +5758,9 @@
         "hard_addon": "Para no limite; pacotes adicionais o aumentam",
         "hard_per_campaign": "Verificado em cada campanha",
         "hard_campaign": "Interrompe novas campanhas no limite; as respostas aos clientes nunca são bloqueadas",
-        "soft": "Apenas informativo; nunca bloqueia"
+        "soft": "Apenas informativo; nunca bloqueia",
+        "hard_per_file": "Verificado em cada arquivo; um arquivo maior é recusado",
+        "per_reply": "Quanto conhecimento e conversa cada resposta de IA lê; nunca bloqueia"
       }
     },
     "iceBreakers": {
@@ -13808,7 +13813,7 @@
     "hints": {
       "website": "Seguimos os links do mesmo site, respeitamos o robots.txt e paramos no limite de páginas.",
       "sitemap": "Lemos apenas as páginas listadas no sitemap (e nos sitemaps que ele indica).",
-      "file": "PDF, DOCX, TXT ou Markdown, com até 10 MB e 300 páginas."
+      "file": "PDF, DOCX, TXT ou Markdown, com até 300 páginas. Seu plano define o tamanho máximo do arquivo."
     },
     "add": "Adicionar fonte",
     "upload": "Enviar",
@@ -13866,7 +13871,7 @@
       "busy": "Esta fonte já está sendo indexada.",
       "limit_reached": "Você atingiu o limite de fontes de conhecimento deste espaço de trabalho.",
       "file_unsupported_type": "Envie um arquivo PDF, DOCX, TXT ou Markdown.",
-      "file_too_large": "Os arquivos podem ter até 10 MB e 300 páginas.",
+      "file_too_large": "Os arquivos podem ter até 50 MB e 300 páginas.",
       "file_too_many_pages": "Os PDFs podem ter até 300 páginas.",
       "file_unreadable": "Não foi possível ler este arquivo. Ele pode estar corrompido ou protegido por senha.",
       "file_empty": "Nenhum texto foi encontrado neste arquivo. Documentos digitalizados ainda não são compatíveis."
@@ -20167,7 +20172,7 @@
         "namePlaceholder": "Central de ajuda",
         "nameHint": "Opcional. Se deixar em branco, usamos o nome do site.",
         "file": "Escolher um arquivo",
-        "fileHint": "PDF, Word, texto ou Markdown, até 10 MB",
+        "fileHint": "PDF, Word, texto ou Markdown. Seu plano define o tamanho máximo do arquivo.",
         "question": "Pergunta",
         "questionPlaceholder": "Vocês entregam aos domingos?",
         "answer": "Resposta",
@@ -20181,7 +20186,7 @@
           "pageLimit": "Digite um número de páginas de 1 a 500.",
           "file": "Escolha um arquivo para enviar.",
           "fileType": "Use um arquivo PDF, Word, de texto ou Markdown.",
-          "fileSize": "Este arquivo tem mais de 10 MB.",
+          "fileSize": "Este arquivo tem mais de 50 MB.",
           "question": "Escreva a pergunta.",
           "answer": "Escreva a resposta.",
           "title": "Dê um título ao texto.",

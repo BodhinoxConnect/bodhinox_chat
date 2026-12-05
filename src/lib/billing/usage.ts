@@ -5,9 +5,11 @@
 import { creditsToQuarters, quartersToCredits } from '@/lib/ai/credits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { LimitKey } from './entitlements';
+import type { PER_USE_LIMITS } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
 
-export type UsageKey = Exclude<LimitKey, 'campaign_recipients'>;
+/** Limits with a running total (a per-campaign, per-file or per-reply limit has none). */
+export type UsageKey = Exclude<LimitKey, (typeof PER_USE_LIMITS)[number]>;
 /** Metered counters kept in usage_counters. */
 // ai_credit_quarters: AI credits in quarter credits (src/lib/ai/credits.ts); ai_messages is history from before credits.
 export const USAGE_METRICS = ['ai_messages', 'monthly_active_contacts', 'storage_bytes', 'ai_tokens', 'ai_credit_quarters'] as const;
@@ -42,7 +44,7 @@ export async function incrementUsage(tx: TenantTransaction, metric: UsageMetric,
  * contacts counts every contact (inbound-created ones too); integrations counts what countIntegrations counts; messages_monthly is the outbound
  * messages (agent and bot) this IST month, cached like monthly active contacts. The per-item keys (sequences ... ai_agents) count as
  * countItems does (limits.ts). ai_messages is AI credits this IST month, one decimal at most (metered in quarter credits).
- * knowledge_base_bytes as knowledgeBaseBytes. Keep in step with crm_platform_usage_value.
+ * knowledge_base_bytes as knowledgeBaseBytes; knowledge_sources as countKnowledgeSources (limits.ts). Keep in step with crm_platform_usage_value.
  */
 export async function currentUsage(tx: TenantTransaction, accountId: string): Promise<Record<UsageKey, number>> {
   const period = usagePeriod();
@@ -75,7 +77,8 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
       (SELECT count(*)::int FROM custom_fields cf WHERE cf.account_id=${accountId}::uuid) AS custom_fields,
       (SELECT count(*)::int FROM whatsapp_forms wf WHERE wf.account_id=${accountId}::uuid) AS whatsapp_forms,
       (SELECT count(*)::int FROM shop_products sp WHERE sp.account_id=${accountId}::uuid AND sp.status<>'archived') AS products,
-      (SELECT count(*)::int FROM ai_agents ag WHERE ag.account_id=${accountId}::uuid) AS ai_agents`;
+      (SELECT count(*)::int FROM ai_agents ag WHERE ag.account_id=${accountId}::uuid) AS ai_agents,
+      (SELECT count(*)::int FROM ai_knowledge_sources ks WHERE ks.account_id=${accountId}::uuid AND ks.kind<>'learning') AS knowledge_sources`;
   return { ...row, ai_messages: quartersToCredits(Number(row.ai_messages)), storage_bytes: Number(row.storage_bytes), ai_tokens_monthly: Number(row.ai_tokens_monthly),
     integrations: await countIntegrations(tx, accountId),
     knowledge_base_bytes: await knowledgeBaseBytes(tx, accountId),

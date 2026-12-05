@@ -2,7 +2,7 @@
 // opens, and the staged entitlement overrides of the workspace page's "Plan and features" tab
 // (what the admin changed locally, turned into the one PUT body the server expects).
 
-import { LIMITS } from '@/lib/billing/entitlements-catalogue';
+import { BYTE_LIMITS, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import { TENANT_STATE_FILTERS, type PlatformEntitlements, type PlatformOwnerRow, type PlatformOwnerWorkspace, type TenantStateFilter } from '@/types/platform';
 
 export const SUBSCRIBER_VIEWS = ['owners', 'workspaces'] as const;
@@ -29,8 +29,7 @@ export const workspaceRank = (w: Pick<PlatformOwnerWorkspace, 'isMain'>): 'main'
 
 // ---------------------------------------------------------------- staged overrides
 
-export const BYTE_LIMITS: readonly string[] = ['storage_bytes', 'knowledge_base_bytes'];
-export const isByteLimit = (key: string) => BYTE_LIMITS.includes(key);
+export const isByteLimit = (key: string) => (BYTE_LIMITS as readonly string[]).includes(key);
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 export type ByteUnit = 'GB' | 'MB';
