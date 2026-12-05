@@ -131,7 +131,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const delta = (a: number, b: number) => a - b;
     expect(delta(after.total, before.total)).toBe(10);
     expect(Object.fromEntries(Object.entries(after.states).map(([k, n]) => [k, delta(n, before.states[k as keyof typeof before.states] ?? 0)])))
-      .toEqual({ paid: 2, trial: 1, past_due: 1, billing_suspended: 1, cancelled: 1, free: 4 });
+      .toEqual({ paid: 2, trial: 1, past_due: 1, billing_suspended: 1, cancelled: 1, free: 2, legacy: 2 });
     expect(delta(after.admin_suspended, before.admin_suspended)).toBe(1);
     expect(delta(after.closing, before.closing)).toBe(1);
     expect(delta(after.signups_7d, before.signups_7d)).toBe(9);
@@ -152,14 +152,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(paid).toMatchObject({ slug: `ov-${tag}-paid`, ownerName: 'Owner paid', ownerEmail: `${owners.paid}@example.invalid`, planId: big, planVersion: 1,
       subscriptionStatus: 'active', subscriptionState: 'paid', hasProviderSubscription: false, whatsappNumbers: 1, instagramAccounts: 1, memberCount: 1 });
     expect(paid.lastSignInAt).not.toBeNull();
-    expect(all.tenants.find((r) => r.accountId === ids.none)).toMatchObject({ planId: 'enterprise', subscriptionState: 'free', lastSignInAt: null });
+    expect(all.tenants.find((r) => r.accountId === ids.none)).toMatchObject({ planId: 'enterprise', subscriptionState: 'legacy', lastSignInAt: null });
     const state = async (s: Parameters<typeof listTenants>[0]['state']) =>
       (await listTenants({ search: `OV ${tag}`, cursor: null, limit: 100, state: s })).tenants.map((r) => r.accountId).sort();
     expect(await state('past_due')).toEqual([ids.grace]);
     expect(await state('paid')).toEqual([ids.paid, ids.provider].sort());
     expect(await state('admin_suspended')).toEqual([ids.held]);
+    // No subscription row at all is its own state, not Free.
+    expect(await state('legacy')).toEqual([ids.closing, ids.none].sort());
     expect(await state('closing')).toEqual([ids.closing]);
-    expect(await state('free')).toEqual([ids.free, ids.none, ids.held, ids.closing].sort());
+    expect(await state('free')).toEqual([ids.free, ids.held].sort());
     expect((await listTenants({ search: `OV ${tag}`, cursor: null, limit: 100, plan: 'free' })).tenants.map((r) => r.accountId).sort())
       .toEqual([ids.billing, ids.cancelled, ids.free, ids.held].sort());
     // Search by link name, too.
