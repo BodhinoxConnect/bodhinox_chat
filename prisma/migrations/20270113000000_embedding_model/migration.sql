@@ -17,7 +17,7 @@
 --   not hit by every workspace at once. Audited 'ai_settings.reindex_queued' (count only).
 --   bodhinox_platform only.
 -- Dimensions stay 1536 (vector(1536)); the console refuses a model that returns another size.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270111000000_embedding_model.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270113000000_embedding_model.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE ai_knowledge_chunks ADD COLUMN embedding_model text;

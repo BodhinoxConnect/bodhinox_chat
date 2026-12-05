@@ -1,6 +1,6 @@
 // Re-index after a platform embedding model change (managed AI PR 4): worker job 'ai.embedding_reindex'.
 //
-// Queued by crm_platform_embedding_reindex_queue (migration 20270111000000_embedding_model) in the same
+// Queued by crm_platform_embedding_reindex_queue (migration 20270113000000_embedding_model) in the same
 // transaction as the console's save, one job per workspace whose vectors another model made. Payload
 // { model, generation, step, after? }. The job re-embeds, in document id order, every document that
 // still has a chunk without a vector of `model`, a few documents per slice, then queues its next slice

@@ -1,4 +1,4 @@
-// Knowledge embeddings on the platform key (managed AI PR 4, migration 20270111000000_embedding_model) on a
+// Knowledge embeddings on the platform key (managed AI PR 4, migration 20270113000000_embedding_model) on a
 // real PostgreSQL. The provider is a stubbed fetch that records which key and model each call used.
 //   - the backfill marks only vectored chunks, one workspace at a time, and moves nothing between workspaces
 //   - transition: a workspace's own stored key is used only while the platform has no embedding key; then
@@ -135,7 +135,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('knowledge e
     const a1 = await seedDoc(A, 'A vectored', 'Alpha returns take five days.', null);
     const a2 = await seedDoc(A, 'A keywords', 'Alpha opening hours.', null, false);
     const b1 = await seedDoc(B, 'B vectored', 'Beta shipping is free.', null);
-    const sql = readFileSync(resolve('prisma/migrations/20270111000000_embedding_model/migration.sql'), 'utf8');
+    const sql = readFileSync(resolve('prisma/migrations/20270113000000_embedding_model/migration.sql'), 'utf8');
     const backfill = sql.slice(sql.indexOf('-- Backfill'), sql.indexOf('CREATE FUNCTION match_ai_knowledge_semantic_v3'));
     expect(backfill).toMatch(/WHERE account_id = a AND embedding IS NOT NULL AND embedding_model IS NULL/);
     await owner.query(backfill);

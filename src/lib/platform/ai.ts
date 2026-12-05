@@ -186,7 +186,7 @@ export function platformAiEnvFallback(env: Record<string, string | undefined> = 
 /**
  * Saves one kind (encrypting a new key here) with a reason and an audit row; changed false when nothing differed.
  * An embedding save that changed an active row queues, in the same transaction, one re-index job per
- * workspace whose vectors another model made (reindexQueued; migration 20270111000000_embedding_model).
+ * workspace whose vectors another model made (reindexQueued; migration 20270113000000_embedding_model).
  */
 export async function savePlatformAiSettings(admin: PlatformAdmin, input: PlatformAiSettingsInput):
   Promise<{ changed: boolean; settings: PlatformAiSettingsView; reindexQueued: number }> {
