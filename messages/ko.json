@@ -5776,7 +5776,6 @@
       "defaultNumber": "기본 번호"
     },
     "embeddedSignup": {
-      "button": "Facebook으로 연결",
       "connected": "{name} 번호가 연결되었습니다.",
       "failed": "번호를 연결하지 못했습니다. 다시 시도하세요.",
       "cancelled": "Facebook 가입이 취소되었습니다.",
@@ -6448,7 +6447,7 @@
         "instagram_token_invalid": "Instagram이 로그인을 받아들이지 않았습니다. 다시 시도하세요.",
         "meta_error": "Instagram에서 오류가 발생했습니다. 나중에 다시 시도하세요.",
         "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
-        "instagram_permission_missing": "공유된 Instagram 계정이 없거나 메시지 권한이 허용되지 않았습니다. 다시 연결하고 계정을 공유하세요."
+        "instagram_permission_missing": "공유된 Instagram 계정이 없거나 메시지 접근이 허용되지 않았습니다. 계정이 비즈니스 또는 크리에이터 계정인지, 그 계정을 소유한 비즈니스 포트폴리오를 골랐는지 확인한 뒤 다시 연결하세요."
       },
       "notifications": {
         "activeTitle": "{name} 계정이 다시 연결되었습니다",
@@ -6458,7 +6457,21 @@
         "permission_missingTitle": "{name}: Instagram 권한 없음",
         "permission_missingBody": "설정 → Instagram에서 계정을 다시 연결하고 메시지 권한을 허용하세요."
       },
-      "connectFacebookPage": "Facebook 페이지로 연결",
+      "chooser": {
+        "title": "Instagram 연결",
+        "description": "Instagram이 어떻게 설정되어 있나요?",
+        "pageTitle": "Facebook 페이지에 연결됨",
+        "pageHelp": "Facebook으로 로그인한 뒤 페이지와 Instagram 계정을 고릅니다.",
+        "recommended": "권장",
+        "instagramTitle": "Instagram만 사용",
+        "instagramHelp": "Instagram에 Facebook 페이지가 없다면 이 방법을 쓰세요. Instagram 사용자 이름과 비밀번호로 로그인합니다.",
+        "notSure": "잘 모르겠나요? Instagram에서 프로필 편집을 여세요. 페이지 옆에 이름이 보이면 Facebook 페이지에 연결됨을 고르세요.",
+        "professional": "비즈니스 또는 크리에이터 계정이어야 합니다(Instagram → 설정 → 계정 유형 및 도구). 개인 계정은 연결할 수 없습니다."
+      },
+      "testDm": "아직 메시지가 없습니다. 다른 계정에서 {handle}에 DM을 보내 테스트하세요.",
+      "pageCheck": "DM이 오지 않으면 Facebook 페이지로 다시 연결하세요.",
+      "pageCheckMessages": "DM이 오지 않으면 Instagram에서 메시지 접근 허용을 켜세요(설정 → 메시지 및 스토리 답장 → 메시지 제어).",
+      "reconnectWithPage": "Facebook 페이지로 다시 연결",
       "kindUnified": "Meta 비즈니스 로그인으로 연결됨",
       "unified": {
         "selectTitle": "Instagram 계정 선택",
@@ -9959,6 +9972,22 @@
     },
     "defaultBadge": "기본",
     "unnamedNumber": "번호 {phoneNumberId}",
+    "chooser": {
+      "title": "WhatsApp 연결",
+      "description": "어떤 번호를 사용할까요?",
+      "signup": {
+        "title": "아직 WhatsApp에 없는 번호",
+        "help": "Facebook으로 연결합니다. SMS나 전화를 받을 수 있는 휴대폰을 준비하세요."
+      },
+      "businessApp": {
+        "title": "WhatsApp Business 앱에서 쓰는 번호",
+        "help": "아직 지원되지 않습니다. 지금은 다른 번호를 사용하세요."
+      },
+      "manual": {
+        "title": "API 정보가 이미 있어요",
+        "help": "전화번호 ID와 액세스 토큰을 직접 입력합니다."
+      }
+    },
     "settings": {
       "title": "연결된 번호",
       "description": "이 워크스페이스가 메시지를 보내고 받는 모든 WhatsApp 번호입니다. 다른 번호를 지정하지 않으면 기본 번호를 사용합니다.",

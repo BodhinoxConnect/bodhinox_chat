@@ -39,7 +39,7 @@ import {
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { NumbersList } from './numbers/numbers-list';
-import { EmbeddedSignupButton } from './numbers/embedded-signup-button';
+import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
 import { numberLabel, useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
@@ -643,7 +643,7 @@ export function WhatsAppConfig() {
       <div className="grid grid-cols-1 gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
         {/* Main config form */}
         <div className="space-y-6">
-          {canEditSettings && <div className="flex justify-end"><EmbeddedSignupButton canEdit onConnected={() => void reloadNumbers()} /></div>}
+          {canEditSettings && <div className="flex justify-end"><WhatsAppConnectChooser onConnected={() => void reloadNumbers()} onAddManually={startAdding} /></div>}
           {/* Every connected number; picks which one the form below edits. */}
           {(numbers.length > 0 || adding) && (
             <NumbersList

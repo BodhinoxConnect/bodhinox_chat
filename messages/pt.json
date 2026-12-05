@@ -5776,7 +5776,6 @@
       "defaultNumber": "Número padrão"
     },
     "embeddedSignup": {
-      "button": "Conectar com o Facebook",
       "connected": "{name} está conectado.",
       "failed": "Não foi possível conectar o número. Tente novamente.",
       "cancelled": "O cadastro com o Facebook foi cancelado.",
@@ -6448,7 +6447,7 @@
         "instagram_token_invalid": "O Instagram não aceitou o login; tente novamente.",
         "meta_error": "O Instagram retornou um erro; tente mais tarde.",
         "save_failed": "Não foi possível salvar a conexão; tente novamente.",
-        "instagram_permission_missing": "Nenhuma conta do Instagram foi compartilhada ou a permissão de mensagens não foi concedida. Conecte novamente e compartilhe uma conta."
+        "instagram_permission_missing": "Nenhuma conta do Instagram foi compartilhada ou o acesso às mensagens não foi permitido. Verifique se a conta é comercial ou de criador e se você escolheu o portfólio empresarial dono dela, depois conecte novamente."
       },
       "notifications": {
         "activeTitle": "{name} está conectada novamente",
@@ -6458,7 +6457,21 @@
         "permission_missingTitle": "{name}: permissão do Instagram ausente",
         "permission_missingBody": "Reconecte a conta em Configurações → Instagram e conceda a permissão de mensagens."
       },
-      "connectFacebookPage": "Conectar com página do Facebook",
+      "chooser": {
+        "title": "Conectar Instagram",
+        "description": "Como seu Instagram está configurado?",
+        "pageTitle": "Vinculado a uma página do Facebook",
+        "pageHelp": "Você vai entrar com o Facebook e escolher sua página e sua conta do Instagram.",
+        "recommended": "Recomendado",
+        "instagramTitle": "Só Instagram",
+        "instagramHelp": "Use esta opção se o seu Instagram não tem página do Facebook. Você vai entrar com seu usuário e senha do Instagram.",
+        "notSure": "Não tem certeza? No Instagram, abra Editar perfil. Se aparecer Página com um nome ao lado, escolha Vinculado a uma página do Facebook.",
+        "professional": "Sua conta precisa ser comercial ou de criador (Instagram → Configurações → Tipo de conta e ferramentas). Contas pessoais não podem ser conectadas."
+      },
+      "testDm": "Nenhuma mensagem ainda. Envie uma DM para {handle} de outra conta para testar.",
+      "pageCheck": "Se as DMs não chegarem, reconecte com sua página do Facebook.",
+      "pageCheckMessages": "Se as DMs não chegarem, ative Permitir acesso às mensagens no Instagram (Configurações → Mensagens e respostas ao story → Controles de mensagens).",
+      "reconnectWithPage": "Reconectar com página do Facebook",
       "kindUnified": "Conectada com o login empresarial da Meta",
       "unified": {
         "selectTitle": "Escolha uma conta do Instagram",
@@ -9959,6 +9972,22 @@
     },
     "defaultBadge": "Padrão",
     "unnamedNumber": "Número {phoneNumberId}",
+    "chooser": {
+      "title": "Conectar WhatsApp",
+      "description": "Qual número você quer usar?",
+      "signup": {
+        "title": "Um número que ainda não está no WhatsApp",
+        "help": "Conectar com o Facebook. Tenha em mãos um telefone que receba SMS ou ligação."
+      },
+      "businessApp": {
+        "title": "Um número no app WhatsApp Business",
+        "help": "Ainda não é compatível. Por enquanto, use outro número."
+      },
+      "manual": {
+        "title": "Já tenho os dados da API",
+        "help": "Informe você mesmo o ID do número de telefone e o token de acesso."
+      }
+    },
     "settings": {
       "title": "Números conectados",
       "description": "Todos os números de WhatsApp com que este espaço de trabalho envia e recebe. O número padrão é usado sempre que nada mais escolhe um.",

@@ -14,10 +14,12 @@
  * read-only. No token ever reaches the browser.
  *
  * Connect starts Instagram API with Unified Login when it is configured (the
- * only option on newer Meta apps), else Instagram Login. "Connect with Facebook
- * Page" appears when the Unified Page workaround configuration is set. A row's
- * Reconnect follows how that account was connected, falling back to the main
- * Connect when its own way is not configured here.
+ * only option on newer Meta apps), else Instagram Login. When the Unified Page
+ * configuration is also set, Connect opens a chooser (linked to a Facebook
+ * Page, recommended, or Instagram only). A row's Reconnect follows how that
+ * account was connected, falling back to the main Connect when its own way is
+ * not configured here. A Unified account with no Page and no message yet gets
+ * a gentle check with a "Reconnect with Facebook Page" action.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -29,6 +31,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
+import { InstagramConnectChooser, chooserOptions } from '@/components/settings/instagram-connect-chooser';
 import { InstagramPageLogin } from '@/components/settings/instagram-page-login';
 import { InstagramUnifiedPicker } from '@/components/settings/instagram-unified-picker';
 import { Badge } from '@/components/ui/badge';
@@ -65,7 +68,7 @@ const AUTHORIZE_PREFIX = 'https://www.instagram.com/oauth/authorize';
 const FACEBOOK_PREFIX = 'https://www.facebook.com/';
 
 /** Each method's start route, body and the only URL prefix the browser may be sent to. */
-const START: Record<ConnectMethod, { path: string; prefix: string }> = {
+export const START: Record<ConnectMethod, { path: string; prefix: string }> = {
   instagram_login: { path: '/api/instagram/connect', prefix: AUTHORIZE_PREFIX },
   unified: { path: '/api/instagram/unified/start', prefix: FACEBOOK_PREFIX },
   unified_page: { path: '/api/instagram/unified/start', prefix: FACEBOOK_PREFIX },
@@ -87,6 +90,11 @@ export function reconnectMethod(status: EnabledStatus, account: Pick<InstagramAc
   if (account.connectionKind === 'instagram_login' && status.instagramLoginAvailable !== false) return 'instagram_login';
   return defaultMethod(status);
 }
+
+/** A Unified account with no Page that has not received a message yet: DMs may need the Page (gentle check, not an error). */
+export function needsPageCheck(account: Pick<InstagramAccountView, 'connectionKind' | 'facebookPageId' | 'lastWebhookAt' | 'status'>): boolean {
+  return account.connectionKind === 'unified' && !account.facebookPageId && !account.lastWebhookAt && account.status === 'active';
+}
 const call = instagramCall;
 
 export function InstagramCard() {
@@ -100,6 +108,7 @@ export function InstagramCard() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [withComments, setWithComments] = useState(true);
+  const [choosing, setChoosing] = useState(false);
 
   const failure = useCallback((json: Record<string, unknown>): void => {
     toast.error(typeof json.message === 'string' ? json.message : t('errors.generic'));
@@ -135,6 +144,7 @@ export function InstagramCard() {
       if (!ok) {
         failure(json);
         setBusy(null);
+        setChoosing(false);
         return;
       }
       if (typeof json.url !== 'string' || !json.url.startsWith(prefix)) throw new Error('url');
@@ -142,6 +152,7 @@ export function InstagramCard() {
     } catch {
       toast.error(t('connectFailed'));
       setBusy(null);
+      setChoosing(false);
     }
   };
 
@@ -190,6 +201,10 @@ export function InstagramCard() {
   const enabled = status?.enabled ? status : null;
   // The comments switch is an Instagram Login choice; a Unified Login configuration fixes its own permissions.
   const showCommentsSwitch = !!enabled && defaultMethod(enabled) === 'instagram_login';
+  // One Connect button: the chooser when there is more than one way, else straight to the only one.
+  const options = enabled ? chooserOptions(enabled) : [];
+  const startConnect = () => (options.length > 1 ? setChoosing(true) : void connect(options[0]));
+  const connecting = busy === 'connect' || busy === 'connect:page';
 
   return (
     <div className="space-y-6">
@@ -197,19 +212,10 @@ export function InstagramCard() {
         title={<><AtSign className="size-4" aria-hidden="true" /> {t('title')}</>}
         footer={<>{status?.enabled && !canEdit ? <>{t('description')} {t('memberReadOnly')}</> : t('description')}{usageLine}</>}
         action={enabled && canEdit ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {enabled.unifiedPageAvailable && (
-              <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8"
-                onClick={() => void connect('unified_page')} disabled={!!busy}>
-                {busy === 'connect:page' && <Loader2 className="size-3.5 animate-spin" />}
-                {t('connectFacebookPage')}
-              </Button>
-            )}
-            <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect(defaultMethod(enabled))} disabled={!!busy}>
-              {busy === 'connect' && <Loader2 className="size-3.5 animate-spin" />}
-              {busy === 'connect' ? t('connecting') : live.length ? t('connectAnother') : t('connect')}
-            </Button>
-          </div>
+          <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={startConnect} disabled={!!busy}>
+            {connecting && <Loader2 className="size-3.5 animate-spin" />}
+            {connecting ? t('connecting') : live.length ? t('connectAnother') : t('connect')}
+          </Button>
         ) : undefined}
       >
         {loadFailed && <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>}
@@ -228,7 +234,8 @@ export function InstagramCard() {
             {accounts.length === 0 && <GroupedListRow title={<span className="text-muted-foreground">{t('noAccounts')}</span>} />}
             {accounts.map((account) => (
               <AccountRow key={account.id} account={account} canEdit={canEdit} busy={busy}
-                onReconnect={() => connect(reconnectMethod(enabled!, account))} onDisconnect={disconnect} onCheck={checkNow} />
+                onReconnect={() => connect(reconnectMethod(enabled!, account))} onDisconnect={disconnect} onCheck={checkNow}
+                onConnectPage={enabled!.unifiedAvailable && enabled!.unifiedPageAvailable ? () => connect('unified_page') : undefined} />
             ))}
             {canEdit && showCommentsSwitch && (
               <SettingsSwitchRow
@@ -240,6 +247,17 @@ export function InstagramCard() {
           </>
         )}
       </SettingsGroup>
+      {enabled && canEdit && options.length > 1 && (
+        <InstagramConnectChooser
+          open={choosing}
+          onOpenChange={setChoosing}
+          unifiedAvailable={enabled.unifiedAvailable}
+          unifiedPageAvailable={enabled.unifiedPageAvailable}
+          instagramLoginAvailable={enabled.instagramLoginAvailable}
+          busy={busy === 'connect:page' ? 'unified_page' : busy === 'connect' ? 'unified' : null}
+          onChoose={(method) => void connect(method)}
+        />
+      )}
       {enabled?.unifiedAvailable && canEdit && searchParams.get('instagram_unified') === 'select' && (
         // More than one Instagram account was shared through Unified Login: choose which to connect.
         <InstagramUnifiedPicker onConnected={() => void load()} />
@@ -252,13 +270,15 @@ export function InstagramCard() {
   );
 }
 
-function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, onCheck }: {
+export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, onCheck, onConnectPage }: {
   account: InstagramAccountView;
   canEdit: boolean;
   busy: string | null;
   onReconnect: () => Promise<void>;
   onDisconnect: (account: InstagramAccountView) => Promise<void>;
   onCheck: (account: InstagramAccountView) => Promise<void>;
+  /** Set when this deployment offers the Page configuration: the no-Page check's action. */
+  onConnectPage?: () => Promise<void>;
 }) {
   const t = useTranslations('Settings.instagram');
   const tChannels = useTranslations('Channels.settings');
@@ -305,7 +325,21 @@ function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, onCheck
         )}
         {disconnected && <li>{t('disconnectedHelp')}</li>}
         {!disconnected && (
-          <li>{account.lastWebhookAt ? t('lastWebhook', { date: date(account.lastWebhookAt) }) : t('neverReceived')}</li>
+          <li>
+            {account.lastWebhookAt ? t('lastWebhook', { date: date(account.lastWebhookAt) })
+              : account.status === 'active' ? t('testDm', { handle }) : t('neverReceived')}
+          </li>
+        )}
+        {needsPageCheck(account) && (
+          <li data-testid="instagram-page-check" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span>{onConnectPage ? t('pageCheck') : t('pageCheckMessages')}</span>
+            {canEdit && onConnectPage && (
+              <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void onConnectPage()} disabled={!!busy}>
+                {busy === 'connect:page' && <Loader2 className="size-3.5 animate-spin" />}
+                {t('reconnectWithPage')}
+              </Button>
+            )}
+          </li>
         )}
         {!disconnected && account.connectionKind === 'facebook_page' && (
           <li>{tPage('kindLabel')}: {tPage('kindFacebookPage', { page: account.facebookPageId ?? '' })}</li>
