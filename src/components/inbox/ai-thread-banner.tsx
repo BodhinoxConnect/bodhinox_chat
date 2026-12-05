@@ -172,12 +172,12 @@ export function AiThreadBanner({
 
   if (variant === "chip") {
     const state: "on" | "paused" = paused || assignedAgentId ? "paused" : "on";
-    const detail = paused ? (handoffSummary || t("pausedDetail")) : assignedAgentId ? t("humanOwned") : t("activeDetail");
+    const detail = paused ? (handoffSummary || t("pausedDetail")) : assignedAgentId ? t("ownedShort") : t("activeDetail");
     return (
       <AiChip
         state={state}
         label={state === "on" ? t("chipOn") : t("chipPaused")}
-        title={state === "on" ? t("activeText") : t("pausedTitle")}
+        title={state === "on" ? t("menuOn") : t("menuPaused")}
         detail={detail}
         action={state === "on" ? t("takeOver") : t("resume")}
         actionIcon={state === "on" ? Hand : Undo2}
@@ -328,16 +328,16 @@ function AiChip({
           </span>
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-64 p-1.5">
+      <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-52 p-1">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-start gap-2 px-2 py-1.5">
-            <KhagaIcon className={cn("mt-0.5 size-4 shrink-0", !on && "grayscale")} />
+          <DropdownMenuLabel className="flex items-center gap-2 px-2 py-1.5">
+            <KhagaIcon className={cn("size-4 shrink-0", !on && "grayscale")} />
             <span className="min-w-0">
-              <span className="text-foreground block text-[13px] font-semibold">{title}</span>
-              <span className="text-muted-foreground mt-0.5 block text-xs leading-snug font-normal">{detail}</span>
+              <span className="text-foreground block truncate text-[13px] leading-tight font-semibold">{title}</span>
+              <span className="text-muted-foreground block line-clamp-2 text-[11px] leading-snug font-normal" title={detail}>{detail}</span>
             </span>
           </DropdownMenuLabel>
-          <DropdownMenuItem onClick={onAction} disabled={busy} className="mt-1 min-h-9 gap-2 font-medium">
+          <DropdownMenuItem onClick={onAction} disabled={busy} className="min-h-8 gap-2 font-medium">
             <ActionIcon className="size-4" />
             {action}
           </DropdownMenuItem>
