@@ -47,6 +47,8 @@ describe('PlanComparison', () => {
     expect(html).toMatch(/compare-pro-api_access" data-included="yes"/);
     expect(html).toContain('>Developers<');
     expect(html).toContain('>Pro<');
+    // A group heading spans the row; it is not a column-group header.
+    expect(html).not.toContain('scope="colgroup"');
   });
 
   it('renders nothing without plans', () => {
