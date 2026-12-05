@@ -75,7 +75,7 @@ export async function aiUsageTotals(tx: TenantTransaction, accountId: string, ra
         AND day >= ${range.startDay}::date AND day <= ${range.endDay}::date AND day < ${today}::date
     ), live AS (
       SELECT provider, model, prompt_tokens AS p, completion_tokens AS c FROM ai_usage_log
-      WHERE account_id=${accountId}::uuid AND created_at >= ${range.from} AND created_at < ${range.to}
+      WHERE account_id=${accountId}::uuid AND created_at >= ${range.from} AND created_at < ${range.to} AND mode <> 'embedding'
         AND (created_at AT TIME ZONE ${range.timezone})::date NOT IN (SELECT day FROM rolled_days)
     )
     SELECT provider, model, sum(p)::float8 AS p, sum(c)::float8 AS c FROM (

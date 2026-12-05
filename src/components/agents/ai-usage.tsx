@@ -2,83 +2,78 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { BarChart3, Bot, PencilLine, Sparkles } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { BarChart3, BookOpen, Bot, Download, KeyRound, Sparkles } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from '@/components/ui/card';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
-import type { AiUsageMode } from '@/lib/ai/types';
+import type { UsageFeature, UsageSummary } from '@/lib/ai/usage-summary';
 
-/** The AI assistant features (summaries, suggestions, assessments, insights), shown as one total. */
-const ASSISTANT_MODES: readonly AiUsageMode[] = ['summary', 'suggest', 'assess', 'insights'];
-const modeTokens = (byMode: Partial<Record<AiUsageMode, { tokens: number }>>, modes: readonly AiUsageMode[]) =>
-  modes.reduce((n, m) => n + (byMode[m]?.tokens ?? 0), 0);
+const FEATURES: { key: UsageFeature; icon: typeof Bot }[] = [
+  { key: 'replies', icon: Bot },
+  { key: 'helpers', icon: Sparkles },
+  { key: 'knowledge', icon: BookOpen },
+];
 
-interface UsageResponse {
-  window_days: number;
-  totals: {
-    calls: number;
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
-  };
-  /** One entry per ai_usage_log mode (the route fills every mode). */
-  by_mode: Record<AiUsageMode, { calls: number; tokens: number }>;
-  by_model: {
-    model: string;
-    provider: string;
-    calls: number;
-    tokens: number;
-  }[];
-  daily: { date: string; tokens: number; calls: number }[];
+/** Share of a limit, rounded down, for the meter (0 when unlimited). */
+export function sharePct(used: number, limit: number | null): number {
+  if (limit === null || limit <= 0) return 0;
+  return Math.floor((used / limit) * 100);
 }
 
-const WINDOWS = [7, 30, 90] as const;
+/** The bar under a "used of limit" number; nothing when the limit is unlimited. */
+function Meter({ used, limit, label }: { used: number; limit: number | null; label: string }) {
+  if (limit === null) return null;
+  const pct = sharePct(used, limit);
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.min(100, pct)} aria-label={label}>
+      <i className={cn('block h-full rounded-full transition-[width] duration-300', pct >= 100 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-primary')}
+        style={{ width: `${Math.min(100, pct)}%` }} />
+    </div>
+  );
+}
 
 /**
- * Token-spend dashboard for the account's BYO key. Admin-only (spend is
- * billing-class), mirroring the `ai_usage_log` SELECT policy and the
- * `GET /api/ai/usage` route. Renders nothing for non-admins.
+ * This month's AI usage for workspace admins: credits used of the plan (plus
+ * packs), tokens used of the cap, by feature, by day and by model, which key
+ * the AI runs on, and a CSV download. Credits and tokens only, never money
+ * (GET /api/ai/usage). Admin-only, mirroring the `ai_usage_log` SELECT policy;
+ * renders nothing for other roles.
  */
 export function AiUsageCard() {
-  const t = useTranslations('Agents.usage');
+  const t = useTranslations('AiUsage');
+  const formatter = useFormatter();
   const { accountId, accountRole, profileLoading } = useAuth();
   const canView = accountRole ? canEditSettings(accountRole) : false;
 
-  const [days, setDays] = useState<number>(30);
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<UsageResponse | null>(null);
+  const [data, setData] = useState<UsageSummary | null>(null);
   // The request failed: what happened, then Retry (never a skeleton forever).
   const [failed, setFailed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const loadedRef = useRef<string | null>(null);
 
-  const fetchUsage = useCallback(async (windowDays: number) => {
+  const fetchUsage = useCallback(async () => {
     setLoading(true);
     setFailed(false);
     try {
-      const res = await authFetch(`/api/ai/usage?days=${windowDays}`, {
-        cache: 'no-store',
-      });
+      const res = await authFetch('/api/ai/usage', { cache: 'no-store' });
       const json = await res.json().catch(() => null);
-      if (!res.ok) {
+      if (!res.ok || !json) {
         setFailed(true);
         setData(null);
         return;
       }
-      setData(json as UsageResponse);
+      setData(json as UsageSummary);
     } catch {
       setFailed(true);
       setData(null);
@@ -89,148 +84,135 @@ export function AiUsageCard() {
 
   useEffect(() => {
     if (!canView || !accountId) return;
-    // Refetch on account switch or window change.
-    const key = `${accountId}:${days}`;
-    if (loadedRef.current === key) return;
-    loadedRef.current = key;
-    void fetchUsage(days);
-  }, [canView, accountId, days, fetchUsage]);
+    // Refetch on account switch.
+    if (loadedRef.current === accountId) return;
+    loadedRef.current = accountId;
+    void fetchUsage();
+  }, [canView, accountId, fetchUsage]);
+
+  const downloadCsv = useCallback(async () => {
+    setDownloading(true);
+    try {
+      const res = await authFetch('/api/ai/usage?format=csv', { cache: 'no-store' });
+      if (!res.ok) throw new Error('download failed');
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'ai-usage.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setFailed(true);
+    } finally {
+      setDownloading(false);
+    }
+  }, []);
 
   if (profileLoading || !canView) return null;
 
-  // The category label doubles as the data key so the chart tooltip
-  // shows the translated series name.
-  const tokensLabel = t('tokens');
-  const chartData =
-    data?.daily.map((d) => ({
-      day: format(parseISO(d.date), 'MMM d'),
-      [tokensLabel]: d.tokens,
-    })) ?? [];
-  const hasSpend = (data?.totals.total_tokens ?? 0) > 0;
+  const tokensLabel = t('chartTokens');
+  const knowledgeLabel = t('chartKnowledge');
+  const chartData = data?.daily.map((d) => ({
+    day: format(parseISO(d.date), 'MMM d'),
+    [tokensLabel]: d.tokens,
+    [knowledgeLabel]: d.knowledge_tokens,
+  })) ?? [];
+  const hasUsage = !!data && (data.daily.some((d) => d.calls > 0) || data.credits.used > 0 || data.tokens.used > 0);
+  const number = (n: number) => formatter.number(n);
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
-              <BarChart3 className="h-4 w-4 text-primary" /> {t('title')}
-            </CardTitle>
-            <CardDescription>
-              {t('description')}
-            </CardDescription>
-          </div>
-          <SegmentedControl
-            size="sm"
-            aria-label={t('period')}
-            value={String(days)}
-            onValueChange={(v) => setDays(Number(v))}
-            options={WINDOWS.map((w) => ({ value: String(w), label: t('window', { days: w }) }))}
-            className="shrink-0"
-          />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-[17px] font-semibold"><BarChart3 className="h-4 w-4 text-primary" aria-hidden /> {t('title')}</h2>
+          <p className="text-[13px] text-muted-foreground">
+            {data ? t('period', { date: formatter.dateTime(new Date(data.period.resets_at), { day: 'numeric', month: 'short' }) }) : t('description')}
+          </p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {failed ? (
-          <InlineError message={t('loadFailed')} onRetry={() => void fetchUsage(days)} />
-        ) : loading || !data ? (
-          <Skeleton className="h-[220px] w-full" />
-        ) : !hasSpend ? (
-          <EmptyState icon={BarChart3} title={t('empty', { days: data.window_days })} body={t('emptyHint')} />
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label={t('totalTokens')} value={formatCompactNumber(data.totals.total_tokens)} />
-              <Stat label={t('llmCalls')} value={String(data.totals.calls)} />
-              <Stat
-                label={t('autoReply')}
-                value={formatCompactNumber(modeTokens(data.by_mode, ['auto_reply']))}
-                icon={Bot}
-              />
-              <Stat
-                label={t('drafts')}
-                value={formatCompactNumber(modeTokens(data.by_mode, ['draft']))}
-                icon={PencilLine}
-              />
-              {modeTokens(data.by_mode, ASSISTANT_MODES) > 0 && (
-                <Stat
-                  label={t('assistant')}
-                  value={formatCompactNumber(modeTokens(data.by_mode, ASSISTANT_MODES))}
-                  icon={Sparkles}
-                />
-              )}
-            </div>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={downloading || !data} onClick={() => void downloadCsv()}>
+          <Download aria-hidden />{t('download')}
+        </Button>
+      </div>
 
-            <div>
-              <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                {t('tokensPerDay')}
+      {failed ? (
+        <InlineError message={t('loadFailed')} onRetry={() => void fetchUsage()} />
+      ) : loading || !data ? (
+        <Skeleton className="h-[260px] w-full" />
+      ) : (
+        <>
+          <GroupedList footer={t(`keyHint.${data.key}`)}>
+            <GroupedListRow leading={<KeyRound className="size-4 text-muted-foreground" aria-hidden />} title={t(`key.${data.key}`)} />
+          </GroupedList>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4" aria-labelledby="ai-usage-credits">
+              <h3 id="ai-usage-credits" className="text-[13px] font-medium text-muted-foreground">{t('credits')}</h3>
+              <p className="tabular-nums">
+                <strong className="text-[26px] font-bold tracking-tight">{number(data.credits.used)}</strong>{' '}
+                <span className="text-sm text-muted-foreground">
+                  {data.credits.limit === null ? t('unlimited') : t('ofLimit', { limit: number(data.credits.limit) })}
+                </span>
               </p>
-              <BarChart
-                data={chartData}
-                index="day"
-                categories={[tokensLabel]}
-                colors={['blue']}
-                valueFormatter={(v) => formatCompactNumber(v)}
-                showLegend={false}
-                yAxisWidth={48}
-                className="h-[200px]"
-              />
-            </div>
-
-            {data.by_model.length > 0 && (
-              <div>
-                <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                  {t('byModel')}
+              <Meter used={data.credits.used} limit={data.credits.limit} label={t('credits')} />
+              {data.credits.plan !== null && (
+                <p className="text-xs text-muted-foreground">
+                  {data.credits.packs > 0
+                    ? t('creditsPlanPacks', { plan: number(data.credits.plan), packs: number(data.credits.packs) })
+                    : t('creditsPlan', { plan: number(data.credits.plan) })}
                 </p>
-                <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+              )}
+            </section>
+            <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4" aria-labelledby="ai-usage-tokens">
+              <h3 id="ai-usage-tokens" className="text-[13px] font-medium text-muted-foreground">{t('tokens')}</h3>
+              <p className="tabular-nums">
+                <strong className="text-[26px] font-bold tracking-tight">{formatCompactNumber(data.tokens.used)}</strong>{' '}
+                <span className="text-sm text-muted-foreground">
+                  {data.tokens.limit === null ? t('unlimited') : t('ofLimit', { limit: formatCompactNumber(data.tokens.limit) })}
+                </span>
+              </p>
+              <Meter used={data.tokens.used} limit={data.tokens.limit} label={t('tokens')} />
+              <p className="text-xs text-muted-foreground">{t('tokensHint')}</p>
+            </section>
+          </div>
+
+          {!hasUsage ? (
+            <EmptyState icon={BarChart3} title={t('empty')} body={t('emptyHint')} />
+          ) : (
+            <>
+              <GroupedList header={t('byFeature')} footer={t('byFeatureHint')}>
+                {FEATURES.map(({ key, icon: Icon }) => (
+                  <GroupedListRow key={key} leading={<Icon className="size-4 text-muted-foreground" aria-hidden />}
+                    title={t(`features.${key}`)}
+                    trailing={<span className="tabular-nums">{t('callsTokens', { count: data.by_feature[key].calls, tokens: formatCompactNumber(data.by_feature[key].tokens) })}</span>} />
+                ))}
+              </GroupedList>
+
+              <section aria-labelledby="ai-usage-daily">
+                <h3 id="ai-usage-daily" className="mb-2 px-4 text-footnote font-medium text-muted-foreground">{t('byDay')}</h3>
+                <BarChart
+                  data={chartData}
+                  index="day"
+                  categories={[tokensLabel, knowledgeLabel]}
+                  colors={['blue', 'emerald']}
+                  type="stacked"
+                  valueFormatter={(v) => formatCompactNumber(v)}
+                  yAxisWidth={48}
+                  className="h-[200px]"
+                />
+              </section>
+
+              {data.by_model.length > 0 && (
+                <GroupedList header={t('byModel')}>
                   {data.by_model.map((m) => (
-                    <li
-                      key={`${m.provider}:${m.model}`}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors duration-150 hover:bg-muted/40"
-                    >
-                      <span className="min-w-0 truncate">
-                        <span className="text-foreground">{m.model}</span>{' '}
-                        <span className="text-xs text-muted-foreground">
-                          ({m.provider})
-                        </span>
-                      </span>
-                      <span className="flex-shrink-0 tabular-nums text-muted-foreground">
-                        {t('modelCalls', {
-                          tokens: formatCompactNumber(m.tokens),
-                          count: m.calls,
-                        })}
-                      </span>
-                    </li>
+                    <GroupedListRow key={`${m.provider}:${m.model}`} title={m.model} subtitle={m.provider}
+                      trailing={<span className="tabular-nums">{t('callsTokens', { count: m.calls, tokens: formatCompactNumber(m.tokens) })}</span>} />
                   ))}
-                </ul>
-              </div>
-            )}
-
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  icon?: typeof Bot;
-}) {
-  return (
-    <div className="rounded-lg bg-muted p-3">
-      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-        {Icon && <Icon className="h-3 w-3" />}
-        {label}
-      </p>
-      <p className="mt-1 text-[17px] font-bold tracking-tight tabular-nums text-foreground">
-        {value}
-      </p>
+                </GroupedList>
+              )}
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -32,6 +32,10 @@
 // A plan-limit refusal records the 100% usage notice (notifyLimitRefused).
 // Everything runs on the worker client inside the workspace's tenant scope.
 // settleAi, releaseAi and failAi never throw: the reply must not fail on accounting.
+//
+// Cost (./pricing): each ai_usage_log row stores what the call cost at the price in effect
+// (cost_micro_usd, NULL when the model has no price) and whose key paid (key_source). A replayed
+// source event writes its rows once (source_key, log_seq).
 
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -50,6 +54,7 @@ import { promptTokenBound } from './feature-budgets';
 import { logAiEvent } from './log';
 import { AiError, type AiAssistFeature, type AiProvider, type AiUsage, type AiUsageMode } from './types';
 import { usageLog } from './usage';
+import { currentPrice, insertUsageRow, type AiKeySource } from './pricing';
 
 /** The workspace's own cap was reached (402, like a plan limit). */
 export class AiWorkspaceCapError extends PlanLimitError {
@@ -143,6 +148,13 @@ export interface AiUsageLog {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  /** Whose key paid; default: the Bodhinox server key for Gemini, else the workspace's own key. */
+  keySource?: AiKeySource;
+}
+
+/** Whose key a chat call used. Gemini runs on the operator's server key (GEMINI_API_KEY); every other provider on the workspace's key. */
+export function chatKeySource(provider: AiProvider): AiKeySource {
+  return provider === 'gemini' ? 'platform' : 'workspace';
 }
 
 const nonNegative = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
@@ -170,7 +182,8 @@ export async function settleAi(r: AiReservation, input: { tokens: number; credit
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'usage_settle_failed', accountId: r.accountId, error });
   }
-  for (const log of input.log === undefined ? [] : Array.isArray(input.log) ? input.log : [input.log]) await writeUsageLog(r, log);
+  const logs = input.log === undefined ? [] : Array.isArray(input.log) ? input.log : [input.log];
+  for (const [seq, log] of logs.entries()) await writeUsageLog(r, log, seq);
 }
 
 /**
@@ -191,14 +204,13 @@ async function usageNotices(tx: TenantTransaction, r: AiReservation): Promise<vo
   }
 }
 
-async function writeUsageLog(r: AiReservation, log: AiUsageLog): Promise<void> {
+/** One usage row with its cost; written once per source event and position. Never throws. */
+async function writeUsageLog(r: AiReservation, log: AiUsageLog, seq: number): Promise<void> {
   try {
-    await withTenant({ accountId: r.accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-      INSERT INTO ai_usage_log(account_id, conversation_id, mode, provider, model, prompt_tokens, completion_tokens, total_tokens)
-      VALUES (${r.accountId}::uuid,
-        (SELECT c.id FROM conversations c WHERE c.account_id=${r.accountId}::uuid AND c.id=${log.conversationId}::uuid),
-        ${log.mode}, ${log.provider}, ${log.model.slice(0, 200)},
-        ${nonNegative(log.promptTokens)}, ${nonNegative(log.completionTokens)}, ${nonNegative(log.totalTokens)})`, r.db);
+    const price = await currentPrice(r.accountId, log.provider, log.model, 'chat', r.db);
+    await withTenant({ accountId: r.accountId, role: 'owner' }, (tx) => insertUsageRow(tx, r.accountId, {
+      ...log, keySource: log.keySource ?? chatKeySource(log.provider), price, sourceKey: r.sourceKey, seq,
+    }), r.db);
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'log_insert_failed', accountId: r.accountId, error });
   }

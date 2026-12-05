@@ -6956,24 +6956,6 @@
       "noReply": "Couldn't get a reply.",
       "unreachable": "Couldn't reach the agent."
     },
-    "usage": {
-      "title": "Token usage",
-      "description": "Tokens spent on your provider key by drafts and the auto-reply bot. Counts only — no message content is stored here.",
-      "window": "Last {days} days",
-      "period": "Period",
-      "loadFailed": "Failed to load usage",
-      "empty": "No AI usage in the last {days} days yet.",
-      "emptyHint": "This fills in as the assistant drafts and auto-replies.",
-      "totalTokens": "Total tokens",
-      "llmCalls": "LLM calls",
-      "autoReply": "Auto-reply",
-      "drafts": "Drafts",
-      "tokens": "Tokens",
-      "tokensPerDay": "Tokens per day",
-      "byModel": "By model",
-      "modelCalls": "{tokens} tok · {count, plural, =1 {# call} other {# calls}}",
-      "assistant": "Assistant"
-    },
     "studioEyebrow": "07 / Your intelligent workspace",
     "studioTitle": "Meet KHAGA.",
     "studioDescription": "Thoughtful replies. Your knowledge. A human touch.",
@@ -20984,5 +20966,43 @@
     "learnMore": "Learn more",
     "newTab": "(opens in a new tab)",
     "dismiss": "Dismiss announcement"
+  },
+  "AiUsage": {
+    "title": "Usage this month",
+    "description": "AI credits and tokens your workspace used this month.",
+    "period": "This month so far. Resets {date}.",
+    "download": "Download CSV",
+    "loadFailed": "Couldn't load AI usage.",
+    "key": {
+      "platform": "Bodhinox AI (included in your plan)",
+      "workspace": "Your own provider key",
+      "none": "AI isn't set up yet"
+    },
+    "keyHint": {
+      "platform": "Replies are written on Bodhinox's AI account.",
+      "workspace": "Replies are written on your own provider account. Your provider bills you for them.",
+      "none": "Set up AI in Setup to start answering customers."
+    },
+    "credits": "AI credits",
+    "tokens": "AI tokens",
+    "ofLimit": "of {limit}",
+    "unlimited": "no limit",
+    "creditsPlan": "{plan} credits a month in your plan.",
+    "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
+    "tokensHint": "Knowledge indexing does not count toward your tokens.",
+    "empty": "No AI usage this month yet.",
+    "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",
+    "byFeature": "By feature",
+    "byFeatureHint": "Knowledge indexing is included in your plan and uses no credits.",
+    "features": {
+      "replies": "Replies to customers",
+      "helpers": "Helpers for your team",
+      "knowledge": "Knowledge indexing and search"
+    },
+    "callsTokens": "{tokens} tokens · {count, plural, =1 {# call} other {# calls}}",
+    "byDay": "By day",
+    "chartTokens": "AI tokens",
+    "chartKnowledge": "Knowledge indexing",
+    "byModel": "By model"
   }
 }

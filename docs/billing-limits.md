@@ -308,6 +308,26 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
   credits; any other failure releases the hold.
 - Unlimited workspaces reserve nothing: usage is recorded once per source event after the
   call. Playground turns count their tokens but write no `ai_usage_log` row.
+- **Cost (platform-only).** Each `ai_usage_log` row stores whose key paid (`key_source`:
+  `platform` for a Bodhinox key, which today is only the Gemini server key; `workspace` for the
+  workspace's own key) and what the call cost: `cost_micro_usd` from the price in effect at the
+  time of the call (`platform_ai_model_prices`, integer micro-USD per million tokens, latest
+  `effective_from` at or before the call), with the input and output price snapshotted. History
+  is never recomputed when prices change. A model with no price stores NULL cost (never a
+  guess). Workspaces never see money: the app role cannot read the cost columns or the price
+  table, and `GET /api/ai/usage` returns credits and tokens only.
+- A replayed source event writes its `ai_usage_log` rows once (`source_key`, `log_seq`), as it
+  meters once. Writing the row never fails the reply: a failed settle or insert is logged
+  (`usage_settle_failed`, `log_insert_failed`, `price_load_failed`) and the reply goes on.
+- **Knowledge embeddings** (indexing a document and embedding a search query) write one
+  `ai_usage_log` row each, mode `embedding`, with its cost. They are never charged in AI credits
+  and never counted in the workspace's AI tokens (`ai_tokens`, the token budget card and the
+  analytics AI tokens leave them out). Today they run on the workspace's own embeddings key
+  (`key_source = 'workspace'`).
+- **Usage view** (AI → Activity → Usage, admins): this billing month's credits used of the plan
+  plus packs, tokens used of the cap, calls and tokens by feature (replies = mode `auto_reply`,
+  knowledge = `embedding`, helpers = everything else), by day and by model, which key the AI
+  runs on, and a CSV download (`GET /api/ai/usage?format=csv`, ids and numbers only).
 
 ## Expiry, cancellation and suspension
 

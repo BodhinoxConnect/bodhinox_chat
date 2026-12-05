@@ -6956,24 +6956,6 @@
       "noReply": "답변을 받을 수 없습니다.",
       "unreachable": "에이전트에 연결할 수 없습니다."
     },
-    "usage": {
-      "title": "토큰 사용량",
-      "description": "초안 작성과 자동 응답 봇이 내 제공자 키로 사용한 토큰입니다. 개수만 기록되며 메시지 내용은 저장되지 않습니다.",
-      "window": "최근 {days}일",
-      "period": "기간",
-      "loadFailed": "사용량을 불러오지 못했습니다",
-      "empty": "최근 {days}일 동안 AI 사용량이 없습니다.",
-      "emptyHint": "어시스턴트가 초안을 작성하고 자동 응답하면 채워집니다.",
-      "totalTokens": "총 토큰",
-      "llmCalls": "LLM 호출",
-      "autoReply": "자동 응답",
-      "drafts": "초안",
-      "tokens": "토큰",
-      "tokensPerDay": "일별 토큰",
-      "byModel": "모델별",
-      "modelCalls": "{tokens} 토큰 · 호출 {count}회",
-      "assistant": "어시스턴트"
-    },
     "studioEyebrow": "07 / 지능형 워크스페이스",
     "studioTitle": "KHAGA를 만나보세요.",
     "studioDescription": "세심한 답변. 나의 지식. 사람의 온기.",
@@ -20984,5 +20966,43 @@
     "learnMore": "자세히 보기",
     "newTab": "(새 탭에서 열림)",
     "dismiss": "공지 닫기"
+  },
+  "AiUsage": {
+    "title": "이번 달 사용량",
+    "description": "이번 달 워크스페이스에서 사용한 AI 크레딧과 토큰입니다.",
+    "period": "이번 달 현재까지. {date}에 초기화됩니다.",
+    "download": "CSV 다운로드",
+    "loadFailed": "AI 사용량을 불러오지 못했습니다.",
+    "key": {
+      "platform": "Bodhinox AI (요금제에 포함)",
+      "workspace": "내 제공업체 키",
+      "none": "AI가 아직 설정되지 않았습니다"
+    },
+    "keyHint": {
+      "platform": "답장은 Bodhinox의 AI 계정으로 작성됩니다.",
+      "workspace": "답장은 내 제공업체 계정으로 작성되며, 비용은 제공업체가 청구합니다.",
+      "none": "고객에게 답하려면 설정에서 AI를 설정하세요."
+    },
+    "credits": "AI 크레딧",
+    "tokens": "AI 토큰",
+    "ofLimit": "/ {limit}",
+    "unlimited": "제한 없음",
+    "creditsPlan": "요금제에 매월 {plan} 크레딧이 포함됩니다.",
+    "creditsPlanPacks": "요금제에 매월 {plan} 크레딧, 크레딧 팩에서 {packs} 크레딧이 추가됩니다.",
+    "tokensHint": "지식 색인은 토큰에 포함되지 않습니다.",
+    "empty": "이번 달 AI 사용 내역이 아직 없습니다.",
+    "emptyHint": "AI가 답장하고, 팀을 돕고, 지식을 색인하면 여기에 표시됩니다.",
+    "byFeature": "기능별",
+    "byFeatureHint": "지식 색인은 요금제에 포함되며 크레딧을 사용하지 않습니다.",
+    "features": {
+      "replies": "고객 답장",
+      "helpers": "팀 도우미",
+      "knowledge": "지식 색인 및 검색"
+    },
+    "callsTokens": "토큰 {tokens}개 · {count, plural, other {#회 호출}}",
+    "byDay": "일별",
+    "chartTokens": "AI 토큰",
+    "chartKnowledge": "지식 색인",
+    "byModel": "모델별"
   }
 }
