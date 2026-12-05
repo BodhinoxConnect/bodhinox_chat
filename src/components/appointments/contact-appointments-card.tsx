@@ -18,6 +18,7 @@ import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useAuth } from '@/hooks/use-auth';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import type { ContactBooking, ContactBookingsPage } from '@/lib/appointments/contact-bookings';
 import { formatDate } from '@/lib/format/date';
 import { AppointmentStatusBadge } from './appointment-status-badge';
@@ -82,9 +83,12 @@ export function ContactAppointmentsCard({ contactId, compact = false, contactNam
     });
   };
 
+  // Existing bookings stay listed on a plan without appointments; only new ones need it.
+  const plan = usePlan();
+
   return (
     <>
-      <ContactAppointmentsView card={card} compact={compact} canBook={abilitiesFor(accountRole).manage}
+      <ContactAppointmentsView card={card} compact={compact} canBook={abilitiesFor(accountRole).manage && planAllows(plan, 'appointments')}
         onRetry={() => void load()} onNew={booking.open} onMore={(kind) => void more(kind)} />
       {booking.dialog}
     </>
