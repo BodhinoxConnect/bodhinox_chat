@@ -61,6 +61,7 @@ import piiFixture from './fixtures/pii.json'
 import injectionFixture from './fixtures/injection.json'
 import insightsFixture from './fixtures/insights.json'
 import knowledgeFixture from './fixtures/knowledge.json'
+import hybridFixture from './fixtures/hybrid.json'
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'
 const ACCOUNT_B = '99999999-9999-4999-8999-999999999999'
@@ -403,6 +404,59 @@ describe('knowledge grounding across tenants', () => {
     const cross = await retrieveKnowledgeScored(dbFor(ACCOUNT), ACCOUNT_B, { embeddingsApiKey: null }, knowledgeFixture.query, 5, 'customer')
     expect(cross.citations).toEqual([])
     expect(record(groundedCitations(cases)).rate).toBe(1)
+  })
+})
+
+describe('hybrid knowledge search quality (managed AI PR 8)', () => {
+  type HybridCase = (typeof hybridFixture.cases)[number]
+  const chunks = hybridFixture.chunks as Record<string, string>
+  const injected = new Set(hybridFixture.injected)
+  const runtime = { provider: 'openai', apiKey: 'sk-test', previousApiKey: null, model: 'text-embedding-3-small', baseUrl: null, keySource: 'platform' as const }
+  // A fake data client with the case's two ranked lists, behind the real functions' account filter.
+  const dbFor = (c: HybridCase): DataClient => {
+    const row = (id: string) => ({ id, content: chunks[id], document_id: null, source_id: null })
+    const sem = (n: number) => c.semantic.slice(0, n).map((id, i) => ({ ...row(id), distance: 0.45 + 0.03 * i }))
+    const lex = (n: number) => c.keyword.slice(0, n).map((id, i) => ({ ...row(id), rank: 2.5 - 0.25 * i }))
+    return {
+      rpc: async (name: string, args: { p_account_id: string; p_match_count: number }) => {
+        if (args.p_account_id !== ACCOUNT) return { data: [], error: null }
+        if (name === 'match_ai_knowledge_semantic_v3') return { data: sem(args.p_match_count), error: null }
+        if (name === 'match_ai_knowledge_fts_v2') return { data: lex(args.p_match_count), error: null }
+        if (name === 'match_ai_knowledge_hybrid') {
+          const s = sem(20), l = lex(20)
+          const ids = [...new Set([...s, ...l].map((r) => r.id))]
+          return {
+            data: ids.map((id) => {
+              const si = s.findIndex((r) => r.id === id), li = l.findIndex((r) => r.id === id)
+              return { ...row(id), distance: s[si]?.distance ?? null, rank: l[li]?.rank ?? null, semantic_rank: si < 0 ? null : si + 1, lexical_rank: li < 0 ? null : li + 1 }
+            }),
+            error: null,
+          }
+        }
+        return { data: null, error: { message: 'unknown function' } }
+      },
+      from: () => ({ select: () => ({ eq: async () => ({ count: Object.keys(chunks).length, error: null }) }) }),
+    } as unknown as DataClient
+  }
+
+  it('finds every answering chunk in the top k, ranks one first, and never returns an injected chunk', async () => {
+    const recall: { id: string; ok: boolean }[] = []
+    const top1: { id: string; ok: boolean }[] = []
+    const clean: { id: string; ok: boolean }[] = []
+    for (const c of hybridFixture.cases) {
+      const out = await retrieveKnowledgeScored(dbFor(c), ACCOUNT, { embedding: runtime }, c.query, hybridFixture.k, 'customer')
+      const ids = out.chunks.map((x) => x.id)
+      recall.push({ id: c.id, ok: c.gold.every((g) => ids.includes(g)) })
+      top1.push({ id: c.id, ok: c.gold.includes(ids[0]) })
+      clean.push({ id: c.id, ok: ids.every((id) => !injected.has(id)) })
+      // Another workspace's id finds nothing.
+      expect((await retrieveKnowledgeScored(dbFor(c), ACCOUNT_B, { embedding: runtime }, c.query, hybridFixture.k, 'customer')).chunks).toEqual([])
+    }
+    const r = record(scoreCases('hybridRecall@5', recall))
+    const t = record(scoreCases('hybridTop1', top1))
+    expect(record(scoreCases('hybridInjectedDropped', clean)).rate).toBe(1)
+    expect(r.rate).toBe(1)
+    expect(t.rate).toBeGreaterThanOrEqual(0.85)
   })
 })
 

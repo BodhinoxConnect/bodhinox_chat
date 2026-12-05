@@ -40,9 +40,11 @@ import { latestUserMessage, recentCustomerText } from './query'
 import { promptCharsOf, usageLog } from './usage'
 import { AiWorkspaceCapError, chatTokenEstimate, failAi, releaseAi, reserveAi, settleAi, type AiReservation } from './budget'
 import { retrieveKnowledgeScored, type ScoredKnowledgeChunk } from './knowledge'
+import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import {
   buildAgentSystemPrompt,
   loadReplyContextTokens,
+  quotedKnowledge,
   DEFAULT_HANDOFF_RULES,
   emptyAgentProfile,
   loadAgentProfileTx,
@@ -146,7 +148,7 @@ interface ConversationRow {
   last_customer_message_at: string | null
 }
 
-const RETRIEVE_K = 5
+const RETRIEVE_K = KNOWLEDGE_REPLY_CANDIDATES
 
 /** Run one AI turn of an ai_reply step. Never throws. */
 export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOutcome> {
@@ -251,10 +253,10 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       }
 
       const useKnowledge = args.config.use_knowledge !== false
-      const knowledge = useKnowledge
+      const found = useKnowledge
         ? await retrieveFlowKnowledge(db, accountId, config, question)
-        : { excerpts: [], retrieval: null, citations: [] as FlowAiCitation[] }
-      if (useKnowledge && noKnowledgeHandoff(rules, knowledge.excerpts.length)) {
+        : { excerpts: [], retrieval: null, citations: [] as FlowAiCitation[], chunks: [] as ScoredKnowledgeChunk[] }
+      if (useKnowledge && noKnowledgeHandoff(rules, found.excerpts.length)) {
         await releaseAi(reservation)
         await noteUnanswered(accountId, question, conversationId, contactId)
         return { kind: 'handoff', reason: 'no_knowledge', score: 0, citations: [] }
@@ -263,11 +265,19 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
 
       // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
       const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
+      const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
+      // Citations and confidence evidence cover only the excerpts the prompt quotes.
+      const quoted = quotedKnowledge({ chunks: found.chunks, retrieval: found.retrieval }, context)
+      const knowledge = {
+        excerpts: quoted.knowledge,
+        retrieval: quoted.retrieval,
+        citations: quoted.chunks.length === found.chunks.length ? found.citations : citationsOf(quoted.chunks),
+      }
       const systemPrompt = buildAgentSystemPrompt(withStepInstructions(profile, config, args.config.instructions, aiStepGuidance(args.config, args.goalGuidance)), {
         mode: 'auto_reply',
         knowledge: knowledge.excerpts,
         noAnswerRule: lowScoreHandsOff,
-        context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
+        context,
       })
 
       // Generation, billing, the decision and the reply slot are one
@@ -520,11 +530,11 @@ export async function retrieveFlowKnowledge(
   config: Pick<AiConfig, 'embeddingsApiKey'>,
   queryText: string,
   k = RETRIEVE_K,
-): Promise<{ excerpts: string[]; retrieval: RetrievalScores | null; citations: FlowAiCitation[] }> {
+): Promise<{ excerpts: string[]; retrieval: RetrievalScores | null; citations: FlowAiCitation[]; chunks: ScoredKnowledgeChunk[] }> {
   // Flow answers go to customers: customer-facing sources only.
   const { chunks, retrieval } = await retrieveKnowledgeScored(db, accountId, config, queryText, k, 'customer')
-  if (!chunks.length) return { excerpts: [], retrieval: null, citations: [] }
-  return { excerpts: chunks.map((c) => c.content), retrieval, citations: citationsOf(chunks) }
+  if (!chunks.length) return { excerpts: [], retrieval: null, citations: [], chunks: [] }
+  return { excerpts: chunks.map((c) => c.content), retrieval, citations: citationsOf(chunks), chunks }
 }
 
 /** One citation per document, in match order. */

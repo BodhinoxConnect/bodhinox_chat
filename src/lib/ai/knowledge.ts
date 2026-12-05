@@ -4,14 +4,14 @@ import { chunkText } from './chunk'
 import { embedTexts, toVectorLiteral, type EmbeddingUsage } from './embeddings'
 import { resolveEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { recordEmbeddingUsage } from './pricing'
-import type { RetrievalScores } from './confidence'
+import { retrievalOf, type RetrievalScores } from './confidence'
 import { detectInjectionMarkers } from './safety/untrusted'
 import { redactForProvider } from './safety/redact'
 
 // ============================================================
 // Knowledge base: ingest (chunk + optionally embed) and hybrid
-// retrieve (semantic when an embeddings key is present, topped up with
-// lexical full-text search).
+// retrieve (with embeddings: semantic and keyword search merged by
+// reciprocal rank fusion; without them: keyword search only).
 //
 // Retrieval is audience-aware (Phase 13): 'customer' returns only sources
 // marked customer-facing and visible to agents, and drops chunks that carry
@@ -152,12 +152,62 @@ interface RawMatches {
   retrieval: RetrievalScores | null
 }
 
+/** Each search's candidates fused by reciprocal rank fusion (match_ai_knowledge_hybrid). */
+export const HYBRID_CANDIDATES = 20
+/** The rank-fusion constant: score = Σ 1 / (RRF_K + rank). */
+export const RRF_K = 60
+
+/** One row of the hybrid search: both raw scores and the chunk's position in each list (1 = best). */
+export interface HybridRow extends MatchRow {
+  semantic_rank?: number | null
+  lexical_rank?: number | null
+}
+
+/** Reciprocal rank fusion of one chunk's positions (1-based; missing lists add nothing). */
+export function rrfScore(ranks: ReadonlyArray<number | null | undefined>): number {
+  let score = 0
+  for (const r of ranks) if (typeof r === 'number' && Number.isFinite(r) && r >= 1) score += 1 / (RRF_K + r)
+  return score
+}
+
 /**
- * Hybrid search shared by both retrieval entry points: semantic first
- * when embeddings are available, topped up with lexical matches to fill
- * `k`, through the audience-aware v2 RPCs. Best-effort: any failure yields
- * fewer or no matches. Only error names are logged, never the query or
- * chunk text.
+ * The hybrid rows that remain after `keep`, re-ranked and fused again (dropping a row moves the rows
+ * behind it up in its list), best first, at most k. Ties: the better single position, then semantic,
+ * then id, as the SQL function orders them.
+ */
+export function fuseHybrid(rows: readonly HybridRow[], k: number, keep: (row: HybridRow) => boolean = () => true): HybridRow[] {
+  const kept = rows.filter(keep)
+  const positions = (key: 'semantic_rank' | 'lexical_rank') => {
+    const listed = kept.filter((r) => typeof r[key] === 'number').sort((a, b) => (a[key] as number) - (b[key] as number) || cmp(a.id, b.id))
+    return new Map(listed.map((r, i) => [r.id, i + 1]))
+  }
+  const sem = positions('semantic_rank')
+  const lex = positions('lexical_rank')
+  const fused = kept.map((r) => {
+    const s = sem.get(r.id) ?? null
+    const l = lex.get(r.id) ?? null
+    return { row: { ...r, semantic_rank: s, lexical_rank: l }, score: rrfScore([s, l]) }
+  })
+  fused.sort((a, b) => b.score - a.score
+    || best(a.row) - best(b.row)
+    || (a.row.semantic_rank ?? Infinity) - (b.row.semantic_rank ?? Infinity)
+    || cmp(a.row.id, b.row.id))
+  return fused.slice(0, Math.max(0, k)).map((f) => f.row)
+}
+
+const best = (r: HybridRow) => Math.min(r.semantic_rank ?? Infinity, r.lexical_rank ?? Infinity)
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+export { retrievalOf }
+
+/**
+ * Search shared by both retrieval entry points. With embeddings: true hybrid search
+ * (match_ai_knowledge_hybrid: the top HYBRID_CANDIDATES of the semantic and of the keyword search,
+ * merged by reciprocal rank fusion), so a chunk found by both lists ranks first and keyword matches
+ * are never crowded out by semantic ones. Without embeddings (no key, a failed query embedding, or
+ * the hybrid search failing): keyword search only, as before. A workspace with no vectors of the
+ * current model gets the keyword list through the hybrid search. Best-effort: any failure yields
+ * fewer or no matches. Only error names are logged, never the query or chunk text.
  */
 async function matchKnowledge(
   db: DataClient,
@@ -172,7 +222,7 @@ async function matchKnowledge(
   if (!query || k <= 0) return empty
 
   // Skip everything when the account has no knowledge base — otherwise
-  // every draft / auto-reply would pay for a query embedding + two RPCs
+  // every draft / auto-reply would pay for a query embedding + an RPC
   // just to get []. One cheap indexed COUNT (head, no rows) instead of a
   // paid embeddings call on the hot path.
   try {
@@ -185,20 +235,17 @@ async function matchKnowledge(
     return empty
   }
 
-  const picked = new Map<string, MatchRow>() // preserves order
-  const semanticDistances: number[] = []
-  const lexicalRanks: number[] = []
   // A chunk that tries to instruct the model never grounds customer text.
   const usable = (row: MatchRow) =>
     audience !== 'customer' || detectInjectionMarkers(String(row.content ?? '')).length === 0
 
-  // Semantic path: only vectors the current model made (others are found by keywords below).
+  let rows: MatchRow[] | null = null
   const runtime = await embeddingRuntimeFor(config)
   if (runtime) {
     const usage: EmbeddingUsage = { tokens: 0 }
     try {
       // The embeddings provider is a provider call: personal data in the
-      // customer's text is masked first. The FTS query below stays raw (it
+      // customer's text is masked first. The keyword query stays raw (it
       // never leaves the database).
       let queryEmbedding: number[] | undefined
       try {
@@ -207,28 +254,25 @@ async function matchKnowledge(
         await meterEmbedding(accountId, runtime, usage)
       }
       if (queryEmbedding) {
-        const { data, error } = await db.rpc('match_ai_knowledge_semantic_v3', {
+        const { data, error } = await db.rpc('match_ai_knowledge_hybrid', {
           p_account_id: accountId,
+          p_query: query,
           p_query_embedding: toVectorLiteral(queryEmbedding),
-          p_match_count: k,
+          p_match_count: HYBRID_CANDIDATES * 2,
           p_audience: audience,
           p_embedding_model: runtime.model,
         })
-        if (!error && Array.isArray(data)) {
-          for (const row of data as MatchRow[]) {
-            if (!usable(row)) continue
-            picked.set(row.id, { id: row.id, content: row.content, document_id: row.document_id, source_id: row.source_id, distance: row.distance })
-            if (typeof row.distance === 'number') semanticDistances.push(row.distance)
-          }
-        }
+        if (error) throw error
+        if (Array.isArray(data)) rows = fuseHybrid(data as HybridRow[], k, usable)
       }
     } catch (err) {
-      console.warn('[ai knowledge] semantic retrieval failed, falling back to FTS', { error: errorName(err) })
+      console.warn('[ai knowledge] hybrid retrieval failed, falling back to keywords', { error: errorName(err) })
     }
   }
 
-  // Lexical top-up (also the sole path without embeddings).
-  if (picked.size < k) {
+  // Keyword search only (no embeddings, or the hybrid search failed).
+  if (rows === null) {
+    rows = []
     try {
       const { data, error } = await db.rpc('match_ai_knowledge_fts_v2', {
         p_account_id: accountId,
@@ -236,24 +280,13 @@ async function matchKnowledge(
         p_match_count: k,
         p_audience: audience,
       })
-      if (!error && Array.isArray(data)) {
-        for (const row of data as MatchRow[]) {
-          if (!usable(row)) continue
-          if (typeof row.rank === 'number') lexicalRanks.push(row.rank)
-          const seen = picked.get(row.id)
-          if (seen) {
-            if (typeof row.rank === 'number') seen.rank = row.rank
-          } else if (picked.size < k) {
-            picked.set(row.id, { id: row.id, content: row.content, document_id: row.document_id, source_id: row.source_id, rank: row.rank })
-          }
-        }
-      }
+      if (!error && Array.isArray(data)) rows = (data as MatchRow[]).filter(usable).slice(0, k)
     } catch (err) {
       console.warn('[ai knowledge] lexical retrieval failed', { error: errorName(err) })
     }
   }
 
-  const matches = [...picked.values()].slice(0, k).map((m) => ({
+  const matches = rows.map((m) => ({
     id: m.id,
     content: m.content,
     ...(typeof m.distance === 'number' ? { distance: m.distance } : {}),
@@ -262,15 +295,15 @@ async function matchKnowledge(
     source_id: m.source_id ?? null,
   }))
   if (!matches.length) return empty
-  return { matches, retrieval: { semanticDistances, lexicalRanks } }
+  return { matches, retrieval: retrievalOf(matches) }
 }
 
 /**
  * Retrieve up to `k` knowledge excerpts relevant to `queryText`.
  *
- * Semantic-primary when embeddings are available (embed the query →
- * cosine-nearest chunks of the current model), then topped up with lexical
- * full-text matches to fill `k`. Lexical-only without them. Best-effort:
+ * Hybrid when embeddings are available (the semantic matches of the current
+ * model and the keyword matches, merged by reciprocal rank fusion), keyword
+ * matches only without them. Best-effort:
  * any failure (no KB, embedding error, RPC error) degrades to fewer or
  * zero results and never throws into the draft / auto-reply path.
  * `audience` defaults to 'customer', the narrower set.

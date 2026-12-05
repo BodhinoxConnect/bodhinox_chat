@@ -7,6 +7,7 @@ import {
   defuseUntrustedText,
   emptyAgentProfile,
   fitKnowledge,
+  quotedKnowledge,
   MAX_EXCERPTS,
   matchHandoffKeyword,
   parseHandoffRules,
@@ -156,6 +157,25 @@ describe('per-reply context budget (ai_context_tokens)', () => {
     expect(fitted.map((k) => k.slice(0, 7))).toEqual(['fact 0 ', 'fact 2 '])
     const many = Array.from({ length: 60 }, (_, i) => `fact ${i}`)
     expect(fitKnowledge(many, { tokens: 1_000_000 })).toHaveLength(MAX_EXCERPTS)
+  })
+
+  it('cites and scores only the chunks the prompt quotes (managed AI PR 8)', () => {
+    const chunk = (id: string, chars: number, distance?: number, rank?: number) => ({ id, content: excerpt(0, chars).replace('fact 0', id), distance, rank })
+    const scored = {
+      chunks: [chunk('a', 400, 0.5, 1), chunk('big', 2000, 0.1, 3), chunk('b', 400, undefined, 2)],
+      retrieval: { semanticDistances: [0.5, 0.1], lexicalRanks: [1, 3, 2], agreed: [{ distance: 0.5, rank: 1 }, { distance: 0.1, rank: 3 }] },
+      citations: [{ chunk_id: 'a' }, { chunk_id: 'big' }, { chunk_id: 'b' }],
+    }
+    const out = quotedKnowledge(scored, { tokens: 250 })
+    expect(out.chunks.map((c) => c.id)).toEqual(['a', 'b'])
+    expect(out.knowledge).toEqual(fitKnowledge(scored.chunks.map((c) => c.content), { tokens: 250 }))
+    expect(out.citations).toEqual([{ chunk_id: 'a' }, { chunk_id: 'b' }])
+    // The left-out chunk's strong scores are not evidence for this reply.
+    expect(out.retrieval).toEqual({ semanticDistances: [0.5], lexicalRanks: [1, 2], agreed: [{ distance: 0.5, rank: 1 }] })
+    // Everything fits: the search's own evidence and citations pass through unchanged.
+    expect(quotedKnowledge(scored, { tokens: 100_000 })).toMatchObject({ retrieval: scored.retrieval, citations: scored.citations })
+    // Nothing fits: no evidence at all.
+    expect(quotedKnowledge(scored, { tokens: 0 })).toEqual({ chunks: [], knowledge: [], retrieval: null, citations: [] })
   })
 
   it('counts non-Latin text at a token per character, so a Hindi excerpt uses more of the budget', () => {

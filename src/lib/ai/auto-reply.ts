@@ -2,10 +2,11 @@ import { databaseAdmin } from './admin-client'
 import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
+import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
 import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
-import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from './agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
@@ -412,17 +413,16 @@ export async function dispatchInboundToAiReply(
     // split over two messages ("Do you deliver to Pune?", "and how much?")
     // still finds its page. Turns already answered are left out: their
     // matches would lift the confidence score of an unrelated new question.
-    const { chunks, retrieval, citations } = await retrieveKnowledgeScored(
+    const scored = await retrieveKnowledgeScored(
       db,
       accountId,
       config,
       recent,
-      5,
+      KNOWLEDGE_REPLY_CANDIDATES,
       'customer',
     )
-    const knowledge = chunks.map((c) => c.content)
     // "Hand off when nothing in knowledge matched": no model call, so the hold is released.
-    if (noKnowledgeHandoff(rules, chunks.length)) {
+    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
       await releaseAi(reservation)
       await noteUnanswered(accountId, question, conversationId, contactId)
       await handOff()
@@ -442,10 +442,13 @@ export async function dispatchInboundToAiReply(
       : agentProfile
     // The plan's per-reply budget (ai_context_tokens): the conversation first, then as much knowledge as fits.
     const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
+    const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
+    // Sources and confidence evidence cover only the excerpts the prompt quotes.
+    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
-      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
+      context,
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
