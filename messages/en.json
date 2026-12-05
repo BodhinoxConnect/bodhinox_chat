@@ -17516,9 +17516,10 @@
       "past_due": "Past due or in grace",
       "billing_suspended": "Suspended for non-payment",
       "cancelled": "Cancelled",
-      "free": "Free or no subscription",
+      "free": "Free",
       "admin_suspended": "Suspended by support",
-      "closing": "Closing"
+      "closing": "Closing",
+      "legacy": "No subscription (unlimited)"
     },
     "subscription": {
       "title": "Subscription",
@@ -17663,7 +17664,7 @@
       },
       "failed": {
         "title": "Failed jobs (last 7 days)",
-        "hint": "Requeue a job once its cause is fixed. A job whose send outcome is uncertain must be reconciled instead.",
+        "hint": "Requeue a job once its cause is fixed, or dismiss it once you have looked at it. A job whose send outcome is uncertain must be reconciled instead.",
         "attempts": "Attempts",
         "failedAt": "Failed",
         "reason": "Reason",
@@ -17676,9 +17677,22 @@
           "not_failed": "That job is no longer failed.",
           "needs_reconciliation": "Its send outcome is uncertain: reconcile it instead of re-running it.",
           "failed": "Could not requeue the job."
-        }
+        },
+        "dismiss": "Dismiss",
+        "dismissed": "Dismissed. The job is kept and can still be requeued.",
+        "dismissedBy": "Dismissed by {email}",
+        "showDismissed": "Show dismissed",
+        "dismissFailed": "Could not dismiss the job."
       },
-      "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week."
+      "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week.",
+      "headline": {
+        "ok": "Everything is working",
+        "attention": "{count, plural, one {# thing needs a look} other {# things need a look}}",
+        "okHint": "No connection problems and no failed jobs waiting this week.",
+        "attentionHint": "Workspaces with connection problems, and failed jobs nobody has dismissed yet."
+      },
+      "showDetails": "Show technical details",
+      "jobArea": "{area} task"
     },
     "audit": {
       "title": "Platform audit",
@@ -17711,7 +17725,8 @@
           "seeded": "Demo data added"
         },
         "job": {
-          "requeue": "Job requeued"
+          "requeue": "Job requeued",
+          "dismissed": "Failed job dismissed"
         },
         "lifecycle": {
           "admin_suspended": "Workspace suspended",
@@ -17749,8 +17764,16 @@
         },
         "analytics": {
           "rate_cards_updated": "Message price list updated"
+        },
+        "note": {
+          "added": "Note added",
+          "deleted": "Note deleted"
+        },
+        "tenants": {
+          "exported": "Subscribers exported"
         }
-      }
+      },
+      "deletedWorkspace": "Deleted workspace"
     },
     "forbidden": "Your role does not include this page.",
     "roles": {
@@ -17868,7 +17891,7 @@
       "free": "Free",
       "admin_suspended": "Suspended",
       "closing": "Closing",
-      "none": "No subscription"
+      "legacy": "No subscription"
     },
     "roleCannot": "Your role cannot do this.",
     "forbiddenHelp": "Ask a super admin if you need it. Everything your role can see is in the menu.",
@@ -17922,6 +17945,78 @@
         "token": "Meta no longer accepts the sign-in",
         "unavailable": "Meta could not be reached"
       }
+    },
+    "overviewInsights": {
+      "demoNotCounted": "The demo workspace is not counted in these numbers.",
+      "revenue": {
+        "title": "Subscription revenue",
+        "hint": "What workspaces pay Bodhinox. Their own sales to their customers are never included.",
+        "mrr": "Monthly recurring revenue",
+        "fromPaid": "{count, plural, =0 {No paid subscriptions yet} one {From # paid subscription} other {From # paid subscriptions}}",
+        "unpriced": "{count, plural, one {# paid subscription has no price set, so it is not counted.} other {# paid subscriptions have no price set, so they are not counted.}}",
+        "setPrices": "Set prices to see revenue.",
+        "openPlans": "Open Plans",
+        "newPaid": "New paid, last 30 days",
+        "upgrades": "Upgrades, last 30 days",
+        "downgrades": "Downgrades, last 30 days",
+        "cancellations": "Cancellations, last 30 days",
+        "loadFailed": "Could not load revenue."
+      }
+    },
+    "trialExtension": {
+      "title": "Extend trial",
+      "ends": "The trial ends {date}.",
+      "help": "Give this workspace more days to try Bodhinox. The new end date applies at once and is recorded in both audit trails.",
+      "daysLabel": "Extra days",
+      "plus7": "+7 days",
+      "plus14": "+14 days",
+      "reason": "Reason (at least 10 characters)",
+      "confirm": "Extend by {days} days",
+      "newEnd": "New end date: {date}",
+      "saved": "Trial extended to {date}.",
+      "errors": {
+        "invalid": "Check the reason and try again.",
+        "reason_required": "Give a reason of at least 10 characters.",
+        "invalid_duration": "Choose 7 or 14 days.",
+        "trial_not_extendable": "This workspace is not on a trial that can be extended here.",
+        "stale_version": "The trial end changed since this page loaded. Reload the page and try again.",
+        "unknown_account": "That workspace does not exist.",
+        "failed": "Could not extend the trial. Try again."
+      }
+    },
+    "notes": {
+      "title": "Private notes",
+      "help": "Only Bodhinox staff see these notes. The workspace never does.",
+      "label": "New note",
+      "privacy": "Write about the account only. Never paste messages, contact details or other customer content.",
+      "count": "{count} / {max}",
+      "add": "Add note",
+      "empty": "No notes yet.",
+      "delete": "Delete",
+      "deleteLabel": "Delete your note from {date}",
+      "loadFailed": "Could not load notes.",
+      "errors": {
+        "invalid": "Write a note of up to 2,000 characters.",
+        "not_found": "That note no longer exists, or someone else wrote it.",
+        "unknown_account": "That workspace does not exist.",
+        "failed": "Could not save the change. Try again."
+      }
+    },
+    "planSummary": {
+      "plain": "{plan} plan, as published.",
+      "withChanges": "{plan} plan, plus {changes} by Bodhinox.",
+      "withChangesUntil": "{plan} plan, plus {changes} by Bodhinox, until {date}.",
+      "unlocked": "{count, plural, one {# feature unlocked} other {# features unlocked}}",
+      "locked": "{count, plural, one {# feature turned off} other {# features turned off}}",
+      "raised": "{count, plural, one {# limit raised} other {# limits raised}}",
+      "lowered": "{count, plural, one {# limit lowered} other {# limits lowered}}"
+    },
+    "tenantExport": {
+      "button": "Export CSV",
+      "busy": "Exporting…",
+      "failed": "Could not export. Try again.",
+      "rateLimited": "Too many exports. Try again in a few minutes.",
+      "truncated": "The file has the newest 10,000 workspaces. Narrow the filters to export the rest."
     }
   },
   "Marketing": {

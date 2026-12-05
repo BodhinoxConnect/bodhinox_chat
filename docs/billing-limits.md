@@ -16,6 +16,10 @@ held to the plan version it was pinned to when the plan was applied; renewals ke
 pin, and moving subscribers to a newer version is a separate, previewed, audited admin
 action.
 
+In the platform console these older workspaces with no subscription row are their own state,
+"No subscription (unlimited)" (`legacy`): counted apart from Free on the Overview, a separate
+Subscribers filter, and named so in the subscribers CSV export.
+
 The source of truth is `LIMIT_POLICY` in `src/lib/billing/entitlements-catalogue.ts`
 (a unit test checks that this page names every key).
 
@@ -256,6 +260,9 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
   and admins are told 3 days before and at the end; 3 days after the end the workspace
   goes to a 7-day grace, then is suspended (the free plan, outbound sending paused) until a
   plan is chosen. Choosing a plan charges at once (no second trial at the provider).
+  A platform admin with the `subscriptions` permission can extend such a trial by 7 or 14
+  days with a reason (from its end, or from now if it already ended; audited like any manual
+  subscription change). A trial billed by the payment provider is not extended this way.
 - Billing intervals are monthly, quarterly and yearly. Moving the same plan to a longer
   interval (or to a higher plan) takes effect at once; anything else at the period end.
 - When a paid plan ends or is cancelled, the workspace drops to `free` at the end of the

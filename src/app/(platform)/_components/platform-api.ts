@@ -68,6 +68,21 @@ export async function platformApi<T>(path: string, init?: { method?: string; bod
 }
 
 /**
+ * POST to a console endpoint that answers with a file (the Subscribers CSV): the file and whether the server cut it
+ * short. A lapsed MFA confirmation asks the step-up dialog and runs once more, as platformApi does.
+ */
+export async function platformDownload(path: string, body: unknown, retried = false): Promise<{ blob: Blob; truncated: boolean }> {
+  const response = await authFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const code = typeof data?.code === 'string' ? data.code : 'failed';
+    if (response.status === 403 && STEP_UP[code] === 'step_up' && !retried && (await askStepUp('step_up'))) return platformDownload(path, body, true);
+    throw new PlatformApiError(response.status, code);
+  }
+  return { blob: await response.blob(), truncated: response.headers.get('X-Export-Truncated') === '1' };
+}
+
+/**
  * GET one console resource when the component opens (and again when `path` changes): the data, an
  * error (the PlatformApiError, or another failure), and `retry`. A slower earlier answer never
  * replaces a later one.

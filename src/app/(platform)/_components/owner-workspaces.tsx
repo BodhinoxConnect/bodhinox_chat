@@ -46,7 +46,7 @@ export function OwnerWorkspaces({ workspaces, id }: { workspaces: PlatformOwnerW
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <PlanBadge id={w.planId} version={w.planVersion} />
-              <StatusPill tone={subscriptionStateTone(w.subscriptionState)} title={shown === 'none' ? undefined : tp(`states.${w.subscriptionState}`)}>
+              <StatusPill tone={subscriptionStateTone(shown)} title={tp(`states.${shown}`)}>
                 {tp(`statesShort.${shown}`)}
               </StatusPill>
               {w.lifecycleStatus !== 'active' && <StatusPill tone={lifecycleTone(w.lifecycleStatus)}>{tt(`lifecycle.${w.lifecycleStatus}`)}</StatusPill>}

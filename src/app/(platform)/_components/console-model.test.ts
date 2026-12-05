@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformEntitlements, PlatformOwnerWorkspace } from '@/types/platform';
 import {
-  changedKeys, fromBytes, hasChanges, inCatalogueOrder, intervalMonths, limitValue, liveView, overrideBody, overrideExpired, ownerStartsOpen,
+  changedKeys, fromBytes, hasChanges, inCatalogueOrder, intervalMonths, limitValue, liveView, overrideBody, overrideExpired, overrideSummary, ownerStartsOpen,
   parseStateFilter, parseTab, parseView, reasonOk, stageFrom, toBytes, toMinor, workspaceRank,
 } from './console-model';
 
@@ -197,5 +197,26 @@ describe('limit order and payments', () => {
     expect(intervalMonths('quarter')).toBe(3);
     expect(intervalMonths('year')).toBe(12);
     expect(intervalMonths(null)).toBe(1);
+  });
+});
+
+describe('plan summary line', () => {
+  it('counts what the override changes against the plan; unlimited counts as raised', () => {
+    // audit_log turned on; storage raised; contacts made unlimited.
+    expect(overrideSummary(view())).toEqual({ unlocked: 1, locked: 0, raised: 2, lowered: 0 });
+    expect(overrideSummary(view({
+      features: [{ key: 'broadcasts', plan: true, override: false, effective: false }, { key: 'audit_log', plan: true, override: true, effective: true }],
+      limits: [{ key: 'seats', plan: 5, addon: 0, override: 2, effective: 2, used: 1 }, { key: 'contacts', plan: null, addon: 0, override: 100, effective: 100, used: 3 }],
+    }))).toEqual({ unlocked: 0, locked: 1, raised: 0, lowered: 2 });
+  });
+
+  it('counts nothing once the override has expired', () => {
+    const expired = view({ override: { reason: 'pilot', setByEmail: 'a@example.invalid', updatedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-02T00:00:00Z' } });
+    expect(overrideSummary(liveView(expired, Date.parse('2026-12-03T00:00:00Z')))).toEqual({ unlocked: 0, locked: 0, raised: 0, lowered: 0 });
+  });
+
+  it('accepts the no-subscription state as its own filter', () => {
+    expect(parseStateFilter('legacy')).toBe('legacy');
+    expect(parseStateFilter('none')).toBe('');
   });
 });

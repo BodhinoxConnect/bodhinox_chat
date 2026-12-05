@@ -70,7 +70,7 @@ function AuditTrail() {
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={false}>
         {accountId && (
           <Link href="/platform/audit" className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-9 gap-1.5' })}>
-            <span>{t('filteredTo', { id: accountId.slice(0, 8) })}</span>
+            <span>{t('filteredTo', { id: rows?.find((r) => r.accountName)?.accountName ?? accountId.slice(0, 8) })}</span>
             <X className="size-3.5" aria-hidden />
             <span className="sr-only">{t('showAll')}</span>
           </Link>
@@ -110,8 +110,9 @@ function AuditTrail() {
                     </Td>
                     <Td hide="4xl">
                       {row.targetAccountId ? (
-                        <Link href={`/platform/tenants/${row.targetAccountId}`} className="text-foreground font-mono text-xs hover:underline" title={row.targetAccountId}>
-                          {row.targetAccountId.slice(0, 8)}
+                        <Link href={`/platform/tenants/${row.targetAccountId}`} title={row.targetAccountId}
+                          className={cn('text-foreground hover:underline', row.accountName ? 'line-clamp-1 max-w-[14rem]' : 'font-mono text-xs')}>
+                          {row.accountName ?? row.targetAccountId.slice(0, 8)}
                         </Link>
                       ) : <span className="text-muted-foreground">-</span>}
                     </Td>
@@ -131,7 +132,14 @@ function AuditTrail() {
                           <div className="min-w-0"><dt className="text-footnote text-muted-foreground">{t('columns.admin')}</dt><dd className="break-all">{row.adminEmail}</dd></div>
                           <div className="min-w-0">
                             <dt className="text-footnote text-muted-foreground">{t('columns.workspace')}</dt>
-                            <dd className="font-mono text-xs break-all">{row.targetAccountId ?? '-'}</dd>
+                            <dd className="break-all">
+                              {row.targetAccountId ? (
+                                <Link href={`/platform/tenants/${row.targetAccountId}`} className="text-foreground hover:underline">
+                                  {row.accountName ?? t('deletedWorkspace')}
+                                  <span className="text-muted-foreground block font-mono text-xs">{row.targetAccountId}</span>
+                                </Link>
+                              ) : '-'}
+                            </dd>
                           </div>
                           {row.targetRef && <div className="min-w-0"><dt className="text-footnote text-muted-foreground">{t('target')}</dt><dd className="font-mono text-xs break-all">{row.targetRef}</dd></div>}
                           <div className="min-w-0 sm:col-span-2 lg:col-span-3"><dt className="text-footnote text-muted-foreground">{t('columns.reason')}</dt><dd className="break-words">{row.reason ?? '-'}</dd></div>

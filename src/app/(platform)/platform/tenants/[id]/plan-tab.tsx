@@ -28,7 +28,7 @@ import {
   type DetailItem,
 } from '../../../_components/console-ui';
 import {
-  changedKeys, hasChanges, inCatalogueOrder, isByteLimit, liveView, overrideBody, overrideExpired, overrideSet, REASON_MAX, reasonOk, stageFrom,
+  changedKeys, hasChanges, inCatalogueOrder, isByteLimit, liveView, overrideBody, overrideExpired, overrideSet, overrideSummary, REASON_MAX, reasonOk, stageFrom,
   type LimitDraft, type StagedOverrides,
 } from '../../../_components/console-model';
 import { useLimitText } from '../../../_components/limit-text';
@@ -51,6 +51,24 @@ function OnOff({ on }: { on: boolean }) {
       {t(on ? 'on' : 'off')}
     </span>
   );
+}
+
+/** One line in plain words: the plan and what Bodhinox changed on top of it, until when. */
+function PlanSummaryLine({ view, expiresAt }: { view: PlatformEntitlements; expiresAt: string | null }) {
+  const t = useTranslations('Platform.planSummary');
+  const format = useFormatter();
+  const s = overrideSummary(view);
+  const parts = [
+    s.unlocked ? t('unlocked', { count: s.unlocked }) : null,
+    s.locked ? t('locked', { count: s.locked }) : null,
+    s.raised ? t('raised', { count: s.raised }) : null,
+    s.lowered ? t('lowered', { count: s.lowered }) : null,
+  ].filter((x): x is string => x !== null);
+  const plan = view.plan.name;
+  const text = parts.length === 0 ? t('plain', { plan })
+    : expiresAt ? t('withChangesUntil', { plan, changes: format.list(parts, { type: 'conjunction' }), date: format.dateTime(new Date(expiresAt), { dateStyle: 'medium' }) })
+      : t('withChanges', { plan, changes: format.list(parts, { type: 'conjunction' }) });
+  return <p className="text-title-3 text-foreground" data-testid="plan-summary-line">{text}</p>;
 }
 
 export function PlanTab({ accountId, canEdit }: { accountId: string; canEdit: boolean }) {
@@ -77,6 +95,7 @@ export function PlanTab({ accountId, canEdit }: { accountId: string; canEdit: bo
 
   return (
     <div className="flex flex-col gap-4" data-testid="workspace-plan-tab">
+      <PlanSummaryLine view={view} expiresAt={expired ? null : stored?.expiresAt ?? null} />
       <ConsoleSection title={t('overrideTitle')} testId="override-summary"
         description={<span className="inline-flex flex-wrap items-center gap-2">{t('planIs')} <PlanBadge id={view.plan.id} name={view.plan.name} version={view.plan.version} /></span>}
         action={canEdit && stored ? (

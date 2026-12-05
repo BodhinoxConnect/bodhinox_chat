@@ -17516,9 +17516,10 @@
       "past_due": "Pago vencido o en gracia",
       "billing_suspended": "Suspendido por falta de pago",
       "cancelled": "Cancelado",
-      "free": "Gratis o sin suscripción",
+      "free": "Gratis",
       "admin_suspended": "Suspendido por soporte",
-      "closing": "Cerrándose"
+      "closing": "Cerrándose",
+      "legacy": "Sin suscripción (ilimitado)"
     },
     "subscription": {
       "title": "Suscripción",
@@ -17663,7 +17664,7 @@
       },
       "failed": {
         "title": "Trabajos fallidos (últimos 7 días)",
-        "hint": "Vuelve a poner en cola un trabajo cuando su causa esté resuelta. Un trabajo cuyo resultado de envío es incierto debe conciliarse.",
+        "hint": "Vuelve a poner en cola un trabajo cuando su causa esté resuelta, o descártalo cuando lo hayas revisado. Un trabajo cuyo resultado de envío es incierto debe conciliarse.",
         "attempts": "Intentos",
         "failedAt": "Falló",
         "reason": "Motivo",
@@ -17676,9 +17677,22 @@
           "not_failed": "Ese trabajo ya no está fallido.",
           "needs_reconciliation": "El resultado del envío es incierto: concílialo en lugar de volver a ejecutarlo.",
           "failed": "No se pudo volver a poner en cola el trabajo."
-        }
+        },
+        "dismiss": "Descartar",
+        "dismissed": "Descartado. El trabajo se conserva y aún puede volver a la cola.",
+        "dismissedBy": "Descartado por {email}",
+        "showDismissed": "Mostrar descartados",
+        "dismissFailed": "No se pudo descartar el trabajo."
       },
-      "intro": "Conexiones que conviene revisar, trabajo en segundo plano pendiente y tareas que fallaron esta semana."
+      "intro": "Conexiones que conviene revisar, trabajo en segundo plano pendiente y tareas que fallaron esta semana.",
+      "headline": {
+        "ok": "Todo funciona",
+        "attention": "{count, plural, one {# cosa requiere atención} other {# cosas requieren atención}}",
+        "okHint": "Sin problemas de conexión ni trabajos fallidos pendientes esta semana.",
+        "attentionHint": "Espacios de trabajo con problemas de conexión y trabajos fallidos que nadie ha descartado todavía."
+      },
+      "showDetails": "Mostrar detalles técnicos",
+      "jobArea": "Tarea de {area}"
     },
     "audit": {
       "title": "Auditoría de la plataforma",
@@ -17711,7 +17725,8 @@
           "seeded": "Datos de demostración añadidos"
         },
         "job": {
-          "requeue": "Tarea reenviada a la cola"
+          "requeue": "Tarea reenviada a la cola",
+          "dismissed": "Trabajo fallido descartado"
         },
         "lifecycle": {
           "admin_suspended": "Espacio suspendido",
@@ -17749,8 +17764,16 @@
         },
         "analytics": {
           "rate_cards_updated": "Lista de precios de mensajes actualizada"
+        },
+        "note": {
+          "added": "Nota añadida",
+          "deleted": "Nota eliminada"
+        },
+        "tenants": {
+          "exported": "Suscriptores exportados"
         }
-      }
+      },
+      "deletedWorkspace": "Espacio de trabajo eliminado"
     },
     "forbidden": "Tu rol no incluye esta página.",
     "roles": {
@@ -17868,7 +17891,7 @@
       "free": "Gratis",
       "admin_suspended": "Suspendida",
       "closing": "Cerrando",
-      "none": "Sin suscripción"
+      "legacy": "Sin suscripción"
     },
     "roleCannot": "Tu rol no permite hacer esto.",
     "forbiddenHelp": "Pídelo a un superadministrador si lo necesitas. Todo lo que tu rol puede ver está en el menú.",
@@ -17922,6 +17945,78 @@
         "token": "Meta ya no acepta el inicio de sesión",
         "unavailable": "No se pudo contactar con Meta"
       }
+    },
+    "overviewInsights": {
+      "demoNotCounted": "El espacio de demostración no se cuenta en estas cifras.",
+      "revenue": {
+        "title": "Ingresos por suscripciones",
+        "hint": "Lo que los espacios de trabajo pagan a Bodhinox. Nunca se incluyen sus propias ventas a sus clientes.",
+        "mrr": "Ingresos recurrentes mensuales",
+        "fromPaid": "{count, plural, =0 {Aún no hay suscripciones de pago} one {De # suscripción de pago} other {De # suscripciones de pago}}",
+        "unpriced": "{count, plural, one {# suscripción de pago no tiene precio, así que no se cuenta.} other {# suscripciones de pago no tienen precio, así que no se cuentan.}}",
+        "setPrices": "Define los precios para ver los ingresos.",
+        "openPlans": "Abrir Planes",
+        "newPaid": "Nuevas de pago, últimos 30 días",
+        "upgrades": "Mejoras de plan, últimos 30 días",
+        "downgrades": "Bajadas de plan, últimos 30 días",
+        "cancellations": "Cancelaciones, últimos 30 días",
+        "loadFailed": "No se pudieron cargar los ingresos."
+      }
+    },
+    "trialExtension": {
+      "title": "Ampliar la prueba",
+      "ends": "La prueba termina el {date}.",
+      "help": "Da a este espacio de trabajo más días para probar Bodhinox. La nueva fecha se aplica al instante y queda registrada en ambos registros de auditoría.",
+      "daysLabel": "Días adicionales",
+      "plus7": "+7 días",
+      "plus14": "+14 días",
+      "reason": "Motivo (al menos 10 caracteres)",
+      "confirm": "Ampliar {days} días",
+      "newEnd": "Nueva fecha de fin: {date}",
+      "saved": "Prueba ampliada hasta el {date}.",
+      "errors": {
+        "invalid": "Revisa el motivo e inténtalo de nuevo.",
+        "reason_required": "Indica un motivo de al menos 10 caracteres.",
+        "invalid_duration": "Elige 7 o 14 días.",
+        "trial_not_extendable": "Este espacio de trabajo no tiene una prueba que se pueda ampliar aquí.",
+        "stale_version": "El fin de la prueba cambió desde que se cargó esta página. Recárgala e inténtalo de nuevo.",
+        "unknown_account": "Ese espacio de trabajo no existe.",
+        "failed": "No se pudo ampliar la prueba. Inténtalo de nuevo."
+      }
+    },
+    "notes": {
+      "title": "Notas privadas",
+      "help": "Solo el equipo de Bodhinox ve estas notas. El espacio de trabajo nunca las ve.",
+      "label": "Nueva nota",
+      "privacy": "Escribe solo sobre la cuenta. Nunca pegues mensajes, datos de contacto ni otro contenido de clientes.",
+      "count": "{count} / {max}",
+      "add": "Añadir nota",
+      "empty": "Aún no hay notas.",
+      "delete": "Eliminar",
+      "deleteLabel": "Eliminar tu nota del {date}",
+      "loadFailed": "No se pudieron cargar las notas.",
+      "errors": {
+        "invalid": "Escribe una nota de hasta 2000 caracteres.",
+        "not_found": "Esa nota ya no existe o la escribió otra persona.",
+        "unknown_account": "Ese espacio de trabajo no existe.",
+        "failed": "No se pudo guardar el cambio. Inténtalo de nuevo."
+      }
+    },
+    "planSummary": {
+      "plain": "Plan {plan}, tal como está publicado.",
+      "withChanges": "Plan {plan}, más {changes} por Bodhinox.",
+      "withChangesUntil": "Plan {plan}, más {changes} por Bodhinox, hasta el {date}.",
+      "unlocked": "{count, plural, one {# función desbloqueada} other {# funciones desbloqueadas}}",
+      "locked": "{count, plural, one {# función desactivada} other {# funciones desactivadas}}",
+      "raised": "{count, plural, one {# límite ampliado} other {# límites ampliados}}",
+      "lowered": "{count, plural, one {# límite reducido} other {# límites reducidos}}"
+    },
+    "tenantExport": {
+      "button": "Exportar CSV",
+      "busy": "Exportando…",
+      "failed": "No se pudo exportar. Inténtalo de nuevo.",
+      "rateLimited": "Demasiadas exportaciones. Inténtalo de nuevo en unos minutos.",
+      "truncated": "El archivo incluye los 10 000 espacios de trabajo más recientes. Ajusta los filtros para exportar el resto."
     }
   },
   "Marketing": {
