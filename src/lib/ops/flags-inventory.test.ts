@@ -34,5 +34,5 @@ describe('[OPS-03] feature-flag inventory', () => {
     expect(flags.size).toBeGreaterThan(0);
     const inventory = fs.readFileSync(path.join(root, FLAGS_INVENTORY_DOC), 'utf8');
     expect(flagsMissingFromInventory(flags, inventory)).toEqual([]);
-  });
+  }, 30_000); // reads every source file: slow when the whole suite runs in parallel
 });

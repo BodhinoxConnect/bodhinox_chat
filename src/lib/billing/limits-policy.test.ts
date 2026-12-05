@@ -56,7 +56,7 @@ describe('LIMIT_POLICY coverage', () => {
     expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'per_reply')).toEqual(['ai_context_tokens']);
     // No limit is display-only any more: the monthly message and active-contact limits gate campaign sends.
     expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'soft')).toEqual([]);
-  });
+  }, 30_000); // reads every source file: slow when the whole suite runs in parallel
 });
 
 describe('count gates', () => {

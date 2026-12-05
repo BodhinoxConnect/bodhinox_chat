@@ -80,8 +80,12 @@ describe.skipIf(!databases)('plan feature locks on PostgreSQL', { timeout: 120_0
     // Every key is written explicitly (a missing key would read as off).
     for (const plan of ['free', 'basic', 'pro', 'scale', 'enterprise']) {
       expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...FEATURES].sort());
-      expect(plans[plan].note, plan).toContain('20261229000000_plan_feature_locks');
     }
+    // The feature-locks version was published for every plan (later migrations publish on top of it,
+    // e.g. 20270110000000_ai_knowledge_limits, keeping its features).
+    const locks = (await pool().query(`SELECT DISTINCT plan_id FROM plan_versions WHERE note LIKE '%20261229000000_plan_feature_locks%'`)).rows
+      .map((r) => r.plan_id);
+    expect(locks).toEqual(expect.arrayContaining(['free', 'basic', 'pro', 'scale', 'enterprise']));
 
     // Neither workspace has a subscription yet: the live enterprise row, every feature on.
     const e = await withTenant(a.context, (tx) => getEntitlements(tx, a.accountId));
