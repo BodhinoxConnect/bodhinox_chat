@@ -133,7 +133,7 @@ describe('deployment kill switch (phase 13)', () => {
     const response = await POST(new Request('https://crm.test/api/ai/playground', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'When are you open?' }] }) }))
     expect(response.status).toBe(200)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith({}, 'account-1', expect.anything(), 'When are you open?', 5, 'customer')
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith({}, 'account-1', expect.anything(), 'When are you open?', 12, 'customer')
   })
 
   it('answers 503 ai_disabled and calls no provider when AI_ENABLED=false', async () => {

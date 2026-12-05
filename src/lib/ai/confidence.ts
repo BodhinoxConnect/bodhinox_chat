@@ -19,7 +19,12 @@
 //                keywords plus a fraction below 1). Mapped to
 //                rank / (rank + 1) and weighted 0.8, because keyword
 //                overlap is weaker evidence than meaning.
-//    retrieval = the larger of the two, 0 when nothing matched.
+//      both      a chunk both searches found (hybrid search) is strong
+//                evidence: its two scores combine as 1 - (1 - s)(1 - l),
+//                above either one alone.
+//    retrieval = the largest of these, 0 when nothing matched. Hybrid
+//    search returns keyword matches next to semantic ones, so a keyword
+//    hit counts even when semantic search found something too.
 //
 // When the model answered without a control phrase:
 //      score = 0.5 + 0.5 * retrieval            (0.5 .. 1)
@@ -44,6 +49,8 @@ export interface RetrievalScores {
   semanticDistances?: readonly number[]
   /** Ranks of the lexical matches (higher is better). */
   lexicalRanks?: readonly number[]
+  /** Chunks both searches found: each one's distance and rank (hybrid search). */
+  agreed?: readonly { distance: number; rank: number }[]
 }
 
 export type ConfidenceReason = 'answered' | 'no_answer' | 'handoff' | 'empty' | 'low_score'
@@ -64,16 +71,41 @@ const round = (n: number) => Math.round(n * 1000) / 1000
 export function retrievalScore(scores: RetrievalScores | null | undefined): number {
   if (!scores) return 0
   let semantic = 0
-  for (const d of scores.semanticDistances ?? []) {
-    if (!Number.isFinite(d)) continue
-    semantic = Math.max(semantic, clamp01((1 - d - SEMANTIC_FLOOR) / (SEMANTIC_CEILING - SEMANTIC_FLOOR)))
-  }
+  for (const d of scores.semanticDistances ?? []) semantic = Math.max(semantic, semanticStrength(d))
   let lexical = 0
-  for (const r of scores.lexicalRanks ?? []) {
-    if (!Number.isFinite(r) || r <= 0) continue
-    lexical = Math.max(lexical, (r / (r + 1)) * LEXICAL_WEIGHT)
+  for (const r of scores.lexicalRanks ?? []) lexical = Math.max(lexical, lexicalStrength(r))
+  let both = 0
+  for (const pair of scores.agreed ?? []) {
+    const s = semanticStrength(pair.distance)
+    const l = lexicalStrength(pair.rank)
+    both = Math.max(both, 1 - (1 - s) * (1 - l))
   }
-  return clamp01(Math.max(semantic, lexical))
+  return clamp01(Math.max(semantic, lexical, both))
+}
+
+/** 0..1 for one cosine distance (0 when not a number). */
+function semanticStrength(d: number): number {
+  return Number.isFinite(d) ? clamp01((1 - d - SEMANTIC_FLOOR) / (SEMANTIC_CEILING - SEMANTIC_FLOOR)) : 0
+}
+
+/** 0..LEXICAL_WEIGHT for one keyword rank (0 when not a positive number). */
+function lexicalStrength(r: number): number {
+  return Number.isFinite(r) && r > 0 ? (r / (r + 1)) * LEXICAL_WEIGHT : 0
+}
+
+/** The evidence assessConfidence reads, from the chunks a reply actually uses (both raw scores per chunk). */
+export function retrievalOf(matches: ReadonlyArray<{ distance?: number | null; rank?: number | null }>): RetrievalScores {
+  const semanticDistances: number[] = []
+  const lexicalRanks: number[] = []
+  const agreed: { distance: number; rank: number }[] = []
+  for (const m of matches) {
+    const d = typeof m.distance === 'number' ? m.distance : null
+    const r = typeof m.rank === 'number' ? m.rank : null
+    if (d !== null) semanticDistances.push(d)
+    if (r !== null) lexicalRanks.push(r)
+    if (d !== null && r !== null) agreed.push({ distance: d, rank: r })
+  }
+  return { semanticDistances, lexicalRanks, agreed }
 }
 
 /** Remove the control phrases (and whether each was present). */

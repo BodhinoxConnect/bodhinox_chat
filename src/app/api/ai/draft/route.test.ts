@@ -118,7 +118,7 @@ describe('POST /api/ai/draft', () => {
 
   it('retrieves customer-facing knowledge only', async () => {
     await draft()
-    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith(db, 'account-1', expect.anything(), 'Do you deliver?', 5, 'customer')
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith(db, 'account-1', expect.anything(), 'Do you deliver?', 12, 'customer')
   })
 
   it('needs the ai.assist permission (a restricted role loses drafts)', async () => {

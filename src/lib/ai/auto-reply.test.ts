@@ -724,7 +724,7 @@ describe('dispatchInboundToAiReply — Phase 13 safety guards', () => {
 
   it('retrieves customer-facing knowledge only', async () => {
     await dispatchInboundToAiReply(ARGS)
-    expect(h.retrieveKnowledge).toHaveBeenCalledWith(expect.anything(), 'acct-1', expect.anything(), 'hi', 5, 'customer')
+    expect(h.retrieveKnowledge).toHaveBeenCalledWith(expect.anything(), 'acct-1', expect.anything(), 'hi', 12, 'customer')
   })
 
   it('never logs the account id or customer text on the rate-limit path', async () => {
