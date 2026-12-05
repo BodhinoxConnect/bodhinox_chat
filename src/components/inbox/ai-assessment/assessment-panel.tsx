@@ -10,14 +10,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { Check, Info, RefreshCw, ShieldAlert } from 'lucide-react';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { leadTemperature, TEMPERATURE_STYLE } from '@/components/contacts/lead-score-cell';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export interface AssessmentPanelData {
@@ -185,57 +184,79 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
 }
 
 /** The assessment itself: score ring, intent, signals, Khaga's reasoning, when. Shared by the panel and the Khaga section. */
-export function AssessmentBody({ assessment }: { assessment: AssessmentPanelData | null }) {
+export function AssessmentBody({ assessment, action }: { assessment: AssessmentPanelData | null; /** Top-right of the score card (the refresh button). */ action?: React.ReactNode }) {
   const t = useTranslations('AiAssessment');
   const intentLabel = (intent: string) => (t.has(`intents.${intent}`) ? t(`intents.${intent}`) : intent);
   const signals = assessment ? SIGNALS.filter((key) => assessment.qualification?.[key] === true) : [];
+  if (!assessment) {
+    return (
+      <div className="flex items-start gap-2">
+        <p className="text-muted-foreground flex-1 text-xs leading-relaxed">{t('empty')}</p>
+        {action}
+      </div>
+    );
+  }
+  const scored = assessment.lead_score !== null;
   return (
-    <>
-      {!assessment ? (
-        <p className="text-muted-foreground mt-1 text-xs">{t('empty')}</p>
-      ) : (
-        <div className="space-y-2 text-xs">
-          {assessment.qualification?.route_to_staff && (
-            <div role="alert" className="border-destructive/40 text-destructive flex gap-2 rounded-lg border p-2">
-              <ShieldAlert className="size-4 shrink-0" aria-hidden />
-              <span>{t('routeToStaff')}</span>
-            </div>
-          )}
-          <div className="flex items-center gap-3">
-            {assessment.lead_score !== null && <ScoreRing score={assessment.lead_score} label={t(`temperature.${leadTemperature(assessment.lead_score)}`)} />}
-            <div className="min-w-0 space-y-1">
-              {assessment.lead_score !== null ? (
-                <p className="text-[13px] font-semibold">
-                  {t(`temperature.${leadTemperature(assessment.lead_score)}`)}
-                  <span className="text-muted-foreground ml-1 text-xs font-normal">{assessment.lead_score}/100</span>
-                </p>
-              ) : (
-                <p><span className="font-medium">{t('leadScore')}: </span><span className="text-muted-foreground">{t('noScore')}</span></p>
-              )}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="secondary">{intentLabel(assessment.intent)}</Badge>
-                <span className="text-muted-foreground">{t('confidence', { value: assessment.intent_confidence })}</span>
-              </div>
-            </div>
-          </div>
-          {signals.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {signals.map((key) => (
-                <Badge key={key} variant="outline">{t(`signals.${key}`)}</Badge>
-              ))}
-            </div>
-          )}
-          {/* Khaga's reasoning, in its speech bubble. */}
-          {assessment.rationale && <p className="bg-muted/70 text-foreground rounded-2xl rounded-tl-sm px-3 py-2 break-words whitespace-pre-wrap">{assessment.rationale}</p>}
-          <p className="text-muted-foreground">
-            {assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')}
-            {' · '}
-            {t('assessedAt', { at: new Date(assessment.created_at) })}
-          </p>
-          <p className="text-muted-foreground italic">{t('advisory')}</p>
+    <div className="space-y-2.5 text-xs">
+      {assessment.qualification?.route_to_staff && (
+        <div role="alert" className="border-destructive/40 text-destructive flex gap-2 rounded-xl border p-2.5">
+          <ShieldAlert className="size-4 shrink-0" aria-hidden />
+          <span>{t('routeToStaff')}</span>
         </div>
       )}
-    </>
+      {/* The score card: ring, temperature, score and intent, then the signals Khaga found. */}
+      <div
+        data-score-card
+        className="relative rounded-2xl bg-[linear-gradient(145deg,#fff7ed,#ffffff_55%,#fffbeb)] p-3 ring-1 ring-orange-100 dark:bg-[linear-gradient(145deg,rgb(249_115_22/0.12),transparent_60%)] dark:ring-orange-500/20"
+      >
+        {action && <div className="absolute top-1.5 right-1.5">{action}</div>}
+        <div className="flex items-center gap-3 pr-6">
+          {scored && <ScoreRing score={assessment.lead_score!} label={t(`temperature.${leadTemperature(assessment.lead_score!)}`)} />}
+          <div className="min-w-0">
+            {scored ? (
+              <p className="text-foreground text-[15px] leading-tight font-semibold tracking-tight">{t(`temperature.${leadTemperature(assessment.lead_score!)}`)}</p>
+            ) : (
+              <p className="text-foreground text-[13px] font-semibold">{t('leadScore')}</p>
+            )}
+            <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+              {scored ? `${assessment.lead_score}/100` : t('noScore')}
+              {' · '}
+              {t('confidence', { value: assessment.intent_confidence })}
+            </p>
+            <span className="text-foreground mt-1.5 inline-flex rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10">
+              {intentLabel(assessment.intent)}
+            </span>
+          </div>
+        </div>
+        {signals.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1">
+            {signals.map((key) => (
+              <li key={key} className="text-foreground/80 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-[11px] ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10">
+                <Check className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                {t(`signals.${key}`)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {/* Khaga's reasoning, said in its own bubble. */}
+      {assessment.rationale && (
+        <div className="flex items-start gap-2">
+          <KhagaIcon className="mt-1 size-5" />
+          <p className="bg-muted/60 text-foreground flex-1 rounded-2xl rounded-tl-sm px-3 py-2 leading-relaxed break-words whitespace-pre-wrap">{assessment.rationale}</p>
+        </div>
+      )}
+      <p className="text-muted-foreground flex items-center gap-1 pl-7 text-[10.5px]">
+        <span className="truncate">
+          {assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')}
+          {' · '}
+          {t('assessedAt', { at: new Date(assessment.created_at) })}
+        </span>
+        <span title={t('advisory')} className="shrink-0 cursor-help"><Info className="size-3" aria-hidden /></span>
+        <span className="sr-only">{t('advisory')}</span>
+      </p>
+    </div>
   );
 }
 
@@ -246,7 +267,7 @@ function ScoreRing({ score, label }: { score: number; label: string }) {
   const temp = TEMPERATURE_STYLE[leadTemperature(score)];
   const Icon = temp.icon;
   return (
-    <span data-score-ring={leadTemperature(score)} aria-hidden title={label} className="relative grid size-14 shrink-0 place-items-center">
+    <span data-score-ring={leadTemperature(score)} aria-hidden title={label} className="relative grid size-16 shrink-0 place-items-center">
       <svg viewBox="0 0 48 48" className="absolute inset-0 size-full -rotate-90">
         <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
         <circle
@@ -257,7 +278,7 @@ function ScoreRing({ score, label }: { score: number; label: string }) {
       </svg>
       <span className={cn('flex flex-col items-center leading-none', temp.chip.split(' ').filter((c) => c.includes('text-')).join(' '))}>
         <Icon className="mb-0.5 size-3" />
-        <span className="text-sm font-bold tabular-nums">{score}</span>
+        <span className="text-lg font-bold tracking-tight tabular-nums">{score}</span>
       </span>
     </span>
   );

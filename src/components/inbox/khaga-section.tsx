@@ -54,23 +54,21 @@ export function KhagaSection({
           </span>
         )}
       </summary>
-      <div className="space-y-3 pb-1">
+      <div className="space-y-3 pt-1 pb-2">
         {reading && (
-          <section aria-label={tScore('title')} className="space-y-2 text-xs">
-            <div className="flex items-center gap-2">
-              <h4 className="text-muted-foreground flex-1 text-[11px] font-semibold tracking-wide uppercase">{tScore('leadScore')}</h4>
-              {reading.enabled && (
-                <Button size="icon-sm" variant="ghost" aria-label={tScore('refresh')} title={tScore('refresh')} disabled={reading.busy} onClick={reading.refresh}>
+          <section aria-label={tScore('title')}>
+            <AssessmentBody
+              assessment={reading.assessment}
+              action={reading.enabled ? (
+                <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:text-foreground size-6" aria-label={tScore('refresh')} title={tScore('refresh')} disabled={reading.busy} onClick={reading.refresh}>
                   <RefreshCw className={cn('size-3.5', reading.busy && 'animate-spin')} />
                 </Button>
-              )}
-            </div>
-            <AssessmentBody assessment={reading.assessment} />
+              ) : null}
+            />
           </section>
         )}
         {canSummarize && (
-          <section className={cn(reading && 'border-border border-t pt-2')}>
-            <h4 className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{t('khagaSummary')}</h4>
+          <section aria-label={t('khagaSummary')}>
             <AiSummaryPanel key={conversationId} conversationId={conversationId} embedded />
           </section>
         )}
