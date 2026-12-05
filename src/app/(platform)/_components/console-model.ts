@@ -145,6 +145,25 @@ export function overrideBody(staged: StagedOverrides | 'remove', expiresAt: stri
 /** An override whose end date has passed no longer applies (the server ignores it). */
 export const overrideExpired = (expiresAt: string | null, now = Date.now()) => expiresAt !== null && new Date(expiresAt).getTime() <= now;
 
+/** What Bodhinox's override changes against the plan: features turned on / off, limits raised / lowered (unlimited counts as raised). */
+export interface OverrideSummary { unlocked: number; locked: number; raised: number; lowered: number }
+
+/** Counts the stored override's differences from the plan; pass liveView(...) so an expired override counts as none. */
+export function overrideSummary(view: PlatformEntitlements): OverrideSummary {
+  const summary: OverrideSummary = { unlocked: 0, locked: 0, raised: 0, lowered: 0 };
+  for (const f of view.features) {
+    if (f.override === null || f.override === f.plan) continue;
+    if (f.override) summary.unlocked += 1;
+    else summary.locked += 1;
+  }
+  for (const l of view.limits) {
+    if (l.override === undefined || l.override === l.plan) continue;
+    if (l.override === null || (l.plan !== null && l.override > l.plan)) summary.raised += 1;
+    else summary.lowered += 1;
+  }
+  return summary;
+}
+
 /**
  * The view the editor works from: with an expired override, as if no override were stored (the stored
  * values no longer apply, so the editor starts empty and a save sends only what the admin adds again).

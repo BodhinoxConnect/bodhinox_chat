@@ -14,6 +14,7 @@ import { platformApi } from '../_components/platform-api';
 import {
   CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
+import { DemoNotCounted, RevenueSection } from './overview-revenue';
 
 const list = (query: string) => `/platform/tenants?${query}`;
 
@@ -56,14 +57,18 @@ export default function PlatformHome() {
                   sublabel={t('overview.ofAll', { share: format.number(overview.total ? (overview.states[state] ?? 0) / overview.total : 0, { style: 'percent', maximumFractionDigits: 0 }) })} />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <StatCard size="sm" label={t('states.free')} value={overview.states.free ?? 0} href={list('state=free')} />
+              <StatCard size="sm" label={t('states.legacy')} value={overview.states.legacy ?? 0} href={list('state=legacy')} />
               <StatCard size="sm" label={t('states.billing_suspended')} value={overview.states.billing_suspended ?? 0} href={list('state=billing_suspended')} />
               <StatCard size="sm" label={t('states.cancelled')} value={overview.states.cancelled ?? 0} href={list('state=cancelled')} />
               <StatCard size="sm" label={t('states.admin_suspended')} value={overview.admin_suspended} href={list('state=admin_suspended')} />
               <StatCard size="sm" label={t('states.closing')} value={overview.closing} href={list('state=closing')} />
             </div>
+            <DemoNotCounted />
           </section>
+
+          <RevenueSection />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ConsoleSection title={t('overview.activity')} bodyClassName="flex-1">
