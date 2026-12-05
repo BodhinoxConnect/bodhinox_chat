@@ -3,7 +3,6 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useState, useEffect, useCallback } from "react";
 import { Hand, Undo2, Loader2 } from "lucide-react";
-import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -190,7 +189,6 @@ export function AiThreadBanner({
   return (
     <Banner tone="primary">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <KhagaIcon className="h-4 w-4 shrink-0" />
         <span className="truncate font-medium text-foreground">
           {t("activeText")}
         </span>
@@ -210,15 +208,15 @@ function Banner({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        // One slim row (about 37px) so the messages keep the height.
-        "flex min-h-9 items-center gap-3 border-b px-3 py-1 text-xs sm:px-4",
-        tone === "primary"
-          ? "border-primary/20 bg-primary/5"
-          : "border-border bg-muted/40",
-      )}
-    >
+    // One quiet 32px line above the composer: a status dot, the text and a small action.
+    <div data-ai-banner={tone} className="flex h-8 items-center gap-2 px-4 text-xs">
+      <span
+        aria-hidden
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          tone === "primary" ? "bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.18)]" : "bg-muted-foreground/50",
+        )}
+      />
       {children}
     </div>
   );
@@ -240,8 +238,8 @@ function BannerButton({
       type="button"
       onClick={onClick}
       disabled={busy}
-      // 28px to look at; the after: box makes the touch target 44px tall.
-      className="relative inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 font-medium text-foreground transition-colors after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] hover:bg-muted disabled:opacity-60"
+      // 24px to look at; the after: box makes the touch target 44px tall.
+      className="text-primary hover:bg-primary/10 relative inline-flex h-6 flex-shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[''] disabled:opacity-60"
     >
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin" />

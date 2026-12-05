@@ -873,8 +873,8 @@ export function MessageComposer({
       {followUps.dialogs}
       {!isInstagram && sessionExpired && !noteMode && (
         // Outside the 24-hour window only a template can reach the customer: the send button becomes "Use template".
-        <div data-wa-window="closed" className="studio-note mb-2 flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]">
-          <Clock className="size-4 shrink-0" aria-hidden />
+        <div data-wa-window="closed" className="studio-note mb-2 flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs">
+          <Clock className="size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">{t("windowClosedShort")}</span>
           <InfoHint text={t("sessionExpiredHint")} />
         </div>
