@@ -27,6 +27,7 @@ import { RedirectsCard } from "./redirects-card";
 import { encodeQr, qrSvgPath } from "@/lib/qr/encode";
 import { OptionSelect } from "@/components/ui/option-select";
 import { PageHeader } from "@/components/ui/page-header";
+import { FeatureLocked } from "@/components/billing/feature-locked";
 
 function QrCode({ url, label }: { url: string; label: string }) {
   const { path, size } = useMemo(() => {
@@ -63,12 +64,15 @@ export function StoreSitePanel() {
   const canEdit = useCan("edit-settings");
   const [view, setView] = useState<ShopSiteView | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [planLocked, setPlanLocked] = useState(false);
   const [draft, setDraft] = useState<ShopSiteView["site"] | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     authFetch("/api/commerce/store-site", { cache: "no-store" })
       .then(async (res) => {
+        // 402: the plan does not include the online store (the shell usually shows this first).
+        if (res.status === 402) return setPlanLocked(true);
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as ShopSiteView;
         setView(data);
@@ -77,6 +81,7 @@ export function StoreSitePanel() {
       .catch(() => setLoadError(true));
   }, []);
 
+  if (planLocked) return <FeatureLocked feature="storefront" />;
   if (loadError) return <p className="text-sm text-destructive" role="alert">{t("loadError")}</p>;
   if (!view || !draft) return <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />;
 

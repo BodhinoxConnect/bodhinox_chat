@@ -9,8 +9,9 @@
  *   sha256(token) reaches the database. Tenant work runs in withTenant(role
  *   'owner') on the worker client, after the storefront feature and the
  *   suspension check.
- * - An unknown, revoked or expired token, a workspace without the feature and
- *   a suspended workspace all get the same plain 404.
+ * - An unknown, revoked or expired token, a workspace without the feature
+ *   (except an order already placed: its view, status and returns) and a
+ *   suspended workspace all get the same plain 404.
  * - Responses are code-only and never cached; logs carry no token, address or
  *   customer input.
  */
@@ -94,10 +95,18 @@ export function enforceTokenLimit(ref: ShopRef, kind: 'mutate' | 'place'): Promi
   return enforceAuthRateLimit(action, ref.tokenHash, maximum, windowSeconds);
 }
 
-/** Tenant work for an anonymous caller: worker client, owner role, the plan feature and the suspension check first. */
-export function inPublicTenant<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+/**
+ * Tenant work for an anonymous caller: worker client, owner role, the plan feature and the suspension check first.
+ * `plan: false` skips only the plan check, for an order already placed (its status, returns and the order view):
+ * browsing and new orders stay gated.
+ */
+export function inPublicTenant<T>(
+  accountId: string,
+  work: (tx: TenantTransaction) => Promise<T>,
+  options: { plan?: boolean } = {},
+): Promise<T> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    await requireFeature(tx, accountId, 'storefront');
+    if (options.plan !== false) await requireFeature(tx, accountId, 'storefront');
     await requireSendingAllowed(tx, accountId);
     return work(tx);
   }, getWorkerPrisma());
@@ -186,6 +195,7 @@ export async function mutateSession(
 export async function sessionAction(
   request: Request, { params }: TokenParams, scope: string,
   work: (tx: TenantTransaction, ref: ShopRef, body: Record<string, unknown>) => Promise<unknown>,
+  options: { plan?: boolean } = {},
 ): Promise<NextResponse> {
   try {
     assertOrigin(request);
@@ -197,7 +207,7 @@ export async function sessionAction(
     const ref = await resolveToken(token, request);
     if (!ref) return notFound();
     await enforceTokenLimit(ref, 'mutate');
-    const result = await inPublicTenant(ref.accountId, (tx) => work(tx, ref, body));
+    const result = await inPublicTenant(ref.accountId, (tx) => work(tx, ref, body), options);
     return result ? json(result) : notFound();
   } catch (error) {
     return publicError(error, scope);
