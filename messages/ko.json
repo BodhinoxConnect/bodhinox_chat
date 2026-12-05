@@ -13373,6 +13373,10 @@
     "appointment_no_show": {
       "label": "No-shows",
       "description": "A customer did not come to a confirmed appointment."
+    },
+    "usage_limit": {
+      "label": "요금제 한도",
+      "description": "워크스페이스가 요금제 한도의 80% 또는 100%에 도달했습니다."
     }
   },
   "TimeZonePicker": {
@@ -17310,7 +17314,8 @@
       "support": "지원팀 접근",
       "audit": "플랫폼 감사",
       "team": "팀",
-      "demo": "데모"
+      "demo": "데모",
+      "announcements": "공지"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -17765,6 +17770,10 @@
         "analytics": {
           "rate_cards_updated": "메시지 가격표 업데이트"
         },
+        "announcement": {
+          "created": "공지 게시됨",
+          "ended": "공지 종료됨"
+        },
         "note": {
           "added": "메모 추가됨",
           "deleted": "메모 삭제됨"
@@ -17946,6 +17955,68 @@
         "unavailable": "Meta에 연결할 수 없음"
       }
     },
+    "announcements": {
+      "title": "공지",
+      "intro": "모든 워크스페이스 또는 일부 요금제에만 앱 상단에 짧은 공지를 보여줍니다. 게시와 종료는 플랫폼 감사에 기록됩니다.",
+      "loadFailed": "공지를 불러오지 못했습니다.",
+      "empty": "아직 공지가 없습니다",
+      "emptyBody": "오른쪽에서 작성하세요. 선택한 시간 동안 앱 상단에 표시됩니다.",
+      "columns": {
+        "announcement": "공지",
+        "audience": "대상",
+        "when": "기간",
+        "status": "상태",
+        "actions": "작업"
+      },
+      "window": "{start} ~ {end}",
+      "allPlans": "모든 요금제",
+      "somePlans": "일부 요금제",
+      "statuses": {
+        "active": "표시 중",
+        "scheduled": "예약됨",
+        "ended": "종료됨"
+      },
+      "endNow": "지금 종료",
+      "newTitle": "새 공지",
+      "newHelp": "짧고 쉬운 말로 쓰세요. 종료될 때까지 모든 페이지 위에 표시됩니다.",
+      "fields": {
+        "title": "제목",
+        "body": "메시지(선택)",
+        "link": "링크(선택)",
+        "audience": "대상",
+        "startsAt": "시작",
+        "endsAt": "종료",
+        "dismissible": "닫기 허용",
+        "reason": "사유"
+      },
+      "left": "{count}자 남음",
+      "plainText": "일반 텍스트만 가능합니다. 메시지 안의 서식과 링크는 입력한 그대로 표시됩니다.",
+      "linkHelp": "https://로 시작해야 합니다. 새 탭에서 열립니다.",
+      "datesHelp": "종료 시간은 시작 시간보다 늦고 미래여야 합니다.",
+      "dismissibleHelp": "각 사람이 자신에게서 숨길 수 있습니다. 모두가 계속 봐야 하는 공지라면 끄세요.",
+      "reasonHelp": "10자 이상 입력하세요. 사유는 플랫폼 감사에 보관됩니다.",
+      "publish": "공지 게시",
+      "published": "공지를 게시했습니다.",
+      "ended": "공지를 종료했습니다.",
+      "endTitle": "이 공지를 지금 종료할까요?",
+      "endBody": "모든 워크스페이스에서 즉시 표시되지 않습니다. 되돌릴 수 없지만 다시 게시할 수 있습니다.",
+      "cancel": "취소",
+      "errors": {
+        "invalid": "제목, 메시지, 링크와 날짜를 확인한 뒤 다시 시도하세요.",
+        "invalid_announcement": "제목, 메시지, 링크와 날짜를 확인한 뒤 다시 시도하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "unknown_plan": "선택한 요금제 중 하나가 더 이상 없습니다. 요금제를 다시 선택하세요.",
+        "unknown_announcement": "해당 공지가 더 이상 없습니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
+    "nearLimits": {
+      "title": "한도에 가까움",
+      "description": "요금제 한도의 80% 이상을 사용 중인 워크스페이스입니다. 업그레이드를 제안하기 좋은 때입니다.",
+      "empty": "지금 한도에 가까운 워크스페이스가 없습니다.",
+      "loadFailed": "한도에 가까운 워크스페이스를 불러오지 못했습니다.",
+      "usedOf": "{used} / {cap}"
+        },
     "overviewInsights": {
       "demoNotCounted": "데모 워크스페이스는 이 수치에 포함되지 않습니다.",
       "revenue": {
@@ -20759,5 +20830,11 @@
     "noAccessBody": "링크를 공유한 사람에게 확인하거나 워크스페이스 관리자에게 초대를 요청하세요.",
     "toDashboard": "대시보드로 이동",
     "switchFailed": "워크스페이스를 열 수 없습니다. 다시 시도하세요."
+  },
+  "AnnouncementBanner": {
+    "label": "Bodhinox 공지",
+    "learnMore": "자세히 보기",
+    "newTab": "(새 탭에서 열림)",
+    "dismiss": "공지 닫기"
   }
 }

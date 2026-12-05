@@ -223,6 +223,31 @@ whole credits.
 month, read live from `messages` and cached for 10 minutes per process, for the meter.
 The campaign gate counts uncached and adds campaign recipients still queued.
 
+### Usage alerts sweep
+
+The write-path notices above fire only when something is added or refused. The worker also
+checks usage on a timer (`billing.usage_alerts`, every 3 hours; `src/lib/billing/usage-alerts.ts`),
+so a workspace that drifts past 80% or 100% (messages, AI credits, storage, or a limit lowered
+by an override) is told too. Only workspaces with at least one finite limit above 0
+(`crm_accounts_with_finite_limits()`, demo workspaces excluded) get a job, one per workspace per
+window (dedupe key), and each job reads that workspace only, inside `withTenant`.
+
+- Owners and admins get one `usage_limit` notification (type `billing`, linking to Settings →
+  Plan & usage) per limit, threshold and period. In-app, email digest and push follow each
+  person's notification preference "Plan limits"; when both thresholds are new, only 100% is sent.
+- Monthly limits (`messages_monthly`, `ai_messages`, ...) use the IST month as the period, so each
+  threshold fires at most once a month. Other limits (contacts, seats, storage, ...) use one
+  standing period: the alert re-arms only after usage drops below the threshold (`cleared_at`)
+  and fires again when it rises past it.
+- State is in `usage_alerts` (worker role only, own workspace rows). A threshold the write path
+  already told this month is not told again, and the sweep records its notice in `usage_notices`
+  so the write path stays quiet too. A limit that becomes unlimited clears its rows.
+- A cap under 5 sends no 80% alert, as above.
+
+The console **Overview** shows "Near a limit" (`GET /api/platform/near-limits`, every console role,
+`crm_platform_near_limits`): workspace, limit, used and cap from the latest sweep, highest
+threshold first, at most 100 rows. No other usage or customer data.
+
 ## Metering
 
 AI usage is metered once per source event (an inbound message, a flow step, an assistant

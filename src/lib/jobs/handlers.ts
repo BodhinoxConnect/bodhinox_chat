@@ -148,6 +148,9 @@ export async function scheduleWork() {
   // Usage ledger housekeeping (settled/released rows older than 13 months); independent of billing keys.
   await import('@/lib/jobs/usage-housekeeping').then((m) => m.scheduleUsageHousekeeping())
     .catch(() => console.error('[worker] usage housekeeping scheduling failed'));
+  // Usage alerts at 80% and 100% of a finite limit: every 3 hours per workspace with one; independent of billing keys.
+  await import('@/lib/billing/usage-alerts').then((m) => m.scheduleUsageAlerts())
+    .catch(() => console.error('[worker] usage alert scheduling failed'));
   // Daily analytics summary: one bulk-lane job per workspace per local day (yesterday and two days before re-rolled).
   await import('@/lib/analytics/rollup-job').then((m) => m.scheduleAnalyticsRollups())
     .catch(() => console.error('[worker] analytics rollup scheduling failed'));
@@ -615,6 +618,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/billing/reconciliation')).runBillingReconcile(accountId);
     else if (job.type === 'usage.housekeeping')
       await (await import('@/lib/jobs/usage-housekeeping')).runUsageHousekeeping(accountId);
+    else if (job.type === 'billing.usage_alerts')
+      // 80% / 100% of a finite limit: one alert per limit, threshold and period (usage_alerts dedupes).
+      await (await import('@/lib/billing/usage-alerts')).runUsageAlerts(accountId);
     else if (job.type === 'analytics.rollup')
       // Idempotent upsert of the workspace's last three days into analytics_daily.
       await (await import('@/lib/analytics/rollup-job')).runAnalyticsRollup(accountId);

@@ -30,10 +30,12 @@ export const NOTIFICATION_EVENTS = [
   'appointment_no_show',
   'automation_notice',
   'webhook_disabled',
+  // A workspace reached 80% or 100% of a finite plan limit (src/lib/billing/usage-alerts.ts).
+  'usage_limit',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
-/** notifications.type for each event; number quality reuses the health alert type. */
+/** notifications.type for each event; number quality reuses the health alert type, usage alerts the billing type. */
 export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   assigned_message: 'assigned_message',
   mention: 'mention',
@@ -47,6 +49,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   appointment_no_show: 'appointment_no_show',
   automation_notice: 'automation_notice',
   webhook_disabled: 'webhook_disabled',
+  usage_limit: 'billing',
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
