@@ -9,7 +9,7 @@
 
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
+import { BYTE_LIMITS, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
 import type { PlanView } from '@/lib/billing/client';
 import { splitBytes } from '@/lib/format/bytes';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
@@ -30,7 +30,7 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
   const tIg = useTranslations('Billing.instagram');
   const format = useFormatter();
   const amount = (key: LimitKey, n: number) => {
-    if (key !== 'storage_bytes' && key !== 'knowledge_base_bytes') return format.number(n, { maximumFractionDigits: 1 });
+    if (!BYTE_LIMITS.includes(key)) return format.number(n, { maximumFractionDigits: 1 });
     const { value, unit } = splitBytes(n);
     return `${format.number(value)} ${unit}`;
   };

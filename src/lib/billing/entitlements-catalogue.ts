@@ -15,7 +15,10 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'sequences', 'pipelines', 'appointment_locations', 'custom_fields', 'whatsapp_forms', 'products', 'ai_agents',
   // 20261221000000_ai_credits_knowledge_size: total size of AI knowledge sources (usage.ts knowledgeBaseBytes).
   // ai_messages is shown as "AI credits": a reply uses one, a helper action a quarter (src/lib/ai/credits.ts).
-  'knowledge_base_bytes'] as const;
+  'knowledge_base_bytes',
+  // 20270110000000_ai_knowledge_limits: knowledge sources a workspace adds (learned answers do not count), the
+  // largest single uploaded file, and the tokens of knowledge plus conversation one AI reply may read.
+  'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
@@ -60,9 +63,11 @@ export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', 
  *  - hard_per_campaign: checked per campaign, not as a running total.
  *  - hard_campaign: campaign and scheduled-automation sends are refused (requireCampaignSendRoom);
  *    manual replies, bot replies to customers and inbound never are.
+ *  - hard_per_file: checked for each uploaded file; a larger file is refused.
+ *  - per_reply: how much one AI reply may read; never refuses, the reply reads less.
  *  - soft: shown and warned about, never blocks.
  */
-export const LIMIT_POLICIES = ['hard', 'hard_inbound_exempt', 'hard_addon', 'hard_per_campaign', 'hard_campaign', 'soft'] as const;
+export const LIMIT_POLICIES = ['hard', 'hard_inbound_exempt', 'hard_addon', 'hard_per_campaign', 'hard_campaign', 'hard_per_file', 'per_reply', 'soft'] as const;
 export type LimitPolicy = (typeof LIMIT_POLICIES)[number];
 export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   seats: 'hard',
@@ -89,7 +94,22 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   products: 'hard',
   ai_agents: 'hard',
   knowledge_base_bytes: 'hard',
+  knowledge_sources: 'hard',
+  knowledge_file_bytes: 'hard_per_file',
+  ai_context_tokens: 'per_reply',
 };
+/** Limits on one use (a campaign, a file, a reply), not a running total: no usage meter or usage notice. */
+export const PER_USE_LIMITS = ['campaign_recipients', 'knowledge_file_bytes', 'ai_context_tokens'] as const satisfies readonly LimitKey[];
+/** Limits stored in bytes (shown in KB/MB/GB). */
+export const BYTE_LIMITS: readonly LimitKey[] = ['storage_bytes', 'knowledge_base_bytes', 'knowledge_file_bytes'];
+/**
+ * Fixed ceilings that hold on every plan, an unlimited one (null) included: the source count and the
+ * file size bound the work and memory one workspace can take; the context budget bounds one reply.
+ */
+export const LIMIT_CEILINGS = { knowledge_sources: 1000, knowledge_file_bytes: 50 * 1024 * 1024, ai_context_tokens: 32_000 } as const satisfies Partial<Record<LimitKey, number>>;
+/** A plan's value of a ceilinged limit: the plan's own when finite, never more than the ceiling. */
+export const withinCeiling = (key: keyof typeof LIMIT_CEILINGS, value: number | null): number =>
+  value === null ? LIMIT_CEILINGS[key] : Math.min(Math.max(0, value), LIMIT_CEILINGS[key]);
 /** Limits counted per IST calendar month (reset on the 1st, India time). */
 export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly'];
 /** Usage-warning thresholds, percent of a finite limit (usage_notices.threshold). */

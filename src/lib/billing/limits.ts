@@ -13,7 +13,10 @@
 //   Media upload:   reserveStorage(tx, ...) before the object-store put (checks and records the bytes),
 //                   releaseStorage(tx, accountId, reservation) when the put fails
 //   Knowledge base: requireKnowledgeRoom(tx, accountId, addedBytes) where a source or document is
-//                   added or its text replaced (knowledge_base_bytes)
+//                   added or its text replaced (knowledge_base_bytes); requireKnowledgeSourceRoom where
+//                   a source is added (knowledge_sources); knowledgeFileLimit before an upload is read
+//                   (knowledge_file_bytes); aiContextTokens for what one AI reply may read
+//                   (ai_context_tokens, never refuses)
 //
 // Refusals are PlanLimitError (HTTP 402) whose message names the limit and
 // says to upgrade; a refusal also records the 100% usage notice, and an allowed
@@ -22,8 +25,8 @@
 
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit, type Entitlements } from './entitlements';
-import type { LimitKey } from './entitlements-catalogue';
+import { assertFeature, getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit, type Entitlements } from './entitlements';
+import { withinCeiling, type LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
 import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, usagePeriod } from './usage';
 
@@ -219,6 +222,43 @@ export async function requireAiCreditRoom(accountId: string, quarters: number, d
 export async function requireKnowledgeRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
   if (!(addedBytes > 0)) return;
   await gateLimit(tx, accountId, 'knowledge_base_bytes', () => knowledgeBaseBytes(tx, accountId), Math.ceil(addedBytes));
+}
+
+/**
+ * Knowledge sources a workspace added: its one learned-answers source never counts. Keep in step with
+ * currentUsage (usage.ts) and crm_platform_usage_value.
+ */
+export async function countKnowledgeSources(tx: TenantTransaction, accountId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ai_knowledge_sources
+    WHERE account_id=${accountId}::uuid AND kind<>'learning'`;
+  return row?.n ?? 0;
+}
+
+/**
+ * Before a knowledge source is added, in the transaction that inserts it (the plan's knowledge_sources).
+ * Serialised per workspace by the gate's lock, so parallel adds cannot both take the last place.
+ * Sources already over a lowered limit are kept; only new ones are refused.
+ */
+export async function requireKnowledgeSourceRoom(tx: TenantTransaction, accountId: string, known?: Entitlements): Promise<void> {
+  await gateLimit(tx, accountId, 'knowledge_sources', () => countKnowledgeSources(tx, accountId), 1, known);
+}
+
+/**
+ * The largest knowledge file this workspace may upload: the plan's knowledge_file_bytes, never more than
+ * LIMIT_CEILINGS (which also holds on an unlimited plan). `refusal` is the plan's upgrade message when the
+ * plan sets the size, null when only the ceiling does. Checks the AI feature first.
+ */
+export async function knowledgeFileLimit(tx: TenantTransaction, accountId: string): Promise<{ maxBytes: number; refusal: PlanLimitError | null }> {
+  const e = await getEntitlements(tx, accountId);
+  assertFeature(e, 'ai_assistant');
+  const plan = e.limits.knowledge_file_bytes;
+  const maxBytes = withinCeiling('knowledge_file_bytes', plan);
+  return { maxBytes, refusal: plan !== null && plan === maxBytes ? new PlanLimitError(limitMessage(e.planName, 'knowledge_file_bytes', plan)) : null };
+}
+
+/** Tokens of knowledge plus conversation one AI reply may read: the plan's ai_context_tokens within LIMIT_CEILINGS. */
+export async function aiContextTokens(tx: TenantTransaction, accountId: string): Promise<number> {
+  return withinCeiling('ai_context_tokens', (await getEntitlements(tx, accountId)).limits.ai_context_tokens);
 }
 
 /**

@@ -5717,7 +5717,10 @@
         "custom_fields": "Custom contact fields",
         "whatsapp_forms": "WhatsApp forms",
         "products": "Catalogue products",
-        "ai_agents": "AI agents"
+        "ai_agents": "AI agents",
+        "knowledge_sources": "AI knowledge sources",
+        "knowledge_file_bytes": "Largest knowledge file",
+        "ai_context_tokens": "AI context per reply (tokens)"
       },
       "loadFailed": "Could not load your plan",
       "retry": "Retry",
@@ -5742,7 +5745,9 @@
         "hard_addon": "Stops at the limit; add-on packs raise it",
         "hard_per_campaign": "Checked for each campaign",
         "hard_campaign": "Stops new campaigns at the limit; replies to customers are never blocked",
-        "soft": "For information only; never blocks"
+        "soft": "For information only; never blocks",
+        "hard_per_file": "Checked for each file; a larger file is refused",
+        "per_reply": "How much knowledge and conversation one AI reply reads; never blocks"
       }
     },
     "iceBreakers": {
@@ -13810,7 +13815,7 @@
     "hints": {
       "website": "We follow links on the same site, respect robots.txt and stop at the page limit.",
       "sitemap": "We read only the pages listed in the sitemap (and any sitemaps it links to).",
-      "file": "PDF, DOCX, TXT or Markdown, up to 10 MB and 300 pages."
+      "file": "PDF, DOCX, TXT or Markdown, up to 300 pages. Your plan sets the largest file size."
     },
     "add": "Add source",
     "upload": "Upload",
@@ -13868,7 +13873,7 @@
       "busy": "This source is already being indexed.",
       "limit_reached": "You've reached the limit of knowledge sources for this workspace.",
       "file_unsupported_type": "Upload a PDF, DOCX, TXT or Markdown file.",
-      "file_too_large": "Files can be up to 10 MB and 300 pages.",
+      "file_too_large": "Files can be up to 50 MB and 300 pages.",
       "file_too_many_pages": "PDFs can have up to 300 pages.",
       "file_unreadable": "This file couldn't be read. It may be damaged or password-protected.",
       "file_empty": "No text was found in this file. Scanned documents aren't supported yet."
@@ -19910,7 +19915,7 @@
         "namePlaceholder": "Help centre",
         "nameHint": "Optional. We use the site name if you leave this empty.",
         "file": "Choose a file",
-        "fileHint": "PDF, Word, text or Markdown, up to 10 MB",
+        "fileHint": "PDF, Word, text or Markdown. Your plan sets the largest file size.",
         "question": "Question",
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
@@ -19924,7 +19929,7 @@
           "pageLimit": "Enter a number of pages from 1 to 500.",
           "file": "Choose a file to upload.",
           "fileType": "Use a PDF, Word, text or Markdown file.",
-          "fileSize": "This file is larger than 10 MB.",
+          "fileSize": "This file is larger than 50 MB.",
           "question": "Write the question.",
           "answer": "Write the answer.",
           "title": "Give the text a title.",

@@ -1,5 +1,7 @@
 // Pure helpers for the knowledge sources panel (kept out of the component so they are unit-tested).
 
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
+
 export type SourceKind = 'website' | 'sitemap' | 'file' | 'text' | 'learning'
 export type SourceStatus = 'queued' | 'crawling' | 'ready' | 'failed' | 'disabled'
 
@@ -53,7 +55,8 @@ export function statusVariant(status: SourceStatus): 'default' | 'secondary' | '
 export const isCrawled = (kind: SourceKind) => kind === 'website' || kind === 'sitemap'
 
 export const ACCEPTED_UPLOADS = '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown'
-export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+/** The ceiling every plan shares; the server refuses a file over the plan's own size with the plan's message. */
+export const UPLOAD_MAX_BYTES = LIMIT_CEILINGS.knowledge_file_bytes
 
 export type AccessPatch = { min_role?: SourceMinRole; customer_facing?: boolean }
 

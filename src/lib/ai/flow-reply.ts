@@ -42,6 +42,7 @@ import { AiWorkspaceCapError, chatTokenEstimate, failAi, releaseAi, reserveAi, s
 import { retrieveKnowledgeScored, type ScoredKnowledgeChunk } from './knowledge'
 import {
   buildAgentSystemPrompt,
+  loadReplyContextTokens,
   DEFAULT_HANDOFF_RULES,
   emptyAgentProfile,
   loadAgentProfileTx,
@@ -260,10 +261,13 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       }
       const lowScoreHandsOff = typeof args.config.confidence_threshold === 'number' || rules.on_low_confidence
 
+      // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
+      const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
       const systemPrompt = buildAgentSystemPrompt(withStepInstructions(profile, config, args.config.instructions, aiStepGuidance(args.config, args.goalGuidance)), {
         mode: 'auto_reply',
         knowledge: knowledge.excerpts,
         noAnswerRule: lowScoreHandsOff,
+        context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
       })
 
       // Generation, billing, the decision and the reply slot are one
