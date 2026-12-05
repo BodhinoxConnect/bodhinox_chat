@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 import {
   createBroadcast,
@@ -10,9 +10,15 @@ import {
 // them so these tests focus on the persistence boundary.
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
-vi.mock('@/lib/billing/entitlements', async (original) => ({
-  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
-}));
+// The plan read is faked: every feature on and no limits, unless a test turns a feature off.
+const plan = vi.hoisted(() => ({ off: [] as string[] }));
+vi.mock('@/lib/billing/entitlements', async (original) => {
+  const actual = await original<typeof import('@/lib/billing/entitlements')>();
+  return { ...actual, requireFeature: vi.fn(async () => {}),
+    getEntitlements: vi.fn(async () => ({ planId: 'basic', planName: 'Starter', overridden: { features: [], limits: [] },
+      features: Object.fromEntries(actual.FEATURES.map((f) => [f, !plan.off.includes(f)])),
+      limits: Object.fromEntries(actual.LIMITS.map((k) => [k, null])) })) };
+});
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: () => 'plain-access-token',
 }));
@@ -182,13 +188,13 @@ describe('createBroadcast atomicity (#370)', () => {
       recipients: [{ to: '+14155550123' }],
     });
 
-    // The plan read comes first; then the atomic create and its dispatch job.
-    expect(tx.statements).toHaveLength(3);
-    expect(tx.statements[0]).toContain('account_subscriptions');
-    expect(tx.statements[1]).toContain('create_broadcast_with_recipients');
-    expect(tx.statements[2]).toContain("'broadcast.dispatch'");
-    // The month's message and active-contact allowance is checked in the same transaction (audit finding 41).
-    expect(sendRoom).toHaveBeenCalledWith(tx, 'acc', 1);
+    // The atomic create and its dispatch job (the plan read is faked above).
+    expect(tx.statements).toHaveLength(2);
+    expect(tx.statements[0]).toContain('create_broadcast_with_recipients');
+    expect(tx.statements[1]).toContain("'broadcast.dispatch'");
+    // The month's message and active-contact allowance is checked in the same transaction (audit finding 41),
+    // against the plan already read there.
+    expect(sendRoom).toHaveBeenCalledWith(tx, 'acc', 1, expect.objectContaining({ planId: 'basic' }));
     expect(calls.usedDirectInsert).toBe(0);
     expect(plan.broadcastId).toBe('b-1');
     expect(plan.planned).toEqual([
@@ -253,6 +259,32 @@ describe('createBroadcast — two numbers in one workspace', () => {
       createBroadcast(db, 'acc', 'user', { templateName: 'promo', recipients, whatsappConfigId: B })
     ).rejects.toMatchObject({ code: 'template_wrong_number', status: 422 });
     expect(tx.statements).toHaveLength(0);
+  });
+});
+
+describe('createBroadcast plan gates (POST /api/v1/broadcasts)', () => {
+  const recipients = [{ to: '+14155550123' }];
+  const ROWS = [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }];
+  const tracked = { id: 't', user_id: 'u', name: 'promo', category: 'Marketing', language: 'en_US', body_text: 'Hi',
+    created_at: '2026-01-01T00:00:00Z', buttons: [{ type: 'URL', text: 'Open', url: 'http://localhost:3000/r/{{1}}' }] };
+  afterEach(() => { plan.off = []; });
+
+  it('refuses with 402 plan_limit when the plan lacks API campaigns, creating nothing', async () => {
+    plan.off = ['api_campaigns'];
+    const { db } = makeDb(ROWS);
+    await expect(createBroadcast(db, 'acc', 'user', { templateName: 'promo', recipients }))
+      .rejects.toMatchObject({ code: 'plan_limit', status: 402 });
+    expect(tx.statements).toHaveLength(0);
+  });
+
+  it('needs click tracking only for a template with a tracked link button', async () => {
+    plan.off = ['click_tracking'];
+    const { db } = makeDb(ROWS, undefined, [tracked]);
+    await expect(createBroadcast(db, 'acc', 'user', { templateName: 'promo', recipients }))
+      .rejects.toMatchObject({ code: 'plan_limit', status: 402 });
+    expect(tx.statements).toHaveLength(0);
+    const plain = makeDb(ROWS);
+    await expect(createBroadcast(plain.db, 'acc', 'user', { templateName: 'promo', recipients })).resolves.toMatchObject({ broadcastId: 'b-1' });
   });
 });
 
