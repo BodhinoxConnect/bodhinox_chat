@@ -373,12 +373,12 @@ function KhagaChip({
         className={cn(
           "group/ai relative inline-flex h-8 shrink-0 items-center rounded-full p-px transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-px active:scale-90 disabled:opacity-60",
           on
-            ? "bg-[linear-gradient(120deg,#f28a24,#7c3aed,#2563eb)] shadow-[0_2px_12px_-3px_rgb(124_58_237/0.5)]"
+            ? "bg-orange-200 shadow-[0_2px_10px_-4px_rgb(234_88_12/0.45)] dark:bg-orange-500/40"
             : "bg-border",
         )}
       >
-        <span className="bg-card group-hover/ai:bg-muted/50 flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors">
-          <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-amber-50 dark:bg-amber-500/10" : "bg-muted")}>
+        <span className={cn("flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
+          <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-white shadow-sm dark:bg-orange-500/15" : "bg-muted")}>
             <KhagaIcon activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
             <span
               aria-hidden
@@ -393,7 +393,7 @@ function KhagaChip({
           <span
             className={cn(
               "text-xs font-semibold whitespace-nowrap",
-              on ? "bg-[linear-gradient(120deg,#c2410c,#7c3aed)] bg-clip-text text-transparent" : "text-muted-foreground",
+              on ? "text-orange-800 dark:text-orange-200" : "text-muted-foreground",
             )}
           >
             {t("name")}
@@ -443,7 +443,7 @@ function KhagaChip({
               onClick={run}
               className="min-h-8 gap-2"
             >
-              <Icon className="size-4 text-violet-600 dark:text-violet-400" />
+              <Icon className="size-4 text-orange-600 dark:text-orange-400" />
               {label}
             </DropdownMenuItem>
           ))}
