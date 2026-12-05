@@ -2366,6 +2366,8 @@
       "toastDeleted": "브로드캐스트가 삭제되었습니다",
       "resumeTitle": "일부 수신자는 다시 시도해야 합니다",
       "resumeStalledTitle": "이 캠페인이 중간에 중단되었습니다",
+      "heldPlanTitle": "보류됨: 현재 요금제에 캠페인이 포함되지 않습니다",
+      "heldPlanHint": "더 이상 발송되지 않습니다. 요금제를 업그레이드한 후 이 캠페인을 재개하여 나머지를 발송하세요.",
       "resumeHint": "{count}명의 수신자에게 발송이 실패했습니다. 재시도하면 서버에서 다시 발송합니다.",
       "resumeStalledHint": "{count}명에게 아직 발송되지 않았습니다. 캠페인을 실행하던 브라우저 탭이 완료 전에 닫혔습니다. 이어서 발송하면 서버에서 나머지를 처리합니다.",
       "resumePending": "이어서 발송 ({count})",
@@ -7001,7 +7003,8 @@
         "dispatch_failed": "문제가 발생함",
         "no_agent": "이 채널과 시간에 켜진 에이전트가 없습니다",
         "no_knowledge": "지식에서 맞는 내용을 찾지 못함",
-        "workspace_ai_cap": "월간 AI 토큰 한도 도달"
+        "workspace_ai_cap": "월간 AI 토큰 한도 도달",
+        "plan_feature": "요금제에 AI 답장이 포함되지 않음"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
