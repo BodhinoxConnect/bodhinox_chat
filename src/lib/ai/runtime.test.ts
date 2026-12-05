@@ -15,7 +15,7 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({}) }))
 vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: async () => ({ features: h.features, limits: { ai_messages: 300 } }) }))
 
-import { managedAiSummary, resolveAiRuntime } from './runtime'
+import { keyConfigured, managedAiSummary, resolveAiRuntime } from './runtime'
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'
 const PLATFORM = { kind: 'chat', provider: 'anthropic', model: 'claude-haiku-5-5', baseUrl: null, apiKey: 'sk-platform', previousApiKey: 'sk-old', source: 'console' }
@@ -106,5 +106,16 @@ describe('managedAiSummary', () => {
     expect(JSON.stringify(s)).not.toContain('sk-')
     h.platform = null
     expect((await managedAiSummary(ACCOUNT)).available).toBe(false)
+  })
+})
+
+describe('keyConfigured (status lines: Agents, Channels, helpers)', () => {
+  it('counts Bodhinox AI as set up only while the platform chat settings exist', async () => {
+    expect(await keyConfigured({ provider: 'anthropic', key_mode: 'managed', has_key: false })).toBe(true)
+    h.platform = null
+    expect(await keyConfigured({ provider: 'openai', key_mode: 'managed', has_key: true })).toBe(false)
+    expect(await keyConfigured({ provider: 'openai', key_mode: 'own', has_key: true })).toBe(true)
+    expect(await keyConfigured({ provider: 'openai', key_mode: 'own', has_key: false })).toBe(false)
+    expect(await keyConfigured(null)).toBe(false)
   })
 })
