@@ -251,7 +251,7 @@ describe('manage page', () => {
     h.meetingUrl = 'https://meet.example/abc';
     const view = await (await GET_MANAGE(new Request('http://x'), token())).json();
     expect(view).toMatchObject({ businessName: 'Acme Clinic', status: 'confirmed', version: 2, practitioner: 'Dr Rao', online: true,
-      meetingUrl: null, meetingLinkLater: true, canChange: true });
+      meetingUrl: null, meetingLinkLater: true, canChange: true, canReschedule: true });
     expect(Object.keys(view)).not.toEqual(expect.arrayContaining(['contact', 'phone', 'name', 'intake', 'outcomeNote']));
   });
 
@@ -288,7 +288,12 @@ describe('manage page', () => {
 describe('a workspace whose plan no longer includes appointments', () => {
   it('keeps an existing booking viewable, cancellable and in the calendar file', async () => {
     h.featureOk = false;
-    expect((await GET_MANAGE(new Request('http://x'), token())).status).toBe(200);
+    const view = await GET_MANAGE(new Request('http://x'), token());
+    expect(view.status).toBe(200);
+    // Cancel stays offered; moving the booking does not (only the yes/no, never the plan).
+    const body = await view.json();
+    expect(body).toMatchObject({ canChange: true, canReschedule: false });
+    expect(JSON.stringify(body)).not.toMatch(/plan|upgrade|appointments/i);
     expect((await GET_ICS(new Request('http://x'), token())).status).toBe(200);
     expect((await POST_MANAGE(post('http://x', { action: 'cancel', expectedVersion: 2 }), token())).status).toBe(200);
     expect(h.changes.map((c) => c.fn)).toEqual(['cancel']);
