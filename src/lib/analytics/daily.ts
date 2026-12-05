@@ -127,7 +127,7 @@ export async function computeDailyRows(tx: TenantTransaction, accountId: string,
   }));
 }
 
-/** AI tokens per day, provider and model (ai_usage_log). Admin-only under RLS for the app role. */
+/** AI tokens per day, provider and model (ai_usage_log, chat calls; knowledge embeddings are platform cost, not the workspace's AI tokens). Admin-only under RLS for the app role. */
 export async function computeDailyAiUsage(tx: TenantTransaction, accountId: string, timezone: string,
   fromDay: string, toDay: string): Promise<DailyAiUsageRow[]> {
   assertSpan(fromDay, toDay, BACKFILL_MAX_DAYS);
@@ -135,7 +135,7 @@ export async function computeDailyAiUsage(tx: TenantTransaction, accountId: stri
   const rows = await tx.$queryRaw<{ day: string; provider: string; model: string; calls: number; p: number; c: number }[]>`
     SELECT to_char((created_at AT TIME ZONE ${timezone})::date, 'YYYY-MM-DD') AS day, provider, model, count(*)::int AS calls,
       COALESCE(sum(prompt_tokens), 0)::float8 AS p, COALESCE(sum(completion_tokens), 0)::float8 AS c
-    FROM ai_usage_log WHERE account_id=${accountId}::uuid AND created_at >= ${from} AND created_at < ${to}
+    FROM ai_usage_log WHERE account_id=${accountId}::uuid AND created_at >= ${from} AND created_at < ${to} AND mode <> 'embedding'
     GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`;
   return rows.map((r) => ({ day: r.day, provider: r.provider, model: r.model, calls: Number(r.calls),
     promptTokens: Number(r.p), completionTokens: Number(r.c) }));

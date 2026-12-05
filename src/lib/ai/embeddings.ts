@@ -28,6 +28,19 @@ const BATCH_SIZE = 96
 
 interface EmbeddingResponse {
   data?: { embedding?: number[]; index?: number }[]
+  usage?: { prompt_tokens?: number; total_tokens?: number }
+}
+
+/** Tokens the provider billed across an embedTexts call, filled batch by batch (so a later batch's failure still counts the earlier ones). */
+export interface EmbeddingUsage {
+  tokens: number
+}
+
+/** A batch's billed tokens: the provider's count, else characters / 4. */
+export function batchTokens(data: EmbeddingResponse | null, batch: readonly string[]): number {
+  const reported = Number(data?.usage?.total_tokens ?? data?.usage?.prompt_tokens)
+  if (Number.isFinite(reported) && reported >= 0) return Math.round(reported)
+  return batch.reduce((n, text) => n + Math.ceil(text.length / 4), 0)
 }
 
 /** Format a vector for a pgvector column / RPC param: `[0.1,0.2,...]`.
@@ -40,17 +53,23 @@ export function toVectorLiteral(embedding: number[]): string {
 /**
  * Embed a list of strings, preserving input order. Batched; throws
  * `AiError` on provider/network failure so callers can decide whether
- * to degrade (retrieval) or surface (ingest).
+ * to degrade (retrieval) or surface (ingest). `usage`, when given, gets the
+ * tokens of every batch the provider answered (for the embedding usage row).
  */
 export async function embedTexts(
   apiKey: string,
   inputs: string[],
+  usage?: EmbeddingUsage,
 ): Promise<number[][]> {
   if (inputs.length === 0) return []
   // Deployment kill switch and dry-run guard, before any request.
   assertProviderCallAllowed()
   const fake = testTransport()
-  if (fake) return fake.embed(inputs)
+  if (fake) {
+    const vectors = await fake.embed(inputs)
+    if (usage) usage.tokens += batchTokens(null, inputs)
+    return vectors
+  }
   const timeoutMs = aiRequestTimeoutMs()
   const out: number[][] = []
 
@@ -77,6 +96,8 @@ export async function embedTexts(
     }
 
     const data = (await res.json().catch(() => null)) as EmbeddingResponse | null
+    // The provider billed this batch whether or not its body is usable.
+    if (usage) usage.tokens += batchTokens(data, batch)
     const rows = data?.data
     if (!rows || rows.length !== batch.length) {
       throw new AiError(t('ai.embeddingsMalformed'), {

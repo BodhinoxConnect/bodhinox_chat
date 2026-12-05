@@ -85,6 +85,10 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
+  // What an AI call cost is platform-only (ai_usage_log; the app role cannot read these columns either).
+  'cost_micro_usd',
+  'input_price',
+  'output_price',
 ]);
 const settings = new Set([
   'tags',
