@@ -94,6 +94,23 @@ export async function loadAiConfig(
 }
 
 /**
+ * Why loadAiConfig returned null, for the activity log: 'ai_off' when the
+ * master switch is off, 'not_configured' when it is on without a usable key.
+ * null when the deployment switch is off, the workspace never saved AI
+ * settings, or the read fails (nothing is recorded then). Reads no key.
+ */
+export async function aiUnavailableReason(db: DataClient, accountId: string): Promise<'ai_off' | 'not_configured' | null> {
+  if (!aiDeploymentEnabled()) return null
+  try {
+    const { data, error } = await db.from('ai_configs').select('is_active').eq('account_id', accountId).maybeSingle()
+    if (error || !data) return null
+    return (data as { is_active: boolean }).is_active ? 'not_configured' : 'ai_off'
+  } catch {
+    return null
+  }
+}
+
+/**
  * Load + decrypt just the embeddings key, independent of `is_active`.
  * Used by the knowledge-base ingest routes so the KB gets embedded (and
  * semantic search works) whenever an embeddings key is present, even if

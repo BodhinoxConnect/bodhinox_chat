@@ -1,6 +1,6 @@
 # OpenRouter agent setup
 
-In AI Agents → Setup, select **OpenRouter — free models**. The preset uses the
+In AI Agents → Setup, select **OpenRouter**. The preset uses the
 existing OpenAI-compatible adapter at `https://openrouter.ai/api/v1`; no new
 database schema or environment variable is needed.
 
@@ -11,11 +11,26 @@ never the key. Do not place a real key in source files or public environment
 variables. Changing a compatible API endpoint requires entering its key again.
 
 The default `openrouter/free` selects an available free model automatically.
-The Free models list loads current free text models from OpenRouter's public
-catalogue without sending the account key. If the list is unavailable, the
-automatic free router remains selectable. Manual model IDs remain supported;
-choose `openrouter/free` or a current `:free` ID to use free models. A manual
-paid model ID can incur charges; the app never automatically switches to it.
+The **OpenRouter models** list shows every text model in OpenRouter's public
+catalogue, paid and free, with its price in US dollars per million tokens
+(input / output) and its context size. Search by name or id, turn on **Free
+only** to see free models (marked Free; they may be slow or fail at busy
+times), pick a row to use it, or copy its id. The list is fetched without the
+account key and cached on the server for an hour. If it is unavailable, the
+automatic free router remains selectable. A model that is not listed can be
+typed in the model id box; any changed model is checked with a one-off test
+call before it is saved. Paid models are charged by OpenRouter to the key's
+account; the app never switches to a paid model by itself.
+
+Under handoff rules, choose when the AI should answer: **Answer more** (0.35,
+the default), **Balanced** (0.5) or **Only when sure** (0.65). An older saved
+value is shown as the nearest choice and kept until you pick one. The test chat
+beside each agent says what the live agent would do: "Would send", or "Would
+hand to a person" with the reason.
+
+If the AI switch or a channel's auto-reply switch is off, or AI is on without a
+usable model or key, AI → Activity shows a "skipped" entry once a day per
+conversation saying so, so a quiet agent is never a mystery.
 
 Save, open Playground, and send a test prompt. This uses the same configured
 provider, conversation history, knowledge retrieval, business prompt, and human

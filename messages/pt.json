@@ -5466,6 +5466,24 @@
       "saveFailed": "Falha ao salvar a moeda padrão",
       "saveSuccess": "Moeda padrão atualizada"
     },
+    "openRouterPicker": {
+      "title": "Modelos do OpenRouter",
+      "hint": "Os preços são em dólares americanos por milhão de tokens, entrada / saída, segundo o OpenRouter. Modelos gratuitos podem ser lentos ou falhar em horários de pico. Não está na lista? Digite o ID no campo do modelo.",
+      "loading": "Carregando modelos do OpenRouter…",
+      "unavailable": "A lista de modelos não está disponível agora. Você pode usar o modelo gratuito automático ou digitar um ID de modelo; ele é verificado com uma chamada de teste ao salvar.",
+      "search": "Buscar modelos",
+      "freeOnly": "Só gratuitos",
+      "free": "Grátis",
+      "automaticFree": "Modelo gratuito automático",
+      "mayBeSlow": "Pode ser lento ou falhar",
+      "price": "{input} entrada · {output} saída por 1M",
+      "context": "Contexto de {tokens} tokens",
+      "copyId": "Copiar ID do modelo {id}",
+      "copied": "ID do modelo copiado.",
+      "copyFailed": "Não foi possível copiar o ID do modelo.",
+      "noMatches": "Nenhum modelo corresponde.",
+      "showing": "Mostrando {shown} de {total}. Pesquise para filtrar a lista."
+    },
     "aiConfig": {
       "title": "Configuração do agente",
       "description": "Escolha OpenAI, Anthropic, uma API compatível com OpenAI ou Google Gemini. O Gemini usa GEMINI_API_KEY do servidor; os outros provedores usam a chave criptografada da conta. Isso alimenta rascunhos, respostas automáticas e o Playground.",
@@ -5509,11 +5527,6 @@
       "removeSuccess": "Configuração de IA removida.",
       "removeFailed": "Falha ao remover.",
       "providerOpenAiCompatible": "API compatível com OpenAI",
-      "freeModels": "Modelos gratuitos",
-      "automaticFreeModel": "Modelo gratuito automático (OpenRouter)",
-      "loadingFreeModels": "Carregando modelos gratuitos…",
-      "freeModelsUnavailable": "A lista está indisponível. Use openrouter/free ou insira um modelo :free atual acima.",
-      "openRouterHint": "Estas opções usam modelos gratuitos. IDs manuais podem ter um preço. Modelos gratuitos têm limites e podem ficar indisponíveis. A chave é criptografada nas configurações, nunca no código-fonte.",
       "baseUrl": "URL base",
       "baseUrlHint": "URL base da API compatível com OpenAI, por exemplo https://api.groq.com/openai/v1. O caminho /chat/completions é adicionado automaticamente, a menos que você informe esse caminho.",
       "missingBaseUrl": "Informe a URL base da API compatível com OpenAI.",
@@ -7017,7 +7030,10 @@
         "no_agent": "Nenhum agente está ligado para este canal neste horário",
         "no_knowledge": "Nada no conhecimento correspondeu",
         "workspace_ai_cap": "Limite mensal de tokens de IA atingido",
-        "plan_feature": "O plano não inclui respostas com IA"
+        "plan_feature": "O plano não inclui respostas com IA",
+        "ai_off": "A IA está desligada",
+        "channel_off": "As respostas com IA estão desligadas neste canal",
+        "not_configured": "A IA ainda não está configurada (sem modelo ou chave)"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -13937,8 +13953,6 @@
       "keywordsPlaceholder": "reembolso, gerente, reclamação",
       "lowConfidence": "Transferir quando o agente não tiver certeza",
       "lowConfidenceHint": "Perguntas que ele não sabe responder vão para uma pessoa e aparecem em Aprendizados.",
-      "threshold": "Confiança necessária para responder: {value}%",
-      "thresholdHint": "Em 50%, decide o próprio julgamento do agente. Valores mais altos também exigem uma correspondência próxima na base de conhecimento e transferem com mais frequência. Quando nada na base de conhecimento corresponde, decide apenas o julgamento do agente.",
       "maxTurns": "Transferir após esta quantidade de respostas da IA",
       "maxTurnsHint": "0 significa sem limite.",
       "noKnowledge": "Transferir quando nada no conhecimento corresponde",
@@ -19626,6 +19640,30 @@
       "expireNow": "Expirar agora"
     }
   },
+  "AiConfidence": {
+    "label": "Quando a IA deve responder?",
+    "choices": {
+      "answer_more": "Responder mais",
+      "balanced": "Equilibrado",
+      "only_when_sure": "Só quando tiver certeza"
+    },
+    "hints": {
+      "answer_more": "Responde sempre que encontra algo útil. Menos transferências.",
+      "balanced": "Responde quando seu conhecimento apoia bem a resposta.",
+      "only_when_sure": "Responde só quando seu conhecimento apoia claramente a resposta. Mais conversas vão para uma pessoa."
+    },
+    "outcome": {
+      "wouldSend": "Seria enviada",
+      "lowScore": "Passaria para uma pessoa: resposta pouco apoiada pelo seu conhecimento",
+      "keyword": "Passaria para uma pessoa: o cliente usou uma palavra de transferência",
+      "turns": "Passaria para uma pessoa: o limite de respostas da IA foi atingido",
+      "noKnowledge": "Passaria para uma pessoa: nada no seu conhecimento correspondeu",
+      "noAnswer": "Passaria para uma pessoa: a IA não sabia a resposta",
+      "modelAsked": "Passaria para uma pessoa: a IA pediu uma pessoa",
+      "empty": "Passaria para uma pessoa: a IA escreveu uma resposta vazia",
+      "unsure": "Passaria para uma pessoa: a IA não tinha certeza"
+    }
+  },
   "AiStudio": {
     "title": "IA",
     "description": "Agentes que respondem por você, o que eles sabem e como estão se saindo.",
@@ -19781,11 +19819,6 @@
       "from": "Fonte: {source}",
       "typing": "O agente está digitando",
       "handoverReply": "Vou chamar um colega que pode ajudar com isso. Ele vai responder aqui em breve.",
-      "handoff": {
-        "keyword": "Transferido para uma pessoa: o cliente usou uma palavra de transferência",
-        "turns": "Transferido para uma pessoa após o limite de respostas",
-        "unsure": "Transferido para uma pessoa: o agente não tinha certeza"
-      },
       "starters": {
         "sales1": "Quanto custa o plano anual?",
         "sales2": "Posso ver uma demonstração?",
