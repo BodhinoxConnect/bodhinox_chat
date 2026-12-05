@@ -7,11 +7,10 @@
 import { useEffect, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
-import { Bot, ChevronDown, PauseCircle } from 'lucide-react'
+import { Bot, PauseCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/data/client'
 import { authFetch } from '@/lib/auth/client'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -51,7 +50,7 @@ async function loadMemberName(userId: string): Promise<string | null> {
   }
 }
 
-export function BotPauseControl({ conversationId, paused: initial, compact = false }: { conversationId: string; paused: boolean; /** Only a chip with its menu, for the panel's status row. */ compact?: boolean }) {
+export function BotPauseControl({ conversationId, paused: initial }: { conversationId: string; paused: boolean }) {
   const t = useTranslations('Inbox.pause')
   const format = useFormatter()
   const { canSendMessages } = useAuth()
@@ -105,6 +104,10 @@ export function BotPauseControl({ conversationId, paused: initial, compact = fal
   const when = state.until
     ? t('until', { time: format.dateTime(new Date(state.until), { dateStyle: 'medium', timeStyle: 'short' }) })
     : t('untilResumed')
+  const sameDay = state.until ? new Date(state.until).toDateString() === new Date().toDateString() : false
+  const shortWhen = `${t('pausedShort')} · ${state.until
+    ? t('until', { time: format.dateTime(new Date(state.until), sameDay ? { timeStyle: 'short' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })
+    : t('untilResumed')}`
   // The pause menu: a heading, the timed lengths as a two-column grid of tiles,
   // "Until I resume" across the bottom, then the whole-contact switch.
   const pauseItems = (
@@ -134,86 +137,65 @@ export function BotPauseControl({ conversationId, paused: initial, compact = fal
     </>
   )
 
-  // The status row's chip: "Automation on ▾" (the pause menu) or "Automation paused ▾" (Resume).
-  if (compact) {
-    const detail = state.paused ? `${who} · ${when}` : t('running')
-    const chip = cn(
-      'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50',
-      state.paused ? 'bg-amber-500/14 text-amber-800 dark:text-amber-300' : 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
-    )
-    const body = (
-      <>
-        {state.paused ? <PauseCircle className="size-3" aria-hidden /> : <Bot className="size-3" aria-hidden />}
-        {state.paused ? t('chipPaused') : t('chipOn')}
-      </>
-    )
-    return (
-      <span data-bot-paused={state.paused ? 'true' : 'false'} data-panel-section="automation" className="contents">
-        <span role="status" className="sr-only">{tPanel('automation')}: {detail}</span>
-        {canSendMessages ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger disabled={busy} aria-label={`${tPanel('automation')}: ${detail}`} title={`${tPanel('automation')} · ${detail}`} className={chip}>
-              {body}
-              <ChevronDown className="size-3 opacity-60" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64 p-1.5">
-              {state.paused ? (
-                <DropdownMenuItem onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}>
-                  <Bot className="size-4" aria-hidden />
-                  {t('resume')}
-                </DropdownMenuItem>
-              ) : pauseItems}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <span title={`${tPanel('automation')} · ${detail}`} className={chip}>{body}</span>
-        )}
-      </span>
-    )
-  }
-
-  // One status row, like Consent above it: icon tile, title and state, and the action on the right.
+  // One settings row, like Consent above it: a small tile, "Automation" with a short state
+  // line, and an on/off switch. Switching off opens the pause lengths; switching on resumes.
+  // Who paused it, and the full end time, show on hover.
+  const detail = state.paused ? `${who} · ${when}` : t('running')
+  const track = (on: boolean) => (
+    <span
+      aria-hidden
+      className={cn(
+        'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200',
+        on ? 'bg-primary' : 'bg-amber-500/80'
+      )}
+    >
+      <span className={cn('bg-card block size-4 rounded-full shadow-sm transition-transform duration-200', on && 'translate-x-4')} />
+    </span>
+  )
+  const switchClass = 'inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 disabled:opacity-50'
   return (
-    <div className="flex min-w-0 items-center gap-3" data-bot-paused={state.paused ? 'true' : 'false'}>
+    <div className="flex min-h-9 min-w-0 items-center gap-2" data-bot-paused={state.paused ? 'true' : 'false'}>
       <span
         aria-hidden
         className={cn(
-          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+          'flex size-6 shrink-0 items-center justify-center rounded-md',
           state.paused ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400' : 'bg-primary/10 text-primary'
         )}
       >
-        {state.paused ? <PauseCircle className="size-4" /> : <Bot className="size-4" />}
+        {state.paused ? <PauseCircle className="size-3.5" /> : <Bot className="size-3.5" />}
       </span>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-[13px] leading-5 font-semibold" title={tPanel('automationHint')}>{tPanel('automation')}</h3>
-        <p
-          role="status"
-          title={state.paused ? `${who} · ${when}` : undefined}
-          className={cn('line-clamp-2 text-[12px] leading-4', state.paused ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}
-        >
-          {state.paused ? `${who} · ${when}` : t('running')}
+      <div className="min-w-0 flex-1" title={detail}>
+        <h3 className="text-[13px] leading-[18px] font-semibold" title={tPanel('automationHint')}>{tPanel('automation')}</h3>
+        <p className={cn('truncate text-[11px] leading-4', state.paused ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+          {state.paused ? shortWhen : t('running')}
         </p>
+        <span role="status" className="sr-only">{detail}</span>
       </div>
-      {state.paused ? (
-        <Button variant="outline" size="sm" className="h-7 shrink-0 rounded-lg px-2.5 text-[12px]" disabled={busy || !canSendMessages}
-          onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}>
-          {t('resume')}
-        </Button>
-      ) : canSendMessages ? (
+      {!canSendMessages ? (
+        track(!state.paused)
+      ) : state.paused ? (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={false}
+          aria-label={`${tPanel('automation')}: ${t('resume')}`}
+          title={t('resume')}
+          disabled={busy}
+          onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}
+          className={switchClass}
+        >
+          {track(false)}
+        </button>
+      ) : (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={busy}
-            aria-label={t('pause')}
-            className="hover:bg-muted border-border inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium transition-colors duration-150 disabled:opacity-50"
-          >
-            {t('pauseShort')}
-            <ChevronDown className="text-muted-foreground size-3.5" aria-hidden />
+          <DropdownMenuTrigger disabled={busy} aria-label={t('pause')} title={t('pause')} className={switchClass}>
+            {track(true)}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64 p-1.5">
             {pauseItems}
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : null}
+      )}
     </div>
   )
 }

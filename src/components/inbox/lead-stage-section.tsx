@@ -6,7 +6,9 @@
 // board, the deal card and automations all see the same change.
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Flag } from 'lucide-react';
+import { ChevronDown, Flag } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { PANEL_SUBHEAD, PanelIcon } from '@/components/inbox/panel-icon';
 import { createClient } from '@/lib/data/client';
@@ -65,24 +67,75 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
     toast.success(t('leadStageMoved', { stage: stages.find((s) => s.id === stageId)?.name ?? '' }));
   }
 
+  // Each open lead as a stage tracker: the stage name and "3 of 5" (the menu to move it), over a
+  // bar of one segment per stage, filled up to the current one.
   const pickers = (
     <ul className="space-y-2">
-      {deals.map((deal) => (
-        <li key={deal.id}>
-          {deals.length > 1 && <span className="text-muted-foreground mb-1 block truncate text-[11px]">{deal.title}</span>}
-          <select
-            aria-label={deals.length > 1 ? `${t('leadStage')}: ${deal.title}` : t('leadStage')}
-            value={deal.stage_id}
-            disabled={!canMove || busyId === deal.id}
-            onChange={(event) => void move(deal, event.target.value)}
-            className="border-border bg-muted text-foreground focus-visible:ring-ring/50 h-9 w-full cursor-pointer rounded-lg border px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {stages.filter((s) => s.pipeline_id === deal.pipeline_id).map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-        </li>
-      ))}
+      {deals.map((deal) => {
+        const path = stages.filter((s) => s.pipeline_id === deal.pipeline_id);
+        const at = Math.max(0, path.findIndex((s) => s.id === deal.stage_id));
+        const current = path[at];
+        const label = deals.length > 1 ? `${t('leadStage')}: ${deal.title}` : t('leadStage');
+        const busy = busyId === deal.id;
+        const face = (
+          <>
+            <span className="flex w-full items-center gap-2">
+              <span className="min-w-0 flex-1 text-left">
+                {deals.length > 1 && <span className="text-muted-foreground block truncate text-[11px] font-normal">{deal.title}</span>}
+                <span className="block truncate text-[13px] font-semibold">{current?.name ?? '—'}</span>
+              </span>
+              <span className="text-muted-foreground shrink-0 text-[11px] font-medium tabular-nums">
+                {t('stageOf', { n: at + 1, total: path.length })}
+              </span>
+              {canMove && <ChevronDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden />}
+            </span>
+            <span aria-hidden className="mt-2 flex w-full gap-1">
+              {path.map((s, i) => (
+                <span
+                  key={s.id}
+                  className={cn('h-1 flex-1 rounded-full transition-colors duration-300', i <= at ? 'bg-violet-500' : 'bg-muted-foreground/15')}
+                />
+              ))}
+            </span>
+          </>
+        );
+        const card = 'bg-card ring-border/80 block w-full rounded-xl px-3 py-2.5 ring-1';
+        return (
+          <li key={deal.id} data-lead-stage={current?.id}>
+            {canMove ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`${label}: ${current?.name ?? ''}`}
+                  disabled={busy}
+                  className={cn(card, 'hover:ring-border cursor-pointer transition-shadow duration-150 outline-none hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-wait disabled:opacity-70')}
+                >
+                  {face}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-56">
+                  <DropdownMenuRadioGroup value={deal.stage_id} onValueChange={(value) => void move(deal, String(value))}>
+                    {path.map((s, i) => (
+                      <DropdownMenuRadioItem key={s.id} value={s.id}>
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold tabular-nums',
+                            i < at ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300' : i === at ? 'bg-violet-500 text-white' : 'bg-muted text-muted-foreground'
+                          )}
+                        >
+                          {i + 1}
+                        </span>
+                        <span className="truncate">{s.name}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <div role="group" aria-label={`${label}: ${current?.name ?? ''}`} className={card}>{face}</div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 

@@ -48,8 +48,6 @@ interface ConsentSectionProps {
   contact: Contact;
   canEdit: boolean;
   onChanged: (fields: ConsentFields) => void;
-  /** Only the state chip (its menu and the confirm step), for the panel's status row. */
-  compact?: boolean;
 }
 
 /**
@@ -57,7 +55,7 @@ interface ConsentSectionProps {
  * and the agent's opt-in / opt-out. Recording an opt-in asks for confirmation,
  * since it allows templates and broadcasts to this customer.
  */
-export function ConsentSection({ contact, canEdit, onChanged, compact = false }: ConsentSectionProps) {
+export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionProps) {
   const t = useTranslations('Inbox.consent');
   const format = useFormatter();
   const view = consentView(contact);
@@ -110,7 +108,7 @@ export function ConsentSection({ contact, canEdit, onChanged, compact = false }:
   const Icon = TILE_ICON[view.status];
 
   const menuItems = (
-    <DropdownMenuContent align={compact ? 'start' : 'end'}>
+    <DropdownMenuContent align="end">
       {view.status !== 'opted_in' && (
         <DropdownMenuItem onClick={() => setTimeout(openConfirm, 0)}>
           <CheckCircle2 className="size-4" aria-hidden />
@@ -126,7 +124,7 @@ export function ConsentSection({ contact, canEdit, onChanged, compact = false }:
     </DropdownMenuContent>
   );
   const confirmBox = canEdit && confirming ? (
-    <div role="group" aria-label={t('recordOptIn')} aria-describedby="consent-confirm-text" className={cn('bg-muted/60 rounded-xl p-3', compact ? 'basis-full' : 'mt-3')}>
+    <div role="group" aria-label={t('recordOptIn')} aria-describedby="consent-confirm-text" className={'bg-muted/60 mt-3 rounded-xl p-3'}>
       <p id="consent-confirm-text" className="text-[13px] leading-5">{t('confirmOptIn')}</p>
       <div className="mt-2.5 flex gap-2">
         <button
@@ -151,62 +149,35 @@ export function ConsentSection({ contact, canEdit, onChanged, compact = false }:
     </div>
   ) : null;
 
-  // The status row's chip: "Opted in ▾", the since-when on hover; the menu changes it.
-  if (compact) {
-    const chip = 'h-7 gap-1.5 px-2.5 text-[12px]';
-    return (
-      <section aria-labelledby="consent-title" data-consent-section={view.status} className="contents">
-        <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="sr-only">{t('title')}</h3>
-        {canEdit && !confirming ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              ref={optInRef}
-              disabled={busy}
-              aria-label={`${t('title')}: ${t(LABEL[view.status])}`}
-              title={`${t('title')} · ${caption}`}
-              className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
-            >
-              <ConsentChip contact={contact} className={chip} trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
-            </DropdownMenuTrigger>
-            {menuItems}
-          </DropdownMenu>
-        ) : (
-          <span title={`${t('title')} · ${caption}`} className="inline-flex"><ConsentChip contact={contact} className={chip} /></span>
-        )}
-        {confirmBox}
-      </section>
-    );
-  }
-
-  // One status row: icon tile, title and since-when, and the state on the right. The state
-  // is also the menu for changing it; recording an opt-in still asks for confirmation below.
+  // One settings row, like the panel's section headers: a small tile, the title with its
+  // since-when line, and the state on the right as the menu for changing it. Recording an
+  // opt-in still asks for confirmation below.
   return (
     <section aria-labelledby="consent-title" data-consent-section={view.status}>
-      <div className="flex min-w-0 items-center gap-3">
-        <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', TILE[view.status])}>
-          <Icon className="size-4" />
+      <div className="flex min-h-9 min-w-0 items-center gap-2">
+        <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TILE[view.status])}>
+          <Icon className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="text-[13px] leading-5 font-semibold outline-none" title={t(`hint.${view.status}`)}>
+          <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="text-[13px] leading-[18px] font-semibold outline-none" title={t(`hint.${view.status}`)}>
             {t('title')}
           </h3>
-          <p className="text-muted-foreground line-clamp-2 text-[12px] leading-4" title={caption}>{caption}</p>
+          <p className="text-muted-foreground truncate text-[11px] leading-4" title={caption}>{caption}</p>
         </div>
         {canEdit && !confirming ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               ref={optInRef}
               disabled={busy}
-              aria-label={t('title')}
+              aria-label={`${t('title')}: ${t(LABEL[view.status])}`}
               className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
             >
-              <ConsentChip contact={contact} className="pr-1.5" />
-              <span className="sr-only">{t(LABEL[view.status])}</span>
+              <ConsentChip contact={contact} className="h-6 pr-1.5" trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
             </DropdownMenuTrigger>
             {menuItems}
           </DropdownMenu>
         ) : (
-          <ConsentChip contact={contact} />
+          <ConsentChip contact={contact} className="h-6" />
         )}
       </div>
       {confirmBox}

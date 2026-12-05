@@ -73,7 +73,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .32); backdrop-filter: blur(3px); }
 [data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
-[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px #0000000a, 0 12px 40px rgb(0 0 0 / .14); }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
 [data-slot="table-head"] { color: var(--muted-foreground); font-size: .68rem; letter-spacing: .06em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }

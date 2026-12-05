@@ -381,12 +381,13 @@ export function ContactSidebar({
           )}
           {data && (
             <>
-              {/* Status: WhatsApp opt-in and automation as two chips on one line, each its own menu.
-                  An Instagram chat shows its own subscription under Instagram facts. */}
+              {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
+                  its since/until line and its action. An Instagram chat shows its own
+                  subscription under Instagram facts. */}
               {(channel !== 'instagram' || conversationId) && (
-                <section data-panel-section="status" aria-label={t('status')} className="flex flex-wrap items-center gap-1.5 !py-2.5">
+                <section data-panel-section="status" aria-label={t('status')} className="!py-2.5">
+                  <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
                   {channel !== 'instagram' && <ConsentSection
-                    compact
                     contact={current}
                     canEdit={canSendMessages}
                     onChanged={(fields) => {
@@ -395,8 +396,9 @@ export function ContactSidebar({
                     }}
                   />}
                   {conversationId && (
-                    <BotPauseControl compact key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
+                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
                   )}
+                  </div>
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
