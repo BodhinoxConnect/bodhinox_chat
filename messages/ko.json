@@ -547,6 +547,7 @@
       "senderAutomation": "자동화",
       "senderTeam": "우리 팀",
       "senderFormerMember": "이전 멤버",
+      "steppedIn": "{by} 님이 개입함 · {owner} 님이 담당 중인 채팅",
       "moreActions": "더 보기",
       "newMessage": "새 메시지",
       "markedUnread": "읽지 않음으로 표시했습니다",

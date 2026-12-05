@@ -82,6 +82,7 @@ import {
   Eye,
   Star,
   Clock,
+  Hand,
   UserMinus,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
@@ -247,6 +248,41 @@ export function buildTimeline(
   return items;
 }
 
+/**
+ * Replies a teammate sent while the chat was assigned to someone else, for the
+ * team's "stepped in" line. The assignee at each message comes from the
+ * assignment history; only the first message of each run by the same teammate
+ * is marked. Unknown history (no event before the message) marks nothing.
+ */
+export function steppedInMessages(
+  messages: readonly Message[],
+  events: readonly HandlingEvent[]
+): Map<string, { ownerId: string; ownerName: string | null }> {
+  const changes = events
+    .filter((e) => e.kind === 'assigned' || e.kind === 'unassigned')
+    .map((e) => ({ at: Date.parse(e.at), owner: e.kind === 'assigned' ? e.to : null }))
+    .sort((a, b) => a.at - b.at);
+  const marked = new Map<string, { ownerId: string; ownerName: string | null }>();
+  let runKey: string | null = null;
+  for (const message of messages) {
+    if (message.sender_type !== 'agent' || !message.sender_id) continue;
+    const at = Date.parse(message.created_at);
+    let owner: (typeof changes)[number]['owner'] = null;
+    for (const change of changes) {
+      if (change.at > at) break;
+      owner = change.owner;
+    }
+    if (!owner || owner.id === message.sender_id) {
+      runKey = null;
+      continue;
+    }
+    const key = `${message.sender_id}|${owner.id}`;
+    if (key !== runKey) marked.set(message.id, { ownerId: owner.id, ownerName: owner.name });
+    runKey = key;
+  }
+  return marked;
+}
+
 /** Remembered per browser: whether the thread hides its system event lines. */
 const HIDE_SYSTEM_KEY = 'inbox.hideSystemEvents';
 
@@ -365,7 +401,8 @@ export function MessageThread({
   const handlingAssignee = conversation?.assigned_agent_id ?? null;
   const handlingStatus = conversation?.status ?? null;
   useEffect(() => {
-    if (!handlingFor || hideSystem) return;
+    // Loaded even while system lines are hidden: the "stepped in" line reads the assignments too.
+    if (!handlingFor) return;
     let cancelled = false;
     authFetch(`/api/conversations/${encodeURIComponent(handlingFor)}/handling`, { cache: 'no-store' })
       .then(async (res) => {
@@ -376,7 +413,7 @@ export function MessageThread({
     return () => {
       cancelled = true;
     };
-  }, [handlingFor, handlingAssignee, handlingStatus, resyncToken, hideSystem]);
+  }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -1433,7 +1470,9 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const contactBlocked = !!contact.blocked_at;
-  const systemEvents = !hideSystem && handling && handling.conversationId === conversationId ? handling.events : [];
+  const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
+  const systemEvents = hideSystem ? [] : handlingEvents;
+  const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
     buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents)
   );
@@ -2001,7 +2040,8 @@ export function MessageThread({
                     const label = senderLabel(msg);
                     const before = index > 0 ? group.items[index - 1] : null;
                     const previous = before?.kind === 'message' ? before.message : null;
-                    const showSender = label !== null && (!previous || senderLabel(previous) !== label);
+                    const stepIn = steppedIn.get(msg.id);
+                    const showSender = label !== null && (!!stepIn || !previous || senderLabel(previous) !== label);
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
@@ -2034,6 +2074,22 @@ export function MessageThread({
                         key={msg.id}
                         {...{ [MESSAGE_ID_ATTRIBUTE]: msg.id }}
                       >
+                      {/* Team-only: someone replied in a chat a teammate is handling. */}
+                      {stepIn && (
+                        <div data-stepped-in className="my-1.5 flex items-center gap-2">
+                          <span aria-hidden className="h-px flex-1 bg-amber-300/60 dark:bg-amber-500/30" />
+                          <span className="inline-flex max-w-[80%] items-center gap-1.5 truncate rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                            <Hand className="size-3 shrink-0" aria-hidden />
+                            <span className="truncate">
+                              {t('steppedIn', {
+                                by: msg.sender_id === user?.id ? t('you') : (label ?? t('senderTeam')),
+                                owner: memberNames.get(stepIn.ownerId) || stepIn.ownerName || t('senderFormerMember'),
+                              })}
+                            </span>
+                          </span>
+                          <span aria-hidden className="h-px flex-1 bg-amber-300/60 dark:bg-amber-500/30" />
+                        </div>
+                      )}
                       {showSender && (
                         <p className="studio-sender text-muted-foreground mb-0.5 truncate pr-2 text-right text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
                           {label}

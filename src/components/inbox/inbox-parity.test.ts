@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Message, QuickReply } from '@/types';
 import { matchQuickReplies, slashQuery } from './composer-extras';
 import { parseLocationForm } from './location-dialog';
-import { buildTimeline } from './message-thread';
+import { buildTimeline, steppedInMessages } from './message-thread';
 import { contactSearchTerm } from './new-message-dialog';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
@@ -80,6 +80,30 @@ describe('thread timeline', () => {
   it('holds back system events older than the loaded history', () => {
     const items = buildTimeline([msg('m1', '2026-11-13T10:00:00Z')], [], true, [event('old', '2026-11-12T09:00:00Z')]);
     expect(items.map((i) => i.kind)).toEqual(['message']);
+  });
+});
+
+describe('stepped-in replies', () => {
+  const reply = (id: string, at: string, sender: string) => ({ id, created_at: at, conversation_id: 'c', sender_type: 'agent', sender_id: sender, content_type: 'text', status: 'sent' }) as Message;
+  const assign = (at: string, to: string | null): HandlingEvent => ({ id: at, kind: to ? 'assigned' : 'unassigned', from: null, to: to ? { id: to, name: to } : null, actor: null, at });
+  const events = [assign('2026-11-13T10:00:00Z', 'farah'), assign('2026-11-13T11:00:00Z', null)];
+
+  it('marks the first reply of each run by a teammate who is not the assignee', () => {
+    const marked = steppedInMessages([
+      reply('before', '2026-11-13T09:00:00Z', 'rohit'),
+      reply('own', '2026-11-13T10:01:00Z', 'farah'),
+      reply('r1', '2026-11-13T10:02:00Z', 'rohit'),
+      reply('r2', '2026-11-13T10:03:00Z', 'rohit'),
+      reply('own2', '2026-11-13T10:04:00Z', 'farah'),
+      reply('r3', '2026-11-13T10:05:00Z', 'rohit'),
+      reply('after', '2026-11-13T11:01:00Z', 'rohit'),
+    ], events);
+    expect([...marked.keys()]).toEqual(['r1', 'r3']);
+    expect(marked.get('r1')).toEqual({ ownerId: 'farah', ownerName: 'farah' });
+  });
+
+  it('marks nothing without assignment history', () => {
+    expect(steppedInMessages([reply('r1', '2026-11-13T10:02:00Z', 'rohit')], []).size).toBe(0);
   });
 });
 

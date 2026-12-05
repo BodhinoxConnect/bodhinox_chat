@@ -547,6 +547,7 @@
       "senderAutomation": "Automação",
       "senderTeam": "Sua equipe",
       "senderFormerMember": "Ex-membro",
+      "steppedIn": "{by} interveio · {owner} está atendendo este chat",
       "moreActions": "Mais ações",
       "newMessage": "Nova mensagem",
       "markedUnread": "Marcada como não lida",
