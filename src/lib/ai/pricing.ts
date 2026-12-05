@@ -14,11 +14,11 @@ import type { PrismaClient } from '@prisma/client'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant'
 import { logAiEvent } from './log'
-import type { AiUsageMode } from './types'
+import type { AiKeySource, AiUsageMode } from './types'
 
 export type AiPriceKind = 'chat' | 'embedding'
 /** Whose key paid the provider: a Bodhinox key, or the workspace's own. */
-export type AiKeySource = 'platform' | 'workspace'
+export type { AiKeySource }
 
 export interface ModelPrice {
   provider: string

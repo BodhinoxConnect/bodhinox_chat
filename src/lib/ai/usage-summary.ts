@@ -82,11 +82,11 @@ export async function aiUsageMonthGroups(tx: TenantTransaction, accountId: strin
   return aiUsageGroups(tx, accountId, await billingMonthStart(tx), BILLING_TIME_ZONE)
 }
 
-/** The key the workspace's chat runs on now (Gemini uses the operator's server key). */
+/** The key the workspace's chat runs on now: Bodhinox AI or Gemini's server key ('platform'), or its own. */
 async function currentKey(tx: TenantTransaction, accountId: string): Promise<UsageKey> {
-  const [row] = await tx.$queryRaw<{ provider: string }[]>`SELECT provider FROM ai_configs WHERE account_id=${accountId}::uuid`
+  const [row] = await tx.$queryRaw<{ provider: string; key_mode: string }[]>`SELECT provider, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`
   if (!row) return 'none'
-  return row.provider === 'gemini' ? 'platform' : 'workspace'
+  return row.key_mode === 'managed' || row.provider === 'gemini' ? 'platform' : 'workspace'
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: BILLING_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })

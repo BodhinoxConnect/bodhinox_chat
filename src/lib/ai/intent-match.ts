@@ -113,7 +113,7 @@ async function classify(accountId: string, messageId: string, text: string, cand
       let reservation;
       try {
         // One meter per inbound message, however often it is replayed.
-        reservation = await reserveAi(accountId, `intent:${messageId}`, { site: 'intent_match', tokens: chatTokenEstimate(systemPrompt, messages, 16) });
+        reservation = await reserveAi(accountId, `intent:${messageId}`, { site: 'intent_match', tokens: chatTokenEstimate(systemPrompt, messages, 16), keySource: config.keySource });
       } catch (error) {
         if (error instanceof PlanLimitError) return { flow_id: null };
         throw error;

@@ -117,7 +117,7 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
     try {
       const res = await authFetch('/api/ai/config');
       const config = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok || !config.configured) {
+      if (!res.ok) {
         toast.error(t('review.providerMissing'));
         onOpenProvider?.();
         return;
@@ -125,8 +125,9 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
       const enable = await authFetch('/api/ai/config', {
         method: 'POST',
         headers: JSON_HEADERS,
-        // Resend the stored settings unchanged (the key is reused server-side) with auto-reply on.
-        body: JSON.stringify({
+        // Never set up: Bodhinox AI (the server picks it for a first save without a key).
+        // Otherwise resend the stored settings unchanged (the key is reused server-side) with auto-reply on.
+        body: JSON.stringify(!config.configured ? { key_mode: 'managed', is_active: true, auto_reply_enabled: true } : {
           provider: config.provider,
           model: config.model,
           base_url: config.base_url ?? null,

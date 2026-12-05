@@ -734,6 +734,8 @@ model ai_configs {
   instagram_ai_comments_enabled Boolean @default(false)
   instagram_ai_comments_auto_approve Boolean @default(false)
   instagram_ai_comments_daily_cap Int @default(50)
+  /// 20270115000000: 'own' (the workspace's provider and key) or 'managed' (Bodhinox AI, the platform chat settings).
+  key_mode String @default("own")
   @@unique([account_id, id])
 }
 

@@ -1,7 +1,8 @@
 // GET /api/platform/ai (super_admin: permission 'ai_settings'; 404 for everyone else and without
 //   PLATFORM_DATABASE_URL) - 200 { settings, envFallback }: per kind (chat, embedding) the provider,
 //   model, endpoint, status, whether a key is set and its last 4 characters, who changed it and when;
-//   envFallback says whether the environment holds a key for a kind with no row. Never a key.
+//   envFallback says whether the environment holds a key for a kind with no row; chatFailures lists the
+//   last 7 days' failed Bodhinox AI chat calls per workspace, day and reason code (no content). Never a key.
 // PUT /api/platform/ai (same, MFA-recent, CSRF-checked, rate-limited) - { kind, provider, model,
 //   baseUrl?, apiKey? (new key; omitted keeps the stored one), status, keepPreviousHours, reason }:
 //   when the result is active, one tiny real call with the new (or stored) key runs first and nothing is
@@ -15,7 +16,7 @@
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';
 import {
-  embeddingReindexCount, listPlatformAiSettings, parsePlatformAiSettings, platformAiEnvFallback, savePlatformAiSettings, storedPlatformAiKey,
+  embeddingReindexCount, listPlatformAiSettings, listPlatformChatFailures, parsePlatformAiSettings, platformAiEnvFallback, savePlatformAiSettings, storedPlatformAiKey,
   testPlatformAi,
 } from '@/lib/platform/ai';
 import { aiTestFailure } from './test-failure';
@@ -25,7 +26,8 @@ const noStore = { 'Cache-Control': 'no-store' };
 export async function GET(request: Request) {
   try {
     await requirePlatformAdmin(request, { permission: 'ai_settings' });
-    return NextResponse.json({ settings: await listPlatformAiSettings(), envFallback: platformAiEnvFallback() }, { headers: noStore });
+    const [settings, chatFailures] = await Promise.all([listPlatformAiSettings(), listPlatformChatFailures()]);
+    return NextResponse.json({ settings, envFallback: platformAiEnvFallback(), chatFailures }, { headers: noStore });
   } catch (error) {
     return platformErrorResponse(error);
   }

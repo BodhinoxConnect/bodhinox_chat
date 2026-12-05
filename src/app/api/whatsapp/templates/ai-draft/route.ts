@@ -65,7 +65,7 @@ export async function POST(request: Request) {
 
     // One AI message per request (its corrective retry included), held before
     // the first call and settled once with every call's tokens and log row.
-    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'writer', tokens: ROUTE_GENERATION_TOKENS })
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'writer', tokens: ROUTE_GENERATION_TOKENS, keySource: config.keySource })
     // Each completed call is logged as it returns, so a corrective retry that
     // throws still meters the first (billed) call.
     const logs: AiUsageLog[] = []

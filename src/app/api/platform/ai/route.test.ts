@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   assertMutation: vi.fn(async () => {}),
   limited: false,
   list: vi.fn(async (): Promise<unknown[]> => []),
+  failures: vi.fn(async (): Promise<unknown[]> => []),
   save: vi.fn(async (): Promise<unknown> => ({ changed: true, settings: {} })),
   stored: vi.fn(async (): Promise<string | null> => null),
   probe: vi.fn(async () => {}),
@@ -41,7 +42,7 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: (key: string) => ({ success
 vi.mock('@/lib/platform/db', () => ({ platformStaffRole: async () => h.staffRole, platformDbError: (e: unknown) => { throw e; } }));
 vi.mock('@/lib/platform/ai', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/platform/ai')>();
-  return { ...actual, listPlatformAiSettings: h.list, savePlatformAiSettings: h.save, storedPlatformAiKey: h.stored, testPlatformAi: h.probe,
+  return { ...actual, listPlatformAiSettings: h.list, listPlatformChatFailures: h.failures, savePlatformAiSettings: h.save, storedPlatformAiKey: h.stored, testPlatformAi: h.probe,
     embeddingReindexCount: h.count };
 });
 
@@ -80,9 +81,17 @@ describe('platform AI routes', () => {
     const res = await GET(new Request(url));
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ settings: [VIEW], envFallback: { chat: false, embedding: true } });
+    expect(JSON.parse(text)).toEqual({ settings: [VIEW], envFallback: { chat: false, embedding: true }, chatFailures: [] });
     expect(text).not.toContain(KEY);
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('lists failed Bodhinox AI chat calls by workspace, day and reason code only', async () => {
+    const row = { accountId: 'a1', workspaceName: 'Acme', day: '2027-01-15', code: 'invalid_key', failures: 3, firstAt: 'x', lastAt: 'y' };
+    h.failures.mockResolvedValueOnce([row]);
+    const body = await (await GET(new Request(url))).json();
+    expect(body.chatFailures).toEqual([row]);
+    expect(Object.keys(body.chatFailures[0]).sort()).toEqual(['accountId', 'code', 'day', 'failures', 'firstAt', 'lastAt', 'workspaceName']);
   });
 
   it('tests the new key, then saves with the session admin; the response carries no key', async () => {

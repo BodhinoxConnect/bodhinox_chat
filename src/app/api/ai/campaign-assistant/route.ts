@@ -72,7 +72,7 @@ export async function POST(request: Request) {
 
     // One AI message per request (a corrective retry included), held before the
     // first model call and settled once with every attempt's tokens.
-    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model })
+    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource })
     const { draft, issues } = await suggestCampaign({
       config,
       goal,

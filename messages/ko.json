@@ -5533,6 +5533,27 @@
         "unavailable": "이 기능을 켜려면 Instagram을 연결하세요."
       },
       "loading": "AI 설정을 불러오는 중…",
+      "setup": {
+        "choiceTitle": "AI 응답 방식",
+        "managedTitle": "Bodhinox AI",
+        "managedBadge": "요금제에 포함",
+        "managedBody": "설정할 것이 없습니다. AI 답변마다 요금제의 AI 크레딧을 사용합니다.",
+        "managedCredits": "요금제에 매월 AI 크레딧 {count}개",
+        "managedCreditsUnlimited": "요금제에 월간 AI 크레딧 한도가 없습니다",
+        "managedUnavailable": "Bodhinox AI를 아직 사용할 수 없습니다. 지금은 직접 제공업체를 사용하거나 나중에 다시 시도하세요.",
+        "managedNoPlan": "요금제에 AI 답변이 포함되어 있지 않습니다. Bodhinox AI를 사용하려면 요금제를 업그레이드하세요.",
+        "ownTitle": "내 제공업체 사용",
+        "ownBody": "OpenAI, Anthropic, Gemini, OpenRouter 또는 다른 제공업체를 내 키로 사용합니다. AI 크레딧을 쓰지 않으며 제공업체가 비용을 청구합니다.",
+        "privacyManaged": "답변을 작성하기 위해 고객 메시지가 {provider}(으)로 전송되며, {provider}은(는) Bodhinox의 하위 처리자로서 이를 처리합니다.",
+        "privacyOwn": "답변을 작성하기 위해 고객 메시지가 선택한 제공업체의 내 계정으로 전송됩니다.",
+        "providerNames": {
+          "anthropic": "Anthropic",
+          "openai": "OpenAI",
+          "openai_compatible": "Bodhinox의 AI 제공업체"
+        },
+        "helpersTitle": "도우미",
+        "helpersFooter": "받은편지함에서 팀을 돕는 기능입니다. AI가 이 내용을 고객에게 스스로 보내지 않습니다."
+      },
       "connectStep": "1단계 · 제공업체 연결",
       "connectedKeySaved": "연결됨 · 키 저장됨",
       "notConnected": "아직 연결되지 않았습니다. 제공업체를 선택하고 키를 추가한 뒤 연결을 테스트하세요.",
@@ -18128,6 +18149,14 @@
       },
       "reindexTitle": "워크스페이스 {count}개를 다시 색인합니다.",
       "reindexHelp": "해당 지식을 {model}(으)로 몇 개 문서씩 다시 임베딩합니다. 끝날 때까지 그 워크스페이스의 검색은 키워드를 사용합니다.",
+      "failures": {
+        "title": "Bodhinox AI 실패",
+        "help": "지난 7일 동안 플랫폼 채팅 키로 실패한 답변입니다(키 거부, 잔액 부족, 제공업체 장애). 해당 대화는 담당자에게 넘어갔습니다. 사유 코드만 표시하며 고객 내용은 없습니다.",
+        "none": "없음",
+        "count": "{count}행",
+        "reason": "{code} · 실패 {count}회",
+        "last": "마지막"
+      },
       "reindexConfirm": "확인하려면 {model}을(를) 입력하세요",
       "reindexQueued": "저장했습니다. 워크스페이스 {count}개의 다시 색인을 시작했습니다."
     },
@@ -21138,7 +21167,7 @@
     "loadFailed": "AI 사용량을 불러오지 못했습니다.",
     "key": {
       "platform": "Bodhinox AI (요금제에 포함)",
-      "workspace": "내 제공업체 키",
+      "workspace": "내 제공업체 키 (크레딧 사용 안 함)",
       "none": "AI가 아직 설정되지 않았습니다"
     },
     "keyHint": {
