@@ -1062,6 +1062,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             its share and pushes the contact-sidebar panel off-screen
             on the right. Issue #165. */}
         <div
+          // Below lg an open chat fills the screen: the app bar steps aside (studio.css).
+          data-mobile-thread={hasActiveConv ? '' : undefined}
           className={cn(
             'flex h-full min-w-0 flex-1 lg:flex',
             hasActiveConv ? 'flex' : 'hidden lg:flex'

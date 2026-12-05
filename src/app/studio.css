@@ -119,6 +119,10 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
+/* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
+@media (max-width: 1023px) {
+  .studio-shell:has([data-mobile-thread]) .studio-header { display: none; }
+}
 @media (max-width: 639px) {
   .studio-header { min-height: 64px; }
   [data-slot="dialog-content"] { max-width: calc(100vw - 1.5rem); }
