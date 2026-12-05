@@ -111,13 +111,12 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </span>
           )}
         </Link>
-        {/* Desktop: in the sidebar's account menu. */}
-        <ModeToggle className="lg:hidden" />
+        {/* Light / dark and the account menu sit in the top bar at every size (the sidebar keeps its own too). */}
+        <ModeToggle />
 
-        {/* The account menu lives in the sidebar on desktop; phones keep it here. */}
         <DropdownMenu>
           <DropdownMenuTrigger
-            className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none lg:hidden"
+            className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none"
             aria-label={t('openAccountMenu')}
           >
             <Avatar className="size-8">
