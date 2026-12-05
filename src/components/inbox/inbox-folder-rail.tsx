@@ -89,10 +89,14 @@ function useSectionFolds(): [
   return [folds, set];
 }
 
+/** Widths where the open rail still leaves the chat 480px (see useRailCollapsed). */
+const ROOMY_FOR_OPEN_RAIL = '(min-width: 1280px) and (max-width: 1365px), (min-width: 1536px)';
+
 /**
  * The rail's folded state, remembered in this browser. Without a stored choice it
- * starts open from 1280px: narrower, the rail beside the list and the contact
- * panel would squeeze the chat.
+ * starts open from 1280px, except from 1366px to 1535px where the contact panel
+ * opens beside the chat too: there the open rail would squeeze the chat below
+ * 480px, so it starts folded to icons. Narrower than 1280px it starts folded too.
  */
 export function useRailCollapsed(): [boolean, (next: boolean) => void] {
   const [collapsed, setCollapsed] = useState(false);
@@ -106,7 +110,7 @@ export function useRailCollapsed(): [boolean, (next: boolean) => void] {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice and screen are known only in the browser
     setCollapsed(
       stored === null
-        ? !window.matchMedia('(min-width: 1280px)').matches
+        ? !window.matchMedia(ROOMY_FOR_OPEN_RAIL).matches
         : stored === '1'
     );
   }, []);

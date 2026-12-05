@@ -1408,7 +1408,18 @@ export function ConversationList({
       triggerClassName="shrink-0 rounded-lg pointer-coarse:h-11"
     />
   );
-  // The header row: saved views live in the rail, message search in the search box.
+  // The member's saved views: the one place to save, apply or delete one (the rail lists existing views only).
+  const viewsMenu = (
+    <>
+      <Tooltip>
+        <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
+          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
+      </Tooltip>
+    </>
+  );
+  // The header row: message search sits in the search box.
   const headerPills = (
     <>
       {selectAll}
@@ -1416,6 +1427,7 @@ export function ConversationList({
       {unreadToggle}
       {channelMenu}
       {filterPicker}
+      {viewsMenu}
     </>
   );
   const toolbarPills = (
@@ -1425,12 +1437,7 @@ export function ConversationList({
       {unreadToggle}
       {channelMenu}
       {filterPicker}
-      <Tooltip>
-        <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
-          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
-      </Tooltip>
+      {viewsMenu}
       {headerAction}
     </>
   );
