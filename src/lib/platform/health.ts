@@ -7,7 +7,9 @@
 //
 // Platform: per-workspace attention counts (crm_platform_integration_health)
 // the job / webhook backlog (crm_platform_job_backlog) and recent failed jobs, each requeueable
-// (crm_platform_requeue_job, audited; never one whose provider outcome is uncertain). The platform key
+// (crm_platform_requeue_job, audited; never one whose provider outcome is uncertain) or dismissable
+// (crm_platform_dismiss_job: an audited acknowledgement of that failure; the job is never changed,
+// and dismissed failures are listed only when asked). The platform key
 // id is passed only while SaaS billing is configured, so the shared-key check
 // is a no-op without BILLING_RAZORPAY_* keys.
 
@@ -15,7 +17,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { PlatformAdmin, PlatformFailedJobRow, PlatformIntegrationHealthRow, PlatformJobBacklogRow } from '@/types/platform';
-import { platformFailedJobs, platformIntegrationHealth, platformJobBacklog, platformRequeueJob } from './db';
+import { platformDismissJob, platformFailedJobs, platformIntegrationHealth, platformJobBacklog, platformRequeueJob } from './db';
 
 export type IntegrationKind = 'whatsapp' | 'instagram' | 'meta_ads' | 'shopify' | 'woocommerce' | 'meetings' | 'courier' | 'razorpay';
 export type HealthState = 'ok' | 'attention' | 'disconnected';
@@ -117,16 +119,17 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
 export interface PlatformHealth {
   integrations: PlatformIntegrationHealthRow[];
   backlog: PlatformJobBacklogRow[];
-  /** Failed jobs of the last 7 days, newest first (at most 50), for requeue. */
+  /** Failed jobs of the last 7 days, newest first (at most 50), for requeue; dismissed ones only with includeDismissed. */
   failedJobs: PlatformFailedJobRow[];
   /** False when SaaS billing has no keys: the shared-key check did not run. */
   sharedKeyCheck: boolean;
 }
 
-export async function loadPlatformHealth(env: Record<string, string | undefined> = process.env): Promise<PlatformHealth> {
+export async function loadPlatformHealth(env: Record<string, string | undefined> = process.env, includeDismissed = false): Promise<PlatformHealth> {
   const configured = billingConfigured(env);
   const keyId = configured ? env.BILLING_RAZORPAY_KEY_ID?.trim() || null : null;
-  const [integrations, backlog, failedJobs] = await Promise.all([platformIntegrationHealth(keyId), platformJobBacklog(), platformFailedJobs()]);
+  const [integrations, backlog, failedJobs] = await Promise.all([platformIntegrationHealth(keyId), platformJobBacklog(),
+    platformFailedJobs(50, includeDismissed)]);
   return { integrations, backlog, failedJobs, sharedKeyCheck: keyId !== null };
 }
 
@@ -137,13 +140,31 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * audited with the session admin's email. 404 unknown, 409 'not_failed' (already pending, running or
  * done) or 'needs_reconciliation' (its provider outcome is uncertain: never re-run blindly).
  */
-export async function requeueFailedJob(admin: PlatformAdmin, id: string, raw: unknown): Promise<void> {
+function jobReason(id: string, raw: unknown, max: number): string {
   if (!UUID.test(id)) throw new AuthError('Not found', 404, 'not_found');
   const body = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-  if (reason.length < 3 || reason.length > 1000) throw new AuthError('reason_required', 400, 'reason_required');
+  if (reason.length < 3 || reason.length > max) throw new AuthError('reason_required', 400, 'reason_required');
+  return reason;
+}
+
+export async function requeueFailedJob(admin: PlatformAdmin, id: string, raw: unknown): Promise<void> {
+  const reason = jobReason(id, raw, 1000);
   const outcome = await platformRequeueJob(id, admin.email, reason);
   if (outcome === 'requeued') return;
+  if (outcome === 'not_failed' || outcome === 'needs_reconciliation') throw new AuthError(outcome, 409, outcome);
+  throw new AuthError('Not found', 404, 'not_found');
+}
+
+/**
+ * Body { reason (3..500) }: records that an admin looked at this failure (who, when, why), audited. The job is never
+ * changed or deleted, so requeue still works. 404 unknown, 409 'not_failed' or 'needs_reconciliation' (an uncertain
+ * send must be reconciled, never waved away). Dismissing the same failure twice is a no-op.
+ */
+export async function dismissFailedJob(admin: PlatformAdmin, id: string, raw: unknown): Promise<void> {
+  const reason = jobReason(id, raw, 500);
+  const outcome = await platformDismissJob(id, admin.email, reason);
+  if (outcome === 'dismissed' || outcome === 'already_dismissed') return;
   if (outcome === 'not_failed' || outcome === 'needs_reconciliation') throw new AuthError(outcome, 409, outcome);
   throw new AuthError('Not found', 404, 'not_found');
 }

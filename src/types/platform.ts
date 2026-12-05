@@ -69,8 +69,11 @@ export interface PlatformStaffRow {
   hasMfa: boolean;
 }
 
-/** crm_platform_subscription_state: the console's grouping of a workspace's subscription. */
-export const SUBSCRIPTION_STATES = ['paid', 'trial', 'past_due', 'billing_suspended', 'cancelled', 'free'] as const;
+/**
+ * crm_platform_subscription_state: the console's grouping of a workspace's subscription. 'legacy': no
+ * subscription row at all (unlimited terms, resolving to the enterprise row); 'free': the Free plan.
+ */
+export const SUBSCRIPTION_STATES = ['paid', 'trial', 'past_due', 'billing_suspended', 'cancelled', 'free', 'legacy'] as const;
 export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number];
 /** Subscribers-list state filter: a subscription state or a lifecycle hold. */
 export const TENANT_STATE_FILTERS = [...SUBSCRIPTION_STATES, 'admin_suspended', 'closing'] as const;
@@ -208,8 +211,41 @@ export interface PlatformFailedJobRow {
   /** Its provider outcome is uncertain: reconcile it, never requeue it. */
   needsReconciliation: boolean;
   failedAt: string;
+  /** This failure was acknowledged (dismissed) by an admin; null otherwise. The job itself is unchanged. */
+  dismissal: { at: string; byEmail: string; reason: string } | null;
 }
 export type JobRequeueOutcome = 'requeued' | 'not_found' | 'not_failed' | 'needs_reconciliation';
+export type JobDismissOutcome = 'dismissed' | 'already_dismissed' | 'not_found' | 'not_failed' | 'needs_reconciliation';
+
+/**
+ * crm_platform_revenue: Bodhinox's own subscription revenue (never a workspace's customer revenue). mrrMinor: monthly
+ * recurring revenue in minor units per currency, from active paid subscriptions and their plan's active price
+ * (normalised to a month). The 30-day counts are workspaces.
+ */
+export interface PlatformRevenue {
+  pricesSet: boolean;
+  mrrMinor: Record<string, number>;
+  paidSubscriptions: number;
+  /** Active paid subscriptions whose plan and interval have no active price (left out of mrrMinor). */
+  unpriced: number;
+  newPaid30d: number;
+  upgrades30d: number;
+  downgrades30d: number;
+  cancellations30d: number;
+}
+
+/** A private staff note about a workspace (crm_platform_notes): staff text, never customer content. */
+export interface PlatformWorkspaceNote {
+  id: string;
+  authorEmail: string;
+  body: string;
+  createdAt: string;
+}
+
+/** A note as the console gets it: mine = written by the signed-in admin (only they may delete it). */
+export interface PlatformWorkspaceNoteView extends PlatformWorkspaceNote {
+  mine: boolean;
+}
 
 export interface PlatformReconciliationItem {
   id: string;
@@ -313,6 +349,8 @@ export interface PlatformAuditRow {
   adminEmail: string;
   action: string;
   targetAccountId: string | null;
+  /** The target workspace's name; null for none or once it was deleted. */
+  accountName: string | null;
   targetRef: string | null;
   reason: string | null;
   detail: Record<string, unknown>;
@@ -485,5 +523,5 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
   'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
-  'staff_last_super_admin', 'platform_forbidden'] as const;
+  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];
