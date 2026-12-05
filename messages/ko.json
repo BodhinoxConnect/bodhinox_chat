@@ -790,6 +790,7 @@
       "noDeals": "딜 없음",
       "leadStage": "리드 단계",
       "leadStageEmpty": "이 연락처에는 아직 진행 중인 딜이 없습니다.",
+      "status": "상태",
       "leadStageMoved": "{stage}(으)로 이동했습니다",
       "leadStageFailed": "단계를 변경하지 못했습니다",
       "addNotePlaceholder": "메모 추가...",
@@ -1092,6 +1093,8 @@
     "pause": {
       "running": "플로우와 AI 답장이 켜져 있습니다",
       "pauseShort": "일시 중지",
+      "chipOn": "자동화 켜짐",
+      "chipPaused": "자동화 일시중지됨",
       "pause": "자동화 일시 중지",
       "resume": "다시 시작",
       "pausedBy": "{name}님이 일시 중지함",

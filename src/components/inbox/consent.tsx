@@ -1,8 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { BellOff, CheckCircle2, CircleDashed, Loader2, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react';
+import { BellOff, CheckCircle2, ChevronDown, CircleDashed, Loader2, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -26,7 +26,7 @@ const TILE_ICON = { opted_in: ShieldCheck, opted_out: ShieldOff, none: ShieldQue
 const LABEL = { opted_in: 'optedIn', opted_out: 'optedOut', none: 'none' } as const;
 
 /** A small consent pill: Opted in / Opted out / No opt-in. */
-export function ConsentChip({ contact, className }: { contact: Partial<Contact> | null | undefined; className?: string }) {
+export function ConsentChip({ contact, className, trailing }: { contact: Partial<Contact> | null | undefined; className?: string; trailing?: ReactNode }) {
   const t = useTranslations('Inbox.consent');
   const { status } = consentView(contact);
   const Icon = ICON[status];
@@ -37,6 +37,7 @@ export function ConsentChip({ contact, className }: { contact: Partial<Contact> 
     >
       <Icon className="size-3" aria-hidden />
       {t(LABEL[status])}
+      {trailing}
     </span>
   );
 }
@@ -47,6 +48,8 @@ interface ConsentSectionProps {
   contact: Contact;
   canEdit: boolean;
   onChanged: (fields: ConsentFields) => void;
+  /** Only the state chip (its menu and the confirm step), for the panel's status row. */
+  compact?: boolean;
 }
 
 /**
@@ -54,7 +57,7 @@ interface ConsentSectionProps {
  * and the agent's opt-in / opt-out. Recording an opt-in asks for confirmation,
  * since it allows templates and broadcasts to this customer.
  */
-export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionProps) {
+export function ConsentSection({ contact, canEdit, onChanged, compact = false }: ConsentSectionProps) {
   const t = useTranslations('Inbox.consent');
   const format = useFormatter();
   const view = consentView(contact);
@@ -106,6 +109,75 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
     : t('noneYet');
   const Icon = TILE_ICON[view.status];
 
+  const menuItems = (
+    <DropdownMenuContent align={compact ? 'start' : 'end'}>
+      {view.status !== 'opted_in' && (
+        <DropdownMenuItem onClick={() => setTimeout(openConfirm, 0)}>
+          <CheckCircle2 className="size-4" aria-hidden />
+          {t('recordOptIn')}
+        </DropdownMenuItem>
+      )}
+      {view.status !== 'opted_out' && (
+        <DropdownMenuItem variant="destructive" onClick={() => void change('opted_out')}>
+          <BellOff className="size-4" aria-hidden />
+          {t('optOut')}
+        </DropdownMenuItem>
+      )}
+    </DropdownMenuContent>
+  );
+  const confirmBox = canEdit && confirming ? (
+    <div role="group" aria-label={t('recordOptIn')} aria-describedby="consent-confirm-text" className={cn('bg-muted/60 rounded-xl p-3', compact ? 'basis-full' : 'mt-3')}>
+      <p id="consent-confirm-text" className="text-[13px] leading-5">{t('confirmOptIn')}</p>
+      <div className="mt-2.5 flex gap-2">
+        <button
+          ref={yesRef}
+          type="button"
+          disabled={busy}
+          onClick={() => void change('opted_in')}
+          className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold disabled:opacity-60"
+        >
+          {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+          {t('confirm')}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={cancelConfirm}
+          className="hover:bg-muted inline-flex h-8 items-center rounded-full px-3 text-[13px] font-medium"
+        >
+          {t('cancel')}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  // The status row's chip: "Opted in ▾", the since-when on hover; the menu changes it.
+  if (compact) {
+    const chip = 'h-7 gap-1.5 px-2.5 text-[12px]';
+    return (
+      <section aria-labelledby="consent-title" data-consent-section={view.status} className="contents">
+        <h3 id="consent-title" ref={headingRef} tabIndex={-1} className="sr-only">{t('title')}</h3>
+        {canEdit && !confirming ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              ref={optInRef}
+              disabled={busy}
+              aria-label={`${t('title')}: ${t(LABEL[view.status])}`}
+              title={`${t('title')} · ${caption}`}
+              className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            >
+              <ConsentChip contact={contact} className={chip} trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
+            </DropdownMenuTrigger>
+            {menuItems}
+          </DropdownMenu>
+        ) : (
+          <span title={`${t('title')} · ${caption}`} className="inline-flex"><ConsentChip contact={contact} className={chip} /></span>
+        )}
+        {confirmBox}
+      </section>
+    );
+  }
+
   // One status row: icon tile, title and since-when, and the state on the right. The state
   // is also the menu for changing it; recording an opt-in still asks for confirmation below.
   return (
@@ -131,50 +203,13 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
               <ConsentChip contact={contact} className="pr-1.5" />
               <span className="sr-only">{t(LABEL[view.status])}</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {view.status !== 'opted_in' && (
-                <DropdownMenuItem onClick={() => setTimeout(openConfirm, 0)}>
-                  <CheckCircle2 className="size-4" aria-hidden />
-                  {t('recordOptIn')}
-                </DropdownMenuItem>
-              )}
-              {view.status !== 'opted_out' && (
-                <DropdownMenuItem variant="destructive" onClick={() => void change('opted_out')}>
-                  <BellOff className="size-4" aria-hidden />
-                  {t('optOut')}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
+            {menuItems}
           </DropdownMenu>
         ) : (
           <ConsentChip contact={contact} />
         )}
       </div>
-      {canEdit && confirming && (
-        <div role="group" aria-label={t('recordOptIn')} aria-describedby="consent-confirm-text" className="bg-muted/60 mt-3 rounded-xl p-3">
-          <p id="consent-confirm-text" className="text-[13px] leading-5">{t('confirmOptIn')}</p>
-          <div className="mt-2.5 flex gap-2">
-            <button
-              ref={yesRef}
-              type="button"
-              disabled={busy}
-              onClick={() => void change('opted_in')}
-              className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold disabled:opacity-60"
-            >
-              {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-              {t('confirm')}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={cancelConfirm}
-              className="hover:bg-muted inline-flex h-8 items-center rounded-full px-3 text-[13px] font-medium"
-            >
-              {t('cancel')}
-            </button>
-          </div>
-        </div>
-      )}
+      {confirmBox}
     </section>
   );
 }

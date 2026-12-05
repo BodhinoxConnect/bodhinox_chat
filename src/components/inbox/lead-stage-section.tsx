@@ -8,14 +8,14 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Flag } from 'lucide-react';
 import { toast } from 'sonner';
-import { PanelIcon } from '@/components/inbox/panel-icon';
+import { PANEL_SUBHEAD, PanelIcon } from '@/components/inbox/panel-icon';
 import { createClient } from '@/lib/data/client';
 import { useCan } from '@/hooks/use-can';
 
 interface LeadDeal { id: string; title: string; stage_id: string; pipeline_id: string }
 interface LeadStage { id: string; name: string; pipeline_id: string }
 
-export function LeadStageSection({ contactId }: { contactId: string }) {
+export function LeadStageSection({ contactId, embedded = false }: { contactId: string; /** Only the stage picker (nothing without an open deal), at the top of Deals. */ embedded?: boolean }) {
   const t = useTranslations('Inbox.sidebar');
   const canMove = useCan('send-messages');
   const [deals, setDeals] = useState<LeadDeal[]>([]);
@@ -65,6 +65,37 @@ export function LeadStageSection({ contactId }: { contactId: string }) {
     toast.success(t('leadStageMoved', { stage: stages.find((s) => s.id === stageId)?.name ?? '' }));
   }
 
+  const pickers = (
+    <ul className="space-y-2">
+      {deals.map((deal) => (
+        <li key={deal.id}>
+          {deals.length > 1 && <span className="text-muted-foreground mb-1 block truncate text-[11px]">{deal.title}</span>}
+          <select
+            aria-label={deals.length > 1 ? `${t('leadStage')}: ${deal.title}` : t('leadStage')}
+            value={deal.stage_id}
+            disabled={!canMove || busyId === deal.id}
+            onChange={(event) => void move(deal, event.target.value)}
+            className="border-border bg-muted text-foreground focus-visible:ring-ring/50 h-9 w-full cursor-pointer rounded-lg border px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {stages.filter((s) => s.pipeline_id === deal.pipeline_id).map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (embedded) {
+    if (deals.length === 0) return null;
+    return (
+      <div data-panel-part="lead-stage" className="mt-1 mb-2">
+        <h4 className={PANEL_SUBHEAD}>{t('leadStage')}</h4>
+        {pickers}
+      </div>
+    );
+  }
+
   return (
     <details>
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
@@ -74,24 +105,7 @@ export function LeadStageSection({ contactId }: { contactId: string }) {
       {deals.length === 0 ? (
         <p className="text-muted-foreground mt-1 text-xs">{t('leadStageEmpty')}</p>
       ) : (
-        <ul className="mt-1 space-y-2">
-          {deals.map((deal) => (
-            <li key={deal.id}>
-              {deals.length > 1 && <span className="text-muted-foreground mb-1 block truncate text-[11px]">{deal.title}</span>}
-              <select
-                aria-label={deals.length > 1 ? `${t('leadStage')}: ${deal.title}` : t('leadStage')}
-                value={deal.stage_id}
-                disabled={!canMove || busyId === deal.id}
-                onChange={(event) => void move(deal, event.target.value)}
-                className="border-border bg-muted text-foreground focus-visible:ring-ring/50 h-9 w-full cursor-pointer rounded-lg border px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {stages.filter((s) => s.pipeline_id === deal.pipeline_id).map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-1">{pickers}</div>
       )}
     </details>
   );

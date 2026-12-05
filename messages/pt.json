@@ -790,6 +790,7 @@
       "noDeals": "Sem negócios",
       "leadStage": "Etapa do lead",
       "leadStageEmpty": "Este contato ainda não tem um negócio em aberto.",
+      "status": "Status",
       "leadStageMoved": "Movido para {stage}",
       "leadStageFailed": "Não foi possível mudar a etapa",
       "addNotePlaceholder": "Adicionar uma nota...",
@@ -1092,6 +1093,8 @@
     "pause": {
       "running": "Fluxos e respostas de IA ativos",
       "pauseShort": "Pausar",
+      "chipOn": "Automação ativa",
+      "chipPaused": "Automação pausada",
       "pause": "Pausar automações",
       "resume": "Retomar",
       "pausedBy": "Pausado por {name}",

@@ -790,6 +790,7 @@
       "noDeals": "No deals",
       "leadStage": "Lead stage",
       "leadStageEmpty": "No open deal for this contact yet.",
+      "status": "Status",
       "leadStageMoved": "Moved to {stage}",
       "leadStageFailed": "Could not change the stage",
       "addNotePlaceholder": "Add a note...",
@@ -1092,6 +1093,8 @@
     "pause": {
       "running": "Flows and AI replies are on",
       "pauseShort": "Pause",
+      "chipOn": "Automation on",
+      "chipPaused": "Automation paused",
       "pause": "Pause automations",
       "resume": "Resume",
       "pausedBy": "Paused by {name}",

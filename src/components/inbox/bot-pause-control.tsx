@@ -51,7 +51,7 @@ async function loadMemberName(userId: string): Promise<string | null> {
   }
 }
 
-export function BotPauseControl({ conversationId, paused: initial }: { conversationId: string; paused: boolean }) {
+export function BotPauseControl({ conversationId, paused: initial, compact = false }: { conversationId: string; paused: boolean; /** Only a chip with its menu, for the panel's status row. */ compact?: boolean }) {
   const t = useTranslations('Inbox.pause')
   const format = useFormatter()
   const { canSendMessages } = useAuth()
@@ -105,6 +105,73 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
   const when = state.until
     ? t('until', { time: format.dateTime(new Date(state.until), { dateStyle: 'medium', timeStyle: 'short' }) })
     : t('untilResumed')
+  // The pause menu: a heading, the timed lengths as a two-column grid of tiles,
+  // "Until I resume" across the bottom, then the whole-contact switch.
+  const pauseItems = (
+    <>
+      <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+        <PauseCircle className="size-3.5" aria-hidden />
+        {t('pause')}
+      </p>
+      <DropdownMenuGroup className="grid grid-cols-2 gap-1">
+        {PAUSE_MINUTES_CHOICES.map((minutes) => (
+          <DropdownMenuItem
+            key={String(minutes)}
+            onClick={() => submit({ action: 'pause', minutes, scope: wholeContact ? 'contact' : 'conversation' })}
+            className={cn(
+              'bg-muted/60 hover:bg-muted min-h-8 justify-center rounded-lg px-2 text-[13px] font-medium tabular-nums',
+              minutes === null && 'col-span-2'
+            )}
+          >
+            {t(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator className="my-1.5" />
+      <DropdownMenuCheckboxItem checked={wholeContact} onCheckedChange={(checked) => setWholeContact(checked === true)} className="text-[12.5px]">
+        {t('allConversations')}
+      </DropdownMenuCheckboxItem>
+    </>
+  )
+
+  // The status row's chip: "Automation on ▾" (the pause menu) or "Automation paused ▾" (Resume).
+  if (compact) {
+    const detail = state.paused ? `${who} · ${when}` : t('running')
+    const chip = cn(
+      'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50',
+      state.paused ? 'bg-amber-500/14 text-amber-800 dark:text-amber-300' : 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
+    )
+    const body = (
+      <>
+        {state.paused ? <PauseCircle className="size-3" aria-hidden /> : <Bot className="size-3" aria-hidden />}
+        {state.paused ? t('chipPaused') : t('chipOn')}
+      </>
+    )
+    return (
+      <span data-bot-paused={state.paused ? 'true' : 'false'} data-panel-section="automation" className="contents">
+        <span role="status" className="sr-only">{tPanel('automation')}: {detail}</span>
+        {canSendMessages ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger disabled={busy} aria-label={`${tPanel('automation')}: ${detail}`} title={`${tPanel('automation')} · ${detail}`} className={chip}>
+              {body}
+              <ChevronDown className="size-3 opacity-60" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-64 p-1.5">
+              {state.paused ? (
+                <DropdownMenuItem onClick={() => submit({ action: 'resume', scope: wholeContact ? 'contact' : 'conversation' })}>
+                  <Bot className="size-4" aria-hidden />
+                  {t('resume')}
+                </DropdownMenuItem>
+              ) : pauseItems}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span title={`${tPanel('automation')} · ${detail}`} className={chip}>{body}</span>
+        )}
+      </span>
+    )
+  }
+
   // One status row, like Consent above it: icon tile, title and state, and the action on the right.
   return (
     <div className="flex min-w-0 items-center gap-3" data-bot-paused={state.paused ? 'true' : 'false'}>
@@ -142,18 +209,8 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
             {t('pauseShort')}
             <ChevronDown className="text-muted-foreground size-3.5" aria-hidden />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              {PAUSE_MINUTES_CHOICES.map((minutes) => (
-                <DropdownMenuItem key={String(minutes)} onClick={() => submit({ action: 'pause', minutes, scope: wholeContact ? 'contact' : 'conversation' })}>
-                  {t(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={wholeContact} onCheckedChange={(checked) => setWholeContact(checked === true)}>
-              {t('allConversations')}
-            </DropdownMenuCheckboxItem>
+          <DropdownMenuContent align="end" className="w-64 p-1.5">
+            {pauseItems}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

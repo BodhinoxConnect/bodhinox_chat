@@ -13,6 +13,9 @@ const TONES = {
 
 export type PanelTone = keyof typeof TONES;
 
+/** A small heading for a part inside a merged panel section ("Chat labels", "Notes"). */
+export const PANEL_SUBHEAD = 'text-muted-foreground flex min-h-7 items-center gap-2 text-[11px] font-semibold tracking-wide uppercase';
+
 /** The small coloured icon tile that leads every contact-panel section heading. */
 export function PanelIcon({ icon: Icon, tone, className }: { icon: LucideIcon; tone: PanelTone; className?: string }) {
   return (

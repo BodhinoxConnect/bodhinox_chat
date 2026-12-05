@@ -25,8 +25,11 @@ const ROW = 'hover:bg-muted flex min-h-11 items-center gap-2 rounded-lg px-2 py-
 const SUMMARY = 'studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold';
 const COUNT = 'bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums';
 
-function Section({ title, count, empty, seeAll, icon, tone, children }: {
-  title: string; count: number; empty: string; seeAll: string; icon: LucideIcon; tone: PanelTone; children: React.ReactNode;
+function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
+  title: string; count: number; empty: string; seeAll: string; icon: LucideIcon; tone: PanelTone;
+  /** Above the list (Deals: the lead stage picker). */
+  lead?: React.ReactNode;
+  children: React.ReactNode;
 }) {
   const t = useTranslations('Inbox.sidebar');
   return (
@@ -36,6 +39,7 @@ function Section({ title, count, empty, seeAll, icon, tone, children }: {
         <h3>{title}</h3>
         <span className={COUNT}>{count}</span>
       </summary>
+      {lead}
       {count > 0 ? (
         <ul className="mt-1 space-y-0.5">
           {children}
@@ -53,7 +57,7 @@ function Section({ title, count, empty, seeAll, icon, tone, children }: {
   );
 }
 
-export function SidebarCommerce({ contactId, summary }: { contactId: string; summary: ContactCommerceSummary }) {
+export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId: string; summary: ContactCommerceSummary; /** The open deal's stage picker, shown at the top of Deals. */ stagePicker?: React.ReactNode }) {
   const t = useTranslations('Inbox.sidebar');
   const tOrder = useTranslations('Commerce.orders.statuses');
   const tPay = useTranslations('Payments.customer.statuses');
@@ -109,7 +113,7 @@ export function SidebarCommerce({ contactId, summary }: { contactId: string; sum
           ))}
         </Section>
       )}
-      <Section icon={Handshake} tone="violet" title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
+      <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
         {summary.deals.items.map((d) => (
           <li key={d.id}>
             <Link href={`/pipelines?deal=${encodeURIComponent(d.id)}`} className={ROW}>

@@ -358,19 +358,22 @@ export function ContactSidebar({
           )}
           {data && (
             <>
-              {/* Status: opt-in and automation, grouped at the top (the channel is under the number). */}
-              {/* WhatsApp consent; an Instagram chat shows its own subscription under Instagram facts. */}
-              {channel !== 'instagram' && <ConsentSection
-                contact={current}
-                canEdit={canSendMessages}
-                onChanged={(fields) => {
-                  setData((prev) => (prev ? { ...prev, contact: { ...prev.contact, ...fields } } : prev));
-                  onUpdated?.({ ...current, ...fields, tags: data.tags });
-                }}
-              />}
-              {conversationId && (
-                <section data-panel-section="automation">
-                  <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
+              {/* Status: WhatsApp opt-in and automation as two chips on one line, each its own menu.
+                  An Instagram chat shows its own subscription under Instagram facts. */}
+              {(channel !== 'instagram' || conversationId) && (
+                <section data-panel-section="status" aria-label={t('status')} className="flex flex-wrap items-center gap-1.5 !py-2.5">
+                  {channel !== 'instagram' && <ConsentSection
+                    compact
+                    contact={current}
+                    canEdit={canSendMessages}
+                    onChanged={(fields) => {
+                      setData((prev) => (prev ? { ...prev, contact: { ...prev.contact, ...fields } } : prev));
+                      onUpdated?.({ ...current, ...fields, tags: data.tags });
+                    }}
+                  />}
+                  {conversationId && (
+                    <BotPauseControl compact key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
+                  )}
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
@@ -605,10 +608,12 @@ export function ContactSidebar({
                 </div>
               </details>
               <div aria-hidden className="studio-panel-gap" />
-              <LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} />
-              <div aria-hidden className="studio-panel-gap" />
               {summary ? (
-                <SidebarCommerce contactId={contact.id} summary={summary} />
+                <SidebarCommerce
+                  contactId={contact.id}
+                  summary={summary}
+                  stagePicker={<LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} embedded />}
+                />
               ) : (
                 <div aria-hidden className="mt-3 space-y-2">
                   <div className="bg-muted h-9 animate-pulse rounded-lg" />
