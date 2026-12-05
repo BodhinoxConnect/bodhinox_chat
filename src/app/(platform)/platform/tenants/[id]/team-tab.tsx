@@ -3,11 +3,14 @@
 // Workspace › Team: GET /api/platform/tenants/:id/members. Name, email, role, joined, last sign-in
 // in this workspace, and whether the member is limited to some channels.
 
+import { Fragment } from 'react';
 import { Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { PlatformTenantMember } from '@/types/platform';
 import { usePlatformData } from '../../../_components/platform-api';
-import { ConsoleDate, ConsoleEmpty, ConsoleError, ConsoleTable, Initials, TableSkeleton, Tag, Td, Th, Tr } from '../../../_components/console-ui';
+import {
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsoleTable, DetailsRow, Initials, TableSkeleton, Tag, Td, Th, Tr, widestHide, type DetailItem,
+} from '../../../_components/console-ui';
 
 export function TeamTab({ accountId }: { accountId: string }) {
   const t = useTranslations('Platform.workspace.team');
@@ -29,8 +32,15 @@ export function TeamTab({ accountId }: { accountId: string }) {
         </tr>
       </thead>
       <tbody>
-        {members.map((m) => (
-          <Tr key={m.userId}>
+        {members.map((m) => {
+          const details: DetailItem[] = [
+            [t('columns.lastSignIn'), m.lastSignInAt ? <ConsoleDate key="s" value={m.lastSignInAt} /> : t('never'), 'xl'],
+            [t('columns.joined'), <ConsoleDate key="j" value={m.joinedAt} />, '2xl'],
+            [t('columns.channels'), t(m.channelLimited ? 'someChannels' : 'allChannels'), '3xl'],
+          ];
+          return (
+          <Fragment key={m.userId}>
+          <Tr joined={widestHide(details)}>
             <Td>
               <div className="flex max-w-[16rem] min-w-0 items-center gap-2.5">
                 <Initials name={m.name} email={m.email} className="size-7 text-[11px]" />
@@ -45,7 +55,10 @@ export function TeamTab({ accountId }: { accountId: string }) {
             <Td hide="xl" className="text-muted-foreground whitespace-nowrap">{m.lastSignInAt ? <ConsoleDate value={m.lastSignInAt} /> : t('never')}</Td>
             <Td hide="3xl" className="text-muted-foreground">{t(m.channelLimited ? 'someChannels' : 'allChannels')}</Td>
           </Tr>
-        ))}
+          <DetailsRow colSpan={5} items={details} />
+          </Fragment>
+          );
+        })}
       </tbody>
     </ConsoleTable>
   );

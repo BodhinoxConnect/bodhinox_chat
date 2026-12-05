@@ -17,21 +17,24 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformDeletionPreview, PlatformTenantDetail } from '@/types/platform';
-import { errorCode, platformApi } from '../../../_components/platform-api';
+import { InlineError } from '@/components/ui/inline-error';
+import { platformApi, useErrorText } from '../../../_components/platform-api';
 import { ConsoleSection } from '../../../_components/console-ui';
 
 type Preview = PlatformDeletionPreview & { own_workspace: boolean };
 
 const ERRORS = ['invalid', 'name_mismatch', 'reason_required', 'mfa_required', 'mfa_invalid', 'unknown_account', 'demo_workspace',
-  'own_workspace', 'live_subscription', 'locked_workspace', 'rate_limited', 'platform_forbidden'] as const;
+  'own_workspace', 'live_subscription', 'locked_workspace', 'rate_limited'] as const;
 const COUNTS = ['members', 'contacts', 'conversations', 'messages', 'whatsapp_numbers', 'instagram_accounts'] as const;
 
 export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }) {
   const t = useTranslations('Platform.tenant.delete');
   const format = useFormatter();
   const router = useRouter();
+  const errorText = useErrorText();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [name, setName] = useState('');
@@ -43,8 +46,8 @@ export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }
   useEffect(() => {
     if (ordered) return;
     platformApi<{ preview: Preview }>(`/api/platform/tenants/${tenant.account_id}/deletion`)
-      .then((r) => setPreview(r.preview), () => setFailed(true));
-  }, [tenant.account_id, ordered]);
+      .then((r) => { setPreview(r.preview); setFailed(false); }, () => setFailed(true));
+  }, [tenant.account_id, ordered, attempt]);
 
   function start() {
     setReason('');
@@ -64,7 +67,7 @@ export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }
       });
       router.push('/platform/tenants?deleted=1');
     } catch (e) {
-      setError(t(`errors.${errorCode(e, ERRORS)}`));
+      setError(errorText(e, ERRORS, (code) => t(`errors.${code}`)));
       setCode('');
       setBusy(false);
     }
@@ -82,7 +85,7 @@ export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          {failed && <p role="alert" className="text-destructive text-sm">{t('previewFailed')}</p>}
+          {failed && <InlineError className="px-0 py-4" message={t('previewFailed')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />}
           {refusal && <p className="text-callout text-muted-foreground">{t(`refused.${refusal}`)}</p>}
           <div>
             <Button type="button" variant="destructive" className="min-h-11 sm:min-h-9" disabled={!preview || !!refusal} onClick={start}>
@@ -125,7 +128,11 @@ export function DeleteWorkspaceCard({ tenant }: { tenant: PlatformTenantDetail }
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="delete-reason">{t('reason')}</Label>
-                <Textarea id="delete-reason" required minLength={10} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <Textarea id="delete-reason" required minLength={10} maxLength={1000} value={reason} aria-describedby="delete-reason-hint"
+                  onChange={(e) => setReason(e.target.value)} />
+                {reason.trim().length < 10 && (
+                  <p id="delete-reason-hint" className="text-footnote text-muted-foreground">{t('reasonMore', { count: 10 - reason.trim().length })}</p>
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="delete-name">{t('confirmName', { name: tenant.name })}</Label>

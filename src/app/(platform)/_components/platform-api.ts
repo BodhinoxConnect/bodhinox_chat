@@ -2,10 +2,13 @@
 
 // Client helper for the console pages: every page loads its data from
 // /api/platform/*, which checks the platform admin again on each call. When
-// the session's MFA confirmation ages out mid-visit, a reload lets the
-// layout show the step-up form.
+// the session's MFA confirmation ages out mid-visit, the call asks the step-up
+// dialog (platform-step-up.tsx) for a code and runs again once confirmed, so
+// nothing typed on the page is lost. The server checks MFA before it does
+// anything, so the refused call had no effect and running it again is safe.
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 
 export class PlatformApiError extends Error {
@@ -15,7 +18,31 @@ export class PlatformApiError extends Error {
   }
 }
 
-export async function platformApi<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+export type StepUpKind = 'step_up' | 'enroll';
+/** Opens the step-up dialog; resolves true once the session is confirmed again, false when dismissed. */
+export type StepUpHandler = (kind: StepUpKind) => Promise<boolean>;
+
+let stepUpHandler: StepUpHandler | null = null;
+let pendingStepUp: Promise<boolean> | null = null;
+
+/** The dialog registers itself here while mounted (returns the unregister function). */
+export function setStepUpHandler(handler: StepUpHandler | null): () => void {
+  stepUpHandler = handler;
+  return () => {
+    if (stepUpHandler === handler) stepUpHandler = null;
+  };
+}
+
+/** One dialog for every call refused at the same time. */
+function askStepUp(kind: StepUpKind): Promise<boolean> {
+  if (!stepUpHandler) return Promise.resolve(false);
+  pendingStepUp ??= stepUpHandler(kind).finally(() => { pendingStepUp = null; });
+  return pendingStepUp;
+}
+
+const STEP_UP: Record<string, StepUpKind> = { mfa_step_up_required: 'step_up', mfa_enrollment_required: 'enroll' };
+
+export async function platformApi<T>(path: string, init?: { method?: string; body?: unknown }, retried = false): Promise<T> {
   const response = await authFetch(path, init?.body === undefined ? { method: init?.method ?? 'GET' } : {
     method: init.method ?? 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -24,7 +51,17 @@ export async function platformApi<T>(path: string, init?: { method?: string; bod
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const code = typeof data?.code === 'string' ? data.code : typeof data?.error?.code === 'string' ? data.error.code : 'failed';
-    if (response.status === 403 && (code === 'mfa_step_up_required' || code === 'mfa_enrollment_required')) window.location.reload();
+    const kind = response.status === 403 ? STEP_UP[code] : undefined;
+    if (kind && !retried) {
+      if (!stepUpHandler) {
+        // No dialog mounted (should not happen inside the console): the layout shows the form after a reload.
+        window.location.reload();
+      } else if (kind === 'step_up' && (await askStepUp(kind))) {
+        return platformApi<T>(path, init, true);
+      } else if (kind === 'enroll') {
+        await askStepUp(kind);
+      }
+    }
     throw new PlatformApiError(response.status, code);
   }
   return data as T;
@@ -59,4 +96,17 @@ export function usePlatformData<T>(path: string) {
 /** The error code of a failed call, for `t(\`errors.${code}\`)` with a generic fallback. */
 export function errorCode(error: unknown, known: readonly string[]): string {
   return error instanceof PlatformApiError && known.includes(error.code) ? error.code : 'failed';
+}
+
+/** The admin's role does not include the action (403 platform_forbidden): retrying cannot help. */
+export const isForbidden = (error: unknown) => error instanceof PlatformApiError && error.status === 403 && error.code === 'platform_forbidden';
+
+/**
+ * The words for a failed action: "Your role cannot do this" for a role refusal (mapped once, here),
+ * else the page's own message for the code (`text(code)`), with 'failed' for anything unknown.
+ */
+export function useErrorText() {
+  const t = useTranslations('Platform');
+  return (error: unknown, known: readonly string[], text: (code: string) => string) =>
+    (isForbidden(error) ? t('roleCannot') : text(errorCode(error, known)));
 }

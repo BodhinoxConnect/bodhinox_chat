@@ -5,7 +5,7 @@
 // unprocessed webhook receipts), plus recent failed jobs, each requeueable
 // with a reason (audited; a job with an uncertain send outcome is refused).
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -13,10 +13,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PlatformHealth } from '@/lib/platform/health';
 import type { PlatformFailedJobRow } from '@/types/platform';
-import { errorCode, platformApi } from '../../_components/platform-api';
+import { platformApi, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
-  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, StatusPill, TableSkeleton, Td, Th, Tr,
+  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, keyLabel, NoticeMessage, StatusPill,
+  TableSkeleton, Td, Th, Tr, useEnumLabel, widestHide, type DetailItem, type Notice,
 } from '../../_components/console-ui';
 
 const REQUEUE_ERRORS = ['reason_required', 'not_found', 'not_failed', 'needs_reconciliation'] as const;
@@ -39,6 +40,7 @@ function Count({ value, pill = false }: { value: number; pill?: boolean }) {
 
 function PlatformHealthPageContent() {
   const t = useTranslations('Platform.health');
+  const label = useEnumLabel();
   const [data, setData] = useState<PlatformHealth | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -77,8 +79,19 @@ function PlatformHealthPageContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.integrations.map((row) => (
-                    <Tr key={row.accountId}>
+                  {data.integrations.map((row) => {
+                    const details: DetailItem[] = [
+                      [t('columns.numberErrors'), row.numberHealthErrors, 'md'],
+                      [t('columns.instagram'), row.instagramAttention, 'xl'],
+                      [t('columns.tokensExpiring'), row.tokensExpiring, '2xl'],
+                      [t('columns.metaAds'), row.metaAdsAttention, '4xl'],
+                      [t('columns.meetings'), row.meetingsAttention, '4xl'],
+                      [t('columns.courier'), row.courierAttention, '4xl'],
+                      ...(row.sharedRazorpayKey ? [[t('sharedKey'), <StatusPill key="k" tone="red">{t('sharedKey')}</StatusPill>, '5xl'] as DetailItem] : []),
+                    ];
+                    return (
+                    <Fragment key={row.accountId}>
+                    <Tr joined={widestHide(details)}>
                       <Td><Link href={`/platform/tenants/${row.accountId}`} className="text-foreground font-medium hover:underline">{row.accountName}</Link></Td>
                       <Td align="right"><Count value={row.disconnectedNumbers} /></Td>
                       <Td align="right" hide="md"><Count value={row.numberHealthErrors} /></Td>
@@ -89,7 +102,10 @@ function PlatformHealthPageContent() {
                       <Td align="right" hide="2xl"><Count value={row.tokensExpiring} /></Td>
                       <Td hide="5xl">{row.sharedRazorpayKey && <StatusPill tone="red">{t('sharedKey')}</StatusPill>}</Td>
                     </Tr>
-                  ))}
+                    <DetailsRow colSpan={9} items={details} />
+                    </Fragment>
+                    );
+                  })}
                 </tbody>
               </ConsoleTable>
             )}
@@ -110,16 +126,26 @@ function PlatformHealthPageContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.backlog.map((row) => (
-                    <Tr key={`${row.source}:${row.type}:${row.status}`}>
-                      <Td className="text-foreground font-mono text-xs">{row.type}</Td>
+                  {data.backlog.map((row) => {
+                    const details: DetailItem[] = [
+                      [t('columns.oldest'), <ConsoleDate key="o" value={row.oldest} relative />, 'md'],
+                      [t('columns.source'), t(`sources.${row.source}`), 'lg'],
+                      [t('columns.workspaces'), row.workspaces ?? '-', 'xl'],
+                    ];
+                    return (
+                    <Fragment key={`${row.source}:${row.type}:${row.status}`}>
+                    <Tr joined={widestHide(details)}>
+                      <Td className="text-foreground text-xs" title={row.type}>{keyLabel(row.type)}</Td>
                       <Td hide="lg">{t(`sources.${row.source}`)}</Td>
-                      <Td><StatusPill tone={row.status === 'failed' ? 'red' : 'amber'}>{row.status}</StatusPill></Td>
+                      <Td><StatusPill tone={row.status === 'failed' ? 'red' : 'amber'}>{label('status', row.status)}</StatusPill></Td>
                       <Td align="right" hide="xl">{row.workspaces ?? '-'}</Td>
                       <Td align="right" className="text-foreground font-semibold">{row.items}</Td>
                       <Td hide="md" className="text-muted-foreground"><ConsoleDate value={row.oldest} relative /></Td>
                     </Tr>
-                  ))}
+                    <DetailsRow colSpan={6} items={details} />
+                    </Fragment>
+                    );
+                  })}
                 </tbody>
               </ConsoleTable>
             )}
@@ -146,17 +172,18 @@ function FailedJobRow({ job, onDone }: { job: PlatformFailedJobRow; onDone: () =
   const t = useTranslations('Platform.health');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
+  const errorText = useErrorText();
 
   async function requeue() {
     setBusy(true);
     setMessage(null);
     try {
       await platformApi(`/api/platform/health/jobs/${job.id}/requeue`, { body: { reason: reason.trim() } });
-      setMessage(t('failed.requeued'));
+      setMessage({ text: t('failed.requeued') });
       await onDone();
     } catch (error) {
-      setMessage(t(`failed.errors.${errorCode(error, REQUEUE_ERRORS)}`));
+      setMessage({ text: errorText(error, REQUEUE_ERRORS, (code) => t(`failed.errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -165,7 +192,7 @@ function FailedJobRow({ job, onDone }: { job: PlatformFailedJobRow; onDone: () =
   return (
     <li className="flex flex-col gap-3 px-4 py-4 text-sm sm:px-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-foreground font-mono text-xs font-medium">{job.type}</span>
+        <span className="text-foreground font-medium" title={job.type}>{keyLabel(job.type)}</span>
         {job.accountId && <Link href={`/platform/tenants/${job.accountId}`} className="text-foreground hover:underline">{job.accountName ?? job.accountId}</Link>}
         <span className="text-footnote text-muted-foreground tabular-nums">{t('failed.attempts')} {job.attempts}/{job.maxAttempts}</span>
         <span className="text-footnote text-muted-foreground ml-auto">{t('failed.failedAt')} <ConsoleDate value={job.failedAt} relative /></span>
@@ -179,7 +206,7 @@ function FailedJobRow({ job, onDone }: { job: PlatformFailedJobRow; onDone: () =
           </Button>
         </div>
       )}
-      {message && <p role="status" className="text-footnote text-foreground">{message}</p>}
+      <NoticeMessage notice={message} />
     </li>
   );
 }

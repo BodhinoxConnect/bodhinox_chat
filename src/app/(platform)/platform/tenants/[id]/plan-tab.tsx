@@ -1,16 +1,18 @@
 'use client';
 
 // Workspace › Plan and features: GET /api/platform/tenants/:id/entitlements. Features grouped as the
-// plan panel groups them, each with the plan's value, the admin override (Plan default / Unlocked /
-// Locked) and the effective result; limits with the plan value, add-on extra, used, effective and an
-// override (plan / unlimited / a number; storage in GB or MB, stored in bytes). Changes are staged
-// here and saved together through one dialog with a reason and an optional end date, as the whole
-// override set (PUT, super_admin only). The page shows the server's answer, never a guess. Other
-// roles see the same facts read-only.
+// plan panel groups them, each with the plan's value, the admin override (Follow plan / Always on /
+// Always off) and the effective result; limits in catalogue order with the plan value, add-on extra,
+// used, effective and an override (plan / unlimited / a number; storage in GB or MB, stored in
+// bytes). Changes are staged here and saved together through one dialog with a reason and an
+// optional end date, as the whole override set (PUT, super_admin only); "Edit end date" saves the
+// stored set with a new end date. An expired override no longer applies: the editor starts empty
+// and nothing expired is sent again unless the admin adds it back. The page shows the server's
+// answer, never a guess. Other roles see the same facts read-only.
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -20,18 +22,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { FEATURE_GROUPS } from '@/lib/billing/entitlements-catalogue';
 import type { PlatformEntitlementLimit, PlatformEntitlements, PlatformEntitlementsChange } from '@/types/platform';
-import { errorCode, platformApi, usePlatformData } from '../../../_components/platform-api';
+import { platformApi, useErrorText, usePlatformData } from '../../../_components/platform-api';
 import {
-  CardSkeleton, ConsoleDate, ConsoleError, ConsoleSection, ConsoleTable, PlanBadge, StatusMessage, StatusPill, Tag, Td, Th, Tr,
+  CardSkeleton, ConsoleDate, ConsoleError, ConsoleSection, ConsoleTable, DetailsRow, PlanBadge, StatusMessage, Tag, Td, Th, Tr, widestHide,
+  type DetailItem,
 } from '../../../_components/console-ui';
 import {
-  changedKeys, hasChanges, isByteLimit, overrideBody, overrideExpired, overrideSet, REASON_MAX, reasonOk, stageFrom,
-  type ByteUnit, type LimitDraft, type StagedOverrides,
+  changedKeys, hasChanges, inCatalogueOrder, isByteLimit, liveView, overrideBody, overrideExpired, overrideSet, REASON_MAX, reasonOk, stageFrom,
+  type LimitDraft, type StagedOverrides,
 } from '../../../_components/console-model';
 import { useLimitText } from '../../../_components/limit-text';
-import { fromDay, toDay } from '../../../_components/subscription-dates';
+import { addMonths, fromDay, toDay } from '../../../_components/subscription-dates';
+import { UnitSelect } from '../../../_components/unit-select';
 
-const ERRORS = ['invalid', 'reason_required', 'invalid_entitlement_override', 'invalid_override_expiry', 'platform_forbidden', 'not_found'] as const;
+/** The PUT answer; `archiveQueued` once archiving extras runs in the background (older servers leave it out). */
+type EntitlementsChange = PlatformEntitlementsChange & { archiveQueued?: boolean };
+
+const ERRORS = ['invalid', 'reason_required', 'invalid_entitlement_override', 'invalid_override_expiry', 'not_found'] as const;
 type FeatureChoice = 'plan' | 'on' | 'off';
 const toChoice = (v: boolean | null): FeatureChoice => (v === null ? 'plan' : v ? 'on' : 'off');
 const fromChoice = (c: FeatureChoice): boolean | null => (c === 'plan' ? null : c === 'on');
@@ -48,34 +55,47 @@ function OnOff({ on }: { on: boolean }) {
 
 export function PlanTab({ accountId, canEdit }: { accountId: string; canEdit: boolean }) {
   const t = useTranslations('Platform.workspace');
-  const { data: view, error, retry, setData } = usePlatformData<PlatformEntitlements>(`/api/platform/tenants/${encodeURIComponent(accountId)}/entitlements`);
+  const format = useFormatter();
+  const { data: answer, error, retry, setData } = usePlatformData<PlatformEntitlements>(`/api/platform/tenants/${encodeURIComponent(accountId)}/entitlements`);
   // Local edits belong to the server answer they started from; a new answer starts from its stored set.
   const [draft, setDraft] = useState<{ base: PlatformEntitlements; staged: StagedOverrides } | null>(null);
-  const [dialog, setDialog] = useState<'save' | 'remove' | null>(null);
+  const [dialog, setDialog] = useState<'save' | 'remove' | 'expiry' | null>(null);
   const [result, setResult] = useState<string | null>(null);
 
-  if (error) return <ConsoleError message={t('loadFailed')} onRetry={retry} />;
-  if (!view) return <CardSkeleton count={2} lines={6} />;
+  if (error) return <ConsoleError message={t('loadFailed')} onRetry={retry} error={error} />;
+  if (!answer) return <CardSkeleton count={2} lines={6} />;
 
-  const staged = draft?.base === view ? draft.staged : stageFrom(view);
-  const setStaged = (next: (s: StagedOverrides) => StagedOverrides) => setDraft({ base: view, staged: next(staged) });
+  const stored = answer.override;
+  const expired = stored ? overrideExpired(stored.expiresAt) : false;
+  // An expired override no longer applies: the editor works as if none were stored.
+  const view = liveView(answer);
+  const staged = draft?.base === answer ? draft.staged : stageFrom(view);
+  const setStaged = (next: (s: StagedOverrides) => StagedOverrides) => setDraft({ base: answer, staged: next(staged) });
   const changed = changedKeys(view, staged);
   const dirty = hasChanges(view, staged);
   const valid = overrideSet(staged) !== null;
-  const stored = view.override;
-  const expired = stored ? overrideExpired(stored.expiresAt) : false;
 
   return (
     <div className="flex flex-col gap-4" data-testid="workspace-plan-tab">
       <ConsoleSection title={t('overrideTitle')} testId="override-summary"
-        description={<span className="inline-flex flex-wrap items-center gap-2">{t('planIs')} <PlanBadge id={view.plan.id} name={view.plan.name} version={view.plan.version} /></span>}>
+        description={<span className="inline-flex flex-wrap items-center gap-2">{t('planIs')} <PlanBadge id={view.plan.id} name={view.plan.name} version={view.plan.version} /></span>}
+        action={canEdit && stored ? (
+          <>
+            {!expired && !dirty && <Button type="button" variant="outline" size="sm" onClick={() => setDialog('expiry')}>{t('editEndDate')}</Button>}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDialog('remove')}>{t('removeAll')}</Button>
+          </>
+        ) : undefined}>
         {stored ? (
           <div className="flex flex-col gap-3">
-            {expired && <StatusPill tone="amber" className="h-auto py-1 whitespace-normal">{t('expired')}</StatusPill>}
+            {expired && stored.expiresAt && (
+              <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5" data-testid="override-expired">
+                {t('expiredEnded', { date: format.dateTime(new Date(stored.expiresAt), { dateStyle: 'medium' }) })}
+              </p>
+            )}
             <p className="text-callout text-foreground break-words">{stored.reason}</p>
             <p className="text-footnote text-muted-foreground">
               {t('setBy', { email: stored.setByEmail })} · <ConsoleDate value={stored.updatedAt} time /> · {stored.expiresAt
-                ? <>{t('ends')} <ConsoleDate value={stored.expiresAt} time /></> : t('noExpiry')}
+                ? <>{t(expired ? 'ended' : 'ends')} <ConsoleDate value={stored.expiresAt} time /></> : t('noExpiry')}
             </p>
           </div>
         ) : <p className="text-callout text-muted-foreground">{t('noOverride')}</p>}
@@ -101,25 +121,28 @@ export function PlanTab({ accountId, canEdit }: { accountId: string; canEdit: bo
         {!valid && <p role="alert" className="text-destructive text-sm">{t('invalidNumber')}</p>}
       </section>
 
-      {canEdit && (
-        <div className="bg-background/90 border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-2 border-t px-1 py-3 backdrop-blur">
-          <span className="text-footnote text-muted-foreground mr-auto" aria-live="polite">
-            {dirty ? t('changeCount', { count: changed.size }) : t('noChanges')}
-          </span>
-          {stored && <Button type="button" variant="ghost" onClick={() => setDialog('remove')}>{t('removeAll')}</Button>}
-          <Button type="button" variant="outline" disabled={!dirty} onClick={() => setDraft(null)}>{t('discard')}</Button>
-          <Button type="button" disabled={!dirty || !valid} onClick={() => setDialog('save')}>{t('review')}</Button>
+      {/* The save bar appears only with unsaved changes, so otherwise it never sits over the list. */}
+      <p className="sr-only" aria-live="polite">{dirty ? t('changeCount', { count: changed.size }) : ''}</p>
+      {canEdit && dirty && (
+        <div data-testid="override-save-bar" className="bg-background/90 border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-2 border-t px-1 py-3 backdrop-blur">
+          <span className="text-footnote text-muted-foreground mr-auto">{t('changeCount', { count: changed.size })}</span>
+          <Button type="button" variant="outline" onClick={() => setDraft(null)}>{t('discard')}</Button>
+          <Button type="button" disabled={!valid} onClick={() => setDialog('save')}>{t('review')}</Button>
         </div>
       )}
 
       {canEdit && dialog && (
-        <SaveDialog mode={dialog} accountId={accountId} staged={staged} storedExpiry={stored?.expiresAt ?? null} count={changed.size}
+        <SaveDialog mode={dialog} accountId={accountId}
+          // "Edit end date" saves the stored set unchanged; the other modes the staged one.
+          staged={dialog === 'expiry' ? stageFrom(view) : staged}
+          storedExpiry={expired ? null : stored?.expiresAt ?? null} count={changed.size}
           onClose={() => setDialog(null)}
           onSaved={(next) => {
             setDialog(null);
             setData(next);
             setDraft(null);
-            setResult(next.archiveFailed ? t('archiveFailed') : next.archived === null ? t('saved') : t('archived', { count: next.archived }));
+            setResult(next.archiveFailed ? t('archiveFailed') : next.archiveQueued ? t('archiveQueued')
+              : next.archived === null ? t('saved') : t('archived', { count: next.archived }));
           }} />
       )}
     </div>
@@ -158,9 +181,11 @@ function FeatureGroup({ groupId, keys, view, staged, changed, canEdit, onChange 
               {canEdit ? (
                 <SegmentedControl<FeatureChoice> size="sm" aria-label={t('overrideFor', { name: label })} value={toChoice(staged.features[f.key] ?? null)}
                   onValueChange={(c) => onChange(f.key, fromChoice(c))}
-                  options={[{ value: 'plan', label: t('planDefault') }, { value: 'on', label: t('unlocked') }, { value: 'off', label: t('locked') }]} />
+                  options={[{ value: 'plan', label: t('followPlan', { value: f.plan ? 'on' : 'off' }) }, { value: 'on', label: t('alwaysOn') }, { value: 'off', label: t('alwaysOff') }]} />
               ) : (
-                <span className="text-footnote text-muted-foreground">{t(f.override === null ? 'planDefault' : f.override ? 'unlocked' : 'locked')}</span>
+                <span className="text-footnote text-muted-foreground">
+                  {f.override === null ? t('followPlan', { value: f.plan ? 'on' : 'off' }) : t(f.override ? 'alwaysOn' : 'alwaysOff')}
+                </span>
               )}
               <span className="w-16 text-sm" title={t('effective')}><span className="sr-only">{t('effective')}: </span><OnOff on={f.effective} /></span>
             </li>
@@ -193,8 +218,16 @@ function LimitsTable({ view, staged, changed, canEdit, onChange }: {
         </tr>
       </thead>
       <tbody>
-        {view.limits.map((l) => (
-          <Tr key={l.key} testId={`limit-${l.key}`}>
+        {inCatalogueOrder(view.limits).map((l) => {
+          // Shown under the row while the table is too narrow for these columns.
+          const details: DetailItem[] = [
+            [t('limitColumns.plan'), text.amount(l.key, l.plan), '2xl'],
+            [t('limitColumns.used'), l.used === null ? '-' : text.amount(l.key, l.used), '3xl'],
+            [t('limitColumns.addon'), l.addon ? text.amount(l.key, l.addon) : '-', '4xl'],
+          ];
+          return (
+            <Fragment key={l.key}>
+          <Tr testId={`limit-${l.key}`} joined={widestHide(details)}>
             <Td>
               <span className="text-foreground flex flex-wrap items-center gap-1.5">
                 {text.label(l.key)}
@@ -211,7 +244,10 @@ function LimitsTable({ view, staged, changed, canEdit, onChange }: {
                 : <span className="text-muted-foreground">{l.override === undefined ? t('overrideNone') : text.amount(l.key, l.override)}</span>}
             </Td>
           </Tr>
-        ))}
+              <DetailsRow colSpan={6} items={details} />
+            </Fragment>
+          );
+        })}
       </tbody>
     </ConsoleTable>
   );
@@ -236,17 +272,7 @@ function LimitEditor({ limit, label, draft, onChange }: { limit: PlatformEntitle
         <>
           <Input inputMode={bytes ? 'decimal' : 'numeric'} value={draft.value} aria-label={t('valueFor', { name: label })}
             className="min-h-11 w-24 text-right tabular-nums sm:min-h-8" onChange={(e) => onChange({ ...draft, value: e.target.value })} />
-          {bytes && (
-            <Select value={draft.unit} onValueChange={(v) => { if (v) onChange({ ...draft, unit: v as ByteUnit }); }}>
-              <SelectTrigger className="min-h-11 w-20 sm:min-h-8" aria-label={t('unitFor', { name: label })}>
-                <SelectValue>{(v: string | null) => v ?? 'GB'}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="GB">GB</SelectItem>
-                <SelectItem value="MB">MB</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+          {bytes && <UnitSelect value={draft.unit} label={t('unitFor', { name: label })} onChange={(unit) => onChange({ ...draft, unit })} />}
         </>
       )}
     </div>
@@ -254,15 +280,17 @@ function LimitEditor({ limit, label, draft, onChange }: { limit: PlatformEntitle
 }
 
 function SaveDialog({ mode, accountId, staged, storedExpiry, count, onClose, onSaved }: {
-  mode: 'save' | 'remove';
+  mode: 'save' | 'remove' | 'expiry';
   accountId: string;
   staged: StagedOverrides;
   storedExpiry: string | null;
   count: number;
   onClose: () => void;
-  onSaved: (next: PlatformEntitlementsChange) => void;
+  onSaved: (next: EntitlementsChange) => void;
 }) {
   const t = useTranslations('Platform.workspace');
+  const errorText = useErrorText();
+  const today = toDay(new Date().toISOString());
   const [reason, setReason] = useState('');
   // An end date that already passed is not offered again (the server refuses a past date).
   const [endDay, setEndDay] = useState(() => (storedExpiry && !overrideExpired(storedExpiry) ? toDay(storedExpiry) : ''));
@@ -276,9 +304,9 @@ function SaveDialog({ mode, accountId, staged, storedExpiry, count, onClose, onS
     setBusy(true);
     setError(null);
     try {
-      onSaved(await platformApi<PlatformEntitlementsChange>(`/api/platform/tenants/${encodeURIComponent(accountId)}/entitlements`, { method: 'PUT', body }));
+      onSaved(await platformApi<EntitlementsChange>(`/api/platform/tenants/${encodeURIComponent(accountId)}/entitlements`, { method: 'PUT', body }));
     } catch (e) {
-      setError(t(`errors.${errorCode(e, ERRORS)}`));
+      setError(errorText(e, ERRORS, (code) => t(`errors.${code}`)));
     } finally {
       setBusy(false);
     }
@@ -289,17 +317,23 @@ function SaveDialog({ mode, accountId, staged, storedExpiry, count, onClose, onS
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-5">
           <DialogHeader>
-            <DialogTitle>{t(mode === 'remove' ? 'dialogRemoveTitle' : 'dialogTitle')}</DialogTitle>
-            <DialogDescription>{mode === 'remove' ? t('dialogRemoveHelp') : `${t('changeCount', { count })}. ${t('dialogHelp')}`}</DialogDescription>
+            <DialogTitle>{t(mode === 'remove' ? 'dialogRemoveTitle' : mode === 'expiry' ? 'dialogExpiryTitle' : 'dialogTitle')}</DialogTitle>
+            <DialogDescription>
+              {mode === 'remove' ? t('dialogRemoveHelp') : mode === 'expiry' ? t('dialogExpiryHelp') : `${t('changeCount', { count })}. ${t('dialogHelp')}`}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="override-reason">{t('dialogReason')}</Label>
             <Textarea id="override-reason" required minLength={3} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
-          {mode === 'save' && (
+          {mode !== 'remove' && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="override-ends">{t('dialogEnds')}</Label>
-              <Input id="override-ends" type="date" value={endDay} onChange={(e) => setEndDay(e.target.value)} className="w-48" />
+              <div className="flex flex-wrap items-center gap-2">
+                <Input id="override-ends" type="date" min={today} value={endDay} onChange={(e) => setEndDay(e.target.value)} className="w-48" />
+                <Button type="button" size="sm" variant="secondary" onClick={() => setEndDay(addMonths(endDay, 1))}>{t('plusMonth')}</Button>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setEndDay(addMonths(endDay, 12))}>{t('plusYear')}</Button>
+              </div>
               <p className="text-footnote text-muted-foreground">{t('dialogEndsHint')}</p>
             </div>
           )}

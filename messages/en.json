@@ -16977,7 +16977,8 @@
       "trialStarted": "Started",
       "trialEnds": "Ends",
       "trialWorkspace": "Workspace",
-      "noTrial": "No trial used"
+      "noTrial": "No trial used",
+      "legend": "Each workspace shows:"
     },
     "workspace": {
       "tabsLabel": "Workspace sections",
@@ -17001,19 +17002,17 @@
       "loadFailed": "Could not load the plan and features.",
       "overrideTitle": "Admin override",
       "planIs": "Plan:",
-      "expired": "Expired. It no longer applies; the workspace follows its plan.",
       "setBy": "Set by {email}",
       "ends": "ends",
       "noExpiry": "no end date",
       "noOverride": "No override. The workspace follows its plan.",
       "readOnly": "Only a super admin can change features and limits.",
       "featuresTitle": "Features",
-      "featuresHelp": "Plan default follows the plan. Unlocked or Locked applies to this workspace only. A lock never deletes data.",
+      "featuresHelp": "Follow plan uses the plan's setting. Always on and Always off apply to this workspace only. Turning a feature off never deletes data.",
       "limitsTitle": "Limits",
       "limitsHelp": "Add-ons add to a finite limit. Used is the current count where one is kept. Lowering a limit archives extra items; nothing is deleted.",
       "invalidNumber": "Enter a whole number of 0 or more (GB and MB may have decimals).",
       "changeCount": "{count, plural, one {# change} other {# changes}}",
-      "noChanges": "No unsaved changes",
       "removeAll": "Remove all overrides",
       "discard": "Discard changes",
       "review": "Save changes",
@@ -17026,9 +17025,6 @@
       "changed": "Changed",
       "planValue": "Plan: {value}",
       "overrideFor": "Override for {name}",
-      "planDefault": "Plan default",
-      "unlocked": "Unlocked",
-      "locked": "Locked",
       "effective": "Now",
       "limitColumns": {
         "limit": "Limit",
@@ -17071,7 +17067,10 @@
         },
         "enabled": "On",
         "disabled": "Off",
-        "appDefault": "App default (not set)",
+        "appDefault": {
+          "whatsapp": "Not changed: on for every workspace",
+          "instagram": "Not changed: on once an account is connected"
+        },
         "since": "since",
         "whatsappTitle": "WhatsApp numbers",
         "noNumbers": "No WhatsApp numbers connected.",
@@ -17150,7 +17149,18 @@
         "never": "Never",
         "someChannels": "Some channels",
         "allChannels": "All channels"
-      }
+      },
+      "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
+      "ended": "ended",
+      "editEndDate": "Edit end date",
+      "dialogExpiryTitle": "Change the end date",
+      "dialogExpiryHelp": "The features and limits set by Bodhinox stay as they are. Only the end date changes.",
+      "plusMonth": "+1 month",
+      "plusYear": "+1 year",
+      "archiveQueued": "Saved. Extra items will be archived in the background.",
+      "followPlan": "Follow plan ({value, select, on {on} other {off}})",
+      "alwaysOn": "Always on",
+      "alwaysOff": "Always off"
     },
     "compare": {
       "title": "Compare plans",
@@ -17191,7 +17201,7 @@
       "move": "Move subscribers to version {version}",
       "moved": "Moved {moved}; extras archived in {archived}; {failed} need a follow-up.",
       "errors": {
-        "invalid_plan_terms": "Check the limits: each must be empty or a whole number.",
+        "invalid_plan_terms": "Check the limits: each must be empty or a whole number (GB and MB may have decimals).",
         "plan_locked": "Enterprise limits stay unlimited and its features stay on.",
         "unknown_plan": "This plan no longer exists.",
         "invalid_request": "The request was not valid. Preview again.",
@@ -17229,7 +17239,11 @@
         },
         "addTitle": "Add or replace a price"
       },
-      "plansHeading": "Plans"
+      "plansHeading": "Plans",
+      "publishedArchiveQueued": "Version {version} published. Extra items will be archived in the background.",
+      "movedArchiveQueued": "Moved {moved}. Extra items will be archived in the background.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "Unit for {name}"
     },
     "billing": {
       "title": "Billing reconciliation",
@@ -17257,7 +17271,7 @@
       "noWorkspace": "No workspace",
       "openedAt": "Opened {when}",
       "resolvedBy": "Resolved by {email} on {when}",
-      "note": "Resolution note",
+      "note": "Note",
       "resolve": "Mark resolved",
       "resolved": "Marked resolved.",
       "refetch": "Re-fetch from provider",
@@ -17268,9 +17282,14 @@
         "no_provider_subscription": "This workspace has no provider subscription to fetch.",
         "billing_not_configured": "Billing keys are not set on this deployment.",
         "invalid_request": "The request was not valid.",
-        "failed": "Something went wrong. Try again."
+        "failed": "Something went wrong. Try again.",
+        "reason_required": "Write a note of at least 10 characters to re-fetch."
       },
-      "opened": "Opened"
+      "opened": "Opened",
+      "moreFailed": "Could not load more items.",
+      "loadingMore": "Loading…",
+      "refetchNeedsNote": "{count, plural, one {To re-fetch, write # more character in the note.} other {To re-fetch, write # more characters in the note.}}",
+      "refetchNote": "The note is recorded with a re-fetch or a resolution."
     },
     "title": "Platform administration",
     "navLabel": "Platform sections",
@@ -17316,7 +17335,9 @@
       "stepUpBody": "Enter a code from your authenticator app, or a recovery code, to continue to platform administration.",
       "codeLabel": "Verification code",
       "confirm": "Continue",
-      "invalidCode": "That code did not work. Try a new one."
+      "invalidCode": "That code did not work. Try a new one.",
+      "stepUpMidVisit": "For your security, confirm it's you again. Enter a code from your authenticator app or a recovery code; what you were doing stays as it was.",
+      "cancel": "Cancel"
     },
     "tenants": {
       "title": "Subscribers",
@@ -17360,7 +17381,9 @@
       "until": "until {date}",
       "trialUntil": "trial ends {date}",
       "deleting": "Deleting",
-      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished."
+      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished.",
+      "channelCounts": "{whatsapp} WhatsApp · {instagram} Instagram",
+      "loadMoreFailed": "Could not load more workspaces."
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17453,7 +17476,7 @@
         "cancel": "Cancel",
         "confirm": "Delete permanently",
         "deleting": "Deleting…",
-        "previewFailed": "Could not load what will be deleted. Reload the page to try again.",
+        "previewFailed": "Could not load what will be deleted.",
         "ordered": "Deletion ordered by {email} on {when}. The workspace is being removed.",
         "refused": {
           "demo": "The demo workspace cannot be deleted. Reset it from the Demo page instead.",
@@ -17475,8 +17498,10 @@
           "rate_limited": "Too many attempts. Wait a few minutes and try again.",
           "platform_forbidden": "Your role cannot delete workspaces.",
           "locked_workspace": "This workspace is protected from deletion."
-        }
-      }
+        },
+        "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
+      },
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
     },
     "states": {
       "paid": "Paid",
@@ -17506,7 +17531,6 @@
       "plusYear": "+1 year",
       "recordPayment": "Record an offline payment",
       "paymentHelp": "Recording a payment makes the subscription active until the paid-until date.",
-      "amount": "Amount in minor units (paise, cents)",
       "currency": "Currency",
       "paidOn": "Paid on",
       "reference": "Reference (optional)",
@@ -17531,7 +17555,8 @@
         "unknown_plan": "That plan does not exist.",
         "invalid_subscription_status": "That status cannot be set.",
         "invalid_subscription_dates": "Dates you change must be in the future, and a trial needs an end date.",
-        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date."
+        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date.",
+        "paid_until_required": "An active subscription on this plan needs a paid-until date."
       },
       "interval": "Billing interval",
       "groupPlan": "Plan and status",
@@ -17540,7 +17565,20 @@
       "statusFromPayment": "Recording a payment sets the status to Active.",
       "reasonHint": "Recorded in both audit trails.",
       "noSubscription": "No subscription",
-      "legacyUnlimited": "Legacy workspace: no finite limits"
+      "legacyUnlimited": "Legacy workspace: no finite limits",
+      "amountMain": "Amount",
+      "amountHint": "In rupees (or the currency's main unit), for example 4999 or 4999.50.",
+      "amountReads": "Records {amount}.",
+      "intervals": {
+        "month": "Monthly",
+        "quarter": "Quarterly",
+        "year": "Yearly"
+      },
+      "plansFailed": "Could not load the plans.",
+      "providerAck": "This workspace has a live Razorpay subscription. Changing it here does not change Razorpay.",
+      "savedArchiveQueued": "Subscription updated. Extra items will be archived in the background.",
+      "savedArchived": "{count, plural, one {Subscription updated. # item was archived to fit the new plan.} other {Subscription updated. # items were archived to fit the new plan.}}",
+      "savedArchiveFailed": "Subscription updated, but archiving items over the new limits failed. New additions over a limit are still refused."
     },
     "support": {
       "title": "Support access",
@@ -17689,7 +17727,21 @@
         },
         "support": {
           "requested": "Support access requested",
-          "viewed": "Diagnostics viewed"
+          "viewed": "Diagnostics viewed",
+          "approved": "Support access approved",
+          "denied": "Support access denied",
+          "revoked": "Support access revoked"
+        },
+        "entitlements": {
+          "admin_changed": "Plan overrides changed"
+        },
+        "workspace": {
+          "deletion_requested": "Workspace deletion requested",
+          "deletion_ordered": "Workspace deletion ordered",
+          "purge": "Workspace data erased"
+        },
+        "analytics": {
+          "rate_cards_updated": "Message price list updated"
         }
       }
     },
@@ -17780,11 +17832,15 @@
         "failed": "That did not work. Try again.",
         "demo_exists": "A demo workspace already exists.",
         "demo_owner_invalid": "Your account cannot own the demo workspace. Check that your email is verified.",
-        "no_demo": "There is no demo workspace to reset."
+        "no_demo": "There is no demo workspace to reset.",
+        "reason_required": "Write a reason of at least 10 characters."
       },
       "ready": "Ready",
       "openDetail": "Open workspace details",
-      "countsTitle": "Sample data"
+      "countsTitle": "Sample data",
+      "reason": "Reason (kept in the audit log)",
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}",
+      "reasonHelp": "Recorded with this action."
     },
     "audited": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
     "consoleLabel": "Platform",
@@ -17806,6 +17862,59 @@
       "admin_suspended": "Suspended",
       "closing": "Closing",
       "none": "No subscription"
+    },
+    "roleCannot": "Your role cannot do this.",
+    "forbiddenHelp": "Ask a super admin if you need it. Everything your role can see is in the menu.",
+    "forbiddenBack": "Go to Overview",
+    "detailYes": "Yes",
+    "detailNo": "No",
+    "enums": {
+      "status": {
+        "active": "Active",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "token_invalid": "Sign-in expired",
+        "permission_missing": "Permission missing",
+        "revoked": "Access removed",
+        "error": "Error",
+        "failed": "Failed",
+        "pending": "Waiting",
+        "running": "Running",
+        "expired": "Expired",
+        "paused": "Paused",
+        "queued": "Waiting"
+      },
+      "quality": {
+        "GREEN": "High",
+        "YELLOW": "Medium",
+        "RED": "Low",
+        "UNKNOWN": "Not rated yet"
+      },
+      "tier": {
+        "TIER_250": "250 customers a day",
+        "TIER_1K": "1,000 customers a day",
+        "TIER_2K": "2,000 customers a day",
+        "TIER_10K": "10,000 customers a day",
+        "TIER_100K": "100,000 customers a day",
+        "TIER_UNLIMITED": "Unlimited"
+      },
+      "nameStatus": {
+        "APPROVED": "Approved",
+        "AVAILABLE_WITHOUT_REVIEW": "Usable, review pending",
+        "PENDING_REVIEW": "In review",
+        "DECLINED": "Declined",
+        "EXPIRED": "Expired",
+        "NONE": "Not submitted"
+      },
+      "connection": {
+        "instagram_login": "Instagram login",
+        "facebook_page": "Through a Facebook Page",
+        "unified": "Instagram and Facebook login"
+      },
+      "healthError": {
+        "token": "Meta no longer accepts the sign-in",
+        "unavailable": "Meta could not be reached"
+      }
     }
   },
   "Marketing": {

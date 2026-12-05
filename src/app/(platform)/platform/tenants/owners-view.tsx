@@ -15,7 +15,7 @@ import type { PlatformOwnerRow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import { ConsoleDate, ConsoleEmpty, ConsoleError, Initials, TableSkeleton } from '../../_components/console-ui';
 import { ownerStartsOpen } from '../../_components/console-model';
-import { OwnerWorkspaces } from '../../_components/owner-workspaces';
+import { OwnerIconLegend, OwnerWorkspaces } from '../../_components/owner-workspaces';
 
 export function OwnersView({ search }: { search: string }) {
   const t = useTranslations('Platform.owners');
@@ -49,6 +49,7 @@ export function OwnersView({ search }: { search: string }) {
   if (rows.length === 0) return <ConsoleEmpty icon={Users} title={t('empty')} />;
   return (
     <>
+      <OwnerIconLegend />
       <ul className="rounded-group border-border bg-card divide-border divide-y border" data-testid="platform-owners" aria-label={t('listLabel')}>
         {rows.map((owner) => <OwnerItem key={owner.userId} owner={owner} />)}
       </ul>
