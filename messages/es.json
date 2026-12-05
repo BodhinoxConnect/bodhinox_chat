@@ -17197,7 +17197,7 @@
       "move": "Trasladar suscriptores a la versión {version}",
       "moved": "Trasladados {moved}; extras archivados en {archived}; {failed} requieren seguimiento.",
       "errors": {
-        "invalid_plan_terms": "Revisa los límites: cada uno debe estar vacío o ser un número entero.",
+        "invalid_plan_terms": "Revisa los límites: cada uno debe estar vacío o ser un número entero (GB y MB admiten decimales).",
         "plan_locked": "Los límites de Enterprise siguen ilimitados y sus funciones siguen activas.",
         "unknown_plan": "Este plan ya no existe.",
         "invalid_request": "La solicitud no era válida. Vuelve a previsualizar.",
@@ -17235,7 +17235,11 @@
         },
         "addTitle": "Añadir o reemplazar un precio"
       },
-      "plansHeading": "Planes"
+      "plansHeading": "Planes",
+      "publishedArchiveQueued": "Versión {version} publicada. Los elementos sobrantes se archivarán en segundo plano.",
+      "movedArchiveQueued": "Movidos: {moved}. Los elementos sobrantes se archivarán en segundo plano.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "Unidad de {name}"
     },
     "billing": {
       "title": "Conciliación de facturación",
@@ -17368,7 +17372,9 @@
       "until": "hasta el {date}",
       "trialUntil": "la prueba termina el {date}",
       "deleting": "Eliminando",
-      "deletedNotice": "El espacio de trabajo se está eliminando. Saldrá de esta lista cuando termine la eliminación."
+      "deletedNotice": "El espacio de trabajo se está eliminando. Saldrá de esta lista cuando termine la eliminación.",
+      "channelCounts": "{whatsapp} WhatsApp · {instagram} Instagram",
+      "loadMoreFailed": "No se pudieron cargar más espacios de trabajo."
     },
     "tenant": {
       "loading": "Cargando espacio de trabajo…",
@@ -17461,7 +17467,7 @@
         "cancel": "Cancelar",
         "confirm": "Eliminar permanentemente",
         "deleting": "Eliminando…",
-        "previewFailed": "No se pudo cargar lo que se eliminará. Recarga la página para intentarlo de nuevo.",
+        "previewFailed": "No se pudo cargar lo que se eliminará.",
         "ordered": "Eliminación ordenada por {email} el {when}. El espacio de trabajo se está eliminando.",
         "refused": {
           "demo": "El espacio de trabajo de demostración no se puede eliminar. Restablécelo desde la página Demo.",
@@ -17483,8 +17489,10 @@
           "rate_limited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
           "platform_forbidden": "Tu rol no puede eliminar espacios de trabajo.",
           "locked_workspace": "Este espacio de trabajo está protegido contra la eliminación."
-        }
-      }
+        },
+        "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}"
+      },
+      "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}"
     },
     "states": {
       "paid": "De pago",
@@ -17514,7 +17522,6 @@
       "plusYear": "+1 año",
       "recordPayment": "Registrar un pago fuera de línea",
       "paymentHelp": "Registrar un pago deja la suscripción activa hasta la fecha de pagado hasta.",
-      "amount": "Importe en unidades menores (paise, céntimos)",
       "currency": "Moneda",
       "paidOn": "Pagado el",
       "reference": "Referencia (opcional)",
@@ -17539,7 +17546,8 @@
         "unknown_plan": "Ese plan no existe.",
         "invalid_subscription_status": "Ese estado no se puede establecer.",
         "invalid_subscription_dates": "Las fechas que cambies deben ser futuras, y una prueba necesita fecha de fin.",
-        "invalid_payment": "Un pago necesita importe, moneda, una fecha del último año y una fecha de pagado hasta futura."
+        "invalid_payment": "Un pago necesita importe, moneda, una fecha del último año y una fecha de pagado hasta futura.",
+        "paid_until_required": "Una suscripción activa en este plan necesita una fecha de pago hasta."
       },
       "interval": "Periodo de facturación",
       "groupPlan": "Plan y estado",
@@ -17548,7 +17556,20 @@
       "statusFromPayment": "Registrar un pago pone el estado en Activa.",
       "reasonHint": "Se registra en ambos registros de auditoría.",
       "noSubscription": "Sin suscripción",
-      "legacyUnlimited": "Espacio antiguo: sin límites"
+      "legacyUnlimited": "Espacio antiguo: sin límites",
+      "amountMain": "Importe",
+      "amountHint": "En rupias (o la unidad principal de la moneda), por ejemplo 4999 o 4999.50.",
+      "amountReads": "Se registrará {amount}.",
+      "intervals": {
+        "month": "Mensual",
+        "quarter": "Trimestral",
+        "year": "Anual"
+      },
+      "plansFailed": "No se pudieron cargar los planes.",
+      "providerAck": "Este espacio de trabajo tiene una suscripción activa en Razorpay. Cambiarla aquí no la cambia en Razorpay.",
+      "savedArchiveQueued": "Suscripción actualizada. Los elementos sobrantes se archivarán en segundo plano.",
+      "savedArchived": "{count, plural, one {Suscripción actualizada. Se archivó # elemento para ajustarse al nuevo plan.} other {Suscripción actualizada. Se archivaron # elementos para ajustarse al nuevo plan.}}",
+      "savedArchiveFailed": "Suscripción actualizada, pero no se pudieron archivar los elementos que superan los nuevos límites. Las nuevas altas por encima de un límite se siguen rechazando."
     },
     "support": {
       "title": "Acceso de soporte",

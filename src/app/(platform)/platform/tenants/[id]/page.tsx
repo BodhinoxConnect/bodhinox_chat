@@ -18,12 +18,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
-import { errorCode, platformApi, PlatformApiError } from '../../../_components/platform-api';
+import { platformApi, PlatformApiError, useErrorText } from '../../../_components/platform-api';
 import { cn } from '@/lib/utils';
 import { usePlatformCan } from '../../../_components/platform-role';
 import {
   CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, Facts, grantTone, Initials, lifecycleTone,
-  StatusMessage, StatusPill, Tag,
+  NoticeMessage, StatusPill, Tag, type Notice,
 } from '../../../_components/console-ui';
 import { parseTab, WORKSPACE_TABS, type WorkspaceTab } from '../../../_components/console-model';
 import { ChannelsTab } from './channels-tab';
@@ -39,7 +39,15 @@ const held = (tenant: PlatformTenantDetail) => tenant.lifecycle.status === 'admi
   || (tenant.lifecycle.status === 'closing' && tenant.lifecycle.suspend_reason !== null);
 
 const SUPPORT_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'invalid_duration', 'support_request_open'] as const;
+const REASON_MIN = 10;
 
+/** Under a reason field until it is long enough: how many characters are still needed. */
+function ReasonHint({ id, value }: { id: string; value: string }) {
+  const t = useTranslations('Platform.tenant');
+  const missing = REASON_MIN - value.trim().length;
+  if (missing <= 0) return null;
+  return <p id={id} className="text-footnote text-muted-foreground">{t('reasonMore', { count: missing })}</p>;
+}
 
 function BackLink() {
   const t = useTranslations('Platform.tenant');
@@ -89,7 +97,8 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const format = useFormatter();
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
+  const errorText = useErrorText();
   const [busy, setBusy] = useState(false);
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [blockManual, setBlockManual] = useState(false);
@@ -104,6 +113,12 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const tabs = WORKSPACE_TABS.filter((x) => x !== 'controls' || canLifecycle || canSupport || canDelete);
   const requested = parseTab(search.get('tab'));
   const tab = tabs.includes(requested) ? requested : 'overview';
+  // An action's message belongs to the tab it was taken on.
+  const [messageTab, setMessageTab] = useState(tab);
+  if (messageTab !== tab) {
+    setMessageTab(tab);
+    setMessage(null);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -128,10 +143,10 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
         body: { accountId: id, status, blockManual, reason: lifecycleReason.trim() },
       });
       setLifecycleReason('');
-      setMessage(t('lifecycleSaved'));
+      setMessage({ text: t('lifecycleSaved') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, LIFECYCLE_ERRORS)}`));
+      setMessage({ text: errorText(error, LIFECYCLE_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -146,10 +161,10 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
         body: { accountId: id, status: held(tenant) ? 'admin_suspended' : 'active', blockManual, reason: lifecycleReason.trim() },
       });
       setLifecycleReason('');
-      setMessage(t('lifecycleSaved'));
+      setMessage({ text: t('lifecycleSaved') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, LIFECYCLE_ERRORS)}`));
+      setMessage({ text: errorText(error, LIFECYCLE_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -162,10 +177,10 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
     try {
       await platformApi('/api/platform/support', { body: { accountId: id, reason: supportReason.trim(), minutes: Number(supportMinutes) } });
       setSupportReason('');
-      setMessage(t('supportRequested'));
+      setMessage({ text: t('supportRequested') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, SUPPORT_ERRORS)}`));
+      setMessage({ text: errorText(error, SUPPORT_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -198,7 +213,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
 
   const closing = tenant.lifecycle.status === 'closing';
   const isHeld = held(tenant);
-  const reasonOk = lifecycleReason.trim().length >= 10;
+  const reasonOk = lifecycleReason.trim().length >= REASON_MIN;
   const members = Object.entries(tenant.members);
   const memberTotal = members.reduce((sum, [, n]) => sum + n, 0);
   return (
@@ -229,7 +244,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
         <Lock className="size-3.5 shrink-0" aria-hidden />
         {tw('privacy')}
       </p>
-      {message && <StatusMessage>{message}</StatusMessage>}
+      <NoticeMessage notice={message} />
 
       {tab === 'plan' && <PlanTab accountId={tenant.account_id} canEdit={canEntitlements} />}
       {tab === 'channels' && <ChannelsTab accountId={tenant.account_id} />}
@@ -239,7 +254,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
       {tab === 'overview' && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-4">
-            <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage(saved); await load(); }} />
+            <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage({ text: saved }); await load(); }} />
             <ConsoleSection title={tw('billingTitle')} testId="workspace-billing">
               <Facts items={[
                 [tw('paymentMethod'), (
@@ -302,7 +317,9 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
                 {closing && !tenant.deletion_order && <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">{t('closingNote')}</p>}
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="lifecycle-reason">{t('reason')}</Label>
-                  <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} onChange={(e) => setLifecycleReason(e.target.value)} />
+                  <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} aria-describedby="lifecycle-reason-hint"
+                    onChange={(e) => setLifecycleReason(e.target.value)} />
+                  <ReasonHint id="lifecycle-reason-hint" value={lifecycleReason} />
                 </div>
                 <label className="flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8">
                   <Checkbox checked={blockManual} onCheckedChange={(v) => setBlockManual(v === true)} />
@@ -342,14 +359,16 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
                 <form onSubmit={requestSupport} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="support-reason">{t('reason')}</Label>
-                    <Textarea id="support-reason" required minLength={10} maxLength={1000} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} />
+                    <Textarea id="support-reason" required minLength={REASON_MIN} maxLength={1000} value={supportReason} aria-describedby="support-reason-hint"
+                      onChange={(e) => setSupportReason(e.target.value)} />
+                    <ReasonHint id="support-reason-hint" value={supportReason} />
                   </div>
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex w-48 flex-col gap-1.5">
                       <Label htmlFor="support-minutes">{t('minutes')}</Label>
                       <Input id="support-minutes" type="number" min={15} max={1440} step={15} value={supportMinutes} onChange={(e) => setSupportMinutes(e.target.value)} />
                     </div>
-                    <Button type="submit" variant="outline" disabled={busy || supportReason.trim().length < 10}>{t('requestSupport')}</Button>
+                    <Button type="submit" variant="outline" disabled={busy || supportReason.trim().length < REASON_MIN}>{t('requestSupport')}</Button>
                   </div>
                 </form>
               </div>

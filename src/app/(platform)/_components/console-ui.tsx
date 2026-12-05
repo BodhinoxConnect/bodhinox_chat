@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import type { LifecycleStatus, SubscriptionState, SupportGrantStatus } from '@/types/platform';
-import { isForbidden } from './platform-api';
+import { isForbidden, platformApi } from './platform-api';
 
 // ---------------------------------------------------------------------------
 // Page header
@@ -189,10 +189,35 @@ export const keyLabel = (key: string) => {
 /** A plan id as people say it: "pro" -> "Pro". Fallback for ids without a customer-facing name. */
 export const planLabel = (id: string, name?: string | null) => name || (id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ') : '');
 
-/** The customer-facing plan name the app's plan picker shows (pro -> Growth, basic -> Starter). */
+export interface PlanName { id: string; name: string }
+// One request per visit for every badge and filter on the page (GET /api/platform/plan-names, any role).
+let planNamesRequest: Promise<PlanName[]> | null = null;
+function loadPlanNames(): Promise<PlanName[]> {
+  planNamesRequest ??= platformApi<{ plans: PlanName[] }>('/api/platform/plan-names').then((r) => r.plans, (error: unknown) => {
+    planNamesRequest = null;
+    throw error;
+  });
+  return planNamesRequest;
+}
+
+/** Every plan's id and name in catalogue order (for filters and pickers), with the load error and a retry. */
+export function usePlanNames() {
+  const [state, setState] = useState<{ plans: PlanName[] | null; error: unknown }>({ plans: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    loadPlanNames().then((plans) => { if (live) setState({ plans, error: null }); }, (error: unknown) => { if (live) setState({ plans: null, error }); });
+    return () => { live = false; };
+  }, [attempt]);
+  return { ...state, retry: () => { setState({ plans: null, error: null }); setAttempt((n) => n + 1); } };
+}
+
+/** The customer-facing plan name the app's plan picker shows (pro -> Growth, basic -> Starter), else the plan's own name. */
 export function usePlanLabel() {
   const t = useTranslations('Billing.plans');
-  return (id: string, name?: string | null) => (id && t.has(`names.${id}`) ? t(`names.${id}`) : planLabel(id, name));
+  const { plans } = usePlanNames();
+  return (id: string, name?: string | null) =>
+    (id && t.has(`names.${id}`) ? t(`names.${id}`) : planLabel(id, name ?? plans?.find((p) => p.id === id)?.name));
 }
 
 /** The plan's name with its version as a quiet "v1". */

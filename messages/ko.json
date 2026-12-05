@@ -17197,7 +17197,7 @@
       "move": "구독자를 버전 {version}(으)로 이전",
       "moved": "{moved}개 이전, {archived}개에서 초과 항목 보관, {failed}개 후속 조치 필요.",
       "errors": {
-        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비어 있거나 정수여야 합니다.",
+        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비워 두거나 정수여야 합니다(GB와 MB는 소수 가능).",
         "plan_locked": "Enterprise 한도는 무제한이며 기능은 계속 켜져 있어야 합니다.",
         "unknown_plan": "이 플랜은 더 이상 존재하지 않습니다.",
         "invalid_request": "요청이 올바르지 않습니다. 다시 미리 보기하세요.",
@@ -17235,7 +17235,11 @@
         },
         "addTitle": "가격 추가 또는 교체"
       },
-      "plansHeading": "요금제"
+      "plansHeading": "요금제",
+      "publishedArchiveQueued": "버전 {version}을(를) 게시했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "movedArchiveQueued": "{moved}개를 옮겼습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "{name} 단위"
     },
     "billing": {
       "title": "결제 대사",
@@ -17368,7 +17372,9 @@
       "until": "{date}까지",
       "trialUntil": "체험 종료 {date}",
       "deleting": "삭제 중",
-      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다."
+      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다.",
+      "channelCounts": "WhatsApp {whatsapp} · Instagram {instagram}",
+      "loadMoreFailed": "워크스페이스를 더 불러오지 못했습니다."
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17461,7 +17467,7 @@
         "cancel": "취소",
         "confirm": "영구 삭제",
         "deleting": "삭제 중…",
-        "previewFailed": "삭제될 항목을 불러오지 못했습니다. 페이지를 새로고침해 다시 시도하세요.",
+        "previewFailed": "삭제될 항목을 불러오지 못했습니다.",
         "ordered": "{email}님이 {when}에 삭제를 지시했습니다. 워크스페이스를 삭제하고 있습니다.",
         "refused": {
           "demo": "데모 워크스페이스는 삭제할 수 없습니다. 대신 데모 페이지에서 초기화하세요.",
@@ -17483,8 +17489,10 @@
           "rate_limited": "시도가 너무 많습니다. 몇 분 후 다시 시도하세요.",
           "platform_forbidden": "현재 역할로는 워크스페이스를 삭제할 수 없습니다.",
           "locked_workspace": "이 워크스페이스는 삭제할 수 없도록 보호되어 있습니다."
-        }
-      }
+        },
+        "reasonMore": "{count}자 더 입력해 주세요."
+      },
+      "reasonMore": "{count}자 더 입력해 주세요."
     },
     "states": {
       "paid": "유료",
@@ -17514,7 +17522,6 @@
       "plusYear": "+1년",
       "recordPayment": "오프라인 결제 기록",
       "paymentHelp": "결제를 기록하면 결제 만료일까지 구독이 활성 상태가 됩니다.",
-      "amount": "최소 단위 금액 (파이사, 센트)",
       "currency": "통화",
       "paidOn": "결제일",
       "reference": "참조 (선택)",
@@ -17539,7 +17546,8 @@
         "unknown_plan": "해당 플랜이 없습니다.",
         "invalid_subscription_status": "그 상태로는 설정할 수 없습니다.",
         "invalid_subscription_dates": "변경하는 날짜는 미래여야 하며, 체험에는 종료일이 필요합니다.",
-        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다."
+        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다.",
+        "paid_until_required": "이 요금제의 활성 구독에는 결제 만료일이 필요합니다."
       },
       "interval": "결제 주기",
       "groupPlan": "요금제와 상태",
@@ -17548,7 +17556,20 @@
       "statusFromPayment": "결제를 기록하면 상태가 활성으로 바뀝니다.",
       "reasonHint": "두 감사 기록에 모두 기록됩니다.",
       "noSubscription": "구독 없음",
-      "legacyUnlimited": "기존 워크스페이스: 한도 없음"
+      "legacyUnlimited": "기존 워크스페이스: 한도 없음",
+      "amountMain": "금액",
+      "amountHint": "루피(또는 해당 통화의 기본 단위)로 입력하세요. 예: 4999 또는 4999.50",
+      "amountReads": "{amount}(으)로 기록됩니다.",
+      "intervals": {
+        "month": "월간",
+        "quarter": "분기",
+        "year": "연간"
+      },
+      "plansFailed": "요금제를 불러오지 못했습니다.",
+      "providerAck": "이 워크스페이스는 Razorpay 구독이 활성 상태입니다. 여기서 변경해도 Razorpay는 바뀌지 않습니다.",
+      "savedArchiveQueued": "구독을 업데이트했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "savedArchived": "구독을 업데이트했습니다. 새 요금제에 맞추기 위해 항목 {count}개를 보관 처리했습니다.",
+      "savedArchiveFailed": "구독을 업데이트했지만 새 한도를 넘는 항목을 보관 처리하지 못했습니다. 한도를 넘는 새 추가는 계속 거부됩니다."
     },
     "support": {
       "title": "지원팀 접근",

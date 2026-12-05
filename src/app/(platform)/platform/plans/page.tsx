@@ -21,12 +21,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FEATURE_GROUPS, FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import { INTERVALS } from '@/lib/billing/intervals';
 import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersion } from '@/types/platform';
-import { errorCode, platformApi } from '../../_components/platform-api';
+import { platformApi, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
-  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, keyLabel, PlanBadge, StatusMessage, StatusPill, Tag, Td, Th, Tr,
+  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, NoticeMessage, PlanBadge, StatusPill, Tag, Td, Th, Tr,
+  type Notice,
 } from '../../_components/console-ui';
+import { fromBytes, isByteLimit, toBytes, type ByteUnit } from '../../_components/console-model';
 import { useLimitText } from '../../_components/limit-text';
+import { UnitSelect } from '../../_components/unit-select';
 
 const PLAN_ERRORS = ['invalid_plan_terms', 'plan_locked', 'unknown_plan', 'invalid_request', 'reason_required', 'stale_version', 'preview_mismatch'] as const;
 const PRICE_ERRORS = ['invalidPrice'] as const;
@@ -59,7 +62,8 @@ function PlatformPlansPageContent() {
         <>
           <PlanComparison plans={catalogue.plans} />
           <h2 className="text-title-3 text-foreground mt-2">{t('plansHeading')}</h2>
-          {catalogue.plans.map((plan) => <PlanEditor key={`${plan.id}:${plan.currentVersion}`} plan={plan} onChanged={load} />)}
+          {/* Keyed by plan only: a publish reloads the plan without losing the editor's result message. */}
+          {catalogue.plans.map((plan) => <PlanEditor key={plan.id} plan={plan} onChanged={load} />)}
           <h2 className="text-title-3 text-foreground mt-4">{t('prices.title')}</h2>
           <Prices catalogue={catalogue} onChanged={load} />
         </>
@@ -76,7 +80,7 @@ function PlanComparison({ plans }: { plans: PlatformPlanRow[] }) {
   const text = useLimitText();
   const groupRow = (label: string) => (
     <tr>
-      <th scope="colgroup" colSpan={plans.length + 1}
+      <th colSpan={plans.length + 1}
         className="bg-card-2 border-border text-muted-foreground border-b px-5 py-2 text-left text-[11px] font-semibold tracking-[0.04em] uppercase">
         {label}
       </th>
@@ -128,19 +132,31 @@ function PlanComparison({ plans }: { plans: PlatformPlanRow[] }) {
   );
 }
 
-type Draft = { features: Record<string, boolean>; limits: Record<string, string> };
+/** One limit as typed: empty = unlimited; storage limits in GB or MB (stored in bytes). */
+type LimitInput = { value: string; unit: ByteUnit };
+type Draft = { features: Record<string, boolean>; limits: Record<string, LimitInput> };
 
 const toDraft = (plan: PlatformPlanRow): Draft => ({
   features: Object.fromEntries(FEATURES.map((f) => [f, plan.features[f] === true])),
-  limits: Object.fromEntries(LIMITS.map((k) => [k, typeof plan.limits[k] === 'number' ? String(plan.limits[k]) : ''])),
+  limits: Object.fromEntries(LIMITS.map((k) => {
+    const n = plan.limits[k];
+    if (typeof n !== 'number') return [k, { value: '', unit: 'GB' }];
+    return [k, isByteLimit(k) ? fromBytes(n) : { value: String(n), unit: 'GB' }];
+  })),
 });
 
-/** The request body, or null when a limit is not a non-negative whole number. */
+/** The request body, or null when a limit is not a non-negative whole number (GB and MB may have decimals). */
 function toBody(draft: Draft): { features: Record<string, boolean>; limits: Record<string, number | null> } | null {
   const limits: Record<string, number | null> = {};
-  for (const [k, v] of Object.entries(draft.limits)) {
-    const trimmed = v.trim();
+  for (const [k, { value, unit }] of Object.entries(draft.limits)) {
+    const trimmed = value.trim();
     if (trimmed === '') { limits[k] = null; continue; }
+    if (isByteLimit(k)) {
+      const bytes = toBytes(trimmed, unit);
+      if (bytes === null) return null;
+      limits[k] = bytes;
+      continue;
+    }
     const n = Number(trimmed);
     if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(n)) return null;
     limits[k] = n;
@@ -153,22 +169,34 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
   const groups = useTranslations('Plan.groups');
   const features = useTranslations('Settings.plan.features');
   const format = useFormatter();
+  const text = useLimitText();
+  const errorText = useErrorText();
   const locked = plan.id === 'enterprise';
   const [draft, setDraft] = useState<Draft>(() => toDraft(plan));
   const [preview, setPreview] = useState<{ body: string; data: PlanPreview } | null>(null);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<'preview' | 'publish' | 'move' | 'versions' | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
   const [versions, setVersions] = useState<PlatformPlanVersion[] | null>(null);
+  // A newly published (or moved) version reloads the plan: start the editor from it, keep the message.
+  const [version, setVersion] = useState(plan.currentVersion);
+  if (version !== plan.currentVersion) {
+    setVersion(plan.currentVersion);
+    setDraft(toDraft(plan));
+    setPreview(null);
+    setNote('');
+    setVersions(null);
+  }
 
   const body = toBody(draft);
   const bodyKey = body ? JSON.stringify(body) : null;
   const previewCurrent = preview !== null && preview.body === bodyKey;
-  const fail = (error: unknown) => setMessage(t(`errors.${errorCode(error, PLAN_ERRORS)}`));
+  const fail = (error: unknown) => setMessage({ text: errorText(error, PLAN_ERRORS, (code) => t(`errors.${code}`)), error: true });
+  const amount = (key: string, n: number | null) => (n === null ? t('unlimited') : text.amount(key, n));
 
   async function runPreview() {
-    if (!body) return setMessage(t('errors.invalid_plan_terms'));
+    if (!body) return setMessage({ text: t('errors.invalid_plan_terms'), error: true });
     setBusy('preview');
     setMessage(null);
     try {
@@ -186,9 +214,9 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
     setBusy('publish');
     setMessage(null);
     try {
-      const { version } = await platformApi<{ version: number }>(`/api/platform/plans/${plan.id}/publish`,
+      const published = await platformApi<{ version: number; archiveQueued?: boolean }>(`/api/platform/plans/${plan.id}/publish`,
         { body: { ...body, note: note.trim() || null, previewHash: preview.data.preview_hash } });
-      setMessage(t('published', { version }));
+      setMessage({ text: t(published.archiveQueued ? 'publishedArchiveQueued' : 'published', { version: published.version }) });
       await onChanged();
     } catch (error) {
       setPreview(null);
@@ -202,9 +230,10 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
     setBusy('move');
     setMessage(null);
     try {
-      const r = await platformApi<{ moved: number; archivedWorkspaces: number; failedAccounts: string[] }>(`/api/platform/plans/${plan.id}/move`,
-        { body: { reason: reason.trim(), version: plan.currentVersion } });
-      setMessage(t('moved', { moved: r.moved, archived: r.archivedWorkspaces, failed: r.failedAccounts.length }));
+      const r = await platformApi<{ moved: number; archivedWorkspaces: number | null; failedAccounts?: string[]; archiveQueued?: boolean }>(
+        `/api/platform/plans/${plan.id}/move`, { body: { reason: reason.trim(), version: plan.currentVersion } });
+      setMessage({ text: r.archiveQueued ? t('movedArchiveQueued', { moved: r.moved })
+        : t('moved', { moved: r.moved, archived: r.archivedWorkspaces ?? 0, failed: r.failedAccounts?.length ?? 0 }) });
       setReason('');
       await onChanged();
     } catch (error) {
@@ -267,14 +296,22 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
             <legend className="text-footnote text-muted-foreground mb-2 font-semibold tracking-wide uppercase">{t('limits')}</legend>
             <p className="text-footnote text-muted-foreground -mt-1 mb-1">{t('limitsHint')}</p>
             <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-              {LIMITS.map((k) => (
-                <div key={k} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-3">
-                  <Label htmlFor={`${plan.id}-${k}`} title={k} className="text-foreground truncate font-normal">{keyLabel(k)}</Label>
-                  <Input id={`${plan.id}-${k}`} inputMode="numeric" value={draft.limits[k]} disabled={locked} placeholder={t('unlimited')}
-                    className="text-right tabular-nums"
-                    onChange={(e) => setDraft((d) => ({ ...d, limits: { ...d.limits, [k]: e.target.value } }))} />
-                </div>
-              ))}
+              {LIMITS.map((k) => {
+                const bytes = isByteLimit(k);
+                const setLimit = (next: Partial<LimitInput>) => setDraft((d) => ({ ...d, limits: { ...d.limits, [k]: { ...d.limits[k], ...next } } }));
+                return (
+                  <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                    <Label htmlFor={`${plan.id}-${k}`} className="text-foreground truncate font-normal">{text.label(k)}</Label>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Input id={`${plan.id}-${k}`} inputMode={bytes ? 'decimal' : 'numeric'} value={draft.limits[k].value} disabled={locked}
+                        placeholder={t('unlimited')} className={bytes ? 'w-24 text-right tabular-nums' : 'w-[7.5rem] text-right tabular-nums'}
+                        onChange={(e) => setLimit({ value: e.target.value })} />
+                      {bytes && <UnitSelect value={draft.limits[k].unit} disabled={locked} label={t('unitFor', { name: text.label(k) })}
+                        onChange={(unit) => setLimit({ unit })} />}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </fieldset>
         </div>
@@ -293,8 +330,8 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
               <ul className="flex flex-col gap-1">
                 {preview.data.tightened.map((x) => (
                   <li key={x.key} className="flex flex-wrap items-center gap-x-2">
-                    <span className="text-foreground font-medium" title={x.key}>{keyLabel(x.key)}</span>
-                    <span className="tabular-nums">{t('tightened', { from: x.current === null ? t('unlimited') : String(x.current), to: x.next })}</span>
+                    <span className="text-foreground font-medium">{text.label(x.key)}</span>
+                    <span className="tabular-nums">{t('tightened', { from: amount(x.key, x.current), to: amount(x.key, x.next) })}</span>
                     <span className="text-muted-foreground">{x.over === null ? t('overSoft') : t('over', { count: x.over })}</span>
                   </li>
                 ))}
@@ -326,7 +363,7 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
             </div>
           </div>
         )}
-        {message && <StatusMessage>{message}</StatusMessage>}
+        <NoticeMessage notice={message} />
         {versions && (
           <ol className="divide-border border-border divide-y rounded-control border" data-testid="platform-plan-versions">
             {versions.map((v) => (
@@ -338,7 +375,8 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
                 </span>
                 {v.note && <span className="text-foreground">{v.note}</span>}
                 <span className="text-muted-foreground text-xs break-words">
-                  {Object.entries(v.limits).filter(([, x]) => x !== null).map(([k, x]) => `${keyLabel(k)} ${String(x)}`).join(' · ') || t('allUnlimited')}
+                  {Object.entries(v.limits).filter(([, x]) => typeof x === 'number')
+                    .map(([k, x]) => t('limitIs', { limit: text.label(k), value: amount(k, x as number) })).join(' · ') || t('allUnlimited')}
                 </span>
               </li>
             ))}
@@ -352,28 +390,29 @@ function PlanEditor({ plan, onChanged }: { plan: PlatformPlanRow; onChanged: () 
 function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () => Promise<void> }) {
   const t = useTranslations('Platform.plans.prices');
   const format = useFormatter();
+  const errorText = useErrorText();
   const [plan, setPlan] = useState(catalogue.plans.find((p) => p.id !== 'enterprise' && p.id !== 'free')?.id ?? catalogue.plans[0]?.id ?? '');
   const [interval, setBillingInterval] = useState<'month' | 'quarter' | 'year'>('month');
   const [rupees, setRupees] = useState('');
   const [providerPlanId, setProviderPlanId] = useState('');
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const amount = Math.round(Number(rupees) * 100);
-    if (!Number.isSafeInteger(amount) || amount <= 0) return setMessage(t('errors.invalidPrice'));
+    if (!Number.isSafeInteger(amount) || amount <= 0) return setMessage({ text: t('errors.invalidPrice'), error: true });
     setBusy(true);
     setMessage(null);
     try {
       await platformApi('/api/billing/admin/prices', { method: 'PUT', body: { plan, interval, amount_minor: amount, provider_plan_id: providerPlanId.trim(), active } });
-      setMessage(t('saved'));
+      setMessage({ text: t('saved') });
       setRupees('');
       setProviderPlanId('');
       await onChanged();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, PRICE_ERRORS)}`));
+      setMessage({ text: errorText(error, PRICE_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -448,7 +487,7 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
             <Button type="submit" disabled={busy}>{t('save')}</Button>
           </div>
         </form>
-        {message && <div className="mt-4"><StatusMessage>{message}</StatusMessage></div>}
+        {message && <div className="mt-4"><NoticeMessage notice={message} /></div>}
       </ConsoleSection>
     </div>
   );

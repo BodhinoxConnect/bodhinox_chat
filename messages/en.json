@@ -17197,7 +17197,7 @@
       "move": "Move subscribers to version {version}",
       "moved": "Moved {moved}; extras archived in {archived}; {failed} need a follow-up.",
       "errors": {
-        "invalid_plan_terms": "Check the limits: each must be empty or a whole number.",
+        "invalid_plan_terms": "Check the limits: each must be empty or a whole number (GB and MB may have decimals).",
         "plan_locked": "Enterprise limits stay unlimited and its features stay on.",
         "unknown_plan": "This plan no longer exists.",
         "invalid_request": "The request was not valid. Preview again.",
@@ -17235,7 +17235,11 @@
         },
         "addTitle": "Add or replace a price"
       },
-      "plansHeading": "Plans"
+      "plansHeading": "Plans",
+      "publishedArchiveQueued": "Version {version} published. Extra items will be archived in the background.",
+      "movedArchiveQueued": "Moved {moved}. Extra items will be archived in the background.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "Unit for {name}"
     },
     "billing": {
       "title": "Billing reconciliation",
@@ -17368,7 +17372,9 @@
       "until": "until {date}",
       "trialUntil": "trial ends {date}",
       "deleting": "Deleting",
-      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished."
+      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished.",
+      "channelCounts": "{whatsapp} WhatsApp · {instagram} Instagram",
+      "loadMoreFailed": "Could not load more workspaces."
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17461,7 +17467,7 @@
         "cancel": "Cancel",
         "confirm": "Delete permanently",
         "deleting": "Deleting…",
-        "previewFailed": "Could not load what will be deleted. Reload the page to try again.",
+        "previewFailed": "Could not load what will be deleted.",
         "ordered": "Deletion ordered by {email} on {when}. The workspace is being removed.",
         "refused": {
           "demo": "The demo workspace cannot be deleted. Reset it from the Demo page instead.",
@@ -17483,8 +17489,10 @@
           "rate_limited": "Too many attempts. Wait a few minutes and try again.",
           "platform_forbidden": "Your role cannot delete workspaces.",
           "locked_workspace": "This workspace is protected from deletion."
-        }
-      }
+        },
+        "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
+      },
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
     },
     "states": {
       "paid": "Paid",
@@ -17514,7 +17522,6 @@
       "plusYear": "+1 year",
       "recordPayment": "Record an offline payment",
       "paymentHelp": "Recording a payment makes the subscription active until the paid-until date.",
-      "amount": "Amount in minor units (paise, cents)",
       "currency": "Currency",
       "paidOn": "Paid on",
       "reference": "Reference (optional)",
@@ -17539,7 +17546,8 @@
         "unknown_plan": "That plan does not exist.",
         "invalid_subscription_status": "That status cannot be set.",
         "invalid_subscription_dates": "Dates you change must be in the future, and a trial needs an end date.",
-        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date."
+        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date.",
+        "paid_until_required": "An active subscription on this plan needs a paid-until date."
       },
       "interval": "Billing interval",
       "groupPlan": "Plan and status",
@@ -17548,7 +17556,20 @@
       "statusFromPayment": "Recording a payment sets the status to Active.",
       "reasonHint": "Recorded in both audit trails.",
       "noSubscription": "No subscription",
-      "legacyUnlimited": "Legacy workspace: no finite limits"
+      "legacyUnlimited": "Legacy workspace: no finite limits",
+      "amountMain": "Amount",
+      "amountHint": "In rupees (or the currency's main unit), for example 4999 or 4999.50.",
+      "amountReads": "Records {amount}.",
+      "intervals": {
+        "month": "Monthly",
+        "quarter": "Quarterly",
+        "year": "Yearly"
+      },
+      "plansFailed": "Could not load the plans.",
+      "providerAck": "This workspace has a live Razorpay subscription. Changing it here does not change Razorpay.",
+      "savedArchiveQueued": "Subscription updated. Extra items will be archived in the background.",
+      "savedArchived": "{count, plural, one {Subscription updated. # item was archived to fit the new plan.} other {Subscription updated. # items were archived to fit the new plan.}}",
+      "savedArchiveFailed": "Subscription updated, but archiving items over the new limits failed. New additions over a limit are still refused."
     },
     "support": {
       "title": "Support access",
