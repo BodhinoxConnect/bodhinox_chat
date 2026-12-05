@@ -4,6 +4,9 @@
 // embedding provider, model and key. A key is write-only: the page shows only whether one is set and
 // its last 4 characters. Test runs one tiny real call without saving; Save tests first and keeps a
 // replaced key working for the hours chosen. Every save needs a reason and is audited.
+// Embedding model: a save that would re-index workspaces (their knowledge vectors were made by another
+// model) first shows "This re-indexes N workspaces" and needs the model name typed to confirm; the
+// server checks the same and queues the re-index jobs with the save.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -28,7 +31,7 @@ const PROVIDERS: Record<PlatformAiKind, PlatformAiProvider[]> = { chat: ['openai
 const KEEP_HOURS = [0, 1, 24, 72, 168] as const;
 const ERRORS = ['invalid', 'invalid_ai_settings', 'ai_key_required', 'reason_required', 'rate_limited', 'ai_test_invalid_key', 'ai_test_rate_limited',
   'ai_test_timeout', 'ai_test_network', 'ai_test_blocked_url', 'ai_test_invalid_base_url', 'ai_test_embedding_dimensions', 'ai_test_ai_disabled',
-  'ai_test_provider_error', 'ai_test_failed'] as const;
+  'ai_test_provider_error', 'ai_test_failed', 'reindex_confirmation_required'] as const;
 const DEFAULT_MODEL: Record<PlatformAiKind, string> = { chat: '', embedding: 'text-embedding-3-small' };
 
 function draftOf(kind: PlatformAiKind, row: PlatformAiSettingsView | undefined) {
@@ -44,9 +47,13 @@ function KindCard({ kind, row, envFallback, onSaved }: {
   const [draft, setDraft] = useState(() => draftOf(kind, row));
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  // Embedding only: the re-index this save would start, shown before saving, and the typed model name.
+  const [reindex, setReindex] = useState<{ model: string; workspaces: number } | null>(null);
+  const [typed, setTyped] = useState('');
   const set = <K extends keyof ReturnType<typeof draftOf>>(key: K, value: ReturnType<typeof draftOf>[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setNotice(null);
+    if (key === 'model' || key === 'on') { setReindex(null); setTyped(''); }
   };
 
   const compatible = draft.provider === 'openai_compatible';
@@ -55,7 +62,9 @@ function KindCard({ kind, row, envFallback, onSaved }: {
   const sameEndpoint = !!row && row.provider === draft.provider && (row.baseUrl ?? '') === (compatible ? draft.baseUrl.trim() : '');
   const hasKey = !!draft.apiKey.trim() || (sameEndpoint && !!row?.keySet);
   const ready = !!draft.model.trim() && (!compatible || !!draft.baseUrl.trim());
-  const canSave = ready && draft.reason.trim().length >= 10 && (!draft.on || hasKey);
+  const pendingReindex = reindex && reindex.model === draft.model.trim() && reindex.workspaces > 0 ? reindex : null;
+  const confirmed = !pendingReindex || typed.trim() === pendingReindex.model;
+  const canSave = ready && draft.reason.trim().length >= 10 && (!draft.on || hasKey) && confirmed;
   const fail = (e: unknown) => setNotice({ text: errorText(e, ERRORS, (code) => t(`errors.${code}`)), error: true });
 
   async function test() {
@@ -77,12 +86,22 @@ function KindCard({ kind, row, envFallback, onSaved }: {
     setBusy('save');
     setNotice(null);
     try {
-      const result = await platformApi<{ changed: boolean; settings: PlatformAiSettingsView }>('/api/platform/ai', {
-        method: 'PUT', body: { ...target(), status: draft.on ? 'active' : 'disabled', keepPreviousHours: draft.keepHours, reason: draft.reason.trim() },
+      const model = draft.model.trim();
+      if (kind === 'embedding' && draft.on && !pendingReindex) {
+        // Ask first how many workspaces this model would re-index; more than none needs the typed confirmation.
+        const { workspaces } = await platformApi<{ workspaces: number }>(`/api/platform/ai/reindex?model=${encodeURIComponent(model)}`);
+        setReindex({ model, workspaces });
+        if (workspaces > 0) return;
+      }
+      const result = await platformApi<{ changed: boolean; settings: PlatformAiSettingsView; reindexQueued?: number }>('/api/platform/ai', {
+        method: 'PUT', body: { ...target(), status: draft.on ? 'active' : 'disabled', keepPreviousHours: draft.keepHours, reason: draft.reason.trim(),
+          ...(pendingReindex ? { confirm: typed.trim() } : {}) },
       });
       onSaved(result.settings);
       setDraft(draftOf(kind, result.settings));
-      setNotice({ text: result.changed ? t('saved') : t('unchanged') });
+      setReindex(null);
+      setTyped('');
+      setNotice({ text: !result.changed ? t('unchanged') : result.reindexQueued ? t('reindexQueued', { count: result.reindexQueued }) : t('saved') });
     } catch (e) {
       fail(e);
     } finally {
@@ -169,6 +188,14 @@ function KindCard({ kind, row, envFallback, onSaved }: {
           <Textarea id={id('reason')} minLength={10} maxLength={500} value={draft.reason} onChange={(e) => set('reason', e.target.value)} />
           {draft.reason.trim().length < 10 && <p className="text-footnote text-muted-foreground">{t('reasonHelp')}</p>}
         </div>
+        {pendingReindex && (
+          <div className="flex flex-col gap-1.5 rounded-xl bg-amber-500/10 px-4 py-3 text-sm" data-testid="platform-ai-reindex">
+            <p className="text-foreground font-medium">{t('reindexTitle', { count: pendingReindex.workspaces })}</p>
+            <p className="text-footnote text-muted-foreground">{t('reindexHelp', { model: pendingReindex.model })}</p>
+            <Label htmlFor={id('confirm')} className="mt-1">{t('reindexConfirm', { model: pendingReindex.model })}</Label>
+            <Input id={id('confirm')} autoComplete="off" spellCheck={false} maxLength={200} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          </div>
+        )}
         <NoticeMessage notice={notice} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={busy !== null || !ready || !hasKey} onClick={() => void test()}>

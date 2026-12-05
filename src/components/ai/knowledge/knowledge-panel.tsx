@@ -8,6 +8,8 @@
 // address, sync again, who may see it, delete). Sources are added in a dialog
 // (website, sitemap, upload, Q&A or text). Admins change sources; the
 // 'ai.knowledge' permission also decides who may change access (server-checked).
+// No embeddings key is asked for anywhere: search uses the platform's. "Reindex
+// all" is a repair action under the toolbar's More menu (admins).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -37,8 +39,6 @@ import {
 export interface KnowledgePanelProps {
   /** Admins may add, re-crawl, edit and delete; everyone else sees the list. */
   canEdit: boolean;
-  /** When false, a notice explains that sources cannot be indexed until an embeddings key is saved. */
-  hasEmbeddingsKey?: boolean;
   /** Called after a source is added or removed, e.g. to refresh a setup checklist. */
   onChange?: () => void;
   /**
@@ -60,7 +60,7 @@ const GROUP_ICON = { website: Globe, document: FileText, qa: HelpCircle } as con
 // Wide: source | type | status | size | updated | in replies | actions. Medium: type and updated hidden. Phones: two rows.
 const ROW = 'grid items-center gap-x-3.5 gap-y-2.5 px-4 py-3 grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:"name_acts""status_use"] md:[grid-template-areas:none] md:grid-cols-[minmax(0,2fr)_minmax(130px,1fr)_88px_70px_76px] xl:grid-cols-[minmax(0,2.2fr)_96px_minmax(140px,1.1fr)_92px_116px_70px_76px]';
 
-export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, canManageAccess = canEdit, canAsk = false, addRequest = null }: KnowledgePanelProps) {
+export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, canAsk = false, addRequest = null }: KnowledgePanelProps) {
   const t = useTranslations('AiStudio.knowledge');
   const tc = useTranslations('AiStudio.common');
   const tk = useTranslations('AiKnowledgeSources');
@@ -75,6 +75,7 @@ export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, can
   const [viewing, setViewing] = useState<KnowledgeSourceView | null>(null);
   const [deleting, setDeleting] = useState<KnowledgeSourceView | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -121,6 +122,22 @@ export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, can
       toast.error(t('toasts.failed'));
     } finally {
       setPending(null);
+    }
+  };
+
+  // Repair: re-embeds every document and re-runs every source that is not running (server-queued).
+  const reindexAll = async () => {
+    setReindexing(true);
+    try {
+      const res = await authFetch('/api/ai/knowledge/reindex', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) { toast.error(data.error ?? t('toasts.failed')); return; }
+      toast.success(t('reindexStarted'));
+      void load(true);
+    } catch {
+      toast.error(t('toasts.failed'));
+    } finally {
+      setReindexing(false);
     }
   };
 
@@ -223,9 +240,6 @@ export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, can
   return (
     <div className="min-w-0 space-y-4">
       {canAsk && <AskBox canWrite={canEdit} onWriteAnswer={(q) => setDialog({ kind: 'add', preset: q })} />}
-      {!hasEmbeddingsKey && (
-        <p role="status" className="rounded-lg bg-amber-500/10 px-3 py-2 text-[13px] text-amber-800 dark:text-amber-200">{tk('noEmbeddingsKey')}</p>
-      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
@@ -241,6 +255,17 @@ export function KnowledgePanel({ canEdit, hasEmbeddingsKey = true, onChange, can
               className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
           </label>
           {canEdit && <Button type="button" variant="outline" className="min-h-11 shrink-0 sm:min-h-9" onClick={() => setDialog({ kind: 'add' })}><Plus aria-hidden />{t('addShort')}</Button>}
+          {canEdit && sources.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={t('moreActions')} disabled={reindexing}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground sm:size-9 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
+                {reindexing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <MoreHorizontal className="size-4" aria-hidden />}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void reindexAll()}><RefreshCw className="size-4" />{t('reindexAll')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 

@@ -5501,10 +5501,6 @@
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
-      "embeddingsKey": "Embeddings key",
-      "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
-      "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
-      "sameKeyText": " — can be the same key as above",
       "behaviour": "Behaviour",
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
@@ -5563,8 +5559,8 @@
       "reindexFailed": "Reindex failed.",
       "title": "Knowledge base",
       "description": "Add FAQs, policies, or product details. The assistant retrieves the relevant pieces when drafting and auto-replying, so it can answer instead of handing off.{searchType}",
-      "semanticSearchOn": " Semantic search is on (embeddings key set).",
-      "keywordSearchOn": " Using keyword search — add an embeddings key above for semantic search.",
+      "semanticSearchOn": " AI search is on.",
+      "keywordSearchOn": " Using keyword search for now.",
       "noDocs": "No documents yet.",
       "connectionHint": "Saved knowledge is used automatically with your selected model in Playground, Inbox drafts, and AI auto-replies. Playground shows how many excerpts were retrieved. This supplies reference information; it does not retrain the model.",
       "editDocTitle": "Title",
@@ -8864,8 +8860,6 @@
       "storedKeyReenter": "Stored API key could not be decrypted — re-enter your key.",
       "apiKeyRequired": "api_key is required",
       "validateWithProviderFailed": "Could not validate the API key with the provider.",
-      "embeddingsKeyError": "Embeddings key: {message}",
-      "validateEmbeddingsFailed": "Could not validate the embeddings key.",
       "saveConfigFailed": "Failed to save AI configuration",
       "deleteConfigFailed": "Failed to delete AI configuration",
       "conversationIdRequired": "conversation_id is required",
@@ -8885,16 +8879,17 @@
         "updateDocFailed": "Failed to update document",
         "indexingFailed": "indexing failed",
         "updatedIndexFailed": "Updated, but semantic indexing failed ({message}). Lexical search still works; use Reindex to retry.",
-        "updatedKeywordOnly": "Updated with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).",
+        "updatedKeywordOnly": "Updated with keyword search only: the workspace's old embeddings key could not be read.",
         "deleteDocFailed": "Failed to delete document",
         "loadDocsFailed": "Failed to load documents",
-        "reindexKeyCorrupt": "Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in Settings → AI Assistant). Nothing was reindexed.",
+        "reindexKeyCorrupt": "The workspace's old embeddings key could not be read, so nothing was reindexed. Keyword search still works.",
         "reindexPartial": "Reindexed {reindexed}, then hit an error: {message}",
         "loadKbFailed": "Failed to load knowledge base",
         "titleContentRequired": "title and content are required",
         "saveDocFailed": "Failed to save document",
         "savedIndexFailed": "Saved, but semantic indexing failed ({message}). Lexical search still works; use Reindex to retry.",
-        "savedKeywordOnly": "Saved with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key)."
+        "savedKeywordOnly": "Saved with keyword search only: the workspace's old embeddings key could not be read.",
+        "reindexUnavailable": "AI search is not available right now, so nothing was reindexed. Keyword search still works."
       },
       "aiDisabled": "AI is turned off on this deployment. Ask your operator to turn it back on.",
       "activityQueryInvalid": "Invalid activity filter.",
@@ -13793,7 +13788,6 @@
   "AiKnowledgeSources": {
     "title": "Knowledge sources",
     "description": "Teach the AI agent from your website, sitemap, documents or typed notes. Pages are fetched in the background and refreshed when you re-crawl.",
-    "noEmbeddingsKey": "Add an embeddings key in AI settings first. Sources are saved, but they can't be indexed until a key is set.",
     "addLabel": "Add a knowledge source",
     "modes": {
       "website": "Website",
@@ -13849,8 +13843,8 @@
     },
     "upgradeForStorage": "Upgrade for more space",
     "reasons": {
-      "embeddings_key_missing": "No embeddings key is set. Add one in AI settings, then re-crawl.",
-      "embeddings_key_corrupt": "The saved embeddings key can't be read. Enter it again in AI settings, then re-crawl.",
+      "embeddings_key_missing": "Indexed before AI search was ready. Sync again to use AI search.",
+      "embeddings_key_corrupt": "Indexed before AI search was ready. Sync again to use AI search.",
       "invalid_url": "The address isn't a valid web address.",
       "blocked": "This address isn't reachable from the public internet.",
       "robots_disallowed": "The site's robots.txt doesn't allow crawling, or it couldn't be read.",
@@ -18129,8 +18123,13 @@
         "ai_test_ai_disabled": "AI is turned off on this deployment (AI_ENABLED).",
         "ai_test_provider_error": "The provider returned an error. Check the model name.",
         "ai_test_failed": "The test call failed. Nothing was saved.",
-        "failed": "Something went wrong. Try again."
-      }
+        "failed": "Something went wrong. Try again.",
+        "reindex_confirmation_required": "Type the model name to confirm the re-index."
+      },
+      "reindexTitle": "This re-indexes {count, plural, one {# workspace} other {# workspaces}}.",
+      "reindexHelp": "Their knowledge is embedded again with {model}, a few documents at a time. Until a workspace is done, its search uses keywords.",
+      "reindexConfirm": "Type {model} to confirm",
+      "reindexQueued": "Saved. Re-indexing {count, plural, one {# workspace} other {# workspaces}} has started."
     },
     "aiUsage": {
       "title": "AI usage and cost",
@@ -20262,7 +20261,10 @@
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
         "close": "Close"
-      }
+      },
+      "moreActions": "More actions",
+      "reindexAll": "Reindex all",
+      "reindexStarted": "Reindexing started. Sources update in the list as they finish."
     },
     "features": {
       "title": "Assistant features",

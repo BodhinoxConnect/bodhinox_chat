@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   validateAiCredentials: vi.fn(),
   existing: null as Record<string, unknown> | null,
   stored: null as Record<string, unknown> | null,
+  updated: null as Record<string, unknown> | null,
+  platformEmbeddings: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -20,6 +22,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: {} },
 }))
 vi.mock('@/lib/ai/validate', () => ({ validateAiCredentials: mocks.validateAiCredentials }))
+vi.mock('@/lib/ai/embedding-runtime', () => ({ platformEmbeddingRuntime: mocks.platformEmbeddings }))
 
 import { GET, POST } from './route'
 import { encrypt } from '@/lib/whatsapp/encryption'
@@ -32,6 +35,10 @@ beforeEach(() => {
         mocks.stored = row
         return { error: null }
       },
+      update: (row: Record<string, unknown>) => {
+        mocks.updated = row
+        return { eq: async () => ({ error: null }) }
+      },
     }),
   }
   mocks.requireRole.mockResolvedValue({ db, accountId: 'account-1', userId: 'admin-1' })
@@ -40,6 +47,8 @@ beforeEach(() => {
   mocks.validateAiCredentials.mockResolvedValue(undefined)
   mocks.existing = null
   mocks.stored = null
+  mocks.updated = null
+  mocks.platformEmbeddings.mockResolvedValue(null)
   vi.stubEnv('GEMINI_API_KEY', 'server-only-test-key')
 })
 
@@ -181,7 +190,8 @@ describe('saved provider keys stay on the server', () => {
     const response = await GET()
     const text = await response.text()
     const body = JSON.parse(text)
-    expect(body).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-haiku-5-5', has_key: true, has_embeddings_key: true })
+    expect(body).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-haiku-5-5', has_key: true, semantic_search: true })
+    expect(body.has_embeddings_key).toBeUndefined()
     expect(body.api_key).toBeUndefined()
     expect(body.embeddings_api_key).toBeUndefined()
     for (const secret of ['sk-ant-saved-secret', 'sk-embeddings-secret', cipher]) expect(text).not.toContain(secret)
@@ -196,5 +206,37 @@ describe('saved provider keys stay on the server', () => {
     expect(await response.text()).not.toContain('sk-typed-secret')
     expect(JSON.stringify(mocks.stored)).not.toContain('sk-typed-secret')
     expect(mocks.stored?.api_key).toEqual(expect.any(String))
+  })
+})
+
+describe('workspace embeddings key (managed AI PR 4: the platform key is used instead)', () => {
+  it('ignores a new embeddings key: nothing is stored and no provider is called', async () => {
+    const response = await POST(new Request('https://crm.test/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-5.4-mini', api_key: 'sk-typed-secret', embeddings_api_key: 'sk-embed-new' }),
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.stored).not.toHaveProperty('embeddings_api_key')
+    expect(JSON.stringify(mocks.stored)).not.toContain('sk-embed-new')
+    expect(mocks.validateAiCredentials).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a key stored before (no clearing in this release): an explicit null is ignored', async () => {
+    mocks.existing = { id: 'c1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('sk-chat'), embeddings_api_key: encrypt('sk-old') }
+    const response = await POST(new Request('https://crm.test/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-x', embeddings_api_key: null, is_active: true }),
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.updated).not.toBeNull()
+    expect(mocks.updated).not.toHaveProperty('embeddings_api_key')
+  })
+
+  it('reports semantic search from the platform key, without any workspace key', async () => {
+    mocks.platformEmbeddings.mockResolvedValue({ provider: 'openai', apiKey: 'sk-platform-secret', model: 'm', baseUrl: null, previousApiKey: null, keySource: 'platform' })
+    const response = await GET()
+    const text = await response.text()
+    expect(JSON.parse(text)).toMatchObject({ configured: false, semantic_search: true })
+    expect(text).not.toContain('sk-platform-secret')
   })
 })

@@ -7,7 +7,7 @@ import {
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
-import { embedTexts } from '@/lib/ai/embeddings'
+import { platformEmbeddingRuntime } from '@/lib/ai/embedding-runtime'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { geminiApiKey } from '@/lib/ai/gemini-key'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
@@ -27,6 +27,8 @@ function bad(message: string) {
  * Any member may read the config so the inbox/settings can reflect
  * whether AI is set up. The encrypted key is NEVER returned — only a
  * `has_key` flag; the settings form shows a masked placeholder.
+ * `semantic_search`: knowledge search can use embeddings (the platform's
+ * embedding settings, or a workspace key stored before they existed).
  */
 export async function GET() {
   try {
@@ -50,14 +52,15 @@ export async function GET() {
       )
     }
 
-    if (!data) return NextResponse.json({ configured: false })
-    // The keys are selected only to derive the has_* flags; neither is
-    // returned to the client.
+    const platformEmbeddings = !!(await platformEmbeddingRuntime().catch(() => null))
+    if (!data) return NextResponse.json({ configured: false, semantic_search: platformEmbeddings })
+    // The keys are selected only to derive the flags; neither is returned
+    // to the client.
     const { api_key, embeddings_api_key, ...safe } = data
     return NextResponse.json({
       configured: true,
       has_key: safe.provider === 'gemini' ? !!geminiApiKey() : !!api_key,
-      has_embeddings_key: !!embeddings_api_key,
+      semantic_search: platformEmbeddings || (aiDeploymentEnabled() && !!embeddings_api_key),
       ...safe,
     })
   } catch (err) {
@@ -131,14 +134,10 @@ export async function POST(request: Request) {
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     if (provider === 'gemini' && rawKey) return bad('Gemini uses the server-side GEMINI_API_KEY.')
 
-    // Embeddings key (optional, for semantic KB search): a non-empty
-    // string sets/replaces it; an explicit null clears it; absent leaves
-    // it unchanged. The form only sends it when the admin edits it.
-    const rawEmbeddingsKey =
-      typeof body.embeddings_api_key === 'string'
-        ? body.embeddings_api_key.trim()
-        : ''
-    const clearEmbeddingsKey = body.embeddings_api_key === null
+    // Knowledge embeddings use the platform's key (managed AI PR 4): a
+    // workspace embeddings key is no longer accepted here. A key stored
+    // before stays (and is used only while the platform has none); an
+    // `embeddings_api_key` in the body is ignored.
 
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing } = await db
@@ -197,7 +196,7 @@ export async function POST(request: Request) {
     // Keys are verified with the provider before they are saved. While the
     // deployment kill switch is off nothing can be verified, so nothing that
     // needs verifying is saved (toggling AI off still works).
-    if ((credentialsChanged || rawEmbeddingsKey) && !aiDeploymentEnabled()) {
+    if (credentialsChanged && !aiDeploymentEnabled()) {
       return NextResponse.json({ error: t('ai.aiDisabled'), code: 'ai_disabled' }, { status: 503 })
     }
 
@@ -227,23 +226,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // Validate a new embeddings key before storing (a cheap 1-input
-    // embed), same "verify before save" discipline as the chat key.
-    if (rawEmbeddingsKey) {
-      try {
-        await embedTexts(rawEmbeddingsKey, ['ping'])
-      } catch (err) {
-        if (err instanceof AiError) {
-          return NextResponse.json(
-            { error: t('ai.embeddingsKeyError', { message: err.message }), code: err.code },
-            { status: 400 },
-          )
-        }
-        logAiEvent({ feature: 'config', reason: 'embeddings_validation_failed', accountId, error: err })
-        return bad(t('ai.validateEmbeddingsFailed'))
-      }
-    }
-
     const encryptedKey = rawKey ? encrypt(rawKey) : null
     const shared: Record<string, unknown> = {
       provider,
@@ -258,11 +240,6 @@ export async function POST(request: Request) {
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
     if (handoffProvided) shared.handoff_agent_id = handoffAgentId
     if (instagramAutoReplyProvided) shared.instagram_auto_reply_enabled = body.instagram_auto_reply_enabled
-    if (rawEmbeddingsKey) {
-      shared.embeddings_api_key = encrypt(rawEmbeddingsKey)
-    } else if (clearEmbeddingsKey) {
-      shared.embeddings_api_key = null
-    }
 
     if (existing) {
       const { error: upErr } = await db

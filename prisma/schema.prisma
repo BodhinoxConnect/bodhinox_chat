@@ -761,6 +761,7 @@ model ai_knowledge_chunks {
   content String
   fts Unsupported("tsvector")  @default(dbgenerated())
   embedding Unsupported("vector(1536)")?
+  embedding_model String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
 }

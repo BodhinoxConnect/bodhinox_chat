@@ -1,7 +1,8 @@
 import type { DataClient } from '@/lib/data/types'
 import type { AiConfig, KnowledgeAudience, KnowledgeCitation } from './types'
 import { chunkText } from './chunk'
-import { EMBEDDING_MODEL, embedTexts, toVectorLiteral, type EmbeddingUsage } from './embeddings'
+import { embedTexts, toVectorLiteral, type EmbeddingUsage } from './embeddings'
+import { resolveEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { recordEmbeddingUsage } from './pricing'
 import type { RetrievalScores } from './confidence'
 import { detectInjectionMarkers } from './safety/untrusted'
@@ -17,15 +18,39 @@ import { redactForProvider } from './safety/redact'
 // prompt-injection markers; 'staff' returns what the calling member's role
 // may read (the database refuses it on the worker).
 //
+// Embeddings use the platform's embedding settings (embedding-runtime.ts),
+// or, while the platform has none, the workspace's own key. Each chunk
+// records the model that made its vector (embedding_model); semantic search
+// reads only vectors of the current model, so after a model change the
+// chunks not re-indexed yet are found by keywords. Any embedding failure
+// degrades to keyword search; it never fails a reply.
+//
 // Metering: every embedding call writes one ai_usage_log row (mode
 // 'embedding'): one per ingested document and one per search query. It is
-// cost only: never AI credits and never the workspace's AI tokens. Today the
-// workspace's own embeddings key pays (key_source 'workspace').
+// cost only: never AI credits and never the workspace's AI tokens.
+// key_source says whose key paid ('platform' or 'workspace').
 // ============================================================
 
+/**
+ * What to embed with: a workspace's stored key (the transition fallback, used
+ * only while the platform has no embedding key), or an already resolved
+ * runtime (`embedding`, null for keyword-only).
+ */
+export type EmbeddingSource = Pick<AiConfig, 'embeddingsApiKey'> | { embedding: EmbeddingRuntime | null }
+
+/** The runtime for a source: as given, or resolved (platform first). */
+export async function embeddingRuntimeFor(source: EmbeddingSource): Promise<EmbeddingRuntime | null> {
+  if ('embedding' in source) return source.embedding
+  try {
+    return await resolveEmbeddingRuntime(source.embeddingsApiKey)
+  } catch {
+    return null
+  }
+}
+
 /** One usage row for an embedding call's billed tokens (also after a failed later batch). Never throws. */
-async function meterEmbedding(accountId: string, usage: EmbeddingUsage): Promise<void> {
-  await recordEmbeddingUsage(accountId, { tokens: usage.tokens, model: EMBEDDING_MODEL, keySource: 'workspace' })
+async function meterEmbedding(accountId: string, runtime: EmbeddingRuntime, usage: EmbeddingUsage): Promise<void> {
+  await recordEmbeddingUsage(accountId, { tokens: usage.tokens, model: runtime.model, keySource: runtime.keySource, provider: runtime.provider })
 }
 
 interface MatchRow {
@@ -39,9 +64,9 @@ interface MatchRow {
 
 /**
  * (Re)build the chunks for one document. Deletes the document's
- * existing chunks, re-chunks the content, and — when the account has an
- * embeddings key — embeds each chunk. Runs under whatever client the
- * caller passes (service-role for ingest routes).
+ * existing chunks, re-chunks the content, and — when embeddings are
+ * available — embeds each chunk and records the model. Runs under whatever
+ * client the caller passes (service-role for ingest routes).
  *
  * Throws on embedding failure so the ingest route can report it; the
  * chunks are only written once embedding (if attempted) succeeds, so a
@@ -50,11 +75,12 @@ interface MatchRow {
 export async function ingestDocument(
   db: DataClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: EmbeddingSource,
   documentId: string,
   content: string,
 ): Promise<void> {
   const chunks = chunkText(content)
+  const runtime = chunks.length ? await embeddingRuntimeFor(config) : null
 
   // Replace, don't append — re-ingest must be idempotent.
   const { error: delErr } = await db
@@ -73,14 +99,14 @@ export async function ingestDocument(
   // search really does still work.
   let embeddings: number[][] | null = null
   let embedError: unknown = null
-  if (config.embeddingsApiKey) {
+  if (runtime) {
     const usage: EmbeddingUsage = { tokens: 0 }
     try {
-      embeddings = await embedTexts(config.embeddingsApiKey, chunks, usage)
+      embeddings = await embedTexts(runtime, chunks, usage)
     } catch (err) {
       embedError = err
     }
-    await meterEmbedding(accountId, usage)
+    await meterEmbedding(accountId, runtime, usage)
   }
 
   const rows = chunks.map((content, i) => ({
@@ -89,6 +115,7 @@ export async function ingestDocument(
     chunk_index: i,
     content,
     embedding: embeddings ? toVectorLiteral(embeddings[i]) : null,
+    embedding_model: embeddings && runtime ? runtime.model : null,
   }))
 
   const { error: insErr } = await db.from('ai_knowledge_chunks').insert(rows)
@@ -127,7 +154,7 @@ interface RawMatches {
 
 /**
  * Hybrid search shared by both retrieval entry points: semantic first
- * when an embeddings key is set, topped up with lexical matches to fill
+ * when embeddings are available, topped up with lexical matches to fill
  * `k`, through the audience-aware v2 RPCs. Best-effort: any failure yields
  * fewer or no matches. Only error names are logged, never the query or
  * chunk text.
@@ -135,7 +162,7 @@ interface RawMatches {
 async function matchKnowledge(
   db: DataClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: EmbeddingSource,
   queryText: string,
   k: number,
   audience: KnowledgeAudience,
@@ -165,8 +192,9 @@ async function matchKnowledge(
   const usable = (row: MatchRow) =>
     audience !== 'customer' || detectInjectionMarkers(String(row.content ?? '')).length === 0
 
-  // Semantic path.
-  if (config.embeddingsApiKey) {
+  // Semantic path: only vectors the current model made (others are found by keywords below).
+  const runtime = await embeddingRuntimeFor(config)
+  if (runtime) {
     const usage: EmbeddingUsage = { tokens: 0 }
     try {
       // The embeddings provider is a provider call: personal data in the
@@ -174,16 +202,17 @@ async function matchKnowledge(
       // never leaves the database).
       let queryEmbedding: number[] | undefined
       try {
-        [queryEmbedding] = await embedTexts(config.embeddingsApiKey, [redactForProvider(query).text], usage)
+        [queryEmbedding] = await embedTexts(runtime, [redactForProvider(query).text], usage)
       } finally {
-        await meterEmbedding(accountId, usage)
+        await meterEmbedding(accountId, runtime, usage)
       }
       if (queryEmbedding) {
-        const { data, error } = await db.rpc('match_ai_knowledge_semantic_v2', {
+        const { data, error } = await db.rpc('match_ai_knowledge_semantic_v3', {
           p_account_id: accountId,
           p_query_embedding: toVectorLiteral(queryEmbedding),
           p_match_count: k,
           p_audience: audience,
+          p_embedding_model: runtime.model,
         })
         if (!error && Array.isArray(data)) {
           for (const row of data as MatchRow[]) {
@@ -198,7 +227,7 @@ async function matchKnowledge(
     }
   }
 
-  // Lexical top-up (also the sole path when there's no embeddings key).
+  // Lexical top-up (also the sole path without embeddings).
   if (picked.size < k) {
     try {
       const { data, error } = await db.rpc('match_ai_knowledge_fts_v2', {
@@ -239,9 +268,9 @@ async function matchKnowledge(
 /**
  * Retrieve up to `k` knowledge excerpts relevant to `queryText`.
  *
- * Semantic-primary when an embeddings key is configured (embed the
- * query → cosine-nearest chunks), then topped up with lexical full-text
- * matches to fill `k`. Lexical-only when there's no key. Best-effort:
+ * Semantic-primary when embeddings are available (embed the query →
+ * cosine-nearest chunks of the current model), then topped up with lexical
+ * full-text matches to fill `k`. Lexical-only without them. Best-effort:
  * any failure (no KB, embedding error, RPC error) degrades to fewer or
  * zero results and never throws into the draft / auto-reply path.
  * `audience` defaults to 'customer', the narrower set.
@@ -249,7 +278,7 @@ async function matchKnowledge(
 export async function retrieveKnowledge(
   db: DataClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: EmbeddingSource,
   queryText: string,
   k = 5,
   audience: KnowledgeAudience = 'customer',
@@ -267,7 +296,7 @@ export async function retrieveKnowledge(
 export async function retrieveKnowledgeScored(
   db: DataClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: EmbeddingSource,
   queryText: string,
   k = 5,
   audience: KnowledgeAudience = 'customer',

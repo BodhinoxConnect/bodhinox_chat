@@ -5501,10 +5501,6 @@
       "testSuccess": "A chave funciona — o provedor respondeu.",
       "testRejected": "O provedor rejeitou a solicitação.",
       "testNetworkError": "Não foi possível conectar ao provedor.",
-      "embeddingsKey": "Chave de embeddings",
-      "optionalSemanticSearch": "(opcional — habilita a busca semântica na base de conhecimento)",
-      "embeddingsHint": "Uma chave da OpenAI usada apenas para gerar embeddings da sua base de conhecimento (text-embedding-3-small){sameKeyText}. Deixe em branco para usar busca por palavras-chave. Apague-a para desativar a busca semântica.",
-      "sameKeyText": " — pode ser a mesma chave acima",
       "behaviour": "Comportamento",
       "behaviourDesc": "Conte ao assistente sobre o seu negócio — produtos, tom, o que ele pode e não pode prometer. Este contexto alimenta tanto os rascunhos quanto as respostas automáticas.",
       "businessContext": "Contexto do negócio e instruções",
@@ -5563,8 +5559,8 @@
       "reindexFailed": "Falha ao reindexar.",
       "title": "Base de conhecimento",
       "description": "Adicione FAQs, políticas ou detalhes de produtos. O assistente recupera os trechos relevantes ao redigir e responder automaticamente, para responder em vez de transferir.{searchType}",
-      "semanticSearchOn": " A busca semântica está ativa (chave de embeddings definida).",
-      "keywordSearchOn": " Usando busca por palavras-chave — adicione uma chave de embeddings acima para busca semântica.",
+      "semanticSearchOn": " A busca com IA está ativada.",
+      "keywordSearchOn": " Por enquanto, a busca usa palavras-chave.",
       "noDocs": "Nenhum documento ainda.",
       "connectionHint": "O conhecimento salvo é usado automaticamente com o modelo selecionado no Playground, rascunhos e respostas automáticas. O Playground mostra quantos trechos foram recuperados. São referências; não há novo treinamento do modelo.",
       "editDocTitle": "Título",
@@ -8864,8 +8860,6 @@
       "storedKeyReenter": "Não foi possível descriptografar a chave de API salva — informe sua chave novamente.",
       "apiKeyRequired": "A chave de API é obrigatória",
       "validateWithProviderFailed": "Não foi possível validar a chave de API com o provedor.",
-      "embeddingsKeyError": "Chave de embeddings: {message}",
-      "validateEmbeddingsFailed": "Não foi possível validar a chave de embeddings.",
       "saveConfigFailed": "Falha ao salvar a configuração de IA",
       "deleteConfigFailed": "Falha ao excluir a configuração de IA",
       "conversationIdRequired": "conversation_id é obrigatório",
@@ -8885,16 +8879,17 @@
         "updateDocFailed": "Falha ao atualizar o documento",
         "indexingFailed": "falha na indexação",
         "updatedIndexFailed": "Atualizado, mas a indexação semântica falhou ({message}). A busca por palavras-chave continua funcionando; use Reindexar para tentar novamente.",
-        "updatedKeywordOnly": "Atualizado apenas com busca por palavras-chave — não foi possível descriptografar sua chave de embeddings (verifique a ENCRYPTION_KEY e informe a chave novamente).",
+        "updatedKeywordOnly": "Atualizado só com busca por palavras-chave: não foi possível ler a chave de embeddings antiga do espaço de trabalho.",
         "deleteDocFailed": "Falha ao excluir o documento",
         "loadDocsFailed": "Falha ao carregar os documentos",
-        "reindexKeyCorrupt": "Não foi possível descriptografar sua chave de embeddings (verifique a ENCRYPTION_KEY e informe a chave novamente em Configurações → Assistente de IA). Nada foi reindexado.",
+        "reindexKeyCorrupt": "Não foi possível ler a chave de embeddings antiga do espaço de trabalho, então nada foi reindexado. A busca por palavras-chave continua funcionando.",
         "reindexPartial": "{reindexed} reindexado(s), depois ocorreu um erro: {message}",
         "loadKbFailed": "Falha ao carregar a base de conhecimento",
         "titleContentRequired": "Título e conteúdo são obrigatórios",
         "saveDocFailed": "Falha ao salvar o documento",
         "savedIndexFailed": "Salvo, mas a indexação semântica falhou ({message}). A busca por palavras-chave continua funcionando; use Reindexar para tentar novamente.",
-        "savedKeywordOnly": "Salvo apenas com busca por palavras-chave — não foi possível descriptografar sua chave de embeddings (verifique a ENCRYPTION_KEY e informe a chave novamente)."
+        "savedKeywordOnly": "Salvo só com busca por palavras-chave: não foi possível ler a chave de embeddings antiga do espaço de trabalho.",
+        "reindexUnavailable": "A busca com IA não está disponível agora, então nada foi reindexado. A busca por palavras-chave continua funcionando."
       },
       "aiDisabled": "A IA está desativada nesta implantação. Peça ao seu operador para reativá-la.",
       "activityQueryInvalid": "Filtro de atividade inválido.",
@@ -13793,7 +13788,6 @@
   "AiKnowledgeSources": {
     "title": "Fontes de conhecimento",
     "description": "Ensine o agente de IA com seu site, sitemap, documentos ou anotações. As páginas são obtidas em segundo plano e atualizadas quando você rastreia novamente.",
-    "noEmbeddingsKey": "Primeiro adicione uma chave de embeddings nas configurações de IA. As fontes são salvas, mas só podem ser indexadas depois que houver uma chave.",
     "addLabel": "Adicionar uma fonte de conhecimento",
     "modes": {
       "website": "Site",
@@ -13849,8 +13843,8 @@
     },
     "upgradeForStorage": "Faça upgrade para ter mais espaço",
     "reasons": {
-      "embeddings_key_missing": "Não há chave de embeddings. Adicione uma nas configurações de IA e rastreie novamente.",
-      "embeddings_key_corrupt": "Não foi possível ler a chave de embeddings salva. Informe-a de novo nas configurações de IA e rastreie novamente.",
+      "embeddings_key_missing": "Indexado antes de a busca com IA estar pronta. Sincronize de novo para usá-la.",
+      "embeddings_key_corrupt": "Indexado antes de a busca com IA estar pronta. Sincronize de novo para usá-la.",
       "invalid_url": "O endereço não é um endereço web válido.",
       "blocked": "Este endereço não pode ser acessado pela internet.",
       "robots_disallowed": "O robots.txt do site não permite o rastreamento ou não pôde ser lido.",
@@ -18129,8 +18123,13 @@
         "ai_test_ai_disabled": "A IA está desligada nesta implantação (AI_ENABLED).",
         "ai_test_provider_error": "O provedor retornou um erro. Confira o nome do modelo.",
         "ai_test_failed": "A chamada de teste falhou. Nada foi salvo.",
-        "failed": "Algo deu errado. Tente de novo."
-      }
+        "failed": "Algo deu errado. Tente de novo.",
+        "reindex_confirmation_required": "Digite o nome do modelo para confirmar a reindexação."
+      },
+      "reindexTitle": "Isto reindexa {count, plural, one {# espaço de trabalho} other {# espaços de trabalho}}.",
+      "reindexHelp": "O conhecimento deles é processado de novo com {model}, poucos documentos por vez. Até terminar, a busca desse espaço usa palavras-chave.",
+      "reindexConfirm": "Digite {model} para confirmar",
+      "reindexQueued": "Salvo. A reindexação de {count, plural, one {# espaço de trabalho} other {# espaços de trabalho}} começou."
     },
     "aiUsage": {
       "title": "Uso e custo de IA",
@@ -20262,7 +20261,10 @@
         "pages": "{count, plural, one {# página} other {# páginas}}",
         "noPreview": "Esta fonte não tem prévia de texto. Ela é pesquisada depois de sincronizada.",
         "close": "Fechar"
-      }
+      },
+      "moreActions": "Mais ações",
+      "reindexAll": "Reindexar tudo",
+      "reindexStarted": "A reindexação começou. As fontes são atualizadas na lista à medida que terminam."
     },
     "features": {
       "title": "Recursos do assistente",
