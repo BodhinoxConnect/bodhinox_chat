@@ -13,6 +13,7 @@ import { DemoBanner } from '@/components/layout/demo-banner';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { TitleTooltips } from '@/components/ui/title-tooltips';
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
 
@@ -70,6 +71,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     <div className={`studio-shell bg-background flex h-dvh overflow-hidden${flowEditor ? ' studio-flow-shell' : ''}`}>
       {/* Reports this tab's online/away presence once we know a user is
           signed in. Headless — renders nothing. */}
+      {/* Every title= hint shows as the app's own tooltip. Headless until hovered. */}
+      <TitleTooltips />
       <PresenceHeartbeat />
       {/* Desktop alerts for new customer messages (opt-in via Settings →
           Your profile). Headless — renders nothing. */}
