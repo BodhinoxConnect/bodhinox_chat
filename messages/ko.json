@@ -71,7 +71,7 @@
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
     "flows": "플로우",
-    "aiAgents": "AI 에이전트",
+    "aiAgents": "Khaga AI",
     "settings": "설정",
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",
@@ -121,7 +121,7 @@
     "sequences": "시퀀스",
     "subscription": "구독",
     "automation": "자동화",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "collapseSidebar": "접기",
     "expandSidebar": "펼치기",
     "analyticsConversations": "대화",
@@ -165,7 +165,7 @@
     "menuSignOut": "로그아웃",
     "workspace": "워크스페이스",
     "flows": "플로우",
-    "aiAgents": "AI 에이전트",
+    "aiAgents": "Khaga AI",
     "forms": "양식",
     "analytics": "분석",
     "orders": "주문",
@@ -187,7 +187,7 @@
     "sequences": "시퀀스",
     "subscription": "구독",
     "automation": "자동화",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "catalogue": "카탈로그",
     "onlineStore": "온라인 스토어",
     "reviews": "리뷰",
@@ -543,7 +543,7 @@
       "resolve": "해결",
       "reopen": "다시 열기",
       "resolveFailed": "대화를 업데이트할 수 없습니다. 다시 시도해 주세요.",
-      "senderAi": "AI 어시스턴트",
+      "senderAi": "Khaga AI",
       "senderAutomation": "자동화",
       "senderTeam": "우리 팀",
       "senderFormerMember": "이전 멤버",
@@ -625,11 +625,11 @@
       "aiNotConfigured": "AI가 아직 설정되지 않았습니다 — 설정 → AI 어시스턴트에서 활성화하세요.",
       "draftFailed": "답장 초안을 작성하지 못했습니다.",
       "draftEmpty": "어시스턴트가 답장을 반환하지 않았습니다.",
-      "aiUnreachable": "AI 어시스턴트에 연결할 수 없습니다.",
+      "aiUnreachable": "Khaga에 연결할 수 없어요. 잠시 후 다시 시도하세요.",
       "recordingTooLong": "녹음이 너무 깁니다 (16MB 초과).",
       "recordingUnsupported": "이 브라우저에서는 음성 녹음을 지원하지 않습니다.",
       "microphoneDenied": "마이크 접근이 거부되었거나 사용할 수 없습니다.",
-      "draftWithAI": "AI로 답장 초안 작성",
+      "draftWithAI": "Khaga에게 초안 요청",
       "addCaption": "캡션 추가…",
       "removeAttachment": "첨부 파일 제거",
       "moreActions": "더보기",
@@ -690,8 +690,8 @@
       "buttonReply": "버튼 응답",
       "interactiveReply": "[인터랙티브 응답]",
       "unsupported": "[지원되지 않는 메시지 형식]",
-      "aiBadge": "AI",
-      "aiBadgeTitle": "AI 어시스턴트가 자동으로 전송함",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Khaga AI가 자동으로 보냄",
       "notDelivered": "전송 실패",
       "download": "다운로드",
       "downloadFailed": "첨부파일을 다운로드할 수 없습니다",
@@ -848,7 +848,8 @@
       "networkError": "서버에 연결할 수 없습니다."
     },
     "khaga": {
-      "name": "Khaga",
+      "name": "Khaga AI",
+      "shortcut": "채팅 어디서나 Khaga 열기",
       "statusOn": "대신 답하는 중",
       "statusPaused": "물러나 있음",
       "statusOwned": "듣는 중",
@@ -1312,7 +1313,7 @@
       "send": "위치 보내기"
     },
     "contactPanel": {
-      "aiSummary": "AI 요약",
+      "aiSummary": "Khaga 요약",
       "automation": "자동화",
       "automationHint": "이 채팅의 플로우와 AI 답장을 일시 중지합니다. 선택한 시간까지 또는 다시 시작할 때까지 꺼져 있습니다."
     },
@@ -3727,7 +3728,7 @@
           "blurb": "Razorpay 결제 링크를 보내고 결제를 기다립니다"
         },
         "ai_reply": {
-          "label": "AI 답변",
+          "label": "Khaga 답변",
           "blurb": "AI 에이전트와 지식 베이스로 고객에게 답변합니다"
         },
         "conversion_event": {
@@ -5260,7 +5261,7 @@
       "noMatches": "이 필터와 일치하는 템플릿이 없습니다.",
       "issueLabel": "문제",
       "fromLibrary": "라이브러리에서 시작",
-      "writeWithAi": "AI로 작성",
+      "writeWithAi": "Khaga로 작성",
       "editDraft": "편집",
       "editDraftTitle": "이 초안을 편집하거나 승인 요청을 보냅니다",
       "duplicate": "복제",
@@ -7030,7 +7031,7 @@
     "loadFailed": "알림을 불러오지 못했습니다."
   },
   "Agents": {
-    "title": "AI 에이전트",
+    "title": "Khaga AI",
     "description": "직접 키를 가져오는 AI 에이전트입니다 — 설정을 마친 뒤, 받은 편지함에서 고객에게 답하기 전에 플레이그라운드에서 테스트해 보세요.",
     "tabPlayground": "플레이그라운드",
     "tabSetup": "설정",
@@ -7077,7 +7078,7 @@
     "tabLearnings": "학습",
     "tabActivity": "활동",
     "activity": {
-      "title": "AI 활동",
+      "title": "Khaga 활동",
       "description": "자동 응답 에이전트가 각 고객 메시지를 어떻게 처리했는지(응답, 상담원 연결, 건너뜀, 실패)와 그 이유를 보여 줍니다. 90일간 보관됩니다.",
       "outcome": "결과",
       "anyOutcome": "모든 결과",
@@ -9873,7 +9874,7 @@
         "previewOf": "{title} 미리 보기"
       },
       "ai": {
-        "title": "AI로 템플릿 작성",
+        "title": "Khaga로 템플릿 작성",
         "description": "메시지의 목적을 설명해 주세요. 저장하거나 제출하기 전에 초안을 검토할 수 있습니다.",
         "goal": "이 메시지의 목적은 무엇인가요?",
         "goalPlaceholder": "예: 고객에게 내일 예약을 알리고 확인할 수 있게 하기",
@@ -13841,8 +13842,8 @@
     }
   },
   "AiFlowGenerator": {
-    "button": "AI로 생성",
-    "title": "AI로 플로우 생성",
+    "button": "Khaga로 만들기",
+    "title": "Khaga로 플로우 만들기",
     "description": "챗봇이 할 일을 설명해 주세요. 활성화하기 전에 검토하고 수정할 수 있는 초안 플로우를 만들어 드립니다.",
     "goalLabel": "목표",
     "goalPlaceholder": "예: 안녕이라고 말하는 고객에게 인사하고, 주문 조회와 상담원 연결 중 무엇을 원하는지 물은 뒤 주문 번호를 받습니다.",
@@ -13855,7 +13856,7 @@
     "failed": "플로우를 생성하지 못했습니다. 다시 시도해 주세요."
   },
   "AiCampaignAssistant": {
-    "title": "AI로 계획하기",
+    "title": "Khaga와 계획하기",
     "description": "캠페인과 대상을 설명해 주세요. 어시스턴트가 승인된 템플릿, 변수, 대상, 발송 시간을 제안합니다. 아무것도 발송되지 않습니다.",
     "goalLabel": "캠페인 목표",
     "goalPlaceholder": "예: 20% 할인 주말 세일 안내",
@@ -14270,7 +14271,7 @@
       "dropOffHint": "완료되지 않은 실행이 마지막으로 도달한 단계입니다."
     },
     "ai": {
-      "title": "AI 에이전트",
+      "title": "Khaga AI",
       "description": "AI 에이전트가 답한 대화와 사람 없이 해결한 대화 수입니다.",
       "resolutionRate": "AI 해결률",
       "resolvedByAi": "AI가 해결한 대화 {count}개",
@@ -15399,7 +15400,7 @@
         "size": "{size}명"
       },
       "ai": {
-        "writeCopy": "AI로 광고 문구 쓰기",
+        "writeCopy": "Khaga로 광고 문구 쓰기",
         "brief": "무엇을 홍보하나요?",
         "briefPlaceholder": "예: 디왈리 황동 램프 세일, 일요일까지 20% 할인, 푸네 무료 배송",
         "generate": "3가지 문구 쓰기",
@@ -15407,7 +15408,7 @@
         "close": "닫기",
         "use": "이 문구 사용",
         "copyHelp": "AI 제안은 Meta 광고 규정을 따릅니다. 게시 전에 내용을 확인하세요.",
-        "makeImage": "AI로 이미지 만들기",
+        "makeImage": "Khaga로 이미지 만들기",
         "imagePrompt": "이미지 설명",
         "imagePromptPlaceholder": "예: 금잔화로 장식한 축제 테이블 위의 황동 디야 램프",
         "generateImage": "이미지 생성",
@@ -16802,26 +16803,26 @@
   },
   "AiFallback": {
     "deployment_off": "이 배포에서 AI가 꺼져 있습니다.",
-    "not_configured": "이 워크스페이스에는 아직 AI가 설정되지 않았습니다.",
+    "not_configured": "이 워크스페이스에는 아직 Khaga가 설정되지 않았어요.",
     "feature_off": "이 AI 기능은 워크스페이스에서 꺼져 있습니다.",
     "no_permission": "현재 역할로는 이 AI 기능을 사용할 수 없습니다.",
-    "quota": "이번 달 AI 사용 한도에 도달했습니다.",
-    "timeout": "AI 제공자의 응답이 너무 늦었습니다. 다시 시도하세요.",
-    "provider_error": "AI 제공자가 응답하지 못했습니다. 나중에 다시 시도하세요.",
-    "invalid_output": "AI 응답을 사용할 수 없습니다. 다시 시도하세요.",
+    "quota": "Khaga가 이번 달 한도를 다 썼어요.",
+    "timeout": "Khaga가 생각하는 데 너무 오래 걸렸어요. 다시 시도하세요.",
+    "provider_error": "Khaga가 지금 답을 받지 못했어요. 잠시 후 다시 시도하세요.",
+    "invalid_output": "Khaga의 답을 사용할 수 없어요. 다시 시도하세요.",
     "guard_blocked": "안전을 위해 AI 응답이 보류되었습니다. 직접 답장하거나 자격 있는 직원에게 넘기세요."
   },
   "AiAssist": {
-    "summarize": "AI로 요약",
-    "summarizing": "요약 중…",
-    "summaryTitle": "AI 요약",
+    "summarize": "Khaga에게 요약 요청",
+    "summarizing": "Khaga가 채팅을 읽는 중…",
+    "summaryTitle": "Khaga 요약",
     "openQuestions": "답변하지 않은 질문",
     "nextSteps": "다음 단계",
-    "reviewNote": "직원용 AI 생성 내용입니다. 조치하기 전에 기록을 확인하세요.",
+    "reviewNote": "팀을 위해 Khaga가 작성했어요. 조치 전에 기록을 확인하세요.",
     "dataAsOf": "{time} 기준 기록입니다.",
     "close": "닫기",
     "sensitiveBanner": "최근 메시지가 건강 또는 기타 민감한 주제를 다룹니다. 자격을 갖춘 직원에게 넘기세요.",
-    "suggestReplies": "AI로 답장 제안",
+    "suggestReplies": "Khaga 답장 제안",
     "suggestionsTitle": "제안된 답장",
     "loadingSuggestions": "답장을 찾는 중…",
     "use": "사용",
@@ -16836,11 +16837,11 @@
     "errors": {
       "notFound": "이 대화를 사용할 수 없습니다.",
       "noMessages": "아직 참고할 고객 메시지가 없습니다.",
-      "failed": "AI 도우미에 연결할 수 없습니다. 다시 시도하세요."
+      "failed": "Khaga에 연결할 수 없어요. 다시 시도하세요."
     }
   },
   "AiAssessment": {
-    "title": "AI 평가",
+    "title": "Khaga 리드 점수",
     "refresh": "평가 새로 고침",
     "empty": "아직 평가가 없습니다. 고객의 다음 메시지 후에 평가합니다.",
     "queued": "평가가 대기열에 추가되었습니다. 1분 후에 다시 확인하세요.",
@@ -16851,9 +16852,19 @@
     "routeToStaff": "건강 관련 주제: 자격을 갖춘 직원이 답변해야 합니다. 이 대화를 배정하고 AI로 답장하지 마세요.",
     "confidence": "신뢰도 {value}%",
     "leadScore": "리드 점수",
+    "temperature": {
+      "hot": "뜨거운 리드",
+      "warm": "따뜻한 리드",
+      "cold": "차가운 리드"
+    },
+    "temperatureShort": {
+      "hot": "뜨거움",
+      "warm": "따뜻함",
+      "cold": "차가움"
+    },
     "noScore": "점수 없음(키워드 일치만)",
     "leadScoreTitle": "리드 점수 {score}/100 · {intent}",
-    "sourceModel": "AI 평가",
+    "sourceModel": "Khaga가 평가함",
     "sourceKeywords": "키워드 일치",
     "assessedAt": "{at, date, medium} {at, time, short}에 평가",
     "advisory": "참고용입니다. 조치하기 전에 확인하세요. 자동으로 변경되거나 전송되는 것은 없습니다.",
@@ -16893,7 +16904,7 @@
     }
   },
   "AiInsights": {
-    "title": "AI 인사이트",
+    "title": "Khaga 인사이트",
     "description": "선택한 기간의 보고 수치를 짧게 요약합니다. 수치는 이 페이지와 같은 보고서에서 가져오며, AI는 사용 가능할 때만 요약을 작성합니다.",
     "loading": "인사이트 불러오는 중",
     "loadFailed": "인사이트를 불러오지 못했습니다.",
@@ -16904,7 +16915,7 @@
     "rangeHint": "위에서 선택한 기간을 사용합니다.",
     "empty": "아직 인사이트가 없습니다. 하나를 선택해 생성하세요.",
     "range": "{from} ~ {to}",
-    "narrativeModel": "AI 작성",
+    "narrativeModel": "Khaga 작성",
     "narrativeTemplate": "수치 기반 요약",
     "modelNote": "이 요약의 모든 수치는 아래 데이터와 대조했습니다. 조치 전에 원본 보고서를 확인하세요.",
     "rowLabel": "이름",
@@ -17028,8 +17039,8 @@
     }
   },
   "AiAssistantSettings": {
-    "railLabel": "AI 어시스턴트",
-    "title": "AI 어시스턴트",
+    "railLabel": "Khaga AI",
+    "title": "Khaga AI 어시스턴트",
     "description": "팀이 사용할 AI 어시스턴트 기능을 선택하세요. 여기서 켜기 전까지 모든 기능은 꺼져 있습니다.",
     "loading": "AI 어시스턴트 설정을 불러오는 중",
     "loadFailed": "AI 어시스턴트 설정을 불러오지 못했습니다.",
@@ -17055,7 +17066,7 @@
     "saveFailed": "AI 어시스턴트 설정을 저장하지 못했습니다."
   },
   "AiQuality": {
-    "title": "AI 품질",
+    "title": "Khaga 품질",
     "description": "최근 {days}일 동안 팀이 AI 제안을 사용한 방식입니다.",
     "loading": "AI 품질을 불러오는 중",
     "loadFailed": "AI 품질을 불러오지 못했습니다.",

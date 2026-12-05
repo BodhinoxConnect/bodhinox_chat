@@ -71,7 +71,7 @@
     "broadcasts": "Disparos",
     "automations": "Automações",
     "flows": "Fluxos",
-    "aiAgents": "Agentes de IA",
+    "aiAgents": "Khaga AI",
     "settings": "Configurações",
     "beta": "Beta",
     "unreadConversations": "{count} {count, plural, =1 {conversa não lida} other {conversas não lidas}}",
@@ -121,7 +121,7 @@
     "sequences": "Sequências",
     "subscription": "Inscrição",
     "automation": "Automação",
-    "ai": "IA",
+    "ai": "Khaga AI",
     "collapseSidebar": "Recolher",
     "expandSidebar": "Expandir",
     "analyticsConversations": "Conversas",
@@ -165,7 +165,7 @@
     "menuSignOut": "Sair",
     "workspace": "Espaço de trabalho",
     "flows": "Fluxos",
-    "aiAgents": "Agentes de IA",
+    "aiAgents": "Khaga AI",
     "forms": "Formulários",
     "analytics": "Análises",
     "orders": "Pedidos",
@@ -187,7 +187,7 @@
     "sequences": "Sequências",
     "subscription": "Inscrição",
     "automation": "Automação",
-    "ai": "IA",
+    "ai": "Khaga AI",
     "catalogue": "Catálogo",
     "onlineStore": "Loja online",
     "reviews": "Avaliações",
@@ -543,7 +543,7 @@
       "resolve": "Resolver",
       "reopen": "Reabrir",
       "resolveFailed": "Não foi possível atualizar a conversa. Tente novamente.",
-      "senderAi": "Assistente de IA",
+      "senderAi": "Khaga AI",
       "senderAutomation": "Automação",
       "senderTeam": "Sua equipe",
       "senderFormerMember": "Ex-membro",
@@ -625,11 +625,11 @@
       "aiNotConfigured": "A IA ainda não está configurada — ative-a em Configurações → Assistente de IA.",
       "draftFailed": "Não foi possível redigir uma resposta.",
       "draftEmpty": "O assistente não retornou uma resposta.",
-      "aiUnreachable": "Não foi possível conectar ao assistente de IA.",
+      "aiUnreachable": "Não foi possível falar com o Khaga. Tente daqui a pouco.",
       "recordingTooLong": "A gravação é muito longa (mais de 16 MB).",
       "recordingUnsupported": "A gravação de voz não é suportada neste navegador.",
       "microphoneDenied": "Acesso ao microfone negado ou indisponível.",
-      "draftWithAI": "Redigir uma resposta com IA",
+      "draftWithAI": "Pedir rascunho ao Khaga",
       "addCaption": "Adicionar uma legenda…",
       "removeAttachment": "Remover anexo",
       "moreActions": "Mais",
@@ -690,8 +690,8 @@
       "buttonReply": "Resposta de botão",
       "interactiveReply": "[Resposta interativa]",
       "unsupported": "[Tipo de mensagem não suportado]",
-      "aiBadge": "IA",
-      "aiBadgeTitle": "Enviada automaticamente pelo assistente de IA",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Enviada automaticamente pelo Khaga AI",
       "notDelivered": "Não entregue",
       "download": "Baixar",
       "downloadFailed": "Não foi possível baixar o anexo",
@@ -848,7 +848,8 @@
       "networkError": "Não foi possível conectar ao servidor."
     },
     "khaga": {
-      "name": "Khaga",
+      "name": "Khaga AI",
+      "shortcut": "Abra o Khaga de qualquer lugar do chat",
       "statusOn": "Respondendo por você",
       "statusPaused": "Afastado",
       "statusOwned": "Ouvindo",
@@ -1312,7 +1313,7 @@
       "send": "Enviar localização"
     },
     "contactPanel": {
-      "aiSummary": "Resumo de IA",
+      "aiSummary": "Resumo do Khaga",
       "automation": "Automação",
       "automationHint": "Pause fluxos e respostas de IA nesta conversa; ficam desligados até o horário escolhido ou até você retomar."
     },
@@ -3727,7 +3728,7 @@
           "blurb": "Envia um link de pagamento do Razorpay e aguarda o pagamento"
         },
         "ai_reply": {
-          "label": "Resposta com IA",
+          "label": "Resposta do Khaga",
           "blurb": "Responde ao cliente com seu agente de IA e a base de conhecimento dele"
         },
         "conversion_event": {
@@ -5260,7 +5261,7 @@
       "noMatches": "Nenhum modelo corresponde a este filtro.",
       "issueLabel": "Problema",
       "fromLibrary": "Começar pela biblioteca",
-      "writeWithAi": "Escrever com IA",
+      "writeWithAi": "Escrever com Khaga",
       "editDraft": "Editar",
       "editDraftTitle": "Edite este rascunho ou envie-o para aprovação",
       "duplicate": "Duplicar",
@@ -7030,7 +7031,7 @@
     "loadFailed": "Não foi possível carregar as notificações."
   },
   "Agents": {
-    "title": "Agentes de IA",
+    "title": "Khaga AI",
     "description": "Seu agente de IA com chave própria — configure-o e teste no playground antes que ele responda aos clientes na caixa de entrada.",
     "tabPlayground": "Playground",
     "tabSetup": "Configuração",
@@ -7077,7 +7078,7 @@
     "tabLearnings": "Aprendizados",
     "tabActivity": "Atividade",
     "activity": {
-      "title": "Atividade da IA",
+      "title": "Atividade do Khaga",
       "description": "O que o agente de resposta automática fez com cada mensagem de cliente: respondeu, transferiu, ignorou ou falhou, e por quê. Mantido por 90 dias.",
       "outcome": "Resultado",
       "anyOutcome": "Qualquer resultado",
@@ -9873,7 +9874,7 @@
         "previewOf": "Prévia de {title}"
       },
       "ai": {
-        "title": "Escrever um modelo com IA",
+        "title": "Escrever um modelo com Khaga",
         "description": "Descreva o que a mensagem deve fazer. Você revisa o rascunho antes de qualquer coisa ser salva ou enviada.",
         "goal": "O que esta mensagem deve fazer?",
         "goalPlaceholder": "Por exemplo: lembrar os clientes de que a consulta é amanhã e permitir que confirmem",
@@ -13841,8 +13842,8 @@
     }
   },
   "AiFlowGenerator": {
-    "button": "Gerar com IA",
-    "title": "Gerar um fluxo com IA",
+    "button": "Criar com Khaga",
+    "title": "Criar um fluxo com Khaga",
     "description": "Descreva o que o chatbot deve fazer. Criamos um rascunho de fluxo que você pode revisar e editar antes de ativar.",
     "goalLabel": "Objetivo",
     "goalPlaceholder": "ex.: cumprimentar clientes que dizem oi, perguntar se querem rastrear um pedido ou falar com alguém e coletar o número do pedido.",
@@ -13855,7 +13856,7 @@
     "failed": "Não foi possível gerar um fluxo. Tente novamente."
   },
   "AiCampaignAssistant": {
-    "title": "Planejar com IA",
+    "title": "Planejar com Khaga",
     "description": "Descreva a campanha e para quem ela é. O assistente sugere um modelo aprovado, variáveis, um público e um horário de envio. Nada é enviado.",
     "goalLabel": "Objetivo da campanha",
     "goalPlaceholder": "ex.: anunciar nossa promoção de fim de semana com 20% de desconto",
@@ -14270,7 +14271,7 @@
       "dropOffHint": "A última etapa alcançada pelas execuções que não foram concluídas."
     },
     "ai": {
-      "title": "Agente de IA",
+      "title": "Khaga AI",
       "description": "Conversas em que o agente de IA respondeu e quantas resolveu sem uma pessoa.",
       "resolutionRate": "Taxa de resolução da IA",
       "resolvedByAi": "{count, plural, =1 {# conversa resolvida} other {# conversas resolvidas}} pela IA",
@@ -15399,7 +15400,7 @@
         "size": "{size} pessoas"
       },
       "ai": {
-        "writeCopy": "Escrever o anúncio com IA",
+        "writeCopy": "Escrever o anúncio com Khaga",
         "brief": "O que você está promovendo?",
         "briefPlaceholder": "ex.: Promoção de Diwali em lâmpadas de latão, 20% até domingo, entrega grátis em Pune",
         "generate": "Escrever 3 opções",
@@ -15407,7 +15408,7 @@
         "close": "Fechar",
         "use": "Usar esta",
         "copyHelp": "As sugestões de IA seguem as regras da Meta. Confira os fatos antes de publicar.",
-        "makeImage": "Criar uma imagem com IA",
+        "makeImage": "Criar uma imagem com Khaga",
         "imagePrompt": "Descrição da imagem",
         "imagePromptPlaceholder": "ex.: Lâmpadas diya de latão em uma mesa festiva com cravos",
         "generateImage": "Gerar imagem",
@@ -16802,26 +16803,26 @@
   },
   "AiFallback": {
     "deployment_off": "A IA está desativada nesta implantação.",
-    "not_configured": "A IA ainda não está configurada para este espaço de trabalho.",
+    "not_configured": "O Khaga ainda não está configurado neste espaço.",
     "feature_off": "Este recurso de IA está desativado para o seu espaço de trabalho.",
     "no_permission": "Sua função não pode usar este recurso de IA.",
-    "quota": "O limite de uso de IA deste mês foi atingido.",
-    "timeout": "O provedor de IA demorou demais. Tente novamente.",
-    "provider_error": "O provedor de IA não conseguiu responder. Tente mais tarde.",
-    "invalid_output": "Não foi possível usar a resposta da IA. Tente novamente.",
+    "quota": "O Khaga usou o limite deste mês.",
+    "timeout": "O Khaga demorou demais para pensar. Tente novamente.",
+    "provider_error": "O Khaga não conseguiu uma resposta agora. Tente em um minuto.",
+    "invalid_output": "A resposta do Khaga não pôde ser usada. Tente novamente.",
     "guard_blocked": "A resposta da IA foi retida por segurança. Responda você mesmo ou encaminhe a uma equipe qualificada."
   },
   "AiAssist": {
-    "summarize": "Resumir com IA",
-    "summarizing": "Resumindo…",
-    "summaryTitle": "Resumo da IA",
+    "summarize": "Pedir resumo ao Khaga",
+    "summarizing": "Khaga está lendo o chat…",
+    "summaryTitle": "Resumo do Khaga",
     "openQuestions": "Perguntas em aberto",
     "nextSteps": "Próximos passos",
-    "reviewNote": "Gerado por IA para a equipe. Confira os registros antes de agir.",
+    "reviewNote": "Escrito pelo Khaga para sua equipe. Confira os registros antes de agir.",
     "dataAsOf": "Registros de {time}.",
     "close": "Fechar",
     "sensitiveBanner": "A última mensagem trata de saúde ou de outro tema sensível. Encaminhe para uma pessoa qualificada da equipe.",
-    "suggestReplies": "Sugerir respostas com IA",
+    "suggestReplies": "Khaga, sugira respostas",
     "suggestionsTitle": "Respostas sugeridas",
     "loadingSuggestions": "Buscando respostas…",
     "use": "Usar",
@@ -16836,11 +16837,11 @@
     "errors": {
       "notFound": "Esta conversa não está disponível.",
       "noMessages": "Ainda não há mensagem do cliente para trabalhar.",
-      "failed": "Não foi possível contatar o assistente de IA. Tente novamente."
+      "failed": "Não foi possível falar com o Khaga. Tente novamente."
     }
   },
   "AiAssessment": {
-    "title": "Avaliação com IA",
+    "title": "Pontuação do Khaga",
     "refresh": "Atualizar avaliação",
     "empty": "Ainda não há avaliação. Ela é feita após a próxima mensagem do cliente.",
     "queued": "Avaliação na fila. Volte a verificar em um minuto.",
@@ -16851,9 +16852,19 @@
     "routeToStaff": "Assunto de saúde: um membro qualificado da equipe deve responder. Atribua esta conversa e não responda com IA.",
     "confidence": "{value}% de confiança",
     "leadScore": "Pontuação do lead",
+    "temperature": {
+      "hot": "Lead quente",
+      "warm": "Lead morno",
+      "cold": "Lead frio"
+    },
+    "temperatureShort": {
+      "hot": "Quente",
+      "warm": "Morno",
+      "cold": "Frio"
+    },
     "noScore": "Sem pontuação (apenas palavras-chave)",
     "leadScoreTitle": "Pontuação {score}/100 · {intent}",
-    "sourceModel": "Avaliação com IA",
+    "sourceModel": "Avaliado pelo Khaga",
     "sourceKeywords": "Palavras-chave",
     "assessedAt": "avaliado {at, date, medium} {at, time, short}",
     "advisory": "Apenas orientativo. Verifique antes de agir; nada é alterado ou enviado automaticamente.",
@@ -16893,7 +16904,7 @@
     }
   },
   "AiInsights": {
-    "title": "Insights com IA",
+    "title": "Insights do Khaga",
     "description": "Resumos curtos dos seus números para o período selecionado. Os números vêm dos mesmos relatórios desta página; a IA só escreve o resumo quando está disponível.",
     "loading": "Carregando insights",
     "loadFailed": "Não foi possível carregar os insights.",
@@ -16904,7 +16915,7 @@
     "rangeHint": "Usa o período selecionado acima.",
     "empty": "Ainda não há insights. Escolha um e gere.",
     "range": "{from} a {to}",
-    "narrativeModel": "Escrito por IA",
+    "narrativeModel": "Escrito pelo Khaga",
     "narrativeTemplate": "Resumo a partir dos números",
     "modelNote": "Cada número deste resumo foi verificado com os dados abaixo. Confira o relatório de origem antes de agir.",
     "rowLabel": "Nome",
@@ -17028,8 +17039,8 @@
     }
   },
   "AiAssistantSettings": {
-    "railLabel": "Assistente de IA",
-    "title": "Assistente de IA",
+    "railLabel": "Khaga AI",
+    "title": "Assistente Khaga AI",
     "description": "Escolha quais recursos do assistente de IA sua equipe pode usar. Todos ficam desativados até você ativá-los aqui.",
     "loading": "Carregando as configurações do assistente de IA",
     "loadFailed": "Não foi possível carregar as configurações do assistente de IA.",
@@ -17055,7 +17066,7 @@
     "saveFailed": "Não foi possível salvar as configurações do assistente de IA."
   },
   "AiQuality": {
-    "title": "Qualidade da IA",
+    "title": "Qualidade do Khaga",
     "description": "Como sua equipe usou as sugestões da IA nos últimos {days} dias.",
     "loading": "Carregando a qualidade da IA",
     "loadFailed": "Não foi possível carregar a qualidade da IA.",

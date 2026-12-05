@@ -10,8 +10,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Gauge, RefreshCw, ShieldAlert } from 'lucide-react';
-import { PanelIcon } from '@/components/inbox/panel-icon';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
+import { leadTemperature, TEMPERATURE_STYLE } from '@/components/contacts/lead-score-cell';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
@@ -156,7 +158,7 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
   return (
     <details aria-label={t('title')}>
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
-        <PanelIcon icon={Gauge} tone="violet" />
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30"><KhagaIcon activity={busy ? 'thinking' : 'idle'} className="size-4" /></span>
         <h3 className="flex-1">{t('title')}</h3>
         {enabled && onRefresh && (
           <Button size="icon-sm" variant="ghost" aria-label={t('refresh')} title={t('refresh')} disabled={busy} onClick={(event) => { event.preventDefault(); onRefresh(); }}>
@@ -174,18 +176,23 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
               <span>{t('routeToStaff')}</span>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{intentLabel(assessment.intent)}</Badge>
-            <span className="text-muted-foreground">{t('confidence', { value: assessment.intent_confidence })}</span>
+          <div className="flex items-center gap-3">
+            {assessment.lead_score !== null && <ScoreRing score={assessment.lead_score} label={t(`temperature.${leadTemperature(assessment.lead_score)}`)} />}
+            <div className="min-w-0 space-y-1">
+              {assessment.lead_score !== null ? (
+                <p className="text-[13px] font-semibold">
+                  {t(`temperature.${leadTemperature(assessment.lead_score)}`)}
+                  <span className="text-muted-foreground ml-1 text-xs font-normal">{assessment.lead_score}/100</span>
+                </p>
+              ) : (
+                <p><span className="font-medium">{t('leadScore')}: </span><span className="text-muted-foreground">{t('noScore')}</span></p>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="secondary">{intentLabel(assessment.intent)}</Badge>
+                <span className="text-muted-foreground">{t('confidence', { value: assessment.intent_confidence })}</span>
+              </div>
+            </div>
           </div>
-          <p>
-            <span className="font-medium">{t('leadScore')}: </span>
-            {assessment.lead_score === null ? (
-              <span className="text-muted-foreground">{t('noScore')}</span>
-            ) : (
-              <span>{assessment.lead_score}/100</span>
-            )}
-          </p>
           {signals.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {signals.map((key) => (
@@ -193,7 +200,8 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
               ))}
             </div>
           )}
-          {assessment.rationale && <p className="text-muted-foreground break-words whitespace-pre-wrap">{assessment.rationale}</p>}
+          {/* Khaga's reasoning, in its speech bubble. */}
+          {assessment.rationale && <p className="bg-muted/70 text-foreground rounded-2xl rounded-tl-sm px-3 py-2 break-words whitespace-pre-wrap">{assessment.rationale}</p>}
           <p className="text-muted-foreground">
             {assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')}
             {' · '}
@@ -203,5 +211,29 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
         </div>
       )}
     </details>
+  );
+}
+
+/** The lead score as a ring that fills to the score, in the temperature's colour. */
+function ScoreRing({ score, label }: { score: number; label: string }) {
+  const r = 20;
+  const length = 2 * Math.PI * r;
+  const temp = TEMPERATURE_STYLE[leadTemperature(score)];
+  const Icon = temp.icon;
+  return (
+    <span data-score-ring={leadTemperature(score)} aria-hidden title={label} className="relative grid size-14 shrink-0 place-items-center">
+      <svg viewBox="0 0 48 48" className="absolute inset-0 size-full -rotate-90">
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
+        <circle
+          cx="24" cy="24" r={r} fill="none" strokeWidth="4" strokeLinecap="round" stroke={temp.ring}
+          strokeDasharray={length} strokeDashoffset={length * (1 - Math.min(Math.max(score, 0), 100) / 100)}
+          className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
+        />
+      </svg>
+      <span className={cn('flex flex-col items-center leading-none', temp.chip.split(' ').filter((c) => c.includes('text-')).join(' '))}>
+        <Icon className="mb-0.5 size-3" />
+        <span className="text-sm font-bold tabular-nums">{score}</span>
+      </span>
+    </span>
   );
 }

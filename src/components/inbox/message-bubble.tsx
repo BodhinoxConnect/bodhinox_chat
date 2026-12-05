@@ -11,7 +11,6 @@ import {
   MapPin,
   LayoutTemplate,
   CornerDownLeft,
-  Sparkles,
   CircleHelp,
   ImageOff,
   Link2,
@@ -20,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { ReplyQuote } from './reply-quote';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -589,9 +589,9 @@ export function MessageBubble({
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
-              <span className="ig-message-badge inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
-                title={t('aiBadgeTitle')}>
-                <Sparkles className="h-2.5 w-2.5" />
+              <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+                data-khaga-badge title={t('aiBadgeTitle')}>
+                <KhagaIcon className="size-3.5" />
                 {t('aiBadge')}
               </span>
             )}
@@ -641,10 +641,11 @@ export function MessageBubble({
         {message.ai_generated && (
           <div className={cn('mt-1 flex items-center gap-1', isAgent ? 'justify-end' : 'justify-start')}>
             <span
-              className="studio-message-badge bg-primary/10 text-primary inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
+              className="studio-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+              data-khaga-badge
               title={t('aiBadgeTitle')}
             >
-              <Sparkles className="h-2.5 w-2.5" />
+              <KhagaIcon className="size-3.5" />
               {t('aiBadge')}
             </span>
           </div>

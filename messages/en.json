@@ -71,7 +71,7 @@
     "broadcasts": "Broadcasts",
     "automations": "Automations",
     "flows": "Flows",
-    "aiAgents": "AI Agents",
+    "aiAgents": "Khaga AI",
     "settings": "Settings",
     "beta": "Beta",
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
@@ -121,7 +121,7 @@
     "sequences": "Sequences",
     "subscription": "Subscription",
     "automation": "Automation",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "collapseSidebar": "Collapse",
     "expandSidebar": "Expand",
     "analyticsConversations": "Conversations",
@@ -165,7 +165,7 @@
     "menuSignOut": "Sign out",
     "workspace": "Workspace",
     "flows": "Flows",
-    "aiAgents": "AI Agents",
+    "aiAgents": "Khaga AI",
     "forms": "Forms",
     "analytics": "Analytics",
     "orders": "Orders",
@@ -187,7 +187,7 @@
     "sequences": "Sequences",
     "subscription": "Subscription",
     "automation": "Automation",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "catalogue": "Catalogue",
     "onlineStore": "Online store",
     "reviews": "Reviews",
@@ -543,7 +543,7 @@
       "resolve": "Resolve",
       "reopen": "Reopen",
       "resolveFailed": "Couldn't update the conversation. Try again.",
-      "senderAi": "AI assistant",
+      "senderAi": "Khaga AI",
       "senderAutomation": "Automation",
       "senderTeam": "Your team",
       "senderFormerMember": "Former member",
@@ -625,11 +625,11 @@
       "aiNotConfigured": "AI isn't set up yet — enable it in Settings → AI Assistant.",
       "draftFailed": "Couldn't draft a reply.",
       "draftEmpty": "The assistant didn't return a reply.",
-      "aiUnreachable": "Couldn't reach the AI assistant.",
+      "aiUnreachable": "Couldn't reach Khaga. Try again in a moment.",
       "recordingTooLong": "Recording is too long (over 16 MB).",
       "recordingUnsupported": "Voice recording isn't supported in this browser.",
       "microphoneDenied": "Microphone access denied or unavailable.",
-      "draftWithAI": "Draft a reply with AI",
+      "draftWithAI": "Ask Khaga to draft",
       "addCaption": "Add a caption…",
       "removeAttachment": "Remove attachment",
       "moreActions": "More",
@@ -690,8 +690,8 @@
       "buttonReply": "Button reply",
       "interactiveReply": "[Interactive reply]",
       "unsupported": "[Unsupported message type]",
-      "aiBadge": "AI",
-      "aiBadgeTitle": "Sent automatically by the AI assistant",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Sent automatically by Khaga AI",
       "notDelivered": "Not delivered",
       "download": "Download",
       "downloadFailed": "Couldn't download the attachment",
@@ -848,7 +848,8 @@
       "networkError": "Couldn’t reach the server."
     },
     "khaga": {
-      "name": "Khaga",
+      "name": "Khaga AI",
+      "shortcut": "Open Khaga from anywhere in the chat",
       "statusOn": "Replying for you",
       "statusPaused": "Stepped back",
       "statusOwned": "Listening",
@@ -1312,7 +1313,7 @@
       "send": "Send location"
     },
     "contactPanel": {
-      "aiSummary": "AI summary",
+      "aiSummary": "Khaga summary",
       "automation": "Automation",
       "automationHint": "Pause flows and AI replies for this chat; they stay off until the time you pick, or until you resume."
     },
@@ -3727,7 +3728,7 @@
           "blurb": "Sends a Razorpay payment link and waits for the payment"
         },
         "ai_reply": {
-          "label": "AI reply",
+          "label": "Khaga reply",
           "blurb": "Answers the customer with your AI agent and its knowledge base"
         },
         "conversion_event": {
@@ -5260,7 +5261,7 @@
       "noMatches": "No templates match this filter.",
       "issueLabel": "Problem",
       "fromLibrary": "Start from library",
-      "writeWithAi": "Write with AI",
+      "writeWithAi": "Write with Khaga",
       "editDraft": "Edit",
       "editDraftTitle": "Edit this draft or submit it for approval",
       "duplicate": "Duplicate",
@@ -7030,7 +7031,7 @@
     "loadFailed": "Couldn't load notifications."
   },
   "Agents": {
-    "title": "AI Agents",
+    "title": "Khaga AI",
     "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
@@ -7077,7 +7078,7 @@
     "tabLearnings": "Learnings",
     "tabActivity": "Activity",
     "activity": {
-      "title": "AI activity",
+      "title": "Khaga activity",
       "description": "What the auto-reply agent did with each customer message: replied, handed off, skipped or failed, and why. Kept for 90 days.",
       "outcome": "Outcome",
       "anyOutcome": "Any outcome",
@@ -9873,7 +9874,7 @@
         "previewOf": "Preview of {title}"
       },
       "ai": {
-        "title": "Write a template with AI",
+        "title": "Write a template with Khaga",
         "description": "Describe what the message should do. You review the draft before anything is saved or submitted.",
         "goal": "What should this message do?",
         "goalPlaceholder": "For example: remind customers that their appointment is tomorrow and let them confirm",
@@ -13841,8 +13842,8 @@
     }
   },
   "AiFlowGenerator": {
-    "button": "Generate with AI",
-    "title": "Generate a flow with AI",
+    "button": "Build with Khaga",
+    "title": "Build a flow with Khaga",
     "description": "Describe what the chatbot should do. We build a draft flow you can review and edit before activating it.",
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
@@ -13855,7 +13856,7 @@
     "failed": "Could not generate a flow. Try again."
   },
   "AiCampaignAssistant": {
-    "title": "Plan with AI",
+    "title": "Plan with Khaga",
     "description": "Describe the campaign and who it is for. The assistant suggests an approved template, variables, an audience and a send time. Nothing is sent.",
     "goalLabel": "Campaign goal",
     "goalPlaceholder": "e.g. Announce our weekend sale with 20% off",
@@ -14270,7 +14271,7 @@
       "dropOffHint": "The last step reached by runs that did not complete."
     },
     "ai": {
-      "title": "AI agent",
+      "title": "Khaga AI",
       "description": "Conversations the AI agent replied in, and how many it resolved without a person.",
       "resolutionRate": "AI resolution rate",
       "resolvedByAi": "{count, plural, =1 {# conversation} other {# conversations}} resolved by AI",
@@ -15399,7 +15400,7 @@
         "size": "{size} people"
       },
       "ai": {
-        "writeCopy": "Write the ad with AI",
+        "writeCopy": "Write the ad with Khaga",
         "brief": "What are you promoting?",
         "briefPlaceholder": "e.g. Diwali sale on brass lamps, 20% off until Sunday, free delivery in Pune",
         "generate": "Write 3 options",
@@ -15407,7 +15408,7 @@
         "close": "Close",
         "use": "Use this",
         "copyHelp": "AI suggestions follow Meta ad rules. Check the facts before you publish.",
-        "makeImage": "Make an image with AI",
+        "makeImage": "Make an image with Khaga",
         "imagePrompt": "Image description",
         "imagePromptPlaceholder": "e.g. Brass diya lamps on a festive table with marigolds",
         "generateImage": "Generate image",
@@ -16802,26 +16803,26 @@
   },
   "AiFallback": {
     "deployment_off": "AI is turned off on this deployment.",
-    "not_configured": "AI is not set up for this workspace yet.",
+    "not_configured": "Khaga isn't set up for this workspace yet.",
     "feature_off": "This AI feature is turned off for your workspace.",
     "no_permission": "Your role cannot use this AI feature.",
-    "quota": "This month's AI usage limit is reached.",
-    "timeout": "The AI provider took too long. Try again.",
-    "provider_error": "The AI provider could not answer. Try again later.",
-    "invalid_output": "The AI answer could not be used. Try again.",
+    "quota": "Khaga has used this month's limit.",
+    "timeout": "Khaga took too long to think. Try again.",
+    "provider_error": "Khaga couldn't get an answer right now. Try again in a minute.",
+    "invalid_output": "Khaga's answer wasn't usable. Try again.",
     "guard_blocked": "The AI answer was withheld for safety. Please reply yourself or route to qualified staff."
   },
   "AiAssist": {
-    "summarize": "Summarize with AI",
-    "summarizing": "Summarizing…",
-    "summaryTitle": "AI summary",
+    "summarize": "Ask Khaga to summarise",
+    "summarizing": "Khaga is reading the chat…",
+    "summaryTitle": "Khaga summary",
     "openQuestions": "Open questions",
     "nextSteps": "Next steps",
-    "reviewNote": "AI-generated for staff. Check the records before acting.",
+    "reviewNote": "Written by Khaga for your team. Check the records before acting.",
     "dataAsOf": "Records as of {time}.",
     "close": "Close",
     "sensitiveBanner": "The latest message touches a health or other sensitive topic. Route it to qualified staff.",
-    "suggestReplies": "Suggest replies with AI",
+    "suggestReplies": "Khaga, suggest replies",
     "suggestionsTitle": "Suggested replies",
     "loadingSuggestions": "Finding replies…",
     "use": "Use",
@@ -16836,11 +16837,11 @@
     "errors": {
       "notFound": "This conversation is not available.",
       "noMessages": "There is no customer message to work from yet.",
-      "failed": "The AI assistant could not be reached. Try again."
+      "failed": "Couldn't reach Khaga. Try again."
     }
   },
   "AiAssessment": {
-    "title": "AI assessment",
+    "title": "Khaga lead score",
     "refresh": "Refresh assessment",
     "empty": "No assessment yet. One is made after the customer's next message.",
     "queued": "Assessment queued. Check back in a minute.",
@@ -16851,9 +16852,19 @@
     "routeToStaff": "Health topic: a qualified member of staff should answer. Assign this conversation and do not reply with AI.",
     "confidence": "{value}% confidence",
     "leadScore": "Lead score",
+    "temperature": {
+      "hot": "Hot lead",
+      "warm": "Warm lead",
+      "cold": "Cold lead"
+    },
+    "temperatureShort": {
+      "hot": "Hot",
+      "warm": "Warm",
+      "cold": "Cold"
+    },
     "noScore": "Not scored (keyword match only)",
     "leadScoreTitle": "Lead score {score}/100 · {intent}",
-    "sourceModel": "AI assessment",
+    "sourceModel": "Scored by Khaga",
     "sourceKeywords": "Keyword match",
     "assessedAt": "assessed {at, date, medium} {at, time, short}",
     "advisory": "Advisory only. Check before acting; nothing is changed or sent automatically.",
@@ -16893,7 +16904,7 @@
     }
   },
   "AiInsights": {
-    "title": "AI insights",
+    "title": "Khaga insights",
     "description": "Short summaries of your reporting numbers for the selected range. The numbers come from the same reports as this page; AI only writes the summary when it is available.",
     "loading": "Loading insights",
     "loadFailed": "Could not load insights.",
@@ -16904,7 +16915,7 @@
     "rangeHint": "Uses the date range selected above.",
     "empty": "No insights yet. Choose one and generate it.",
     "range": "{from} to {to}",
-    "narrativeModel": "Written by AI",
+    "narrativeModel": "Written by Khaga",
     "narrativeTemplate": "Summary from the numbers",
     "modelNote": "Every number in this summary was checked against the data below. Check the source report before acting on it.",
     "rowLabel": "Name",
@@ -17028,8 +17039,8 @@
     }
   },
   "AiAssistantSettings": {
-    "railLabel": "AI assistant",
-    "title": "AI assistant",
+    "railLabel": "Khaga AI",
+    "title": "Khaga AI assistant",
     "description": "Choose which AI assistant features your team can use. Every feature is off until you turn it on here.",
     "loading": "Loading AI assistant settings",
     "loadFailed": "Could not load the AI assistant settings.",
@@ -17055,7 +17066,7 @@
     "saveFailed": "Could not save the AI assistant settings."
   },
   "AiQuality": {
-    "title": "AI quality",
+    "title": "Khaga quality",
     "description": "How your team used the AI suggestions over the last {days} days.",
     "loading": "Loading AI quality",
     "loadFailed": "Could not load AI quality.",

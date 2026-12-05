@@ -81,7 +81,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
         </div>
       )}
       {state.kind === "done" && (
-        <section aria-label={t("summaryTitle")} className="bg-muted/40 relative rounded-lg p-3 text-sm">
+        <section aria-label={t("summaryTitle")} className="khaga-reveal relative rounded-2xl rounded-tl-sm bg-orange-50/60 p-3 text-sm ring-1 ring-orange-200/70 dark:bg-orange-500/5 dark:ring-orange-500/20">
           <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 right-2">
             <X className="h-4 w-4" />
           </button>

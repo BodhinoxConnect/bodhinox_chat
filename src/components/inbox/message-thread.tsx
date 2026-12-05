@@ -129,6 +129,7 @@ import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
+import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
 import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
@@ -1691,6 +1692,7 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
+          <HeaderLeadChip conversationId={conversation.id} refreshToken={messages.length} />
           {!headerWindow && !isInstagram && sessionExpired && (
             <Tooltip>
             <TooltipTrigger

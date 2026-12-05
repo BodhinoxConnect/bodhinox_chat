@@ -317,6 +317,18 @@ function KhagaChip({
   const [hover, setHover] = useState(false);
   const [glance, setGlance] = useState(false);
   const [summary, setSummary] = useState<SummaryState>({ kind: "idle" });
+  const [open, setOpen] = useState(false);
+  // Ctrl+J (Cmd+J on a Mac) calls Khaga from anywhere in the chat.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const glanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (glanceTimer.current) clearTimeout(glanceTimer.current);
@@ -355,8 +367,10 @@ function KhagaChip({
 
   return (
     <DropdownMenu
-      onOpenChange={(open) => {
-        if (!open) return;
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) return;
         // A quick look around as the card opens, like someone glancing up.
         setGlance(true);
         if (glanceTimer.current) clearTimeout(glanceTimer.current);
@@ -413,7 +427,10 @@ function KhagaChip({
                 <KhagaIcon activity={activity} className={cn("size-6", !on && "opacity-70 grayscale")} />
               </span>
               <span className="min-w-0">
-                <span className="text-foreground block text-[13px] leading-tight font-semibold">{t("name")}</span>
+                <span className="text-foreground flex items-center gap-1.5 text-[13px] leading-tight font-semibold">
+                  {t("name")}
+                  <kbd className="text-muted-foreground bg-muted rounded px-1 font-sans text-[10px] font-medium" title={t("shortcut")}>{typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘J" : "Ctrl J"}</kbd>
+                </span>
                 <span className="text-muted-foreground flex items-center gap-1 text-[11px] leading-tight">
                   <span aria-hidden className={cn("size-1.5 rounded-full", on ? "bg-emerald-500" : mood === "paused" ? "bg-amber-400" : "bg-muted-foreground/50")} />
                   {status}
@@ -427,7 +444,7 @@ function KhagaChip({
               className="bg-muted/70 text-foreground mt-2 block max-h-40 overflow-y-auto rounded-2xl rounded-tl-sm px-3 py-2 text-xs leading-snug whitespace-pre-wrap"
             >
               {summary.kind === "loading" && <Loader2 className="text-muted-foreground mr-1.5 inline size-3 animate-spin align-[-2px]" />}
-              {bubble}
+              {summary.kind === "done" ? <span className="khaga-reveal block">{bubble}</span> : bubble}
               {summary.kind === "done" && summary.next && (
                 <span className="text-muted-foreground mt-1.5 block">{t("nextStep", { step: summary.next })}</span>
               )}

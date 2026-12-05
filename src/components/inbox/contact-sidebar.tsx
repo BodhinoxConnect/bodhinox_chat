@@ -4,10 +4,11 @@ import { ContactAppointmentsCard } from "@/components/appointments/contact-appoi
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Sparkles, Workflow } from 'lucide-react';
+import { Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/data/client';
@@ -380,7 +381,7 @@ export function ContactSidebar({
               {conversationId && canSendMessages && assist?.summary.ok && (
                 <details data-panel-section="ai-summary">
                   <summary className={summaryClass}>
-                    <PanelIcon icon={Sparkles} tone="blue" />
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30"><KhagaIcon className="size-4" /></span>
                     <h3>{tPanel('aiSummary')}</h3>
                   </summary>
                   <AiSummaryPanel key={conversationId} conversationId={conversationId} embedded />
