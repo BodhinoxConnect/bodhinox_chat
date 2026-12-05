@@ -549,8 +549,10 @@ export function MessageBubble({
     clearHover();
     setInfoOpen(false);
   };
-  // The delivery steps: each one reached is lit; only the send time is stored,
-  // so it is the one step with a date.
+  // The delivery steps: each one reached is lit, with the time WhatsApp reported it.
+  const stepTime = (iso: string | null | undefined) =>
+    iso ? formatter.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
+  const stepTimes = { sent: stepTime(message.sent_at) ?? fullTime, delivered: stepTime(message.delivered_at), read: stepTime(message.read_at) };
   const STEPS = ['sent', 'delivered', 'read'] as const;
   const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
   const infoRows: { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean }[] = !isAgent
@@ -562,7 +564,7 @@ export function MessageBubble({
             key: step,
             icon: step === 'sent' ? <Check className="h-3 w-3" /> : <CheckCheck className={cn('h-3 w-3', step === 'read' && index <= reached && 'text-blue-500')} />,
             label: t(`info.${step}`),
-            time: step === 'sent' ? fullTime : undefined,
+            time: stepTimes[step],
             lit: index <= reached,
           })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
           ...(message.status === 'failed'

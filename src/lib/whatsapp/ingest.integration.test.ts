@@ -171,6 +171,21 @@ describe.skipIf(!ownerUrl||!workerUrl)("durable inbound ingestion and status gua
     expect(readJobs).toHaveLength(1);
   });
 
+  it("keeps the first time of each delivery step, even when the events arrive out of order",async()=>{
+    const input=await fixture();
+    const message=(await ingestInboundMessage(input)).messageId;
+    await owner.query("UPDATE messages SET status='sending' WHERE id=$1",[message]);
+    const at=(seconds:number)=>({id:input.metaMessageId,timestamp:String(seconds)});
+    const t0=Math.floor(Date.now()/1000)-60;
+    await applyProviderStatus(accountId,{...at(t0+20),status:"read"});
+    await applyProviderStatus(accountId,{...at(t0+10),status:"delivered"});
+    await applyProviderStatus(accountId,{...at(t0),status:"sent"});
+    await applyProviderStatus(accountId,{...at(t0+30),status:"read"});
+    await applyProviderStatus(accountId,{...at(t0+40),status:"failed",errors:[{code:1,title:"Late"}]});
+    const row=(await owner.query("SELECT status,sent_at,delivered_at,read_at FROM messages WHERE id=$1",[message])).rows[0];
+    expect(row.status).toBe("read");
+    expect([row.sent_at,row.delivered_at,row.read_at].map((d:Date)=>d.getTime()/1000)).toEqual([t0,t0+10,t0+20]);
+  });
   it("[INB-03] statuses racing the outbound row's commit, retried as their jobs would be, end at the highest status once",async()=>{
     // Design 1.3 (P1): Meta can report delivered/read before the sender's row commits, concurrently.
     const input=await fixture();
