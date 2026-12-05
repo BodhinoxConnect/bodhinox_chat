@@ -179,6 +179,16 @@ export const grantTone = (status: SupportGrantStatus): Tone =>
 
 /** A stored key as words: "campaign_recipients" -> "Campaign recipients". */
 const ACRONYMS: Record<string, string> = { ai: 'AI', api: 'API', id: 'id', gst: 'GST', mfa: 'MFA', sms: 'SMS', url: 'URL', whatsapp: 'WhatsApp' };
+/**
+ * A stored enum value (a channel status, quality rating, messaging tier...) in plain words from
+ * Platform.enums.<group>; a value without a translation falls back to keyLabel, '-' when empty.
+ */
+export function useEnumLabel() {
+  const t = useTranslations('Platform.enums');
+  return (group: string, value: string | null | undefined) =>
+    (!value ? '-' : t.has(`${group}.${value}`) ? t(`${group}.${value}`) : keyLabel(value));
+}
+
 export const keyLabel = (key: string) => {
   const words = key.split(/[_.]+/).filter(Boolean).map((w) => ACRONYMS[w.toLowerCase()] ?? w.toLowerCase());
   if (words.length === 0) return key;
@@ -218,6 +228,36 @@ export function usePlanLabel() {
   const { plans } = usePlanNames();
   return (id: string, name?: string | null) =>
     (id && t.has(`names.${id}`) ? t(`names.${id}`) : planLabel(id, name ?? plans?.find((p) => p.id === id)?.name));
+}
+
+const ISO_DAY_OR_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/**
+ * An audit or billing detail value in plain words: dates and times in the reader's language, Yes/No,
+ * grouped numbers, plan ids as the customer-facing plan name and subscription statuses translated.
+ * The key (its last dotted part) decides plan and status; anything else stays as stored.
+ */
+export function useDetailValue() {
+  const t = useTranslations('Platform');
+  const format = useFormatter();
+  const planName = usePlanLabel();
+  const one = (key: string, value: unknown): string => {
+    if (value === null || value === undefined || value === '') return '-';
+    if (typeof value === 'boolean') return t(value ? 'detailYes' : 'detailNo');
+    if (typeof value === 'number') return format.number(value);
+    if (Array.isArray(value)) return value.length === 0 ? '-' : value.map((x) => one(key, x)).join(', ');
+    if (typeof value !== 'string') return JSON.stringify(value);
+    const leaf = key.split('.').pop() ?? key;
+    if (/(^|_)plan(_id)?$/.test(leaf)) return planName(value);
+    if (/(^|_)status$/.test(leaf) && t.has(`subscription.statuses.${value}`)) return t(`subscription.statuses.${value}`);
+    if (ISO_DAY_OR_TIME.test(value) && !Number.isNaN(Date.parse(value))) {
+      return value.length === 10
+        ? format.dateTime(new Date(`${value}T12:00:00`), { dateStyle: 'medium' })
+        : format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short' });
+    }
+    return value;
+  };
+  return one;
 }
 
 /** The plan's name with its version as a quiet "v1". */

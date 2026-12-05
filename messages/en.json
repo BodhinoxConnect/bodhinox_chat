@@ -16977,7 +16977,8 @@
       "trialStarted": "Started",
       "trialEnds": "Ends",
       "trialWorkspace": "Workspace",
-      "noTrial": "No trial used"
+      "noTrial": "No trial used",
+      "legend": "Each workspace shows:"
     },
     "workspace": {
       "tabsLabel": "Workspace sections",
@@ -17066,7 +17067,10 @@
         },
         "enabled": "On",
         "disabled": "Off",
-        "appDefault": "App default (not set)",
+        "appDefault": {
+          "whatsapp": "Not changed: on for every workspace",
+          "instagram": "Not changed: on once an account is connected"
+        },
         "since": "since",
         "whatsappTitle": "WhatsApp numbers",
         "noNumbers": "No WhatsApp numbers connected.",
@@ -17267,7 +17271,7 @@
       "noWorkspace": "No workspace",
       "openedAt": "Opened {when}",
       "resolvedBy": "Resolved by {email} on {when}",
-      "note": "Resolution note",
+      "note": "Note",
       "resolve": "Mark resolved",
       "resolved": "Marked resolved.",
       "refetch": "Re-fetch from provider",
@@ -17278,9 +17282,14 @@
         "no_provider_subscription": "This workspace has no provider subscription to fetch.",
         "billing_not_configured": "Billing keys are not set on this deployment.",
         "invalid_request": "The request was not valid.",
-        "failed": "Something went wrong. Try again."
+        "failed": "Something went wrong. Try again.",
+        "reason_required": "Write a note of at least 10 characters to re-fetch."
       },
-      "opened": "Opened"
+      "opened": "Opened",
+      "moreFailed": "Could not load more items.",
+      "loadingMore": "Loading…",
+      "refetchNeedsNote": "{count, plural, one {To re-fetch, write # more character in the note.} other {To re-fetch, write # more characters in the note.}}",
+      "refetchNote": "The note is recorded with a re-fetch or a resolution."
     },
     "title": "Platform administration",
     "navLabel": "Platform sections",
@@ -17718,7 +17727,21 @@
         },
         "support": {
           "requested": "Support access requested",
-          "viewed": "Diagnostics viewed"
+          "viewed": "Diagnostics viewed",
+          "approved": "Support access approved",
+          "denied": "Support access denied",
+          "revoked": "Support access revoked"
+        },
+        "entitlements": {
+          "admin_changed": "Plan overrides changed"
+        },
+        "workspace": {
+          "deletion_requested": "Workspace deletion requested",
+          "deletion_ordered": "Workspace deletion ordered",
+          "purge": "Workspace data erased"
+        },
+        "analytics": {
+          "rate_cards_updated": "Message price list updated"
         }
       }
     },
@@ -17809,11 +17832,15 @@
         "failed": "That did not work. Try again.",
         "demo_exists": "A demo workspace already exists.",
         "demo_owner_invalid": "Your account cannot own the demo workspace. Check that your email is verified.",
-        "no_demo": "There is no demo workspace to reset."
+        "no_demo": "There is no demo workspace to reset.",
+        "reason_required": "Write a reason of at least 10 characters."
       },
       "ready": "Ready",
       "openDetail": "Open workspace details",
-      "countsTitle": "Sample data"
+      "countsTitle": "Sample data",
+      "reason": "Reason (kept in the audit log)",
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}",
+      "reasonHelp": "Recorded with this action."
     },
     "audited": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
     "consoleLabel": "Platform",
@@ -17836,7 +17863,59 @@
       "closing": "Closing",
       "none": "No subscription"
     },
-    "roleCannot": "Your role cannot do this."
+    "roleCannot": "Your role cannot do this.",
+    "forbiddenHelp": "Ask a super admin if you need it. Everything your role can see is in the menu.",
+    "forbiddenBack": "Go to Overview",
+    "detailYes": "Yes",
+    "detailNo": "No",
+    "enums": {
+      "status": {
+        "active": "Active",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "token_invalid": "Sign-in expired",
+        "permission_missing": "Permission missing",
+        "revoked": "Access removed",
+        "error": "Error",
+        "failed": "Failed",
+        "pending": "Waiting",
+        "running": "Running",
+        "expired": "Expired",
+        "paused": "Paused",
+        "queued": "Waiting"
+      },
+      "quality": {
+        "GREEN": "High",
+        "YELLOW": "Medium",
+        "RED": "Low",
+        "UNKNOWN": "Not rated yet"
+      },
+      "tier": {
+        "TIER_250": "250 customers a day",
+        "TIER_1K": "1,000 customers a day",
+        "TIER_2K": "2,000 customers a day",
+        "TIER_10K": "10,000 customers a day",
+        "TIER_100K": "100,000 customers a day",
+        "TIER_UNLIMITED": "Unlimited"
+      },
+      "nameStatus": {
+        "APPROVED": "Approved",
+        "AVAILABLE_WITHOUT_REVIEW": "Usable, review pending",
+        "PENDING_REVIEW": "In review",
+        "DECLINED": "Declined",
+        "EXPIRED": "Expired",
+        "NONE": "Not submitted"
+      },
+      "connection": {
+        "instagram_login": "Instagram login",
+        "facebook_page": "Through a Facebook Page",
+        "unified": "Instagram and Facebook login"
+      },
+      "healthError": {
+        "token": "Meta no longer accepts the sign-in",
+        "unavailable": "Meta could not be reached"
+      }
+    }
   },
   "Marketing": {
     "nav": {

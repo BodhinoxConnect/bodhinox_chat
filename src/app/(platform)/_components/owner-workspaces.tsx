@@ -11,6 +11,21 @@ import type { PlatformOwnerWorkspace } from '@/types/platform';
 import { lifecycleTone, PlanBadge, StatusPill, subscriptionLabel, subscriptionStateTone, Tag } from './console-ui';
 import { workspaceRank } from './console-model';
 
+/** What the small icons on each workspace line count (shown once above an owner list). */
+export function OwnerIconLegend() {
+  const t = useTranslations('Platform.owners');
+  const tt = useTranslations('Platform.tenants');
+  const item = 'inline-flex items-center gap-1';
+  return (
+    <p className="text-footnote text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="owner-icon-legend">
+      <span>{t('legend')}</span>
+      <span className={item}><MessageCircle className="size-3.5" aria-hidden />{tt('whatsapp')}</span>
+      <span className={item}><Camera className="size-3.5" aria-hidden />{tt('instagram')}</span>
+      <span className={item}><Users className="size-3.5" aria-hidden />{t('membersLabel')}</span>
+    </p>
+  );
+}
+
 export function OwnerWorkspaces({ workspaces, id }: { workspaces: PlatformOwnerWorkspace[]; id?: string }) {
   const t = useTranslations('Platform.owners');
   const tp = useTranslations('Platform');

@@ -16977,7 +16977,8 @@
       "trialStarted": "시작",
       "trialEnds": "종료",
       "trialWorkspace": "워크스페이스",
-      "noTrial": "체험을 사용하지 않음"
+      "noTrial": "체험을 사용하지 않음",
+      "legend": "각 워크스페이스 표시 항목:"
     },
     "workspace": {
       "tabsLabel": "워크스페이스 섹션",
@@ -17066,7 +17067,10 @@
         },
         "enabled": "켜짐",
         "disabled": "꺼짐",
-        "appDefault": "앱 기본값(설정 안 됨)",
+        "appDefault": {
+          "whatsapp": "변경 안 함: 모든 워크스페이스에서 켜짐",
+          "instagram": "변경 안 함: 계정을 연결하면 켜짐"
+        },
         "since": "시작",
         "whatsappTitle": "WhatsApp 번호",
         "noNumbers": "연결된 WhatsApp 번호가 없습니다.",
@@ -17267,7 +17271,7 @@
       "noWorkspace": "워크스페이스 없음",
       "openedAt": "{when} 열림",
       "resolvedBy": "{email}님이 {when}에 해결",
-      "note": "해결 메모",
+      "note": "메모",
       "resolve": "해결로 표시",
       "resolved": "해결로 표시했습니다.",
       "refetch": "공급자에서 다시 조회",
@@ -17278,9 +17282,14 @@
         "no_provider_subscription": "이 워크스페이스에는 조회할 공급자 구독이 없습니다.",
         "billing_not_configured": "이 배포에는 결제 키가 설정되지 않았습니다.",
         "invalid_request": "요청이 올바르지 않습니다.",
-        "failed": "문제가 발생했습니다. 다시 시도하세요."
+        "failed": "문제가 발생했습니다. 다시 시도하세요.",
+        "reason_required": "다시 가져오려면 메모를 10자 이상 입력하세요."
       },
-      "opened": "열림"
+      "opened": "열림",
+      "moreFailed": "항목을 더 불러오지 못했습니다.",
+      "loadingMore": "불러오는 중…",
+      "refetchNeedsNote": "다시 가져오려면 메모를 {count}자 더 입력하세요.",
+      "refetchNote": "메모는 다시 가져오기 또는 해결과 함께 기록됩니다."
     },
     "title": "플랫폼 관리",
     "navLabel": "플랫폼 섹션",
@@ -17718,7 +17727,21 @@
         },
         "support": {
           "requested": "지원 접근 요청됨",
-          "viewed": "진단 정보 조회됨"
+          "viewed": "진단 정보 조회됨",
+          "approved": "지원 접근 승인",
+          "denied": "지원 접근 거부",
+          "revoked": "지원 접근 해제"
+        },
+        "entitlements": {
+          "admin_changed": "요금제 예외 설정 변경"
+        },
+        "workspace": {
+          "deletion_requested": "워크스페이스 삭제 요청",
+          "deletion_ordered": "워크스페이스 삭제 지시",
+          "purge": "워크스페이스 데이터 삭제됨"
+        },
+        "analytics": {
+          "rate_cards_updated": "메시지 가격표 업데이트"
         }
       }
     },
@@ -17809,11 +17832,15 @@
         "failed": "실패했습니다. 다시 시도하세요.",
         "demo_exists": "데모 워크스페이스가 이미 있습니다.",
         "demo_owner_invalid": "내 계정은 데모 워크스페이스의 소유자가 될 수 없습니다. 이메일이 인증되었는지 확인하세요.",
-        "no_demo": "초기화할 데모 워크스페이스가 없습니다."
+        "no_demo": "초기화할 데모 워크스페이스가 없습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요."
       },
       "ready": "준비됨",
       "openDetail": "워크스페이스 세부 정보 열기",
-      "countsTitle": "샘플 데이터"
+      "countsTitle": "샘플 데이터",
+      "reason": "사유(감사 로그에 기록됨)",
+      "reasonMore": "{count}자 더 입력해 주세요.",
+      "reasonHelp": "이 작업과 함께 기록됩니다."
     },
     "audited": "여기서 하는 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
     "consoleLabel": "플랫폼",
@@ -17836,7 +17863,59 @@
       "closing": "종료 중",
       "none": "구독 없음"
     },
-    "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다."
+    "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다.",
+    "forbiddenHelp": "필요하면 슈퍼 관리자에게 요청하세요. 내 역할로 볼 수 있는 항목은 모두 메뉴에 있습니다.",
+    "forbiddenBack": "개요로 이동",
+    "detailYes": "예",
+    "detailNo": "아니요",
+    "enums": {
+      "status": {
+        "active": "활성",
+        "connected": "연결됨",
+        "disconnected": "연결 끊김",
+        "token_invalid": "로그인 만료",
+        "permission_missing": "권한 없음",
+        "revoked": "접근 해제됨",
+        "error": "오류",
+        "failed": "실패",
+        "pending": "대기 중",
+        "running": "진행 중",
+        "expired": "만료됨",
+        "paused": "일시 중지됨",
+        "queued": "대기 중"
+      },
+      "quality": {
+        "GREEN": "높음",
+        "YELLOW": "보통",
+        "RED": "낮음",
+        "UNKNOWN": "아직 평가 없음"
+      },
+      "tier": {
+        "TIER_250": "하루 250명 고객",
+        "TIER_1K": "하루 1,000명 고객",
+        "TIER_2K": "하루 2,000명 고객",
+        "TIER_10K": "하루 10,000명 고객",
+        "TIER_100K": "하루 100,000명 고객",
+        "TIER_UNLIMITED": "무제한"
+      },
+      "nameStatus": {
+        "APPROVED": "승인됨",
+        "AVAILABLE_WITHOUT_REVIEW": "사용 가능, 검토 대기",
+        "PENDING_REVIEW": "검토 중",
+        "DECLINED": "거절됨",
+        "EXPIRED": "만료됨",
+        "NONE": "제출 안 함"
+      },
+      "connection": {
+        "instagram_login": "Instagram 로그인",
+        "facebook_page": "Facebook 페이지 경유",
+        "unified": "Instagram 및 Facebook 로그인"
+      },
+      "healthError": {
+        "token": "Meta가 더 이상 로그인을 허용하지 않음",
+        "unavailable": "Meta에 연결할 수 없음"
+      }
+    }
   },
   "Marketing": {
     "nav": {

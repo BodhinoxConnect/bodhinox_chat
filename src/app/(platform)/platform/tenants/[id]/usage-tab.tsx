@@ -5,7 +5,7 @@
 // sums over 7, 30 or 90 days with messages in and out per day (GET .../activity). Counts only.
 
 import { useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useTranslations, type DateTimeFormatOptions } from 'next-intl';
 import { ChartWithTable } from '@/components/analytics/shared';
 import { usedPercent } from '@/components/settings/billing/usage-meters';
 import { BarChart } from '@/components/tremor/bar-chart';
@@ -81,6 +81,8 @@ function Activity({ accountId }: { accountId: string }) {
   const t = useTranslations('Platform.workspace.usage');
   const format = useFormatter();
   const [days, setDays] = useState<(typeof ACTIVITY_DAYS)[number]>(30);
+  // A YYYY-MM-DD day in the reader's language (read at local noon so no time zone shifts the date).
+  const dayLabel = (day: string, options: DateTimeFormatOptions) => format.dateTime(new Date(`${day}T12:00:00`), options);
   const result = usePlatformData<{ activity: PlatformTenantActivity }>(`/api/platform/tenants/${encodeURIComponent(accountId)}/activity?days=${days}`);
   const data = result.data?.activity ?? null;
 
@@ -117,10 +119,10 @@ function Activity({ accountId }: { accountId: string }) {
           {data.messagesIn + data.messagesOut === 0 ? <p className="text-callout text-muted-foreground">{t('activityEmpty')}</p> : (
             <ChartWithTable
               label={t('chartLabel')}
-              chart={<BarChart className="h-56" data={data.series.map((p) => ({ day: p.day.slice(5), [inLabel]: p.messagesIn, [outLabel]: p.messagesOut }))}
+              chart={<BarChart className="h-56" data={data.series.map((p) => ({ day: dayLabel(p.day, { month: 'short', day: 'numeric' }), [inLabel]: p.messagesIn, [outLabel]: p.messagesOut }))}
                 index="day" categories={[inLabel, outLabel]} colors={['blue', 'emerald']} valueFormatter={(value: number) => format.number(value)} allowDecimals={false} />}
               columns={[t('day'), inLabel, outLabel]}
-              rows={data.series.map((p) => [p.day, p.messagesIn, p.messagesOut])}
+              rows={data.series.map((p) => [dayLabel(p.day, { dateStyle: 'medium' }), p.messagesIn, p.messagesOut])}
             />
           )}
         </div>

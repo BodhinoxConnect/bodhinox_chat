@@ -24,8 +24,8 @@ import type { PlanPreview, PlatformPlanPrice, PlatformPlanRow, PlatformPlanVersi
 import { platformApi, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
-  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, NoticeMessage, PlanBadge, StatusPill, Tag, Td, Th, Tr,
-  type Notice,
+  CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, NoticeMessage, PlanBadge, StatusPill, Tag,
+  Td, Th, Tr, widestHide, type DetailItem, type Notice,
 } from '../../_components/console-ui';
 import { fromBytes, isByteLimit, toBytes, type ByteUnit } from '../../_components/console-model';
 import { useLimitText } from '../../_components/limit-text';
@@ -437,8 +437,14 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
             </tr>
           </thead>
           <tbody>
-            {catalogue.prices.map((p) => (
-              <Tr key={p.providerPlanId}>
+            {catalogue.prices.map((p) => {
+              const details: DetailItem[] = [
+                [t('updated'), <ConsoleDate key="u" value={p.updatedAt} />, 'xl'],
+                [t('providerPlan'), <span key="p" className="font-mono">{p.providerPlanId}</span>, '2xl'],
+              ];
+              return (
+              <Fragment key={p.providerPlanId}>
+              <Tr joined={widestHide(details)}>
                 <Td><PlanBadge id={p.plan} name={planName(p.plan)} /></Td>
                 <Td>{t(`intervals.${p.interval}`)}</Td>
                 <Td align="right" className="text-foreground font-medium">{money(p.amountMinor, p.currency)}</Td>
@@ -446,7 +452,10 @@ function Prices({ catalogue, onChanged }: { catalogue: Catalogue; onChanged: () 
                 <Td>{p.active ? <StatusPill tone="green">{t('active')}</StatusPill> : <StatusPill tone="neutral">{t('retired')}</StatusPill>}</Td>
                 <Td hide="xl" className="text-muted-foreground"><ConsoleDate value={p.updatedAt} /></Td>
               </Tr>
-            ))}
+              <DetailsRow colSpan={6} items={details} />
+              </Fragment>
+              );
+            })}
           </tbody>
         </ConsoleTable>
       )}

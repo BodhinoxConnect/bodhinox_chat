@@ -16977,7 +16977,8 @@
       "trialStarted": "Inicio",
       "trialEnds": "Fin",
       "trialWorkspace": "Espacio",
-      "noTrial": "No ha usado la prueba"
+      "noTrial": "No ha usado la prueba",
+      "legend": "Cada espacio de trabajo muestra:"
     },
     "workspace": {
       "tabsLabel": "Secciones del espacio",
@@ -17066,7 +17067,10 @@
         },
         "enabled": "Activado",
         "disabled": "Desactivado",
-        "appDefault": "Valor predeterminado (sin ajustar)",
+        "appDefault": {
+          "whatsapp": "Sin cambios: activado en todos los espacios de trabajo",
+          "instagram": "Sin cambios: activado al conectar una cuenta"
+        },
         "since": "desde",
         "whatsappTitle": "Números de WhatsApp",
         "noNumbers": "No hay números de WhatsApp conectados.",
@@ -17267,7 +17271,7 @@
       "noWorkspace": "Sin espacio de trabajo",
       "openedAt": "Abierto {when}",
       "resolvedBy": "Resuelto por {email} el {when}",
-      "note": "Nota de resolución",
+      "note": "Nota",
       "resolve": "Marcar como resuelto",
       "resolved": "Marcado como resuelto.",
       "refetch": "Volver a consultar al proveedor",
@@ -17278,9 +17282,14 @@
         "no_provider_subscription": "Este espacio de trabajo no tiene una suscripción del proveedor que consultar.",
         "billing_not_configured": "Las claves de facturación no están configuradas en este despliegue.",
         "invalid_request": "La solicitud no era válida.",
-        "failed": "Algo salió mal. Inténtalo de nuevo."
+        "failed": "Algo salió mal. Inténtalo de nuevo.",
+        "reason_required": "Escribe una nota de al menos 10 caracteres para volver a consultar."
       },
-      "opened": "Abierto"
+      "opened": "Abierto",
+      "moreFailed": "No se pudieron cargar más elementos.",
+      "loadingMore": "Cargando…",
+      "refetchNeedsNote": "{count, plural, one {Para volver a consultar, escribe # carácter más en la nota.} other {Para volver a consultar, escribe # caracteres más en la nota.}}",
+      "refetchNote": "La nota se registra al volver a consultar o al resolver."
     },
     "title": "Administración de la plataforma",
     "navLabel": "Secciones de la plataforma",
@@ -17718,7 +17727,21 @@
         },
         "support": {
           "requested": "Acceso de soporte solicitado",
-          "viewed": "Diagnóstico consultado"
+          "viewed": "Diagnóstico consultado",
+          "approved": "Acceso de soporte aprobado",
+          "denied": "Acceso de soporte denegado",
+          "revoked": "Acceso de soporte retirado"
+        },
+        "entitlements": {
+          "admin_changed": "Ajustes del plan cambiados"
+        },
+        "workspace": {
+          "deletion_requested": "Eliminación del espacio de trabajo solicitada",
+          "deletion_ordered": "Eliminación del espacio de trabajo ordenada",
+          "purge": "Datos del espacio de trabajo borrados"
+        },
+        "analytics": {
+          "rate_cards_updated": "Lista de precios de mensajes actualizada"
         }
       }
     },
@@ -17809,11 +17832,15 @@
         "failed": "No funcionó. Inténtalo de nuevo.",
         "demo_exists": "Ya existe un espacio de demostración.",
         "demo_owner_invalid": "Tu cuenta no puede ser propietaria del espacio de demostración. Comprueba que tu correo esté verificado.",
-        "no_demo": "No hay espacio de demostración que restablecer."
+        "no_demo": "No hay espacio de demostración que restablecer.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres."
       },
       "ready": "Listo",
       "openDetail": "Abrir detalles del espacio",
-      "countsTitle": "Datos de ejemplo"
+      "countsTitle": "Datos de ejemplo",
+      "reason": "Motivo (queda en el registro de auditoría)",
+      "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}",
+      "reasonHelp": "Se registra con esta acción."
     },
     "audited": "Cada acción aquí queda registrada en el registro de auditoría de la plataforma y en el del espacio afectado.",
     "consoleLabel": "Plataforma",
@@ -17836,7 +17863,59 @@
       "closing": "Cerrando",
       "none": "Sin suscripción"
     },
-    "roleCannot": "Tu rol no permite hacer esto."
+    "roleCannot": "Tu rol no permite hacer esto.",
+    "forbiddenHelp": "Pídelo a un superadministrador si lo necesitas. Todo lo que tu rol puede ver está en el menú.",
+    "forbiddenBack": "Ir a Resumen",
+    "detailYes": "Sí",
+    "detailNo": "No",
+    "enums": {
+      "status": {
+        "active": "Activo",
+        "connected": "Conectado",
+        "disconnected": "Desconectado",
+        "token_invalid": "Inicio de sesión caducado",
+        "permission_missing": "Falta un permiso",
+        "revoked": "Acceso retirado",
+        "error": "Error",
+        "failed": "Fallido",
+        "pending": "En espera",
+        "running": "En curso",
+        "expired": "Caducado",
+        "paused": "En pausa",
+        "queued": "En espera"
+      },
+      "quality": {
+        "GREEN": "Alta",
+        "YELLOW": "Media",
+        "RED": "Baja",
+        "UNKNOWN": "Aún sin calificar"
+      },
+      "tier": {
+        "TIER_250": "250 clientes al día",
+        "TIER_1K": "1.000 clientes al día",
+        "TIER_2K": "2.000 clientes al día",
+        "TIER_10K": "10.000 clientes al día",
+        "TIER_100K": "100.000 clientes al día",
+        "TIER_UNLIMITED": "Ilimitado"
+      },
+      "nameStatus": {
+        "APPROVED": "Aprobado",
+        "AVAILABLE_WITHOUT_REVIEW": "Utilizable, revisión pendiente",
+        "PENDING_REVIEW": "En revisión",
+        "DECLINED": "Rechazado",
+        "EXPIRED": "Caducado",
+        "NONE": "No enviado"
+      },
+      "connection": {
+        "instagram_login": "Inicio de sesión de Instagram",
+        "facebook_page": "A través de una página de Facebook",
+        "unified": "Inicio de sesión de Instagram y Facebook"
+      },
+      "healthError": {
+        "token": "Meta ya no acepta el inicio de sesión",
+        "unavailable": "No se pudo contactar con Meta"
+      }
+    }
   },
   "Marketing": {
     "nav": {
