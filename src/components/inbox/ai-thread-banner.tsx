@@ -4,6 +4,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useState, useEffect, useCallback } from "react";
 import { Hand, Undo2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
@@ -208,16 +209,35 @@ function Banner({
   children: React.ReactNode;
 }) {
   return (
-    // One quiet 32px line above the composer: a status dot, the text and a small action.
-    <div data-ai-banner={tone} className="flex h-8 items-center gap-2 px-4 text-xs">
-      <span
-        aria-hidden
+    // A soft pill above the composer: the AI mark in a round badge (lit while it
+    // replies, greyed with a pause dot while a person has the chat), the text and one action.
+    <div className="px-3 pt-2 sm:px-4">
+      <div
+        data-ai-banner={tone}
         className={cn(
-          "size-1.5 shrink-0 rounded-full",
-          tone === "primary" ? "bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.18)]" : "bg-muted-foreground/50",
+          "flex h-9 items-center gap-2 rounded-full border py-1 pr-1 pl-1 text-xs",
+          tone === "primary"
+            ? "border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent"
+            : "border-border bg-muted/50",
         )}
-      />
-      {children}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "relative grid size-7 shrink-0 place-items-center rounded-full",
+            tone === "primary" ? "bg-primary/15" : "bg-background grayscale",
+          )}
+        >
+          <KhagaIcon className="size-4" />
+          <span
+            className={cn(
+              "border-background absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
+              tone === "primary" ? "bg-emerald-500" : "bg-muted-foreground/60",
+            )}
+          />
+        </span>
+        {children}
+      </div>
     </div>
   );
 }
@@ -238,8 +258,8 @@ function BannerButton({
       type="button"
       onClick={onClick}
       disabled={busy}
-      // 24px to look at; the after: box makes the touch target 44px tall.
-      className="text-primary hover:bg-primary/10 relative inline-flex h-6 flex-shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[''] disabled:opacity-60"
+      // 28px to look at; the after: box makes the touch target 44px tall.
+      className="bg-card text-foreground hover:bg-muted border-border relative inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold shadow-xs transition-colors after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] disabled:opacity-60"
     >
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin" />
