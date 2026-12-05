@@ -13,7 +13,7 @@ import { can, type FeaturePermission } from '@/lib/auth/permissions';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { aiTokensUsed } from '@/lib/billing/limits';
 import { aiDeploymentEnabled } from './gate';
-import { geminiApiKey } from './gemini-key';
+import { keyConfigured } from './runtime';
 import type { AiAssistFeature, AiFallbackReason } from './types';
 import type { AiGoal } from '@/lib/flows/types';
 import { autoReplyGoalsProblem, parseGoals } from './goal-rules';
@@ -211,13 +211,17 @@ export async function budgetUsedUp(tx: TenantTransaction, accountId: string, set
   return (limit !== null && used >= limit) || (s.pause_at_cap && s.monthly_token_cap !== null && used >= s.monthly_token_cap);
 }
 
-/** True when the workspace has an active AI config with a usable chat key (no decryption, no provider call). */
+/**
+ * True when the workspace has an active AI config with a usable chat key (no decryption, no provider
+ * call): its own key, Gemini's server key, or for Bodhinox AI (key_mode 'managed') the platform's chat
+ * settings (the plan check is reserveAi's).
+ */
 export async function aiConfigured(tx: TenantTransaction, accountId: string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ provider: string; has_key: boolean; is_active: boolean }[]>(Prisma.sql`
-    SELECT provider, (api_key IS NOT NULL AND api_key <> '') AS has_key, is_active FROM ai_configs WHERE account_id=${accountId}::uuid`);
+  const rows = await tx.$queryRaw<{ provider: string; has_key: boolean; is_active: boolean; key_mode: string }[]>(Prisma.sql`
+    SELECT provider, (api_key IS NOT NULL AND api_key <> '') AS has_key, is_active, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`);
   const row = rows[0];
   if (!row || !row.is_active) return false;
-  return row.provider === 'gemini' ? !!geminiApiKey() : row.has_key;
+  return keyConfigured(row);
 }
 
 export type AiUnavailableReason = Extract<AiFallbackReason, 'deployment_off' | 'not_configured' | 'feature_off' | 'no_permission' | 'quota'>;

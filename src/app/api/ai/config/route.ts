@@ -8,12 +8,16 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { platformEmbeddingRuntime } from '@/lib/ai/embedding-runtime'
+import { managedAiSummary } from '@/lib/ai/runtime'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { geminiApiKey } from '@/lib/ai/gemini-key'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { getT } from '@/lib/i18n/translate'
 import { aiDeploymentEnabled } from '@/lib/ai/gate'
 import { logAiEvent } from '@/lib/ai/log'
+
+/** Recorded on a first Bodhinox AI save, for reference only: the platform chat settings decide what runs. */
+const MANAGED_DEFAULT_MODEL = 'claude-haiku-5-5'
 
 const t = getT('Api')
 
@@ -29,6 +33,10 @@ function bad(message: string) {
  * `has_key` flag; the settings form shows a masked placeholder.
  * `semantic_search`: knowledge search can use embeddings (the platform's
  * embedding settings, or a workspace key stored before they existed).
+ * `key_mode`: 'own' or 'managed' (Bodhinox AI); null before the first save.
+ * `managed`: whether Bodhinox AI can answer here, the platform chat
+ * provider's name (the sub-processor shown in Setup) and the plan's AI
+ * credits. Never a platform key, model price or cost.
  */
 export async function GET() {
   try {
@@ -39,7 +47,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, key_mode',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -53,12 +61,15 @@ export async function GET() {
     }
 
     const platformEmbeddings = !!(await platformEmbeddingRuntime().catch(() => null))
-    if (!data) return NextResponse.json({ configured: false, semantic_search: platformEmbeddings })
+    const s = await managedAiSummary(accountId)
+    const managed = { available: s.available, provider: s.provider, plan_credits: s.planCredits, includes_ai: s.includesAi }
+    if (!data) return NextResponse.json({ configured: false, key_mode: null, managed, semantic_search: platformEmbeddings })
     // The keys are selected only to derive the flags; neither is returned
     // to the client.
     const { api_key, embeddings_api_key, ...safe } = data
     return NextResponse.json({
       configured: true,
+      managed,
       has_key: safe.provider === 'gemini' ? !!geminiApiKey() : !!api_key,
       semantic_search: platformEmbeddings || (aiDeploymentEnabled() && !!embeddings_api_key),
       ...safe,
@@ -76,6 +87,13 @@ export async function GET() {
  * first), then stores the key AES-256-GCM-encrypted. When `api_key` is
  * omitted the existing stored key is reused (the form sends it only
  * when the user re-enters it).
+ *
+ * `key_mode` 'managed' (Bodhinox AI) needs no provider, model or key: the
+ * platform chat settings answer (src/lib/ai/runtime.ts) and a stored own
+ * key is kept for switching back. 'own' is the flow above. Absent: the
+ * saved mode, or for a first save 'own' when a key is sent and 'managed'
+ * otherwise (so a new workspace that turns AI on without a key gets
+ * Bodhinox AI).
  */
 export async function POST(request: Request) {
   try {
@@ -86,16 +104,19 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
+    if ('key_mode' in body && body.key_mode !== 'own' && body.key_mode !== 'managed') return bad(t('common.invalidRequestBody'))
 
-    const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible' && provider !== 'gemini') {
-      return bad(t('ai.providerInvalid'))
-    }
-    const model = typeof body.model === 'string' ? body.model.trim() : ''
-    if (!model) return bad(t('ai.modelRequired'))
-
-    const baseUrlProvided = 'base_url' in body
-    const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
+    // Reuse the stored key when the form didn't send a fresh one.
+    const { data: existing } = await db
+      .from('ai_configs')
+      .select('id, provider, model, base_url, api_key, key_mode')
+      .eq('account_id', accountId)
+      .maybeSingle()
+    const sentKey = typeof body.api_key === 'string' && body.api_key.trim() !== ''
+    const keyMode: 'own' | 'managed' = body.key_mode === 'own' || body.key_mode === 'managed'
+      ? body.key_mode
+      : existing ? (existing.key_mode === 'managed' ? 'managed' : 'own')
+        : sentKey || body.provider === 'gemini' ? 'own' : 'managed'
 
     const systemPrompt =
       typeof body.system_prompt === 'string' && body.system_prompt.trim()
@@ -131,6 +152,45 @@ export async function POST(request: Request) {
       handoffAgentId = rawHandoff
     }
 
+    const behaviour: Record<string, unknown> = {
+      system_prompt: systemPrompt,
+      is_active: isActive,
+      auto_reply_enabled: autoReplyEnabled,
+      auto_reply_max_per_conversation: maxPer,
+    }
+    // Only touch the handoff target when the form actually sent the field,
+    // so a partial save (e.g. flipping a toggle) doesn't wipe it.
+    if (handoffProvided) behaviour.handoff_agent_id = handoffAgentId
+    if (instagramAutoReplyProvided) behaviour.instagram_auto_reply_enabled = body.instagram_auto_reply_enabled
+
+    // Bodhinox AI: nothing to verify or store about a provider. The stored own
+    // provider, model and key (if any) stay as they are for switching back; a
+    // first save records the managed default model for reference only (the
+    // platform chat settings decide what runs).
+    if (keyMode === 'managed') {
+      const saved = existing
+        ? await db.from('ai_configs').update({ ...behaviour, key_mode: 'managed' }).eq('account_id', accountId)
+        : await db.from('ai_configs').insert({
+          account_id: accountId, created_by: userId, provider: 'anthropic', model: MANAGED_DEFAULT_MODEL, api_key: null,
+          ...behaviour, key_mode: 'managed',
+        })
+      if (saved.error) {
+        logAiEvent({ feature: 'config', reason: existing ? 'update_failed' : 'insert_failed', accountId })
+        return NextResponse.json({ error: t('ai.saveConfigFailed') }, { status: 500 })
+      }
+      return NextResponse.json({ success: true })
+    }
+
+    const provider = body.provider as AiProvider
+    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible' && provider !== 'gemini') {
+      return bad(t('ai.providerInvalid'))
+    }
+    const model = typeof body.model === 'string' ? body.model.trim() : ''
+    if (!model) return bad(t('ai.modelRequired'))
+
+    const baseUrlProvided = 'base_url' in body
+    const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
+
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     if (provider === 'gemini' && rawKey) return bad('Gemini uses the server-side GEMINI_API_KEY.')
 
@@ -138,13 +198,6 @@ export async function POST(request: Request) {
     // workspace embeddings key is no longer accepted here. A key stored
     // before stays (and is used only while the platform has none); an
     // `embeddings_api_key` in the body is ignored.
-
-    // Reuse the stored key when the form didn't send a fresh one.
-    const { data: existing } = await db
-      .from('ai_configs')
-      .select('id, provider, model, base_url, api_key')
-      .eq('account_id', accountId)
-      .maybeSingle()
 
     let apiKeyPlain: string
     let baseUrl: string | null = null
@@ -227,19 +280,7 @@ export async function POST(request: Request) {
     }
 
     const encryptedKey = rawKey ? encrypt(rawKey) : null
-    const shared: Record<string, unknown> = {
-      provider,
-      model,
-      base_url: baseUrl,
-      system_prompt: systemPrompt,
-      is_active: isActive,
-      auto_reply_enabled: autoReplyEnabled,
-      auto_reply_max_per_conversation: maxPer,
-    }
-    // Only touch the handoff target when the form actually sent the field,
-    // so a partial save (e.g. flipping a toggle) doesn't wipe it.
-    if (handoffProvided) shared.handoff_agent_id = handoffAgentId
-    if (instagramAutoReplyProvided) shared.instagram_auto_reply_enabled = body.instagram_auto_reply_enabled
+    const shared: Record<string, unknown> = { key_mode: 'own', provider, model, base_url: baseUrl, ...behaviour }
 
     if (existing) {
       const { error: upErr } = await db

@@ -87,8 +87,9 @@ export async function suggestAdCopy(args: {
   return value
 }
 
-/** Whether the workspace's provider can make images. */
-export const canGenerateImages = (config: Pick<AiConfig, 'provider'>) => config.provider === 'gemini' || config.provider === 'openai'
+/** Whether the workspace's provider can make images. Not on Bodhinox AI: the platform chat key makes text only. */
+export const canGenerateImages = (config: Pick<AiConfig, 'provider' | 'keyMode'>) =>
+  config.keyMode !== 'managed' && (config.provider === 'gemini' || config.provider === 'openai')
 
 const AD_IMAGE_STYLE = 'A square advertising photo for Facebook and Instagram. No text, letters, logos or watermarks in the image. '
   + 'Bright, clean, realistic, product or service clearly in focus. Subject: '

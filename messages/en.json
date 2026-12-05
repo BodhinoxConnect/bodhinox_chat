@@ -5533,6 +5533,27 @@
         "unavailable": "Connect Instagram to turn this on."
       },
       "loading": "Loading AI setup…",
+      "setup": {
+        "choiceTitle": "How AI answers",
+        "managedTitle": "Bodhinox AI",
+        "managedBadge": "Included in your plan",
+        "managedBody": "Nothing to set up. Each AI reply uses your plan's AI credits.",
+        "managedCredits": "{count, plural, one {# AI credit} other {# AI credits}} a month on your plan",
+        "managedCreditsUnlimited": "Your plan has no monthly limit on AI credits",
+        "managedUnavailable": "Bodhinox AI isn't available yet. Use your own provider for now, or try again later.",
+        "managedNoPlan": "Your plan doesn't include AI replies. Upgrade your plan to use Bodhinox AI.",
+        "ownTitle": "Use my own provider",
+        "ownBody": "OpenAI, Anthropic, Gemini, OpenRouter or another provider, with your own key. Uses no AI credits; your provider bills you.",
+        "privacyManaged": "To write replies, customer messages are sent to {provider}, which processes them for Bodhinox as a sub-processor.",
+        "privacyOwn": "To write replies, customer messages are sent to the provider you choose, under your own account with them.",
+        "providerNames": {
+          "anthropic": "Anthropic",
+          "openai": "OpenAI",
+          "openai_compatible": "Bodhinox's AI provider"
+        },
+        "helpersTitle": "Helpers",
+        "helpersFooter": "Help for your team inside the inbox. The AI never sends these to customers on its own."
+      },
       "connectStep": "Step 1 · Connect provider",
       "connectedKeySaved": "Connected · key saved",
       "notConnected": "Not connected yet. Choose a provider, add the key and test the connection.",
@@ -18128,6 +18149,14 @@
       },
       "reindexTitle": "This re-indexes {count, plural, one {# workspace} other {# workspaces}}.",
       "reindexHelp": "Their knowledge is embedded again with {model}, a few documents at a time. Until a workspace is done, its search uses keywords.",
+      "failures": {
+        "title": "Bodhinox AI failures",
+        "help": "Chat replies on the platform chat key that failed in the last 7 days (key refused, out of credit, provider down). Those chats went to a person. Reason codes only, no customer content.",
+        "none": "None",
+        "count": "{count, plural, one {# row} other {# rows}}",
+        "reason": "{code} · {count, plural, one {# failure} other {# failures}}",
+        "last": "Last"
+      },
       "reindexConfirm": "Type {model} to confirm",
       "reindexQueued": "Saved. Re-indexing {count, plural, one {# workspace} other {# workspaces}} has started."
     },
@@ -21202,7 +21231,7 @@
     "loadFailed": "Couldn't load AI usage.",
     "key": {
       "platform": "Bodhinox AI (included in your plan)",
-      "workspace": "Your own provider key",
+      "workspace": "Your own provider key (no credits used)",
       "none": "AI isn't set up yet"
     },
     "keyHint": {

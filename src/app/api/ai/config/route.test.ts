@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   stored: null as Record<string, unknown> | null,
   updated: null as Record<string, unknown> | null,
   platformEmbeddings: vi.fn(),
+  managed: { available: true, provider: 'anthropic', planCredits: 300, includesAi: true } as Record<string, unknown>,
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -23,6 +24,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/ai/validate', () => ({ validateAiCredentials: mocks.validateAiCredentials }))
 vi.mock('@/lib/ai/embedding-runtime', () => ({ platformEmbeddingRuntime: mocks.platformEmbeddings }))
+vi.mock('@/lib/ai/runtime', () => ({ managedAiSummary: async () => mocks.managed }))
 
 import { GET, POST } from './route'
 import { encrypt } from '@/lib/whatsapp/encryption'
@@ -238,5 +240,57 @@ describe('workspace embeddings key (managed AI PR 4: the platform key is used in
     const text = await response.text()
     expect(JSON.parse(text)).toMatchObject({ configured: false, semantic_search: true })
     expect(text).not.toContain('sk-platform-secret')
+  })
+})
+
+describe('Bodhinox AI (key_mode, managed AI PR 5)', () => {
+  const post = (body: Record<string, unknown>) => POST(new Request('https://crm.test/api/ai/config', { method: 'POST', body: JSON.stringify(body) }))
+
+  it('a first save without a key turns on Bodhinox AI: no provider call, no key stored', async () => {
+    const response = await post({ is_active: true, auto_reply_enabled: true })
+    expect(response.status).toBe(200)
+    expect(mocks.validateAiCredentials).not.toHaveBeenCalled()
+    expect(mocks.stored).toMatchObject({ account_id: 'account-1', key_mode: 'managed', api_key: null, is_active: true, auto_reply_enabled: true })
+  })
+
+  it('a first save with a key (an older client) stays on the own key', async () => {
+    expect((await post({ provider: 'openai', model: 'gpt-x', api_key: 'sk-own' })).status).toBe(200)
+    expect(mocks.stored).toMatchObject({ key_mode: 'own', provider: 'openai' })
+  })
+
+  it("switching an own-key workspace to Bodhinox AI keeps its stored key and provider for switching back", async () => {
+    mocks.existing = { id: 'c1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('sk-stored'), key_mode: 'own' }
+    expect((await post({ key_mode: 'managed', is_active: true })).status).toBe(200)
+    expect(mocks.updated).toMatchObject({ key_mode: 'managed', is_active: true })
+    expect(mocks.updated).not.toHaveProperty('api_key')
+    expect(mocks.updated).not.toHaveProperty('provider')
+  })
+
+  it('a save without key_mode keeps the saved mode (the setup wizard resends the stored settings)', async () => {
+    mocks.existing = { id: 'c1', provider: 'anthropic', model: 'claude-haiku-5-5', base_url: null, api_key: null, key_mode: 'managed' }
+    expect((await post({ provider: 'anthropic', model: 'claude-haiku-5-5', is_active: true, auto_reply_enabled: true })).status).toBe(200)
+    expect(mocks.updated).toMatchObject({ key_mode: 'managed', auto_reply_enabled: true })
+    expect(mocks.validateAiCredentials).not.toHaveBeenCalled()
+  })
+
+  it('switching back to own needs a key (none stored) and verifies it', async () => {
+    mocks.existing = { id: 'c1', provider: 'anthropic', model: 'claude-haiku-5-5', base_url: null, api_key: null, key_mode: 'managed' }
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x' })).status).toBe(400)
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x', api_key: 'sk-new' })).status).toBe(200)
+    expect(mocks.validateAiCredentials).toHaveBeenCalledTimes(1)
+    expect(mocks.updated).toMatchObject({ key_mode: 'own', provider: 'openai' })
+  })
+
+  it('refuses an unknown key_mode', async () => {
+    expect((await post({ key_mode: 'platform', is_active: true })).status).toBe(400)
+    expect(mocks.stored).toBeNull()
+  })
+
+  it('GET reports the mode, availability, provider name and plan credits, never a key', async () => {
+    mocks.existing = { provider: 'anthropic', model: 'claude-haiku-5-5', api_key: null, embeddings_api_key: null, is_active: true, key_mode: 'managed' }
+    const body = await (await GET()).json()
+    expect(body).toMatchObject({ configured: true, key_mode: 'managed', managed: { available: true, provider: 'anthropic', plan_credits: 300 } })
+    mocks.existing = null
+    expect(await (await GET()).json()).toMatchObject({ configured: false, key_mode: null, managed: { available: true } })
   })
 })

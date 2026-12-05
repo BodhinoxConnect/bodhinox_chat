@@ -5533,6 +5533,27 @@
         "unavailable": "Conecte o Instagram para ativar."
       },
       "loading": "Carregando a configuração de IA…",
+      "setup": {
+        "choiceTitle": "Como a IA responde",
+        "managedTitle": "Bodhinox AI",
+        "managedBadge": "Incluída no seu plano",
+        "managedBody": "Nada para configurar. Cada resposta da IA usa os créditos de IA do seu plano.",
+        "managedCredits": "{count, plural, one {# crédito de IA} other {# créditos de IA}} por mês no seu plano",
+        "managedCreditsUnlimited": "Seu plano não tem limite mensal de créditos de IA",
+        "managedUnavailable": "A Bodhinox AI ainda não está disponível. Use seu próprio provedor por enquanto ou tente mais tarde.",
+        "managedNoPlan": "Seu plano não inclui respostas de IA. Faça upgrade do plano para usar a Bodhinox AI.",
+        "ownTitle": "Usar meu próprio provedor",
+        "ownBody": "OpenAI, Anthropic, Gemini, OpenRouter ou outro provedor, com sua própria chave. Não usa créditos de IA; seu provedor cobra você.",
+        "privacyManaged": "Para escrever respostas, as mensagens dos clientes são enviadas para {provider}, que as processa para a Bodhinox como suboperador.",
+        "privacyOwn": "Para escrever respostas, as mensagens dos clientes são enviadas ao provedor que você escolher, na sua própria conta.",
+        "providerNames": {
+          "anthropic": "Anthropic",
+          "openai": "OpenAI",
+          "openai_compatible": "o provedor de IA da Bodhinox"
+        },
+        "helpersTitle": "Assistentes",
+        "helpersFooter": "Ajuda para sua equipe dentro da caixa de entrada. A IA nunca envia isso aos clientes por conta própria."
+      },
       "connectStep": "Etapa 1 · Conecte o provedor",
       "connectedKeySaved": "Conectado · chave salva",
       "notConnected": "Ainda não conectado. Escolha um provedor, adicione a chave e teste a conexão.",
@@ -18128,6 +18149,14 @@
       },
       "reindexTitle": "Isto reindexa {count, plural, one {# espaço de trabalho} other {# espaços de trabalho}}.",
       "reindexHelp": "O conhecimento deles é processado de novo com {model}, poucos documentos por vez. Até terminar, a busca desse espaço usa palavras-chave.",
+      "failures": {
+        "title": "Falhas da Bodhinox AI",
+        "help": "Respostas com a chave de chat da plataforma que falharam nos últimos 7 dias (chave recusada, sem saldo, provedor fora do ar). Essas conversas foram para uma pessoa. Só códigos de motivo, sem conteúdo de clientes.",
+        "none": "Nenhuma",
+        "count": "{count, plural, one {# linha} other {# linhas}}",
+        "reason": "{code} · {count, plural, one {# falha} other {# falhas}}",
+        "last": "Última"
+      },
       "reindexConfirm": "Digite {model} para confirmar",
       "reindexQueued": "Salvo. A reindexação de {count, plural, one {# espaço de trabalho} other {# espaços de trabalho}} começou."
     },
@@ -21202,7 +21231,7 @@
     "loadFailed": "Não foi possível carregar o uso de IA.",
     "key": {
       "platform": "Bodhinox AI (incluída no seu plano)",
-      "workspace": "Sua própria chave do provedor",
+      "workspace": "Sua própria chave do provedor (sem usar créditos)",
       "none": "A IA ainda não está configurada"
     },
     "keyHint": {

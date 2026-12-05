@@ -253,7 +253,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   // One source event per comment: a retried run never meters or bills it twice.
   let reservation;
   try {
-    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { site: 'instagram_comment_reply', tokens: chatTokenEstimate(systemPrompt, messages, 400) }, getWorkerPrisma());
+    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { site: 'instagram_comment_reply', tokens: chatTokenEstimate(systemPrompt, messages, 400), keySource: config.keySource }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) {
       logAiEvent({ feature: 'instagram_comment', reason: 'quota', accountId });

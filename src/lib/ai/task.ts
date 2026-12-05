@@ -180,7 +180,7 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     try {
       reservation = await reserveAi(args.accountId, args.sourceKey ?? `task:${randomUUID()}`, {
         site: 'assistant_task', tokens: maxTokensFor(args.feature, systemPrompt + delimited.text),
-        workspaceCap: true,
+        workspaceCap: true, keySource: config.keySource,
       }, prisma);
     } catch (error) {
       if (error instanceof AuthError && error.status === 402) return fail('quota');
