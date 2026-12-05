@@ -84,7 +84,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('ai', 'AI assistant', ['ai', 'bot', 'gpt', 'claude', 'gemini', 'auto reply', 'provider', 'api key'], 'edit-settings'),
   screen('ai-setup', 'AI provider and model', '/agents?tab=setup', ['openai', 'anthropic', 'gemini', 'api key', 'model', 'test connection'], 'edit-settings'),
   screen('ai-knowledge', 'AI knowledge', '/agents?tab=knowledge', ['knowledge base', 'faq', 'documents', 'website', 'sources'], 'edit-settings'),
-  screen('ai-usage', 'AI usage', '/agents?tab=activity', ['tokens', 'budget', 'cost', 'activity', 'learnings', 'quality'], 'edit-settings'),
+  screen('ai-usage', 'AI usage', '/agents?tab=activity', ['tokens', 'credits', 'budget', 'usage', 'csv', 'activity', 'learnings', 'quality'], 'edit-settings'),
   screen('store-settings', 'Store settings', '/commerce/settings', ['shop', 'store', 'checkout', 'shipping', 'delivery', 'tax', 'commerce']),
   screen('booking-settings', 'Booking settings', '/appointments?tab=settings', ['appointments', 'booking link', 'calendar', 'reminders', 'availability']),
   section('integrations', 'Integrations', ['apps', 'connect', 'shopify', 'woocommerce', 'zoom', 'google']),

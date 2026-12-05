@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { DataClient } from '@/lib/data/types'
 
-const h = vi.hoisted(() => ({ embedTexts: vi.fn() }))
+const h = vi.hoisted(() => ({ embedTexts: vi.fn(), recordEmbeddingUsage: vi.fn() }))
 vi.mock('./embeddings', () => ({
+  EMBEDDING_MODEL: 'text-embedding-3-small',
   embedTexts: h.embedTexts,
   toVectorLiteral: (v: number[]) => `[${v.join(',')}]`,
 }))
+vi.mock('./pricing', () => ({ recordEmbeddingUsage: h.recordEmbeddingUsage }))
 
 import { retrieveKnowledge, retrieveKnowledgeScored, ingestDocument } from './knowledge'
 
@@ -61,9 +63,41 @@ function makeDb() {
 
 beforeEach(() => {
   h.embedTexts.mockReset()
-  h.embedTexts.mockImplementation(async (_key: string, inputs: string[]) =>
-    inputs.map((_, i) => [i, i]),
-  )
+  h.embedTexts.mockImplementation(async (_key: string, inputs: string[], usage?: { tokens: number }) => {
+    if (usage) usage.tokens += inputs.length * 10
+    return inputs.map((_, i) => [i, i])
+  })
+  h.recordEmbeddingUsage.mockReset().mockResolvedValue(undefined)
+})
+
+describe('embedding metering', () => {
+  it('writes one embedding usage row per search query, on the workspace key', async () => {
+    const { db, state } = makeDb()
+    state.semantic = [{ id: 's1', content: 'S1' }]
+    await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q', 1)
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledTimes(1)
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledWith('acct', { tokens: 10, model: 'text-embedding-3-small', keySource: 'workspace' })
+  })
+
+  it('writes one row per ingested document, even when embedding fails after billing a batch', async () => {
+    const { db } = makeDb()
+    await ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'Hello world.')
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledTimes(1)
+    h.recordEmbeddingUsage.mockClear()
+    h.embedTexts.mockImplementationOnce(async (_k: string, _i: string[], usage?: { tokens: number }) => {
+      if (usage) usage.tokens += 7
+      throw new Error('second batch failed')
+    })
+    await expect(ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'Hello world.')).rejects.toThrow()
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledWith('acct', expect.objectContaining({ tokens: 7 }))
+  })
+
+  it('meters nothing without an embeddings key', async () => {
+    const { db } = makeDb()
+    await retrieveKnowledge(db, 'acct', { embeddingsApiKey: null }, 'q')
+    await ingestDocument(db, 'acct', { embeddingsApiKey: null }, 'doc-1', 'Hello world.')
+    expect(h.recordEmbeddingUsage).not.toHaveBeenCalled()
+  })
 })
 
 describe('retrieveKnowledge', () => {

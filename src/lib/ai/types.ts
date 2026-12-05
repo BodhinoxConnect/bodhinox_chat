@@ -96,8 +96,8 @@ export class AiError extends Error {
 export const AI_ASSIST_FEATURES = ['summary', 'suggest', 'assess', 'insights', 'label', 'translate'] as const
 export type AiAssistFeature = (typeof AI_ASSIST_FEATURES)[number]
 
-/** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). */
-export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate'] as const
+/** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). 'embedding' is knowledge indexing and search: platform cost only, never credits or the workspace's AI tokens. */
+export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'embedding'] as const
 export type AiUsageMode = (typeof AI_USAGE_MODES)[number]
 
 /** Why an assistant task produced no model output (each has an AiFallback.<reason> message). */

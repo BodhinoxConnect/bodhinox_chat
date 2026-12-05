@@ -1,7 +1,8 @@
 import type { DataClient } from '@/lib/data/types'
 import type { AiConfig, KnowledgeAudience, KnowledgeCitation } from './types'
 import { chunkText } from './chunk'
-import { embedTexts, toVectorLiteral } from './embeddings'
+import { EMBEDDING_MODEL, embedTexts, toVectorLiteral, type EmbeddingUsage } from './embeddings'
+import { recordEmbeddingUsage } from './pricing'
 import type { RetrievalScores } from './confidence'
 import { detectInjectionMarkers } from './safety/untrusted'
 import { redactForProvider } from './safety/redact'
@@ -15,7 +16,17 @@ import { redactForProvider } from './safety/redact'
 // marked customer-facing and visible to agents, and drops chunks that carry
 // prompt-injection markers; 'staff' returns what the calling member's role
 // may read (the database refuses it on the worker).
+//
+// Metering: every embedding call writes one ai_usage_log row (mode
+// 'embedding'): one per ingested document and one per search query. It is
+// cost only: never AI credits and never the workspace's AI tokens. Today the
+// workspace's own embeddings key pays (key_source 'workspace').
 // ============================================================
+
+/** One usage row for an embedding call's billed tokens (also after a failed later batch). Never throws. */
+async function meterEmbedding(accountId: string, usage: EmbeddingUsage): Promise<void> {
+  await recordEmbeddingUsage(accountId, { tokens: usage.tokens, model: EMBEDDING_MODEL, keySource: 'workspace' })
+}
 
 interface MatchRow {
   id: string
@@ -63,11 +74,13 @@ export async function ingestDocument(
   let embeddings: number[][] | null = null
   let embedError: unknown = null
   if (config.embeddingsApiKey) {
+    const usage: EmbeddingUsage = { tokens: 0 }
     try {
-      embeddings = await embedTexts(config.embeddingsApiKey, chunks)
+      embeddings = await embedTexts(config.embeddingsApiKey, chunks, usage)
     } catch (err) {
       embedError = err
     }
+    await meterEmbedding(accountId, usage)
   }
 
   const rows = chunks.map((content, i) => ({
@@ -154,11 +167,17 @@ async function matchKnowledge(
 
   // Semantic path.
   if (config.embeddingsApiKey) {
+    const usage: EmbeddingUsage = { tokens: 0 }
     try {
       // The embeddings provider is a provider call: personal data in the
       // customer's text is masked first. The FTS query below stays raw (it
       // never leaves the database).
-      const [queryEmbedding] = await embedTexts(config.embeddingsApiKey, [redactForProvider(query).text])
+      let queryEmbedding: number[] | undefined
+      try {
+        [queryEmbedding] = await embedTexts(config.embeddingsApiKey, [redactForProvider(query).text], usage)
+      } finally {
+        await meterEmbedding(accountId, usage)
+      }
       if (queryEmbedding) {
         const { data, error } = await db.rpc('match_ai_knowledge_semantic_v2', {
           p_account_id: accountId,

@@ -6951,24 +6951,6 @@
       "noReply": "Não foi possível obter uma resposta.",
       "unreachable": "Não foi possível conectar ao agente."
     },
-    "usage": {
-      "title": "Uso de tokens",
-      "description": "Tokens gastos com a chave do seu provedor por rascunhos e pelo bot de resposta automática. Apenas contagens — nenhum conteúdo de mensagem é armazenado aqui.",
-      "window": "Últimos {days} dias",
-      "period": "Período",
-      "loadFailed": "Falha ao carregar o uso",
-      "empty": "Nenhum uso de IA nos últimos {days} dias ainda.",
-      "emptyHint": "Isto é preenchido conforme o assistente redige e responde automaticamente.",
-      "totalTokens": "Total de tokens",
-      "llmCalls": "Chamadas ao LLM",
-      "autoReply": "Resposta automática",
-      "drafts": "Rascunhos",
-      "tokens": "Tokens",
-      "tokensPerDay": "Tokens por dia",
-      "byModel": "Por modelo",
-      "modelCalls": "{tokens} tok · {count, plural, =1 {# chamada} other {# chamadas}}",
-      "assistant": "Assistente"
-    },
     "studioEyebrow": "07 / Seu espaço de trabalho inteligente",
     "studioTitle": "Conheça KHAGA.",
     "studioDescription": "Respostas cuidadosas. Seu conhecimento. Um toque humano.",
@@ -20979,5 +20961,43 @@
     "learnMore": "Saiba mais",
     "newTab": "(abre em uma nova aba)",
     "dismiss": "Fechar anúncio"
+  },
+  "AiUsage": {
+    "title": "Uso deste mês",
+    "description": "Créditos e tokens de IA que seu espaço de trabalho usou este mês.",
+    "period": "Este mês até agora. Reinicia em {date}.",
+    "download": "Baixar CSV",
+    "loadFailed": "Não foi possível carregar o uso de IA.",
+    "key": {
+      "platform": "Bodhinox AI (incluída no seu plano)",
+      "workspace": "Sua própria chave do provedor",
+      "none": "A IA ainda não está configurada"
+    },
+    "keyHint": {
+      "platform": "As respostas são escritas na conta de IA da Bodhinox.",
+      "workspace": "As respostas são escritas na sua própria conta do provedor. Seu provedor cobra por elas.",
+      "none": "Configure a IA em Configuração para começar a responder aos clientes."
+    },
+    "credits": "Créditos de IA",
+    "tokens": "Tokens de IA",
+    "ofLimit": "de {limit}",
+    "unlimited": "sem limite",
+    "creditsPlan": "{plan} créditos por mês no seu plano.",
+    "creditsPlanPacks": "{plan} créditos por mês no seu plano, mais {packs} de pacotes de créditos.",
+    "tokensHint": "A indexação do conhecimento não conta nos seus tokens.",
+    "empty": "Ainda não há uso de IA este mês.",
+    "emptyHint": "Isto é preenchido conforme a IA responde, ajuda sua equipe e indexa seu conhecimento.",
+    "byFeature": "Por recurso",
+    "byFeatureHint": "A indexação do conhecimento está incluída no seu plano e não usa créditos.",
+    "features": {
+      "replies": "Respostas a clientes",
+      "helpers": "Ajudas para sua equipe",
+      "knowledge": "Indexação e busca do conhecimento"
+    },
+    "callsTokens": "{tokens} tokens · {count, plural, =1 {# chamada} other {# chamadas}}",
+    "byDay": "Por dia",
+    "chartTokens": "Tokens de IA",
+    "chartKnowledge": "Indexação do conhecimento",
+    "byModel": "Por modelo"
   }
 }
