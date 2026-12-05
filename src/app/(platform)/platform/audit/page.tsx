@@ -14,7 +14,8 @@ import { cn } from '@/lib/utils';
 import type { PlatformAuditRow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import {
-  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, keyLabel, TableSkeleton, Td, Th, Tr, useDetailValue,
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, DetailsRow, Initials, keyLabel, TableSkeleton, Td, Th, Tr, useDetailValue,
+  widestHide, type DetailItem,
 } from '../../_components/console-ui';
 
 export default function PlatformAuditPage() {
@@ -95,9 +96,17 @@ function AuditTrail() {
             {rows.map((row) => {
               const open = expanded === row.id;
               const pairs = detailPairs(row.detail);
+              const workspace = row.targetAccountId ? (
+                <Link href={`/platform/tenants/${row.targetAccountId}`} title={row.targetAccountId}
+                  className={cn('text-foreground hover:underline', row.accountName ? 'line-clamp-1 max-w-[14rem]' : 'font-mono text-xs')}>
+                  {row.accountName ?? row.targetAccountId.slice(0, 8)}
+                </Link>
+              ) : <span className="text-muted-foreground">-</span>;
+              // Narrow tables hide the workspace column; show it under the row instead (the open detail already has it).
+              const details: DetailItem[] = open || !row.targetAccountId ? [] : [[t('columns.workspace'), workspace, '4xl']];
               return (
                 <Fragment key={row.id}>
-                  <Tr onOpen={() => setExpanded(open ? null : row.id)} className={open ? 'bg-card-2/60' : undefined}>
+                  <Tr onOpen={() => setExpanded(open ? null : row.id)} className={open ? 'bg-card-2/60' : undefined} joined={widestHide(details)}>
                     <Td className="max-w-[20rem]">
                       <div className="text-foreground truncate font-medium" title={row.action}>{actionLabel(row.action)}</div>
                       <div className="text-muted-foreground truncate text-xs @2xl:hidden">{row.adminEmail}</div>
@@ -108,14 +117,7 @@ function AuditTrail() {
                         <span className="truncate" title={row.adminEmail}>{row.adminEmail}</span>
                       </span>
                     </Td>
-                    <Td hide="4xl">
-                      {row.targetAccountId ? (
-                        <Link href={`/platform/tenants/${row.targetAccountId}`} title={row.targetAccountId}
-                          className={cn('text-foreground hover:underline', row.accountName ? 'line-clamp-1 max-w-[14rem]' : 'font-mono text-xs')}>
-                          {row.accountName ?? row.targetAccountId.slice(0, 8)}
-                        </Link>
-                      ) : <span className="text-muted-foreground">-</span>}
-                    </Td>
+                    <Td hide="4xl">{workspace}</Td>
                     <Td hide="5xl" className="text-muted-foreground max-w-[22rem]"><span className="line-clamp-1" title={row.reason ?? undefined}>{row.reason ?? '-'}</span></Td>
                     <Td className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.createdAt} time /></Td>
                     <Td className="w-12 pl-0">
@@ -125,6 +127,7 @@ function AuditTrail() {
                       </Button>
                     </Td>
                   </Tr>
+                  <DetailsRow colSpan={6} items={details} />
                   {open && (
                     <tr>
                       <td colSpan={6} className="bg-card-2/60 border-border border-b px-5 py-4">
