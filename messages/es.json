@@ -14273,7 +14273,8 @@
         "paused": {
           "manual": "En pausa",
           "creator_lost_access": "En pausa: su creador ya no es administrador. Crea una nueva programación.",
-          "no_recipients": "En pausa: no quedan destinatarios"
+          "no_recipients": "En pausa: no quedan destinatarios",
+          "plan": "En pausa: tu plan ya no incluye informes avanzados. Mejora tu plan y luego reanúdalo."
         },
         "pause": "Pausar",
         "resume": "Reanudar",

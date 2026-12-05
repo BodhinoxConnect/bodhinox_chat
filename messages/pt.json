@@ -14273,7 +14273,8 @@
         "paused": {
           "manual": "Pausado",
           "creator_lost_access": "Pausado: o criador não é mais administrador. Crie um novo agendamento.",
-          "no_recipients": "Pausado: não restam destinatários"
+          "no_recipients": "Pausado: não restam destinatários",
+          "plan": "Pausado: seu plano não inclui mais relatórios avançados. Faça upgrade e depois retome."
         },
         "pause": "Pausar",
         "resume": "Retomar",

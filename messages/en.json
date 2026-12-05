@@ -14273,7 +14273,8 @@
         "paused": {
           "manual": "Paused",
           "creator_lost_access": "Paused: its creator is no longer an admin. Create a new schedule.",
-          "no_recipients": "Paused: no recipients left"
+          "no_recipients": "Paused: no recipients left",
+          "plan": "Paused: your plan no longer includes advanced reports. Upgrade, then resume it."
         },
         "pause": "Pause",
         "resume": "Resume",
