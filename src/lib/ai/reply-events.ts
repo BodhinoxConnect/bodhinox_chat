@@ -15,7 +15,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { logAiEvent } from './log'
-import { REASON_CODE, isReplyEventOutcome, type ReplyEventOutcome } from './reply-event-codes'
+import { DAILY_SKIP_REASONS, REASON_CODE, isReplyEventOutcome, type DailySkipReason, type ReplyEventOutcome } from './reply-event-codes'
 
 export const MAX_CUSTOMER_TEXT_CHARS = 2000
 export const MAX_REPLY_TEXT_CHARS = 4096
@@ -147,6 +147,55 @@ export async function recordReplyEvent(input: ReplyEventInput): Promise<void> {
   } catch (error) {
     logAiEvent({ feature: 'reply_events', reason: 'insert_failed', accountId: input.accountId, error })
   }
+}
+
+/**
+ * The AI stayed quiet because it is switched off or not set up: one
+ * 'skipped' row per conversation per UTC day, whatever the reason, so the
+ * owner can see why without a row for every message. Reason code and ids
+ * only: no customer text, reply or model. A transaction-scoped advisory lock
+ * makes concurrent inbounds of one conversation write a single row; a
+ * per-process memo spares the database for the rest of that day.
+ * Best-effort: never throws. True when a row was written.
+ */
+/** Conversations this process already logged today (account:conversation:day), so repeat inbounds skip the database. */
+const loggedSkips = new Set<string>()
+const MAX_LOGGED_SKIPS = 10_000
+
+export async function recordDailySkip(input: {
+  accountId: string
+  conversationId: string
+  contactId?: string | null
+  reason: DailySkipReason
+}): Promise<boolean> {
+  try {
+    if (!(DAILY_SKIP_REASONS as readonly string[]).includes(input.reason)) return false
+    const r = replyEventRow({ accountId: input.accountId, conversationId: input.conversationId, contactId: input.contactId, outcome: 'skipped', reason: input.reason })
+    if (!r.conversation_id) return false
+    const reasons = [...DAILY_SKIP_REASONS]
+    const memo = `${r.account_id}:${r.conversation_id}:${new Date().toISOString().slice(0, 10)}`
+    if (loggedSkips.has(memo)) return false
+    const written = await withTenant({ accountId: input.accountId, role: 'owner' }, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-daily-skip:${r.account_id}:${r.conversation_id}`}, 0))`
+      const inserted = await tx.$executeRaw`INSERT INTO ai_reply_events(account_id, conversation_id, contact_id, outcome, reason)
+        SELECT ${r.account_id}::uuid, ${r.conversation_id}::uuid, ${r.contact_id}::uuid, 'skipped', ${r.reason}
+        WHERE NOT EXISTS (SELECT 1 FROM ai_reply_events
+          WHERE account_id=${r.account_id}::uuid AND conversation_id=${r.conversation_id}::uuid AND outcome='skipped'
+            AND reason = ANY(${reasons}::text[]) AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`
+      return inserted > 0
+    }, getWorkerPrisma())
+    if (loggedSkips.size >= MAX_LOGGED_SKIPS) loggedSkips.clear()
+    loggedSkips.add(memo)
+    return written
+  } catch (error) {
+    logAiEvent({ feature: 'reply_events', reason: 'daily_skip_failed', accountId: input.accountId, error })
+    return false
+  }
+}
+
+/** Test hook: forget which conversations this process logged today. */
+export function __resetDailySkipMemoForTests(): void {
+  loggedSkips.clear()
 }
 
 // ------------------------------------------------------------ read side (admin)

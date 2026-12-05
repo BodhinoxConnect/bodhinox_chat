@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { AI_RETENTION, runAiRetentionSweep } from './retention';
-import { MAX_CUSTOMER_TEXT_CHARS, decodeActivityCursor, getReplyEvent, listReplyEvents, recordReplyEvent } from './reply-events';
+import { MAX_CUSTOMER_TEXT_CHARS, decodeActivityCursor, getReplyEvent, listReplyEvents, recordDailySkip, recordReplyEvent, __resetDailySkipMemoForTests } from './reply-events';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -114,6 +114,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI activity log on PostgreS
   it('refuses a worker write into another workspace', async () => {
     await expect(withTenant({ accountId: accountB, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO ai_reply_events(account_id, outcome, reason)
       VALUES (${accountA}::uuid, 'replied', 'answered')`, getWorkerPrisma())).rejects.toThrow();
+  });
+
+  it('writes one switched-off skip row per conversation per day, even under concurrent inbounds, with no content', async () => {
+    const skipsOf = async () => (await owner.query(
+      "SELECT reason, customer_text, reply_text, model FROM ai_reply_events WHERE conversation_id=$1 AND reason = ANY($2::text[])",
+      [conversationA, ['ai_off', 'channel_off', 'not_configured']])).rows;
+    const results = await Promise.all([
+      recordDailySkip({ accountId: accountA, conversationId: conversationA, contactId: contactA, reason: 'channel_off' }),
+      recordDailySkip({ accountId: accountA, conversationId: conversationA, contactId: contactA, reason: 'channel_off' }),
+      recordDailySkip({ accountId: accountA, conversationId: conversationA, contactId: contactA, reason: 'ai_off' }),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const rows = await skipsOf();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ customer_text: null, reply_text: null, model: null });
+    // A row from yesterday does not count against today.
+    await owner.query("UPDATE ai_reply_events SET created_at = now() - interval '1 day 1 hour' WHERE conversation_id=$1 AND reason = ANY($2::text[])",
+      [conversationA, ['ai_off', 'channel_off', 'not_configured']]);
+    __resetDailySkipMemoForTests(); // a new day in a fresh process
+    expect(await recordDailySkip({ accountId: accountA, conversationId: conversationA, contactId: contactA, reason: 'not_configured' })).toBe(true);
+    expect(await skipsOf()).toHaveLength(2);
+    // Another workspace cannot write a skip row into A's conversation.
+    expect(await recordDailySkip({ accountId: accountB, conversationId: conversationA, reason: 'ai_off' })).toBe(false);
+    expect(await skipsOf()).toHaveLength(2);
   });
 
   it('removes the rows with their conversation', async () => {

@@ -5466,6 +5466,24 @@
       "saveFailed": "기본 통화를 저장하지 못했습니다",
       "saveSuccess": "기본 통화가 업데이트되었습니다"
     },
+    "openRouterPicker": {
+      "title": "OpenRouter 모델",
+      "hint": "가격은 OpenRouter 기준 100만 토큰당 미국 달러(입력 / 출력)입니다. 무료 모델은 사용량이 많을 때 느리거나 실패할 수 있습니다. 목록에 없나요? 모델 칸에 ID를 입력하세요.",
+      "loading": "OpenRouter 모델을 불러오는 중…",
+      "unavailable": "지금은 모델 목록을 사용할 수 없습니다. 자동 무료 모델을 쓰거나 모델 ID를 입력하세요. 저장할 때 테스트 호출로 확인합니다.",
+      "search": "모델 검색",
+      "freeOnly": "무료만",
+      "free": "무료",
+      "automaticFree": "자동 무료 모델",
+      "mayBeSlow": "느리거나 실패할 수 있음",
+      "price": "100만당 입력 {input} · 출력 {output}",
+      "context": "컨텍스트 {tokens} 토큰",
+      "copyId": "모델 ID {id} 복사",
+      "copied": "모델 ID를 복사했습니다.",
+      "copyFailed": "모델 ID를 복사하지 못했습니다.",
+      "noMatches": "일치하는 모델이 없습니다.",
+      "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
+    },
     "aiConfig": {
       "title": "에이전트 설정",
       "description": "OpenAI, Anthropic, OpenAI 호환 API 또는 Google Gemini를 선택하세요. Gemini는 서버의 GEMINI_API_KEY를 사용하고 다른 공급자는 암호화된 계정 키를 사용합니다. AI 초안, 자동 응답 및 Playground에 적용됩니다.",
@@ -5509,11 +5527,6 @@
       "removeSuccess": "AI 설정이 제거되었습니다.",
       "removeFailed": "제거하지 못했습니다.",
       "providerOpenAiCompatible": "OpenAI 호환 API",
-      "freeModels": "무료 모델",
-      "automaticFreeModel": "자동 무료 모델 (OpenRouter)",
-      "loadingFreeModels": "무료 모델을 불러오는 중…",
-      "freeModelsUnavailable": "목록을 불러올 수 없습니다. openrouter/free 또는 현재 :free 모델 ID를 입력하세요.",
-      "openRouterHint": "이 선택 항목은 무료 모델을 사용합니다. 직접 입력한 모델은 유료일 수 있습니다. 무료 모델은 사용량 제한이 있으며 일시적으로 사용할 수 없을 수 있습니다. 키는 계정 설정에 암호화되어 저장되며 소스 코드에 저장되지 않습니다.",
       "baseUrl": "기본 URL",
       "baseUrlHint": "OpenAI 호환 API의 기본 URL입니다. 예: https://api.groq.com/openai/v1. /chat/completions 경로는 직접 입력하지 않는 경우 자동으로 추가됩니다.",
       "missingBaseUrl": "OpenAI 호환 API의 기본 URL을 입력하세요.",
@@ -7017,7 +7030,10 @@
         "no_agent": "이 채널과 시간에 켜진 에이전트가 없습니다",
         "no_knowledge": "지식에서 맞는 내용을 찾지 못함",
         "workspace_ai_cap": "월간 AI 토큰 한도 도달",
-        "plan_feature": "요금제에 AI 답장이 포함되지 않음"
+        "plan_feature": "요금제에 AI 답장이 포함되지 않음",
+        "ai_off": "AI가 꺼져 있음",
+        "channel_off": "이 채널에서 AI 답장이 꺼져 있음",
+        "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -13937,8 +13953,6 @@
       "keywordsPlaceholder": "환불, 매니저, 불만",
       "lowConfidence": "에이전트가 확신하지 못하면 상담원에게 연결",
       "lowConfidenceHint": "답하지 못한 질문은 사람에게 넘어가고 학습 탭에 표시됩니다.",
-      "threshold": "답변에 필요한 신뢰도: {value}%",
-      "thresholdHint": "50%에서는 에이전트 자체 판단으로 결정합니다. 값이 높을수록 지식 베이스에서 가까운 일치 항목도 필요하며 더 자주 상담원에게 연결합니다. 지식 베이스에 일치하는 항목이 없으면 에이전트 자체 판단으로만 결정합니다.",
       "maxTurns": "AI 답변이 이 횟수에 도달하면 상담원에게 연결",
       "maxTurnsHint": "0은 제한 없음을 뜻합니다.",
       "noKnowledge": "지식에 맞는 내용이 없으면 인계",
@@ -19626,6 +19640,30 @@
       "expireNow": "지금 만료"
     }
   },
+  "AiConfidence": {
+    "label": "AI는 언제 답해야 하나요?",
+    "choices": {
+      "answer_more": "더 많이 답하기",
+      "balanced": "균형",
+      "only_when_sure": "확실할 때만"
+    },
+    "hints": {
+      "answer_more": "쓸 만한 내용을 찾으면 답합니다. 상담원 전환이 가장 적습니다.",
+      "balanced": "지식이 답변을 어느 정도 뒷받침할 때 답합니다.",
+      "only_when_sure": "지식이 답변을 분명히 뒷받침할 때만 답합니다. 더 많은 채팅이 사람에게 넘어갑니다."
+    },
+    "outcome": {
+      "wouldSend": "고객에게 보냄",
+      "lowScore": "사람에게 넘김: 답변이 지식으로 충분히 뒷받침되지 않음",
+      "keyword": "사람에게 넘김: 고객이 전환 단어를 사용함",
+      "turns": "사람에게 넘김: AI 답장 한도에 도달함",
+      "noKnowledge": "사람에게 넘김: 지식에서 맞는 내용이 없음",
+      "noAnswer": "사람에게 넘김: AI가 답을 알지 못함",
+      "modelAsked": "사람에게 넘김: AI가 사람을 요청함",
+      "empty": "사람에게 넘김: AI가 빈 답장을 작성함",
+      "unsure": "사람에게 넘김: AI가 확신하지 못함"
+    }
+  },
   "AiStudio": {
     "title": "AI",
     "description": "대신 답장하는 에이전트, 에이전트가 아는 내용, 그리고 얼마나 잘하고 있는지 확인하세요.",
@@ -19781,11 +19819,6 @@
       "from": "출처: {source}",
       "typing": "에이전트가 입력 중입니다",
       "handoverReply": "도와드릴 수 있는 팀원을 연결해 드릴게요. 곧 여기에서 답변드립니다.",
-      "handoff": {
-        "keyword": "사람에게 인계됨: 고객이 인계 단어를 사용했습니다",
-        "turns": "답장 한도에 도달해 사람에게 인계됨",
-        "unsure": "사람에게 인계됨: 에이전트가 확신하지 못했습니다"
-      },
       "starters": {
         "sales1": "연간 요금제는 얼마인가요?",
         "sales2": "데모를 받을 수 있나요?",

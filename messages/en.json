@@ -5466,6 +5466,24 @@
       "saveFailed": "Failed to save default currency",
       "saveSuccess": "Default currency updated"
     },
+    "openRouterPicker": {
+      "title": "OpenRouter models",
+      "hint": "Prices are US dollars per million tokens, input / output, from OpenRouter. Free models may be slow or fail at busy times. Not listed? Type its ID in the model box.",
+      "loading": "Loading OpenRouter models…",
+      "unavailable": "The model list is unavailable right now. You can use the automatic free model or type a model ID; it is checked with a test call when you save.",
+      "search": "Search models",
+      "freeOnly": "Free only",
+      "free": "Free",
+      "automaticFree": "Automatic free model",
+      "mayBeSlow": "May be slow or fail",
+      "price": "{input} in · {output} out per 1M",
+      "context": "{tokens} tokens context",
+      "copyId": "Copy model ID {id}",
+      "copied": "Model ID copied.",
+      "copyFailed": "Could not copy the model ID.",
+      "noMatches": "No models match.",
+      "showing": "Showing {shown} of {total}. Search to narrow the list."
+    },
     "aiConfig": {
       "title": "Agent setup",
       "description": "Choose OpenAI, Anthropic, an OpenAI-compatible API, or Google Gemini. Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key. This powers AI drafts, auto-replies, and the Playground.",
@@ -5509,11 +5527,6 @@
       "removeSuccess": "AI configuration removed.",
       "removeFailed": "Failed to remove.",
       "providerOpenAiCompatible": "OpenAI-compatible API",
-      "freeModels": "Free models",
-      "automaticFreeModel": "Automatic free model (OpenRouter)",
-      "loadingFreeModels": "Loading available free models…",
-      "freeModelsUnavailable": "The model list is unavailable. You can still use openrouter/free or enter a current :free model ID above.",
-      "openRouterHint": "These choices use free models. Manual model IDs may have a price. Free models have rate and daily limits and may be temporarily unavailable. Your key is encrypted in account settings, never stored in source code.",
       "baseUrl": "Base URL",
       "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
       "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
@@ -7017,7 +7030,10 @@
         "no_agent": "No agent is on for this channel at this hour",
         "no_knowledge": "Nothing in knowledge matched",
         "workspace_ai_cap": "Monthly AI token cap reached",
-        "plan_feature": "Plan does not include AI replies"
+        "plan_feature": "Plan does not include AI replies",
+        "ai_off": "AI is switched off",
+        "channel_off": "AI replies are off for this channel",
+        "not_configured": "AI is not set up yet (no model or key)"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -13937,8 +13953,6 @@
       "keywordsPlaceholder": "refund, manager, complaint",
       "lowConfidence": "Hand off when the agent isn't sure",
       "lowConfidenceHint": "Questions it can't answer go to a person and appear in Learnings.",
-      "threshold": "Confidence needed to reply: {value}%",
-      "thresholdHint": "At 50% the agent's own judgement decides. Higher values also need a close match in the knowledge base and hand off more often. When nothing in the knowledge base matches, only the agent's own judgement decides.",
       "maxTurns": "Hand off after this many AI replies",
       "maxTurnsHint": "0 means no limit.",
       "noKnowledge": "Hand off when nothing in knowledge matches",
@@ -19626,6 +19640,30 @@
       "expireNow": "Expire now"
     }
   },
+  "AiConfidence": {
+    "label": "When should the AI answer?",
+    "choices": {
+      "answer_more": "Answer more",
+      "balanced": "Balanced",
+      "only_when_sure": "Only when sure"
+    },
+    "hints": {
+      "answer_more": "Answers whenever it found something useful. Fewest handovers.",
+      "balanced": "Answers when the reply is fairly well supported by your knowledge.",
+      "only_when_sure": "Answers only when your knowledge clearly supports the reply. More chats go to a person."
+    },
+    "outcome": {
+      "wouldSend": "Would send",
+      "lowScore": "Would hand to a person: answer not well supported by your knowledge",
+      "keyword": "Would hand to a person: the customer used a handover word",
+      "turns": "Would hand to a person: the AI reply limit was reached",
+      "noKnowledge": "Would hand to a person: nothing in your knowledge matched",
+      "noAnswer": "Would hand to a person: the AI did not know the answer",
+      "modelAsked": "Would hand to a person: the AI asked for a person",
+      "empty": "Would hand to a person: the AI wrote an empty reply",
+      "unsure": "Would hand to a person: the AI was unsure"
+    }
+  },
   "AiStudio": {
     "title": "AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
@@ -19781,11 +19819,6 @@
       "from": "From: {source}",
       "typing": "The agent is typing",
       "handoverReply": "I will bring in a teammate who can help with this. They will reply here shortly.",
-      "handoff": {
-        "keyword": "Handed to a person: the customer used a handover word",
-        "turns": "Handed to a person after the reply limit",
-        "unsure": "Handed to a person: the agent was unsure"
-      },
       "starters": {
         "sales1": "What does the annual plan cost?",
         "sales2": "Can I get a demo?",

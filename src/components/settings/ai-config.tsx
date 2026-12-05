@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
+import { OpenRouterModelPicker } from './openrouter-model-picker';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL, AI_PROVIDER_MODELS, OTHER_MODEL, modelChoice } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
@@ -71,7 +72,7 @@ export function AiConfig() {
   const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
   const [baseUrl, setBaseUrl] = useState('');
   const [savedBaseUrl, setSavedBaseUrl] = useState('');
-  const [freeModels, setFreeModels] = useState<OpenRouterModel[]>([]);
+  const [catalogueModels, setCatalogueModels] = useState<OpenRouterModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [catalogAvailable, setCatalogAvailable] = useState(true);
   const openRouter = provider === 'openai_compatible' && isOpenRouterBaseUrl(baseUrl);
@@ -170,11 +171,11 @@ export function AiConfig() {
     if (!openRouter || !canEdit) return;
     let cancelled = false;
     setModelsLoading(true);
-    setFreeModels([]);
+    setCatalogueModels([]);
     void authFetch('/api/ai/openrouter-models').then(async (response) => {
       const data = await response.json();
       if (cancelled) return;
-      setFreeModels(response.ok && Array.isArray(data.models) ? data.models : []);
+      setCatalogueModels(response.ok && Array.isArray(data.models) ? data.models : []);
       setCatalogAvailable(response.ok && data.available === true);
     }).catch(() => {
       if (!cancelled) setCatalogAvailable(false);
@@ -366,7 +367,7 @@ export function AiConfig() {
               disabled={disabled}
             >
               <SelectTrigger id="ai-provider">
-                <SelectValue>{openRouter ? 'OpenRouter — free models' : provider === 'openai_compatible' ? t('providerOpenAiCompatible') : PROVIDER_LABEL[provider]}</SelectValue>
+                <SelectValue>{openRouter ? 'OpenRouter' : provider === 'openai_compatible' ? t('providerOpenAiCompatible') : PROVIDER_LABEL[provider]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
@@ -374,7 +375,7 @@ export function AiConfig() {
                   {PROVIDER_LABEL.anthropic}
                 </SelectItem>
                 <SelectItem value="gemini">{PROVIDER_LABEL.gemini}</SelectItem>
-                <SelectItem value="openrouter">OpenRouter — free models</SelectItem>
+                <SelectItem value="openrouter">OpenRouter</SelectItem>
                 <SelectItem value="openai_compatible">
                   {t('providerOpenAiCompatible')}
                 </SelectItem>
@@ -421,26 +422,14 @@ export function AiConfig() {
           </SettingsRow>
 
           {openRouter && (
-            <SettingsRow
-              label={t('freeModels')}
-              htmlFor="ai-free-model"
-              hint={modelsLoading ? t('loadingFreeModels') : !catalogAvailable ? t('freeModelsUnavailable') : t('openRouterHint')}
-            >
-              <Select value={model || OPENROUTER_FREE_MODEL} onValueChange={(v) => { if (v) setModel(v); }} disabled={disabled || modelsLoading}>
-                <SelectTrigger id="ai-free-model">
-                  <SelectValue>
-                    {model === OPENROUTER_FREE_MODEL || !model ? t('automaticFreeModel') : freeModels.find((item) => item.id === model)?.name ?? model}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={OPENROUTER_FREE_MODEL}>{t('automaticFreeModel')}</SelectItem>
-                  {model && model !== OPENROUTER_FREE_MODEL && !freeModels.some((item) => item.id === model) && <SelectItem value={model}>{model}</SelectItem>}
-                  {freeModels.filter((item) => item.id !== OPENROUTER_FREE_MODEL).map((item) => (
-                    <SelectItem key={item.id} value={item.id}>{item.name} ({item.id})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </SettingsRow>
+            <OpenRouterModelPicker
+              models={catalogueModels}
+              loading={modelsLoading}
+              available={catalogAvailable}
+              value={model}
+              onChange={(id) => { setModel(id); setOtherModel(false); }}
+              disabled={disabled}
+            />
           )}
 
           {provider === 'openai_compatible' && (
