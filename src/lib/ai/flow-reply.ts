@@ -243,7 +243,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       let reservation: AiReservation
       try {
         reservation = await reserveAi(accountId, args.intentKey,
-          { site: 'flow_reply', tokens: chatTokenEstimate('', messages), workspaceCap: true }, getWorkerPrisma())
+          { site: 'flow_reply', tokens: chatTokenEstimate('', messages), workspaceCap: true, keySource: config.keySource }, getWorkerPrisma())
       } catch (error) {
         if (error instanceof AiWorkspaceCapError) return unavailable('workspace_ai_cap')
         if (error instanceof PlanLimitError) return unavailable('plan_limit')

@@ -4124,6 +4124,14 @@
         "default": "50",
         "reference": null,
         "definition": "instagram_ai_comments_daily_cap integer NOT NULL DEFAULT 50 CHECK (instagram_ai_comments_daily_cap BETWEEN 1 AND 500)"
+      },
+      {
+        "name": "key_mode",
+        "type": "text",
+        "nullable": false,
+        "default": "'own'",
+        "reference": null,
+        "definition": "key_mode text NOT NULL DEFAULT 'own'"
       }
     ],
     "ai_knowledge_documents": [

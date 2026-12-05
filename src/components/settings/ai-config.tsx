@@ -3,14 +3,12 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, Check, KeyRound } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
-import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PageLoading } from '@/components/ui/page-loading';
 import {
@@ -23,6 +21,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { OpenRouterModelPicker } from './openrouter-model-picker';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { AiHelpersGroup } from './ai-helpers';
 import { AI_PROVIDER_DEFAULT_MODEL, AI_PROVIDER_MODELS, OTHER_MODEL, modelChoice } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import { isOpenRouterBaseUrl, OPENROUTER_BASE_URL, OPENROUTER_FREE_MODEL, type OpenRouterModel } from '@/lib/ai/openrouter';
@@ -30,7 +29,7 @@ import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
 import { cn } from "@/lib/utils";
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow, SettingsSwitchRow } from "./settings-row";
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from "./settings-row";
 
 const MASKED_KEY = '••••••••••••••••';
 
@@ -51,10 +50,45 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   gemini: '',
 };
 
+type KeyMode = 'own' | 'managed';
+/** Bodhinox AI as GET /api/ai/config reports it: never a key, a model price or a cost. */
+interface ManagedView {
+  available: boolean;
+  provider: 'openai' | 'anthropic' | 'openai_compatible' | null;
+  plan_credits: number | null;
+  includes_ai: boolean;
+}
+
+/** One of the two large choice rows (Bodhinox AI, or the workspace's own provider). */
+function ChoiceRow({ selected, onSelect, disabled, icon: Icon, title, badge, body, note, testId }: {
+  selected: boolean; onSelect: () => void; disabled: boolean; icon: typeof Sparkles; title: string; badge?: string;
+  body: string; note?: React.ReactNode; testId: string;
+}) {
+  return (
+    <button type="button" role="radio" aria-checked={selected} onClick={onSelect} disabled={disabled} data-testid={testId}
+      className={cn(SETTINGS_ROW_HAIRLINE, 'flex w-full min-h-16 items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-70')}>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-muted text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-[15px] font-semibold text-foreground">{title}</span>
+          {badge ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{badge}</span> : null}
+        </span>
+        <span className="mt-0.5 block text-[13px] text-muted-foreground">{body}</span>
+        {note ? <span className="mt-1 block text-[13px]">{note}</span> : null}
+      </span>
+      <span aria-hidden className={cn('mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border',
+        selected ? 'border-primary bg-primary text-primary-foreground' : 'border-separator')}>
+        {selected ? <Check className="size-3" /> : null}
+      </span>
+    </button>
+  );
+}
+
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
   const t = useTranslations('Settings.aiConfig');
+  const ts = useTranslations('Settings.aiConfig.setup');
   const confirm = useConfirm();
 
   const [loading, setLoading] = useState(true);
@@ -67,6 +101,9 @@ export function AiConfig() {
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
+  // Bodhinox AI (the default: nothing to enter) or the workspace's own provider and key.
+  const [keyMode, setKeyMode] = useState<KeyMode>('managed');
+  const [managed, setManaged] = useState<ManagedView | null>(null);
   const [provider, setProvider] = useState<AiProvider>('openai');
   const [savedProvider, setSavedProvider] = useState<AiProvider | null>(null);
   const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
@@ -85,12 +122,8 @@ export function AiConfig() {
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isActive, setIsActive] = useState(false);
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
-  // Stage 2: the Instagram switch, shown only when the workspace uses Instagram.
+  // Kept from the saved row and resent unchanged (switched on the Channels tab).
   const [instagramAutoReply, setInstagramAutoReply] = useState(false);
-  const { data: channels } = useWorkspaceChannels();
-  const instagramChannel = channels?.channels.instagram;
-  const showInstagram = Boolean(instagramChannel?.enabled) || instagramAutoReply;
-  const instagramConnected = instagramChannel?.connection !== undefined && instagramChannel.connection !== 'none';
   const anyAutoReply = autoReplyEnabled || instagramAutoReply;
   const [maxPerConversation, setMaxPerConversation] = useState(3);
   // Empty string = leave unassigned (shared queue).
@@ -113,6 +146,9 @@ export function AiConfig() {
         return;
       }
       setSemanticSearch(data.semantic_search === true);
+      setManaged(data.managed ?? null);
+      // A saved own key stays on it; anything else (never set up, no usable key) starts on Bodhinox AI.
+      setKeyMode(data.configured && data.key_mode !== 'managed' && data.has_key ? 'own' : 'managed');
       if (data.configured) {
         setConfigured(true);
         setProvider(data.provider);
@@ -195,7 +231,16 @@ export function AiConfig() {
 
   const keyPayload = () => (provider !== 'gemini' && keyEdited ? apiKey.trim() : undefined);
 
-  const buildBody = () => ({
+  const buildBody = () => keyMode === 'managed' ? {
+    key_mode: 'managed' as const,
+    system_prompt: systemPrompt.trim() || null,
+    is_active: isActive,
+    auto_reply_enabled: autoReplyEnabled,
+    instagram_auto_reply_enabled: instagramAutoReply,
+    auto_reply_max_per_conversation: maxPerConversation,
+    handoff_agent_id: handoffAgentId || null,
+  } : {
+    key_mode: 'own' as const,
     provider,
     model: model.trim(),
     base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
@@ -206,7 +251,7 @@ export function AiConfig() {
     instagram_auto_reply_enabled: instagramAutoReply,
     auto_reply_max_per_conversation: maxPerConversation,
     handoff_agent_id: handoffAgentId || null,
-  });
+  };
 
   const handleTest = async () => {
     setTesting(true);
@@ -234,15 +279,15 @@ export function AiConfig() {
   };
 
   const handleSave = async () => {
-    if (!model.trim()) {
+    if (keyMode === 'own' && !model.trim()) {
       toast.error(t('missingModel'));
       return;
     }
-    if (provider === 'openai_compatible' && !baseUrl.trim()) {
+    if (keyMode === 'own' && provider === 'openai_compatible' && !baseUrl.trim()) {
       toast.error(t('missingBaseUrl'));
       return;
     }
-    if (provider !== 'gemini' && !keyEdited && (provider !== savedProvider || !hasStoredKey ||
+    if (keyMode === 'own' && provider !== 'gemini' && !keyEdited && (provider !== savedProvider || !hasStoredKey ||
       (provider === 'openai_compatible' && baseUrl.trim().replace(/\/+$/, '') !== savedBaseUrl.trim().replace(/\/+$/, '')))) {
       toast.error(t('missingApiKey'));
       return;
@@ -282,6 +327,7 @@ export function AiConfig() {
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setConfigured(false);
+        setKeyMode('managed');
         setSavedProvider(null);
         setBaseUrl('');
         setHasStoredKey(false);
@@ -311,6 +357,14 @@ export function AiConfig() {
   }
 
   const disabled = !canEdit || saving;
+  // The provider that reads customer messages: the platform's (a sub-processor) or the one the workspace picks.
+  const managedProvider = managed?.provider ? ts(`providerNames.${managed.provider}`) : ts('providerNames.openai_compatible');
+  const privacyLine = keyMode === 'managed' ? ts('privacyManaged', { provider: managedProvider }) : ts('privacyOwn');
+  const managedNote = !managed ? null
+    : !managed.includes_ai ? <span className="text-amber-700 dark:text-amber-300">{ts('managedNoPlan')}</span>
+      : !managed.available ? <span className="text-amber-700 dark:text-amber-300">{ts('managedUnavailable')}</span>
+        : <span className="text-muted-foreground">{managed.plan_credits === null
+          ? ts('managedCreditsUnlimited') : ts('managedCredits', { count: managed.plan_credits })}</span>;
   const modelList = AI_PROVIDER_MODELS[provider];
   const modelPick = otherModel || modelList.length === 0 ? OTHER_MODEL : modelChoice(provider, model);
   // The key itself never comes back to the browser; only whether one is stored.
@@ -336,159 +390,179 @@ export function AiConfig() {
       )}
 
       <div className="space-y-6">
-        <SettingsGroup
-          title={<><Sparkles className="h-4 w-4 text-primary" /> {t('connectStep')}</>}
-          footer={provider === 'gemini' ? t('geminiSecurityNotice') : t('encryptionNotice')}
-          action={testButton}
-          more={[{
+        <SettingsGroup title={ts('choiceTitle')} footer={privacyLine} testId="ai-setup-choice"
+          more={keyMode === 'managed' ? [{
             label: t('remove'),
             icon: Trash2,
             destructive: true,
             onSelect: () => void handleRemove(),
             disabled: !canEdit || removing,
             hidden: !configured,
-          }]}
-        >
-          <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')} role="status">
-            {connected ? t('connectedKeySaved') : t('notConnected')}
+          }] : undefined}>
+          <div role="radiogroup" aria-label={ts('choiceTitle')}>
+            <ChoiceRow testId="ai-choice-managed" selected={keyMode === 'managed'} onSelect={() => setKeyMode('managed')} disabled={disabled}
+              icon={Sparkles} title={ts('managedTitle')} badge={ts('managedBadge')} body={ts('managedBody')}
+              note={managedNote} />
+            <ChoiceRow testId="ai-choice-own" selected={keyMode === 'own'} onSelect={() => setKeyMode('own')} disabled={disabled}
+              icon={KeyRound} title={ts('ownTitle')} body={ts('ownBody')} />
           </div>
-          <SettingsRow label={t('provider')} htmlFor="ai-provider">
-            <Select
-              value={openRouter ? 'openrouter' : provider}
-              onValueChange={(v) => { if (v) selectProvider(v); }}
-              disabled={disabled}
-            >
-              <SelectTrigger id="ai-provider">
-                <SelectValue>{openRouter ? 'OpenRouter' : provider === 'openai_compatible' ? t('providerOpenAiCompatible') : PROVIDER_LABEL[provider]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
-                <SelectItem value="anthropic">
-                  {PROVIDER_LABEL.anthropic}
-                </SelectItem>
-                <SelectItem value="gemini">{PROVIDER_LABEL.gemini}</SelectItem>
-                <SelectItem value="openrouter">OpenRouter</SelectItem>
-                <SelectItem value="openai_compatible">
-                  {t('providerOpenAiCompatible')}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </SettingsRow>
+        </SettingsGroup>
 
-          <SettingsRow label={t('model')} htmlFor={modelList.length ? 'ai-model-pick' : 'ai-model'}>
-            {modelList.length > 0 && (
+        {keyMode === 'own' && (
+          <SettingsGroup
+            title={<><Sparkles className="h-4 w-4 text-primary" /> {t('connectStep')}</>}
+            footer={provider === 'gemini' ? t('geminiSecurityNotice') : t('encryptionNotice')}
+            action={testButton}
+            more={[{
+              label: t('remove'),
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => void handleRemove(),
+              disabled: !canEdit || removing,
+              hidden: !configured,
+            }]}
+          >
+            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')} role="status">
+              {connected ? t('connectedKeySaved') : t('notConnected')}
+            </div>
+            <SettingsRow label={t('provider')} htmlFor="ai-provider">
               <Select
-                value={modelPick}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  if (v === OTHER_MODEL) { setOtherModel(true); return; }
-                  setOtherModel(false);
-                  setModel(v);
-                }}
+                value={openRouter ? 'openrouter' : provider}
+                onValueChange={(v) => { if (v) selectProvider(v); }}
                 disabled={disabled}
               >
-                <SelectTrigger id="ai-model-pick">
-                  <SelectValue>
-                    {modelPick === OTHER_MODEL ? t('otherModel') : modelPick === modelList[0] ? t('recommendedModel', { model: modelPick }) : modelPick}
-                  </SelectValue>
+                <SelectTrigger id="ai-provider">
+                  <SelectValue>{openRouter ? 'OpenRouter' : provider === 'openai_compatible' ? t('providerOpenAiCompatible') : PROVIDER_LABEL[provider]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {modelList.map((id, i) => (
-                    <SelectItem key={id} value={id}>{i === 0 ? t('recommendedModel', { model: id }) : id}</SelectItem>
-                  ))}
-                  <SelectItem value={OTHER_MODEL}>{t('otherModel')}</SelectItem>
+                  <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
+                  <SelectItem value="anthropic">
+                    {PROVIDER_LABEL.anthropic}
+                  </SelectItem>
+                  <SelectItem value="gemini">{PROVIDER_LABEL.gemini}</SelectItem>
+                  <SelectItem value="openrouter">OpenRouter</SelectItem>
+                  <SelectItem value="openai_compatible">
+                    {t('providerOpenAiCompatible')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
-            )}
-            {modelPick === OTHER_MODEL && (
-              <Input
-                id="ai-model"
-                aria-label={t('modelId')}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
-                disabled={disabled}
-                className={modelList.length > 0 ? 'mt-2' : undefined}
-              />
-            )}
-          </SettingsRow>
-
-          {openRouter && (
-            <OpenRouterModelPicker
-              models={catalogueModels}
-              loading={modelsLoading}
-              available={catalogAvailable}
-              value={model}
-              onChange={(id) => { setModel(id); setOtherModel(false); }}
-              disabled={disabled}
-            />
-          )}
-
-          {provider === 'openai_compatible' && (
-            <SettingsRow label={t('baseUrl')} htmlFor="ai-base-url" hint={t('baseUrlHint')}>
-              <Input
-                id="ai-base-url"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://api.example.com/v1"
-                disabled={disabled}
-                autoComplete="off"
-              />
             </SettingsRow>
-          )}
 
-          {provider === 'gemini' ? (
-            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>
-              {t('geminiEnvHint')}
-            </div>
-          ) : (
-            <SettingsRow label={t('apiKey')} htmlFor="ai-key">
-              <div className="relative">
+            <SettingsRow label={t('model')} htmlFor={modelList.length ? 'ai-model-pick' : 'ai-model'}>
+              {modelList.length > 0 && (
+                <Select
+                  value={modelPick}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    if (v === OTHER_MODEL) { setOtherModel(true); return; }
+                    setOtherModel(false);
+                    setModel(v);
+                  }}
+                  disabled={disabled}
+                >
+                  <SelectTrigger id="ai-model-pick">
+                    <SelectValue>
+                      {modelPick === OTHER_MODEL ? t('otherModel') : modelPick === modelList[0] ? t('recommendedModel', { model: modelPick }) : modelPick}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modelList.map((id, i) => (
+                      <SelectItem key={id} value={id}>{i === 0 ? t('recommendedModel', { model: id }) : id}</SelectItem>
+                    ))}
+                    <SelectItem value={OTHER_MODEL}>{t('otherModel')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              {modelPick === OTHER_MODEL && (
                 <Input
-                  id="ai-key"
-                  type={showKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    setKeyEdited(true);
-                  }}
-                  onFocus={() => {
-                    if (!keyEdited && hasStoredKey) {
-                      setApiKey('');
-                      setKeyEdited(true);
-                    }
-                  }}
-                  placeholder={KEY_PLACEHOLDER[provider]}
-                  className="pr-11 sm:pr-9"
+                  id="ai-model"
+                  aria-label={t('modelId')}
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                  disabled={disabled}
+                  className={modelList.length > 0 ? 'mt-2' : undefined}
+                />
+              )}
+            </SettingsRow>
+
+            {openRouter && (
+              <OpenRouterModelPicker
+                models={catalogueModels}
+                loading={modelsLoading}
+                available={catalogAvailable}
+                value={model}
+                onChange={(id) => { setModel(id); setOtherModel(false); }}
+                disabled={disabled}
+              />
+            )}
+
+            {provider === 'openai_compatible' && (
+              <SettingsRow label={t('baseUrl')} htmlFor="ai-base-url" hint={t('baseUrlHint')}>
+                <Input
+                  id="ai-base-url"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://api.example.com/v1"
                   disabled={disabled}
                   autoComplete="off"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowKey((s) => !s)}
-                  aria-label={showKey ? t('hideKey') : t('showKey')}
-                  aria-pressed={showKey}
-                  className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground sm:size-9"
-                >
-                  {showKey ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
+              </SettingsRow>
+            )}
+
+            {provider === 'gemini' ? (
+              <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>
+                {t('geminiEnvHint')}
               </div>
-            </SettingsRow>
-          )}
+            ) : (
+              <SettingsRow label={t('apiKey')} htmlFor="ai-key">
+                <div className="relative">
+                  <Input
+                    id="ai-key"
+                    type={showKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => {
+                      setApiKey(e.target.value);
+                      setKeyEdited(true);
+                    }}
+                    onFocus={() => {
+                      if (!keyEdited && hasStoredKey) {
+                        setApiKey('');
+                        setKeyEdited(true);
+                      }
+                    }}
+                    placeholder={KEY_PLACEHOLDER[provider]}
+                    className="pr-11 sm:pr-9"
+                    disabled={disabled}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((s) => !s)}
+                    aria-label={showKey ? t('hideKey') : t('showKey')}
+                    aria-pressed={showKey}
+                    className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground sm:size-9"
+                  >
+                    {showKey ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </SettingsRow>
+            )}
 
-          {testResult && (
-            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3')}>
-              <p role="status" className={testResult.ok ? 'text-sm text-emerald-700 dark:text-emerald-400' : 'text-sm text-destructive'}>
-                {testResult.ok ? testResult.message : t('testFailed', { reason: testResult.message })}
-              </p>
-            </div>
-          )}
+            {testResult && (
+              <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3')}>
+                <p role="status" className={testResult.ok ? 'text-sm text-emerald-700 dark:text-emerald-400' : 'text-sm text-destructive'}>
+                  {testResult.ok ? testResult.message : t('testFailed', { reason: testResult.message })}
+                </p>
+              </div>
+            )}
 
-        </SettingsGroup>
+          </SettingsGroup>
+        )}
 
         <SettingsGroup title={t('behaviour')} footer={t('behaviourDesc')}>
           <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" className="sm:grid-cols-1 sm:items-start sm:gap-2">
@@ -502,47 +576,8 @@ export function AiConfig() {
             />
           </SettingsRow>
 
-          <SettingsSwitchRow
-            title={t('enableAssistant')}
-            description={t('enableAssistantDesc')}
-            control={
-              <Switch
-                checked={isActive}
-                onCheckedChange={setIsActive}
-                aria-label={t('enableAssistant')}
-                disabled={disabled}
-              />
-            }
-          />
-
-          <SettingsSwitchRow
-            title={t('autoReply')}
-            description={t('autoReplyDesc')}
-            control={
-              <Switch
-                checked={autoReplyEnabled}
-                onCheckedChange={setAutoReplyEnabled}
-                aria-label={t('autoReply')}
-                disabled={disabled || !isActive}
-              />
-            }
-          />
-
-          {showInstagram && (
-            <SettingsSwitchRow
-              title={t('instagram.autoReply')}
-              description={instagramConnected || instagramAutoReply ? t('instagram.autoReplyHelp') : t('instagram.unavailable')}
-              control={
-                // Turning it off always works; turning it on needs the assistant on and a connected account.
-                <Switch
-                  checked={instagramAutoReply}
-                  onCheckedChange={setInstagramAutoReply}
-                  aria-label={t('instagram.autoReply')}
-                  disabled={disabled || (!instagramAutoReply && (!isActive || !instagramConnected))}
-                />
-              }
-            />
-          )}
+          {/* The master switch (top of Agents) and the per-account auto-reply switches (Channels tab)
+              live elsewhere; their values are kept and resent unchanged on save. */}
 
           <SettingsRow label={t('maxAutoReplies')} htmlFor="ai-max" hint={t('maxAutoRepliesDesc')}>
             <div className="flex sm:justify-end">
@@ -593,6 +628,8 @@ export function AiConfig() {
             </Select>
           </SettingsRow>
         </SettingsGroup>
+
+        <AiHelpersGroup canEdit={canEdit} />
 
         <AiKnowledgeCard
           accountId={accountId}

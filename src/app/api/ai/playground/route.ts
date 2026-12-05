@@ -152,7 +152,7 @@ export async function POST(request: Request) {
     const generationStartedAt = performance.now()
     // One AI message per test turn, held before the call and settled once.
     const promptChars = promptCharsOf(systemPrompt, messages)
-    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'playground', tokens: chatTokenEstimate(systemPrompt, messages) })
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'playground', tokens: chatTokenEstimate(systemPrompt, messages), keySource: config.keySource })
     let generated: Awaited<ReturnType<typeof generateReply>>
     try {
       generated = await generateReply({ config, systemPrompt, messages })

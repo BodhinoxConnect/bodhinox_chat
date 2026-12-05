@@ -303,14 +303,25 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
   unspent quarters of live packs, under the ledger's per-workspace lock, so two calls
   cannot both spend the last credit; `billing_settle_ai_credits` settles once and draws
   only the part past the plan's monthly quarters from the packs.
+- **Whose key (managed AI PR 5).** `ai_configs.key_mode` is `managed` (Bodhinox AI, the
+  platform chat key; the default for new workspaces and for any save without a usable key) or
+  `own` (the workspace's provider and key; every workspace that existed before the change).
+  A call on the workspace's own key (`key_source = 'workspace'`) holds and charges **0 AI
+  credits** and is not refused for credits, but its tokens are still counted (`ai_tokens`,
+  the usage view) and the reply safety caps (per-conversation maximum, rate limit, a finite
+  `ai_tokens_monthly`) still apply. Bodhinox AI and the Gemini server key charge credits as
+  above (reply 1, helper a quarter), held once per source event. Bodhinox AI needs a plan
+  with the AI assistant. A failing platform chat key hands the chat to a person and never
+  falls back to another model or the workspace's key; a failing own key hands off and never
+  falls back to the platform key.
 - After the call the actual tokens are settled once and the `ai_usage_log` row is
   written. A timeout or 5xx settles the prompt estimate (characters / 4) and no AI
   credits; any other failure releases the hold.
 - Unlimited workspaces reserve nothing: usage is recorded once per source event after the
   call. Playground turns count their tokens but write no `ai_usage_log` row.
-- **Cost (platform-only).** Each `ai_usage_log` row stores whose key paid (`key_source`:
-  `platform` for a Bodhinox key, which today is only the Gemini server key; `workspace` for the
-  workspace's own key) and what the call cost: `cost_micro_usd` from the price in effect at the
+- **Cost (platform-only).** Each `ai_usage_log` row stores whose key actually ran the call
+  (`key_source`: `platform` for a Bodhinox key, that is Bodhinox AI or the Gemini server key;
+  `workspace` for the workspace's own key) and what the call cost: `cost_micro_usd` from the price in effect at the
   time of the call (`platform_ai_model_prices`, integer micro-USD per million tokens, latest
   `effective_from` at or before the call), with the input and output price snapshotted. History
   is never recomputed when prices change. A model with no price stores NULL cost (never a

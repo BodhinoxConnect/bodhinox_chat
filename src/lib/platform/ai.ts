@@ -178,6 +178,26 @@ export async function listPlatformAiSettings(): Promise<PlatformAiSettingsView[]
   return (rows[0]?.list ?? []).map(toView);
 }
 
+/** One workspace's failed Bodhinox AI (platform chat key) calls on one day, by reason code. No content. */
+export interface PlatformChatFailure {
+  accountId: string;
+  workspaceName: string;
+  day: string;
+  code: string;
+  failures: number;
+  firstAt: string;
+  lastAt: string;
+}
+
+/** Failed managed chat calls in the last `days` days (1..31), most recent first, at most 200 rows (migration 20270115000000). */
+export async function listPlatformChatFailures(days = 7): Promise<PlatformChatFailure[]> {
+  const rows = await call((db) => db.$queryRaw<{ list: Record<string, unknown>[] }[]>`SELECT crm_platform_ai_chat_failures(${days}::int) AS list`);
+  return (rows[0]?.list ?? []).map((r) => ({
+    accountId: String(r.account_id), workspaceName: String(r.workspace_name ?? ''), day: String(r.day), code: String(r.code),
+    failures: Number(r.failures), firstAt: iso(r.first_at), lastAt: iso(r.last_at),
+  }));
+}
+
 /** Whether the environment fallback holds a key for each kind (never the key). */
 export function platformAiEnvFallback(env: Record<string, string | undefined> = process.env): Record<PlatformAiKind, boolean> {
   return { chat: envRuntime('chat', env) !== null, embedding: envRuntime('embedding', env) !== null };

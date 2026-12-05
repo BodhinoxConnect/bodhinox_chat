@@ -160,7 +160,7 @@ async function extractLead(scope: LeadScope, messageId: string, text: string, fi
       const messages = [{ role: 'user' as const, content: delimited.text }];
       let reservation;
       try {
-        reservation = await reserveAi(accountId, `goal-extract:${scope.key}:${messageId}`, { site: 'goal_extraction', tokens: chatTokenEstimate(systemPrompt, messages, 300) });
+        reservation = await reserveAi(accountId, `goal-extract:${scope.key}:${messageId}`, { site: 'goal_extraction', tokens: chatTokenEstimate(systemPrompt, messages, 300), keySource: config.keySource });
       } catch (error) {
         if (error instanceof PlanLimitError) return { values: {}, refused: false };
         throw error;

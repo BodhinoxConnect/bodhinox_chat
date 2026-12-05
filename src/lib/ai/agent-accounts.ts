@@ -29,8 +29,7 @@ import { hasMinRole } from '@/lib/auth/roles'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements'
 import { instagramEnabled } from '@/lib/instagram/config'
-import { aiDeploymentEnabled } from './gate'
-import { geminiApiKey } from './gemini-key'
+import { keyConfigured } from './runtime'
 import { AgentError, DEFAULT_AGENT_NAME, ensureDefaultAgent, isAgentId, LEGACY_AGENT_ID, selectAgents, type AgentRow } from './agents'
 import {
   BINDING_CHANNELS, type AiChannelsView, type BindingAgentView, type BindingChannel, type BindingRow, type ChannelAccountView,
@@ -50,18 +49,20 @@ interface ConfigRow {
   auto_reply_enabled: boolean
   instagram_auto_reply_enabled: boolean
   has_key: boolean
+  key_mode: string
 }
 
 async function readConfig(tx: TenantTransaction, accountId: string, lock: boolean): Promise<ConfigRow | null> {
   const rows = lock
     ? await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled,
-        COALESCE(api_key, '') <> '' AS has_key FROM ai_configs WHERE account_id=${accountId}::uuid FOR UPDATE`
+        COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid FOR UPDATE`
     : await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled,
-        COALESCE(api_key, '') <> '' AS has_key FROM ai_configs WHERE account_id=${accountId}::uuid`
+        COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`
   return rows[0] ?? null
 }
 
-const configured = (c: ConfigRow | null) => !!c && aiDeploymentEnabled() && (c.provider === 'gemini' ? !!geminiApiKey() : c.has_key)
+// Bodhinox AI counts as set up when the platform chat settings exist (the resolver's rule).
+const configured = (c: ConfigRow | null) => keyConfigured(c)
 
 /** Every number (default first) and Instagram account (live first) of the workspace, token-free. */
 async function readAccounts(tx: TenantTransaction, accountId: string): Promise<ChannelAccountView[]> {
@@ -115,7 +116,7 @@ async function readView(tx: TenantTransaction, ctx: TenantContext): Promise<AiCh
   return {
     can_edit: isAdmin(ctx),
     ai_active: config?.is_active === true,
-    configured: configured(config),
+    configured: await configured(config),
     plan_ai: entitlements.features.ai_assistant === true,
     instagram_available: instagramEnabled() && entitlements.features.instagram === true,
     channel_on: { whatsapp: config?.auto_reply_enabled === true, instagram: config?.instagram_auto_reply_enabled === true },
@@ -202,7 +203,7 @@ async function write(ctx: TenantContext, target: AccountTarget, change: Change):
     if (!account) throw new AgentError('not_found')
     const channel = target.channel
     if (turningOn) {
-      if (!configured(config)) throw new AgentError('not_configured')
+      if (!(await configured(config))) throw new AgentError('not_configured')
       await requireFeature(tx, accountId, 'ai_assistant')
       if (channel === 'instagram') await requireFeature(tx, accountId, 'instagram')
       if (account.connection === 'disconnected') throw new AgentError('account_disconnected')
@@ -265,7 +266,7 @@ export async function setAiActive(ctx: TenantContext, on: boolean): Promise<AiCh
     const config = await readConfig(tx, ctx.accountId, true)
     if (!config) throw new AgentError('not_configured')
     if (on) {
-      if (!configured(config)) throw new AgentError('not_configured')
+      if (!(await configured(config))) throw new AgentError('not_configured')
       await requireFeature(tx, ctx.accountId, 'ai_assistant')
     }
     if (config.is_active !== on) {

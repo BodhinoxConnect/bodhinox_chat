@@ -17,14 +17,14 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import type { PlatformAiKind, PlatformAiProvider, PlatformAiSettingsView } from '@/lib/platform/ai';
+import type { PlatformAiKind, PlatformAiProvider, PlatformAiSettingsView, PlatformChatFailure } from '@/lib/platform/ai';
 import { platformApi, useErrorText, usePlatformData } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
   CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, NoticeMessage, StatusPill, type Notice,
 } from '../../_components/console-ui';
 
-type Data = { settings: PlatformAiSettingsView[]; envFallback: Record<PlatformAiKind, boolean> };
+type Data = { settings: PlatformAiSettingsView[]; envFallback: Record<PlatformAiKind, boolean>; chatFailures?: PlatformChatFailure[] };
 
 const KINDS: PlatformAiKind[] = ['chat', 'embedding'];
 const PROVIDERS: Record<PlatformAiKind, PlatformAiProvider[]> = { chat: ['openai', 'anthropic', 'openai_compatible'], embedding: ['openai', 'openai_compatible'] };
@@ -208,6 +208,29 @@ function KindCard({ kind, row, envFallback, onSaved }: {
   );
 }
 
+/** Failed Bodhinox AI chat calls (platform key refused, out of credit, provider down): those chats went to a person. */
+function ChatFailures({ rows }: { rows: PlatformChatFailure[] }) {
+  const t = useTranslations('Platform.ai.failures');
+  return (
+    <ConsoleSection title={t('title')} description={t('help')} testId="platform-ai-chat-failures"
+      action={<StatusPill tone={rows.length ? 'red' : 'green'}>{rows.length ? t('count', { count: rows.length }) : t('none')}</StatusPill>}>
+      {rows.length > 0 && (
+        <ul className="divide-border flex flex-col divide-y text-sm">
+          {rows.map((r) => (
+            <li key={`${r.accountId}-${r.day}-${r.code}`} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
+              <span className="min-w-0">
+                <span className="text-foreground font-medium">{r.workspaceName}</span>
+                <span className="text-footnote text-muted-foreground block">{t('reason', { code: r.code, count: r.failures })}</span>
+              </span>
+              <span className="text-footnote text-muted-foreground">{t('last')} <ConsoleDate value={r.lastAt} time /></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ConsoleSection>
+  );
+}
+
 function AiContent() {
   const t = useTranslations('Platform.ai');
   const { data, error, retry, setData } = usePlatformData<Data>('/api/platform/ai');
@@ -225,6 +248,7 @@ function AiContent() {
           ))}
         </div>
       )}
+      {data && <ChatFailures rows={data.chatFailures ?? []} />}
     </div>
   );
 }

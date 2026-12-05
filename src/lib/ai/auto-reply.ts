@@ -366,7 +366,7 @@ export async function dispatchInboundToAiReply(
     let reservation: AiReservation
     try {
       reservation = await reserveAi(accountId, inboundMessageId ? `inbound:${inboundMessageId}` : newRequestKey(),
-        { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true }, getWorkerPrisma())
+        { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true, keySource: config.keySource }, getWorkerPrisma())
     } catch (error) {
       if (!(error instanceof PlanLimitError)) throw error
       const workspaceCap = error instanceof AiWorkspaceCapError

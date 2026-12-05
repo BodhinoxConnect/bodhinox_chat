@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AiConfig } from './types'
+import { AiError, type AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
@@ -241,6 +241,30 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.settleAi).not.toHaveBeenCalled()
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
     expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE, aiGenerated: true }))
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+  })
+
+  it('Bodhinox AI: a failing platform key hands the chat to a person once; no second model, own key or retry', async () => {
+    // Every dispatch counts toward the per-account reply rate limit later tests rely on.
+    ;(await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    h.loadAiConfig.mockResolvedValue(aiConfig({ keyMode: 'managed', keySource: 'platform' }))
+    h.generateReply.mockRejectedValueOnce(new AiError('Anthropic: out of credit', { code: 'provider_error' }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', expect.any(String), expect.objectContaining({ keySource: 'platform' }), { worker: true })
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE }))
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+  })
+
+  it("own key: the reservation says so (no AI credits) and a failing key hands off without the platform key", async () => {
+    // Every dispatch counts toward the per-account reply rate limit later tests rely on.
+    ;(await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    h.loadAiConfig.mockResolvedValue(aiConfig({ keyMode: 'own', keySource: 'workspace' }))
+    h.generateReply.mockRejectedValueOnce(new AiError('invalid key', { code: 'invalid_key', status: 401 }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', expect.any(String), expect.objectContaining({ keySource: 'workspace' }), { worker: true })
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.generateReply.mock.calls[0][0].config.keySource).toBe('workspace')
     expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
   })
 
