@@ -16984,7 +16984,8 @@
       "trialStarted": "Inicio",
       "trialEnds": "Fin",
       "trialWorkspace": "Espacio",
-      "noTrial": "No ha usado la prueba"
+      "noTrial": "No ha usado la prueba",
+      "legend": "Cada espacio de trabajo muestra:"
     },
     "workspace": {
       "tabsLabel": "Secciones del espacio",
@@ -17008,19 +17009,17 @@
       "loadFailed": "No se pudieron cargar el plan y las funciones.",
       "overrideTitle": "Ajuste del administrador",
       "planIs": "Plan:",
-      "expired": "Caducado. Ya no se aplica; el espacio sigue su plan.",
       "setBy": "Definido por {email}",
       "ends": "termina",
       "noExpiry": "sin fecha de fin",
       "noOverride": "Sin ajustes. El espacio sigue su plan.",
       "readOnly": "Solo un superadministrador puede cambiar funciones y límites.",
       "featuresTitle": "Funciones",
-      "featuresHelp": "Según el plan sigue el plan. Desbloqueada o Bloqueada se aplica solo a este espacio. Un bloqueo nunca borra datos.",
+      "featuresHelp": "Seguir el plan usa el ajuste del plan. Siempre activada y Siempre desactivada se aplican solo a este espacio de trabajo. Desactivar una función nunca borra datos.",
       "limitsTitle": "Límites",
       "limitsHelp": "Los complementos se suman a un límite finito. Usado es la cifra actual cuando se guarda. Bajar un límite archiva lo que sobra; no se borra nada.",
       "invalidNumber": "Escribe un número entero de 0 o más (GB y MB admiten decimales).",
       "changeCount": "{count, plural, one {# cambio} other {# cambios}}",
-      "noChanges": "Sin cambios pendientes",
       "removeAll": "Quitar todos los ajustes",
       "discard": "Descartar cambios",
       "review": "Guardar cambios",
@@ -17033,9 +17032,6 @@
       "changed": "Cambiado",
       "planValue": "Plan: {value}",
       "overrideFor": "Ajuste de {name}",
-      "planDefault": "Según el plan",
-      "unlocked": "Desbloqueada",
-      "locked": "Bloqueada",
       "effective": "Ahora",
       "limitColumns": {
         "limit": "Límite",
@@ -17078,7 +17074,10 @@
         },
         "enabled": "Activado",
         "disabled": "Desactivado",
-        "appDefault": "Valor predeterminado (sin ajustar)",
+        "appDefault": {
+          "whatsapp": "Sin cambios: activado en todos los espacios de trabajo",
+          "instagram": "Sin cambios: activado al conectar una cuenta"
+        },
         "since": "desde",
         "whatsappTitle": "Números de WhatsApp",
         "noNumbers": "No hay números de WhatsApp conectados.",
@@ -17157,7 +17156,18 @@
         "never": "Nunca",
         "someChannels": "Algunos canales",
         "allChannels": "Todos los canales"
-      }
+      },
+      "expiredEnded": "El ajuste anterior terminó el {date}. Ya no se aplica; el espacio de trabajo sigue su plan. Elige funciones o límites abajo para crear uno nuevo.",
+      "ended": "terminó",
+      "editEndDate": "Editar fecha de fin",
+      "dialogExpiryTitle": "Cambiar la fecha de fin",
+      "dialogExpiryHelp": "Las funciones y los límites definidos por Bodhinox no cambian. Solo cambia la fecha de fin.",
+      "plusMonth": "+1 mes",
+      "plusYear": "+1 año",
+      "archiveQueued": "Guardado. Los elementos sobrantes se archivarán en segundo plano.",
+      "followPlan": "Seguir el plan ({value, select, on {activada} other {desactivada}})",
+      "alwaysOn": "Siempre activada",
+      "alwaysOff": "Siempre desactivada"
     },
     "compare": {
       "title": "Comparar planes",
@@ -17198,7 +17208,7 @@
       "move": "Trasladar suscriptores a la versión {version}",
       "moved": "Trasladados {moved}; extras archivados en {archived}; {failed} requieren seguimiento.",
       "errors": {
-        "invalid_plan_terms": "Revisa los límites: cada uno debe estar vacío o ser un número entero.",
+        "invalid_plan_terms": "Revisa los límites: cada uno debe estar vacío o ser un número entero (GB y MB admiten decimales).",
         "plan_locked": "Los límites de Enterprise siguen ilimitados y sus funciones siguen activas.",
         "unknown_plan": "Este plan ya no existe.",
         "invalid_request": "La solicitud no era válida. Vuelve a previsualizar.",
@@ -17236,7 +17246,11 @@
         },
         "addTitle": "Añadir o reemplazar un precio"
       },
-      "plansHeading": "Planes"
+      "plansHeading": "Planes",
+      "publishedArchiveQueued": "Versión {version} publicada. Los elementos sobrantes se archivarán en segundo plano.",
+      "movedArchiveQueued": "Movidos: {moved}. Los elementos sobrantes se archivarán en segundo plano.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "Unidad de {name}"
     },
     "billing": {
       "title": "Conciliación de facturación",
@@ -17264,7 +17278,7 @@
       "noWorkspace": "Sin espacio de trabajo",
       "openedAt": "Abierto {when}",
       "resolvedBy": "Resuelto por {email} el {when}",
-      "note": "Nota de resolución",
+      "note": "Nota",
       "resolve": "Marcar como resuelto",
       "resolved": "Marcado como resuelto.",
       "refetch": "Volver a consultar al proveedor",
@@ -17275,9 +17289,14 @@
         "no_provider_subscription": "Este espacio de trabajo no tiene una suscripción del proveedor que consultar.",
         "billing_not_configured": "Las claves de facturación no están configuradas en este despliegue.",
         "invalid_request": "La solicitud no era válida.",
-        "failed": "Algo salió mal. Inténtalo de nuevo."
+        "failed": "Algo salió mal. Inténtalo de nuevo.",
+        "reason_required": "Escribe una nota de al menos 10 caracteres para volver a consultar."
       },
-      "opened": "Abierto"
+      "opened": "Abierto",
+      "moreFailed": "No se pudieron cargar más elementos.",
+      "loadingMore": "Cargando…",
+      "refetchNeedsNote": "{count, plural, one {Para volver a consultar, escribe # carácter más en la nota.} other {Para volver a consultar, escribe # caracteres más en la nota.}}",
+      "refetchNote": "La nota se registra al volver a consultar o al resolver."
     },
     "title": "Administración de la plataforma",
     "navLabel": "Secciones de la plataforma",
@@ -17323,7 +17342,9 @@
       "stepUpBody": "Introduce un código de tu aplicación de autenticación, o un código de recuperación, para continuar.",
       "codeLabel": "Código de verificación",
       "confirm": "Continuar",
-      "invalidCode": "Ese código no funcionó. Prueba con uno nuevo."
+      "invalidCode": "Ese código no funcionó. Prueba con uno nuevo.",
+      "stepUpMidVisit": "Por seguridad, confirma de nuevo que eres tú. Introduce un código de tu app de autenticación o un código de recuperación; lo que estabas haciendo se conserva.",
+      "cancel": "Cancelar"
     },
     "tenants": {
       "title": "Suscriptores",
@@ -17367,7 +17388,9 @@
       "until": "hasta el {date}",
       "trialUntil": "la prueba termina el {date}",
       "deleting": "Eliminando",
-      "deletedNotice": "El espacio de trabajo se está eliminando. Saldrá de esta lista cuando termine la eliminación."
+      "deletedNotice": "El espacio de trabajo se está eliminando. Saldrá de esta lista cuando termine la eliminación.",
+      "channelCounts": "{whatsapp} WhatsApp · {instagram} Instagram",
+      "loadMoreFailed": "No se pudieron cargar más espacios de trabajo."
     },
     "tenant": {
       "loading": "Cargando espacio de trabajo…",
@@ -17460,7 +17483,7 @@
         "cancel": "Cancelar",
         "confirm": "Eliminar permanentemente",
         "deleting": "Eliminando…",
-        "previewFailed": "No se pudo cargar lo que se eliminará. Recarga la página para intentarlo de nuevo.",
+        "previewFailed": "No se pudo cargar lo que se eliminará.",
         "ordered": "Eliminación ordenada por {email} el {when}. El espacio de trabajo se está eliminando.",
         "refused": {
           "demo": "El espacio de trabajo de demostración no se puede eliminar. Restablécelo desde la página Demo.",
@@ -17482,8 +17505,10 @@
           "rate_limited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
           "platform_forbidden": "Tu rol no puede eliminar espacios de trabajo.",
           "locked_workspace": "Este espacio de trabajo está protegido contra la eliminación."
-        }
-      }
+        },
+        "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}"
+      },
+      "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}"
     },
     "states": {
       "paid": "De pago",
@@ -17513,7 +17538,6 @@
       "plusYear": "+1 año",
       "recordPayment": "Registrar un pago fuera de línea",
       "paymentHelp": "Registrar un pago deja la suscripción activa hasta la fecha de pagado hasta.",
-      "amount": "Importe en unidades menores (paise, céntimos)",
       "currency": "Moneda",
       "paidOn": "Pagado el",
       "reference": "Referencia (opcional)",
@@ -17538,7 +17562,8 @@
         "unknown_plan": "Ese plan no existe.",
         "invalid_subscription_status": "Ese estado no se puede establecer.",
         "invalid_subscription_dates": "Las fechas que cambies deben ser futuras, y una prueba necesita fecha de fin.",
-        "invalid_payment": "Un pago necesita importe, moneda, una fecha del último año y una fecha de pagado hasta futura."
+        "invalid_payment": "Un pago necesita importe, moneda, una fecha del último año y una fecha de pagado hasta futura.",
+        "paid_until_required": "Una suscripción activa en este plan necesita una fecha de pago hasta."
       },
       "interval": "Periodo de facturación",
       "groupPlan": "Plan y estado",
@@ -17547,7 +17572,20 @@
       "statusFromPayment": "Registrar un pago pone el estado en Activa.",
       "reasonHint": "Se registra en ambos registros de auditoría.",
       "noSubscription": "Sin suscripción",
-      "legacyUnlimited": "Espacio antiguo: sin límites"
+      "legacyUnlimited": "Espacio antiguo: sin límites",
+      "amountMain": "Importe",
+      "amountHint": "En rupias (o la unidad principal de la moneda), por ejemplo 4999 o 4999.50.",
+      "amountReads": "Se registrará {amount}.",
+      "intervals": {
+        "month": "Mensual",
+        "quarter": "Trimestral",
+        "year": "Anual"
+      },
+      "plansFailed": "No se pudieron cargar los planes.",
+      "providerAck": "Este espacio de trabajo tiene una suscripción activa en Razorpay. Cambiarla aquí no la cambia en Razorpay.",
+      "savedArchiveQueued": "Suscripción actualizada. Los elementos sobrantes se archivarán en segundo plano.",
+      "savedArchived": "{count, plural, one {Suscripción actualizada. Se archivó # elemento para ajustarse al nuevo plan.} other {Suscripción actualizada. Se archivaron # elementos para ajustarse al nuevo plan.}}",
+      "savedArchiveFailed": "Suscripción actualizada, pero no se pudieron archivar los elementos que superan los nuevos límites. Las nuevas altas por encima de un límite se siguen rechazando."
     },
     "support": {
       "title": "Acceso de soporte",
@@ -17696,7 +17734,21 @@
         },
         "support": {
           "requested": "Acceso de soporte solicitado",
-          "viewed": "Diagnóstico consultado"
+          "viewed": "Diagnóstico consultado",
+          "approved": "Acceso de soporte aprobado",
+          "denied": "Acceso de soporte denegado",
+          "revoked": "Acceso de soporte retirado"
+        },
+        "entitlements": {
+          "admin_changed": "Ajustes del plan cambiados"
+        },
+        "workspace": {
+          "deletion_requested": "Eliminación del espacio de trabajo solicitada",
+          "deletion_ordered": "Eliminación del espacio de trabajo ordenada",
+          "purge": "Datos del espacio de trabajo borrados"
+        },
+        "analytics": {
+          "rate_cards_updated": "Lista de precios de mensajes actualizada"
         }
       }
     },
@@ -17787,11 +17839,15 @@
         "failed": "No funcionó. Inténtalo de nuevo.",
         "demo_exists": "Ya existe un espacio de demostración.",
         "demo_owner_invalid": "Tu cuenta no puede ser propietaria del espacio de demostración. Comprueba que tu correo esté verificado.",
-        "no_demo": "No hay espacio de demostración que restablecer."
+        "no_demo": "No hay espacio de demostración que restablecer.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres."
       },
       "ready": "Listo",
       "openDetail": "Abrir detalles del espacio",
-      "countsTitle": "Datos de ejemplo"
+      "countsTitle": "Datos de ejemplo",
+      "reason": "Motivo (queda en el registro de auditoría)",
+      "reasonMore": "{count, plural, one {Falta # carácter.} other {Faltan # caracteres.}}",
+      "reasonHelp": "Se registra con esta acción."
     },
     "audited": "Cada acción aquí queda registrada en el registro de auditoría de la plataforma y en el del espacio afectado.",
     "consoleLabel": "Plataforma",
@@ -17813,6 +17869,59 @@
       "admin_suspended": "Suspendida",
       "closing": "Cerrando",
       "none": "Sin suscripción"
+    },
+    "roleCannot": "Tu rol no permite hacer esto.",
+    "forbiddenHelp": "Pídelo a un superadministrador si lo necesitas. Todo lo que tu rol puede ver está en el menú.",
+    "forbiddenBack": "Ir a Resumen",
+    "detailYes": "Sí",
+    "detailNo": "No",
+    "enums": {
+      "status": {
+        "active": "Activo",
+        "connected": "Conectado",
+        "disconnected": "Desconectado",
+        "token_invalid": "Inicio de sesión caducado",
+        "permission_missing": "Falta un permiso",
+        "revoked": "Acceso retirado",
+        "error": "Error",
+        "failed": "Fallido",
+        "pending": "En espera",
+        "running": "En curso",
+        "expired": "Caducado",
+        "paused": "En pausa",
+        "queued": "En espera"
+      },
+      "quality": {
+        "GREEN": "Alta",
+        "YELLOW": "Media",
+        "RED": "Baja",
+        "UNKNOWN": "Aún sin calificar"
+      },
+      "tier": {
+        "TIER_250": "250 clientes al día",
+        "TIER_1K": "1.000 clientes al día",
+        "TIER_2K": "2.000 clientes al día",
+        "TIER_10K": "10.000 clientes al día",
+        "TIER_100K": "100.000 clientes al día",
+        "TIER_UNLIMITED": "Ilimitado"
+      },
+      "nameStatus": {
+        "APPROVED": "Aprobado",
+        "AVAILABLE_WITHOUT_REVIEW": "Utilizable, revisión pendiente",
+        "PENDING_REVIEW": "En revisión",
+        "DECLINED": "Rechazado",
+        "EXPIRED": "Caducado",
+        "NONE": "No enviado"
+      },
+      "connection": {
+        "instagram_login": "Inicio de sesión de Instagram",
+        "facebook_page": "A través de una página de Facebook",
+        "unified": "Inicio de sesión de Instagram y Facebook"
+      },
+      "healthError": {
+        "token": "Meta ya no acepta el inicio de sesión",
+        "unavailable": "No se pudo contactar con Meta"
+      }
     }
   },
   "Marketing": {

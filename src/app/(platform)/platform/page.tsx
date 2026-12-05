@@ -70,8 +70,9 @@ export default function PlatformHome() {
               <div className="grid grid-cols-2 gap-3">
                 <StatCard tile size="sm" label={t('overview.signups7')} value={overview.signups_7d} />
                 <StatCard tile size="sm" label={t('overview.signups30')} value={overview.signups_30d} />
-                <StatCard tile size="sm" label={t('overview.trialsEnding')} value={overview.trials_ending_7d} href={list('state=trial')} />
-                <StatCard tile size="sm" label={t('overview.paidEnding')} value={overview.paid_ending_7d} href={list('state=paid')} />
+                {/* No link: the workspace list cannot filter by end date, and all trials or all paid would mislead. */}
+                <StatCard tile size="sm" label={t('overview.trialsEnding')} value={overview.trials_ending_7d} />
+                <StatCard tile size="sm" label={t('overview.paidEnding')} value={overview.paid_ending_7d} />
               </div>
             </ConsoleSection>
             {/* Two tiles stacked to the height of the sign-up card beside it. */}

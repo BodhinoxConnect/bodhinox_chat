@@ -4,7 +4,7 @@
 // listed read-only; staff are added by email with a role, and their role changed
 // or access removed, each with a reason (audited). Nobody changes their own row.
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,10 +14,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { PLATFORM_ROLES, type PlatformRole } from '@/lib/platform/permissions';
 import type { PlatformStaffRow } from '@/types/platform';
-import { errorCode, platformApi } from '../../_components/platform-api';
+import { platformApi, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
-  ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, Initials, StatusMessage, StatusPill, TableSkeleton, Tag, Td, Th, Tr,
+  ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, Initials, NoticeMessage, StatusPill, TableSkeleton,
+  Tag, Td, Th, Tr, widestHide, type DetailItem, type Notice,
 } from '../../_components/console-ui';
 
 const ERRORS = ['invalid', 'reason_required', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self', 'staff_is_owner'] as const;
@@ -53,7 +54,8 @@ function TeamContent() {
   const [role, setRole] = useState<PlatformRole>('support');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
+  const errorText = useErrorText();
   const [editing, setEditing] = useState<{ row: PlatformStaffRow; mode: 'role' | 'remove' } | null>(null);
   const [editRole, setEditRole] = useState<PlatformRole>('support');
   const [editReason, setEditReason] = useState('');
@@ -66,11 +68,11 @@ function TeamContent() {
     setMessage(null);
     try {
       await action();
-      setMessage(done);
+      setMessage({ text: done });
       await load();
       return true;
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, ERRORS)}`));
+      setMessage({ text: errorText(error, ERRORS, (code) => t(`errors.${code}`)), error: true });
       return false;
     } finally {
       setBusy(false);
@@ -99,7 +101,7 @@ function TeamContent() {
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!staff && !failed && <TableSkeleton columns={5} rows={3} />}
-      {message && !editing && <StatusMessage>{message}</StatusMessage>}
+      {!editing && <NoticeMessage notice={message} />}
       {staff && (
         <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-3">
@@ -114,8 +116,17 @@ function TeamContent() {
                 </tr>
               </thead>
               <tbody>
-                {staff.map((row) => (
-                  <Tr key={row.id ?? `owner:${row.email}`}>
+                {staff.map((row) => {
+                  const mfa = !row.hasAccount ? <StatusPill tone="neutral">{t('noAccount')}</StatusPill>
+                    : row.hasMfa ? <StatusPill tone="green">{t('yes')}</StatusPill> : <StatusPill tone="amber">{t('no')}</StatusPill>;
+                  const details: DetailItem[] = [
+                    [t('columns.role'), <RoleBadge key="r" role={row.role} />, 'xl'],
+                    [t('columns.mfa'), mfa, '3xl'],
+                    [t('columns.addedOn'), <ConsoleDate key="a" value={row.createdAt} />, '4xl'],
+                  ];
+                  return (
+                  <Fragment key={row.id ?? `owner:${row.email}`}>
+                  <Tr joined={widestHide(details)}>
                     <Td className="max-w-[20rem]">
                       <div className="flex min-w-0 items-center gap-3">
                         <Initials email={row.email} />
@@ -134,10 +145,7 @@ function TeamContent() {
                       <RoleBadge role={row.role} />
                       <p className="text-muted-foreground mt-1 text-xs">{t(`roleHelp.${row.role}`)}</p>
                     </Td>
-                    <Td hide="3xl">
-                      {!row.hasAccount ? <StatusPill tone="neutral">{t('noAccount')}</StatusPill>
-                        : row.hasMfa ? <StatusPill tone="green">{t('yes')}</StatusPill> : <StatusPill tone="amber">{t('no')}</StatusPill>}
-                    </Td>
+                    <Td hide="3xl">{mfa}</Td>
                     <Td hide="4xl" className="text-muted-foreground"><ConsoleDate value={row.createdAt} /></Td>
                     <Td align="right">
                       {row.id && (
@@ -154,7 +162,10 @@ function TeamContent() {
                       )}
                     </Td>
                   </Tr>
-                ))}
+                  <DetailsRow colSpan={5} items={details} />
+                  </Fragment>
+                  );
+                })}
               </tbody>
             </ConsoleTable>
             <p className="text-footnote text-muted-foreground">{t('ownersNote')}</p>
@@ -199,7 +210,7 @@ function TeamContent() {
               <Label htmlFor="staff-edit-reason">{t('reason')}</Label>
               <Textarea id="staff-edit-reason" maxLength={500} value={editReason} onChange={(e) => setEditReason(e.target.value)} />
             </div>
-            {message && <p role="status" className="text-sm">{message}</p>}
+            <NoticeMessage notice={message} />
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t('cancel')}</Button>

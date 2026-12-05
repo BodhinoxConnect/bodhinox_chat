@@ -16984,7 +16984,8 @@
       "trialStarted": "시작",
       "trialEnds": "종료",
       "trialWorkspace": "워크스페이스",
-      "noTrial": "체험을 사용하지 않음"
+      "noTrial": "체험을 사용하지 않음",
+      "legend": "각 워크스페이스 표시 항목:"
     },
     "workspace": {
       "tabsLabel": "워크스페이스 섹션",
@@ -17008,19 +17009,17 @@
       "loadFailed": "요금제와 기능을 불러오지 못했습니다.",
       "overrideTitle": "관리자 조정",
       "planIs": "요금제:",
-      "expired": "만료됨. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다.",
       "setBy": "설정: {email}",
       "ends": "종료",
       "noExpiry": "종료일 없음",
       "noOverride": "조정 없음. 워크스페이스는 요금제를 따릅니다.",
       "readOnly": "기능과 한도는 최고 관리자만 변경할 수 있습니다.",
       "featuresTitle": "기능",
-      "featuresHelp": "요금제 기본값은 요금제를 따릅니다. 잠금 해제 또는 잠금은 이 워크스페이스에만 적용됩니다. 잠금은 데이터를 삭제하지 않습니다.",
+      "featuresHelp": "요금제 따름은 요금제의 설정을 사용합니다. 항상 켜짐과 항상 꺼짐은 이 워크스페이스에만 적용됩니다. 기능을 꺼도 데이터는 삭제되지 않습니다.",
       "limitsTitle": "한도",
       "limitsHelp": "추가 상품은 유한한 한도에 더해집니다. 사용량은 저장된 현재 수치입니다. 한도를 낮추면 초과 항목이 보관되며 삭제되지 않습니다.",
       "invalidNumber": "0 이상의 정수를 입력하세요(GB와 MB는 소수 가능).",
       "changeCount": "{count, plural, other {변경 #개}}",
-      "noChanges": "저장하지 않은 변경 없음",
       "removeAll": "모든 조정 제거",
       "discard": "변경 취소",
       "review": "변경 저장",
@@ -17033,9 +17032,6 @@
       "changed": "변경됨",
       "planValue": "요금제: {value}",
       "overrideFor": "{name} 조정",
-      "planDefault": "요금제 기본값",
-      "unlocked": "잠금 해제",
-      "locked": "잠금",
       "effective": "현재",
       "limitColumns": {
         "limit": "한도",
@@ -17078,7 +17074,10 @@
         },
         "enabled": "켜짐",
         "disabled": "꺼짐",
-        "appDefault": "앱 기본값(설정 안 됨)",
+        "appDefault": {
+          "whatsapp": "변경 안 함: 모든 워크스페이스에서 켜짐",
+          "instagram": "변경 안 함: 계정을 연결하면 켜짐"
+        },
         "since": "시작",
         "whatsappTitle": "WhatsApp 번호",
         "noNumbers": "연결된 WhatsApp 번호가 없습니다.",
@@ -17157,7 +17156,18 @@
         "never": "없음",
         "someChannels": "일부 채널",
         "allChannels": "모든 채널"
-      }
+      },
+      "expiredEnded": "이전 설정은 {date}에 종료되었습니다. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다. 새로 설정하려면 아래에서 기능이나 한도를 선택하세요.",
+      "ended": "종료됨",
+      "editEndDate": "종료일 수정",
+      "dialogExpiryTitle": "종료일 변경",
+      "dialogExpiryHelp": "Bodhinox가 설정한 기능과 한도는 그대로 유지됩니다. 종료일만 바뀝니다.",
+      "plusMonth": "+1개월",
+      "plusYear": "+1년",
+      "archiveQueued": "저장했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "followPlan": "요금제 따름 ({value, select, on {켜짐} other {꺼짐}})",
+      "alwaysOn": "항상 켜짐",
+      "alwaysOff": "항상 꺼짐"
     },
     "compare": {
       "title": "요금제 비교",
@@ -17198,7 +17208,7 @@
       "move": "구독자를 버전 {version}(으)로 이전",
       "moved": "{moved}개 이전, {archived}개에서 초과 항목 보관, {failed}개 후속 조치 필요.",
       "errors": {
-        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비어 있거나 정수여야 합니다.",
+        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비워 두거나 정수여야 합니다(GB와 MB는 소수 가능).",
         "plan_locked": "Enterprise 한도는 무제한이며 기능은 계속 켜져 있어야 합니다.",
         "unknown_plan": "이 플랜은 더 이상 존재하지 않습니다.",
         "invalid_request": "요청이 올바르지 않습니다. 다시 미리 보기하세요.",
@@ -17236,7 +17246,11 @@
         },
         "addTitle": "가격 추가 또는 교체"
       },
-      "plansHeading": "요금제"
+      "plansHeading": "요금제",
+      "publishedArchiveQueued": "버전 {version}을(를) 게시했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "movedArchiveQueued": "{moved}개를 옮겼습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "{name} 단위"
     },
     "billing": {
       "title": "결제 대사",
@@ -17264,7 +17278,7 @@
       "noWorkspace": "워크스페이스 없음",
       "openedAt": "{when} 열림",
       "resolvedBy": "{email}님이 {when}에 해결",
-      "note": "해결 메모",
+      "note": "메모",
       "resolve": "해결로 표시",
       "resolved": "해결로 표시했습니다.",
       "refetch": "공급자에서 다시 조회",
@@ -17275,9 +17289,14 @@
         "no_provider_subscription": "이 워크스페이스에는 조회할 공급자 구독이 없습니다.",
         "billing_not_configured": "이 배포에는 결제 키가 설정되지 않았습니다.",
         "invalid_request": "요청이 올바르지 않습니다.",
-        "failed": "문제가 발생했습니다. 다시 시도하세요."
+        "failed": "문제가 발생했습니다. 다시 시도하세요.",
+        "reason_required": "다시 가져오려면 메모를 10자 이상 입력하세요."
       },
-      "opened": "열림"
+      "opened": "열림",
+      "moreFailed": "항목을 더 불러오지 못했습니다.",
+      "loadingMore": "불러오는 중…",
+      "refetchNeedsNote": "다시 가져오려면 메모를 {count}자 더 입력하세요.",
+      "refetchNote": "메모는 다시 가져오기 또는 해결과 함께 기록됩니다."
     },
     "title": "플랫폼 관리",
     "navLabel": "플랫폼 섹션",
@@ -17323,7 +17342,9 @@
       "stepUpBody": "계속하려면 인증 앱의 코드 또는 복구 코드를 입력하세요.",
       "codeLabel": "인증 코드",
       "confirm": "계속",
-      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요."
+      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요.",
+      "stepUpMidVisit": "보안을 위해 본인 확인을 다시 해 주세요. 인증 앱의 코드나 복구 코드를 입력하세요. 하던 작업은 그대로 유지됩니다.",
+      "cancel": "취소"
     },
     "tenants": {
       "title": "구독자",
@@ -17367,7 +17388,9 @@
       "until": "{date}까지",
       "trialUntil": "체험 종료 {date}",
       "deleting": "삭제 중",
-      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다."
+      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다.",
+      "channelCounts": "WhatsApp {whatsapp} · Instagram {instagram}",
+      "loadMoreFailed": "워크스페이스를 더 불러오지 못했습니다."
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17460,7 +17483,7 @@
         "cancel": "취소",
         "confirm": "영구 삭제",
         "deleting": "삭제 중…",
-        "previewFailed": "삭제될 항목을 불러오지 못했습니다. 페이지를 새로고침해 다시 시도하세요.",
+        "previewFailed": "삭제될 항목을 불러오지 못했습니다.",
         "ordered": "{email}님이 {when}에 삭제를 지시했습니다. 워크스페이스를 삭제하고 있습니다.",
         "refused": {
           "demo": "데모 워크스페이스는 삭제할 수 없습니다. 대신 데모 페이지에서 초기화하세요.",
@@ -17482,8 +17505,10 @@
           "rate_limited": "시도가 너무 많습니다. 몇 분 후 다시 시도하세요.",
           "platform_forbidden": "현재 역할로는 워크스페이스를 삭제할 수 없습니다.",
           "locked_workspace": "이 워크스페이스는 삭제할 수 없도록 보호되어 있습니다."
-        }
-      }
+        },
+        "reasonMore": "{count}자 더 입력해 주세요."
+      },
+      "reasonMore": "{count}자 더 입력해 주세요."
     },
     "states": {
       "paid": "유료",
@@ -17513,7 +17538,6 @@
       "plusYear": "+1년",
       "recordPayment": "오프라인 결제 기록",
       "paymentHelp": "결제를 기록하면 결제 만료일까지 구독이 활성 상태가 됩니다.",
-      "amount": "최소 단위 금액 (파이사, 센트)",
       "currency": "통화",
       "paidOn": "결제일",
       "reference": "참조 (선택)",
@@ -17538,7 +17562,8 @@
         "unknown_plan": "해당 플랜이 없습니다.",
         "invalid_subscription_status": "그 상태로는 설정할 수 없습니다.",
         "invalid_subscription_dates": "변경하는 날짜는 미래여야 하며, 체험에는 종료일이 필요합니다.",
-        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다."
+        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다.",
+        "paid_until_required": "이 요금제의 활성 구독에는 결제 만료일이 필요합니다."
       },
       "interval": "결제 주기",
       "groupPlan": "요금제와 상태",
@@ -17547,7 +17572,20 @@
       "statusFromPayment": "결제를 기록하면 상태가 활성으로 바뀝니다.",
       "reasonHint": "두 감사 기록에 모두 기록됩니다.",
       "noSubscription": "구독 없음",
-      "legacyUnlimited": "기존 워크스페이스: 한도 없음"
+      "legacyUnlimited": "기존 워크스페이스: 한도 없음",
+      "amountMain": "금액",
+      "amountHint": "루피(또는 해당 통화의 기본 단위)로 입력하세요. 예: 4999 또는 4999.50",
+      "amountReads": "{amount}(으)로 기록됩니다.",
+      "intervals": {
+        "month": "월간",
+        "quarter": "분기",
+        "year": "연간"
+      },
+      "plansFailed": "요금제를 불러오지 못했습니다.",
+      "providerAck": "이 워크스페이스는 Razorpay 구독이 활성 상태입니다. 여기서 변경해도 Razorpay는 바뀌지 않습니다.",
+      "savedArchiveQueued": "구독을 업데이트했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "savedArchived": "구독을 업데이트했습니다. 새 요금제에 맞추기 위해 항목 {count}개를 보관 처리했습니다.",
+      "savedArchiveFailed": "구독을 업데이트했지만 새 한도를 넘는 항목을 보관 처리하지 못했습니다. 한도를 넘는 새 추가는 계속 거부됩니다."
     },
     "support": {
       "title": "지원팀 접근",
@@ -17696,7 +17734,21 @@
         },
         "support": {
           "requested": "지원 접근 요청됨",
-          "viewed": "진단 정보 조회됨"
+          "viewed": "진단 정보 조회됨",
+          "approved": "지원 접근 승인",
+          "denied": "지원 접근 거부",
+          "revoked": "지원 접근 해제"
+        },
+        "entitlements": {
+          "admin_changed": "요금제 예외 설정 변경"
+        },
+        "workspace": {
+          "deletion_requested": "워크스페이스 삭제 요청",
+          "deletion_ordered": "워크스페이스 삭제 지시",
+          "purge": "워크스페이스 데이터 삭제됨"
+        },
+        "analytics": {
+          "rate_cards_updated": "메시지 가격표 업데이트"
         }
       }
     },
@@ -17787,11 +17839,15 @@
         "failed": "실패했습니다. 다시 시도하세요.",
         "demo_exists": "데모 워크스페이스가 이미 있습니다.",
         "demo_owner_invalid": "내 계정은 데모 워크스페이스의 소유자가 될 수 없습니다. 이메일이 인증되었는지 확인하세요.",
-        "no_demo": "초기화할 데모 워크스페이스가 없습니다."
+        "no_demo": "초기화할 데모 워크스페이스가 없습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요."
       },
       "ready": "준비됨",
       "openDetail": "워크스페이스 세부 정보 열기",
-      "countsTitle": "샘플 데이터"
+      "countsTitle": "샘플 데이터",
+      "reason": "사유(감사 로그에 기록됨)",
+      "reasonMore": "{count}자 더 입력해 주세요.",
+      "reasonHelp": "이 작업과 함께 기록됩니다."
     },
     "audited": "여기서 하는 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
     "consoleLabel": "플랫폼",
@@ -17813,6 +17869,59 @@
       "admin_suspended": "정지됨",
       "closing": "종료 중",
       "none": "구독 없음"
+    },
+    "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다.",
+    "forbiddenHelp": "필요하면 슈퍼 관리자에게 요청하세요. 내 역할로 볼 수 있는 항목은 모두 메뉴에 있습니다.",
+    "forbiddenBack": "개요로 이동",
+    "detailYes": "예",
+    "detailNo": "아니요",
+    "enums": {
+      "status": {
+        "active": "활성",
+        "connected": "연결됨",
+        "disconnected": "연결 끊김",
+        "token_invalid": "로그인 만료",
+        "permission_missing": "권한 없음",
+        "revoked": "접근 해제됨",
+        "error": "오류",
+        "failed": "실패",
+        "pending": "대기 중",
+        "running": "진행 중",
+        "expired": "만료됨",
+        "paused": "일시 중지됨",
+        "queued": "대기 중"
+      },
+      "quality": {
+        "GREEN": "높음",
+        "YELLOW": "보통",
+        "RED": "낮음",
+        "UNKNOWN": "아직 평가 없음"
+      },
+      "tier": {
+        "TIER_250": "하루 250명 고객",
+        "TIER_1K": "하루 1,000명 고객",
+        "TIER_2K": "하루 2,000명 고객",
+        "TIER_10K": "하루 10,000명 고객",
+        "TIER_100K": "하루 100,000명 고객",
+        "TIER_UNLIMITED": "무제한"
+      },
+      "nameStatus": {
+        "APPROVED": "승인됨",
+        "AVAILABLE_WITHOUT_REVIEW": "사용 가능, 검토 대기",
+        "PENDING_REVIEW": "검토 중",
+        "DECLINED": "거절됨",
+        "EXPIRED": "만료됨",
+        "NONE": "제출 안 함"
+      },
+      "connection": {
+        "instagram_login": "Instagram 로그인",
+        "facebook_page": "Facebook 페이지 경유",
+        "unified": "Instagram 및 Facebook 로그인"
+      },
+      "healthError": {
+        "token": "Meta가 더 이상 로그인을 허용하지 않음",
+        "unavailable": "Meta에 연결할 수 없음"
+      }
     }
   },
   "Marketing": {

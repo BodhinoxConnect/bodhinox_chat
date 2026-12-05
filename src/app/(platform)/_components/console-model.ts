@@ -2,7 +2,8 @@
 // opens, and the staged entitlement overrides of the workspace page's "Plan and features" tab
 // (what the admin changed locally, turned into the one PUT body the server expects).
 
-import type { PlatformEntitlements, PlatformOwnerRow, PlatformOwnerWorkspace } from '@/types/platform';
+import { LIMITS } from '@/lib/billing/entitlements-catalogue';
+import { TENANT_STATE_FILTERS, type PlatformEntitlements, type PlatformOwnerRow, type PlatformOwnerWorkspace, type TenantStateFilter } from '@/types/platform';
 
 export const SUBSCRIBER_VIEWS = ['owners', 'workspaces'] as const;
 export type SubscriberView = (typeof SUBSCRIBER_VIEWS)[number];
@@ -14,6 +15,10 @@ export type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
 /** `?tab=`; anything else is Overview. */
 export const parseTab = (value: string | null): WorkspaceTab =>
   ((WORKSPACE_TABS as readonly string[]).includes(value ?? '') ? value as WorkspaceTab : 'overview');
+
+/** `?state=` on the workspace list; an unknown value is ignored (no filter). */
+export const parseStateFilter = (value: string | null): TenantStateFilter | '' =>
+  ((TENANT_STATE_FILTERS as readonly string[]).includes(value ?? '') ? value as TenantStateFilter : '');
 
 export const ACTIVITY_DAYS = [7, 30, 90] as const;
 
@@ -139,3 +144,41 @@ export function overrideBody(staged: StagedOverrides | 'remove', expiresAt: stri
 
 /** An override whose end date has passed no longer applies (the server ignores it). */
 export const overrideExpired = (expiresAt: string | null, now = Date.now()) => expiresAt !== null && new Date(expiresAt).getTime() <= now;
+
+/**
+ * The view the editor works from: with an expired override, as if no override were stored (the stored
+ * values no longer apply, so the editor starts empty and a save sends only what the admin adds again).
+ */
+export function liveView(view: PlatformEntitlements, now = Date.now()): PlatformEntitlements {
+  if (!view.override || !overrideExpired(view.override.expiresAt, now)) return view;
+  return {
+    ...view,
+    features: view.features.map((f) => ({ ...f, override: null })),
+    limits: view.limits.map((l) => {
+      const copy = { ...l };
+      delete copy.override;
+      return copy;
+    }),
+  };
+}
+
+/** Limits in the catalogue's order (LIMITS); keys the catalogue does not know go last, as received. */
+export function inCatalogueOrder<T extends { key: string }>(limits: readonly T[]): T[] {
+  const rank = (key: string) => {
+    const i = (LIMITS as readonly string[]).indexOf(key);
+    return i === -1 ? LIMITS.length : i;
+  };
+  return limits.map((l, i) => [l, i] as const).sort(([a, i], [b, j]) => rank(a.key) - rank(b.key) || i - j).map(([l]) => l);
+}
+
+/** A payment amount typed in rupees (or the currency's main unit, up to 2 decimals) as minor units; null when not valid. */
+export function toMinor(value: string): number | null {
+  const trimmed = value.trim().replace(/,/g, '');
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(trimmed)) return null;
+  const minor = Math.round(Number(trimmed) * 100);
+  return minor > 0 && Number.isSafeInteger(minor) ? minor : null;
+}
+
+/** Billing interval -> months, for the paid-until shortcut that matches the subscription's interval. */
+export const intervalMonths = (interval: string | null | undefined): number =>
+  (interval === 'year' ? 12 : interval === 'quarter' ? 3 : 1);

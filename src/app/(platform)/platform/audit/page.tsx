@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import type { PlatformAuditRow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import {
-  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, keyLabel, TableSkeleton, Td, Th, Tr,
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, keyLabel, TableSkeleton, Td, Th, Tr, useDetailValue,
 } from '../../_components/console-ui';
 
 export default function PlatformAuditPage() {
@@ -25,12 +25,12 @@ export default function PlatformAuditPage() {
   );
 }
 
-/** A row's detail as label/value pairs (nested objects flattened, arrays joined). */
-function detailPairs(detail: Record<string, unknown>): [string, string][] {
-  const flat = (prefix: string, value: unknown): [string, string][] =>
+/** A row's detail as key/value pairs (nested objects flattened; values formatted by useDetailValue). */
+function detailPairs(detail: Record<string, unknown>): [string, unknown][] {
+  const flat = (prefix: string, value: unknown): [string, unknown][] =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
       ? Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => flat(prefix ? `${prefix}.${k}` : k, v))
-      : [[prefix, Array.isArray(value) ? value.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : String(value)]];
+      : [[prefix, value]];
   return flat('', detail ?? {});
 }
 
@@ -63,6 +63,7 @@ function AuditTrail() {
   }, [load]);
 
   const actionLabel = (action: string) => (t.has(`actions.${action}`) ? t(`actions.${action}`) : keyLabel(action));
+  const detailValue = useDetailValue();
 
   return (
     <div className="flex flex-col gap-6">
@@ -137,7 +138,7 @@ function AuditTrail() {
                           {pairs.map(([k, v]) => (
                             <div key={k} className="min-w-0">
                               <dt className="text-footnote text-muted-foreground" title={k}>{keyLabel(k)}</dt>
-                              <dd className="font-mono text-xs break-all">{v}</dd>
+                              <dd className="break-words">{detailValue(k, v)}</dd>
                             </div>
                           ))}
                         </dl>
