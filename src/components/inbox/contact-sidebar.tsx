@@ -4,7 +4,7 @@ import { ContactAppointmentsCard } from "@/components/appointments/contact-appoi
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { KhagaSection } from '@/components/inbox/khaga-section';
@@ -88,7 +88,6 @@ export function ContactSidebar({
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
-  const tProfile = useTranslations('Contacts.redesign.profile');
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
@@ -110,6 +109,11 @@ export function ContactSidebar({
   const [copied, setCopied] = useState(false);
   /** Tags section open, and its picker showing (the header's + opens both). */
   const [tagsOpen, setTagsOpen] = useState(false);
+  /** Details and Notes open (their header buttons open them), the field just copied, the note field. */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [pickingTags, setPickingTags] = useState(false);
   /** Details shows only fields with a value until this is on. */
   const [showAllFields, setShowAllFields] = useState(false);
@@ -234,6 +238,22 @@ export function ContactSidebar({
       value: current.created_at ? format.dateTime(new Date(current.created_at), { dateStyle: 'medium' }) : null,
     },
   ];
+  const copyValue = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1500);
+    } catch {
+      setError(t('copyError'));
+    }
+  };
+  /** "3h ago" within a week, then "Dec 5, 5:00 PM". */
+  const friendlyTime = (iso: string) => {
+    const at = new Date(iso);
+    return now.getTime() - at.getTime() < 7 * 24 * 3600 * 1000
+      ? format.relativeTime(at, now)
+      : format.dateTime(at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
   const filledRows = detailRows.filter((row) => row.value);
   const visibleRows = showAllFields ? detailRows : filledRows;
   return (
@@ -432,7 +452,19 @@ export function ContactSidebar({
                       ))}
                     </ul>
                   ) : (
-                    !pickingTags && <p className="text-muted-foreground text-xs">{t('noTags')}</p>
+                    !pickingTags && (
+                      <p className="text-muted-foreground text-xs">
+                        {t('emptyTags')}
+                        {canSendMessages && (
+                          <>
+                            {' · '}
+                            <button type="button" onClick={() => setPickingTags(true)} className="text-primary font-medium hover:underline">
+                              {t('emptyAdd')}
+                            </button>
+                          </>
+                        )}
+                      </p>
+                    )
                   )}
                   {canSendMessages && pickingTags && (
                     <div className="border-border rounded-xl border p-2">
@@ -475,14 +507,36 @@ export function ContactSidebar({
                 <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
               )}
               <div aria-hidden className="studio-panel-gap" />
-              <details>
+              {/* Details: the contact's fields as a quiet list with hairlines; the header's pencil edits them. */}
+              <details data-panel-section="details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={IdCard} tone="slate" />
                   <h3>{t('details')}</h3>
+                  <span className="flex-1" />
+                  {canSendMessages && !editing && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('editDetails')}
+                      title={t('editDetails')}
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setDetailsOpen(true);
+                        setBasics({ name: current.name ?? '', email: current.email ?? '', company: current.company ?? '' });
+                        setValues(data.customValues);
+                        setEditing(true);
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Pencil className="size-3.5" aria-hidden />
+                    </Button>
+                  )}
                 </summary>
                 {editing ? (
                   <form
-                    className="mt-2 space-y-3"
+                    className="space-y-3"
                     onSubmit={(event) => {
                       event.preventDefault();
                       void mutate(async () => {
@@ -526,118 +580,157 @@ export function ContactSidebar({
                       <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
                         {t('cancel')}
                       </Button>
+                      {!addressExists && canEditSettings && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            void mutate(async () => {
+                              if (!accountId || !user) throw new Error(t('saveError'));
+                              await createAddressField({ accountId, userId: user.id });
+                              setLists(await loadWorkspaceLists(accountId, { fresh: true }));
+                            })
+                          }
+                          className="text-primary ml-auto inline-flex items-center gap-1 text-[12px] font-semibold hover:underline disabled:opacity-50"
+                        >
+                          <Plus className="size-3.5" aria-hidden />
+                          {t('addAddress')}
+                        </button>
+                      )}
                     </div>
                   </form>
                 ) : (
-                  <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">
-                    {visibleRows.map((row) => (
-                      <div key={row.key} className="contents">
-                        <dt className="text-muted-foreground max-w-32 break-words">{row.label}</dt>
-                        <dd
-                          className={cn('min-w-0 text-right break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground')}
-                        >
-                          {row.value || t('notSet')}
-                          {row.value && row.extra}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {/* Empty fields stay hidden until asked for. */}
-                {!editing && filledRows.length < detailRows.length && (
-                  <button
-                    type="button"
-                    aria-expanded={showAllFields}
-                    onClick={() => setShowAllFields((v) => !v)}
-                    className="text-primary mt-2 text-[12px] font-semibold hover:underline"
-                  >
-                    {showAllFields ? tProfile('showLess') : tProfile('showAll', { count: detailRows.length })}
-                  </button>
-                )}
-                {!editing && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {canSendMessages && (
+                  <div>
+                    <dl className="divide-border divide-y text-[13px]">
+                      {visibleRows.map((row) => (
+                        <div key={row.key} className="group/row flex min-h-9 items-center gap-3 py-1.5">
+                          <dt className="text-muted-foreground max-w-28 shrink-0 break-words">{row.label}</dt>
+                          <dd className={cn('min-w-0 flex-1 text-right break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70')}>
+                            {row.value || t('notSet')}
+                          </dd>
+                          {/* Phone and email copy with one tap (hover shows the button). */}
+                          {row.value && (row.key === 'phone' || row.key === 'email') && !row.value.includes(MASK_CHAR) && (
+                            <button
+                              type="button"
+                              aria-label={t('copyValue', { field: row.label })}
+                              title={t('copyValue', { field: row.label })}
+                              onClick={() => void copyValue(row.key, row.value!)}
+                              className="text-muted-foreground hover:text-foreground -mr-1 grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                            >
+                              {copiedKey === row.key ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </dl>
+                    {/* Empty fields stay hidden until asked for. */}
+                    {filledRows.length < detailRows.length && (
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setBasics({ name: current.name ?? '', email: current.email ?? '', company: current.company ?? '' });
-                          setValues(data.customValues);
-                          setEditing(true);
-                        }}
-                        className="bg-muted hover:bg-muted/70 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 disabled:opacity-50"
+                        aria-expanded={showAllFields}
+                        onClick={() => setShowAllFields((v) => !v)}
+                        className="text-muted-foreground hover:text-foreground border-border flex min-h-9 w-full items-center gap-1 border-t text-[12px] font-medium transition-colors duration-150"
                       >
-                        <Pencil className="size-3.5" aria-hidden />
-                        {t('editDetails')}
-                      </button>
-                    )}
-                    {!addressExists && canEditSettings && (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() =>
-                          void mutate(async () => {
-                            if (!accountId || !user) throw new Error(t('saveError'));
-                            await createAddressField({ accountId, userId: user.id });
-                            setLists(await loadWorkspaceLists(accountId, { fresh: true }));
-                          })
-                        }
-                        className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors duration-150 disabled:opacity-50"
-                      >
-                        <Plus className="size-3.5" aria-hidden />
-                        {t('addAddress')}
+                        <span className="flex-1 text-left">
+                          {showAllFields ? t('fewerFields') : t('moreFields', { count: detailRows.length - filledRows.length })}
+                        </span>
+                        <ChevronRight className={cn('size-3.5 transition-transform duration-150', showAllFields && '-rotate-90')} aria-hidden />
                       </button>
                     )}
                   </div>
                 )}
               </details>
               <div aria-hidden className="studio-panel-gap" />
-              <details>
+              {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
+              <details data-panel-section="notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={StickyNote} tone="amber" />
                   <h3>{t('notes')}</h3>
                   {data.notes.length > 0 && <span className={countClass}>{data.notes.length}</span>}
-                </summary>
-                {canSendMessages && (
-                  <form
-                    className="mt-2 flex items-start gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void mutate(async () => {
-                        if (!accountId || !user) throw new Error(t('saveError'));
-                        const result = await createClient().from('contact_notes').insert({
-                          contact_id: contact.id,
-                          account_id: accountId,
-                          user_id: user.id,
-                          note_text: newNote.trim(),
-                        });
-                        if (result.error) throw new Error(result.error.message);
-                        setNewNote('');
-                      });
-                    }}
-                  >
-                    <textarea
-                      className={cn(inputClass, 'min-h-10 resize-none text-[13px] leading-5')}
-                      aria-label={t('addNotePlaceholder')}
-                      placeholder={t('addNotePlaceholder')}
-                      maxLength={10000}
-                      rows={1}
-                      value={newNote}
-                      disabled={busy}
-                      onChange={(e) => setNewNote(e.target.value)}
-                    />
-                    <Button type="submit" variant="secondary" className="h-10 shrink-0 rounded-full px-4" disabled={disabled || !newNote.trim()}>
-                      {t('addNote')}
+                  <span className="flex-1" />
+                  {canSendMessages && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('addNote')}
+                      title={t('addNote')}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setNotesOpen(true);
+                        requestAnimationFrame(() => noteRef.current?.focus());
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Plus className="size-4" aria-hidden />
                     </Button>
-                  </form>
-                )}
-                <div className="mt-3 space-y-2">
-                  {data.notes.map((note) => (
-                    <div key={note.id} className="studio-note rounded-xl px-3 py-2.5 text-[13px]">
-                      <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
-                      <p className="mt-1 text-[11px] opacity-75">{new Date(note.created_at).toLocaleString()}</p>
-                    </div>
-                  ))}
+                  )}
+                </summary>
+                <div className="space-y-2">
+                  {canSendMessages && (
+                    <form
+                      className="border-border bg-card focus-within:border-ring/60 focus-within:ring-ring/20 flex items-end gap-1 rounded-xl border py-1 pr-1 pl-3 transition-shadow duration-150 focus-within:ring-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!newNote.trim()) return;
+                        void mutate(async () => {
+                          if (!accountId || !user) throw new Error(t('saveError'));
+                          const result = await createClient().from('contact_notes').insert({
+                            contact_id: contact.id,
+                            account_id: accountId,
+                            user_id: user.id,
+                            note_text: newNote.trim(),
+                          });
+                          if (result.error) throw new Error(result.error.message);
+                          setNewNote('');
+                        });
+                      }}
+                    >
+                      <textarea
+                        ref={noteRef}
+                        className="placeholder:text-muted-foreground max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-[13px] leading-5 outline-none disabled:opacity-60"
+                        aria-label={t('addNotePlaceholder')}
+                        placeholder={t('addNotePlaceholder')}
+                        maxLength={10000}
+                        rows={1}
+                        value={newNote}
+                        disabled={busy}
+                        onChange={(e) => setNewNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            e.currentTarget.form?.requestSubmit();
+                          }
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        aria-label={t('addNote')}
+                        title={t('addNote')}
+                        disabled={disabled || !newNote.trim()}
+                        className="bg-primary text-primary-foreground grid size-7 shrink-0 place-items-center rounded-lg transition-opacity duration-150 disabled:opacity-30"
+                      >
+                        <ArrowUp className="size-4" aria-hidden />
+                      </button>
+                    </form>
+                  )}
+                  {data.notes.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {data.notes.map((note) => (
+                        <li key={note.id} className="rounded-xl bg-amber-500/[0.07] px-3 py-2 text-[13px] ring-1 ring-amber-500/15 dark:bg-amber-400/[0.06]">
+                          <p className="text-foreground break-words whitespace-pre-wrap">{note.note_text}</p>
+                          <p className="text-muted-foreground mt-1 text-[11px]">
+                            {note.user_id === user?.id ? `${t('you')} · ` : ''}
+                            <time dateTime={note.created_at} title={format.dateTime(new Date(note.created_at), { dateStyle: 'medium', timeStyle: 'short' })}>
+                              {friendlyTime(note.created_at)}
+                            </time>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    !canSendMessages && <p className="text-muted-foreground text-xs">{t('emptyNotes')}</p>
+                  )}
                 </div>
               </details>
               <div aria-hidden className="studio-panel-gap" />
@@ -671,7 +764,7 @@ export function ContactSidebar({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-medium">{data.flowNames[run.flow_id] || t('flow')}</span>
                           <span className="text-muted-foreground block text-[11px]">
-                            {new Date(run.last_advanced_at).toLocaleString()}
+                            {friendlyTime(run.last_advanced_at)}
                           </span>
                         </span>
                         <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open/run:rotate-90" aria-hidden />

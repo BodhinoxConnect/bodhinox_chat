@@ -44,7 +44,7 @@ interface LabelPickerProps {
 
 export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerProps) {
   const t = useTranslations('Inbox.labels');
-  const tProfile = useTranslations('Contacts.redesign.profile');
+  const tSidebar = useTranslations('Inbox.sidebar');
   const confirm = useConfirm();
   const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState(false);
@@ -138,7 +138,19 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
           ))}
         </ul>
       ) : (
-        !picking && <p className="text-muted-foreground text-xs">{folders.labels.length === 0 ? t('empty') : tProfile('noLabels')}</p>
+        !picking && (
+        <p className="text-muted-foreground text-xs">
+          {tSidebar('emptyLabels')}
+          {canEdit && (
+            <>
+              {' · '}
+              <button type="button" onClick={() => setPicking(true)} className="text-primary font-medium hover:underline">
+                {tSidebar('emptyAdd')}
+              </button>
+            </>
+          )}
+        </p>
+      )
       )}
       {canEdit && picking && (
         <div className="border-border space-y-2 rounded-xl border p-2">

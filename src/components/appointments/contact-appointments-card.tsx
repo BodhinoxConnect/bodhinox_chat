@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { CalendarDays, CalendarPlus, ChevronRight } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronRight, Plus } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -168,16 +168,39 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
         <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
           <PanelIcon icon={CalendarDays} tone="pink" />
           <h3>{t('title')}</h3>
-          {card.state === 'ready' ? (
+          {card.state === 'ready' && count > 0 ? (
             <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{count}</span>
+          ) : null}
+          <span className="flex-1" />
+          {canBook ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('newBooking')}
+              title={t('newBooking')}
+              onClick={(event) => { event.preventDefault(); onNew(); }}
+              className="text-muted-foreground"
+            >
+              <Plus className="size-4" aria-hidden />
+            </Button>
           ) : null}
         </summary>
         <div className="flex flex-col gap-2">
           {card.state === 'loading' ? <PageLoading rows={2} /> : null}
           {card.state === 'failed' ? <InlineError message={t('loadFailed')} onRetry={onRetry} /> : null}
-          {card.state === 'ready' && count === 0 ? <p className="text-muted-foreground text-xs">{t('empty')}</p> : null}
+          {card.state === 'ready' && count === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {t('empty')}
+              {canBook ? (
+                <>
+                  {' · '}
+                  <button type="button" onClick={onNew} className="text-primary font-medium hover:underline">{t('book')}</button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
           {card.state === 'ready' ? <>{panelRows('upcoming', card.upcoming)}{panelRows('past', card.past)}</> : null}
-          {card.state === 'ready' && newButton ? <div>{newButton}</div> : null}
         </div>
       </details>
     );

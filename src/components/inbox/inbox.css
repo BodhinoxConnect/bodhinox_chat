@@ -210,15 +210,11 @@ html[data-mode='dark'] .studio-inbox {
   display: none;
 }
 
-/* An opened section: its content lines up under the title (past the 24px icon tile and
-   the 8px gap), eases in, and ends with a little room before the next hairline.
-   Khaga's card keeps the full width. */
+/* An opened section: its content uses the section's full width (from the icon tile's
+   left edge to the chevron's right edge), eases in, and ends with a little room
+   before the next hairline. */
 .studio-inbox .studio-panel-body > details[open] {
   padding-bottom: 12px;
-}
-
-.studio-inbox .studio-panel-body > details:not([data-panel-section='khaga']) > :not(summary) {
-  margin-left: 32px;
 }
 
 /* The same small step from the title to the first thing under it, in every section. */

@@ -37,13 +37,13 @@ function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
       <summary className={SUMMARY}>
         <PanelIcon icon={icon} tone={tone} />
         <h3>{title}</h3>
-        <span className={COUNT}>{count}</span>
+        {count > 0 && <span className={COUNT}>{count}</span>}
       </summary>
       {lead}
       {count > 0 ? (
-        <ul className="space-y-0.5" style={{ marginLeft: 24, marginRight: -8 }}>
+        <ul className="space-y-0.5" style={{ marginLeft: -8, marginRight: -8 }}>
           {children}
-          {/* The panel shows the newest few; the profile lists them all. (The list sits 8px left so each row's text lines up with the title.) */}
+          {/* The panel shows the newest few; the profile lists them all. (The rows reach 8px past each side so their text lines up with the section's edges.) */}
           <li>
             <Link href={seeAll} className="text-primary inline-flex min-h-11 items-center gap-1 px-2 text-[12px] font-semibold hover:underline">
               {t('seeAll', { count })}
@@ -79,7 +79,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
   return (
     <>
       {summary.orders && (
-        <Section icon={ShoppingBag} tone="orange" title={t('orders')} count={summary.orders.count} empty={t('noOrders')} seeAll={`${profile}#ct-orders`}>
+        <Section icon={ShoppingBag} tone="orange" title={t('orders')} count={summary.orders.count} empty={t('emptyOrders')} seeAll={`${profile}#ct-orders`}>
           {summary.orders.items.map((o) => (
             <li key={o.id}>
               <Link href={`/commerce/orders/${encodeURIComponent(o.id)}`} className={ROW}>
@@ -97,7 +97,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
         </Section>
       )}
       {summary.payments && (
-        <Section icon={CreditCard} tone="green" title={t('payments')} count={summary.payments.count} empty={t('noPayments')} seeAll={`${profile}#ct-payments`}>
+        <Section icon={CreditCard} tone="green" title={t('payments')} count={summary.payments.count} empty={t('emptyPayments')} seeAll={`${profile}#ct-payments`}>
           {summary.payments.items.map((p) => (
             <li key={p.id}>
               {/* A payment has no page of its own: it opens its order, else the payments list. */}
@@ -113,7 +113,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
           ))}
         </Section>
       )}
-      <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
+      <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('emptyDeals')} seeAll={`${profile}#ct-deals`}>
         {summary.deals.items.map((d) => (
           <li key={d.id}>
             <Link href={`/pipelines?deal=${encodeURIComponent(d.id)}`} className={ROW}>
