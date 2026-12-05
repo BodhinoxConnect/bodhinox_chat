@@ -8,7 +8,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Check, LogOut, Settings, User } from 'lucide-react';
+import { LogOut, Settings, User } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { setManualAway, useManualAway } from '@/lib/presence-manual';
@@ -17,6 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -62,33 +63,44 @@ export function AccountMenu() {
             {profile?.full_name ?? t('defaultUser')}
           </span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} className="bg-popover text-popover-foreground ring-border min-w-60">
-          <div className="flex items-center gap-2 px-2 py-1.5">
+        <DropdownMenuContent align="end" sideOffset={8} className="min-w-64">
+          {/* You: a profile card with your photo and status dot, name, workspace and role. */}
+          <div className="bg-muted/60 flex items-center gap-2.5 rounded-[10px] p-2.5">
+            <span className="relative shrink-0">
+              <Avatar className="size-10">
+                {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
+                <AvatarFallback className="bg-primary/10 text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
+              </Avatar>
+              <span aria-hidden className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{profile?.full_name ?? t('defaultUser')}</p>
-              <p className="text-muted-foreground truncate text-xs" title={account?.name ?? undefined}>
+              <p className="truncate text-[13px] leading-5 font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
+              <p className="text-muted-foreground truncate text-[11px] leading-4" title={account?.name ?? undefined}>
                 {account?.name ?? profile?.email ?? ''}
               </p>
             </div>
             <RoleChip role={accountRole} />
-            <Check className="text-primary size-4 shrink-0" aria-hidden />
           </div>
-          <DropdownMenuSeparator className="bg-border" />
-          {/* Availability: Away keeps new chats from being auto-assigned to you. */}
-          <DropdownMenuItem onClick={() => setManualAway(false)} data-availability-option="available">
-            <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-emerald-500" /></span>
-            <span className="flex-1">{t('availability.available')}</span>
-            {!away && <Check className="text-primary size-4" />}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setManualAway(true)} data-availability-option="away">
-            <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-amber-500" /></span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span>{t('availability.away')}</span>
-              <span className="text-muted-foreground text-[11px] leading-tight">{t('availability.awayHint')}</span>
-            </span>
-            {away && <Check className="text-primary size-4" />}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator className="bg-border" />
+          {/* Availability: two tiles side by side; Away keeps new chats from being auto-assigned to you. */}
+          <DropdownMenuGroup className="mt-1.5 grid grid-cols-2 gap-1">
+            {([false, true] as const).map((isAway) => (
+              <DropdownMenuItem
+                key={String(isAway)}
+                onClick={() => setManualAway(isAway)}
+                data-availability-option={isAway ? 'away' : 'available'}
+                aria-current={away === isAway ? 'true' : undefined}
+                className={cn(
+                  'justify-center gap-1.5 rounded-lg ring-1 ring-inset',
+                  away === isAway ? 'bg-card ring-border shadow-sm' : 'ring-transparent'
+                )}
+              >
+                <span aria-hidden className={cn('size-2 rounded-full', isAway ? 'bg-amber-500' : 'bg-emerald-500')} />
+                {isAway ? t('availability.away') : t('availability.available')}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+          {away && <p className="text-muted-foreground px-2.5 pt-1 pb-0.5 text-[11px] leading-4">{t('availability.awayHint')}</p>}
+          <DropdownMenuSeparator />
           <WorkspaceSwitcherSection
             workspaces={workspaces.workspaces}
             error={workspaces.error}
@@ -104,8 +116,8 @@ export function AccountMenu() {
             <Settings className="size-4" />
             {t('menuSettings')}
           </DropdownMenuItem>
-          <DropdownMenuSeparator className="bg-border" />
-          <DropdownMenuItem onClick={signOut}>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={signOut}>
             <LogOut className="size-4" />
             {t('menuSignOut')}
           </DropdownMenuItem>

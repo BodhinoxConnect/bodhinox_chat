@@ -24,16 +24,14 @@ import {
   Webhook,
   Zap,
 } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
 import { EmptyState } from "@/components/ui/empty-state";
-import { GroupedList, GroupedListRow } from "@/components/ui/grouped-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { safeNotificationLink } from "@/lib/notifications/link";
 
 // Icon per notification type.
@@ -56,8 +54,40 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   webhook_disabled: Webhook,
 };
 
+// A colour per kind: assignments blue, mentions violet, health amber, money green,
+// overdue red, campaigns pink, bookings sky, automations orange.
+const TYPE_TONE: Record<Notification["type"], string> = {
+  conversation_assigned: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  assigned_message: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  mention: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+  whatsapp_number_health: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  instagram_account_health: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  template_rejected: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  webhook_disabled: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  payment_received: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  billing: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  sla_breach: "bg-red-500/10 text-red-600 dark:text-red-400",
+  campaign_finished: "bg-pink-500/12 text-pink-600 dark:text-pink-400",
+  appointment_booked: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+  appointment_cancelled: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+  appointment_rescheduled: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+  appointment_no_show: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+  automation_notice: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
+};
+
+type Day = "today" | "yesterday" | "earlier";
+function dayOf(iso: string): Day {
+  const at = new Date(iso);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  if (at >= start) return "today";
+  start.setDate(start.getDate() - 1);
+  return at >= start ? "yesterday" : "earlier";
+}
+
 export default function NotificationsPage() {
   const t = useTranslations("Notifications");
+  const format = useFormatter();
   const router = useRouter();
   const { accountId } = useAuth();
   const [notifications, setNotifications] = useState<Notification[] | null>(
@@ -66,6 +96,7 @@ export default function NotificationsPage() {
   // The list failed to load: what happened, then Retry (never the raw server error).
   const [error, setError] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -216,6 +247,12 @@ export default function NotificationsPage() {
     );
   }
 
+  // All or only unread, grouped under Today, Yesterday and Earlier.
+  const shown = onlyUnread ? notifications.filter((n) => !n.read_at) : notifications;
+  const groups = (["today", "yesterday", "earlier"] as const)
+    .map((day) => ({ day, items: shown.filter((n) => dayOf(n.created_at) === day) }))
+    .filter((group) => group.items.length > 0);
+
   return (
     <div className="mx-auto w-full max-w-3xl">
       <PageHeader
@@ -224,7 +261,7 @@ export default function NotificationsPage() {
         primaryAction={
           <Button
             variant="outline"
-            className="min-h-11 sm:min-h-8"
+            className="min-h-11 rounded-full sm:min-h-8"
             disabled={unreadIds.length === 0 || markingAll}
             onClick={markAllRead}
           >
@@ -238,77 +275,79 @@ export default function NotificationsPage() {
         }
       />
 
+      {/* All / Unread, as a segmented control. */}
+      <div role="group" aria-label={t("title")} className="bg-muted mb-5 inline-flex rounded-full p-1">
+        {([false, true] as const).map((unread) => (
+          <button
+            key={String(unread)}
+            type="button"
+            aria-pressed={onlyUnread === unread}
+            onClick={() => setOnlyUnread(unread)}
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-11",
+              onlyUnread === unread ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {unread ? t("unread") : t("all")}
+            {unread && unreadIds.length > 0 && (
+              <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums">
+                {unreadIds.length}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
       {notifications.length === 0 ? (
         <EmptyState icon={Bell} title={t("emptyTitle")} body={t("emptyDescAll")} />
+      ) : groups.length === 0 ? (
+        <EmptyState icon={CheckCheck} title={t("caughtUp")} body={t("caughtUpDesc")} />
       ) : (
-        <GroupedList>
-          {notifications.map((n) => {
-            const Icon = TYPE_ICON[n.type] ?? Bell;
-            const typeLabel = n.type in TYPE_ICON ? t(`types.${n.type}`) : null;
-            const isUnread = !n.read_at;
-            return (
-              <GroupedListRow
-                key={n.id}
-                onClick={() => handleClick(n)}
-                className={cn("min-h-14", isUnread && "bg-primary/[0.04]")}
-                leading={
-                  <span
-                    className={cn(
-                      "flex size-7 items-center justify-center rounded-[8px]",
-                      isUnread ? "bg-primary/10" : "bg-muted",
-                    )}
-                    aria-hidden
-                  >
-                    <Icon
-                      className={cn(
-                        "size-4",
-                        isUnread ? "text-primary" : "text-muted-foreground",
-                      )}
-                    />
-                  </span>
-                }
-                title={
-                  <span
-                    className={cn(
-                      "text-sm",
-                      isUnread ? "font-semibold text-foreground" : "font-medium text-foreground/80",
-                    )}
-                  >
-                    {n.title}
-                  </span>
-                }
-                subtitle={
-                  <>
-                    {n.body && (
-                      <span className="block truncate text-[13px]">{n.body}</span>
-                    )}
-                    <span className="block truncate text-xs">
-                      {typeLabel && (
-                        <span data-notification-type={n.type}>
-                          {typeLabel} ·{" "}
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <section key={group.day} aria-label={t(group.day)}>
+              <h2 className="text-muted-foreground mb-2 px-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h2>
+              <ul className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-2xl ring-1">
+                {group.items.map((n) => {
+                  const Icon = TYPE_ICON[n.type] ?? Bell;
+                  const typeLabel = n.type in TYPE_ICON ? t(`types.${n.type}`) : null;
+                  const isUnread = !n.read_at;
+                  return (
+                    <li key={n.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleClick(n)}
+                        data-unread={isUnread ? "true" : undefined}
+                        className="hover:bg-muted/50 focus-visible:bg-muted/50 flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors duration-150 outline-none"
+                      >
+                        <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", TYPE_TONE[n.type] ?? "bg-muted text-muted-foreground", !isUnread && "opacity-70")}>
+                          <Icon className="size-[18px]" />
                         </span>
-                      )}
-                      <span className="tabular-nums">
-                        {formatDistanceToNow(new Date(n.created_at), {
-                          addSuffix: true,
-                        })}
-                      </span>
-                    </span>
-                  </>
-                }
-                trailing={
-                  isUnread ? (
-                    <span
-                      role="img"
-                      aria-label={t("unread")}
-                      className="block size-2 rounded-full bg-primary"
-                    />
-                  ) : undefined
-                }
-              />
-            );
-          })}
-        </GroupedList>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-2">
+                            <span className={cn("min-w-0 flex-1 truncate text-[14px]", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
+                              {n.title}
+                            </span>
+                            <span className="text-muted-foreground shrink-0 text-[12px] tabular-nums">
+                              {group.day === "earlier" ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" }) : format.dateTime(new Date(n.created_at), { hour: "numeric", minute: "2-digit" })}
+                            </span>
+                          </span>
+                          {n.body && <span className="text-muted-foreground mt-0.5 block truncate text-[13px]">{n.body}</span>}
+                          {typeLabel && (
+                            <span data-notification-type={n.type} className="text-muted-foreground/80 mt-1 block text-[11px] font-medium">
+                              {typeLabel}
+                            </span>
+                          )}
+                        </span>
+                        {isUnread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );

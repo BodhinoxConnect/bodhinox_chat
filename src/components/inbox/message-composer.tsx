@@ -1023,7 +1023,7 @@ export function MessageComposer({
           <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
           {!noteMode && (
           <>
-          {/* Attach menu — photo / video / document / voice. */}
+          {/* Attach menu — photo / video / document / voice, each with its own coloured tile. */}
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={inputsDisabled || busy}
@@ -1037,35 +1037,35 @@ export function MessageComposer({
                 <Paperclip className="h-4 w-4" />
               )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 border-border bg-popover">
+            <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-52 [&_[role=menuitem]]:min-h-10">
               <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
-                <ImageIcon className="mr-2 h-4 w-4" />
+                <PanelIcon icon={ImageIcon} tone="blue" className="size-7 rounded-lg [&>svg]:size-4" />
                 {t("photo")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
-                <Video className="mr-2 h-4 w-4" />
+                <PanelIcon icon={Video} tone="pink" className="size-7 rounded-lg [&>svg]:size-4" />
                 {t("video")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
-                <FileText className="mr-2 h-4 w-4" />
+                <PanelIcon icon={FileText} tone="violet" className="size-7 rounded-lg [&>svg]:size-4" />
                 {t("document")}
               </DropdownMenuItem>
               {attachItems.includes("voiceNote") && (
                 <DropdownMenuItem onClick={() => void startRecording()}>
-                  <Mic className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={Mic} tone="orange" className="size-7 rounded-lg [&>svg]:size-4" />
                   {t("voiceNote")}
                 </DropdownMenuItem>
               )}
               {attachItems.includes("mediaLibrary") && (
                 <DropdownMenuItem onClick={() => setMediaLibraryOpen(true)}>
-                  <Images className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={Images} tone="green" className="size-7 rounded-lg [&>svg]:size-4" />
                   {t("mediaLibrary")}
                 </DropdownMenuItem>
               )}
               {/* Location: WhatsApp only (Instagram's Send API has no location message). */}
               {!isInstagram && onSendLocation && (
                 <DropdownMenuItem onClick={() => setLocationOpen(true)}>
-                  <MapPin className="mr-2 h-4 w-4" />
+                  <PanelIcon icon={MapPin} tone="amber" className="size-7 rounded-lg [&>svg]:size-4" />
                   {t("location")}
                 </DropdownMenuItem>
               )}

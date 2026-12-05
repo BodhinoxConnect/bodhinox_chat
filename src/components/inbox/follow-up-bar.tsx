@@ -5,6 +5,7 @@ import { BellRing, CalendarClock, Clock, Loader2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -274,6 +275,7 @@ interface ReminderDialogProps {
 /** Set a reminder or snooze for one conversation. Opened from the composer's tools and the thread header's bell. */
 export function ReminderDialog({ conversationId, open, onOpenChange, reminder = null }: ReminderDialogProps) {
   const t = useTranslations("Inbox.reminders");
+  const format = useFormatter();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -319,35 +321,70 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
     }
   };
 
+  // The chosen time in words ("Sat, Dec 6 · 9:00 AM"), and each preset's own time under its name.
+  const picked = when ? new Date(when) : null;
+  const pickedLabel = picked && !Number.isNaN(picked.getTime())
+    ? format.dateTime(picked, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    : null;
+  const field = "bg-muted/70 focus-visible:bg-card mt-1.5 rounded-xl border-transparent shadow-none";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{reminder ? t("changeTitle") : t("title")}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-1">
-            {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => (
-              <Button key={p} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setWhen(toLocalInput(presetTime(p)))}>
-                {t(`presets.${p}`)}
-              </Button>
-            ))}
+      <DialogContent className="gap-5 sm:max-w-[420px]">
+        <DialogHeader className="flex-row items-center gap-3">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
+            <BellRing className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <DialogTitle>{reminder ? t("changeTitle") : t("title")}</DialogTitle>
+            <p aria-live="polite" className="text-muted-foreground mt-1 truncate text-[13px] tabular-nums">{pickedLabel ?? "—"}</p>
           </div>
-          <label className="block text-xs font-medium">
+        </DialogHeader>
+        <div className="space-y-4">
+          {/* Quick picks as tiles: the name, then the time it means; the one in use is highlighted. */}
+          <div role="group" aria-label={t("remindAt")} className="grid grid-cols-2 gap-2">
+            {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => {
+              const at = presetTime(p);
+              const on = when === toLocalInput(at);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setWhen(toLocalInput(at))}
+                  className={cn(
+                    "rounded-xl px-3 py-2.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
+                    on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
+                  )}
+                >
+                  <span className={cn("block text-[13px] font-semibold", on && "text-primary")}>{t(`presets.${p}`)}</span>
+                  <span className="text-muted-foreground mt-0.5 block text-[11px] tabular-nums">
+                    {format.dateTime(at, p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="block text-[12px] font-semibold">
             {t("remindAt")}
-            <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
+            <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(field, "h-10 font-normal tabular-nums")} />
           </label>
-          <label className="block text-xs font-medium">
+          <label className="block text-[12px] font-semibold">
             {t("note")}
-            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")}
-              onChange={(e) => setNote(e.target.value)} className="mt-1" />
+            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")} rows={2}
+              onChange={(e) => setNote(e.target.value)} className={cn(field, "min-h-16 resize-none font-normal")} />
           </label>
-          {!reminder && <p className="text-muted-foreground text-xs">{t("snoozeHelp")}</p>}
         </div>
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="items-center gap-2 sm:gap-2">
+          {!reminder && <p className="text-muted-foreground mr-auto text-[11px] leading-4 sm:max-w-44">{t("snoozeHelp")}</p>}
           {!reminder && (
-            <Button type="button" variant="outline" disabled={busy || !when} onClick={() => void save("snooze")}>{t("snooze")}</Button>
+            <Button type="button" variant="outline" className="rounded-full" disabled={busy || !when} onClick={() => void save("snooze")}>
+              <Clock className="size-4" aria-hidden />
+              {t("snooze")}
+            </Button>
           )}
-          <Button type="button" disabled={busy || !when} onClick={() => void save("reminder")}>
-            {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
+          <Button type="button" className="rounded-full" disabled={busy || !when} onClick={() => void save("reminder")}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
             {t("save")}
           </Button>
         </DialogFooter>

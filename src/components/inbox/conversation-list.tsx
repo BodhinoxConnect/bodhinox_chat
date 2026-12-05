@@ -106,6 +106,10 @@ import {
   UserX,
   Users,
   Hash,
+  Layers,
+  Hourglass,
+  TriangleAlert,
+  Zap,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -126,7 +130,9 @@ import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -1259,59 +1265,70 @@ export function ConversationList({
         <span className="max-w-32 truncate">{statusLabel}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="border-border bg-popover min-w-52">
-        {statusChoices.map((choice) => (
-          <DropdownMenuItem
-            key={choice.value}
-            data-status-choice={choice.value}
-            onClick={() => {
-              setSessionFilter('all');
-              selectFilter(choice.value);
-            }}
-            className="gap-2 text-sm"
-          >
-            <span className="flex-1">{choice.label}</span>
-            <span className="text-muted-foreground text-xs tabular-nums">{viewCount(choice.value) ?? ''}</span>
-            <Check className={cn('size-3.5', choice.on ? 'text-primary' : 'invisible')} aria-hidden />
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-border" />
-        {attentionViews.map((view) => (
-          <DropdownMenuItem
-            key={view.value}
-            data-status-choice={view.value}
-            onClick={() => {
-              setSessionFilter('all');
-              selectFilter(filter === view.value ? 'all' : view.value);
-            }}
-            className="gap-2 text-sm"
-          >
-            <span className="flex-1">{view.label}</span>
-            <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} aria-hidden />
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-border" />
-        {stageOptions.map((stage) => (
-          <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick} className="gap-2 text-sm">
-            <span className="flex-1">{stage.label}</span>
-            <span className="text-muted-foreground text-xs tabular-nums">{stage.count ?? 0}</span>
-            <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} aria-hidden />
-          </DropdownMenuItem>
-        ))}
-        {favouriteViews.map((view) => (
-          <DropdownMenuItem
-            key={view.value}
-            data-status-choice={view.value}
-            onClick={() => {
-              setSessionFilter('all');
-              selectFilter(filter === view.value ? 'all' : view.value);
-            }}
-            className="gap-2 text-sm"
-          >
-            <span className="flex-1">{view.label}</span>
-            <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} aria-hidden />
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="start" className="min-w-60">
+        {/* Grouped under small headings; each choice has its icon, its count in a soft pill, and a check when on. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('chats')}</DropdownMenuLabel>
+          {statusChoices.map((choice) => (
+            <DropdownMenuItem
+              key={choice.value}
+              data-status-choice={choice.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(choice.value);
+              }}
+            >
+              {choice.value === 'open' ? <InboxIcon /> : choice.value === 'closed' ? <CircleCheck /> : <Layers />}
+              <span className="flex-1">{choice.label}</span>
+              <StatusCount value={viewCount(choice.value)} />
+              <Check className={cn('size-3.5', choice.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('needsAttention')}</DropdownMenuLabel>
+          {attentionViews.map((view) => (
+            <DropdownMenuItem
+              key={view.value}
+              data-status-choice={view.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(filter === view.value ? 'all' : view.value);
+              }}
+            >
+              {view.value === 'waiting' ? <Clock /> : view.value === 'expiring-soon' ? <Hourglass /> : <TriangleAlert className="text-destructive" />}
+              <span className="flex-1">{view.label}</span>
+              <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('moreViews')}</DropdownMenuLabel>
+          {stageOptions.map((stage) => (
+            <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick}>
+              <Zap />
+              <span className="flex-1">{stage.label}</span>
+              <StatusCount value={stage.count ?? 0} />
+              <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+          {favouriteViews.map((view) => (
+            <DropdownMenuItem
+              key={view.value}
+              data-status-choice={view.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(filter === view.value ? 'all' : view.value);
+              }}
+            >
+              <Star />
+              <span className="flex-1">{view.label}</span>
+              <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -2413,4 +2430,10 @@ export function SlaBadge({
       {breached ? t('slaOverdue', duration) : t('slaDueIn', duration)}
     </span>
   );
+}
+
+/** A count in a menu row, as a soft pill; nothing when there is no count. */
+function StatusCount({ value }: { value: number | null | undefined }) {
+  if (value == null) return null;
+  return <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums">{value}</span>;
 }
