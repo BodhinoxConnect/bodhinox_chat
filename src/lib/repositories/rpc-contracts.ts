@@ -127,6 +127,18 @@ export const rpcContracts: Record<string, RpcContract> = {
       p_audience: argument('text'),
     },
   },
+  // Managed AI PR 4: v2 plus the embedding model, so only vectors of the current model are compared.
+  match_ai_knowledge_semantic_v3: {
+    slug: 'knowledge-semantic-v3',
+    read: true,
+    args: {
+      p_account_id: argument('uuid'),
+      p_query_embedding: argument('text'),
+      p_match_count: argument('integer'),
+      p_audience: argument('text'),
+      p_embedding_model: argument('text'),
+    },
+  },
   record_webhook_failure: {
     slug: 'webhook-failure',
     returnsVoid: true,

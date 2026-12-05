@@ -51,7 +51,6 @@ export default function AgentsPage() {
   const [tab, setTab] = useState<Tab>('agents');
   const [activityPick, setActivityPick] = useState<ActivitySection | null>(null);
   const [decided, setDecided] = useState(false);
-  const [hasEmbeddingsKey, setHasEmbeddingsKey] = useState(false);
   const [newAgent, setNewAgent] = useState<object | null>(null);
   const [addSource, setAddSource] = useState<{ preset?: string } | null>(null);
   const providerRef = useRef<HTMLDivElement>(null);
@@ -69,7 +68,6 @@ export default function AgentsPage() {
           const asked = requestedTab(raw);
           setTab(asked ?? (data?.configured ? 'agents' : 'setup'));
           setActivityPick(requestedActivitySection(raw));
-          setHasEmbeddingsKey(data?.has_embeddings_key === true);
         }
       } catch {
         if (!cancelled) setTab('setup');
@@ -127,8 +125,8 @@ export default function AgentsPage() {
 
           <TabsContent value="knowledge" className="mt-5">
             {/* Websites, sitemaps, files, Q&A and text with sync status, plus "Ask the knowledge base".
-                Re-indexing everything stays in the provider settings under Setup. */}
-            <KnowledgePanel canEdit={canEdit} canAsk={canSend} hasEmbeddingsKey={hasEmbeddingsKey} addRequest={addSource} />
+                "Reindex all" (a repair action) is under the panel's More menu. */}
+            <KnowledgePanel canEdit={canEdit} canAsk={canSend} addRequest={addSource} />
           </TabsContent>
 
           {/* Switches, the token budget and where tokens went, plus the Instagram goals (admins). */}
@@ -145,7 +143,7 @@ export default function AgentsPage() {
             </div>
             <AgentSetupWizard
               canEdit={canEdit}
-              knowledgeSlot={<KnowledgePanel canEdit={canEdit} hasEmbeddingsKey={hasEmbeddingsKey} />}
+              knowledgeSlot={<KnowledgePanel canEdit={canEdit} />}
               onOpenKnowledge={() => setTab('knowledge')}
               onOpenProvider={() => providerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
               onFinished={() => setTab('agents')}

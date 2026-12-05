@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { DataClient } from '@/lib/data/types'
 
-const h = vi.hoisted(() => ({ embedTexts: vi.fn(), recordEmbeddingUsage: vi.fn() }))
+const h = vi.hoisted(() => ({ embedTexts: vi.fn(), recordEmbeddingUsage: vi.fn(), platform: vi.fn() }))
+// The platform's embedding settings (null: none configured, the transition fallback applies).
+vi.mock('@/lib/platform/ai', () => ({ platformAiRuntime: h.platform }))
 vi.mock('./embeddings', () => ({
   EMBEDDING_MODEL: 'text-embedding-3-small',
   embedTexts: h.embedTexts,
@@ -35,7 +37,7 @@ function makeDb() {
     rpc: (name: string, args: Record<string, unknown> = {}) => {
       state.rpcCalls.push(name)
       state.rpcArgs.push(args)
-      if (name === 'match_ai_knowledge_semantic_v2')
+      if (name === 'match_ai_knowledge_semantic_v3')
         return Promise.resolve({ data: state.semantic, error: null })
       if (name === 'match_ai_knowledge_fts_v2')
         return Promise.resolve({ data: state.fts, error: null })
@@ -68,6 +70,61 @@ beforeEach(() => {
     return inputs.map((_, i) => [i, i])
   })
   h.recordEmbeddingUsage.mockReset().mockResolvedValue(undefined)
+  h.platform.mockReset().mockResolvedValue(null)
+})
+
+const PLATFORM = { kind: 'embedding', provider: 'openai_compatible', model: 'acme-embed-2', baseUrl: 'https://llm.example.com/v1',
+  apiKey: 'sk-platform', previousApiKey: null, source: 'console' }
+
+describe('platform embeddings (managed AI PR 4)', () => {
+  it('uses the platform key and model, never the workspace key, and meters key_source platform', async () => {
+    h.platform.mockResolvedValue(PLATFORM)
+    const { db, state } = makeDb()
+    state.semantic = [{ id: 's1', content: 'S1' }]
+    expect(await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-workspace' }, 'q', 1)).toEqual(['S1'])
+    expect(h.embedTexts.mock.calls[0][0]).toMatchObject({ apiKey: 'sk-platform', model: 'acme-embed-2', baseUrl: 'https://llm.example.com/v1' })
+    expect(JSON.stringify(h.embedTexts.mock.calls)).not.toContain('sk-workspace')
+    expect(state.rpcArgs[0]).toMatchObject({ p_embedding_model: 'acme-embed-2' })
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledWith('acct', { tokens: 10, model: 'acme-embed-2', keySource: 'platform', provider: 'openai_compatible' })
+  })
+
+  it('works with no workspace key at all once the platform has one', async () => {
+    h.platform.mockResolvedValue(PLATFORM)
+    const { db, state } = makeDb()
+    await ingestDocument(db, 'acct', { embeddingsApiKey: null }, 'doc-1', 'Hello world.')
+    expect(state.inserted![0]).toMatchObject({ embedding: '[0,0]', embedding_model: 'acme-embed-2' })
+  })
+
+  it('records the model on every embedded chunk, and none on keyword-only chunks', async () => {
+    const { db, state } = makeDb()
+    await ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'Hello world.')
+    expect(state.inserted![0]).toMatchObject({ embedding_model: 'text-embedding-3-small' })
+    await ingestDocument(db, 'acct', { embeddingsApiKey: null }, 'doc-1', 'Hello world.')
+    expect(state.inserted![0]).toMatchObject({ embedding: null, embedding_model: null })
+  })
+
+  it('falls back to keywords when the platform key fails, and never tries the workspace key', async () => {
+    h.platform.mockResolvedValue(PLATFORM)
+    h.embedTexts.mockRejectedValue(Object.assign(new Error('refused'), { name: 'AiError' }))
+    const { db, state } = makeDb()
+    state.fts = [{ id: 'f1', content: 'F1' }]
+    expect(await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-workspace' }, 'q')).toEqual(['F1'])
+    expect(h.embedTexts).toHaveBeenCalledTimes(1)
+    expect(state.rpcCalls).toEqual(['match_ai_knowledge_fts_v2'])
+  })
+
+  it('uses a workspace key only while the platform has none (transition)', async () => {
+    const { db } = makeDb()
+    await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-workspace' }, 'q')
+    expect(h.embedTexts.mock.calls[0][0]).toMatchObject({ apiKey: 'sk-workspace', model: 'text-embedding-3-small', keySource: 'workspace' })
+  })
+
+  it('a resolved runtime of null means keyword search, even with a workspace key around', async () => {
+    h.platform.mockResolvedValue(PLATFORM)
+    const { db } = makeDb()
+    await ingestDocument(db, 'acct', { embedding: null }, 'doc-1', 'Hello world.')
+    expect(h.embedTexts).not.toHaveBeenCalled()
+  })
 })
 
 describe('embedding metering', () => {
@@ -76,7 +133,7 @@ describe('embedding metering', () => {
     state.semantic = [{ id: 's1', content: 'S1' }]
     await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q', 1)
     expect(h.recordEmbeddingUsage).toHaveBeenCalledTimes(1)
-    expect(h.recordEmbeddingUsage).toHaveBeenCalledWith('acct', { tokens: 10, model: 'text-embedding-3-small', keySource: 'workspace' })
+    expect(h.recordEmbeddingUsage).toHaveBeenCalledWith('acct', { tokens: 10, model: 'text-embedding-3-small', keySource: 'workspace', provider: 'openai' })
   })
 
   it('writes one row per ingested document, even when embedding fails after billing a batch', async () => {
@@ -136,7 +193,7 @@ describe('retrieveKnowledge', () => {
     expect(out).toEqual(['S1', 'S2', 'S3'])
     expect(h.embedTexts).toHaveBeenCalledTimes(1)
     // Enough semantic hits → no FTS top-up.
-    expect(state.rpcCalls).toEqual(['match_ai_knowledge_semantic_v2'])
+    expect(state.rpcCalls).toEqual(['match_ai_knowledge_semantic_v3'])
   })
 
   it('masks personal data before the embeddings provider sees the query; FTS keeps it in the database', async () => {
@@ -164,7 +221,7 @@ describe('retrieveKnowledge', () => {
     const out = await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q', 3)
     expect(out).toEqual(['S1', 'S2', 'F1'])
     expect(state.rpcCalls).toEqual([
-      'match_ai_knowledge_semantic_v2',
+      'match_ai_knowledge_semantic_v3',
       'match_ai_knowledge_fts_v2',
     ])
   })
@@ -225,7 +282,7 @@ describe('retrieveKnowledgeScored', () => {
       rpc: (name: string, args: Record<string, unknown>) => {
         rpcArgs.push(args)
         return Promise.resolve({
-          data: name === 'match_ai_knowledge_semantic_v2' ? withDoc(opts.semantic) : withDoc(opts.fts),
+          data: name === 'match_ai_knowledge_semantic_v3' ? withDoc(opts.semantic) : withDoc(opts.fts),
           error: null,
         })
       },

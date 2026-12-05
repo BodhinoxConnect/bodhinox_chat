@@ -31,7 +31,7 @@ let site: Record<string, string> = {};
 const fetcher: CrawlFetcher = async (url) => site[url]
   ? { ok: true, status: 200, contentType: 'text/html', location: null, body: Buffer.from(site[url]) }
   : { ok: true, status: 404, contentType: 'text/html', location: null, body: Buffer.alloc(0) };
-const deps = { fetcher, embeddingsKey: { key: 'sk-test', corrupt: false }, ingest: async () => {}, delayMs: 0, sleep: async () => {} };
+const deps = { fetcher, embedding: null, ingest: async () => {}, delayMs: 0, sleep: async () => {} };
 
 async function jobsFor(sourceId: string) {
   return (await owner.query("SELECT payload FROM jobs WHERE type=$1 AND payload->>'sourceId'=$2 ORDER BY created_at", [AI_CRAWL_JOB, sourceId])).rows
@@ -97,11 +97,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('knowledge sources and the c
     expect(found?.pages[0].id).toBe(ids['https://acme.example.org/']);
   });
 
-  it('marks a source failed without an embeddings key', async () => {
+  it('indexes a source for keyword search when there are no embeddings (no key is asked for)', async () => {
     const source = await createFileSource(adminA, { title: 'policy.pdf', text: 'Refunds take five days.' });
     const [job] = await jobsFor(source.id);
-    await handleCrawlSourceJob(accountA, job, { ...deps, embeddingsKey: { key: null, corrupt: false } });
-    expect((await getSource(adminA, source.id))?.source).toMatchObject({ status: 'failed', error: 'embeddings_key_missing', pages_indexed: 1 });
+    await handleCrawlSourceJob(accountA, job, { ...deps, embedding: null });
+    expect((await getSource(adminA, source.id))?.source).toMatchObject({ status: 'ready', error: null, pages_indexed: 1 });
   });
 
   it('cascades a source delete to its documents', async () => {

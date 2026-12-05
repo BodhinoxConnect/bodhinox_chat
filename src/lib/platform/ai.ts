@@ -3,7 +3,8 @@
 // The platform's own chat and embedding provider, model, endpoint and key, one row per kind. Keys are
 // encrypted here (ENCRYPTION_KEY, the helper ai_configs uses) before they reach the database and are
 // decrypted only in this server process; nothing in this file ever returns a key to a caller outside
-// the server. Stored now, used later: embeddings (PR 4) and managed chat (PR 5) call platformAiRuntime.
+// the server. Knowledge embeddings use the embedding kind (src/lib/ai/embedding-runtime.ts, PR 4);
+// managed chat (PR 5) will use the chat kind.
 //
 // Console side (super_admin, permission 'ai_settings', through the platform role): listPlatformAiSettings,
 // savePlatformAiSettings. Server side (worker role, which the web process also holds):
@@ -182,17 +183,37 @@ export function platformAiEnvFallback(env: Record<string, string | undefined> = 
   return { chat: envRuntime('chat', env) !== null, embedding: envRuntime('embedding', env) !== null };
 }
 
-/** Saves one kind (encrypting a new key here) with a reason and an audit row; changed false when nothing differed. */
+/**
+ * Saves one kind (encrypting a new key here) with a reason and an audit row; changed false when nothing differed.
+ * An embedding save that changed an active row queues, in the same transaction, one re-index job per
+ * workspace whose vectors another model made (reindexQueued; migration 20270113000000_embedding_model).
+ */
 export async function savePlatformAiSettings(admin: PlatformAdmin, input: PlatformAiSettingsInput):
-  Promise<{ changed: boolean; settings: PlatformAiSettingsView }> {
+  Promise<{ changed: boolean; settings: PlatformAiSettingsView; reindexQueued: number }> {
   const encrypted = input.apiKey ? encrypt(input.apiKey) : null;
   const hint = input.apiKey ? keyHint(input.apiKey) : null;
-  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; settings: Record<string, unknown> } }[]>`
-    SELECT crm_platform_ai_settings_set(${admin.email}::text, ${input.reason}::text, ${input.kind}::text, ${input.provider}::text,
-      ${input.model}::text, ${input.baseUrl}::text, ${encrypted}::text, ${hint}::text, ${input.keepPreviousHours}::int,
-      ${input.status}::text) AS result`);
+  const out = await call((db) => db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ result: { changed: boolean; settings: Record<string, unknown> } }[]>`
+      SELECT crm_platform_ai_settings_set(${admin.email}::text, ${input.reason}::text, ${input.kind}::text, ${input.provider}::text,
+        ${input.model}::text, ${input.baseUrl}::text, ${encrypted}::text, ${hint}::text, ${input.keepPreviousHours}::int,
+        ${input.status}::text) AS result`;
+    const changed = rows[0].result.changed === true;
+    let reindexQueued = 0;
+    if (changed && input.kind === 'embedding' && input.status === 'active') {
+      const queued = await tx.$queryRaw<{ n: number }[]>`
+        SELECT crm_platform_embedding_reindex_queue(${admin.email}::text, ${input.reason}::text) AS n`;
+      reindexQueued = Number(queued[0]?.n ?? 0);
+    }
+    return { changed, settings: toView(rows[0].result.settings), reindexQueued };
+  }));
   clearPlatformAiCache(input.kind);
-  return { changed: rows[0].result.changed === true, settings: toView(rows[0].result.settings) };
+  return out;
+}
+
+/** How many workspaces hold knowledge vectors another model made: saving `model` as the embedding model re-indexes them. */
+export async function embeddingReindexCount(model: string): Promise<number> {
+  const rows = await call((db) => db.$queryRaw<{ n: number }[]>`SELECT crm_platform_embedding_reindex_count(${model}::text) AS n`);
+  return Number(rows[0]?.n ?? 0);
 }
 
 // ---------------------------------------------------------------- runtime (worker role, server only)

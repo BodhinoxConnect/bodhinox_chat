@@ -21,8 +21,9 @@
 // did, nothing is deleted and the source reports 'crawl_partial'. A file,
 // text or learned source is re-indexed in id order with the same slices.
 // A run that keeps failing is marked 'crawl_failed' on its last attempt.
-// Without an embeddings key nothing is fetched and the source is marked
-// failed with a reason code. Fetched text, titles and URLs are never logged.
+// Pages are embedded with the platform's embedding settings (or, while the
+// platform has none, the workspace's own key); without either they are still
+// indexed, for keyword search. Fetched text, titles and URLs are never logged.
 //
 // Knowledge base size: each page that grows the stored text is checked against
 // the plan's knowledge_base_bytes (requireKnowledgeRoom) in the transaction that
@@ -57,7 +58,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { assertFeature, getEntitlements, PlanLimitError, requireFeature } from '@/lib/billing/entitlements'
 import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
 import { countKnowledgeSources, requireKnowledgeRoom, requireKnowledgeSourceRoom } from '@/lib/billing/limits'
-import { loadEmbeddingsKey } from './config'
+import { loadEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
   type CrawlDeps, type CrawlFetcher, type CrawlState, type PageOutcome } from './crawler'
 import { ingestDocument } from './knowledge'
@@ -528,7 +529,8 @@ export async function queueReindexAllSources(ctx: TenantContext, now: number = D
 interface JobDeps extends CrawlDeps {
   prisma?: Parameters<typeof withTenant>[2]
   db?: DataClient
-  embeddingsKey?: { key: string | null; corrupt: boolean }
+  /** The embedding runtime (null: keyword-only); undefined resolves it. */
+  embedding?: EmbeddingRuntime | null
   ingest?: typeof ingestDocument
   budgetMs?: number
 }
@@ -639,11 +641,7 @@ export async function handleCrawlSourceJob(accountId: string, payload: Record<st
   }
   try {
     if (!Number.isInteger(step) || (step as number) < 0) throw new InvalidRunStateError()
-    const { key, corrupt } = deps.embeddingsKey ?? await loadEmbeddingsKey(run.db, accountId)
-    if (!key) {
-      await setStatus(run, 'failed', corrupt ? 'embeddings_key_corrupt' : 'embeddings_key_missing', true)
-      return
-    }
+    const key = deps.embedding !== undefined ? deps.embedding : (await loadEmbeddingRuntime(run.db, accountId)).runtime
     if (source.kind === 'website' || source.kind === 'sitemap') await crawlWebsite(run, payload, key)
     else await reindexStoredDocuments(run, payload, key)
   } catch (err) {
@@ -668,7 +666,7 @@ function parseFetchFailures(value: unknown): FetchFailures | null {
   return { pages: f.pages, structural: f.structural }
 }
 
-async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: string): Promise<void> {
+async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: EmbeddingRuntime | null): Promise<void> {
   const { accountId, sourceId, runId, source, deps, tenant } = run
   let state: CrawlState
   let startedAt: string
@@ -782,9 +780,9 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
 }
 
 /** Chunks and embeds one document; its hash is recorded only on success, so a failed embed is retried next run. */
-async function indexDocument(run: Run, documentId: string, text: string, hash: string, key: string): Promise<PageOutcome> {
+async function indexDocument(run: Run, documentId: string, text: string, hash: string, key: EmbeddingRuntime | null): Promise<PageOutcome> {
   try {
-    await run.ingest(run.db, run.accountId, { embeddingsApiKey: key }, documentId, text)
+    await run.ingest(run.db, run.accountId, { embedding: key }, documentId, text)
   } catch (err) {
     console.error('[ai crawl] indexing a page failed:', err instanceof Error ? err.name : 'unknown')
     return 'embed_failed'
@@ -802,7 +800,7 @@ function parseReindexProgress(value: unknown): ReindexProgress | null {
 }
 
 /** Re-indexes every stored document of a file, text or learned source, in id order, in time-boxed slices. */
-async function reindexStoredDocuments(run: Run, payload: Record<string, unknown>, key: string): Promise<void> {
+async function reindexStoredDocuments(run: Run, payload: Record<string, unknown>, key: EmbeddingRuntime | null): Promise<void> {
   const { accountId, sourceId, runId, deps, tenant } = run
   let progress: ReindexProgress
   if (payload.reindex !== undefined) {

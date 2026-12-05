@@ -113,7 +113,8 @@ const fetcher: CrawlFetcher = async (url) => site[url]
 
 const ingest = vi.fn(async () => {})
 const deps = () => ({
-  fetcher, ingest, embeddingsKey: { key: 'sk-test', corrupt: false }, sleep: async () => {}, delayMs: 0,
+  fetcher, ingest, embedding: { provider: 'openai', apiKey: 'sk-test', previousApiKey: null, model: 'text-embedding-3-small', baseUrl: null, keySource: 'platform' as const },
+  sleep: async () => {}, delayMs: 0,
   now: () => (h.clock += 1), budgetMs: 1_000_000,
 })
 
@@ -175,11 +176,12 @@ describe('roles', () => {
 })
 
 describe('handleCrawlSourceJob', () => {
-  it('marks the source failed without an embeddings key and fetches nothing', async () => {
+  it('still crawls and indexes for keyword search without any embeddings (no key is asked for)', async () => {
     const spy = vi.fn(fetcher)
-    await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy, embeddingsKey: { key: null, corrupt: false } })
-    expect(h.statusUpdates).toEqual([{ status: 'failed', error: 'embeddings_key_missing' }])
-    expect(spy).not.toHaveBeenCalled()
+    await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy, embedding: null })
+    expect(spy).toHaveBeenCalled()
+    expect(h.statusUpdates).not.toContainEqual(expect.objectContaining({ error: 'embeddings_key_missing' }))
+    for (const call of ingest.mock.calls as unknown[][]) expect(call[2]).toEqual({ embedding: null })
   })
 
   it('does nothing for a deleted or finished source', async () => {
@@ -258,7 +260,7 @@ describe('handleCrawlSourceJob', () => {
     const spy = vi.fn(fetcher)
     await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy })
     expect(spy).not.toHaveBeenCalled()
-    expect(ingest).toHaveBeenCalledWith({}, ACCOUNT, { embeddingsApiKey: 'sk-test' }, 'd1', 'Our hours are 9 to 5.')
+    expect(ingest).toHaveBeenCalledWith({}, ACCOUNT, { embedding: expect.objectContaining({ apiKey: 'sk-test', keySource: 'platform' }) }, 'd1', 'Our hours are 9 to 5.')
     expect(h.docs[0].hash).toMatch(/^[0-9a-f]{64}$/)
     expect(h.statusUpdates.at(-1)).toEqual({ status: 'ready', error: null })
   })
