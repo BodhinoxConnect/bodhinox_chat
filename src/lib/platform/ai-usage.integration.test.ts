@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-// Platform AI usage and cost (migration 20270109000000_platform_ai_usage) on PostgreSQL: the console's totals
+// Platform AI usage and cost (migration 20270112000000_platform_ai_usage) on PostgreSQL: the console's totals
 // equal the sums of the ai_usage_log rows they cover (IST day boundaries, chat vs embeddings, whose key paid,
 // per workspace with its plan and settled AI credits, per model, per day); a model used without a price is
 // listed as "price missing" until a price is set, and setting one writes one audit row (none when unchanged);

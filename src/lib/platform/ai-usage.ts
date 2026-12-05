@@ -1,4 +1,4 @@
-// Platform AI usage and cost (managed AI, PR 6; migration 20270109000000_platform_ai_usage).
+// Platform AI usage and cost (managed AI, PR 6; migration 20270112000000_platform_ai_usage).
 //
 // What AI costs the platform, read through the console role (bodhinox_platform) only: totals for a
 // range of IST days split chat / embeddings and platform key / own key, per workspace (plan, AI credits
