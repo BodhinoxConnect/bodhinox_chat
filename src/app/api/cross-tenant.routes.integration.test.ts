@@ -270,7 +270,7 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
 /** Dynamic routes outside tenant-session id semantics, with the reason. */
 export const EXEMPT: Record<string, string> = {
   'auth/[action]': 'pre-session auth endpoints',
-  'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row is the caller's own (RLS: account and user)',
+  'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'invitations/[token]/redeem': 'invitation token, not a tenant id',
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',
