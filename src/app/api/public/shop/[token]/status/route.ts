@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: TokenParams) {
     const order = await inPublicTenant(ref.accountId, async (tx) => {
       const session = await loadSession(tx, ref.accountId, ref.sessionId);
       return session?.order_id ? loadOrderView(tx, ref.accountId, session.order_id) : null;
-    });
+    }, { plan: false }); // an order already placed stays readable on a locked plan
     return json({ order });
   } catch (error) {
     return publicError(error, 'status');

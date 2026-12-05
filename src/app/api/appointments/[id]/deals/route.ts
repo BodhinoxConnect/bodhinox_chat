@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 
 import { dealOptions } from '@/lib/appointments/deals';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, staffCaller } from '../../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, isId, json, staffCaller } from '../../_lib/http';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -15,7 +15,7 @@ export async function GET(request: Request, context: Context) {
     const caller = await staffCaller(request, { min: 'agent', permission: 'appointments.manage' });
     if (!isId(id)) throw new AppointmentError('not_found');
     const params = new URL(request.url).searchParams;
-    const result = await inTenant(caller, (tx) => dealOptions(tx, caller.accountId, id, { q: params.get('q'), after: params.get('after') }));
+    const result = await inTenantOpen(caller, (tx) => dealOptions(tx, caller.accountId, id, { q: params.get('q'), after: params.get('after') }));
     return json(result);
   } catch (error) {
     return appointmentErrorResponse(error);

@@ -4,8 +4,11 @@
  * Every handler: a live session (JWT + current membership + live session row),
  * Origin + CSRF proof on mutations (also enforced by the proxy), a minimum
  * role, the feature permission where it applies, and a withTenant
- * transaction that first checks the 'appointments' plan feature. Errors are
- * code-only; nothing echoes customer content.
+ * transaction. Creating a booking, rescheduling and configuration writes check
+ * the 'appointments' plan feature first (inTenant); reads and the actions that
+ * close an existing booking (cancel, outcome, notes, tasks) stay open on a
+ * locked plan (inTenantOpen) so customers already booked are not stranded.
+ * Errors are code-only; nothing echoes customer content.
  */
 import { NextResponse } from 'next/server';
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
@@ -51,6 +54,15 @@ export function inTenant<T>(caller: StaffCaller, work: (tx: TenantTransaction) =
     await requireFeature(tx, caller.accountId, 'appointments');
     return work(tx);
   });
+}
+
+/**
+ * A tenant transaction without the plan check: reads, and the actions on an
+ * existing booking that must keep working when appointments is locked.
+ * bookAppointment and rescheduleAppointment still check the plan themselves.
+ */
+export function inTenantOpen<T>(caller: StaffCaller, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+  return withTenant(caller.tenant, work);
 }
 
 /** Per-workspace burst limit for staff mutations; null when allowed. */
@@ -100,7 +112,8 @@ export function serviceJson<T extends { price_minor?: unknown }>(row: T) {
 }
 
 // ------------------------------------------------------------ configuration route factories
-// Reads: any member. Writes: admins with appointments.settings (RLS also requires admin).
+// Reads: any member, open on a locked plan. Writes: admins with appointments.settings (RLS also
+// requires admin), plan-gated.
 
 type Tx = TenantTransaction;
 type IdContext = { params: Promise<{ id: string }> };
@@ -116,7 +129,7 @@ export function configCollection<T>(spec: {
     GET: async (request: Request) => {
       try {
         const caller = await staffCaller(request, { min: 'viewer' });
-        const rows = await inTenant(caller, (tx) => spec.list(tx, caller.accountId, request));
+        const rows = await inTenantOpen(caller, (tx) => spec.list(tx, caller.accountId, request));
         return json({ [spec.key]: rows.map(map) });
       } catch (error) {
         return appointmentErrorResponse(error);

@@ -14,7 +14,7 @@ import { MeetingError } from '@/lib/meetings/types';
 import { recreateMeeting, useSuppliedLink as restoreSuppliedLink } from '@/lib/meetings/sync';
 import { getT } from '@/lib/i18n/translate';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, mutationLimit, readJson, staffCaller } from '../../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../../_lib/http';
 
 type Context = { params: Promise<{ id: string }> };
 const tm = getT('Validation.meetings');
@@ -29,14 +29,14 @@ export async function POST(request: Request, context: Context) {
     const body = (await readJson(request)) as Record<string, unknown> | null;
     const action = body && typeof body === 'object' ? body.action : null;
     if (action !== 'recreate' && action !== 'use_link') throw new AppointmentError('invalid');
-    // The appointment must be this workspace's (and the plan must include appointments) before any meeting work.
-    const exists = await inTenant(caller, async (tx) => (await tx.$queryRaw<{ id: string }[]>`
+    // The appointment must be this workspace's before any meeting work (open on a locked plan: existing booking).
+    const exists = await inTenantOpen(caller, async (tx) => (await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM appointments WHERE account_id=${caller.accountId}::uuid AND id=${id}::uuid`).length > 0);
     if (!exists) throw new AppointmentError('not_found');
     const actor = { accountId: caller.accountId, userId: caller.userId, role: caller.role };
     if (action === 'recreate') await recreateMeeting(actor, id);
     else await restoreSuppliedLink(actor, id);
-    await inTenant(caller, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    await inTenantOpen(caller, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${caller.accountId}::uuid,${caller.userId}::uuid,${`appointments.meeting.${action}`},${id},'{}'::jsonb)`);
     return json({ status: 'ok' });
   } catch (error) {

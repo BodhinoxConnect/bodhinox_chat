@@ -23,7 +23,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import {
-  apiRequest, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
+  apiRequest, canBook, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
   useFailureText, zonedStartIso, type Abilities, type AppointmentConfig, type ScheduleViewName,
 } from './shared';
 import { addDays, localDay, zoneLabel } from '@/lib/appointments/time';
@@ -314,12 +314,12 @@ export function ScheduleView({
 
       {rows && !failed && view === 'week' && !filters.needsOutcome && (
         <WeekGrid days={range.days} rows={rows} hours={hours} locationId={filters.locationId} today={today} staffName={staffName}
-          onOpen={onOpen} onSlot={abilities.manage ? onSlot : undefined} onMove={abilities.manage ? (m) => void move(m) : undefined}
+          onOpen={onOpen} onSlot={canBook(abilities) ? onSlot : undefined} onMove={canBook(abilities) ? (m) => void move(m) : undefined}
           stepFor={(a) => serviceStep.get(a.service_id) ?? 15} now={loadedAt} />
       )}
       {rows && !failed && listed && rows.length === 0 && (
         <EmptyState icon={CalendarDays} title={view === 'today' ? t('screen.noBookingsToday') : t('screen.noBookings')}
-          action={abilities.manage ? <Button type="button" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
+          action={canBook(abilities) ? <Button type="button" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
       )}
       {rows && !failed && listed && (view === 'today' && !filters.needsOutcome
         ? rows.length > 0 && <GroupedList>{rows.map((a) => row(a, true))}</GroupedList>

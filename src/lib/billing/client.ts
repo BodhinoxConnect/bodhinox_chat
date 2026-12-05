@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { authFetch } from '@/lib/auth/client';
 import { useAuth } from '@/hooks/use-auth';
 import type { Entitlements } from './entitlements';
-import type { Feature, LimitKey } from './entitlements-catalogue';
+import type { Feature, LimitKey, PlanTermsView } from './entitlements-catalogue';
 
 export type PlanView = Entitlements & { usage: Record<string, number> };
 
@@ -90,4 +90,37 @@ export function useLimitUsage(key: LimitKey, listed: number): { used: number; li
     seen.current = listed;
   }, [listed]);
   return limitUsage(plan, key);
+}
+
+// The live plan rows (priced plans, catalogue order), as the plan picker reads them. One request per page load.
+let catalogue: Promise<PlanTermsView[] | null> | null = null;
+
+function loadCatalogue(): Promise<PlanTermsView[] | null> {
+  if (!catalogue) {
+    catalogue = authFetch('/api/billing/prices', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ plans?: PlanTermsView[] }>) : null))
+      .then((body) => (Array.isArray(body?.plans) ? body.plans : null))
+      .catch(() => null)
+      .then((plans) => {
+        if (!plans) catalogue = null;
+        return plans;
+      });
+  }
+  return catalogue;
+}
+
+/** The lowest plan, in catalogue order, whose features include `feature`; null when none (or unknown). */
+export function lowestPlanWith(plans: readonly PlanTermsView[] | null | undefined, feature: Feature): string | null {
+  return plans?.find((plan) => plan.features[feature] === true)?.id ?? null;
+}
+
+/** The plan id that first includes `feature`, from the live plan rows; null while loading or unknown. */
+export function useLowestPlanWith(feature: Feature): string | null {
+  const [plans, setPlans] = useState<PlanTermsView[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadCatalogue().then((rows) => { if (live) setPlans(rows); });
+    return () => { live = false; };
+  }, []);
+  return lowestPlanWith(plans, feature);
 }

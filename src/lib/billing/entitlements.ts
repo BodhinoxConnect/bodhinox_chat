@@ -204,7 +204,11 @@ export function featureMessage(planName: string, feature: Feature): string {
 }
 
 export async function requireFeature(tx: TenantTransaction, accountId: string, feature: Feature): Promise<void> {
-  const e = await getEntitlements(tx, accountId);
+  assertFeature(await getEntitlements(tx, accountId), feature);
+}
+
+/** requireFeature against entitlements already read in this transaction (one read for several checks). */
+export function assertFeature(e: Entitlements, feature: Feature): void {
   if (!e.features[feature]) throw new PlanLimitError(featureMessage(e.planName, feature));
 }
 
@@ -218,9 +222,11 @@ export async function requireFeature(tx: TenantTransaction, accountId: string, f
  * Returns the usage after the action against the finite limit (for the 80% notice), or null
  * when the key is unlimited or nothing is added.
  */
-export async function requireRoomFor(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<LimitUse | null> {
+export async function requireRoomFor(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1,
+  known?: Entitlements): Promise<LimitUse | null> {
   if (!Number.isSafeInteger(adding) || adding < 0) throw new Error('adding must be a non-negative integer');
-  const e = await getEntitlements(tx, accountId);
+  // `known`: entitlements this transaction already read (saves a second plan lookup).
+  const e = known ?? await getEntitlements(tx, accountId);
   const limit = e.limits[key];
   if (limit === null || adding === 0) return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:${key}`}))`;
@@ -234,7 +240,11 @@ export interface LimitUse { used: number; limit: number; planName: string }
 
 /** Throws when `wanted` (the count after the action) would exceed the plan's limit; else returns it against a finite limit. */
 export async function requireWithinLimit(tx: TenantTransaction, accountId: string, key: LimitKey, wanted: number): Promise<LimitUse | null> {
-  const e = await getEntitlements(tx, accountId);
+  return assertWithinLimit(await getEntitlements(tx, accountId), key, wanted);
+}
+
+/** requireWithinLimit against entitlements already read in this transaction. */
+export function assertWithinLimit(e: Entitlements, key: LimitKey, wanted: number): LimitUse | null {
   const limit = e.limits[key];
   if (limit === null) return null;
   if (wanted > limit) throw new PlanLimitError(limitMessage(e.planName, key, limit));

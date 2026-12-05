@@ -53,7 +53,7 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { PlanLimitError, requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
+import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
@@ -257,9 +257,14 @@ export async function createBroadcast(
   let createdRows: { broadcast_id: string; recipient_id: string; contact_id: string }[];
   try {
     createdRows = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      await requireFeature(tx, accountId, 'broadcasts');
-      await requireWithinLimit(tx, accountId, 'campaign_recipients', deduped.length);
-      await requireCampaignSendRoom(tx, accountId, deduped.length);
+      // POST /api/v1/broadcasts is an API campaign: it needs api_campaigns as well as broadcasts,
+      // and click_tracking for a template with a tracked link button (as the campaign builder does).
+      const plan = await getEntitlements(tx, accountId);
+      assertFeature(plan, 'broadcasts');
+      assertFeature(plan, 'api_campaigns');
+      if (trackedButtonIndex(templateRow) >= 0) assertFeature(plan, 'click_tracking');
+      assertWithinLimit(plan, 'campaign_recipients', deduped.length);
+      await requireCampaignSendRoom(tx, accountId, deduped.length, plan);
       const rows = await tx.$queryRaw<{ broadcast_id: string; recipient_id: string; contact_id: string }[]>`
         SELECT broadcast_id::text, recipient_id::text, contact_id::text FROM create_broadcast_with_recipients(
           ${accountId}::uuid, ${auditUserId}::uuid, ${name || `API broadcast (${templateName})`},

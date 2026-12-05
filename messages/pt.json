@@ -2366,6 +2366,8 @@
       "toastDeleted": "Disparo excluído",
       "resumeTitle": "Alguns destinatários precisam de outra tentativa",
       "resumeStalledTitle": "Esta campanha parou no meio do caminho",
+      "heldPlanTitle": "Retida: seu plano não inclui campanhas",
+      "heldPlanHint": "Nada mais é enviado. Faça upgrade do plano e depois retome esta campanha para enviar o restante.",
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
       "resumePending": "Retomar envio ({count})",
@@ -7001,7 +7003,8 @@
         "dispatch_failed": "Algo deu errado",
         "no_agent": "Nenhum agente está ligado para este canal neste horário",
         "no_knowledge": "Nada no conhecimento correspondeu",
-        "workspace_ai_cap": "Limite mensal de tokens de IA atingido"
+        "workspace_ai_cap": "Limite mensal de tokens de IA atingido",
+        "plan_feature": "O plano não inclui respostas com IA"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -9297,6 +9300,9 @@
     "lockedTitle": "{feature} não está incluído no seu plano",
     "lockedBody": "Faça upgrade do plano para usar. Nada do que você já tem é excluído.",
     "lockedCta": "Ver planos",
+    "lockedIncludedIn": "Incluído no {plan} e superiores.",
+    "lockedNoticeBody": "O que você já tem continua aqui e funcionando. Faça upgrade para adicionar mais.",
+    "lockedAskAdmin": "Peça ao proprietário ou a um administrador do espaço de trabalho para fazer upgrade.",
     "unlimited": "Ilimitado",
     "included": "Incluído",
     "notIncluded": "Não incluído",
@@ -14270,7 +14276,8 @@
         "paused": {
           "manual": "Pausado",
           "creator_lost_access": "Pausado: o criador não é mais administrador. Crie um novo agendamento.",
-          "no_recipients": "Pausado: não restam destinatários"
+          "no_recipients": "Pausado: não restam destinatários",
+          "plan": "Pausado: seu plano não inclui mais relatórios avançados. Faça upgrade e depois retome."
         },
         "pause": "Pausar",
         "resume": "Retomar",

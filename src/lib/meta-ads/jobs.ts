@@ -2,6 +2,7 @@
 // worker loads Meta ads code only for its own jobs. Every tenant job runs
 // inside withJobScope (src/lib/jobs/handlers.ts), so Graph calls go through
 // leaseFetch and must never run inside an open database transaction.
+import { planIncludes } from '@/lib/billing/feature-gate';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { PAGE_WEBHOOK_PROVIDER } from './leads';
 
@@ -29,10 +30,22 @@ export async function handleMetaPageWebhookJob(payload: Record<string, unknown>,
   await prisma.$executeRaw`UPDATE webhook_receipts SET status='processed' WHERE id=${receiptId}::uuid`;
 }
 
+/**
+ * Jobs that act for the workspace on Meta and stop when the plan lacks meta_ads: they finish
+ * without doing anything (no throw, so no retries). Lead fetching and syncing, the ad object
+ * mirror and already-queued ad changes and creations keep running (inbound is never dropped;
+ * a change already sent must settle). Conversion events settle their own row as skipped
+ * (handleCapiEventJob), so nothing is left queued.
+ */
+export const PLAN_GATED_META_JOBS: ReadonlySet<string> = new Set([
+  'meta.ad_rules', 'meta.audience_sync', 'meta.deal_events', 'meta.insights_sync',
+]);
+
 /** Tenant-scoped meta.* jobs. */
 export async function handleMetaAdsJob(accountId: string, type: string, payload: Record<string, unknown>,
   attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
   if (payload.accountId !== undefined && payload.accountId !== accountId) throw new Error('Meta ads job tenant mismatch');
+  if (PLAN_GATED_META_JOBS.has(type) && !(await planIncludes(accountId, 'meta_ads'))) return;
   switch (type) {
     case 'meta.leadgen_fetch':
       return (await import('./leads')).handleLeadgenFetchJob(accountId, payload);

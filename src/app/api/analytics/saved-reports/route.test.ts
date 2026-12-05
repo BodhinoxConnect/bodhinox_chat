@@ -52,6 +52,8 @@ vi.mock('@/lib/analytics/saved-reports', async (original) => {
 import { SavedReportError } from '@/lib/analytics/saved-reports';
 import { ScheduleError } from '@/lib/analytics/report-schedules';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
+import { PlanLimitError } from '@/lib/billing/entitlements';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { GET as LIST, POST as CREATE } from './route';
 import { DELETE, PATCH } from './[id]/route';
 import { POST as DUPLICATE } from './[id]/duplicate/route';
@@ -99,6 +101,20 @@ describe('saved report routes', () => {
     await SCHEDULE(req('PUT', `/${R}/schedule`, { cadence: 'daily', hour_local: 9, minute_local: 15, recipients: ['u'] }), ctx);
     expect(h.calls.find((c) => c.fn === 'schedule')?.args).toEqual([R, { cadence: 'daily', hourLocal: 9, minuteLocal: 15, recipients: ['u'] }]);
     expect(h.calls.find((c) => c.fn === 'create')?.args).toEqual([{ name: 'Weekly' }]);
+  });
+
+  it('on a plan without advanced reports, still deletes a report and removes its schedule, and refuses the rest', async () => {
+    vi.mocked(requirePlanFeature).mockRejectedValue(new PlanLimitError('Advanced reports are not included in your plan.'));
+    try {
+      expect((await DELETE(req('DELETE', `/${R}`), ctx)).status).toBe(204);
+      expect((await UNSCHEDULE(req('DELETE', `/${R}/schedule`), ctx)).status).toBe(200);
+      expect((await CREATE(req('POST', '', { name: 'Weekly' }))).status).toBe(402);
+      expect((await PATCH(req('PATCH', `/${R}`, { name: 'X' }), ctx)).status).toBe(402);
+      expect((await SCHEDULE(req('PUT', `/${R}/schedule`, { cadence: 'daily', hour_local: 9, recipients: ['u'] }), ctx)).status).toBe(402);
+      expect(h.calls.map((c) => c.fn).sort()).toEqual(['delete', 'unschedule'].sort());
+    } finally {
+      vi.mocked(requirePlanFeature).mockReset();
+    }
   });
 
   it('streams an export as a private attachment and refuses an unknown format', async () => {

@@ -16,8 +16,9 @@ import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { FeatureLocked } from '@/components/billing/feature-locked';
-import { featureForPath } from '@/components/layout/sections';
-import { planAllows, usePlan } from '@/lib/billing/client';
+import { pageLockForPath } from '@/components/layout/sections';
+import { PageLoading } from '@/components/ui/page-loading';
+import { planAllows, usePlanState } from '@/lib/billing/client';
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
 
@@ -32,8 +33,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // The flow editor fills the screen in its legacy and per-channel locations.
   const flowEditor = /^(?:\/(?:whatsapp|instagram))?\/flows\/[^/]+$/.test(pathname);
   const t = useTranslations('DashboardShell');
-  const plan = usePlan();
-  const lockedFeature = featureForPath(pathname);
+  const { plan } = usePlanState();
+  const pageLock = pageLockForPath(pathname);
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -100,7 +101,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <TrialBanner />
           {/* The section's pages as tabs (none in the full-screen flow editor). */}
           {!flowEditor && <SectionTabs />}
-          {lockedFeature && !planAllows(plan, lockedFeature) ? <FeatureLocked feature={lockedFeature} /> : children}
+          {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
+              plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
+          {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
+            : plan === undefined ? <PageLoading />
+            : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>
+            : <FeatureLocked feature={pageLock.feature} />}
         </main>
       </div>
     </div>

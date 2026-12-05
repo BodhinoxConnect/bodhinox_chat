@@ -111,12 +111,11 @@ describe('GET /api/appointments', () => {
     expect(one.appointment).not.toHaveProperty('hold_code');
   });
 
-  it('validates the range and refuses unentitled workspaces with 402', async () => {
+  it('validates the range', async () => {
     expect((await GET(new Request('http://x/api/appointments?from=bad&to=2026-11-16T00:00:00Z'))).status).toBe(400);
     expect((await GET(new Request('http://x/api/appointments?from=2026-01-01T00:00:00Z&to=2026-12-01T00:00:00Z'))).status).toBe(400);
-    h.featureOk = false;
-    expect((await list()).status).toBe(402);
   });
+
 });
 
 describe('POST /api/appointments', () => {
@@ -196,5 +195,39 @@ describe('PATCH /api/appointments/[id] deal, refund record and completed deal mo
     h.role = 'viewer';
     expect((await patch({ action: 'deal', deal_id: ID })).status).toBe(403);
     expect(h.changes).toHaveLength(1);
+  });
+});
+
+describe('appointments on a plan without the feature', () => {
+  beforeEach(() => { h.featureOk = false; });
+
+  it('keeps existing bookings readable: the schedule and one appointment', async () => {
+    expect((await list()).status).toBe(200);
+    expect((await GET_ONE(new Request(`http://x/api/appointments/${APPT}`), { params: Promise.resolve({ id: APPT }) })).status).toBe(200);
+  });
+
+  it('still lets staff cancel and close a booking (completed, no-show, notes)', async () => {
+    expect((await patch({ action: 'cancel', expected_version: 2 })).status).toBe(200);
+    expect((await patch({ action: 'outcome', outcome: 'completed', expected_version: 2 })).status).toBe(200);
+    expect((await patch({ action: 'outcome', outcome: 'no_show', expected_version: 2 })).status).toBe(200);
+    expect((await patch({ action: 'details', outcome_note: 'done' })).status).toBe(200);
+    expect(h.changes.map((c) => c.fn)).toEqual(['cancel', 'outcome', 'moveDeal', 'outcome', 'moveDeal', 'details']);
+  });
+
+  it('refuses a new booking and a reschedule with 402, changing nothing', async () => {
+    expect((await post(good)).status).toBe(402);
+    expect((await patch({ action: 'reschedule', expected_version: 2, start_at: '2026-11-10T03:30:00Z' })).status).toBe(402);
+    expect(h.booked).toEqual([]);
+    expect(h.changes).toEqual([]);
+    expect(h.audits).toEqual([]);
+  });
+
+  it('still requires CSRF proof and the manage permission for the open actions', async () => {
+    h.mutationOk = false;
+    expect((await patch({ action: 'cancel', expected_version: 2 })).status).toBe(401);
+    h.mutationOk = true;
+    h.permissionOk = false;
+    expect((await patch({ action: 'cancel', expected_version: 2 })).status).toBe(403);
+    expect(h.changes).toEqual([]);
   });
 });

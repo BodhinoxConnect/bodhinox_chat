@@ -36,12 +36,16 @@ export function savedReportErrorResponse(error: unknown): NextResponse {
   throw error;
 }
 
-/** Signed in, admin or owner. Mutations also pass the origin/CSRF check and a per-member rate limit. */
-export async function adminSession(request: Request, mutation: boolean) {
+/**
+ * Signed in, admin or owner. Mutations also pass the origin/CSRF check and a per-member rate limit.
+ * `plan: false` skips only the advanced_reports check: deleting a saved report or its schedule
+ * stays allowed on a locked plan.
+ */
+export async function adminSession(request: Request, mutation: boolean, options: { plan?: boolean } = {}) {
   const session = await requireSession(request);
   if (mutation) await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
-  await requirePlanFeature(session, 'advanced_reports');
+  if (options.plan !== false) await requirePlanFeature(session, 'advanced_reports');
   const limit = await checkRateLimit(`analyticsSavedReports:${mutation ? 'write' : 'read'}:${session.userId}`, { limit: mutation ? 20 : 60, windowMs: 60_000 });
   return { session, limited: limit.success ? null : rateLimitResponse(limit) };
 }
