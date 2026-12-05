@@ -1,5 +1,5 @@
 // What an AI call cost (managed AI, cost accounting). Prices live in platform_ai_model_prices
-// (20270105000000_ai_usage_cost) in integer micro-USD per million tokens, each from its
+// (20270107000000_ai_usage_cost) in integer micro-USD per million tokens, each from its
 // effective_from on; the price in effect at the time of a call is stored with the call's
 // ai_usage_log row (cost_micro_usd plus the input/output price snapshot) and never recomputed.
 // A model with no price stores NULL cost: never a guess. Money is platform-only: the app role cannot

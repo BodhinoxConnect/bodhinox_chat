@@ -1,4 +1,4 @@
-// AI cost accounting on a real PostgreSQL (20270105000000_ai_usage_cost, managed AI PR 2): settleAi
+// AI cost accounting on a real PostgreSQL (20270107000000_ai_usage_cost, managed AI PR 2): settleAi
 // stores what a call cost at the price in effect (NULL without a price) and whose key paid; a
 // replayed source event writes its usage rows once; a failed settle never fails the reply;
 // knowledge embeddings write one 'embedding' row each and never touch credits or AI tokens;

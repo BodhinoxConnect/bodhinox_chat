@@ -1,4 +1,4 @@
--- Validates the ai_usage_log CHECKs 20270105000000_ai_usage_cost added NOT VALID. VALIDATE CONSTRAINT
+-- Validates the ai_usage_log CHECKs 20270107000000_ai_usage_cost added NOT VALID. VALIDATE CONSTRAINT
 -- holds SHARE UPDATE EXCLUSIVE, so usage logging keeps writing during the scan. Every existing row
 -- satisfies them (the new columns are NULL on old rows, and the mode list only widened). Additive.
 SET LOCAL lock_timeout = '5s';

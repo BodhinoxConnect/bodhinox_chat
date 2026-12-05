@@ -15,14 +15,14 @@
 --                    recomputed: prices change, history does not.
 --   input_price, output_price   the price used (micro-USD per million tokens), a snapshot; NULL when unknown.
 --   source_key, log_seq         the metered source event and the row's place in it, so a replayed event
---                    writes its rows once (unique index built CONCURRENTLY by 20270105000200).
+--                    writes its rows once (unique index built CONCURRENTLY by 20270107000200).
 --   mode 'embedding' knowledge indexing and search embeddings (never charged in credits or tokens).
--- The CHECKs are added NOT VALID (no table scan under the lock); 20270105000100 validates them.
+-- The CHECKs are added NOT VALID (no table scan under the lock); 20270107000100 validates them.
 --
 -- The app role reads ai_usage_log by column from now on: every column except the money and replay
 -- columns (cost_micro_usd, input_price, output_price, source_key, log_seq), so no workspace API or the
 -- browser data gateway can ever return what a call cost. Reads elsewhere name their columns.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270105000000_ai_usage_cost.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270107000000_ai_usage_cost.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE platform_ai_model_prices (

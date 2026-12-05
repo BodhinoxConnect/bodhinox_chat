@@ -776,7 +776,7 @@ model ai_usage_log {
   completion_tokens Int  @default(0)
   total_tokens Int  @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
-  // 20270105000000_ai_usage_cost: whose key paid, and what the call cost (platform-only; the app role cannot read these).
+  // 20270107000000_ai_usage_cost: whose key paid, and what the call cost (platform-only; the app role cannot read these).
   key_source String?
   cost_micro_usd BigInt?
   input_price BigInt?
@@ -786,10 +786,10 @@ model ai_usage_log {
   @@unique([account_id, id])
   // 20261111101000_ai_usage_log_created_index (built CONCURRENTLY by the SQL).
   @@index([created_at], map: "ai_usage_log_created_idx")
-  // 20270105000200_ai_usage_log_source_index: partial unique (WHERE source_key IS NOT NULL), built CONCURRENTLY by the SQL.
+  // 20270107000200_ai_usage_log_source_index: partial unique (WHERE source_key IS NOT NULL), built CONCURRENTLY by the SQL.
 }
 
-/// 20270105000000_ai_usage_cost: AI list prices, micro-USD per million tokens. Platform-only (worker reads).
+/// 20270107000000_ai_usage_cost: AI list prices, micro-USD per million tokens. Platform-only (worker reads).
 model platform_ai_model_prices {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   provider String
