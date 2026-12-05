@@ -24,6 +24,7 @@
 // is subscribed to that Page), then saveConnection with kind 'unified',
 // the encrypted token, client_business_id and config_id. The token never
 // reaches a browser API, a URL or a log.
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
@@ -104,6 +105,20 @@ export function readUnifiedState(secret: string, cookie: string | null | undefin
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------- diagnostics
+
+/**
+ * One log line per Unified Login outcome, so a failed connect can be traced: the step, our fixed code and
+ * Meta's error ids (HTTP status, code, subcode, type, fbtrace_id). Never a token, an account id, a username
+ * or Meta's message text.
+ */
+export function logUnified(event: string, fields: Record<string, unknown>, error?: unknown): void {
+  const meta = error instanceof MetaApiError
+    ? { metaHttpStatus: error.httpStatus, metaCode: error.code, metaSubcode: error.subcode, metaType: error.type, fbtraceId: error.fbtraceId }
+    : error === undefined ? {} : { errorName: error instanceof Error ? error.name : 'unknown' };
+  console.warn(`[instagram] unified ${event}`, JSON.stringify({ ...fields, ...meta }));
 }
 
 // ---------------------------------------------------------------- sealed pick cookie
@@ -202,21 +217,35 @@ export async function completeUnifiedLogin(actor: InstagramActor,
   if (!input.code || input.code.length > 2048 || !/^[A-Za-z0-9_.~#-]+$/.test(input.code)) throw new InstagramError('invalid_request');
   await requireEntitled(actor.accountId);
 
+  const pageConfig = state.configId === config.pageConfigId;
   let grant: UnifiedGrant;
   let accounts: AssignedInstagramAccount[];
+  let permissions: string[] = [];
+  let step = 'code_exchange';
   try {
     const { accessToken } = await exchangeUnifiedCode(config, input.code);
+    step = 'debug_token';
     const facts = await inspectUnifiedToken(config, accessToken);
+    permissions = [...facts.permissions];
+    step = 'client_business';
+    const clientBusinessId = await getClientBusinessId(accessToken);
     grant = {
       token: accessToken, tokenExpiresAt: facts.expiresAt?.getTime() ?? null,
-      scopes: scopesFromUnifiedPermissions(facts.permissions), clientBusinessId: await getClientBusinessId(accessToken),
-      configId: state.configId,
+      scopes: scopesFromUnifiedPermissions(facts.permissions), clientBusinessId, configId: state.configId,
     };
+    step = 'assigned_accounts';
     accounts = (await listAssignedInstagramAccounts(accessToken)).slice(0, MAX_CHOICES);
   } catch (error) {
-    throw metaFailure(error);
+    const failure = metaFailure(error);
+    logUnified('login_failed', { step, code: failure.code, pageConfig, permissions }, error);
+    throw failure;
   }
-  if (grant.scopes.length === 0 || accounts.length === 0) throw new InstagramError('instagram_permission_missing');
+  const summary = { pageConfig, permissions, scopes: grant.scopes, sharedAccounts: accounts.length, business: grant.clientBusinessId !== null };
+  if (grant.scopes.length === 0 || accounts.length === 0) {
+    logUnified('login_failed', { step: 'shared_accounts', code: 'instagram_permission_missing', ...summary });
+    throw new InstagramError('instagram_permission_missing');
+  }
+  logUnified('login_ok', summary);
   if (accounts.length === 1) return { instagramAccountId: await connectAssigned(actor, grant, accounts[0]) };
   return {
     pickCookie: sealUnifiedPick({
@@ -256,26 +285,42 @@ export async function connectUnifiedAccount(actor: InstagramActor,
 /** Cross-workspace check, plan room, webhook subscription, then saveConnection (kind 'unified'). */
 async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, account: AssignedInstagramAccount): Promise<string> {
   const owner = await ownerOf(actor.accountId, account.id);
-  if (owner && owner !== actor.accountId) throw new InstagramError('account_in_use');
+  if (owner && owner !== actor.accountId) {
+    logUnified('connect_failed', { step: 'owner_check', code: 'account_in_use' });
+    throw new InstagramError('account_in_use');
+  }
   // Pre-check the room before subscribing, so a full plan never subscribes; the transaction re-checks under its lock.
   await asWorker(actor.accountId, (tx) => requireRoomUnlessHeld(tx, actor.accountId, account.id))
-    .catch((error) => { throw error instanceof PlanLimitError ? new InstagramError('limit_reached') : error; });
+    .catch((error) => {
+      if (error instanceof PlanLimitError) {
+        logUnified('connect_failed', { step: 'plan_room', code: 'limit_reached' });
+        throw new InstagramError('limit_reached');
+      }
+      throw error;
+    });
 
   const dmReady = missingScopes(grant.scopes, 'dm').length === 0;
   const status: InstagramAccountStatus = dmReady ? 'active' : 'permission_missing';
   let subscribed = false;
   let page: FacebookPageLink | null = null;
+  let step = 'subscribe_account';
   if (dmReady) {
     try {
       await onConnection('unified', () => subscribe(account.id, grant.token, webhookFieldsFor(grant.scopes)));
       subscribed = true;
+      step = 'linked_page';
       page = await linkedPage(grant.token, account.id);
+      step = 'subscribe_page';
       if (page) await subscribePage(page.pageId, page.pageToken, UNIFIED_PAGE_FIELDS);
     } catch (error) {
       if (subscribed) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
-      throw metaFailure(error);
+      const failure = metaFailure(error);
+      logUnified('connect_failed', { step, code: failure.code }, error);
+      throw failure;
     }
   }
+  // A no-Page account is saved as connected, but Meta may not deliver its DMs: the line says which case this was.
+  logUnified('connect_ok', { status, subscribed, linkedPage: page !== null });
   const linked = page;
   return saveConnection(actor, {
     me: { userId: account.id, username: account.username, name: null },

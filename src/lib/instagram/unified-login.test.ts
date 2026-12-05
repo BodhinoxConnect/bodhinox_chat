@@ -317,6 +317,32 @@ describe('callback', () => {
     expect((error as InstagramError).code).toBe('instagram_token_invalid');
     expect(String((error as Error).message)).not.toContain('secret detail');
   });
+
+  it('logs each outcome with its step and Meta error ids, never the token, ids, usernames or Meta text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const lines = () => warn.mock.calls.map((call) => call.join(' '));
+    fetchMock.mockResolvedValue(json({ error: { message: `secret detail ${SUAT}`, code: 190, error_subcode: 463, fbtrace_id: 'Trace1' } }, 400));
+    await callback(goodState()).catch(() => undefined);
+    expect(lines().at(-1)).toContain('unified login_failed');
+    expect(lines().at(-1)).toContain('"step":"code_exchange"');
+    expect(lines().at(-1)).toContain('"metaCode":190');
+    expect(lines().at(-1)).toContain('"fbtraceId":"Trace1"');
+
+    meta({ accounts: [] });
+    await callback(goodState()).catch(() => undefined);
+    expect(lines().at(-1)).toContain('"step":"shared_accounts"');
+    expect(lines().at(-1)).toContain('"sharedAccounts":0');
+
+    meta();
+    await callback(goodState());
+    expect(lines().some((line) => line.includes('unified connect_ok'))).toBe(true);
+    for (const line of lines()) {
+      expect(line).not.toContain(SUAT);
+      expect(line).not.toContain('secret detail');
+      expect(line).not.toContain(IG_A);
+      expect(line).not.toContain(ACCOUNT);
+    }
+  });
 });
 
 describe('choice', () => {
