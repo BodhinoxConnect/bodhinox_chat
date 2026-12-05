@@ -16,7 +16,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface LifecycleChange {
   accountId: string;
   status: 'active' | 'admin_suspended';
-  blockManual: boolean;
+  /** null (not sent): keep the current value. */
+  blockManual: boolean | null;
   reason: string;
 }
 
@@ -32,7 +33,7 @@ export function parseLifecycleChange(body: unknown): LifecycleChange | null {
   if (typeof b.reason !== 'string') return null;
   const reason = b.reason.trim();
   if (reason.length < 10 || reason.length > 1000) return null;
-  return { accountId: b.accountId.toLowerCase(), status: b.status, blockManual: b.blockManual === true, reason };
+  return { accountId: b.accountId.toLowerCase(), status: b.status, blockManual: typeof b.blockManual === 'boolean' ? b.blockManual : null, reason };
 }
 
 /** Applies the change through crm_platform_set_lifecycle (both audit trails, owners and admins notified). */

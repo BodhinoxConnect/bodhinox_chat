@@ -15,10 +15,13 @@
 //     the same current version (409 preview_mismatch otherwise);
 //   - "Move subscribers to latest version" is a separate, audited action that
 //     names the version it moves to; workspaces then over a limit are brought
-//     within it by the existing downgrade archive (never deleted).
+//     within it by the existing downgrade archive (never deleted);
+//   - the archive runs in the worker ('billing.enforce_plan_limits'), queued in
+//     the same transaction as a move (each moved workspace) or a publish that
+//     tightens a saved-item limit (each workspace on the live row), never in
+//     the request.
 
 import { AuthError } from '@/lib/auth/errors';
-import { enforcePlanLimits } from '@/lib/billing/downgrade';
 import { DEFAULT_PLAN } from '@/lib/billing/entitlements';
 import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
@@ -136,20 +139,18 @@ export async function publishPlan(admin: PlatformAdmin, planId: string, raw: unk
 export interface MoveResult {
   version: number;
   moved: number;
-  /** Workspaces where items beyond the new limits were archived. */
+  /** Always 0 now: the archive runs in the background (archiveQueued). Kept for older clients. */
   archivedWorkspaces: number;
-  /**
-   * Workspaces whose archive step failed (rare: a database error). They are pinned already, so the
-   * gates enforce the new limits on additions; items already over them stay active until the next
-   * plan change of that workspace. Listed so an operator can follow up.
-   */
+  /** Always empty now (kept for older clients). */
   failedAccounts: string[];
+  /** Moved workspaces are brought within the new limits (archive, never delete) by jobs queued with the move. */
+  archiveQueued: boolean;
 }
 
 /**
  * Body { reason, version }: re-pins every granting subscriber of the plan to
- * `version`, which must still be the plan's current version, then brings each
- * moved workspace within the new limits (archive, never delete).
+ * `version`, which must still be the plan's current version; the same call
+ * queues the clean-up for each moved workspace (archive, never delete).
  */
 export async function moveSubscribers(admin: PlatformAdmin, planId: string, raw: unknown): Promise<MoveResult> {
   if (!isObject(raw)) throw new PlanDraftError('invalid_request');
@@ -161,18 +162,6 @@ export async function moveSubscribers(admin: PlatformAdmin, planId: string, raw:
   const pinned = await platformMovePlanSubscribers(plan.id, plan.currentVersion, admin.email, reason).catch((error: unknown) => {
     throw error instanceof PlatformDbError && error.platformCode === 'stale_version' ? new PlanDraftError('stale_version') : error;
   });
-  let archivedWorkspaces = 0;
-  const failedAccounts: string[] = [];
-  // Every granting subscriber on the version, not only the ones moved now: archiving is
-  // idempotent, so repeating a move finishes one an interrupted request left part-way.
-  for (const { accountId } of pinned) {
-    try {
-      const result = await enforcePlanLimits(accountId);
-      if (Object.values(result).some((r) => r.archived > 0)) archivedWorkspaces += 1;
-    } catch (error) {
-      failedAccounts.push(accountId);
-      console.error('Plan limits after move failed', error instanceof Error ? error.name : 'unknown');
-    }
-  }
-  return { version: plan.currentVersion, moved: pinned.filter((p) => p.changed).length, archivedWorkspaces, failedAccounts };
+  const moved = pinned.filter((p) => p.changed).length;
+  return { version: plan.currentVersion, moved, archivedWorkspaces: 0, failedAccounts: [], archiveQueued: moved > 0 };
 }

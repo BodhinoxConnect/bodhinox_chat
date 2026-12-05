@@ -30,7 +30,8 @@ const h = vi.hoisted(() => ({
     platformSupportDiagnostics: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111' })),
     platformSetLifecycle: vi.fn(async () => {}),
     platformOverview: vi.fn(async () => ({ total: 0 })),
-    platformSetSubscription: vi.fn(async (): Promise<unknown> => ({ changed: true, before: null, after: { plan_id: 'pro', status: 'active' } })),
+    platformSetSubscription: vi.fn(async (): Promise<unknown> => ({ changed: true, before: null, after: { plan_id: 'pro', status: 'active' },
+      archiveQueued: false, duplicate: false })),
     platformPlans: vi.fn(async () => []),
     platformPlanPrices: vi.fn(async () => []),
     platformReconciliationList: vi.fn(async () => []),
@@ -50,7 +51,7 @@ const h = vi.hoisted(() => ({
     platformEntitlements: vi.fn(async (): Promise<unknown> => ({
       plan: { id: 'free', name: 'Free', version: 3, features: { contact_export: false }, limits: { segments: 5 } },
       addons: {}, usage: { segments: 4 }, override: null })),
-    platformSetEntitlementOverrides: vi.fn(async () => ({ changed: true })),
+    platformSetEntitlementOverrides: vi.fn(async () => ({ changed: true, archiveQueued: false })),
   },
   /** The replay-protected authenticator check (src/lib/auth/mfa.ts). */
   checkMfa: vi.fn(async (_tx: unknown, _userId: string, code?: string): Promise<boolean> => {
@@ -79,7 +80,8 @@ vi.mock('@/lib/db/prisma', () => ({
   getPlatformPrisma: () => ({ $executeRaw: h.executeRaw }),
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
-vi.mock('@/lib/platform/db', () => ({ ...h.db, platformStaffRole: async () => h.staffRole }));
+vi.mock('@/lib/platform/db', async (original) => ({ ...h.db, platformStaffRole: async () => h.staffRole,
+  PlatformDbError: (await original<typeof import('@/lib/platform/db')>()).PlatformDbError }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
 vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa }));
 
@@ -135,8 +137,8 @@ const calls: [string, () => Promise<Response>][] = [
   ['team role', () => staffPATCH(send('PATCH', `/api/platform/team/${STAFF}`, { role: 'billing', reason: 'Moves to billing' }), params(STAFF))],
   ['team remove', () => staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, { reason: 'Left the company' }), params(STAFF))],
   ['demo', () => demoGET(req('/api/platform/demo'))],
-  ['demo create', () => demoPOST(req('/api/platform/demo', {}))],
-  ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', {}))],
+  ['demo create', () => demoPOST(req('/api/platform/demo', { reason: 'Prepare a sales demonstration' }))],
+  ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', { reason: 'Sales demo tomorrow morning' }))],
   ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
   ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
   ['entitlements', () => entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))],
@@ -215,7 +217,8 @@ describe('platform console routes', () => {
     expect((await supportPOST(req('/api/platform/support', { accountId: ACCOUNT, reason: 'x', minutes: 60, adminEmail: 'evil@x.y' }))).status).toBe(400);
     await lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'active', reason: 'Review finished, all clear' }));
     expect(h.assertMutation).toHaveBeenCalledTimes(3);
-    expect(h.db.platformSetLifecycle).toHaveBeenCalledWith({ accountId: ACCOUNT, status: 'active', blockManual: false, reason: 'Review finished, all clear', adminEmail: ADMIN });
+    // blockManual not sent: kept as it is (null), never cleared.
+    expect(h.db.platformSetLifecycle).toHaveBeenCalledWith({ accountId: ACCOUNT, status: 'active', blockManual: null, reason: 'Review finished, all clear', adminEmail: ADMIN });
     await diagnosticsGET(req(`/api/platform/support/${GRANT}/diagnostics`), params(GRANT));
     expect(h.db.platformSupportDiagnostics).toHaveBeenCalledWith(GRANT, ADMIN);
   });
@@ -233,7 +236,7 @@ describe('platform console routes', () => {
     }
   });
 
-  it('sets a subscription with the session email after the origin check, and archives only when the limits switch', async () => {
+  it('sets a subscription with the session email after the origin check; the clean-up is queued in SQL, never run here', async () => {
     const res = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT.toUpperCase()}/subscription`, SUBSCRIPTION), params(ACCOUNT.toUpperCase()));
     expect(res.status).toBe(200);
     expect(h.assertMutation).toHaveBeenCalledTimes(1);
@@ -241,13 +244,26 @@ describe('platform console routes', () => {
       accountId: ACCOUNT, adminEmail: ADMIN, reason: 'Paid by bank transfer', plan: 'pro', status: 'active', trialEndsAt: null,
       currentPeriodEnd: new Date('2099-01-31T23:59:59.000Z'),
       payment: { amountMinor: 118000, currency: 'INR', paidAt: new Date('2026-11-30T12:00:00.000Z'), reference: 'NEFT 123' },
+      acknowledgeProviderSubscription: false,
     });
-    // A first subscription row is not a switch (nothing it runs is archived for it).
+    expect(await res.json()).toMatchObject({ archived: null, archiveFailed: false, archiveQueued: false });
+    h.db.platformSetSubscription.mockResolvedValueOnce({ changed: true, before: { plan_id: 'pro', status: 'active' }, after: { plan_id: 'pro', status: 'cancelled' },
+      archiveQueued: true, duplicate: false });
+    const cancelled = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`,
+      { ...SUBSCRIPTION, status: 'cancelled', payment: null, acknowledgeProviderSubscription: true }), params(ACCOUNT));
+    expect(await cancelled.json()).toMatchObject({ changed: true, archived: null, archiveFailed: false, archiveQueued: true });
+    expect(h.db.platformSetSubscription).toHaveBeenLastCalledWith(expect.objectContaining({ acknowledgeProviderSubscription: true }));
     expect(h.enforcePlanLimits).not.toHaveBeenCalled();
-    h.db.platformSetSubscription.mockResolvedValueOnce({ changed: true, before: { plan_id: 'pro', status: 'active' }, after: { plan_id: 'pro', status: 'cancelled' } });
-    const cancelled = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, { ...SUBSCRIPTION, status: 'cancelled', payment: null }), params(ACCOUNT));
-    expect(await cancelled.json()).toMatchObject({ changed: true, archived: 2, archiveFailed: false });
-    expect(h.enforcePlanLimits).toHaveBeenCalledWith(ACCOUNT);
+    // The database's refusals keep their codes and statuses.
+    const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
+    for (const [code, status] of [['provider_subscription_live', 409], ['paid_until_required', 400]] as const) {
+      h.db.platformSetSubscription.mockRejectedValueOnce(new PlatformDbError(code));
+      const refused = await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, SUBSCRIPTION), params(ACCOUNT));
+      expect(refused.status, code).toBe(status);
+      expect((await refused.json()).code).toBe(code);
+    }
+    expect((await subscriptionPUT(put(`/api/platform/tenants/${ACCOUNT}/subscription`, { ...SUBSCRIPTION, acknowledgeProviderSubscription: 'yes' }),
+      params(ACCOUNT))).status).toBe(400);
   });
 
   it('refuses a subscription change that fails the origin/CSRF check', async () => {
@@ -325,9 +341,10 @@ describe('platform console routes', () => {
     await teamGET(req('/api/platform/team'));
     expect(h.db.platformStaffList).toHaveBeenCalledWith([ADMIN]);
     await staffPATCH(send('PATCH', `/api/platform/team/${STAFF.toUpperCase()}`, { role: 'billing', reason: 'Moves to billing' }), params(STAFF.toUpperCase()));
-    expect(h.db.platformStaffSetRole).toHaveBeenCalledWith({ adminEmail: ADMIN, id: STAFF, role: 'billing', reason: 'Moves to billing' });
+    // Owner flags come from PLATFORM_ADMIN_EMAILS on the server, never from the body.
+    expect(h.db.platformStaffSetRole).toHaveBeenCalledWith({ adminEmail: ADMIN, actorIsOwner: true, envOwner: true, id: STAFF, role: 'billing', reason: 'Moves to billing' });
     await staffDELETE(send('DELETE', `/api/platform/team/${STAFF}`, { reason: 'Left the company' }), params(STAFF));
-    expect(h.db.platformStaffRemove).toHaveBeenCalledWith({ adminEmail: ADMIN, id: STAFF, reason: 'Left the company' });
+    expect(h.db.platformStaffRemove).toHaveBeenCalledWith({ adminEmail: ADMIN, actorIsOwner: true, envOwner: true, id: STAFF, reason: 'Left the company' });
     expect(h.assertMutation).toHaveBeenCalledTimes(3);
     vi.clearAllMocks();
 
@@ -348,15 +365,21 @@ describe('platform console routes', () => {
     expect(reachedDatabase()).toBe(false);
   });
 
-  it('demo: created for the session user and email after the origin check; bodies must be empty', async () => {
-    expect((await demoPOST(req('/api/platform/demo', {}))).status).toBe(201);
-    expect(h.db.platformDemoCreate).toHaveBeenCalledWith(ADMIN, 'u1');
-    expect((await demoResetPOST(req('/api/platform/demo/reset', {}))).status).toBe(202);
-    expect(h.db.platformDemoReset).toHaveBeenCalledWith(ADMIN);
+  it('demo: created for the session user and email after the origin check; bodies carry only a reason', async () => {
+    expect((await demoPOST(req('/api/platform/demo', { reason: ' Prepare a sales demonstration ' }))).status).toBe(201);
+    expect(h.db.platformDemoCreate).toHaveBeenCalledWith(ADMIN, 'u1', 'Prepare a sales demonstration');
+    expect((await demoResetPOST(req('/api/platform/demo/reset', { reason: 'Sales demo tomorrow morning' }))).status).toBe(202);
+    expect(h.db.platformDemoReset).toHaveBeenCalledWith(ADMIN, 'Sales demo tomorrow morning');
     expect(h.assertMutation).toHaveBeenCalledTimes(2);
     vi.clearAllMocks();
-    expect((await demoPOST(req('/api/platform/demo', { ownerUserId: 'u2' }))).status).toBe(400);
-    expect((await demoResetPOST(req('/api/platform/demo/reset', { accountId: ACCOUNT }))).status).toBe(400);
+    for (const body of [{}, { reason: 'too short' }, { reason: 42 }, { reason: 'x'.repeat(501) }]) {
+      const res = await demoPOST(req('/api/platform/demo', body));
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe('reason_required');
+      expect((await (await demoResetPOST(req('/api/platform/demo/reset', body))).json()).code).toBe('reason_required');
+    }
+    expect((await demoPOST(req('/api/platform/demo', { reason: 'Prepare a sales demonstration', ownerUserId: 'u2' }))).status).toBe(400);
+    expect((await demoResetPOST(req('/api/platform/demo/reset', { reason: 'Sales demo tomorrow morning', accountId: ACCOUNT }))).status).toBe(400);
     expect((await demoPOST(new Request('https://crm.test/api/platform/demo', { method: 'POST' }))).status).toBe(400);
     expect(reachedDatabase()).toBe(false);
   });
@@ -402,6 +425,31 @@ describe('platform console routes', () => {
     expect(reachedDatabase()).toBe(false);
   });
 
+  it('delete workspace: a wrong name or a refused workspace is answered before the one-time code is used', async () => {
+    const call = () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT));
+    const base = await h.db.platformDeletionPreview();
+    vi.clearAllMocks();
+    for (const [preview, code, status] of [
+      [{ ...base, name: 'Acme Ltd' }, 'name_mismatch', 400],
+      [{ ...base, is_demo: true }, 'demo_workspace', 409],
+      [{ ...base, deletion_locked: true }, 'locked_workspace', 409],
+      [{ ...base, account_id: SESSION_ACCOUNT }, 'own_workspace', 409],
+      [{ ...base, live_subscription: true }, 'live_subscription', 409],
+      [null, 'unknown_account', 404],
+    ] as const) {
+      h.db.platformDeletionPreview.mockResolvedValueOnce(preview as never);
+      const res = await call();
+      expect(res.status, code).toBe(status);
+      expect((await res.json()).code).toBe(code);
+    }
+    expect(h.checkMfa).not.toHaveBeenCalled();
+    expect(h.db.platformDeleteWorkspace).not.toHaveBeenCalled();
+    // An existing order is no refusal: the database answers created=false after the code check.
+    h.db.platformDeletionPreview.mockResolvedValueOnce({ ...base, ordered: true, name: 'Renamed since' } as never);
+    expect((await call()).status).toBe(200);
+    expect(h.checkMfa).toHaveBeenCalledTimes(1);
+  });
+
   it('delete workspace: passes the database refusals through with their codes', async () => {
     const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
     for (const [code, status] of [['demo_workspace', 409], ['own_workspace', 409], ['live_subscription', 409], ['name_mismatch', 400],
@@ -428,21 +476,20 @@ describe('platform console routes', () => {
     expect((await entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))).status).toBe(404);
   });
 
-  it('set entitlements: session email after the origin check, exact body, archive only when an effective limit changes', async () => {
+  it('set entitlements: session email after the origin check, exact body; the clean-up is queued in SQL, never run here', async () => {
     const res = await entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT));
     expect(res.status).toBe(200);
     expect(h.assertMutation).toHaveBeenCalledTimes(1);
     expect(h.db.platformSetEntitlementOverrides).toHaveBeenCalledWith({ accountId: ACCOUNT, features: { contact_export: true },
       limits: { segments: 2, contacts: null }, expiresAt: new Date('2099-01-31T23:59:59.000Z'), adminEmail: ADMIN, reason: 'Pilot for a partner' });
-    // The mocked read did not change, so no limit changed and nothing ran.
-    expect(await res.json()).toMatchObject({ archived: null, archiveFailed: false });
-    expect(h.enforcePlanLimits).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ archived: null, archiveFailed: false, archiveQueued: false });
     const lowered = { plan: { id: 'free', name: 'Free', version: 3, features: {}, limits: { segments: 5 } }, addons: {}, usage: { segments: 4 },
       override: { features: {}, limits: { segments: 2 }, reason: 'Pilot for a partner', set_by_email: ADMIN, updated_at: '2026-12-04T00:00:00.000Z', expires_at: null } };
-    h.db.platformEntitlements.mockResolvedValueOnce(await h.db.platformEntitlements()).mockResolvedValueOnce(lowered).mockResolvedValueOnce(lowered);
+    h.db.platformEntitlements.mockResolvedValueOnce(await h.db.platformEntitlements()).mockResolvedValueOnce(lowered);
+    h.db.platformSetEntitlementOverrides.mockResolvedValueOnce({ changed: true, archiveQueued: true });
     const changed = await (await entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))).json();
-    expect(h.enforcePlanLimits).toHaveBeenCalledWith(ACCOUNT);
-    expect(changed).toMatchObject({ archived: 2, archiveFailed: false, override: { setByEmail: ADMIN, expiresAt: null } });
+    expect(h.enforcePlanLimits).not.toHaveBeenCalled();
+    expect(changed).toMatchObject({ archived: null, archiveFailed: false, archiveQueued: true, override: { setByEmail: ADMIN, expiresAt: null } });
     expect(changed.limits.find((l: { key: string }) => l.key === 'segments')).toMatchObject({ plan: 5, override: 2, effective: 2 });
     vi.clearAllMocks();
 

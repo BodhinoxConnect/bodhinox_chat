@@ -2,8 +2,9 @@
 //   (3..500) }: changes a staff member's role, audited 'staff.role_changed'. 200 { changed }.
 // DELETE /api/platform/team/:id (same checks) - { reason }: removes the staff member (their console
 //   access ends on their next request), audited 'staff.removed'. 200 { removed: true }.
-// Both: 400 invalid / reason_required; 404 unknown_staff (also env owners, who have no row);
-// 409 staff_self (nobody changes or removes their own access).
+// Both: 400 invalid / reason_required; 403 platform_forbidden (the caller lost super_admin meanwhile);
+// 404 unknown_staff (also env owners, who have no row); 409 staff_self (nobody changes or removes their
+// own access) / staff_last_super_admin (the last super_admin while no env owner is configured).
 
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';

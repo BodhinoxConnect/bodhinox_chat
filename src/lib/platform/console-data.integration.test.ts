@@ -200,6 +200,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     noSecrets(raw);
   });
 
+  it("ends the activity window on today in the workspace's own time zone (India time when unset or unknown)", async () => {
+    const today = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    expect((await getTenantActivity(onlyY, 7))!.to).toBe(today('Asia/Kolkata'));
+    // Kiritimati (UTC+14) and Pago Pago (UTC-11) are a day apart for most of every day.
+    for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+      await owner.query(`INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,$2)
+        ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone`, [onlyY, zone]);
+      expect((await getTenantActivity(onlyY, 7))!.to).toBe(today(zone));
+    }
+    await owner.query("UPDATE workspace_inbox_settings SET timezone='Not/AZone' WHERE account_id=$1", [onlyY]);
+    expect((await getTenantActivity(onlyY, 7))!.to).toBe(today('Asia/Kolkata'));
+  });
+
   it("lists a workspace's team with roles, sign-ins in that workspace and channel limits", async () => {
     const members = await getTenantMembers(mainX);
     expect(members!.map((m) => [m.userId, m.role, m.channelLimited])).toEqual([[ownerX, 'owner', false], [adminX, 'admin', false], [agentX, 'agent', true]]);

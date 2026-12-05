@@ -2,13 +2,18 @@
 // hold under concurrency (one active row per email, no change to your own row,
 // reason, audit) are in the crm_platform_staff_* definers; this file parses
 // bodies and keeps PLATFORM_ADMIN_EMAILS owners out of the table (they are
-// listed read-only and cannot be added, changed or removed here).
+// listed read-only and cannot be added, changed or removed here). A role change or
+// removal passes, from the server's PLATFORM_ADMIN_EMAILS only, whether the actor is
+// an env owner and whether any env owner exists: under the staff lock the database
+// re-checks that a non-owner actor is still an active super_admin (403
+// platform_forbidden) and refuses to demote or remove the last super_admin when there
+// is no env owner (409 staff_last_super_admin).
 
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { platformAdminEmails } from '@/lib/billing/prices';
 import type { PlatformAdmin, PlatformStaffRow } from '@/types/platform';
-import { platformStaffAdd, platformStaffList, platformStaffRemove, platformStaffSetRole } from './db';
+import { platformStaffAdd, platformStaffList, platformStaffRemove, platformStaffSetRole, type StaffActor } from './db';
 import { PLATFORM_ROLES } from './permissions';
 
 const reason = z.string().trim().min(3).max(500);
@@ -39,10 +44,16 @@ export async function addStaff(admin: PlatformAdmin, input: z.infer<typeof staff
   return platformStaffAdd({ adminEmail: admin.email, ...input });
 }
 
+/** Never from the request: the verified session email against the server's owner list. */
+function actor(admin: PlatformAdmin): StaffActor {
+  const owners = platformAdminEmails();
+  return { adminEmail: admin.email, actorIsOwner: owners.has(admin.email.trim().toLowerCase()), envOwner: owners.size > 0 };
+}
+
 export async function changeStaffRole(admin: PlatformAdmin, id: string, input: z.infer<typeof staffRoleSchema>): Promise<boolean> {
-  return platformStaffSetRole({ adminEmail: admin.email, id, ...input });
+  return platformStaffSetRole({ ...actor(admin), id, ...input });
 }
 
 export async function removeStaff(admin: PlatformAdmin, id: string, input: z.infer<typeof staffRemoveSchema>): Promise<void> {
-  await platformStaffRemove({ adminEmail: admin.email, id, reason: input.reason });
+  await platformStaffRemove({ ...actor(admin), id, reason: input.reason });
 }

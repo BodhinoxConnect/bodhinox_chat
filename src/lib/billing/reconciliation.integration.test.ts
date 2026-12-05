@@ -15,6 +15,7 @@ import { platformPlanPreview, PlatformDbError } from '@/lib/platform/db';
 import { resolveReconciliation } from '@/lib/platform/billing';
 import { moveSubscribers, previewPlan, publishPlan } from '@/lib/platform/plans';
 import { getEntitlements } from './entitlements';
+import { enforcePlanLimits } from './downgrade';
 import type { BillingProvider, BillingSubscription, BillingWebhookEvent, ProviderResult, ProviderSubscriptionState } from './provider';
 import { toSubscriptionStatus } from './provider';
 import { resetBillingReconcileScheduleForTests, runBillingReconcile, scheduleBillingReconcile } from './reconciliation';
@@ -155,7 +156,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('plan pinnin
     expect((await limitsOf(accountB)).limits.segments).toBe(2);
     expect((await sub(accountB)).version).toBe(1);
     const audit = await owner.query("SELECT detail FROM platform_audit_log WHERE action='plan.publish' AND target_ref=$1", [`${lo}:v2`]);
-    expect(audit.rows[0].detail).toMatchObject({ plan: lo, version: 2, previous_version: 1 });
+    // A tightened limit queues the clean-up for the live-row audience (empty here: B is pinned).
+    expect(audit.rows[0].detail).toMatchObject({ plan: lo, version: 2, previous_version: 1, archive_queued: true });
+    expect((await owner.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits'", [accountB])).rows[0].n).toBe(0);
   });
 
   it('a renewal of the same subscription keeps its pin', async () => {
@@ -181,8 +184,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('plan pinnin
     await expect(moveSubscribers(admin, lo, { reason: 'Align Low subscribers with v2', version: 1 })).rejects.toMatchObject({ code: 'stale_version' });
     expect((await sub(accountB)).version).toBe(1);
     const result = await moveSubscribers(admin, lo, { reason: 'Align Low subscribers with v2', version: 2 });
-    expect(result).toEqual({ version: 2, moved: 1, archivedWorkspaces: 1, failedAccounts: [] });
+    expect(result).toEqual({ version: 2, moved: 1, archivedWorkspaces: 0, failedAccounts: [], archiveQueued: true });
     expect((await sub(accountB)).version).toBe(2);
+    // The clean-up is queued in the move's transaction, not run in the request; the worker's run archives.
+    expect((await owner.query("SELECT status FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits'", [accountB])).rows)
+      .toEqual([{ status: 'pending' }]);
+    expect(await liveSegments(accountB)).toBe(2);
+    await enforcePlanLimits(accountB);
     expect(await liveSegments(accountB)).toBe(1);
     const tenantAudit = await owner.query("SELECT 1 FROM platform_audit_log WHERE action='plan.move_subscribers' AND target_ref=$1", [lo]);
     expect(tenantAudit.rowCount).toBe(1);

@@ -1,8 +1,9 @@
 // POST /api/platform/plans/{id}/move (platform admins only, recent MFA, origin checked) -
 //   body { reason (10-500 chars), version }. Moves every subscriber of the plan to its current
-//   version (which must equal `version`), audited; workspaces then over a limit have the extra
-//   segments, lists, flows and automations archived (never deleted). Never automatic.
-//   200 { version, moved, archivedWorkspaces, failedAccounts }; 400 reason_required,
+//   version (which must equal `version`), audited; the same database call queues a background job per
+//   moved workspace that archives the extra segments, lists, flows and automations (never deletes).
+//   Never automatic. 200 { version, moved, archivedWorkspaces: 0, failedAccounts: [], archiveQueued };
+//   400 reason_required,
 //   404 unknown_plan, 409 stale_version.
 
 import { NextResponse } from 'next/server';

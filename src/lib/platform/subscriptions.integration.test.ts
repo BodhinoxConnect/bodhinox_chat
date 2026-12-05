@@ -15,6 +15,7 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { runLifecycleSweep } from '@/lib/billing/subscriptions';
+import { enforcePlanLimits } from '@/lib/billing/downgrade';
 import type { PlatformAdmin, PlatformOverview } from '@/types/platform';
 import { platformOverview, platformSetSubscription } from './db';
 import { changeSubscription } from './subscription';
@@ -183,6 +184,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     await expect(set({ payment: { ...payment, paidAt: day(-400) } })).rejects.toMatchObject({ code: 'invalid_payment' });
     await expect(set({ payment: { ...payment, currency: 'inr' } })).rejects.toMatchObject({ code: 'invalid_payment' });
     await expect(set({ payment: { ...payment, amountMinor: 0 } })).rejects.toMatchObject({ code: 'invalid_payment' });
+    // A paid plan set active by hand needs its paid-until date (the sweep moves it on from there).
+    await expect(set({ currentPeriodEnd: null })).rejects.toMatchObject({ code: 'paid_until_required', status: 400 });
     // Nothing was written by any refusal.
     expect(await subRow(ids.none)).toBeUndefined();
     expect((await owner.query("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='subscription.admin_changed'", [ids.none])).rows[0].n).toBe(0);
@@ -194,7 +197,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const paidUntil = day(30);
     const result = await changeSubscription(ops, ids.none, { plan: big, status: 'active', trialEndsAt: null, currentPeriodEnd: paidUntil.toISOString(),
       reason: 'Paid by bank transfer', payment: { amountMinor: 118000, currency: 'INR', paidAt: day(-1).toISOString(), reference: ' NEFT 42 ' } });
-    expect(result).toMatchObject({ changed: true, archived: null, archiveFailed: false, after: { plan_id: big, status: 'active', plan_version: 1 } });
+    expect(result).toMatchObject({ changed: true, archived: null, archiveFailed: false, archiveQueued: false,
+      after: { plan_id: big, status: 'active', plan_version: 1 } });
     const row = await subRow(ids.none);
     const current = (await owner.query('SELECT v.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id=$1', [big])).rows[0].id;
     expect(row).toMatchObject({ plan_id: big, status: 'active', plan_version_id: current, provider: null, provider_subscription_id: null });
@@ -216,6 +220,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(await subRow(ids.paid)).toEqual(otherBefore);
     expect((await plan(ids.free)).planId).toBe('free');
 
+    // The same offline payment again (a double click, a retry): the first result, nothing written, even with a new reason.
+    const dup = await platformSetSubscription({ accountId: ids.none, adminEmail: ops.email, reason: 'Clicked save twice', plan: big, status: 'active',
+      trialEndsAt: null, currentPeriodEnd: day(60), payment: { amountMinor: 118000, currency: 'INR', paidAt: new Date(platformRow[0].detail.offline_payment.paid_at), reference: 'NEFT 42' } });
+    expect(dup).toMatchObject({ changed: true, duplicate: true, archiveQueued: false, after: { plan_id: big } });
+    expect(new Date((await subRow(ids.none)).current_period_end).getTime()).toBe(paidUntil.getTime());
+    expect((await owner.query("SELECT count(*)::int AS n FROM platform_audit_log WHERE target_account_id=$1 AND action='subscription.admin_changed'", [ids.none])).rows[0].n).toBe(1);
+
     // The same values again change and write nothing.
     const again = await changeSubscription(ops, ids.none, { plan: big, status: 'active', trialEndsAt: null, currentPeriodEnd: row.current_period_end.toISOString(),
       reason: 'Same values again', payment: null });
@@ -223,24 +234,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect((await owner.query("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='subscription.admin_changed'", [ids.none])).rows[0].n).toBe(1);
   });
 
-  it('downgrades with the existing archive, never deleting', async () => {
+  it('downgrades with the existing archive, queued in the same transaction and run by the worker, never deleting', async () => {
     const result = await changeSubscription(ops, ids.none, { plan: small, status: 'active', trialEndsAt: null, currentPeriodEnd: day(30).toISOString(),
       reason: 'Moved to the small plan', payment: null });
-    expect(result).toMatchObject({ changed: true, archived: 1, archiveFailed: false });
+    expect(result).toMatchObject({ changed: true, archived: null, archiveFailed: false, archiveQueued: true });
+    const jobs = (await owner.query("SELECT status, run_at <= now() AS due FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits'", [ids.none])).rows;
+    expect(jobs).toEqual([{ status: 'pending', due: true }]);
+    // Nothing archived in the request; the worker's run archives, and a second run changes nothing.
+    expect((await owner.query('SELECT count(*)::int AS n FROM segments WHERE account_id=$1 AND archived_at IS NOT NULL', [ids.none])).rows[0].n).toBe(0);
+    expect((await enforcePlanLimits(ids.none)).segments).toMatchObject({ archived: 1 });
+    expect((await enforcePlanLimits(ids.none)).segments).toMatchObject({ archived: 0, restored: 0 });
+    const detail = (await owner.query("SELECT detail FROM platform_audit_log WHERE target_account_id=$1 AND action='subscription.admin_changed' ORDER BY created_at DESC, id DESC LIMIT 1",
+      [ids.none])).rows[0].detail;
+    expect(detail.archive_queued).toBe(true);
     const segments = (await owner.query('SELECT archived_at IS NOT NULL AS archived FROM segments WHERE account_id=$1', [ids.none])).rows;
     expect(segments).toHaveLength(2);
     expect(segments.filter((s) => s.archived)).toHaveLength(1);
     expect((await plan(ids.none)).limits.segments).toBe(1);
   });
 
-  it('never changes provider ids on a provider-billed workspace', async () => {
-    await changeSubscription(ops, ids.provider, { plan: small, status: 'past_due', trialEndsAt: null, currentPeriodEnd: day(20).toISOString(),
-      reason: 'Customer asked to pause', payment: null });
+  it('never changes provider ids on a provider-billed workspace, and needs the admin to acknowledge the live provider subscription', async () => {
+    const change = { plan: small, status: 'past_due' as const, trialEndsAt: null, currentPeriodEnd: day(20).toISOString(), reason: 'Customer asked to pause', payment: null };
+    const before = await subRow(ids.provider);
+    await expect(changeSubscription(ops, ids.provider, change)).rejects.toMatchObject({ code: 'provider_subscription_live', status: 409 });
+    expect(await subRow(ids.provider)).toEqual(before);
+    expect((await owner.query("SELECT count(*)::int AS n FROM platform_audit_log WHERE target_account_id=$1 AND action='subscription.admin_changed'", [ids.provider])).rows[0].n).toBe(0);
+    await changeSubscription(ops, ids.provider, { ...change, acknowledgeProviderSubscription: true });
     const row = await subRow(ids.provider);
     expect(row).toMatchObject({ plan_id: small, status: 'past_due', provider: 'razorpay', provider_customer_id: `cust_${tag}`,
       provider_subscription_id: `sub_${tag}`, interval: 'month' });
     const detail = (await owner.query("SELECT detail FROM platform_audit_log WHERE target_account_id=$1 AND action='subscription.admin_changed'", [ids.provider])).rows[0].detail;
     expect(detail.has_provider_subscription).toBe(true);
+    expect(detail.acknowledged_provider_subscription).toBe(true);
   });
 
   it('keeps a manual change through the sweep until its paid-until runs out, then starts grace', async () => {

@@ -109,23 +109,16 @@ describe('move subscribers', () => {
     expect(h.move).not.toHaveBeenCalled();
   });
 
-  it('archives over-limit items for each moved workspace and lists any that failed', async () => {
-    h.move.mockResolvedValue([{ accountId: 'a1', changed: true }, { accountId: 'a2', changed: true }, { accountId: 'a3', changed: true }]);
-    h.enforce
-      .mockResolvedValueOnce({ segments: { archived: 2, restored: 0 }, lists: { archived: 0, restored: 0 } })
-      .mockResolvedValueOnce({ segments: { archived: 0, restored: 0 } })
-      .mockRejectedValueOnce(new Error('db'));
+  it('never archives in the request: the move queues the clean-up in its own transaction', async () => {
+    h.move.mockResolvedValue([{ accountId: 'a1', changed: true }, { accountId: 'a2', changed: true }, { accountId: 'a3', changed: false }]);
     const result = await moveSubscribers(admin, 'pro', { reason: 'Align with the new pro terms', version: 3 });
     expect(h.move).toHaveBeenCalledWith('pro', 3, admin.email, 'Align with the new pro terms');
-    expect(result).toEqual({ version: 3, moved: 3, archivedWorkspaces: 1, failedAccounts: ['a3'] });
-  });
-
-  it('re-runs the archive for workspaces an earlier move already pinned, counting only the new moves', async () => {
-    h.move.mockResolvedValue([{ accountId: 'a1', changed: false }, { accountId: 'a2', changed: true }]);
-    h.enforce.mockResolvedValue({ segments: { archived: 0, restored: 0 } });
-    const result = await moveSubscribers(admin, 'pro', { reason: 'Align with the new pro terms', version: 3 });
-    expect(h.enforce.mock.calls.map((c) => c[0])).toEqual(['a1', 'a2']);
-    expect(result.moved).toBe(1);
+    expect(result).toEqual({ version: 3, moved: 2, archivedWorkspaces: 0, failedAccounts: [], archiveQueued: true });
+    expect(h.enforce).not.toHaveBeenCalled();
+    // A repeated move (nothing newly moved) queues nothing more.
+    h.move.mockResolvedValue([{ accountId: 'a1', changed: false }]);
+    expect(await moveSubscribers(admin, 'pro', { reason: 'Align with the new pro terms', version: 3 }))
+      .toMatchObject({ moved: 0, archiveQueued: false });
   });
 
   it('maps a publish that landed between the check and the move to stale_version', async () => {
