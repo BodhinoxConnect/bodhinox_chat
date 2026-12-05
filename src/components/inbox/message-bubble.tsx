@@ -616,7 +616,8 @@ export function MessageBubble({
       <div
         onClick={toggleInfo}
         className={cn(
-          'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed',
+          'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
+          infoOpen && 'scale-[1.02]',
           isAgent
             ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-br-md'
             : 'bg-muted text-foreground rounded-bl-md'
@@ -658,9 +659,9 @@ export function MessageBubble({
           role="status"
           aria-hidden={!infoOpen}
           className={cn(
-            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
+            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
             isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
-            infoOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'
+            infoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-75 opacity-0'
           )}
         >
           <ul className="space-y-1.5">
