@@ -17346,7 +17346,9 @@
       "team": "Equipo",
       "demo": "Demo",
       "announcements": "Anuncios",
-      "ai": "Claves de IA"
+      "ai": "Claves de IA",
+      "aiUsage": "Uso y coste de IA",
+      "aiPrices": "Precios de IA"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -17804,6 +17806,15 @@
         "ai_settings": {
           "changed": "Claves o modelo de IA cambiados"
         },
+        "ai_price": {
+          "changed": "Precio de IA cambiado"
+        },
+        "ai_cost_alert": {
+          "changed": "Alerta de coste de IA cambiada"
+        },
+        "ai_usage": {
+          "exported": "Uso de IA exportado"
+        },
         "announcement": {
           "created": "Anuncio publicado",
           "ended": "Anuncio finalizado"
@@ -17857,7 +17868,7 @@
       "save": "Guardar",
       "roleHelp": {
         "super_admin": "Todo, incluido el equipo.",
-        "billing": "Suscriptores y auditoría, cambios de suscripción, planes y precios, conciliación de facturación.",
+        "billing": "Suscriptores y auditoría, cambios de suscripción, planes y precios, conciliación de facturación, uso y coste de IA (solo lectura).",
         "support": "Suscriptores y auditoría, suspender y reactivar, estado de integraciones, acceso de soporte."
       },
       "errors": {
@@ -18119,6 +18130,156 @@
         "ai_test_provider_error": "El proveedor devolvió un error. Revisa el nombre del modelo.",
         "ai_test_failed": "La llamada de prueba falló. No se guardó nada.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
+    "aiUsage": {
+      "title": "Uso y coste de IA",
+      "intro": "Lo que la IA le cuesta a la plataforma, por espacio de trabajo, modelo y día. Los días siguen la hora de la India. Los espacios de trabajo nunca ven estos importes.",
+      "rangeLabel": "Periodo",
+      "ranges": {
+        "7": "7 días",
+        "30": "30 días",
+        "90": "90 días",
+        "month": "Este mes"
+      },
+      "loadFailed": "No se pudo cargar el uso de IA.",
+      "emptyTitle": "Sin uso de IA en este periodo",
+      "emptyBody": "Los costes aparecen aquí cuando los espacios de trabajo usan respuestas, ayudantes o la base de conocimiento de IA.",
+      "none": "Nada en este periodo.",
+      "totals": {
+        "cost": "Coste",
+        "calls": "Llamadas de IA",
+        "tokens": "Tokens",
+        "credits": "Créditos de IA usados",
+        "perCredit": "{amount} por crédito",
+        "range": "Del {from} al {to}"
+      },
+      "unpriced": "{calls} llamadas no tenían precio cuando se hicieron, así que el coste mostrado es menor que el real.",
+      "unpricedLink": "Añadir los precios que faltan",
+      "unpricedRow": "Algunas llamadas no tenían precio",
+      "rowFacts": "{calls} llamadas · {tokens} tokens",
+      "creditsShort": "{credits} créditos",
+      "priceMissing": "Falta el precio",
+      "kind": {
+        "title": "Chat y embeddings",
+        "chat": "Chat (respuestas y ayudantes)",
+        "embedding": "Embeddings (base de conocimiento)"
+      },
+      "keySource": {
+        "title": "Qué clave pagó",
+        "platform": "Clave de Bodhinox",
+        "workspace": "Claves propias de los espacios",
+        "unknown": "Sin registrar (llamadas antiguas)"
+      },
+      "workspaces": {
+        "title": "Por espacio de trabajo",
+        "help": "El coste por crédito es el coste dividido entre los créditos de IA que usó el espacio."
+      },
+      "models": {
+        "title": "Por modelo"
+      },
+      "days": {
+        "title": "Por día"
+      },
+      "columns": {
+        "workspace": "Espacio de trabajo",
+        "plan": "Plan",
+        "credits": "Créditos",
+        "tokens": "Tokens",
+        "cost": "Coste",
+        "perCredit": "Coste por crédito",
+        "model": "Modelo",
+        "kind": "Tipo",
+        "calls": "Llamadas",
+        "day": "Día"
+      },
+      "csv": "Descargar CSV",
+      "csvBusy": "Preparando…",
+      "csvFailed": "No se pudo descargar el archivo. Inténtalo de nuevo.",
+      "csvRateLimited": "Demasiadas descargas. Inténtalo de nuevo en unos minutos.",
+      "alert": {
+        "title": "Alerta de coste diario",
+        "help": "Muestra los espacios de trabajo cuyo coste de IA en un día superó el importe que fijes.",
+        "loadFailed": "No se pudo cargar la alerta de coste.",
+        "threshold": "Más de {amount} al día",
+        "off": "Desactivada",
+        "offHelp": "No hay importe fijado, así que no se muestra ningún espacio.",
+        "noneAbove": "Ningún espacio superó el importe en este periodo.",
+        "lastChanged": "Último cambio de {email}",
+        "window": "Periodo",
+        "lastDays": "{days, plural, one {Hoy} other {Últimos # días}}",
+        "amount": "Importe por espacio y día (dólares estadounidenses)",
+        "amountHelp": "Por ejemplo, 25 para 25 $.",
+        "reason": "Motivo",
+        "reasonHelp": "Escribe un motivo de al menos 10 caracteres.",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "turnOff": "Desactivar",
+        "saved": "Guardado.",
+        "unchanged": "No ha cambiado nada.",
+        "errors": {
+          "failed": "No ha funcionado. Inténtalo de nuevo.",
+          "invalid": "Escribe un importe mayor que cero y un motivo.",
+          "invalid_ai_cost_alert": "Escribe un importe mayor que cero.",
+          "reason_required": "Escribe un motivo de al menos 10 caracteres.",
+          "rate_limited": "Demasiados cambios. Inténtalo de nuevo en un momento."
+        }
+      }
+    },
+    "aiPrices": {
+      "title": "Precios de IA",
+      "intro": "Lo que cuesta cada modelo de IA, en dólares estadounidenses por millón de tokens. Un precio nuevo se aplica a las llamadas desde ahora; las ya hechas conservan el coste con el que se registraron.",
+      "loadFailed": "No se pudieron cargar los precios de IA.",
+      "kinds": {
+        "chat": "Chat",
+        "embedding": "Embeddings"
+      },
+      "sources": {
+        "manual": "Fijado a mano",
+        "openrouter": "De OpenRouter"
+      },
+      "missing": {
+        "title": "Falta el precio",
+        "help": "Estos modelos se usaron en los últimos 30 días sin precio, así que su coste no se registró. Fija un precio para contar las llamadas nuevas.",
+        "calls": "{calls} llamadas"
+      },
+      "setPrice": "Fijar precio",
+      "table": {
+        "title": "Precios vigentes",
+        "help": "Por millón de tokens."
+      },
+      "columns": {
+        "model": "Modelo",
+        "kind": "Tipo",
+        "input": "Entrada",
+        "output": "Salida",
+        "since": "Desde"
+      },
+      "edit": "Editar",
+      "editor": {
+        "title": "Fijar un precio",
+        "help": "Usa el proveedor y el nombre del modelo tal como aparecen en el uso. El precio se aplica desde ahora."
+      },
+      "fields": {
+        "provider": "Proveedor",
+        "model": "Modelo",
+        "kind": "Tipo",
+        "input": "Precio de entrada (dólares por millón de tokens)",
+        "output": "Precio de salida (dólares por millón de tokens)",
+        "priceHelp": "Hasta 6 decimales, por ejemplo 0.15. Los embeddings no tienen precio de salida: escribe 0.",
+        "reason": "Motivo"
+      },
+      "reasonHelp": "Escribe un motivo de al menos 10 caracteres.",
+      "save": "Guardar precio",
+      "saving": "Guardando…",
+      "saved": "Precio guardado.",
+      "unchanged": "Ese ya es el precio.",
+      "errors": {
+        "failed": "No ha funcionado. Inténtalo de nuevo.",
+        "invalid": "Revisa el proveedor, el modelo, los precios y el motivo.",
+        "invalid_ai_price": "Revisa el proveedor, el modelo y los precios.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres.",
+        "rate_limited": "Demasiados cambios. Inténtalo de nuevo en un momento."
       }
     },
     "nearLimits": {
