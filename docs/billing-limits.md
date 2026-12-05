@@ -316,6 +316,9 @@ settling therefore under-meters (absorbed by the platform), never over-charges.
   is never recomputed when prices change. A model with no price stores NULL cost (never a
   guess). Workspaces never see money: the app role cannot read the cost columns or the price
   table, and `GET /api/ai/usage` returns credits and tokens only.
+  The platform console reads cost on **Platform → AI usage and cost** and sets prices on **AI
+  prices** (super admins; Billing reads), through `crm_platform_ai_*` functions only the console
+  role can call (managed AI PR 6).
 - A replayed source event writes its `ai_usage_log` rows once (`source_key`, `log_seq`), as it
   meters once. Writing the row never fails the reply: a failed settle or insert is logged
   (`usage_settle_failed`, `log_insert_failed`, `price_load_failed`) and the reply goes on.

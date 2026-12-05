@@ -17340,7 +17340,9 @@
       "team": "Team",
       "demo": "Demo",
       "announcements": "Announcements",
-      "ai": "AI keys"
+      "ai": "AI keys",
+      "aiUsage": "AI usage and cost",
+      "aiPrices": "AI prices"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17798,6 +17800,15 @@
         "ai_settings": {
           "changed": "AI keys or model changed"
         },
+        "ai_price": {
+          "changed": "AI price changed"
+        },
+        "ai_cost_alert": {
+          "changed": "AI cost alert changed"
+        },
+        "ai_usage": {
+          "exported": "AI usage exported"
+        },
         "announcement": {
           "created": "Announcement published",
           "ended": "Announcement ended"
@@ -17851,7 +17862,7 @@
       "save": "Save",
       "roleHelp": {
         "super_admin": "Everything, including the team.",
-        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation.",
+        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation, AI usage and cost (read only).",
         "support": "Subscribers and audit, suspend and reactivate, integration health, support access."
       },
       "errors": {
@@ -18119,6 +18130,156 @@
       "reindexHelp": "Their knowledge is embedded again with {model}, a few documents at a time. Until a workspace is done, its search uses keywords.",
       "reindexConfirm": "Type {model} to confirm",
       "reindexQueued": "Saved. Re-indexing {count, plural, one {# workspace} other {# workspaces}} has started."
+    },
+    "aiUsage": {
+      "title": "AI usage and cost",
+      "intro": "What AI cost the platform, by workspace, model and day. Days follow India time. Workspaces never see these amounts.",
+      "rangeLabel": "Period",
+      "ranges": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "month": "This month"
+      },
+      "loadFailed": "Could not load AI usage.",
+      "emptyTitle": "No AI use in this period",
+      "emptyBody": "Costs appear here once workspaces use AI replies, helpers or the knowledge base.",
+      "none": "Nothing in this period.",
+      "totals": {
+        "cost": "Cost",
+        "calls": "AI calls",
+        "tokens": "Tokens",
+        "credits": "AI credits used",
+        "perCredit": "{amount} per credit",
+        "range": "{from} to {to}"
+      },
+      "unpriced": "{calls} calls had no price when they were made, so the cost shown is lower than the real cost.",
+      "unpricedLink": "Add the missing prices",
+      "unpricedRow": "Some calls had no price",
+      "rowFacts": "{calls} calls · {tokens} tokens",
+      "creditsShort": "{credits} credits",
+      "priceMissing": "Price missing",
+      "kind": {
+        "title": "Chat and embeddings",
+        "chat": "Chat (replies and helpers)",
+        "embedding": "Embeddings (knowledge base)"
+      },
+      "keySource": {
+        "title": "Whose key paid",
+        "platform": "Bodhinox key",
+        "workspace": "Workspaces' own keys",
+        "unknown": "Not recorded (older calls)"
+      },
+      "workspaces": {
+        "title": "By workspace",
+        "help": "Cost per credit is the cost divided by the AI credits the workspace used."
+      },
+      "models": {
+        "title": "By model"
+      },
+      "days": {
+        "title": "By day"
+      },
+      "columns": {
+        "workspace": "Workspace",
+        "plan": "Plan",
+        "credits": "Credits",
+        "tokens": "Tokens",
+        "cost": "Cost",
+        "perCredit": "Cost per credit",
+        "model": "Model",
+        "kind": "Kind",
+        "calls": "Calls",
+        "day": "Day"
+      },
+      "csv": "Download CSV",
+      "csvBusy": "Preparing…",
+      "csvFailed": "Could not download the file. Try again.",
+      "csvRateLimited": "Too many downloads. Try again in a few minutes.",
+      "alert": {
+        "title": "Daily cost alert",
+        "help": "Lists workspaces whose AI cost on one day went above the amount you set.",
+        "loadFailed": "Could not load the cost alert.",
+        "threshold": "Above {amount} a day",
+        "off": "Off",
+        "offHelp": "No amount is set, so no workspace is listed.",
+        "noneAbove": "No workspace went above the amount in this period.",
+        "lastChanged": "Last changed by {email}",
+        "window": "Period",
+        "lastDays": "{days, plural, one {Today} other {Last # days}}",
+        "amount": "Amount per workspace per day (US dollars)",
+        "amountHelp": "For example 25 for $25.",
+        "reason": "Reason",
+        "reasonHelp": "Write a reason of at least 10 characters.",
+        "save": "Save",
+        "saving": "Saving…",
+        "turnOff": "Turn off",
+        "saved": "Saved.",
+        "unchanged": "Nothing changed.",
+        "errors": {
+          "failed": "That did not work. Try again.",
+          "invalid": "Enter an amount above zero and a reason.",
+          "invalid_ai_cost_alert": "Enter an amount above zero.",
+          "reason_required": "Write a reason of at least 10 characters.",
+          "rate_limited": "Too many changes. Try again shortly."
+        }
+      }
+    },
+    "aiPrices": {
+      "title": "AI prices",
+      "intro": "What each AI model costs, in US dollars per million tokens. A new price applies to calls from now on; calls already made keep the cost they were recorded with.",
+      "loadFailed": "Could not load AI prices.",
+      "kinds": {
+        "chat": "Chat",
+        "embedding": "Embeddings"
+      },
+      "sources": {
+        "manual": "Set by hand",
+        "openrouter": "From OpenRouter"
+      },
+      "missing": {
+        "title": "Price missing",
+        "help": "These models were used in the last 30 days without a price, so their cost was not recorded. Set a price so new calls are counted.",
+        "calls": "{calls} calls"
+      },
+      "setPrice": "Set price",
+      "table": {
+        "title": "Prices in effect",
+        "help": "Per million tokens."
+      },
+      "columns": {
+        "model": "Model",
+        "kind": "Kind",
+        "input": "Input",
+        "output": "Output",
+        "since": "Since"
+      },
+      "edit": "Edit",
+      "editor": {
+        "title": "Set a price",
+        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on."
+      },
+      "fields": {
+        "provider": "Provider",
+        "model": "Model",
+        "kind": "Kind",
+        "input": "Input price (US dollars per million tokens)",
+        "output": "Output price (US dollars per million tokens)",
+        "priceHelp": "Up to 6 decimals, for example 0.15. Embeddings have no output price: enter 0.",
+        "reason": "Reason"
+      },
+      "reasonHelp": "Write a reason of at least 10 characters.",
+      "save": "Save price",
+      "saving": "Saving…",
+      "saved": "Price saved.",
+      "unchanged": "That is already the price.",
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the provider, model, prices and reason.",
+        "invalid_ai_price": "Check the provider, model and prices.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "rate_limited": "Too many changes. Try again shortly."
+      }
     },
     "nearLimits": {
       "title": "Near a limit",

@@ -12,11 +12,11 @@ describe('platform permissions', () => {
     }
   });
 
-  it('billing: read, subscriptions, plans and billing; no lifecycle, health or support', () => {
-    expect(allowed('billing')).toEqual<PlatformPermission[]>(['read', 'subscriptions', 'plans', 'billing']);
+  it('billing: read, subscriptions, plans, billing and reading AI usage; no lifecycle, health, support or AI changes', () => {
+    expect(allowed('billing')).toEqual<PlatformPermission[]>(['read', 'subscriptions', 'plans', 'billing', 'ai_usage']);
   });
 
-  it('support: read, lifecycle, health and support; no subscriptions, plans or billing', () => {
+  it('support: read, lifecycle, health and support; no subscriptions, plans, billing or AI usage', () => {
     expect(allowed('support')).toEqual<PlatformPermission[]>(['read', 'lifecycle', 'health', 'support']);
   });
 
