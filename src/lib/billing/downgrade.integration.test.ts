@@ -6,7 +6,7 @@ import { loadSegmentFilter } from '@/lib/audience/segments';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { addonPacks, cancelAddon, listAddons, purchaseAddon, reconcilePendingAddons } from './addons';
-import { downgradeOverview, enforcePlanLimits, saveDowngradeSelection } from './downgrade';
+import { downgradeOverview, enforcePlanLimits, itemsInUse, saveDowngradeSelection } from './downgrade';
 import { PlanLimitError } from './entitlements';
 import { requireAiCreditRoom, requireStorageRoom } from './limits';
 import type { BillingProvider, ProviderResult } from './provider';
@@ -120,6 +120,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('usage limits, add-ons and d
     expect((await withTenant(admin, (tx) => downgradeOverview(tx, accountA))).selection).toEqual({ segments: [seg[0]], flows: [flow[0]], automations: [auto[1]] });
     const { rows } = await owner.query('SELECT count(*)::int AS n FROM segments WHERE account_id=$1 AND archived_at IS NOT NULL', [accountA]);
     expect(rows[0].n).toBe(0);
+  });
+
+  it('counts a draft testing on Instagram (test usernames only) as a live flow, as the publish gates do', async () => {
+    const draft = randomUUID();
+    await owner.query(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,test_numbers,test_usernames)
+      VALUES($1,$2,$3,'IG test','draft','manual','{}','{tester_one}')`, [draft, accountB, ownerB]);
+    try {
+      const items = await withTenant(otherOwner, (tx) => itemsInUse(tx, accountB, 'flows'));
+      expect(items).toEqual([expect.objectContaining({ id: draft, state: 'draft' })]);
+      const usage = await withTenant(otherOwner, (tx) => currentUsage(tx, accountB));
+      expect(usage.active_flows).toBe(1);
+    } finally {
+      await owner.query('DELETE FROM flows WHERE id=$1', [draft]);
+    }
   });
 
   it('keeps choices from agents and other workspaces', async () => {

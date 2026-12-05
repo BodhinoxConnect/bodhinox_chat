@@ -116,7 +116,9 @@ export async function itemsInUse(tx: TenantTransaction, accountId: string, kind:
     case 'flows':
       rows = await tx.$queryRaw<Row[]>`SELECT id::text, name, COALESCE(last_executed_at, updated_at) AS last_used,
           CASE WHEN status='active' THEN 'active' ELSE 'draft' END AS state
-        FROM flows WHERE account_id=${accountId}::uuid AND (status='active' OR (status='draft' AND cardinality(test_numbers)>0))
+        -- A testing draft (WhatsApp test numbers or Instagram test usernames) runs too, as the publish gates count it.
+        FROM flows WHERE account_id=${accountId}::uuid
+          AND (status='active' OR (status='draft' AND (cardinality(test_numbers)>0 OR cardinality(test_usernames)>0)))
         ORDER BY last_used DESC NULLS LAST, id`;
       break;
     case 'automations':
