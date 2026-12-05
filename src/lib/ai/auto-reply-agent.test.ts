@@ -10,6 +10,8 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 }));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
+  aiUnavailableReason: vi.fn(async (): Promise<string | null> => null),
+  recordDailySkip: vi.fn<(input: { reason: string }) => Promise<boolean>>(async () => true),
   buildConversationContext: vi.fn(),
   retrieveKnowledgeScored: vi.fn(),
   generateReply: vi.fn(),
@@ -25,14 +27,14 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: h.aiUnavailableReason }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledgeScored: h.retrieveKnowledgeScored }))
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./usage', () => ({ promptCharsOf: () => 0, usageLog: () => ({ totalTokens: 0 }) }))
 vi.mock('./budget', () => ({ reserveAi: async () => ({}), settleAi: async () => {}, failAi: async () => {}, releaseAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('./unanswered', () => ({ recordUnanswered: h.recordUnanswered }))
-vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent }))
+vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./agent-profile', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./agent-profile')>()),
   loadAgentProfileTx: h.loadAgentProfileTx,

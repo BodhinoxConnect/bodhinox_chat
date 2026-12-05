@@ -6,6 +6,8 @@ import type { AiConfig } from './types'
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
+  aiUnavailableReason: vi.fn(async (): Promise<string | null> => null),
+  recordDailySkip: vi.fn<(input: { reason: string }) => Promise<boolean>>(async () => true),
   buildConversationContext: vi.fn(),
   retrieveKnowledge: vi.fn(),
   loadCustomerContext: vi.fn(),
@@ -39,7 +41,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: h.aiUnavailableReason }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 // The tests keep handing back excerpts; the scored search wraps them.
 vi.mock('./knowledge', () => ({
@@ -55,7 +57,7 @@ vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./customer-context', () => ({ loadCustomerContext: h.loadCustomerContext }))
 // No ai_agents rows: the legacy single agent answers (auto-reply-agent.test.ts covers agent selection).
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
-vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent }))
+vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./budget', async () => {
   const { PlanLimitError } = await import('@/lib/billing/entitlements')
   class AiWorkspaceCapError extends PlanLimitError { constructor() { super('cap reached') } }
@@ -172,6 +174,8 @@ beforeEach(() => {
   h.settleAi.mockReset().mockResolvedValue(undefined)
   h.failAi.mockReset().mockResolvedValue(undefined)
   h.recordReplyEvent.mockReset().mockResolvedValue(undefined)
+  h.recordDailySkip.mockReset().mockResolvedValue(true)
+  h.aiUnavailableReason.mockReset().mockResolvedValue(null)
   h.state.conv = {
     id: 'conv-1',
     account_id: 'acct-1',
@@ -736,6 +740,51 @@ describe('dispatchInboundToAiReply — AI activity log', () => {
     h.state.conv!.assigned_agent_id = 'agent-9'
     await dispatchInboundToAiReply(ARGS)
     expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it('records a daily skip row ai_off when the master switch is off, ids and reason only, and sends nothing', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    h.aiUnavailableReason.mockResolvedValue('ai_off')
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).toHaveBeenCalledTimes(1)
+    expect(h.recordDailySkip.mock.calls[0]).toEqual([{ accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', reason: 'ai_off' }])
+  })
+
+  it('records not_configured when AI is on without a usable key', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    h.aiUnavailableReason.mockResolvedValue('not_configured')
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).toHaveBeenCalledWith(expect.objectContaining({ reason: 'not_configured' }))
+  })
+
+  it('records nothing for a workspace that never set AI up', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
+  })
+
+  it("records channel_off when both channel switches are off, or only this thread's channel", async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: false }))
+    await dispatchInboundToAiReply(ARGS)
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: true }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip.mock.calls.map((call) => call[0].reason)).toEqual(['channel_off', 'channel_off'])
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('records no skip row on a switched-off thread a person owns', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false }))
+    h.state.conv!.assigned_agent_id = 'agent-9'
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
+  })
+
+  it('records no skip row when the AI replies normally', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalled()
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
   })
 
   it('records one replied row with the question, reply, model and timing', async () => {

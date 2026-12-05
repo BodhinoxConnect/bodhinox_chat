@@ -5466,6 +5466,24 @@
       "saveFailed": "Failed to save default currency",
       "saveSuccess": "Default currency updated"
     },
+    "openRouterPicker": {
+      "title": "OpenRouter models",
+      "hint": "Prices are US dollars per million tokens, input / output, from OpenRouter. Free models may be slow or fail at busy times. Not listed? Type its ID in the model box.",
+      "loading": "Loading OpenRouter models…",
+      "unavailable": "The model list is unavailable right now. You can use the automatic free model or type a model ID; it is checked with a test call when you save.",
+      "search": "Search models",
+      "freeOnly": "Free only",
+      "free": "Free",
+      "automaticFree": "Automatic free model",
+      "mayBeSlow": "May be slow or fail",
+      "price": "{input} in · {output} out per 1M",
+      "context": "{tokens} tokens context",
+      "copyId": "Copy model ID {id}",
+      "copied": "Model ID copied.",
+      "copyFailed": "Could not copy the model ID.",
+      "noMatches": "No models match.",
+      "showing": "Showing {shown} of {total}. Search to narrow the list."
+    },
     "aiConfig": {
       "title": "Agent setup",
       "description": "Choose OpenAI, Anthropic, an OpenAI-compatible API, or Google Gemini. Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key. This powers AI drafts, auto-replies, and the Playground.",
@@ -5509,11 +5527,6 @@
       "removeSuccess": "AI configuration removed.",
       "removeFailed": "Failed to remove.",
       "providerOpenAiCompatible": "OpenAI-compatible API",
-      "freeModels": "Free models",
-      "automaticFreeModel": "Automatic free model (OpenRouter)",
-      "loadingFreeModels": "Loading available free models…",
-      "freeModelsUnavailable": "The model list is unavailable. You can still use openrouter/free or enter a current :free model ID above.",
-      "openRouterHint": "These choices use free models. Manual model IDs may have a price. Free models have rate and daily limits and may be temporarily unavailable. Your key is encrypted in account settings, never stored in source code.",
       "baseUrl": "Base URL",
       "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
       "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
@@ -7022,7 +7035,10 @@
         "no_agent": "No agent is on for this channel at this hour",
         "no_knowledge": "Nothing in knowledge matched",
         "workspace_ai_cap": "Monthly AI token cap reached",
-        "plan_feature": "Plan does not include AI replies"
+        "plan_feature": "Plan does not include AI replies",
+        "ai_off": "AI is switched off",
+        "channel_off": "AI replies are off for this channel",
+        "not_configured": "AI is not set up yet (no model or key)"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -13942,8 +13958,6 @@
       "keywordsPlaceholder": "refund, manager, complaint",
       "lowConfidence": "Hand off when the agent isn't sure",
       "lowConfidenceHint": "Questions it can't answer go to a person and appear in Learnings.",
-      "threshold": "Confidence needed to reply: {value}%",
-      "thresholdHint": "At 50% the agent's own judgement decides. Higher values also need a close match in the knowledge base and hand off more often. When nothing in the knowledge base matches, only the agent's own judgement decides.",
       "maxTurns": "Hand off after this many AI replies",
       "maxTurnsHint": "0 means no limit.",
       "noKnowledge": "Hand off when nothing in knowledge matches",
@@ -17349,7 +17363,8 @@
       "audit": "Platform audit",
       "team": "Team",
       "demo": "Demo",
-      "announcements": "Announcements"
+      "announcements": "Announcements",
+      "ai": "AI keys"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17804,6 +17819,9 @@
         "analytics": {
           "rate_cards_updated": "Message price list updated"
         },
+        "ai_settings": {
+          "changed": "AI keys or model changed"
+        },
         "announcement": {
           "created": "Announcement published",
           "ended": "Announcement ended"
@@ -18041,6 +18059,83 @@
         "reason_required": "Write a reason of at least 10 characters.",
         "unknown_plan": "One of the chosen plans no longer exists. Choose the plans again.",
         "unknown_announcement": "That announcement no longer exists.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "ai": {
+      "title": "AI keys and models",
+      "intro": "The platform's own AI provider, model and key, used when a workspace runs on Bodhinox AI. A key is never shown again after it is saved. Every change needs a reason and is recorded in the platform audit.",
+      "loadFailed": "Could not load the AI settings.",
+      "kinds": {
+        "chat": {
+          "title": "Chat model",
+          "help": "Writes replies and helper text."
+        },
+        "embedding": {
+          "title": "Embedding model",
+          "help": "Reads the knowledge base for search. It must return 1536 numbers per text."
+        }
+      },
+      "status": {
+        "active": "On",
+        "disabled": "Off"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "OpenAI-compatible (for example OpenRouter)"
+      },
+      "fields": {
+        "provider": "Provider",
+        "model": "Model",
+        "baseUrl": "Endpoint",
+        "newKey": "New key",
+        "keepPrevious": "Keep the old key working for",
+        "on": "On",
+        "reason": "Reason"
+      },
+      "keySet": "Key set, ends in …{hint}",
+      "keyNone": "No key set",
+      "keyEnv": "No key saved here; the server's environment key is used",
+      "previousKey": "Old key ending in …{hint} works until",
+      "lastChanged": "Last changed by {email},",
+      "keepKey": "Leave empty to keep the current key",
+      "keyHelp": "Saved encrypted. Only the last 4 characters are shown after saving.",
+      "keyNeededHelp": "A new provider or endpoint needs a new key; the saved key is never sent to a different endpoint.",
+      "baseUrlHelp": "The provider's API address, ending before /chat/completions.",
+      "keepHelp": "Calls already using the old key keep working while the new one takes over.",
+      "keep": {
+        "0": "Stop it now",
+        "1": "1 hour",
+        "24": "24 hours",
+        "72": "3 days",
+        "168": "7 days"
+      },
+      "onHelp": "Off: the platform has no key of this kind and the server's environment key is not used either.",
+      "reasonHelp": "Write a reason of at least 10 characters.",
+      "test": "Test",
+      "testing": "Testing…",
+      "testOk": "The test call worked.",
+      "save": "Save",
+      "saving": "Testing and saving…",
+      "saved": "Saved after a successful test call.",
+      "unchanged": "Nothing changed.",
+      "errors": {
+        "invalid": "Check the fields and try again.",
+        "invalid_ai_settings": "Check the fields and try again.",
+        "ai_key_required": "Enter a key: there is no saved key for this provider and endpoint.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "rate_limited": "Too many tries. Wait a minute.",
+        "ai_test_invalid_key": "The provider refused this key.",
+        "ai_test_rate_limited": "The provider is limiting requests. Try again shortly.",
+        "ai_test_timeout": "The provider took too long to answer.",
+        "ai_test_network": "The provider could not be reached.",
+        "ai_test_blocked_url": "This endpoint is not reachable from the server.",
+        "ai_test_invalid_base_url": "The endpoint is not a valid https address.",
+        "ai_test_embedding_dimensions": "This model does not return 1536 numbers per text, so the knowledge base cannot use it.",
+        "ai_test_ai_disabled": "AI is turned off on this deployment (AI_ENABLED).",
+        "ai_test_provider_error": "The provider returned an error. Check the model name.",
+        "ai_test_failed": "The test call failed. Nothing was saved.",
         "failed": "Something went wrong. Try again."
       }
     },
@@ -19631,6 +19726,30 @@
       "expireNow": "Expire now"
     }
   },
+  "AiConfidence": {
+    "label": "When should the AI answer?",
+    "choices": {
+      "answer_more": "Answer more",
+      "balanced": "Balanced",
+      "only_when_sure": "Only when sure"
+    },
+    "hints": {
+      "answer_more": "Answers whenever it found something useful. Fewest handovers.",
+      "balanced": "Answers when the reply is fairly well supported by your knowledge.",
+      "only_when_sure": "Answers only when your knowledge clearly supports the reply. More chats go to a person."
+    },
+    "outcome": {
+      "wouldSend": "Would send",
+      "lowScore": "Would hand to a person: answer not well supported by your knowledge",
+      "keyword": "Would hand to a person: the customer used a handover word",
+      "turns": "Would hand to a person: the AI reply limit was reached",
+      "noKnowledge": "Would hand to a person: nothing in your knowledge matched",
+      "noAnswer": "Would hand to a person: the AI did not know the answer",
+      "modelAsked": "Would hand to a person: the AI asked for a person",
+      "empty": "Would hand to a person: the AI wrote an empty reply",
+      "unsure": "Would hand to a person: the AI was unsure"
+    }
+  },
   "AiStudio": {
     "title": "AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
@@ -19786,11 +19905,6 @@
       "from": "From: {source}",
       "typing": "The agent is typing",
       "handoverReply": "I will bring in a teammate who can help with this. They will reply here shortly.",
-      "handoff": {
-        "keyword": "Handed to a person: the customer used a handover word",
-        "turns": "Handed to a person after the reply limit",
-        "unsure": "Handed to a person: the agent was unsure"
-      },
       "starters": {
         "sales1": "What does the annual plan cost?",
         "sales2": "Can I get a demo?",

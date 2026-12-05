@@ -1,5 +1,5 @@
 import { databaseAdmin } from './admin-client'
-import { loadAiConfig } from './config'
+import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { loadCustomerContext } from './customer-context'
@@ -16,9 +16,9 @@ import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from '
 import { promptCharsOf, usageLog } from './usage'
 import { AiWorkspaceCapError, chatTokenEstimate, failAi, releaseAi, reserveAi, settleAi, type AiReservation } from './budget'
 import { latestUserMessage, recentCustomerText } from './query'
-import { recordReplyEvent, type ReplyEventInput } from './reply-events'
+import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply-events'
 import type { ConfidenceReason } from './confidence'
-import type { ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
+import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { getSessionWindow } from '@/lib/inbox/session'
 import {
   conversationNumberDisconnected,
@@ -89,8 +89,9 @@ export const AI_REPLY_DEFERRED = 'deferred'
  * runner's contract: it owns its try/catch and NEVER throws — a failing
  * or slow LLM call must not affect the webhook's 200 to Meta.
  *
- * Eligibility gates (any → silent no-op):
- *   - AI off / auto-reply disabled for the account
+ * Eligibility gates (any → no reply):
+ *   - AI off / auto-reply disabled for the account (a 'skipped' activity row
+ *     ai_off, channel_off or not_configured, at most once a day per thread)
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
  *   - the per-conversation reply cap is reached
@@ -192,7 +193,14 @@ export async function dispatchInboundToAiReply(
     const config = await loadAiConfig(db, accountId)
     handoffAgentId = config?.handoffAgentId
     // Each channel has its own switch (checked below, from the conversation row).
-    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) { await unavailable(); return }
+    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) {
+      // The activity log says why the AI stayed quiet (once a day per thread), for a thread it would own.
+      const reason: DailySkipReason | null = config ? 'channel_off' : await aiUnavailableReason(db, accountId)
+      const conv = reason ? await eligible() : null
+      await unavailable()
+      if (conv && reason) await recordDailySkip({ accountId, conversationId, contactId, reason })
+      return
+    }
     // A plan without AI replies is treated like AI switched off: the message is already stored and routed.
     if (!(await planIncludes(accountId, 'ai_assistant'))) {
       console.info('[ai auto-reply] skipped', { reason: 'plan_feature' })
@@ -227,7 +235,11 @@ export async function dispatchInboundToAiReply(
     const conv = await eligible()
     if (!conv) return
     instagram = conv.channel === 'instagram'
-    if (!autoReplyOn(config, conv.channel)) { await unavailable(); return }
+    if (!autoReplyOn(config, conv.channel)) {
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
+      return
+    }
     gatePassed = true
     // The thread's number was disconnected: replies are refused, never sent from
     // another number. Stand down quietly (no handoff, no LLM call); the reason

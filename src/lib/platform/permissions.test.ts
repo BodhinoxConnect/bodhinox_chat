@@ -4,9 +4,9 @@ import { isPlatformRole, PLATFORM_PERMISSIONS, platformCan, type PlatformPermiss
 const allowed = (role: Parameters<typeof platformCan>[0]) => PLATFORM_PERMISSIONS.filter((p) => platformCan(role, p));
 
 describe('platform permissions', () => {
-  it('gives super_admin everything, and Team, Demo, entitlement overrides and announcements to super_admin only', () => {
+  it('gives super_admin everything, and Team, Demo, entitlement overrides, announcements and AI keys to super_admin only', () => {
     expect(allowed('super_admin')).toEqual([...PLATFORM_PERMISSIONS]);
-    for (const p of ['team', 'demo', 'entitlements', 'announcements'] as const) {
+    for (const p of ['team', 'demo', 'entitlements', 'announcements', 'ai_settings'] as const) {
       expect(platformCan('billing', p)).toBe(false);
       expect(platformCan('support', p)).toBe(false);
     }

@@ -5466,6 +5466,24 @@
       "saveFailed": "Error al guardar la moneda predeterminada",
       "saveSuccess": "Moneda predeterminada actualizada"
     },
+    "openRouterPicker": {
+      "title": "Modelos de OpenRouter",
+      "hint": "Los precios son dólares estadounidenses por millón de tokens, entrada / salida, según OpenRouter. Los modelos gratuitos pueden ser lentos o fallar en horas de mucho uso. ¿No aparece? Escribe su ID en el campo del modelo.",
+      "loading": "Cargando modelos de OpenRouter…",
+      "unavailable": "La lista de modelos no está disponible ahora. Puedes usar el modelo gratuito automático o escribir un ID de modelo; se comprueba con una llamada de prueba al guardar.",
+      "search": "Buscar modelos",
+      "freeOnly": "Solo gratuitos",
+      "free": "Gratis",
+      "automaticFree": "Modelo gratuito automático",
+      "mayBeSlow": "Puede ser lento o fallar",
+      "price": "{input} entrada · {output} salida por 1M",
+      "context": "Contexto de {tokens} tokens",
+      "copyId": "Copiar ID del modelo {id}",
+      "copied": "ID del modelo copiado.",
+      "copyFailed": "No se pudo copiar el ID del modelo.",
+      "noMatches": "Ningún modelo coincide.",
+      "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
+    },
     "aiConfig": {
       "title": "Configuración del agente",
       "description": "Elige OpenAI, Anthropic, una API compatible con OpenAI o Google Gemini. Gemini usa GEMINI_API_KEY del servidor; los otros proveedores usan la clave cifrada de la cuenta. Esto impulsa los borradores, las respuestas automáticas y el Playground.",
@@ -5509,11 +5527,6 @@
       "removeSuccess": "Configuración de IA eliminada.",
       "removeFailed": "Error al eliminar.",
       "providerOpenAiCompatible": "API compatible con OpenAI",
-      "freeModels": "Modelos gratuitos",
-      "automaticFreeModel": "Modelo gratuito automático (OpenRouter)",
-      "loadingFreeModels": "Cargando modelos gratuitos…",
-      "freeModelsUnavailable": "La lista no está disponible. Puede usar openrouter/free o introducir un modelo :free actual arriba.",
-      "openRouterHint": "Estas opciones usan modelos gratuitos. Los identificadores manuales pueden tener un precio. Los modelos gratuitos tienen límites y pueden no estar disponibles. La clave se cifra en la configuración, nunca en el código fuente.",
       "baseUrl": "URL base",
       "baseUrlHint": "URL base de la API compatible con OpenAI, por ejemplo https://api.groq.com/openai/v1. /chat/completions se añade automáticamente, salvo que incluyas esa ruta.",
       "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI.",
@@ -7022,7 +7035,10 @@
         "no_agent": "Ningún agente está activo para este canal a esta hora",
         "no_knowledge": "Nada del conocimiento coincidió",
         "workspace_ai_cap": "Límite mensual de tokens de IA alcanzado",
-        "plan_feature": "El plan no incluye respuestas con IA"
+        "plan_feature": "El plan no incluye respuestas con IA",
+        "ai_off": "La IA está desactivada",
+        "channel_off": "Las respuestas con IA están desactivadas en este canal",
+        "not_configured": "La IA aún no está configurada (sin modelo ni clave)"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -13942,8 +13958,6 @@
       "keywordsPlaceholder": "reembolso, gerente, queja",
       "lowConfidence": "Traspasar cuando el agente no esté seguro",
       "lowConfidenceHint": "Las preguntas que no puede responder pasan a una persona y aparecen en Aprendizajes.",
-      "threshold": "Confianza necesaria para responder: {value} %",
-      "thresholdHint": "Al 50 % decide el propio criterio del agente. Los valores más altos exigen además una coincidencia cercana en la base de conocimiento y traspasan con más frecuencia. Si nada de la base de conocimiento coincide, decide solo el criterio del agente.",
       "maxTurns": "Traspasar después de esta cantidad de respuestas de la IA",
       "maxTurnsHint": "0 significa sin límite.",
       "noKnowledge": "Pasar a una persona cuando nada del conocimiento coincide",
@@ -17349,7 +17363,8 @@
       "audit": "Auditoría de la plataforma",
       "team": "Equipo",
       "demo": "Demo",
-      "announcements": "Anuncios"
+      "announcements": "Anuncios",
+      "ai": "Claves de IA"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -17804,6 +17819,9 @@
         "analytics": {
           "rate_cards_updated": "Lista de precios de mensajes actualizada"
         },
+        "ai_settings": {
+          "changed": "Claves o modelo de IA cambiados"
+        },
         "announcement": {
           "created": "Anuncio publicado",
           "ended": "Anuncio finalizado"
@@ -18041,6 +18059,83 @@
         "reason_required": "Escribe un motivo de al menos 10 caracteres.",
         "unknown_plan": "Uno de los planes elegidos ya no existe. Vuelve a elegir los planes.",
         "unknown_announcement": "Ese anuncio ya no existe.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
+    "ai": {
+      "title": "Claves y modelos de IA",
+      "intro": "El proveedor, modelo y clave de IA propios de la plataforma, usados cuando un espacio de trabajo funciona con Bodhinox AI. Una clave no se vuelve a mostrar después de guardarla. Cada cambio necesita un motivo y queda registrado en la auditoría de la plataforma.",
+      "loadFailed": "No se pudieron cargar los ajustes de IA.",
+      "kinds": {
+        "chat": {
+          "title": "Modelo de chat",
+          "help": "Escribe respuestas y textos de ayuda."
+        },
+        "embedding": {
+          "title": "Modelo de embeddings",
+          "help": "Lee la base de conocimiento para la búsqueda. Debe devolver 1536 números por texto."
+        }
+      },
+      "status": {
+        "active": "Activado",
+        "disabled": "Desactivado"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "Compatible con OpenAI (por ejemplo OpenRouter)"
+      },
+      "fields": {
+        "provider": "Proveedor",
+        "model": "Modelo",
+        "baseUrl": "Endpoint",
+        "newKey": "Clave nueva",
+        "keepPrevious": "Mantener la clave anterior activa durante",
+        "on": "Activado",
+        "reason": "Motivo"
+      },
+      "keySet": "Clave guardada, termina en …{hint}",
+      "keyNone": "No hay clave",
+      "keyEnv": "No hay clave guardada aquí; se usa la clave del entorno del servidor",
+      "previousKey": "La clave anterior que termina en …{hint} funciona hasta",
+      "lastChanged": "Último cambio por {email},",
+      "keepKey": "Déjalo vacío para mantener la clave actual",
+      "keyHelp": "Se guarda cifrada. Después de guardar solo se muestran los últimos 4 caracteres.",
+      "keyNeededHelp": "Un proveedor o endpoint nuevo necesita una clave nueva; la clave guardada nunca se envía a otro endpoint.",
+      "baseUrlHelp": "La dirección de la API del proveedor, sin /chat/completions al final.",
+      "keepHelp": "Las llamadas que ya usan la clave anterior siguen funcionando mientras entra la nueva.",
+      "keep": {
+        "0": "Detenerla ahora",
+        "1": "1 hora",
+        "24": "24 horas",
+        "72": "3 días",
+        "168": "7 días"
+      },
+      "onHelp": "Desactivado: la plataforma no tiene clave de este tipo y tampoco se usa la clave del entorno del servidor.",
+      "reasonHelp": "Escribe un motivo de al menos 10 caracteres.",
+      "test": "Probar",
+      "testing": "Probando…",
+      "testOk": "La llamada de prueba funcionó.",
+      "save": "Guardar",
+      "saving": "Probando y guardando…",
+      "saved": "Guardado tras una llamada de prueba correcta.",
+      "unchanged": "No cambió nada.",
+      "errors": {
+        "invalid": "Revisa los campos e inténtalo de nuevo.",
+        "invalid_ai_settings": "Revisa los campos e inténtalo de nuevo.",
+        "ai_key_required": "Introduce una clave: no hay clave guardada para este proveedor y endpoint.",
+        "reason_required": "Escribe un motivo de al menos 10 caracteres.",
+        "rate_limited": "Demasiados intentos. Espera un minuto.",
+        "ai_test_invalid_key": "El proveedor rechazó esta clave.",
+        "ai_test_rate_limited": "El proveedor está limitando las solicitudes. Inténtalo en breve.",
+        "ai_test_timeout": "El proveedor tardó demasiado en responder.",
+        "ai_test_network": "No se pudo conectar con el proveedor.",
+        "ai_test_blocked_url": "Este endpoint no es accesible desde el servidor.",
+        "ai_test_invalid_base_url": "El endpoint no es una dirección https válida.",
+        "ai_test_embedding_dimensions": "Este modelo no devuelve 1536 números por texto, así que la base de conocimiento no puede usarlo.",
+        "ai_test_ai_disabled": "La IA está desactivada en este despliegue (AI_ENABLED).",
+        "ai_test_provider_error": "El proveedor devolvió un error. Revisa el nombre del modelo.",
+        "ai_test_failed": "La llamada de prueba falló. No se guardó nada.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     },
@@ -19631,6 +19726,30 @@
       "expireNow": "Caducar ahora"
     }
   },
+  "AiConfidence": {
+    "label": "¿Cuándo debe responder la IA?",
+    "choices": {
+      "answer_more": "Responder más",
+      "balanced": "Equilibrado",
+      "only_when_sure": "Solo si está segura"
+    },
+    "hints": {
+      "answer_more": "Responde siempre que encuentra algo útil. Menos traspasos.",
+      "balanced": "Responde cuando tu conocimiento respalda bastante bien la respuesta.",
+      "only_when_sure": "Responde solo cuando tu conocimiento respalda claramente la respuesta. Más chats pasan a una persona."
+    },
+    "outcome": {
+      "wouldSend": "Se enviaría",
+      "lowScore": "Pasaría a una persona: la respuesta no está bien respaldada por tu conocimiento",
+      "keyword": "Pasaría a una persona: el cliente usó una palabra de traspaso",
+      "turns": "Pasaría a una persona: se alcanzó el límite de respuestas de la IA",
+      "noKnowledge": "Pasaría a una persona: nada de tu conocimiento coincidió",
+      "noAnswer": "Pasaría a una persona: la IA no sabía la respuesta",
+      "modelAsked": "Pasaría a una persona: la IA pidió una persona",
+      "empty": "Pasaría a una persona: la IA escribió una respuesta vacía",
+      "unsure": "Pasaría a una persona: la IA no estaba segura"
+    }
+  },
   "AiStudio": {
     "title": "IA",
     "description": "Agentes que responden por ti, lo que saben y qué tan bien lo están haciendo.",
@@ -19786,11 +19905,6 @@
       "from": "Fuente: {source}",
       "typing": "El agente está escribiendo",
       "handoverReply": "Voy a llamar a un compañero que puede ayudarte con esto. Te responderá aquí en breve.",
-      "handoff": {
-        "keyword": "Pasado a una persona: el cliente usó una palabra de traspaso",
-        "turns": "Pasado a una persona tras el límite de respuestas",
-        "unsure": "Pasado a una persona: el agente no estaba seguro"
-      },
       "starters": {
         "sales1": "¿Cuánto cuesta el plan anual?",
         "sales2": "¿Puedo ver una demostración?",
