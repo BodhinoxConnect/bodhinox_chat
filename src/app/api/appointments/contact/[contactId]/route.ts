@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 import { clampLimit, contactBookings } from '@/lib/appointments/contact-bookings';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, staffCaller } from '../../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, isId, json, staffCaller } from '../../_lib/http';
 
 type Context = { params: Promise<{ contactId: string }> };
 
@@ -21,7 +21,7 @@ export async function GET(request: Request, context: Context) {
     const limit = clampLimit(params.get('limit'));
     if (kind !== null && kind !== 'upcoming' && kind !== 'past') throw new AppointmentError('invalid');
     if (!kind && params.get('cursor')) throw new AppointmentError('invalid');
-    const result = await inTenant(caller, async (tx) => {
+    const result = await inTenantOpen(caller, async (tx) => {
       if (kind) return contactBookings(tx, caller.accountId, contactId, { kind, limit, cursor: params.get('cursor') });
       const upcoming = await contactBookings(tx, caller.accountId, contactId, { kind: 'upcoming', limit });
       const past = await contactBookings(tx, caller.accountId, contactId, { kind: 'past', limit });

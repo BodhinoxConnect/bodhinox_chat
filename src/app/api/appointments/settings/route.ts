@@ -9,12 +9,12 @@ export const runtime = 'nodejs';
 import { getSettings, saveSettings } from '@/lib/appointments/config';
 import { getCompletedDealStage, setCompletedDealStage } from '@/lib/appointments/deals';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, mutationLimit, readJson, staffCaller } from '../_lib/http';
+import { appointmentErrorResponse, inTenant, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../_lib/http';
 
 export async function GET(request: Request) {
   try {
     const caller = await staffCaller(request, { min: 'viewer' });
-    const settings = await inTenant(caller, async (tx) => ({
+    const settings = await inTenantOpen(caller, async (tx) => ({
       ...(await getSettings(tx, caller.accountId)),
       completed_deal_stage_id: await getCompletedDealStage(tx, caller.accountId),
     }));

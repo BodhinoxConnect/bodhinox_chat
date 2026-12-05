@@ -8,7 +8,8 @@
  *   resolved through the SECURITY DEFINER lookups with the worker client. All
  *   tenant work runs in withTenant(role 'owner') on the worker client.
  * - An unknown or inactive page or token, a workspace without the
- *   appointments feature and a suspended workspace all get the same plain 404.
+ *   appointments feature (except an existing booking's manage view, cancel and
+ *   calendar file) and a suspended workspace all get the same plain 404.
  * - Responses are code-only and never cached; logs carry no slug, token, code,
  *   phone or name.
  */
@@ -116,10 +117,17 @@ export async function resolveToken(token: string): Promise<TokenRef | null> {
 /**
  * Tenant work for an anonymous caller: worker client, owner role, and the
  * plan feature plus the suspension check first (both become the plain 404).
+ * `plan: false` skips only the plan check, for the manage link's view, cancel
+ * and calendar file: a booking made before the plan changed stays reachable.
+ * New bookings and reschedules keep it (rescheduleAppointment checks too).
  */
-export function inPublicTenant<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+export function inPublicTenant<T>(
+  accountId: string,
+  work: (tx: TenantTransaction) => Promise<T>,
+  options: { plan?: boolean } = {},
+): Promise<T> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    await requireFeature(tx, accountId, 'appointments');
+    if (options.plan !== false) await requireFeature(tx, accountId, 'appointments');
     await requireSendingAllowed(tx, accountId);
     return work(tx);
   }, getWorkerPrisma());
