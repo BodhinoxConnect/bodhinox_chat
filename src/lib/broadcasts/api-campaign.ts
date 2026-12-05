@@ -27,7 +27,7 @@ import {
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
 import { trackedButtonIndex } from './tracking';
-import { PlanLimitError, requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
+import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 
@@ -90,8 +90,9 @@ export async function createApiCampaign(scope: TenantContext, raw: unknown): Pro
     if (template.status !== 'APPROVED') throw new AuthError('Choose an approved template', 400, 'campaign_input');
     const refusal = templateSendRefusal(template, 'campaign');
     if (refusal) throw new AuthError(refusal, 400, 'template_kind_not_allowed');
-    await requireFeature(tx, scope.accountId, 'broadcasts');
-    await requireFeature(tx, scope.accountId, 'api_campaigns');
+    const plan = await getEntitlements(tx, scope.accountId);
+    assertFeature(plan, 'broadcasts');
+    assertFeature(plan, 'api_campaigns');
     await requireSendingAllowed(tx, scope.accountId);
     if (trackedButtonIndex(template) >= 0) throw new AuthError('Click-tracked templates cannot be used for API campaigns', 400, 'campaign_input');
     const numberId = await campaignNumberId(tx, scope.accountId, parsed.data.whatsappConfigId, template as { waba_id?: string | null });
@@ -159,11 +160,13 @@ export async function addApiCampaignRecipients(
       // Batches of one campaign run one at a time, so the existence check below cannot race.
       const [locked] = await tx.$queryRaw<{ total: number | null }[]>`SELECT total_recipients AS total FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
       // A downgraded workspace keeps its campaign but cannot add to it beyond the plan.
-      await requireFeature(tx, accountId, 'broadcasts');
-      await requireFeature(tx, accountId, 'api_campaigns');
+      // One plan read for every check in this transaction.
+      const plan = await getEntitlements(tx, accountId);
+      assertFeature(plan, 'broadcasts');
+      assertFeature(plan, 'api_campaigns');
       // The month's message and active-contact allowance, before this batch's rows are queued (they would count
       // as already queued after the insert). Contacts already in the campaign are counted too: at most one batch's size.
-      await requireCampaignSendRoom(tx, accountId, complete.length);
+      await requireCampaignSendRoom(tx, accountId, complete.length, plan);
       const count = await tx.$executeRaw`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params)
         SELECT ${accountId}::uuid,${broadcastId}::uuid,x.contact_id,'pending',x.params
         FROM jsonb_to_recordset(${JSON.stringify(complete.map((r) => ({ contact_id: r.contactId, params: r.params })))}::jsonb) AS x(contact_id uuid,params jsonb)
@@ -171,7 +174,7 @@ export async function addApiCampaignRecipients(
           WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.contact_id=x.contact_id)`;
       if (!count) return 0;
       // Only contacts new to the campaign count; going over rolls this batch back.
-      await requireWithinLimit(tx, accountId, 'campaign_recipients', (locked?.total ?? 0) + count);
+      assertWithinLimit(plan, 'campaign_recipients', (locked?.total ?? 0) + count);
       await tx.$executeRaw`UPDATE broadcasts SET total_recipients=COALESCE(total_recipients,0)+${count}
         WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
       // Each batch has its own job; the per-campaign delivery lock keeps passes one at a time.

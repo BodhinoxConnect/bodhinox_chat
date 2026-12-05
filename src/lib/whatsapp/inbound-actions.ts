@@ -34,6 +34,7 @@ import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
+import { planIncludes } from "@/lib/billing/feature-gate";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -256,7 +257,11 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   // runs; START clears it. The contact-wide WhatsApp opt-out is not touched.
   const consent=await workerConsentSettings(input.accountId);
   const keyword=inboundConsentKeyword(input,text,customKeywords(consent));
-  if(keyword) await respondToInstagramConsent(input,keyword,consent,stage);
+  // A plan without Instagram: the message was stored and is routed below, but nothing automatic
+  // answers (no consent reply, flow, automation, AI or away message). STOP/START is still recorded.
+  const planned=await planIncludes(input.accountId,"instagram");
+  if(keyword&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
+  else if(keyword) await applyInstagramConsent(input.accountId,input.contactId,keyword==="opt_out" ? "opted_out" : "opted_in");
   const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at,instagram_opted_out_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(contactError) throw new Error("Contact consent lookup failed");
@@ -266,7 +271,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   // after the keyword check, so START always works. All still reach the
   // message.received webhook.
   const unsubscribed=Boolean((contact as {instagram_opted_out_at?:string|null}|null)?.instagram_opted_out_at);
-  if(!keyword&&!contact?.blocked_at&&unsubscribed) {
+  if(!keyword&&!contact?.blocked_at&&(unsubscribed||!planned)) {
     // Lifecycle and routing still run, so a person sees and answers the message.
     await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
@@ -301,7 +306,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
   },{channel:"instagram"}));
-  if(!keyword&&!contact?.blocked_at&&!unsubscribed&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
+  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
 }
 

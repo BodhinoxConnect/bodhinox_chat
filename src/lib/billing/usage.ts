@@ -55,7 +55,7 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
       (SELECT count(*)::int FROM segments s WHERE s.account_id=${accountId}::uuid AND s.archived_at IS NULL) AS segments,
       (SELECT count(*)::int FROM contact_lists l WHERE l.account_id=${accountId}::uuid AND l.archived_at IS NULL) AS lists,
       (SELECT count(*)::int FROM flows f WHERE f.account_id=${accountId}::uuid
-        AND (f.status='active' OR (f.status='draft' AND cardinality(f.test_numbers)>0))) AS active_flows,
+        AND (f.status='active' OR (f.status='draft' AND (cardinality(f.test_numbers)>0 OR cardinality(f.test_usernames)>0)))) AS active_flows,
       (SELECT count(*)::int FROM automations a WHERE a.account_id=${accountId}::uuid AND a.is_active) AS active_automations,
       (SELECT COALESCE(max(u.value), 0)::bigint FROM usage_counters u
         WHERE u.account_id=${accountId}::uuid AND u.metric='ai_credit_quarters' AND u.period=${period}) AS ai_messages,

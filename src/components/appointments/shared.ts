@@ -93,7 +93,14 @@ export interface Abilities {
   settings: boolean;
   /** Mark customer messages resolved. */
   resolve: boolean;
+  /**
+   * New bookings and reschedules; false when the plan lacks appointments (existing bookings can
+   * still be cancelled and closed). Unset means the same as `manage`.
+   */
+  book?: boolean;
 }
+
+export const canBook = (abilities: Abilities): boolean => abilities.book ?? abilities.manage;
 
 export function abilitiesFor(role: AccountRole | null | undefined): Abilities {
   if (!role) return { manage: false, settings: false, resolve: false };

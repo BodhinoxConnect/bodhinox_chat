@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   flowSend: vi.fn(),
   startFlow: vi.fn(),
   settings: null as null | Record<string, unknown>,
+  instagramPlan: true,
 }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
   const b: Record<string, unknown> = {};
@@ -45,6 +46,7 @@ vi.mock('@/lib/ai/route-to-staff', () => ({ routeSensitiveInbound: h.routeStaff 
 vi.mock('@/lib/ai/auto-label', () => ({ enqueueAutoLabelForInbound: h.autoLabel }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async (_account: string, feature: string) => feature !== 'instagram' || h.instagramPlan }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('@/lib/appointments/inbound', () => ({ handleBookingCode: vi.fn() }));
 vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message: string, stage: string, action: () => Promise<unknown>) => {
@@ -70,6 +72,7 @@ beforeEach(() => {
   h.stages.clear();
   h.contact = { blocked_at: null, instagram_opted_out_at: null };
   h.settings = null;
+  h.instagramPlan = true;
   h.flowSend.mockResolvedValue({ whatsapp_message_id: 'mid.out' });
   h.startFlow.mockResolvedValue({ outcome: 'started' });
   h.consent = [];
@@ -177,6 +180,22 @@ describe('Instagram inbound pipeline', () => {
     for (const fn of [h.flow, h.automations, h.ai, h.away]) expect(fn).not.toHaveBeenCalled();
     expect(h.lifecycle).toHaveBeenCalledTimes(1);
     expect(h.webhook.mock.calls.filter((call) => call[2] === 'message.received')).toHaveLength(1);
+  });
+
+  it('on a plan without Instagram, stores and routes the message to the team with no flow, automation, AI, away or consent reply', async () => {
+    h.instagramPlan = false;
+    await processInboundActions(message({ contentText: 'hello' }));
+    for (const fn of [h.flow, h.automations, h.ai, h.away, h.flowSend, h.routeStaff]) expect(fn).not.toHaveBeenCalled();
+    expect(h.lifecycle).toHaveBeenCalledTimes(1);
+    expect(h.webhook.mock.calls.filter((call) => call[2] === 'message.received')).toHaveLength(1);
+  });
+
+  it('on a plan without Instagram, still records STOP but sends no confirmation', async () => {
+    h.instagramPlan = false;
+    await processInboundActions(message({ contentText: 'STOP' }));
+    expect(h.igConsent).toHaveBeenCalledWith(ID, ID, 'opted_out');
+    expect(h.flowSend).not.toHaveBeenCalled();
+    expect(h.flow).not.toHaveBeenCalled();
   });
 
   it('lets START through for an unsubscribed contact (the gate sits after the keyword check)', async () => {

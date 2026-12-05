@@ -19,11 +19,12 @@ vi.mock("@/lib/flows/admin-client", () => ({
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
-const creatorIsChannelLimited = vi.fn<(accountId: string, createdBy: string | null) => Promise<boolean>>();
+// The workspace checks after the key lookup (creator limits and the plan) come from one call, one transaction.
+const keyAccountState = vi.fn<(accountId: string, createdBy: string | null) => Promise<{ creatorLimited: boolean; apiAccess: boolean }>>();
 vi.mock("@/lib/api-keys/store", () => ({
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
   touchLastUsed: (id: string) => touchLastUsed(id),
-  creatorIsChannelLimited: (accountId: string, createdBy: string | null) => creatorIsChannelLimited(accountId, createdBy),
+  keyAccountState: (accountId: string, createdBy: string | null) => keyAccountState(accountId, createdBy),
 }));
 
 // Import AFTER the mocks are registered.
@@ -54,8 +55,8 @@ beforeEach(() => {
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
   touchLastUsed.mockReset();
-  creatorIsChannelLimited.mockReset();
-  creatorIsChannelLimited.mockResolvedValue(false);
+  keyAccountState.mockReset();
+  keyAccountState.mockResolvedValue({ creatorLimited: false, apiAccess: true });
 });
 
 afterEach(() => {
@@ -107,9 +108,17 @@ describe("requireApiKey", () => {
 
   it("401s, like an unknown key, when the key's creator is now limited to some channels", async () => {
     findActiveKeyByHash.mockResolvedValue(row());
-    creatorIsChannelLimited.mockResolvedValue(true);
+    keyAccountState.mockResolvedValue({ creatorLimited: true, apiAccess: true });
     await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "unauthorized", 401);
-    expect(creatorIsChannelLimited).toHaveBeenCalledWith("acct-1", "user-1");
+    expect(keyAccountState).toHaveBeenCalledWith("acct-1", "user-1");
+    expect(touchLastUsed).not.toHaveBeenCalled();
+  });
+
+  it("402s plan_limit when the plan lacks API access, from the same single workspace read", async () => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    keyAccountState.mockResolvedValue({ creatorLimited: false, apiAccess: false });
+    await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "plan_limit", 402);
+    expect(keyAccountState).toHaveBeenCalledTimes(1);
     expect(touchLastUsed).not.toHaveBeenCalled();
   });
 

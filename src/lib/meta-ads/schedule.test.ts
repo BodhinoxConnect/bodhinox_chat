@@ -7,6 +7,8 @@ vi.mock('@/lib/db/prisma', () => ({
     $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => db.executeRaw(strings.join('?'), values),
   }),
 }));
+const plan = vi.hoisted(() => ({ metaAds: true }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => plan.metaAds }));
 import { adObjectsSyncDedupeKey, adRulesDedupeKey, dealEventsDedupeKey, insightsSyncDedupeKey, fullInsightsSyncDedupeKey, leadsSyncDedupeKey, resetMetaAdsScheduleForTests, scheduleMetaAds } from './schedule';
 import { audienceAutoSyncDedupeKey } from './audiences';
 
@@ -15,6 +17,7 @@ const env = { META_ADS_ENABLED: 'true', META_APP_ID: '1', META_APP_SECRET: 's', 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  plan.metaAds = true;
   resetMetaAdsScheduleForTests();
   db.queryRaw.mockResolvedValue([{ account_id: ACCOUNT }]);
   db.executeRaw.mockResolvedValue(1);
@@ -50,6 +53,14 @@ describe('scheduleMetaAds', () => {
     // Within the minute nothing is read again.
     await expect(scheduleMetaAds(now + 30_000)).resolves.toBe(0);
     expect(db.queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues only the ad object and lead syncs for a workspace whose plan lacks meta_ads', async () => {
+    for (const [key, value] of Object.entries({ ...env, META_ADS_MANAGE_ENABLED: 'true' })) vi.stubEnv(key, value);
+    plan.metaAds = false;
+    const now = Date.parse('2026-11-03T10:20:00Z');
+    await expect(scheduleMetaAds(now, true)).resolves.toBe(1);
+    expect(db.executeRaw.mock.calls.map(([, values]) => (values as unknown[])[0])).toEqual(['meta.ad_objects_sync', 'meta.leads_sync']);
   });
 
   it('with ad management on, also queues the 6-hourly audience upload', async () => {

@@ -171,7 +171,7 @@ describe('identical 404s', () => {
     expect(bodies[0]).not.toMatch(/upgrade|plan|suspend/i);
   });
 
-  it('unknown, malformed, unentitled and suspended manage tokens look the same', async () => {
+  it('unknown, malformed and suspended manage tokens look the same', async () => {
     const bodies: string[] = [];
     h.definerCalls = 0;
     bodies.push(await body404(await GET_MANAGE(new Request('http://x'), token('short'))));
@@ -179,9 +179,6 @@ describe('identical 404s', () => {
     h.tokenHit = false;
     bodies.push(await body404(await GET_MANAGE(new Request('http://x'), token())));
     h.tokenHit = true;
-    h.featureOk = false;
-    bodies.push(await body404(await GET_MANAGE(new Request('http://x'), token())));
-    h.featureOk = true;
     h.suspended = true;
     bodies.push(await body404(await GET_MANAGE(new Request('http://x'), token())));
     expect(new Set(bodies).size).toBe(1);
@@ -285,6 +282,34 @@ describe('manage page', () => {
     const response = await GET_MANAGE_SLOTS(new Request('http://x/s?days=7'), token());
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ code: 'conflict' });
+  });
+});
+
+describe('a workspace whose plan no longer includes appointments', () => {
+  it('keeps an existing booking viewable, cancellable and in the calendar file', async () => {
+    h.featureOk = false;
+    expect((await GET_MANAGE(new Request('http://x'), token())).status).toBe(200);
+    expect((await GET_ICS(new Request('http://x'), token())).status).toBe(200);
+    expect((await POST_MANAGE(post('http://x', { action: 'cancel', expectedVersion: 2 }), token())).status).toBe(200);
+    expect(h.changes.map((c) => c.fn)).toEqual(['cancel']);
+  });
+
+  it('refuses a new booking and a reschedule with the plain 404', async () => {
+    h.featureOk = false;
+    expect((await POST_MANAGE(post('http://x', { action: 'reschedule', startAt: '2026-11-16T04:30:00Z', expectedVersion: 2 }), token())).status).toBe(404);
+    expect((await GET_MANAGE_SLOTS(new Request('http://x/s?days=7'), token())).status).toBe(404);
+    expect((await POST_HOLD(post('http://x', holdBody), slug())).status).toBe(404);
+    expect((await GET_PAGE(new Request('http://x'), slug())).status).toBe(404);
+    expect(h.changes).toHaveLength(0);
+    expect(h.booked).toHaveLength(0);
+  });
+
+  it('still refuses a suspended workspace on the open paths', async () => {
+    h.featureOk = false;
+    h.suspended = true;
+    expect((await GET_MANAGE(new Request('http://x'), token())).status).toBe(404);
+    expect((await POST_MANAGE(post('http://x', { action: 'cancel', expectedVersion: 2 }), token())).status).toBe(404);
+    expect(h.changes).toHaveLength(0);
   });
 });
 

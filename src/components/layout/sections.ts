@@ -163,21 +163,34 @@ export function activeTab(pathname: string, section: Section): SectionTab | null
   return null;
 }
 
+/** 'replace': the locked state in place of the page. 'notice': the page stays (read-only work) under the notice. */
+export type PageLockMode = 'replace' | 'notice';
+
 // Pages a plan feature unlocks. The page stays in the navigation with an Upgrade pill and shows
 // the locked state in place of its content; the server refuses the actions either way. A sent or
-// scheduled campaign's own page stays open, so its results and Cancel stay reachable.
-const PAGE_FEATURES: readonly (readonly [RegExp, Feature])[] = [
+// scheduled campaign's own page stays open, so its results and Cancel stay reachable. Appointments
+// keep their page under the notice: existing bookings stay viewable and cancellable.
+const PAGE_FEATURES: readonly (readonly [RegExp, Feature, PageLockMode?])[] = [
   [/^\/broadcasts(?:\/new)?\/?$/, 'broadcasts'],
   [/^\/ads(?:\/|$)/, 'meta_ads'],
   [/^\/agents(?:\/|$)/, 'ai_assistant'],
   [/^\/analytics\/(?:team|campaigns)(?:\/|$)/, 'advanced_reports'],
   [/^\/reports(?:\/|$)/, 'advanced_reports'],
+  // The online store and its editor (the server refuses both); reviews, store settings and reports stay open.
+  [/^\/commerce\/store(?:\/|$)/, 'storefront'],
+  [/^\/appointments(?:\/|$)/, 'appointments', 'notice'],
 ];
+
+/** The plan feature a page needs and how its lock is shown, or null when every plan has it. */
+export function pageLockForPath(href: string): { feature: Feature; mode: PageLockMode } | null {
+  const path = href.split(/[?#]/)[0];
+  const hit = PAGE_FEATURES.find(([page]) => page.test(path));
+  return hit ? { feature: hit[1], mode: hit[2] ?? 'replace' } : null;
+}
 
 /** The plan feature a page (or nav link) needs, or null when every plan has it. */
 export function featureForPath(href: string): Feature | null {
-  const path = href.split(/[?#]/)[0];
-  return PAGE_FEATURES.find(([page]) => page.test(path))?.[1] ?? null;
+  return pageLockForPath(href)?.feature ?? null;
 }
 
 /** Pages outside every section, named on their own in the header. */

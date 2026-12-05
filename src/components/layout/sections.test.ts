@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeTab, breadcrumbFor, buildSections, featureForPath, MAX_TABS, sectionFor, sidebarGroups } from './sections';
+import { activeTab, breadcrumbFor, buildSections, featureForPath, MAX_TABS, pageLockForPath, sectionFor, sidebarGroups } from './sections';
 
 const both = buildSections(['whatsapp', 'instagram']);
 const section = (path: string) => sectionFor(path, both)?.id ?? null;
@@ -147,6 +147,18 @@ describe('featureForPath', () => {
     expect(featureForPath('/analytics/team')).toBe('advanced_reports');
     expect(featureForPath('/analytics/campaigns')).toBe('advanced_reports');
     expect(featureForPath('/reports')).toBe('advanced_reports');
+    expect(featureForPath('/commerce/store')).toBe('storefront');
+    expect(featureForPath('/commerce/store/editor')).toBe('storefront');
+    expect(featureForPath('/appointments?tab=team')).toBe('appointments');
+  });
+
+  it('keeps the appointments page under a notice (existing bookings stay) and replaces the others', () => {
+    expect(pageLockForPath('/appointments')).toEqual({ feature: 'appointments', mode: 'notice' });
+    expect(pageLockForPath('/commerce/store')).toEqual({ feature: 'storefront', mode: 'replace' });
+    expect(pageLockForPath('/ads')).toEqual({ feature: 'meta_ads', mode: 'replace' });
+    // Store pages the server does not refuse stay open.
+    for (const path of ['/commerce/reviews', '/commerce/settings', '/commerce/insights', '/commerce/storefront'])
+      expect(pageLockForPath(path), path).toBeNull();
   });
 
   it('leaves a sent campaign and every unlocked page open', () => {

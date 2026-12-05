@@ -2366,6 +2366,8 @@
       "toastDeleted": "Broadcast deleted",
       "resumeTitle": "Some recipients need another attempt",
       "resumeStalledTitle": "This campaign stopped part-way",
+      "heldPlanTitle": "Held: your plan does not include campaigns",
+      "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
       "resumePending": "Resume sending ({count})",
@@ -7001,7 +7003,8 @@
         "dispatch_failed": "Something went wrong",
         "no_agent": "No agent is on for this channel at this hour",
         "no_knowledge": "Nothing in knowledge matched",
-        "workspace_ai_cap": "Monthly AI token cap reached"
+        "workspace_ai_cap": "Monthly AI token cap reached",
+        "plan_feature": "Plan does not include AI replies"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -9297,6 +9300,9 @@
     "lockedTitle": "{feature} is not in your plan",
     "lockedBody": "Upgrade your plan to use it. Nothing you already have is deleted.",
     "lockedCta": "See plans",
+    "lockedIncludedIn": "Included in {plan} and above.",
+    "lockedNoticeBody": "What you already have stays here and keeps working. Upgrade to add more.",
+    "lockedAskAdmin": "Ask your workspace owner or admin to upgrade.",
     "unlimited": "Unlimited",
     "included": "Included",
     "notIncluded": "Not included",
@@ -14270,7 +14276,8 @@
         "paused": {
           "manual": "Paused",
           "creator_lost_access": "Paused: its creator is no longer an admin. Create a new schedule.",
-          "no_recipients": "Paused: no recipients left"
+          "no_recipients": "Paused: no recipients left",
+          "plan": "Paused: your plan no longer includes advanced reports. Upgrade, then resume it."
         },
         "pause": "Pause",
         "resume": "Resume",

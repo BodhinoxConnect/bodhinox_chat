@@ -11,8 +11,9 @@
 // and read-only here makes it easy to audit.
 // ============================================================
 
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { resolveApiKey } from '@/lib/repositories/routing';
 
@@ -61,12 +62,28 @@ export async function findActiveKeyByHash(
  */
 export async function creatorIsChannelLimited(accountId: string, createdBy: string | null): Promise<boolean> {
   if (!createdBy) return false;
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ limited: boolean }[]>`
+  return withTenant({ accountId, role: 'owner' }, (tx) => creatorLimitedTx(tx, accountId, createdBy), getWorkerPrisma());
+}
+
+async function creatorLimitedTx(tx: TenantTransaction, accountId: string, createdBy: string | null): Promise<boolean> {
+  if (!createdBy) return false;
+  const rows = await tx.$queryRaw<{ limited: boolean }[]>`
     SELECT EXISTS (SELECT 1 FROM account_memberships m
       JOIN member_channel_scopes s ON s.account_id=m.account_id AND s.user_id=m.user_id
-      WHERE m.account_id=${accountId}::uuid AND m.user_id=${createdBy}::uuid AND m.role IN ('agent','viewer')) AS limited`,
-  getWorkerPrisma());
+      WHERE m.account_id=${accountId}::uuid AND m.user_id=${createdBy}::uuid AND m.role IN ('agent','viewer')) AS limited`;
   return rows[0]?.limited === true;
+}
+
+/**
+ * The workspace checks every /api/v1 request needs after the key lookup, in one
+ * transaction: whether the key's creator is now channel-limited (above) and
+ * whether the plan includes API access.
+ */
+export async function keyAccountState(accountId: string, createdBy: string | null): Promise<{ creatorLimited: boolean; apiAccess: boolean }> {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => ({
+    creatorLimited: await creatorLimitedTx(tx, accountId, createdBy),
+    apiAccess: (await getEntitlements(tx, accountId)).features.api_access === true,
+  }), getWorkerPrisma());
 }
 
 /**
