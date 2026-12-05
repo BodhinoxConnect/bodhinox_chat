@@ -1649,6 +1649,24 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
+          {!headerWindow && !isInstagram && sessionExpired && (
+            <Tooltip>
+            <TooltipTrigger
+              delay={150}
+              render={<span tabIndex={0} />}
+              data-wa-window="closed"
+              className="inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-[12px] font-semibold text-amber-700 focus-visible:outline-2 dark:text-amber-300"
+            >
+              <Clock className="size-3.5" aria-hidden />
+              <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
+              <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+              <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
+              <span className="mt-0.5 block opacity-80">{tChannel('windowClosedExplain')}</span>
+            </TooltipContent>
+            </Tooltip>
+          )}
           {canSendMessages && (
             <button
               type="button"

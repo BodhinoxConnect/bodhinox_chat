@@ -29,7 +29,6 @@ import {
   ShoppingBag,
   Store,
   Images,
-  Clock,
   MapPin,
   Reply,
   StickyNote,
@@ -84,7 +83,6 @@ import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
-import { InfoHint } from "@/components/ui/info-hint";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
 import { useFollowUps } from "./follow-up-bar";
@@ -968,42 +966,6 @@ export function MessageComposer({
               onHover={setSlashIndex}
             />
           )}
-          {!isInstagram && sessionExpired && !noteMode ? (
-            // Outside the 24-hour window only a template reaches the customer: no message box,
-            // just a note for the team or a template.
-            <div data-wa-window="closed" className="flex min-h-11 items-center gap-2 pl-1">
-              <Clock className="text-muted-foreground size-4 shrink-0" aria-hidden />
-              <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{t("windowClosedShort")}</span>
-              <InfoHint text={t("sessionExpiredHint")} />
-              {onAddNote && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-composer-note
-                  onClick={() => {
-                    setMode("note");
-                    requestAnimationFrame(() => textareaRef.current?.focus());
-                  }}
-                  className="h-8 shrink-0 gap-1 rounded-full px-3 text-xs"
-                >
-                  <StickyNote className="size-3.5" aria-hidden />
-                  {t("tabNote")}
-                </Button>
-              )}
-              <GatedButton
-                size="sm"
-                canAct={!readOnly}
-                gateReason={tGate("reasons.sendMessages")}
-                onClick={onOpenTemplates}
-                data-composer-use-template
-                className="h-8 shrink-0 gap-1 rounded-full bg-primary px-3 text-xs hover:bg-primary/90"
-              >
-                <LayoutTemplate className="h-3.5 w-3.5" />
-                {t("useTemplate")}
-              </GatedButton>
-            </div>
-          ) : (<>
           <textarea
             aria-label={noteMode ? t("noteLabel") : t("messageLabel")}
             aria-autocomplete={noteMode ? undefined : "list"}
@@ -1277,7 +1239,6 @@ export function MessageComposer({
             </GatedButton>
           )}
           </div>
-          </>)}
         </div>
       )}
 
