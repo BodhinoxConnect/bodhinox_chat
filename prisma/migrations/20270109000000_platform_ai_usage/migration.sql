@@ -22,7 +22,7 @@
 --   crm_platform_ai_cost_alert_set(...)      sets or clears the threshold, with a reason and an audit row.
 --
 -- platform_ai_cost_alert: one row (the threshold) or none (off). No tenant column: FORCE RLS with an owner
--- policy only, no table grants. ai_usage_log gains an owner read policy (only if the owner has none) so the
+-- policy only, no table grants. ai_usage_log gains an owner read policy (only if the owner has none and does not bypass RLS) so the
 -- definers above can sum across workspaces; usage_events already has one (20261112100200).
 SET LOCAL lock_timeout = '5s';
 
@@ -41,9 +41,10 @@ DO $$ BEGIN
 END $$;
 
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = 'ai_usage_log'
+  IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user)
+     AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = 'ai_usage_log'
       AND current_user::name = ANY(p.roles) AND p.cmd IN ('SELECT','ALL')) THEN
-    EXECUTE format('CREATE POLICY platform_owner_read ON ai_usage_log FOR SELECT TO %I USING (true)', current_user);
+    EXECUTE format('CREATE POLICY platform_owner_read ON ai_usage_log FOR SELECT TO %I USING (true)', current_user); -- additive-exception: owner-only read policy for the console definers, skipped for a superuser owner
   END IF;
 END $$;
 
