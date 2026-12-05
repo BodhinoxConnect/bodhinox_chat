@@ -238,8 +238,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Customer refunds on Postgre
 
   it('records a dashboard refund as external, and the report nets it', async () => {
     const { order, payment, providerPaymentId } = await paidOrder();
-    const today = new Date().toISOString().slice(0, 10);
-    const report = () => withTenant(asAdmin, (tx) => reconciliationReport(tx, accountA, { from: today, to: today }));
+    // The report counts days in the workspace's timezone; a UTC day either side keeps "today" inside the range
+    // when the two dates differ (00:00-05:30 IST).
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const report = () => withTenant(asAdmin, (tx) => reconciliationReport(tx, accountA, { from: day(-1), to: day(1) }));
     const beforeTotals = (await report()).totals.find((t) => t.currency === 'INR')!;
     h.refunds.set(providerPaymentId, [{ id: `rfnd_D${h.next()}`, paymentId: providerPaymentId, amountMinor: 3000, currency: 'INR', status: 'processed', bodhinoxRefundId: null }]);
     // One of ours, so reconciliation reads the payment's list and finds the dashboard one too.
