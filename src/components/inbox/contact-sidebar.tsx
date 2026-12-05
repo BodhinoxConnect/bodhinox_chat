@@ -602,12 +602,13 @@ export function ContactSidebar({
                     </div>
                   </form>
                 ) : (
-                  <div>
-                    <dl className="divide-border divide-y text-[13px]">
+                  // The same inset card as the record lists: one hairline row per field, then "N more fields".
+                  <div data-panel-card className="bg-card ring-border/80 overflow-hidden rounded-xl ring-1">
+                    <dl className="divide-border/70 divide-y px-3 text-[13px]">
                       {visibleRows.map((row) => (
-                        <div key={row.key} className="group/row flex min-h-9 items-center gap-3 py-1.5">
-                          <dt className="text-muted-foreground max-w-28 shrink-0 break-words">{row.label}</dt>
-                          <dd className={cn('min-w-0 flex-1 text-right break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70')}>
+                        <div key={row.key} className="group/row flex min-h-10 items-center gap-3 py-2">
+                          <dt className="text-muted-foreground max-w-28 shrink-0 text-[12px] break-words">{row.label}</dt>
+                          <dd className={cn('min-w-0 flex-1 text-right font-medium break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70 font-normal')}>
                             {row.value || t('notSet')}
                           </dd>
                           {/* Phone and email copy with one tap (hover shows the button). */}
@@ -631,12 +632,12 @@ export function ContactSidebar({
                         type="button"
                         aria-expanded={showAllFields}
                         onClick={() => setShowAllFields((v) => !v)}
-                        className="text-muted-foreground hover:text-foreground border-border flex min-h-9 w-full items-center gap-1 border-t text-[12px] font-medium transition-colors duration-150"
+                        className="text-primary hover:bg-muted/50 border-border/70 flex h-9 w-full items-center gap-1 border-t px-3 text-[12px] font-semibold transition-colors duration-150"
                       >
                         <span className="flex-1 text-left">
                           {showAllFields ? t('fewerFields') : t('moreFields', { count: detailRows.length - filledRows.length })}
                         </span>
-                        <ChevronRight className={cn('size-3.5 transition-transform duration-150', showAllFields && '-rotate-90')} aria-hidden />
+                        <ChevronRight className={cn('size-3.5 opacity-70 transition-transform duration-150', showAllFields && '-rotate-90')} aria-hidden />
                       </button>
                     )}
                   </div>

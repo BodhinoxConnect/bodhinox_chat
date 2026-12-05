@@ -11,9 +11,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import Link from 'next/link';
-import { CalendarDays, CalendarPlus, ChevronRight, Plus } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Plus } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
+import { PanelCard, PanelRow, StatusPill, type PillTone } from '@/components/inbox/panel-records';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
@@ -94,11 +94,22 @@ export function ContactAppointmentsCard({ contactId, compact = false, contactNam
 }
 
 /** What the card shows for a state (presentational; rendered in tests). Nothing when the plan has no appointments. */
+/** Booking statuses as panel pill colours (the same hues as the schedule's badges). */
+const BOOKING_TONE: Record<ContactBooking['status'], PillTone> = {
+  held: 'amber',
+  confirmed: 'green',
+  completed: 'blue',
+  no_show: 'red',
+  cancelled: 'grey',
+  expired: 'grey',
+};
+
 export function ContactAppointmentsView({ card, compact = false, canBook, onRetry, onNew, onMore }: {
   card: CardState; compact?: boolean; canBook: boolean;
   onRetry: () => void; onNew: () => void; onMore: (kind: 'upcoming' | 'past') => void;
 }) {
   const t = useTranslations('Appointments.contactCard');
+  const tStatus = useTranslations('Appointments.status');
   const locale = useLocale();
   if (card.state === 'unavailable') return null;
 
@@ -132,30 +143,25 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
     </GroupedList>
   );
 
-  // The chat side panel: rows like Orders / Payments / Deals (name, when, status), the
-  // upcoming ones first under a small heading, each opening the booking.
+  // The chat side panel: the same inset card as Orders / Payments / Leads (service and
+  // status pill, the date on the right), upcoming first under a small heading.
   const panelRows = (kind: 'upcoming' | 'past', state: ListState): ReactNode => state.items.length === 0 ? null : (
     <div>
-      <p className="text-muted-foreground px-0 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t(kind)}</p>
-      <ul className="space-y-0.5" style={{ marginLeft: -8, marginRight: -8 }}>
-        {state.items.map((b) => (
-          <li key={b.id}>
-            <Link
+      <p className="text-muted-foreground pb-1 text-[11px] font-semibold tracking-wide uppercase">{t(kind)}</p>
+      <PanelCard>
+        {state.items.map((b) => {
+          const waiting = b.payment_status === 'pending' && b.status === 'held';
+          return (
+            <PanelRow
+              key={b.id}
               href={`/appointments?id=${b.id}`}
-              className="hover:bg-muted focus-visible:ring-ring/50 flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{b.service_name}</span>
-                <span className="text-muted-foreground block truncate text-[11px]">
-                  {formatDate(b.start_at, { style: 'datetime', timeZone: b.timezone, locale })}
-                </span>
-              </span>
-              <AppointmentStatusBadge status={b.status} />
-              <ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-            </Link>
-          </li>
-        ))}
-      </ul>
+              title={b.service_name}
+              pill={<StatusPill tone={waiting ? 'amber' : BOOKING_TONE[b.status]}>{waiting ? t('waitingForPayment') : tStatus(b.status)}</StatusPill>}
+              meta={formatDate(b.start_at, { style: 'datetime', timeZone: b.timezone, locale })}
+            />
+          );
+        })}
+      </PanelCard>
     </div>
   );
 
