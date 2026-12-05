@@ -5776,7 +5776,6 @@
       "defaultNumber": "Default number"
     },
     "embeddedSignup": {
-      "button": "Connect with Facebook",
       "connected": "{name} is connected.",
       "failed": "Could not connect the number. Try again.",
       "cancelled": "Facebook signup was cancelled.",
@@ -6448,7 +6447,7 @@
         "instagram_token_invalid": "Instagram did not accept the sign-in; try again.",
         "meta_error": "Instagram returned an error; try again later.",
         "save_failed": "The connection could not be saved; try again.",
-        "instagram_permission_missing": "No Instagram account was shared, or the messaging permission was not granted. Connect again and share an account."
+        "instagram_permission_missing": "No Instagram account was shared, or messaging access was not allowed. Check that the account is a Business or Creator account and that you picked the business portfolio that owns it, then connect again."
       },
       "notifications": {
         "activeTitle": "{name} is connected again",
@@ -6458,7 +6457,21 @@
         "permission_missingTitle": "{name}: Instagram permission missing",
         "permission_missingBody": "Reconnect the account in Settings → Instagram and grant the messaging permission."
       },
-      "connectFacebookPage": "Connect with Facebook Page",
+      "chooser": {
+        "title": "Connect Instagram",
+        "description": "How is your Instagram set up?",
+        "pageTitle": "Linked to a Facebook Page",
+        "pageHelp": "You'll log in with Facebook and pick your Page and your Instagram account.",
+        "recommended": "Recommended",
+        "instagramTitle": "Instagram only",
+        "instagramHelp": "Use this if your Instagram has no Facebook Page. You'll log in with your Instagram username and password.",
+        "notSure": "Not sure? In Instagram, open Edit profile. If you see Page with a name next to it, choose Linked to a Facebook Page.",
+        "professional": "Your account must be a Business or Creator account (Instagram → Settings → Account type and tools). Personal accounts can't connect."
+      },
+      "testDm": "No messages yet. Send a DM to {handle} from another account to test.",
+      "pageCheck": "If DMs don't arrive, reconnect with your Facebook Page.",
+      "pageCheckMessages": "If DMs don't arrive, turn on Allow access to messages in Instagram (Settings → Messages and story replies → Message controls).",
+      "reconnectWithPage": "Reconnect with Facebook Page",
       "kindUnified": "Connected with Meta business login",
       "unified": {
         "selectTitle": "Choose an Instagram account",
@@ -9959,6 +9972,22 @@
     },
     "defaultBadge": "Default",
     "unnamedNumber": "Number {phoneNumberId}",
+    "chooser": {
+      "title": "Connect WhatsApp",
+      "description": "Which number do you want to use?",
+      "signup": {
+        "title": "A number not on WhatsApp yet",
+        "help": "Connect with Facebook. Have a phone ready that can get an SMS or a call."
+      },
+      "businessApp": {
+        "title": "A number on the WhatsApp Business app",
+        "help": "Not supported yet. Use another number for now."
+      },
+      "manual": {
+        "title": "I already have API details",
+        "help": "Enter your Phone Number ID and access token yourself."
+      }
+    },
     "settings": {
       "title": "Connected numbers",
       "description": "Every WhatsApp number this workspace sends and receives on. The default number is used whenever nothing else picks one.",
