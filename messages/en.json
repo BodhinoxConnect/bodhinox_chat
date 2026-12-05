@@ -697,6 +697,15 @@
       "viewImage": "View image",
       "expandVideo": "Expand video",
       "imageAlt": "Shared image",
+      "info": {
+        "received": "Received",
+        "sending": "Sending",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Not delivered",
+        "unknown": "Delivery not confirmed"
+      },
       "igReceipt": {
         "sending": "Sending…",
         "sent": "Sent",

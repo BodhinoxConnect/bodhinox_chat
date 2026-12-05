@@ -697,6 +697,15 @@
       "viewImage": "이미지 보기",
       "expandVideo": "동영상 확대",
       "imageAlt": "공유된 이미지",
+      "info": {
+        "received": "받음",
+        "sending": "보내는 중",
+        "sent": "보냄",
+        "delivered": "전달됨",
+        "read": "읽음",
+        "failed": "전달되지 않음",
+        "unknown": "전달 확인 안 됨"
+      },
       "igReceipt": {
         "sending": "보내는 중…",
         "sent": "보냄",

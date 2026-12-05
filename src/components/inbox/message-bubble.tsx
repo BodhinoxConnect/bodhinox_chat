@@ -17,7 +17,7 @@ import {
   Link2,
   FileText,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { ReplyQuote } from './reply-quote';
 import { MessageReactions } from './message-reactions';
@@ -31,7 +31,7 @@ import {
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 interface MessageBubbleProps {
   message: Message;
@@ -511,14 +511,31 @@ export function MessageBubble({
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const time = format(new Date(message.created_at), 'HH:mm');
   const failure = isAgent ? failureReason(message) : null;
-  // Tap the bubble to slide the time (and delivery ticks) in underneath it.
-  const [showTime, setShowTime] = useState(false);
-  const timeOpen = showTime || !!failure || (isAgent && message.status === 'unknown');
-  const toggleTime = (event: React.MouseEvent<HTMLElement>) => {
+  const formatter = useFormatter();
+  // Tap the bubble for a small card with its delivery state and full date
+  // (AiSensy's message info); a tap elsewhere or Escape closes it.
+  const [infoOpen, setInfoOpen] = useState(false);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const toggleInfo = (event: React.MouseEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('a, button, video, audio, [role="button"]')) return;
     if (window.getSelection()?.toString()) return;
-    setShowTime((open) => !open);
+    setInfoOpen((open) => !open);
   };
+  useEffect(() => {
+    if (!infoOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!bubbleRef.current?.contains(event.target as Node)) setInfoOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setInfoOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [infoOpen]);
+  const fullTime = formatter.dateTime(new Date(message.created_at), { dateStyle: 'medium', timeStyle: 'short' });
+  const infoState = !isAgent ? 'received' : message.status;
 
   if (channel === 'instagram') {
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
@@ -562,9 +579,9 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
-        onClick={toggleTime}
+        onClick={toggleInfo}
         className={cn(
           'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed',
           isAgent
@@ -598,21 +615,26 @@ export function MessageBubble({
         )}
         <span className="sr-only">{time}</span>
       </div>
-      <div
-        data-message-time
-        aria-hidden
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
-          timeOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+      <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+        <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
+        {isAgent && (
+          <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
         )}
-      >
-        <div className="overflow-hidden">
-          <div className={cn('flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
-            <span className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
-            {isAgent && (
-              <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
-            )}
+        <div
+          data-message-info
+          role="status"
+          aria-hidden={!infoOpen}
+          className={cn(
+            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-40 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none',
+            isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
+            infoOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'
+          )}
+        >
+          <div className="flex items-center gap-1.5 font-semibold">
+            {isAgent ? <StatusIcon status={message.status} /> : <CheckCheck className="text-muted-foreground h-3 w-3" />}
+            {t(`info.${infoState}`)}
           </div>
+          <div className="text-muted-foreground mt-0.5 tabular-nums">{fullTime}</div>
         </div>
       </div>
       {failure && (
