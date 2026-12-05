@@ -17001,19 +17001,17 @@
       "loadFailed": "No se pudieron cargar el plan y las funciones.",
       "overrideTitle": "Ajuste del administrador",
       "planIs": "Plan:",
-      "expired": "Caducado. Ya no se aplica; el espacio sigue su plan.",
       "setBy": "Definido por {email}",
       "ends": "termina",
       "noExpiry": "sin fecha de fin",
       "noOverride": "Sin ajustes. El espacio sigue su plan.",
       "readOnly": "Solo un superadministrador puede cambiar funciones y límites.",
       "featuresTitle": "Funciones",
-      "featuresHelp": "Según el plan sigue el plan. Desbloqueada o Bloqueada se aplica solo a este espacio. Un bloqueo nunca borra datos.",
+      "featuresHelp": "Seguir el plan usa el ajuste del plan. Siempre activada y Siempre desactivada se aplican solo a este espacio de trabajo. Desactivar una función nunca borra datos.",
       "limitsTitle": "Límites",
       "limitsHelp": "Los complementos se suman a un límite finito. Usado es la cifra actual cuando se guarda. Bajar un límite archiva lo que sobra; no se borra nada.",
       "invalidNumber": "Escribe un número entero de 0 o más (GB y MB admiten decimales).",
       "changeCount": "{count, plural, one {# cambio} other {# cambios}}",
-      "noChanges": "Sin cambios pendientes",
       "removeAll": "Quitar todos los ajustes",
       "discard": "Descartar cambios",
       "review": "Guardar cambios",
@@ -17026,9 +17024,6 @@
       "changed": "Cambiado",
       "planValue": "Plan: {value}",
       "overrideFor": "Ajuste de {name}",
-      "planDefault": "Según el plan",
-      "unlocked": "Desbloqueada",
-      "locked": "Bloqueada",
       "effective": "Ahora",
       "limitColumns": {
         "limit": "Límite",
@@ -17150,7 +17145,18 @@
         "never": "Nunca",
         "someChannels": "Algunos canales",
         "allChannels": "Todos los canales"
-      }
+      },
+      "expiredEnded": "El ajuste anterior terminó el {date}. Ya no se aplica; el espacio de trabajo sigue su plan. Elige funciones o límites abajo para crear uno nuevo.",
+      "ended": "terminó",
+      "editEndDate": "Editar fecha de fin",
+      "dialogExpiryTitle": "Cambiar la fecha de fin",
+      "dialogExpiryHelp": "Las funciones y los límites definidos por Bodhinox no cambian. Solo cambia la fecha de fin.",
+      "plusMonth": "+1 mes",
+      "plusYear": "+1 año",
+      "archiveQueued": "Guardado. Los elementos sobrantes se archivarán en segundo plano.",
+      "followPlan": "Seguir el plan ({value, select, on {activada} other {desactivada}})",
+      "alwaysOn": "Siempre activada",
+      "alwaysOff": "Siempre desactivada"
     },
     "compare": {
       "title": "Comparar planes",
@@ -17316,7 +17322,9 @@
       "stepUpBody": "Introduce un código de tu aplicación de autenticación, o un código de recuperación, para continuar.",
       "codeLabel": "Código de verificación",
       "confirm": "Continuar",
-      "invalidCode": "Ese código no funcionó. Prueba con uno nuevo."
+      "invalidCode": "Ese código no funcionó. Prueba con uno nuevo.",
+      "stepUpMidVisit": "Por seguridad, confirma de nuevo que eres tú. Introduce un código de tu app de autenticación o un código de recuperación; lo que estabas haciendo se conserva.",
+      "cancel": "Cancelar"
     },
     "tenants": {
       "title": "Suscriptores",
@@ -17806,7 +17814,8 @@
       "admin_suspended": "Suspendida",
       "closing": "Cerrando",
       "none": "Sin suscripción"
-    }
+    },
+    "roleCannot": "Tu rol no permite hacer esto."
   },
   "Marketing": {
     "nav": {

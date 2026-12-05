@@ -17001,19 +17001,17 @@
       "loadFailed": "Não foi possível carregar o plano e os recursos.",
       "overrideTitle": "Ajuste do administrador",
       "planIs": "Plano:",
-      "expired": "Expirado. Não se aplica mais; o espaço segue o plano.",
       "setBy": "Definido por {email}",
       "ends": "termina",
       "noExpiry": "sem data de término",
       "noOverride": "Sem ajustes. O espaço segue o plano.",
       "readOnly": "Só um superadministrador pode alterar recursos e limites.",
       "featuresTitle": "Recursos",
-      "featuresHelp": "Padrão do plano segue o plano. Liberado ou Bloqueado vale só para este espaço. Um bloqueio nunca apaga dados.",
+      "featuresHelp": "Seguir o plano usa a configuração do plano. Sempre ativado e Sempre desativado valem só para este espaço de trabalho. Desativar um recurso nunca apaga dados.",
       "limitsTitle": "Limites",
       "limitsHelp": "Complementos somam a um limite finito. Usado é a contagem atual, quando guardada. Reduzir um limite arquiva o excedente; nada é apagado.",
       "invalidNumber": "Digite um número inteiro de 0 ou mais (GB e MB aceitam decimais).",
       "changeCount": "{count, plural, one {# alteração} other {# alterações}}",
-      "noChanges": "Nenhuma alteração pendente",
       "removeAll": "Remover todos os ajustes",
       "discard": "Descartar alterações",
       "review": "Salvar alterações",
@@ -17026,9 +17024,6 @@
       "changed": "Alterado",
       "planValue": "Plano: {value}",
       "overrideFor": "Ajuste de {name}",
-      "planDefault": "Padrão do plano",
-      "unlocked": "Liberado",
-      "locked": "Bloqueado",
       "effective": "Agora",
       "limitColumns": {
         "limit": "Limite",
@@ -17150,7 +17145,18 @@
         "never": "Nunca",
         "someChannels": "Alguns canais",
         "allChannels": "Todos os canais"
-      }
+      },
+      "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
+      "ended": "terminou",
+      "editEndDate": "Editar data de término",
+      "dialogExpiryTitle": "Alterar a data de término",
+      "dialogExpiryHelp": "Os recursos e limites definidos pela Bodhinox continuam como estão. Só a data de término muda.",
+      "plusMonth": "+1 mês",
+      "plusYear": "+1 ano",
+      "archiveQueued": "Salvo. Os itens excedentes serão arquivados em segundo plano.",
+      "followPlan": "Seguir o plano ({value, select, on {ativado} other {desativado}})",
+      "alwaysOn": "Sempre ativado",
+      "alwaysOff": "Sempre desativado"
     },
     "compare": {
       "title": "Comparar planos",
@@ -17316,7 +17322,9 @@
       "stepUpBody": "Digite um código do seu aplicativo autenticador, ou um código de recuperação, para continuar.",
       "codeLabel": "Código de verificação",
       "confirm": "Continuar",
-      "invalidCode": "Esse código não funcionou. Tente um novo."
+      "invalidCode": "Esse código não funcionou. Tente um novo.",
+      "stepUpMidVisit": "Por segurança, confirme novamente que é você. Digite um código do seu app autenticador ou um código de recuperação; o que você estava fazendo continua como estava.",
+      "cancel": "Cancelar"
     },
     "tenants": {
       "title": "Assinantes",
@@ -17806,7 +17814,8 @@
       "admin_suspended": "Suspensa",
       "closing": "Encerrando",
       "none": "Sem assinatura"
-    }
+    },
+    "roleCannot": "Sua função não permite fazer isso."
   },
   "Marketing": {
     "nav": {

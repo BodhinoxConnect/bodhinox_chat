@@ -17001,19 +17001,17 @@
       "loadFailed": "Could not load the plan and features.",
       "overrideTitle": "Admin override",
       "planIs": "Plan:",
-      "expired": "Expired. It no longer applies; the workspace follows its plan.",
       "setBy": "Set by {email}",
       "ends": "ends",
       "noExpiry": "no end date",
       "noOverride": "No override. The workspace follows its plan.",
       "readOnly": "Only a super admin can change features and limits.",
       "featuresTitle": "Features",
-      "featuresHelp": "Plan default follows the plan. Unlocked or Locked applies to this workspace only. A lock never deletes data.",
+      "featuresHelp": "Follow plan uses the plan's setting. Always on and Always off apply to this workspace only. Turning a feature off never deletes data.",
       "limitsTitle": "Limits",
       "limitsHelp": "Add-ons add to a finite limit. Used is the current count where one is kept. Lowering a limit archives extra items; nothing is deleted.",
       "invalidNumber": "Enter a whole number of 0 or more (GB and MB may have decimals).",
       "changeCount": "{count, plural, one {# change} other {# changes}}",
-      "noChanges": "No unsaved changes",
       "removeAll": "Remove all overrides",
       "discard": "Discard changes",
       "review": "Save changes",
@@ -17026,9 +17024,6 @@
       "changed": "Changed",
       "planValue": "Plan: {value}",
       "overrideFor": "Override for {name}",
-      "planDefault": "Plan default",
-      "unlocked": "Unlocked",
-      "locked": "Locked",
       "effective": "Now",
       "limitColumns": {
         "limit": "Limit",
@@ -17150,7 +17145,18 @@
         "never": "Never",
         "someChannels": "Some channels",
         "allChannels": "All channels"
-      }
+      },
+      "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
+      "ended": "ended",
+      "editEndDate": "Edit end date",
+      "dialogExpiryTitle": "Change the end date",
+      "dialogExpiryHelp": "The features and limits set by Bodhinox stay as they are. Only the end date changes.",
+      "plusMonth": "+1 month",
+      "plusYear": "+1 year",
+      "archiveQueued": "Saved. Extra items will be archived in the background.",
+      "followPlan": "Follow plan ({value, select, on {on} other {off}})",
+      "alwaysOn": "Always on",
+      "alwaysOff": "Always off"
     },
     "compare": {
       "title": "Compare plans",
@@ -17316,7 +17322,9 @@
       "stepUpBody": "Enter a code from your authenticator app, or a recovery code, to continue to platform administration.",
       "codeLabel": "Verification code",
       "confirm": "Continue",
-      "invalidCode": "That code did not work. Try a new one."
+      "invalidCode": "That code did not work. Try a new one.",
+      "stepUpMidVisit": "For your security, confirm it's you again. Enter a code from your authenticator app or a recovery code; what you were doing stays as it was.",
+      "cancel": "Cancel"
     },
     "tenants": {
       "title": "Subscribers",
@@ -17806,7 +17814,8 @@
       "admin_suspended": "Suspended",
       "closing": "Closing",
       "none": "No subscription"
-    }
+    },
+    "roleCannot": "Your role cannot do this."
   },
   "Marketing": {
     "nav": {

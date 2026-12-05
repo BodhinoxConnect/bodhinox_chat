@@ -17001,19 +17001,17 @@
       "loadFailed": "요금제와 기능을 불러오지 못했습니다.",
       "overrideTitle": "관리자 조정",
       "planIs": "요금제:",
-      "expired": "만료됨. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다.",
       "setBy": "설정: {email}",
       "ends": "종료",
       "noExpiry": "종료일 없음",
       "noOverride": "조정 없음. 워크스페이스는 요금제를 따릅니다.",
       "readOnly": "기능과 한도는 최고 관리자만 변경할 수 있습니다.",
       "featuresTitle": "기능",
-      "featuresHelp": "요금제 기본값은 요금제를 따릅니다. 잠금 해제 또는 잠금은 이 워크스페이스에만 적용됩니다. 잠금은 데이터를 삭제하지 않습니다.",
+      "featuresHelp": "요금제 따름은 요금제의 설정을 사용합니다. 항상 켜짐과 항상 꺼짐은 이 워크스페이스에만 적용됩니다. 기능을 꺼도 데이터는 삭제되지 않습니다.",
       "limitsTitle": "한도",
       "limitsHelp": "추가 상품은 유한한 한도에 더해집니다. 사용량은 저장된 현재 수치입니다. 한도를 낮추면 초과 항목이 보관되며 삭제되지 않습니다.",
       "invalidNumber": "0 이상의 정수를 입력하세요(GB와 MB는 소수 가능).",
       "changeCount": "{count, plural, other {변경 #개}}",
-      "noChanges": "저장하지 않은 변경 없음",
       "removeAll": "모든 조정 제거",
       "discard": "변경 취소",
       "review": "변경 저장",
@@ -17026,9 +17024,6 @@
       "changed": "변경됨",
       "planValue": "요금제: {value}",
       "overrideFor": "{name} 조정",
-      "planDefault": "요금제 기본값",
-      "unlocked": "잠금 해제",
-      "locked": "잠금",
       "effective": "현재",
       "limitColumns": {
         "limit": "한도",
@@ -17150,7 +17145,18 @@
         "never": "없음",
         "someChannels": "일부 채널",
         "allChannels": "모든 채널"
-      }
+      },
+      "expiredEnded": "이전 설정은 {date}에 종료되었습니다. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다. 새로 설정하려면 아래에서 기능이나 한도를 선택하세요.",
+      "ended": "종료됨",
+      "editEndDate": "종료일 수정",
+      "dialogExpiryTitle": "종료일 변경",
+      "dialogExpiryHelp": "Bodhinox가 설정한 기능과 한도는 그대로 유지됩니다. 종료일만 바뀝니다.",
+      "plusMonth": "+1개월",
+      "plusYear": "+1년",
+      "archiveQueued": "저장했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "followPlan": "요금제 따름 ({value, select, on {켜짐} other {꺼짐}})",
+      "alwaysOn": "항상 켜짐",
+      "alwaysOff": "항상 꺼짐"
     },
     "compare": {
       "title": "요금제 비교",
@@ -17316,7 +17322,9 @@
       "stepUpBody": "계속하려면 인증 앱의 코드 또는 복구 코드를 입력하세요.",
       "codeLabel": "인증 코드",
       "confirm": "계속",
-      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요."
+      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요.",
+      "stepUpMidVisit": "보안을 위해 본인 확인을 다시 해 주세요. 인증 앱의 코드나 복구 코드를 입력하세요. 하던 작업은 그대로 유지됩니다.",
+      "cancel": "취소"
     },
     "tenants": {
       "title": "구독자",
@@ -17806,7 +17814,8 @@
       "admin_suspended": "정지됨",
       "closing": "종료 중",
       "none": "구독 없음"
-    }
+    },
+    "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다."
   },
   "Marketing": {
     "nav": {

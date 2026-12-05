@@ -9,11 +9,12 @@ import type { ComponentType, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import type { LifecycleStatus, SubscriptionState, SupportGrantStatus } from '@/types/platform';
+import { isForbidden } from './platform-api';
 
 // ---------------------------------------------------------------------------
 // Page header
@@ -234,10 +235,12 @@ export function Initials({ name, email, className }: { name?: string | null; ema
 /** A short date (or date and time) with the full timestamp on hover; "-" when empty. */
 export function ConsoleDate({ value, time = false, relative = false, className }: { value: string | null | undefined; time?: boolean; relative?: boolean; className?: string }) {
   const format = useFormatter();
+  // An explicit "now" (refreshed each minute): without one next-intl reports ENVIRONMENT_FALLBACK.
+  const now = useNow({ updateInterval: 60_000 });
   if (!value) return <span className={cn('text-muted-foreground', className)}>-</span>;
   const date = new Date(value);
   const full = format.dateTime(date, { dateStyle: 'full', timeStyle: 'long' });
-  const text = relative ? format.relativeTime(date) : format.dateTime(date, time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+  const text = relative ? format.relativeTime(date, now) : format.dateTime(date, time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
   return <time dateTime={value} title={full} className={className}>{text}</time>;
 }
 
@@ -245,7 +248,7 @@ export function ConsoleDate({ value, time = false, relative = false, className }
 // Tables
 
 /** The table's own width (a container query, not the window) at which a lower-priority column appears. */
-type Hide = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
+export type Hide = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
 // Literal classes so Tailwind sees them. @sm 24rem, @md 28rem, @lg 32rem, @xl 36rem, @2xl 42rem,
 // @3xl 48rem, @4xl 56rem, @5xl 64rem, @6xl 72rem, @7xl 80rem of table width.
 const HIDE: Record<Hide, string> = {
@@ -253,6 +256,21 @@ const HIDE: Record<Hide, string> = {
   '2xl': 'hidden @2xl:table-cell', '3xl': 'hidden @3xl:table-cell', '4xl': 'hidden @4xl:table-cell', '5xl': 'hidden @5xl:table-cell',
   '6xl': 'hidden @6xl:table-cell', '7xl': 'hidden @7xl:table-cell',
 };
+/** The opposite: shown only while the table is narrower than the size (a hidden column's value in the details row). */
+const BELOW: Record<Hide, string> = {
+  sm: '@sm:hidden', md: '@md:hidden', lg: '@lg:hidden', xl: '@xl:hidden', '2xl': '@2xl:hidden', '3xl': '@3xl:hidden',
+  '4xl': '@4xl:hidden', '5xl': '@5xl:hidden', '6xl': '@6xl:hidden', '7xl': '@7xl:hidden',
+};
+/** A row followed by a details row: its cells drop their bottom line while the details row shows. */
+const JOINED: Record<Hide, string> = {
+  sm: '@max-sm:[&>td]:border-b-0', md: '@max-md:[&>td]:border-b-0', lg: '@max-lg:[&>td]:border-b-0', xl: '@max-xl:[&>td]:border-b-0',
+  '2xl': '@max-2xl:[&>td]:border-b-0', '3xl': '@max-3xl:[&>td]:border-b-0', '4xl': '@max-4xl:[&>td]:border-b-0',
+  '5xl': '@max-5xl:[&>td]:border-b-0', '6xl': '@max-6xl:[&>td]:border-b-0', '7xl': '@max-7xl:[&>td]:border-b-0',
+};
+const HIDE_ORDER: readonly Hide[] = ['sm', 'md', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl'];
+/** The widest size among the details (the details row shows below it). */
+export const widestHide = (items: readonly (DetailItem | false | null | undefined)[]): Hide | null =>
+  items.reduce<Hide | null>((max, item) => (item && (max === null || HIDE_ORDER.indexOf(item[2]) > HIDE_ORDER.indexOf(max)) ? item[2] : max), null);
 
 /**
  * A table on a card. Columns marked `hide` drop out when the table itself is narrower than their size
@@ -326,8 +344,8 @@ export function Td({ children, align = 'left', hide, className, title }: { child
   );
 }
 
-/** A table row; `onOpen` makes the whole row open the item (its link stays the keyboard target). */
-export function Tr({ children, onOpen, className, testId }: { children: ReactNode; onOpen?: () => void; className?: string; testId?: string }) {
+/** A table row; `onOpen` makes the whole row open the item (its link stays the keyboard target). `joined`: a DetailsRow follows. */
+export function Tr({ children, onOpen, className, testId, joined }: { children: ReactNode; onOpen?: () => void; className?: string; testId?: string; joined?: Hide | null }) {
   return (
     <tr data-testid={testId}
       onClick={onOpen ? (event) => {
@@ -336,8 +354,36 @@ export function Tr({ children, onOpen, className, testId }: { children: ReactNod
         if (window.getSelection()?.toString()) return;
         onOpen();
       } : undefined}
-      className={cn('group/row transition-colors duration-100', onOpen ? 'hover:bg-card-2 cursor-pointer' : 'hover:bg-card-2/60', className)}>
+      className={cn('group/row transition-colors duration-100', onOpen ? 'hover:bg-card-2 cursor-pointer' : 'hover:bg-card-2/60', joined && JOINED[joined], className)}>
       {children}
+    </tr>
+  );
+}
+
+/** One hidden column's value for the details row: label, value, and the column's `hide` size. */
+export type DetailItem = [ReactNode, ReactNode, Hide];
+
+/**
+ * The values of a row's hidden columns, stacked under the row while the table is too narrow to show
+ * those columns (each value disappears as its column appears). Put it right after the row's Tr and
+ * give that Tr `joined={widestHide(items)}`.
+ */
+export function DetailsRow({ colSpan, items, testId }: { colSpan: number; items: (DetailItem | false | null | undefined)[]; testId?: string }) {
+  const shown = items.filter((x): x is DetailItem => !!x);
+  const widest = widestHide(shown);
+  if (!widest) return null;
+  return (
+    <tr data-testid={testId} className={cn('group/row', BELOW[widest])}>
+      <td colSpan={colSpan} className="border-border border-b px-5 pt-0 pb-3 group-last/row:border-b-0">
+        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
+          {shown.map(([label, value, hide], i) => (
+            <div key={i} className={cn('flex min-w-0 flex-col gap-0.5', BELOW[hide])}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="text-foreground min-w-0 break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </td>
     </tr>
   );
 }
@@ -353,10 +399,13 @@ export function ConsoleEmpty({ icon, title, body, action }: { icon?: ComponentTy
   );
 }
 
-export function ConsoleError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+/** A load failure with Retry; a role refusal (403 platform_forbidden) says so instead, with no futile Retry. */
+export function ConsoleError({ message, onRetry, error }: { message: string; onRetry?: () => void; error?: unknown }) {
+  const t = useTranslations('Platform');
+  const forbidden = isForbidden(error);
   return (
     <div className={CARD}>
-      <InlineError message={message} onRetry={onRetry} />
+      <InlineError message={forbidden ? t('roleCannot') : message} onRetry={forbidden ? undefined : onRetry} />
     </div>
   );
 }
@@ -410,7 +459,18 @@ export function CardSkeleton({ count = 2, lines = 4, className }: { count?: numb
   );
 }
 
-/** A status line after an action (role=status), styled quietly. */
-export function StatusMessage({ children }: { children: ReactNode }) {
+/** The outcome of an action: what the page shows under it (an error is announced at once and styled as one). */
+export type Notice = { text: string; error?: boolean } | null;
+
+/** A status line after an action: quiet for a result (role=status), red for an error (role=alert). */
+export function StatusMessage({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'error' }) {
+  if (tone === 'error') {
+    return <p role="alert" className="text-callout text-destructive rounded-control border border-red-500/25 bg-red-500/8 px-3 py-2">{children}</p>;
+  }
   return <p role="status" className="text-callout text-foreground bg-card-2 border-border rounded-control border px-3 py-2">{children}</p>;
+}
+
+/** A Notice as a StatusMessage (nothing when null). */
+export function NoticeMessage({ notice }: { notice: Notice }) {
+  return notice ? <StatusMessage tone={notice.error ? 'error' : 'info'}>{notice.text}</StatusMessage> : null;
 }
