@@ -229,6 +229,9 @@ export const CASES: Case[] = [
   { route: 'ai/agents/[id]', method: 'PATCH', params: extra('aiAgent'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'ai/agents/[id]', method: 'DELETE', params: extra('aiAgent') },
   { route: 'ai/agents/[id]/duplicate', method: 'POST', params: extra('aiAgent'), body: () => ({}) },
+  // Where an agent answers: another workspace's agent is not found, even with the caller's own number.
+  { route: 'ai/agents/[id]/accounts', method: 'GET', params: extra('aiAgent') },
+  { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
   { route: 'ai/knowledge/sources/[id]', method: 'GET', params: extra('aiSource') },
   { route: 'ai/knowledge/sources/[id]', method: 'POST', params: extra('aiSource'), body: () => ({}) },
   { route: 'ai/knowledge/sources/[id]', method: 'PATCH', params: extra('aiSource'), body: () => ({ min_role: 'admin' }) },
