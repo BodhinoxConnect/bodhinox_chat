@@ -19922,12 +19922,71 @@
     }
   },
   "AiStudio": {
+    "where": {
+      "title": "Dónde responde la IA",
+      "intro": "Activa o desactiva la IA en cada número de WhatsApp y cuenta de Instagram, y elige el agente que responde allí.",
+      "agentTitle": "Dónde responde este agente",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "No hay ningún número de WhatsApp conectado.",
+      "noInstagram": "No hay ninguna cuenta de Instagram conectada.",
+      "connect": "Conectar",
+      "instagramPlan": "Instagram no está incluido en tu plan.",
+      "seePlans": "Ver planes",
+      "defaultNote": "Los números y cuentas que conectes más adelante se responden de forma predeterminada.",
+      "agentDefaultNote": "Los números y cuentas que conectes más adelante los responde este agente.",
+      "pickAgent": "Agente que responde en {name}",
+      "toggle": "La IA responde en {name}",
+      "needsPage": "Instagram puede necesitar su página de Facebook vinculada para entregar los mensajes aquí.",
+      "needsPageLink": "Abrir ajustes de canales",
+      "openSetup": "Abrir Configuración",
+      "saved": "Guardado.",
+      "failed": "No se pudo guardar. Inténtalo de nuevo.",
+      "loadFailed": "No se pudo cargar dónde responde la IA.",
+      "newAgentHint": "Cuando crees el agente, elige los números y cuentas exactos en los que responde.",
+      "blocked": {
+        "read_only": "Solo los administradores pueden cambiar dónde responde la IA.",
+        "not_set_up": "Sin configurar: primero añade un modelo en Configuración.",
+        "plan": "Tu plan no incluye respuestas de IA.",
+        "paused": "La IA está en pausa para todo el espacio de trabajo."
+      },
+      "state": {
+        "on": "La IA responde aquí con {agent}",
+        "onMore": "La IA responde aquí con {agent} y {count} más según el horario",
+        "off": "Desactivada: los mensajes van a tu equipo",
+        "noAgent": "Activada, pero su agente está desactivado en Agentes",
+        "notSetUp": "Sin configurar: añade un modelo en Configuración",
+        "plan": "Tu plan no incluye respuestas de IA",
+        "paused": "En pausa: la IA está desactivada en todo el espacio de trabajo",
+        "instagramPlan": "Instagram no está incluido en tu plan",
+        "disconnected": "Desconectada. Vuelve a conectarla para usarla.",
+        "agentOn": "Este agente responde aquí",
+        "agentOnButOff": "Elegido, pero este agente está desactivado",
+        "agentOff": "Este agente no responde aquí",
+        "agentOffElse": "Aquí responde {agent}"
+      }
+    },
+    "master": {
+      "line": "La IA responde a los clientes: {state}",
+      "on": "Activada",
+      "off": "Desactivada",
+      "hintOn": "La IA responde en los números y cuentas activados en Canales.",
+      "hintOff": "En pausa: los mensajes van a tu equipo.",
+      "notSetUp": "Sin configurar: añade un modelo en Configuración.",
+      "plan": "Tu plan no incluye respuestas de IA.",
+      "openSetup": "Abrir Configuración",
+      "toastOn": "La IA está respondiendo a los clientes.",
+      "toastOff": "La IA está en pausa.",
+      "failed": "No se pudo cambiar el interruptor de la IA. Inténtalo de nuevo."
+    },
+    "setupHelpers": "Ayudantes",
     "title": "IA",
     "description": "Agentes que responden por ti, lo que saben y qué tan bien lo están haciendo.",
     "newAgent": "Nuevo agente",
     "addSource": "Añadir fuente",
     "sectionsLabel": "Secciones de IA",
     "tabs": {
+      "channels": "Canales",
       "agents": "Agentes",
       "knowledge": "Conocimiento",
       "features": "Funciones del asistente",
@@ -19945,6 +20004,7 @@
       "failed": "No funcionó. Inténtalo de nuevo."
     },
     "agents": {
+      "count": "{channel} {on} de {total}",
       "filterAll": "Todos",
       "filterOn": "Activados",
       "filterOff": "Desactivados",
@@ -20014,6 +20074,8 @@
         "loadFailed": "No se pudieron cargar los agentes."
       },
       "errors": {
+        "not_configured": "Primero añade un modelo en Configuración.",
+        "account_disconnected": "Este número o cuenta está desconectado. Vuelve a conectarlo primero.",
         "forbidden": "Solo los administradores pueden cambiar los agentes.",
         "invalid_input": "Revisa los datos del agente e inténtalo de nuevo.",
         "not_found": "Este agente ya no existe.",
@@ -21103,6 +21165,8 @@
       "ai": "Asistente de IA",
       "ai-setup": "Proveedor y modelo de IA",
       "ai-knowledge": "Conocimiento de la IA",
+      "ai-channels": "Dónde responde la IA",
+      "ai-activity": "Actividad de la IA",
       "ai-usage": "Uso de la IA",
       "integrations": "Integraciones",
       "payments": "Pagos",

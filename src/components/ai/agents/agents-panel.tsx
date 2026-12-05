@@ -1,7 +1,9 @@
 'use client';
 
-// AI page, Agents tab: every AI agent as a card (role, tone, goal, channels,
-// hours, conversations handled, share solved, on/off), with All/On/Off
+// AI page, Agents tab: the master switch line ("AI answers customers: On"),
+// then every AI agent as a card (role, tone, goal, where it answers as counts
+// such as "WhatsApp 1 of 2", hours, conversations handled, share solved,
+// on/off), with All/On/Off
 // filters, search, a menu (test, edit, duplicate, move, delete), the editor
 // dialog and the docked test chat. Admins change agents; agents and above
 // test them; everyone sees the list (GET /api/ai/agents).
@@ -23,15 +25,20 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
+import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
+import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
+import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
 import { filterAgents, solvedPct, type AgentFilter, type AgentView } from './agent-view';
 
-export function AgentsPanel({ canEdit, canTest, newRequest }: {
+export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
   canEdit: boolean;
   /** Agents and above: open the test chat. */
   canTest: boolean;
   /** A new object each time the page header's "New agent" button is pressed. */
   newRequest: object | null;
+  /** Opens AI → Setup (master switch line when no provider is saved). */
+  onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
@@ -42,6 +49,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest }: {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AgentView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  // Where the AI answers: the master switch line and the per-channel counts on each card.
+  const channels = useAiChannels();
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -137,6 +146,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest }: {
   return (
     <div className={cn('min-w-0', testing && 'xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4')}>
       <div className="min-w-0 space-y-4">
+        {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedControl
             aria-label={t('agents.filterLabel')}
@@ -191,11 +201,17 @@ export function AgentsPanel({ canEdit, canTest, newRequest }: {
                   </div>
                   <p className="line-clamp-2 min-h-[2.5rem] text-[13px] text-muted-foreground">{a.instructions || t('agents.noGoal')}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {a.channels.map((c) => (
-                      <Badge key={c} variant="outline" className="rounded-full">
-                        <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />{t(`agents.channels.${c}`)}
-                      </Badge>
-                    ))}
+                    {BINDING_CHANNELS.map((c) => {
+                      // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on shows no chip.
+                      const count = channels.view ? agentCounts(channels.view, a.id)[c] : null;
+                      if (count ? count.on === 0 : !a.channels.includes(c)) return null;
+                      return (
+                        <Badge key={c} variant="outline" className="rounded-full" data-testid={`agent-count-${c}`}>
+                          <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
+                          {count ? t('agents.count', { channel: t(`agents.channels.${c}`), on: count.on, total: count.total }) : t(`agents.channels.${c}`)}
+                        </Badge>
+                      );
+                    })}
                     <Badge variant="outline" className="rounded-full"><Clock aria-hidden />{hoursText(a)}</Badge>
                     {a.is_default && <Badge variant="secondary" className="rounded-full">{t('agents.defaultBadge')}</Badge>}
                   </div>
@@ -250,6 +266,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest }: {
 
       {editing && (
         <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)}
+          onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {
             if (created) { setFilter('all'); setQuery(''); void load(); toast.success(t('agents.toasts.created')); }
