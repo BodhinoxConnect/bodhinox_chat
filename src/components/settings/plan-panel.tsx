@@ -21,6 +21,7 @@ import { SettingsGroup } from './settings-row';
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
   const groups = useTranslations('Plan.groups');
+  const tp = useTranslations('Plan');
   const { plan, reload } = usePlanState();
   const [billingConfigured, setBillingConfigured] = useState(false);
 
@@ -49,7 +50,11 @@ export function PlanPanel() {
                 <GroupedListRow
                   key={feature}
                   leading={plan.features[feature] ? <Check className="size-4 text-emerald-500" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
-                  title={<span className={plan.features[feature] ? 'text-foreground' : 'text-muted-foreground'}>{t(`features.${feature}`)}</span>}
+                  title={<span className={plan.features[feature] ? 'text-foreground' : 'text-muted-foreground'}>
+                    {t(`features.${feature}`)}
+                    {/* The check or cross is decorative; say it in words for screen readers. */}
+                    <span className="sr-only">, {tp(plan.features[feature] ? 'included' : 'notIncluded')}</span>
+                  </span>}
                   subtitle={plan.overridden?.features.includes(feature) ? t('adjusted') : undefined}
                 />
               ))}

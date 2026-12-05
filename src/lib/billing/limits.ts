@@ -22,7 +22,7 @@
 
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlements';
+import { getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit, type Entitlements } from './entitlements';
 import type { LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
 import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, usagePeriod } from './usage';
@@ -35,10 +35,11 @@ import { notifyLimitRefused, notifyLimitWarning } from './usage-notices';
  * reaches it (from the count the gate already took). The check and the caller's write must be
  * in one transaction (`tx`).
  */
-export async function gateLimit(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<void> {
+export async function gateLimit(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1,
+  known?: Entitlements): Promise<void> {
   let use;
   try {
-    use = await requireRoomFor(tx, accountId, key, count, adding);
+    use = await requireRoomFor(tx, accountId, key, count, adding, known);
   } catch (error) {
     if (error instanceof PlanLimitError) await notifyLimitRefused(accountId, key);
     throw error;
@@ -174,10 +175,11 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
  * Refusals are PlanLimitError (402 'plan_limit') naming the limit, and record
  * the 100% usage notice. Unlimited limits return at once with no lock or count.
  */
-export async function requireCampaignSendRoom(tx: TenantTransaction, accountId: string, recipients: number): Promise<void> {
+export async function requireCampaignSendRoom(tx: TenantTransaction, accountId: string, recipients: number, known?: Entitlements): Promise<void> {
   if (!(recipients > 0)) return;
-  await gateLimit(tx, accountId, 'messages_monthly', () => outboundMessagesCommitted(tx, accountId), recipients);
-  await gateLimit(tx, accountId, 'monthly_active_contacts', () => monthlyActiveContacts(tx, accountId), 1);
+  const e = known ?? await getEntitlements(tx, accountId);
+  await gateLimit(tx, accountId, 'messages_monthly', () => outboundMessagesCommitted(tx, accountId), recipients, e);
+  await gateLimit(tx, accountId, 'monthly_active_contacts', () => monthlyActiveContacts(tx, accountId), 1, e);
 }
 
 /** AI tokens counted this period (IST month), across every AI feature (metric 'ai_tokens'). */

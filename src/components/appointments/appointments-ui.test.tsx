@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 import en from '../../../messages/en.json';
 import {
-  abilitiesFor, failureKey, fromMinor, groupByLocalDate, scheduleWindow, toMinor, type AppointmentConfig,
+  abilitiesFor, canBook, failureKey, fromMinor, groupByLocalDate, scheduleWindow, toMinor, type AppointmentConfig,
 } from './shared';
 import { messageReasonKey } from './appointment-sheet';
 import { offeringChoices } from './new-appointment-dialog';
@@ -51,6 +51,12 @@ describe('abilitiesFor', () => {
     expect(abilitiesFor('agent')).toEqual({ manage: true, settings: false, resolve: false });
     expect(abilitiesFor('admin')).toEqual({ manage: true, settings: true, resolve: true });
     expect(abilitiesFor(null)).toEqual({ manage: false, settings: false, resolve: false });
+  });
+
+  it('books with manage unless the plan turned booking off (cancel and outcomes stay with manage)', () => {
+    expect(canBook(abilitiesFor('agent'))).toBe(true);
+    expect(canBook(abilitiesFor('viewer'))).toBe(false);
+    expect(canBook({ ...abilitiesFor('admin'), book: false })).toBe(false);
   });
 });
 

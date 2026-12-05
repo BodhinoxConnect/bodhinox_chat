@@ -73,6 +73,7 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
 vi.mock('@/lib/appointments/inbound', () => ({ handleBookingCode: h.booking }));
 vi.mock('@/lib/whatsapp/ingest', () => ({ runInboundStage: async (_a: string, _m: string, _s: string, action: () => Promise<unknown>) => action() }));
 

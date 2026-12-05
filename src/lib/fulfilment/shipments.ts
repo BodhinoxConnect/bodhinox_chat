@@ -446,7 +446,7 @@ export async function requestShipment(
 export async function reassignAwb(ctx: FulfilmentActor, orderId: string, shipmentId?: string | null): Promise<void> {
   await requireShipper(ctx);
   const named = namedShipment(shipmentId);
-  await requireAvailable(ctx);
+  // No plan check: this finishes a shipment that already exists (only requestShipment starts a new one).
   if (allDisabled()) throw new ShipmentError('not_configured');
   await asWorker(ctx.accountId, async (tx) => {
     const order = await lockOrderRow(tx, ctx.accountId, orderId);
@@ -690,7 +690,7 @@ async function requestPickup(accountId: string, shipmentId: string, provider: Co
 export async function retryPickup(ctx: FulfilmentActor, orderId: string, shipmentId?: string | null): Promise<void> {
   await requireShipper(ctx);
   const named = namedShipment(shipmentId);
-  await requireAvailable(ctx);
+  // No plan check: a parcel already booked still has to be collected after a downgrade.
   if (allDisabled()) throw new ShipmentError('not_configured');
   const target = await asWorker(ctx.accountId, async (tx) => {
     const order = await lockOrderRow(tx, ctx.accountId, orderId);

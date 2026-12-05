@@ -45,7 +45,7 @@ export interface ReportScheduleView {
   recipients: { userId: string; name: string | null }[];
   createdBy: { userId: string; name: string | null };
   pausedAt: string | null;
-  pauseReason: "manual" | "creator_lost_access" | "no_recipients" | null;
+  pauseReason: "manual" | "creator_lost_access" | "no_recipients" | "plan" | null;
   nextRunAt: string;
 }
 

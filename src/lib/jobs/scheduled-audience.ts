@@ -12,9 +12,10 @@ import {
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import {
+  assertFeature,
+  assertWithinLimit,
+  getEntitlements,
   PlanLimitError,
-  requireFeature,
-  requireWithinLimit,
 } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { runAutomationsForTrigger, runContactEventAutomation } from '@/lib/automations/engine';
@@ -311,10 +312,12 @@ export async function queueScheduledOccurrence(
       await withTenant(
         { accountId },
         async (tx) => {
-          await requireFeature(tx, accountId, 'broadcasts');
-          await requireFeature(tx, accountId, 'campaign_scheduling');
-          await requireWithinLimit(tx, accountId, 'campaign_recipients', contacts.length);
-          await requireCampaignSendRoom(tx, accountId, contacts.length);
+          // One plan read for every check of this occurrence.
+          const plan = await getEntitlements(tx, accountId);
+          assertFeature(plan, 'broadcasts');
+          assertFeature(plan, 'campaign_scheduling');
+          assertWithinLimit(plan, 'campaign_recipients', contacts.length);
+          await requireCampaignSendRoom(tx, accountId, contacts.length, plan);
         },
         getWorkerPrisma()
       );

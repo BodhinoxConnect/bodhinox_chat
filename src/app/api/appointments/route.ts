@@ -12,13 +12,13 @@ import { can } from '@/lib/auth/permissions';
 import { bookAppointment } from '@/lib/appointments/booking';
 import { listSchedule, parseScheduleFilter } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
-import { appointmentErrorResponse, inTenant, isId, json, mutationLimit, publicRow, readJson, staffCaller } from './_lib/http';
+import { appointmentErrorResponse, inTenant, inTenantOpen, isId, json, mutationLimit, publicRow, readJson, staffCaller } from './_lib/http';
 
 export async function GET(request: Request) {
   try {
     const caller = await staffCaller(request, { min: 'viewer' });
     const filter = parseScheduleFilter(new URL(request.url).searchParams);
-    const { page, manage } = await inTenant(caller, async (tx) => ({
+    const { page, manage } = await inTenantOpen(caller, async (tx) => ({
       page: await listSchedule(tx, caller.accountId, filter),
       manage: await can(tx, caller, 'appointments.manage'),
     }));

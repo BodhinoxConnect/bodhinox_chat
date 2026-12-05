@@ -52,6 +52,7 @@ import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-
 import { ChannelDot, broadcastStarted } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
+import { planAllows, usePlan } from '@/lib/billing/client';
 
 interface StatCardProps {
   label: string;
@@ -170,6 +171,7 @@ export default function BroadcastDetailPage() {
   const tn = useTranslations('whatsappNumbers');
   const { formatDate } = useWorkspaceTime();
   const canSend = useCan('send-messages');
+  const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
   const canReconcile = useCan('edit-settings');
   // "Send from" only matters when the workspace has more than one number.
@@ -432,6 +434,9 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isPaused = broadcast.status === 'paused';
+  // The worker holds a campaign the plan no longer covers (broadcastDispatchable): say so instead of "stalled".
+  const heldForPlan = !planAllows(plan, 'broadcasts')
+    && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
   const funnelSteps: FunnelStep[] = [
     { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
@@ -512,6 +517,13 @@ export default function BroadcastDetailPage() {
       </div>
       {actions.dialogs}
 
+      {heldForPlan && (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+          <p className="font-medium text-foreground">{t('heldPlanTitle')}</p>
+          <p className="mt-0.5 text-muted-foreground">{t('heldPlanHint')}</p>
+        </div>
+      )}
+
       {/* Scheduled: when it will start, with reschedule and cancel. */}
       {broadcast.status === 'scheduled' && broadcast.scheduled_at && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
@@ -545,7 +557,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {!notStarted && !isPaused && (pendingCount > 0 || retryableCount > 0) && (
+      {!notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">

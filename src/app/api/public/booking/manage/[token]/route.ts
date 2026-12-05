@@ -25,7 +25,8 @@ export async function GET(request: Request, { params }: Params) {
     await enforceManageLimit(token);
     const ref = await resolveToken(token);
     if (!ref) return notFound();
-    const view = await inPublicTenant(ref.accountId, (tx) => loadManageView(tx, ref.accountId, ref.appointmentId));
+    // An existing booking stays viewable on a locked plan.
+    const view = await inPublicTenant(ref.accountId, (tx) => loadManageView(tx, ref.accountId, ref.appointmentId), { plan: false });
     return view ? json(view) : notFound();
   } catch (error) {
     return publicError(error, 'manage');
@@ -48,13 +49,14 @@ export async function POST(request: Request, { params }: Params) {
     await enforceManageLimit(token);
     const ref = await resolveToken(token);
     if (!ref) return notFound();
+    // Cancelling stays open on a locked plan; a reschedule needs the plan (404 otherwise).
     const view = await inPublicTenant(ref.accountId, async (tx) => {
       const base = { accountId: ref.accountId, appointmentId: ref.appointmentId, actor: 'customer' as const, expectedVersion };
       if (action === 'cancel') await cancelAppointment(tx, { ...base, reason: 'customer' });
       // The practitioner stays the same; only the time moves.
       else await rescheduleAppointment(tx, { ...base, startAt: startAt as Date });
       return loadManageView(tx, ref.accountId, ref.appointmentId);
-    });
+    }, { plan: action !== 'cancel' });
     return view ? json(view) : notFound();
   } catch (error) {
     return publicError(error, 'manage_change');
