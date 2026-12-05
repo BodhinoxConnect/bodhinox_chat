@@ -187,6 +187,9 @@ test('a platform admin uses every console page', async ({ page }) => {
   if (await create.isVisible()) {
     await shoot(page, 'demo-empty', [WIDE[0]]);
     // The test database has no demo workspace yet: create one (its seed job stays queued; no worker runs here).
+    // Creating needs a reason of 10+ characters for the audit log.
+    await expect(create).toBeDisabled();
+    await page.getByLabel('Reason (kept in the audit log)').fill('e2e: demo for the sales team');
     await create.click();
     createdDemo = true;
   }

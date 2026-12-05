@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformEntitlements, PlatformOwnerWorkspace } from '@/types/platform';
 import {
-  changedKeys, fromBytes, hasChanges, limitValue, overrideBody, overrideExpired, ownerStartsOpen, parseTab, parseView, reasonOk, stageFrom,
-  toBytes, workspaceRank,
+  changedKeys, fromBytes, hasChanges, inCatalogueOrder, intervalMonths, limitValue, liveView, overrideBody, overrideExpired, ownerStartsOpen,
+  parseStateFilter, parseTab, parseView, reasonOk, stageFrom, toBytes, toMinor, workspaceRank,
 } from './console-model';
 
 const GB = 1024 ** 3;
@@ -29,6 +29,13 @@ describe('console URL state', () => {
     expect(parseView('owners')).toBe('owners');
     expect(parseView('workspaces')).toBe('workspaces');
     expect(parseView('anything')).toBe('owners');
+  });
+
+  it('ignores an unknown ?state= on the workspace list', () => {
+    expect(parseStateFilter('trial')).toBe('trial');
+    expect(parseStateFilter('admin_suspended')).toBe('admin_suspended');
+    expect(parseStateFilter('bogus')).toBe('');
+    expect(parseStateFilter(null)).toBe('');
   });
 
   it('reads the workspace tab, Overview by default', () => {
@@ -131,6 +138,32 @@ describe('staged overrides', () => {
     expect(overrideBody(staged, null, 'lock it')?.features).toEqual({ broadcasts: false });
   });
 
+  it('starts an expired override from an empty set and never sends the expired values again', () => {
+    const now = Date.parse('2026-12-05T00:00:00Z');
+    const v = liveView(view({ override: { reason: 'pilot', setByEmail: 'a@example.invalid', updatedAt: '2026-10-01T00:00:00Z', expiresAt: '2026-11-30T00:00:00Z' } }), now);
+    expect(v.features.every((f) => f.override === null)).toBe(true);
+    expect(v.limits.every((l) => !Object.hasOwn(l, 'override'))).toBe(true);
+    const staged = stageFrom(v);
+    expect(staged.features).toEqual({ broadcasts: null, audit_log: null });
+    expect(Object.values(staged.limits).every((d) => d.mode === 'none')).toBe(true);
+    // Nothing staged: no unsaved change, and a save would send an empty set.
+    expect(hasChanges(v, staged)).toBe(false);
+    expect(overrideBody(staged, null, 'renew')).toEqual({ features: {}, limits: {}, expiresAt: null, reason: 'renew' });
+    // Re-adding one feature sends only that one.
+    staged.features.broadcasts = true;
+    expect(hasChanges(v, staged)).toBe(true);
+    expect([...changedKeys(v, staged)]).toEqual(['broadcasts']);
+    expect(overrideBody(staged, null, 'renew')).toEqual({ features: { broadcasts: true }, limits: {}, expiresAt: null, reason: 'renew' });
+  });
+
+  it('keeps a live override as stored', () => {
+    const now = Date.parse('2026-12-05T00:00:00Z');
+    const live = view({ override: { reason: 'pilot', setByEmail: 'a@example.invalid', updatedAt: '2026-10-01T00:00:00Z', expiresAt: '2027-01-31T00:00:00Z' } });
+    expect(liveView(live, now)).toBe(live);
+    const none = view({ override: null });
+    expect(liveView(none, now)).toBe(none);
+  });
+
   it('checks the reason length and expiry', () => {
     expect(reasonOk('ab')).toBe(false);
     expect(reasonOk('  abc  ')).toBe(true);
@@ -138,5 +171,31 @@ describe('staged overrides', () => {
     expect(overrideExpired(null)).toBe(false);
     expect(overrideExpired('2026-01-01T00:00:00Z', Date.parse('2026-06-01'))).toBe(true);
     expect(overrideExpired('2027-01-01T00:00:00Z', Date.parse('2026-06-01'))).toBe(false);
+  });
+});
+
+describe('limit order and payments', () => {
+  it('lists limits in the catalogue order, unknown keys last', () => {
+    const rows = [{ key: 'storage_bytes' }, { key: 'zz_new' }, { key: 'contacts' }, { key: 'seats' }];
+    expect(inCatalogueOrder(rows).map((r) => r.key)).toEqual(['seats', 'storage_bytes', 'contacts', 'zz_new']);
+  });
+
+  it('turns rupees into paise', () => {
+    expect(toMinor('4999')).toBe(499_900);
+    expect(toMinor('4999.5')).toBe(499_950);
+    expect(toMinor(' 1,499.99 ')).toBe(149_999);
+    expect(toMinor('0.01')).toBe(1);
+    expect(toMinor('0')).toBeNull();
+    expect(toMinor('12.345')).toBeNull();
+    expect(toMinor('-5')).toBeNull();
+    expect(toMinor('abc')).toBeNull();
+    expect(toMinor('')).toBeNull();
+  });
+
+  it('matches the paid-until shortcut to the billing interval', () => {
+    expect(intervalMonths('month')).toBe(1);
+    expect(intervalMonths('quarter')).toBe(3);
+    expect(intervalMonths('year')).toBe(12);
+    expect(intervalMonths(null)).toBe(1);
   });
 });

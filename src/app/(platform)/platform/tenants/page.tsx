@@ -7,7 +7,7 @@
 // which opens this view). Plan, subscription state and dates, lifecycle, members, connected
 // channels, newest member sign-in. Stored columns only; no customer content.
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, Camera, ChevronRight, MessageCircle, Search } from 'lucide-react';
@@ -17,14 +17,15 @@ import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TenantListRow, TenantPage } from '@/lib/platform/tenants';
-import { TENANT_STATE_FILTERS, type PlatformDemo, type PlatformPlanRow } from '@/types/platform';
+import { TENANT_STATE_FILTERS, type PlatformDemo } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import { usePlatformCan } from '../../_components/platform-role';
 import {
-  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, lifecycleTone, PlanBadge, StatusPill,
-  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr, usePlanLabel,
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, DetailsRow, Initials, lifecycleTone, PlanBadge, StatusPill,
+  StatusMessage, subscriptionLabel, subscriptionStateTone, TableSkeleton, Tag, Td, Th, Tr, usePlanLabel, usePlanNames, widestHide,
+  type DetailItem,
 } from '../../_components/console-ui';
-import { parseView, type SubscriberView } from '../../_components/console-model';
+import { parseStateFilter, parseView, type SubscriberView } from '../../_components/console-model';
 import { OwnersView } from './owners-view';
 
 const ALL = 'all';
@@ -45,24 +46,31 @@ function Subscribers() {
   const format = useFormatter();
   const router = useRouter();
   const params = useSearchParams();
-  const state = params.get('state') ?? '';
+  // An unknown ?state= (an old or mistyped link) is ignored rather than sent.
+  const state = parseStateFilter(params.get('state'));
   const plan = params.get('plan') ?? '';
   const query = params.get('search') ?? '';
   // A state or plan link (from the overview) means the workspace list, which is the one they filter.
   const view: SubscriberView = state || plan ? 'workspaces' : parseView(params.get('view'));
   const owners = view === 'owners';
   const [search, setSearch] = useState(query);
-  const [plans, setPlans] = useState<PlatformPlanRow[]>([]);
+  // Plan ids and names only, which every console role may read (the full catalogue needs 'plans').
+  const plans = usePlanNames().plans ?? [];
   const [rows, setRows] = useState<TenantListRow[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Which load failed: the first page (nothing to show) or "Load more" (keep the rows, retry the same cursor).
+  const [failed, setFailed] = useState<'first' | 'more' | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoId, setDemoId] = useState<string | null>(null);
   const canDemo = usePlatformCan('demo');
+  // Only the newest request may write: a slower answer for an older filter is dropped.
+  const latest = useRef(0);
 
   const load = useCallback(async (after: string | null) => {
+    const request = ++latest.current;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
+    if (!after) setRows(null);
     try {
       const q = new URLSearchParams();
       if (query) q.set('search', query);
@@ -70,20 +78,18 @@ function Subscribers() {
       if (plan) q.set('plan', plan);
       if (after) q.set('cursor', after);
       const page = await platformApi<TenantPage>(`/api/platform/tenants?${q}`);
+      if (request !== latest.current) return;
       setRows((prev) => (after && prev ? [...prev, ...page.tenants] : page.tenants));
       setCursor(page.nextCursor);
     } catch {
-      setFailed(true);
+      if (request === latest.current) setFailed(after ? 'more' : 'first');
     } finally {
-      setBusy(false);
+      if (request === latest.current) setBusy(false);
     }
   }, [query, state, plan]);
   useEffect(() => {
     if (!owners) void load(null);
   }, [load, owners]);
-  useEffect(() => {
-    platformApi<{ plans: PlatformPlanRow[] }>('/api/platform/plans').then((c) => setPlans(c.plans), () => setPlans([]));
-  }, []);
   // Only to tag the demo workspace in the list (roles that may see the Demo page).
   useEffect(() => {
     if (!canDemo) return;
@@ -95,6 +101,8 @@ function Subscribers() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    // The "being deleted" notice belongs to the visit that ordered the deletion, not to a new filter.
+    next.delete('deleted');
     router.replace(`/platform/tenants${next.size ? `?${next}` : ''}`);
   };
   const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? null;
@@ -162,9 +170,9 @@ function Subscribers() {
       </div>
 
       {owners && <OwnersView search={query} />}
-      {!owners && failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load(null)} />}
+      {!owners && failed === 'first' && <ConsoleError message={t('loadFailed')} onRetry={() => void load(null)} />}
       {!owners && rows === null && !failed && <TableSkeleton columns={7} />}
-      {!owners && rows !== null && rows.length === 0 && !failed && <ConsoleEmpty icon={Building2} title={t('empty')} />}
+      {!owners && rows !== null && rows.length === 0 && <ConsoleEmpty icon={Building2} title={t('empty')} />}
       {!owners && rows !== null && rows.length > 0 && (
         <ConsoleTable label={t('title')} testId="platform-tenants">
           <thead>
@@ -184,8 +192,17 @@ function Subscribers() {
           <tbody>
             {rows.map((row) => {
               const href = `/platform/tenants/${row.accountId}`;
+              // The hidden columns' values, stacked under the row on a narrow table.
+              const details: DetailItem[] = [
+                [t('columns.plan'), <PlanBadge key="p" id={row.planId} name={planName(row.planId)} version={row.planVersion} />, 'md'],
+                [t('columns.members'), <span key="m" className="tabular-nums">{format.number(row.memberCount)}</span>, '4xl'],
+                [t('columns.channels'), t('channelCounts', { whatsapp: row.whatsappNumbers, instagram: row.instagramAccounts }), '4xl'],
+                [t('columns.owner'), row.ownerEmail ?? '-', '5xl'],
+                [t('columns.lastSignIn'), <ConsoleDate key="l" value={row.lastSignInAt} />, '7xl'],
+              ];
               return (
-                <Tr key={row.accountId} onOpen={() => router.push(href)} testId="platform-tenant-row">
+                <Fragment key={row.accountId}>
+                <Tr onOpen={() => router.push(href)} testId="platform-tenant-row" joined={widestHide(details)}>
                   <Td>
                     <div className="flex max-w-[10.5rem] min-w-0 items-center gap-2 @md:max-w-[15rem]">
                       <Link href={href} className="text-foreground truncate font-medium hover:underline">{row.name}</Link>
@@ -252,11 +269,14 @@ function Subscribers() {
                   <Td hide="7xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.lastSignInAt} /></Td>
                   <Td className="text-muted-foreground w-10 pl-0"><ChevronRight className="size-4" aria-hidden /></Td>
                 </Tr>
+                <DetailsRow colSpan={10} items={details} />
+                </Fragment>
               );
             })}
           </tbody>
         </ConsoleTable>
       )}
+      {!owners && failed === 'more' && <ConsoleError message={t('loadMoreFailed')} onRetry={() => void load(cursor)} />}
       {!owners && rows !== null && rows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-footnote text-muted-foreground">{t('shown', { count: rows.length })}</p>
