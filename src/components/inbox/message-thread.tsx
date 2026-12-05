@@ -1558,7 +1558,9 @@ export function MessageThread({
                         {t('noTeammates')}
                       </DropdownMenuItem>
                     ) : (
-                      profiles.map((p) => {
+                      // About six people show at once; a bigger team scrolls inside the list, the heading stays put.
+                      <div data-assign-list className="slim-scroll -mx-0.5 max-h-[21rem] overflow-y-auto overscroll-contain px-0.5">
+                      {profiles.map((p) => {
                         const isSelected = p.user_id === assignedAgentId;
                         const presence = getPresence(p.user_id);
                         const seen = presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now);
@@ -1589,7 +1591,8 @@ export function MessageThread({
                             {isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden />}
                           </DropdownMenuItem>
                         );
-                      })
+                      })}
+                      </div>
                     )}
                     </DropdownMenuGroup>
                     {assignedAgentId && (
