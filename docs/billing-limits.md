@@ -104,7 +104,12 @@ Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
 
 The three knowledge limits were published as new versions of free, basic, pro and scale by
 `20270110000000_ai_knowledge_limits`, after pinning every granting subscription of those plans
-that was not pinned yet, so no existing subscriber's terms change; Enterprise stays unlimited.
+that was not pinned yet. By the owner's decision, existing subscribers get the new values for
+these three keys: every earlier version of those plans was given the same three values (keys
+that did not exist before, so no earlier value changed), and a workspace pinned to an earlier
+version keeps every other pinned term. For example, an existing Starter workspace now has 20
+sources, 5 MB files and 4,000 context tokens, with its earlier knowledge base size, credits and
+other limits unchanged. Enterprise stays unlimited.
 A missing key or `null` is unlimited, but every plan is still held to fixed ceilings
 (`LIMIT_CEILINGS` in `src/lib/billing/entitlements-catalogue.ts`): 1,000 sources, 50 MB per file
 and 32,000 context tokens per reply. A workspace with more sources than a new limit keeps them
@@ -116,7 +121,7 @@ fit in what is left (an excerpt that does not fit is skipped), at most 24 excerp
 characters each. Tokens are counted conservatively (`promptTokenBound`: ASCII at four
 characters a token, any other character one token), so a reply in Hindi or Korean quotes fewer
 excerpts than one in English. A caller that passes no budget keeps the earlier fixed eight
-excerpts. The draft, playground and flow AI step pass the plan's budget
+excerpts. Auto-replies, the draft, the playground and the flow AI step pass the plan's budget
 (`loadReplyContextTokens`); when it cannot be read the reply keeps the default rather than failing.
 
 `knowledge_base_bytes` was backfilled from the stored text (uploaded files are not kept, so

@@ -5,7 +5,7 @@ import { retrieveKnowledgeScored } from './knowledge'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
 import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
-import { buildAgentSystemPrompt, loadAgentProfileTx, matchHandoffKeyword, type AgentProfile } from './agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
@@ -432,9 +432,12 @@ export async function dispatchInboundToAiReply(
     const promptProfile = agentProfile && goalText
       ? { ...agentProfile, instructions: [agentProfile.instructions?.trim() || config.systemPrompt?.trim() || '', goalText].filter(Boolean).join('\n\n') }
       : agentProfile
+    // The plan's per-reply budget (ai_context_tokens): the conversation first, then as much knowledge as fits.
+    const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
+      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,

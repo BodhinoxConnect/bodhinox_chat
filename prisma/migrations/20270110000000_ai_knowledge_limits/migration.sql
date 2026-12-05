@@ -13,9 +13,14 @@
 -- 3. Plan versions current+1 of free (0 / 0 / 0), basic (20 sources, 5 MB, 4,000 tokens), pro (100, 20 MB,
 --    8,000) and scale (500, 50 MB, 16,000) are published through crm_platform_publish_plan_version, after
 --    pinning every granting free/basic/pro/scale subscription not pinned yet to the version it resolves to
---    now (as 20261221000000_ai_credits_knowledge_size did), so no existing subscriber's terms change.
---    enterprise is untouched (its limits stay unlimited). Existing knowledge is never removed: a workspace
---    over a new limit keeps its sources; only new additions are refused.
+--    now (as 20261221000000_ai_credits_knowledge_size did), so their other terms do not change.
+--    enterprise is untouched (its limits stay unlimited).
+-- 4. Owner decision: existing subscribers get the new values for these three keys only. Every earlier
+--    version of free/basic/pro/scale gains the same three values (a key a version already has is kept),
+--    so a workspace pinned to an earlier Starter version now has 20 sources, 5 MB files and 4,000
+--    context tokens, and every other pinned term stays as it was. The keys did not exist before, so no
+--    earlier value is overwritten. Existing knowledge is never removed: a workspace over a new limit
+--    keeps its sources; only new additions are refused.
 -- No table or tenant data changes.
 SET LOCAL lock_timeout = '5s';
 
@@ -110,5 +115,9 @@ BEGIN
     PERFORM crm_platform_publish_plan_version(item.id, cur.features, v_limits,
       'AI knowledge limits (migration 20270110000000_ai_knowledge_limits)', 'migration@bodhinox.invalid',
       crm_platform_plan_hash(item.id, cur.current_version, cur.features, v_limits));
+    -- 4. Earlier versions gain the three keys (jsonb || keeps the right side, so a key already set wins).
+    UPDATE plan_versions v SET limits = jsonb_build_object('knowledge_sources', item.sources, -- additive-exception: adds three new keys to earlier plan versions by owner decision; no existing key changes
+        'knowledge_file_bytes', item.file_bytes, 'ai_context_tokens', item.context_tokens) || v.limits
+      WHERE v.plan_id = item.id AND NOT (v.limits ? 'knowledge_sources' AND v.limits ? 'knowledge_file_bytes' AND v.limits ? 'ai_context_tokens');
   END LOOP;
 END $$;

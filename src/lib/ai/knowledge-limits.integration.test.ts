@@ -2,7 +2,7 @@
 // real PostgreSQL: a source add is refused at the edge and parallel adds cannot pass it; sources over
 // a lowered limit are kept; the fixed ceiling holds on an unlimited plan; another workspace never
 // counts; the file size and context budget follow each workspace's own plan; the migration published
-// the values on new plan versions without changing pinned subscribers. Isolated test database only.
+// the values on every version, so a pinned subscriber gets them while its other pinned terms stay. Isolated test database only.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -170,34 +170,49 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI knowledge limits per pla
     }
   });
 
-  it('published the limits on new free, basic, pro and scale versions; enterprise and pinned subscribers keep their terms', async () => {
+  it('published the limits on new versions and gave pinned subscribers the new values for these three keys only', async () => {
     const expected = { free: [0, 0, 0], basic: [20, 5 * MB, 4000], pro: [100, 20 * MB, 8000], scale: [500, 50 * MB, 16000] } as const;
     for (const [id, [sources, file, context]] of Object.entries(expected)) {
-      const rows = (await owner.query(`SELECT v.id::text AS version_id, v.version, p.current_version, v.limits->'knowledge_sources' AS s,
-          v.limits->'knowledge_file_bytes' AS f, v.limits->'ai_context_tokens' AS c, v.limits->'knowledge_base_bytes' AS kb
-        FROM plans p JOIN plan_versions v ON v.plan_id = p.id WHERE p.id=$1 ORDER BY v.version DESC`, [id])).rows;
+      const rows = (await owner.query(`SELECT v.version, v.note, v.limits->'knowledge_sources' AS s,
+          v.limits->'knowledge_file_bytes' AS f, v.limits->'ai_context_tokens' AS c
+        FROM plan_versions v WHERE v.plan_id=$1 ORDER BY v.version DESC`, [id])).rows;
       if (!rows.length) continue;
-      const introduced = rows.findLastIndex((r) => r.s !== null);
-      expect(rows[introduced], id).toMatchObject({ s: sources, f: file, c: context });
-      // The version before keeps everything else and has none of the three keys.
-      expect(rows[introduced + 1], id).toMatchObject({ s: null, f: null, c: null, kb: rows[introduced].kb });
+      // Every version of the plan, earlier ones included, carries the new values.
+      for (const row of rows) expect(row, `${id} v${row.version}`).toMatchObject({ s: sources, f: file, c: context });
+      expect(rows.some((r) => String(r.note).includes('20270110000000_ai_knowledge_limits')), id).toBe(true);
     }
     const enterprise = (await owner.query("SELECT limits FROM plans WHERE id='enterprise'")).rows[0];
     if (enterprise) for (const key of ['knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens']) expect(enterprise.limits[key] ?? null).toBeNull();
     const keys = (await owner.query('SELECT crm_plan_limit_keys() AS k')).rows[0].k as string[];
     expect(keys).toEqual(expect.arrayContaining(['knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens']));
 
-    // A basic subscriber pinned to the version before keeps unlimited (ceilinged) knowledge; a new one gets the new terms.
-    const basic = (await owner.query(`SELECT v.id::text AS version_id, v.limits->'knowledge_sources' AS s FROM plan_versions v
-      WHERE v.plan_id='basic' ORDER BY v.version DESC`)).rows;
-    if (!basic.length) return;
-    const previous = basic[basic.findLastIndex((r) => r.s !== null) + 1];
-    await owner.query('UPDATE account_subscriptions SET plan_id=$2, plan_version_id=$3 WHERE account_id=$1', [A, 'basic', previous.version_id]);
+    // An existing Starter (basic) workspace pinned to a version from before the knowledge base size limit
+    // (20261221000000) now has 20 sources, 5 MB files and 4,000 context tokens, while its other pinned
+    // terms are unchanged: its knowledge base size stays unlimited although the live Starter row has 25 MB.
+    const old = (await owner.query(`SELECT v.id::text AS version_id, v.limits FROM plan_versions v
+      WHERE v.plan_id='basic' AND NOT (v.limits ? 'knowledge_base_bytes') ORDER BY v.version DESC LIMIT 1`)).rows[0];
+    if (!old) return;
+    const liveBasic = (await owner.query("SELECT limits FROM plans WHERE id='basic'")).rows[0].limits;
+    expect(liveBasic.knowledge_base_bytes).toBe(26214400);
+    await owner.query('UPDATE account_subscriptions SET plan_id=$2, plan_version_id=$3 WHERE account_id=$1', [A, 'basic', old.version_id]);
     try {
-      expect((await withTenant(adminA, (tx) => getEntitlements(tx, A))).limits.knowledge_sources).toBeNull();
-      await owner.query('UPDATE account_subscriptions SET plan_version_id=NULL WHERE account_id=$1', [A]);
-      const live = (await withTenant(adminA, (tx) => getEntitlements(tx, A))).limits;
-      expect([live.knowledge_sources, live.knowledge_file_bytes, live.ai_context_tokens]).toEqual([20, 5 * MB, 4000]);
+      const pinned = await withTenant(adminA, (tx) => getEntitlements(tx, A));
+      expect([pinned.limits.knowledge_sources, pinned.limits.knowledge_file_bytes, pinned.limits.ai_context_tokens]).toEqual([20, 5 * MB, 4000]);
+      expect(pinned.limits.knowledge_base_bytes).toBeNull();
+      for (const [key, value] of Object.entries(old.limits as Record<string, unknown>)) {
+        if (['knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens'].includes(key)) continue;
+        expect(pinned.limits[key as keyof typeof pinned.limits], key).toBe(typeof value === 'number' ? value : null);
+      }
+      // Pinned to the Starter version just before this migration's (AI on), the workspace is refused past
+      // 20 sources while the 25 it already has are kept.
+      const previous = (await owner.query(`SELECT v.id::text AS version_id FROM plan_versions v JOIN plans p ON p.id = v.plan_id
+        WHERE v.plan_id='basic' AND v.version = p.current_version - 1`)).rows[0];
+      await owner.query('UPDATE account_subscriptions SET plan_version_id=$2 WHERE account_id=$1', [A, previous.version_id]);
+      await owner.query(`INSERT INTO ai_knowledge_sources(account_id, kind, title, status)
+        SELECT $1, 'text', 'Existing ' || n, 'ready' FROM generate_series(1, 25) n`, [A]);
+      await expect(addText(adminA, 'One more')).rejects.toThrow(/allows up to 20 knowledge sources/);
+      expect(await sourceCount(A)).toBe(25);
+      expect((await withTenant(adminA, (tx) => knowledgeFileLimit(tx, A))).maxBytes).toBe(5 * MB);
     } finally {
       await owner.query('UPDATE account_subscriptions SET plan_id=$2, plan_version_id=NULL WHERE account_id=$1', [A, planA]);
     }
