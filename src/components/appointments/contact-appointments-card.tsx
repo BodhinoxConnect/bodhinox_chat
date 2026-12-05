@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { CalendarDays, CalendarPlus } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarDays, CalendarPlus, ChevronRight } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -131,6 +132,33 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
     </GroupedList>
   );
 
+  // The chat side panel: rows like Orders / Payments / Deals (name, when, status), the
+  // upcoming ones first under a small heading, each opening the booking.
+  const panelRows = (kind: 'upcoming' | 'past', state: ListState): ReactNode => state.items.length === 0 ? null : (
+    <div>
+      <p className="text-muted-foreground px-0 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t(kind)}</p>
+      <ul className="space-y-0.5" style={{ marginLeft: -8, marginRight: -8 }}>
+        {state.items.map((b) => (
+          <li key={b.id}>
+            <Link
+              href={`/appointments?id=${b.id}`}
+              className="hover:bg-muted focus-visible:ring-ring/50 flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{b.service_name}</span>
+                <span className="text-muted-foreground block truncate text-[11px]">
+                  {formatDate(b.start_at, { style: 'datetime', timeZone: b.timezone, locale })}
+                </span>
+              </span>
+              <AppointmentStatusBadge status={b.status} />
+              <ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
   // The chat side panel: one collapsed row like Orders / Payments / Deals, opening
   // to the same lists (or "New booking" when there are none).
   if (compact) {
@@ -144,11 +172,11 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
             <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{count}</span>
           ) : null}
         </summary>
-        <div className="mt-1 flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           {card.state === 'loading' ? <PageLoading rows={2} /> : null}
           {card.state === 'failed' ? <InlineError message={t('loadFailed')} onRetry={onRetry} /> : null}
           {card.state === 'ready' && count === 0 ? <p className="text-muted-foreground text-xs">{t('empty')}</p> : null}
-          {card.state === 'ready' ? <>{section('upcoming', card.upcoming)}{section('past', card.past)}</> : null}
+          {card.state === 'ready' ? <>{panelRows('upcoming', card.upcoming)}{panelRows('past', card.past)}</> : null}
           {card.state === 'ready' && newButton ? <div>{newButton}</div> : null}
         </div>
       </details>
