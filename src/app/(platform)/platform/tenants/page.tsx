@@ -26,6 +26,7 @@ import {
   type DetailItem,
 } from '../../_components/console-ui';
 import { parseStateFilter, parseView, type SubscriberView } from '../../_components/console-model';
+import { ExportButton } from './export-button';
 import { OwnersView } from './owners-view';
 
 const ALL = 'all';
@@ -118,7 +119,9 @@ function Subscribers() {
 
   return (
     <div className="flex flex-col gap-6">
-      <ConsolePageHeader title={t('title')} description={owners ? to('description') : t('description')}>
+      <ConsolePageHeader title={t('title')} description={owners ? to('description') : t('description')}
+        // The owners view's search reads differently, so it exports every workspace.
+        actions={<ExportButton search={owners ? '' : query} state={owners ? '' : state} plan={owners ? '' : plan} />}>
         <SegmentedControl<SubscriberView> aria-label={to('viewLabel')} value={view} onValueChange={setView}
           options={[{ value: 'owners', label: to('viewOwners') }, { value: 'workspaces', label: to('viewWorkspaces') }]} />
       </ConsolePageHeader>
@@ -232,7 +235,7 @@ function Subscribers() {
                       const until = row.subscriptionState === 'trial' ? row.trialEndsAt : row.currentPeriodEnd;
                       return (
                         <>
-                          <StatusPill tone={subscriptionStateTone(row.subscriptionState)} title={shown === 'none' ? undefined : tp(`states.${row.subscriptionState}`)}>
+                          <StatusPill tone={subscriptionStateTone(shown)} title={tp(`states.${shown}`)}>
                             {tp(`statesShort.${shown}`)}
                           </StatusPill>
                           {until && (

@@ -17521,9 +17521,10 @@
       "past_due": "연체 또는 유예 중",
       "billing_suspended": "미납으로 정지",
       "cancelled": "취소됨",
-      "free": "무료 또는 구독 없음",
+      "free": "무료",
       "admin_suspended": "지원팀이 정지함",
-      "closing": "종료 중"
+      "closing": "종료 중",
+      "legacy": "구독 없음(무제한)"
     },
     "subscription": {
       "title": "구독",
@@ -17668,7 +17669,7 @@
       },
       "failed": {
         "title": "실패한 작업(최근 7일)",
-        "hint": "원인을 해결한 뒤 작업을 다시 대기열에 넣으세요. 발송 결과가 불확실한 작업은 대신 대조 확인해야 합니다.",
+        "hint": "원인을 해결한 뒤 작업을 다시 대기열에 넣거나, 확인을 마쳤으면 닫으세요. 발송 결과가 불확실한 작업은 대신 대조 확인해야 합니다.",
         "attempts": "시도 횟수",
         "failedAt": "실패 시각",
         "reason": "사유",
@@ -17681,9 +17682,22 @@
           "not_failed": "해당 작업은 더 이상 실패 상태가 아닙니다.",
           "needs_reconciliation": "발송 결과가 불확실합니다. 다시 실행하지 말고 대조 확인하세요.",
           "failed": "작업을 다시 대기열에 넣지 못했습니다."
-        }
+        },
+        "dismiss": "닫기",
+        "dismissed": "닫았습니다. 작업은 그대로 남아 있어 다시 대기열에 넣을 수 있습니다.",
+        "dismissedBy": "{email}님이 닫음",
+        "showDismissed": "닫은 항목 보기",
+        "dismissFailed": "작업을 닫지 못했습니다."
       },
-      "intro": "확인이 필요한 연결, 실행을 기다리는 백그라운드 작업, 이번 주에 실패한 작업입니다."
+      "intro": "확인이 필요한 연결, 실행을 기다리는 백그라운드 작업, 이번 주에 실패한 작업입니다.",
+      "headline": {
+        "ok": "모두 정상입니다",
+        "attention": "{count, plural, other {확인할 항목 #개}}",
+        "okHint": "이번 주에 연결 문제와 대기 중인 실패 작업이 없습니다.",
+        "attentionHint": "연결 문제가 있는 워크스페이스와 아직 아무도 닫지 않은 실패 작업입니다."
+      },
+      "showDetails": "기술 정보 보기",
+      "jobArea": "{area} 작업"
     },
     "audit": {
       "title": "플랫폼 감사",
@@ -17716,7 +17730,8 @@
           "seeded": "데모 데이터 추가됨"
         },
         "job": {
-          "requeue": "작업 다시 대기열에 추가됨"
+          "requeue": "작업 다시 대기열에 추가됨",
+          "dismissed": "실패한 작업 닫음"
         },
         "lifecycle": {
           "admin_suspended": "워크스페이스 정지됨",
@@ -17758,8 +17773,16 @@
         "announcement": {
           "created": "공지 게시됨",
           "ended": "공지 종료됨"
+        },
+        "note": {
+          "added": "메모 추가됨",
+          "deleted": "메모 삭제됨"
+        },
+        "tenants": {
+          "exported": "구독자 내보냄"
         }
-      }
+      },
+      "deletedWorkspace": "삭제된 워크스페이스"
     },
     "forbidden": "내 역할로는 이 페이지를 사용할 수 없습니다.",
     "roles": {
@@ -17877,7 +17900,7 @@
       "free": "무료",
       "admin_suspended": "정지됨",
       "closing": "종료 중",
-      "none": "구독 없음"
+      "legacy": "구독 없음"
     },
     "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다.",
     "forbiddenHelp": "필요하면 슈퍼 관리자에게 요청하세요. 내 역할로 볼 수 있는 항목은 모두 메뉴에 있습니다.",
@@ -17993,6 +18016,78 @@
       "empty": "지금 한도에 가까운 워크스페이스가 없습니다.",
       "loadFailed": "한도에 가까운 워크스페이스를 불러오지 못했습니다.",
       "usedOf": "{used} / {cap}"
+        },
+    "overviewInsights": {
+      "demoNotCounted": "데모 워크스페이스는 이 수치에 포함되지 않습니다.",
+      "revenue": {
+        "title": "구독 매출",
+        "hint": "워크스페이스가 Bodhinox에 내는 금액입니다. 워크스페이스가 고객에게 판매한 금액은 포함되지 않습니다.",
+        "mrr": "월간 반복 매출",
+        "fromPaid": "{count, plural, =0 {아직 유료 구독이 없습니다} other {유료 구독 #건 기준}}",
+        "unpriced": "{count, plural, other {유료 구독 #건에 가격이 설정되지 않아 포함되지 않았습니다.}}",
+        "setPrices": "가격을 설정하면 매출을 볼 수 있습니다.",
+        "openPlans": "요금제 열기",
+        "newPaid": "신규 유료, 최근 30일",
+        "upgrades": "업그레이드, 최근 30일",
+        "downgrades": "다운그레이드, 최근 30일",
+        "cancellations": "취소, 최근 30일",
+        "loadFailed": "매출을 불러오지 못했습니다."
+      }
+    },
+    "trialExtension": {
+      "title": "체험 기간 연장",
+      "ends": "체험이 {date}에 끝납니다.",
+      "help": "이 워크스페이스에 Bodhinox를 체험할 날짜를 더 줍니다. 새 종료일은 바로 적용되며 두 감사 기록에 모두 남습니다.",
+      "daysLabel": "추가 일수",
+      "plus7": "+7일",
+      "plus14": "+14일",
+      "reason": "사유(10자 이상)",
+      "confirm": "{days}일 연장",
+      "newEnd": "새 종료일: {date}",
+      "saved": "체험이 {date}까지 연장되었습니다.",
+      "errors": {
+        "invalid": "사유를 확인하고 다시 시도하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "invalid_duration": "7일 또는 14일을 선택하세요.",
+        "trial_not_extendable": "이 워크스페이스에는 여기서 연장할 수 있는 체험이 없습니다.",
+        "stale_version": "이 페이지를 연 뒤 체험 종료일이 바뀌었습니다. 페이지를 새로 고친 뒤 다시 시도하세요.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "failed": "체험을 연장하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "notes": {
+      "title": "비공개 메모",
+      "help": "Bodhinox 직원만 이 메모를 봅니다. 워크스페이스에는 보이지 않습니다.",
+      "label": "새 메모",
+      "privacy": "계정에 관한 내용만 쓰세요. 메시지, 연락처 정보나 다른 고객 콘텐츠는 붙여 넣지 마세요.",
+      "count": "{count} / {max}",
+      "add": "메모 추가",
+      "empty": "아직 메모가 없습니다.",
+      "delete": "삭제",
+      "deleteLabel": "{date}에 쓴 내 메모 삭제",
+      "loadFailed": "메모를 불러오지 못했습니다.",
+      "errors": {
+        "invalid": "메모는 2,000자까지 쓸 수 있습니다.",
+        "not_found": "해당 메모가 더 이상 없거나 다른 사람이 쓴 메모입니다.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "failed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "planSummary": {
+      "plain": "{plan} 요금제, 게시된 그대로입니다.",
+      "withChanges": "{plan} 요금제, Bodhinox가 {changes}.",
+      "withChangesUntil": "{plan} 요금제, Bodhinox가 {date}까지 {changes}.",
+      "unlocked": "{count, plural, other {기능 #개 사용 설정}}",
+      "locked": "{count, plural, other {기능 #개 사용 중지}}",
+      "raised": "{count, plural, other {한도 #개 상향}}",
+      "lowered": "{count, plural, other {한도 #개 하향}}"
+    },
+    "tenantExport": {
+      "button": "CSV 내보내기",
+      "busy": "내보내는 중…",
+      "failed": "내보내지 못했습니다. 다시 시도하세요.",
+      "rateLimited": "내보내기가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
+      "truncated": "파일에는 최신 워크스페이스 10,000개가 들어 있습니다. 나머지는 필터를 좁혀 내보내세요."
     }
   },
   "Marketing": {

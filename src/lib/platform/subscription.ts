@@ -22,7 +22,7 @@
 
 import { z } from 'zod';
 import { SUBSCRIPTION_STATUSES, type PlatformAdmin } from '@/types/platform';
-import { platformSetSubscription, type SubscriptionSnapshot } from './db';
+import { platformExtendTrial, platformSetSubscription, type SubscriptionSnapshot } from './db';
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
@@ -70,4 +70,31 @@ export async function changeSubscription(admin: PlatformAdmin, accountId: string
     acknowledgeProviderSubscription: change.acknowledgeProviderSubscription === true,
   });
   return { changed: result.changed, after: result.after, archived: null, archiveFailed: false, archiveQueued: result.archiveQueued };
+}
+
+// ---------------------------------------------------------------- one-click trial extension
+/**
+ * POST /api/platform/tenants/:id/trial body: 7 or 14 more days, a reason (10..500) and the trial end the admin saw
+ * (so a repeated click is refused with 409 stale_version instead of extending twice). Unknown keys are refused.
+ */
+export const trialExtensionSchema = z.strictObject({
+  days: z.union([z.literal(7), z.literal(14)]),
+  reason: z.string().trim().min(10).max(500),
+  trialEndsAt: isoDateTime,
+});
+export type TrialExtension = z.infer<typeof trialExtensionSchema>;
+
+export function parseTrialExtension(body: unknown): TrialExtension | null {
+  const parsed = trialExtensionSchema.safeParse(body);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Extends a provider-less trial from its end (or from now when it already ended) through the same validated and
+ * audited set-subscription call. 409 trial_not_extendable: not trialing, or the trial is billed by the provider
+ * (changing the date here would not move the provider's first charge).
+ */
+export async function extendTrial(admin: PlatformAdmin, accountId: string, input: TrialExtension): Promise<{ changed: boolean; after: SubscriptionSnapshot | null }> {
+  return platformExtendTrial({ accountId, adminEmail: admin.email, days: input.days, reason: input.reason,
+    expectedTrialEndsAt: new Date(input.trialEndsAt) });
 }

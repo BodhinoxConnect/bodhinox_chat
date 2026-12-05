@@ -1,7 +1,7 @@
 'use client';
 
 // Console: one workspace, in tabs kept in the URL (?tab=). Overview: subscription (with manual
-// change), owner, members by role, payment method and trial. Plan and features: the plan, admin
+// change and one-click trial extension), owner, members by role, payment method and trial, and private staff notes. Plan and features: the plan, admin
 // overrides and the effective result (plan-tab.tsx). Channels, Usage and Team load their own data
 // (channels-tab.tsx, usage-tab.tsx, team-tab.tsx). Controls: suspend / reactivate / block manual
 // replies (reason required, both audit trails, tenant notified), ask the workspace for diagnostics
@@ -28,9 +28,11 @@ import {
 import { parseTab, WORKSPACE_TABS, type WorkspaceTab } from '../../../_components/console-model';
 import { ChannelsTab } from './channels-tab';
 import { DeleteWorkspaceCard } from './delete-workspace-card';
+import { NotesCard } from './notes-card';
 import { PlanTab } from './plan-tab';
 import { SubscriptionCard } from './subscription-card';
 import { TeamTab } from './team-tab';
+import { canExtendTrial, TrialExtension } from './trial-extension';
 import { UsageTab } from './usage-tab';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
@@ -255,6 +257,9 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-4">
             <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage({ text: saved }); await load(); }} />
+            {canSubscriptions && canExtendTrial(tenant) && (
+              <TrialExtension tenant={tenant} onSaved={async (saved) => { setMessage({ text: saved }); await load(); }} />
+            )}
             <ConsoleSection title={tw('billingTitle')} testId="workspace-billing">
               <Facts items={[
                 [tw('paymentMethod'), (
@@ -270,6 +275,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
                 ) : tw('noTrial')],
               ]} />
             </ConsoleSection>
+            <NotesCard accountId={tenant.account_id} />
           </div>
 
           {/* First on a phone (right after the header), the right-hand column from 1024px. */}
