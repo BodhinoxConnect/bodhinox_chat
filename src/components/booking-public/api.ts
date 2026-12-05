@@ -74,6 +74,8 @@ export interface ManageView {
   meetingUrl: string | null;
   meetingLinkLater: boolean;
   canChange: boolean;
+  /** False when the plan no longer allows moving the booking (cancel still works). */
+  canReschedule: boolean;
 }
 
 export const bookingApi = {

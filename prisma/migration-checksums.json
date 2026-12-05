@@ -321,5 +321,6 @@
   "20261230000000_report_schedule_plan_pause": "e1609868bda48950bd9ad89f80ec1e908a105d2672700d65476449954f3f6d2d",
   "20261231000000_platform_console_durability": "d91ca229b5cd127ed5b462b9feedb8ab2bc798eb0c4d330c59064ff949d94b76",
   "20270101000000_platform_console_insights": "f60639ddc07d109f8ed1909d3de91529754f54b66ea2f479286c54c03cd52a27",
-  "20270102000000_usage_alerts_announcements": "7936ec2dedc1ec76c625560c8dd7c12e0d399da073601d1f4880d3dc77ebed12"
+  "20270102000000_usage_alerts_announcements": "7936ec2dedc1ec76c625560c8dd7c12e0d399da073601d1f4880d3dc77ebed12",
+  "20270103000000_platform_usage_value_test_usernames": "bba83343b5cacf6f3adcb20c79ae98f166f253a93cda2282ca68e1e85efd295a"
 }

@@ -179,7 +179,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('public booking 
     expect(text).not.toMatch(/Secret Customer|14155550199|Walk In|Pune/);
     expect(JSON.parse(text)).toMatchObject({ businessName: 'Acme Clinic', status: 'confirmed', version: 2, serviceName: 'Free consultation',
       practitioner: 'Dr Rao', location: { name: 'Main', address: 'MG Road' }, online: false, timezone: 'Asia/Kolkata', priceMinor: 0,
-      meetingUrl: null, canChange: true });
+      meetingUrl: null, canChange: true, canReschedule: true });
+
+    // A plan without appointments: still viewable and cancellable, but not movable.
+    const lockedPlan = `locked_${account.slice(0, 8)}`;
+    await db.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Locked','{"appointments":false}','{}')`, [lockedPlan]);
+    try {
+      await db.query('UPDATE account_subscriptions SET plan_id=$2 WHERE account_id=$1', [account, lockedPlan]);
+      const locked = await GET_MANAGE(get(`/api/public/booking/manage/${manageToken}`), tokenParams());
+      expect(locked.status).toBe(200);
+      expect(await locked.json()).toMatchObject({ status: 'confirmed', canChange: true, canReschedule: false });
+    } finally {
+      await db.query("UPDATE account_subscriptions SET plan_id='basic' WHERE account_id=$1", [account]);
+      await db.query('DELETE FROM plans WHERE id=$1', [lockedPlan]);
+    }
     const bad = await GET_MANAGE(get('/api/public/booking/manage/x'), { params: Promise.resolve({ token: 'B'.repeat(43) }) });
     expect(bad.status).toBe(404);
   });

@@ -180,7 +180,9 @@ export function ManageBooking({ token }: { token: string }) {
               onClick={() => { setMode('cancel'); setNotice(null); setError(null); }}>
               {t('cancel')}
             </Button>
-            <Button type="button" className={cn(TAP, 'w-full sm:w-auto sm:px-8')} onClick={openReschedule}>{t('reschedule')}</Button>
+            {view.canReschedule && (
+              <Button type="button" className={cn(TAP, 'w-full sm:w-auto sm:px-8')} onClick={openReschedule}>{t('reschedule')}</Button>
+            )}
           </BottomBar>
         </>
       )}
@@ -199,7 +201,7 @@ export function ManageBooking({ token }: { token: string }) {
         </div>
       )}
 
-      {view.canChange && mode === 'reschedule' && (
+      {view.canReschedule && mode === 'reschedule' && (
         <>
           <SlotPicker
             dates={dates}
