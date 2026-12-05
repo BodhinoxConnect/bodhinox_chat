@@ -29,7 +29,7 @@ import { createNotification } from '@/lib/inbox/notify';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
 import { BILLING_LINK, noticeText } from './billing-notify';
 import { getEntitlements } from './entitlements';
-import { LIMITS, MONTHLY_LIMITS, USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
+import { LIMITS, MONTHLY_LIMITS, PER_USE_LIMITS, USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
 import { aiCreditLimitQuarters, aiCreditState, currentUsage, usagePeriod, type UsageKey } from './usage';
 
 export const USAGE_ALERTS_JOB = 'billing.usage_alerts';
@@ -87,8 +87,7 @@ interface AlertRow { limit_key: string; threshold: number; period: string; clear
 async function finiteCaps(tx: TenantTransaction, accountId: string): Promise<{ caps: Map<UsageKey, number>; planName: string }> {
   const e = await getEntitlements(tx, accountId);
   const caps = new Map<UsageKey, number>();
-  for (const key of LIMITS) {
-    if (key === 'campaign_recipients') continue;
+  for (const key of LIMITS.filter((k): k is UsageKey => !(PER_USE_LIMITS as readonly LimitKey[]).includes(k))) {
     let cap = e.limits[key];
     if (cap === null || !(cap > 0)) continue;
     // AI credits: the plan's credits plus unspent pack credits, in whole credits.

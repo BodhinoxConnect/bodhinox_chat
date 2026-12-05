@@ -64,6 +64,8 @@ headline counts (`HEADLINE_LIMITS`) from the live plan rows.
 | `hard_addon` | Refused before the AI provider is called; AI credit packs add credits past the plan's `ai_messages`. Manual agent replies are never affected. |
 | `hard_per_campaign` | Checked per campaign when it is created, not as a running total. |
 | `hard_campaign` | New campaigns, API campaign batches and scheduled-automation occurrences are refused with 402; manual agent replies, bot replies to customers who wrote in, and inbound messages never are. |
+| `hard_per_file` | Checked for each uploaded file before its body is read; a larger file is refused with 402 and the plan's size in plain words. |
+| `per_reply` | How much one AI reply may read; never refuses, the reply quotes less knowledge. |
 | `soft` | Shown on the usage meters and warned about; never blocks anything. |
 
 ## Limits
@@ -94,8 +96,33 @@ headline counts (`HEADLINE_LIMITS`) from the live plan rows.
 | `products` | hard | Storefront catalogue products (`shop_products`) that are not archived. The WhatsApp catalogue mirror synced from Meta never counts. |
 | `ai_agents` | hard | AI agents, the default agent included; the flat cap of 20 per workspace (`MAX_AGENTS`) still applies. |
 | `knowledge_base_bytes` | hard | Size of the AI knowledge base: every source's `byte_size` (an uploaded file's size; a text, Q&A, website, sitemap or learned source's stored text in UTF-8 bytes) plus documents added without a source. Basic 25 MB, Pro 250 MB, Scale 1 GB (plan versions published by `20261221000000_ai_credits_knowledge_size`); Free and Enterprise unchanged. |
+| `knowledge_sources` | hard | Knowledge sources a workspace added (website, sitemap, file, text and Q&A); its one learned-answers source never counts. Free 0, Starter (`basic`) 20, Growth (`pro`) 100, Scale 500. |
+| `knowledge_file_bytes` | hard_per_file | The largest single uploaded knowledge file. Free 0, Starter 5 MB, Growth 20 MB, Scale 50 MB. |
+| `ai_context_tokens` | per_reply | Tokens of knowledge plus conversation one AI reply may read (see below). Free 0, Starter 4,000, Growth 8,000, Scale 16,000. |
 
 Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
+
+The three knowledge limits were published as new versions of free, basic, pro and scale by
+`20270110000000_ai_knowledge_limits`, after pinning every granting subscription of those plans
+that was not pinned yet. By the owner's decision, existing subscribers get the new values for
+these three keys: every earlier version of those plans was given the same three values (keys
+that did not exist before, so no earlier value changed), and a workspace pinned to an earlier
+version keeps every other pinned term. For example, an existing Starter workspace now has 20
+sources, 5 MB files and 4,000 context tokens, with its earlier knowledge base size, credits and
+other limits unchanged. Enterprise stays unlimited.
+A missing key or `null` is unlimited, but every plan is still held to fixed ceilings
+(`LIMIT_CEILINGS` in `src/lib/billing/entitlements-catalogue.ts`): 1,000 sources, 50 MB per file
+and 32,000 context tokens per reply. A workspace with more sources than a new limit keeps them
+all; only new sources are refused.
+
+**Context budget.** The prompt builder (`fitKnowledge`, `src/lib/ai/agent-profile.ts`) counts the
+conversation sent with the prompt first, then adds the retrieved excerpts best first while they
+fit in what is left (an excerpt that does not fit is skipped), at most 24 excerpts of 2,000
+characters each. Tokens are counted conservatively (`promptTokenBound`: ASCII at four
+characters a token, any other character one token), so a reply in Hindi or Korean quotes fewer
+excerpts than one in English. A caller that passes no budget keeps the earlier fixed eight
+excerpts. Auto-replies, the draft, the playground and the flow AI step pass the plan's budget
+(`loadReplyContextTokens`); when it cannot be read the reply keeps the default rather than failing.
 
 `knowledge_base_bytes` was backfilled from the stored text (uploaded files are not kept, so
 their extracted text is what an existing file source counts). Subscribers pinned to an earlier
@@ -199,11 +226,14 @@ finite limit the gate takes a per-workspace advisory lock, counts, and refuses w
 | workspace `monthly_token_cap` | `reserveAi` with `workspaceCap` (assistant tasks only: summaries, suggested replies, assessments, insights) and the `requireAiBudget` pre-check | auto-replies, flow AI replies, Draft, the playground and the generators are counted in `ai_tokens` but never stopped by it |
 | `storage_bytes`, `whatsapp_numbers`, `segments`, `lists`, `appointment_staff`, `instagram_accounts` | unchanged since Phase 8, now through `gateLimit` / `gateWithinLimit` so a refusal records the 100% notice | |
 | `campaign_recipients` | unchanged since Phase 8 | a per-campaign size, so it sends no usage notice |
+| `knowledge_sources` | `requireKnowledgeSourceRoom` (`src/lib/billing/limits.ts`) inside `assertRoom` (`src/lib/ai/knowledge-sources.ts`), in the transaction that inserts the source (`createSource`, `createFileSource`) | the count runs under the `knowledge_sources` advisory lock held to the end of the transaction, so parallel adds cannot both take the last place; the fixed ceiling (1,000, `limit_reached` 409) is checked under the same lock on every plan. Re-crawls, edits and deletes never check |
+| `knowledge_file_bytes` | `knowledgeFileLimit` (`src/lib/billing/limits.ts`) in `POST /api/ai/knowledge/upload`, before the body is read: the body read is bounded by the plan's size | over the plan's size: 402 with the plan's size ("The Starter plan allows knowledge files up to 5 MB. Upgrade for larger files."); over the 50 MB ceiling: 413 `too_large`. A per-file size, so it sends no usage notice and has no meter |
+| `ai_context_tokens` | `aiContextTokens` read by the prompt builder's callers | never refuses; see Context budget above |
 | `sequences`, `pipelines`, `appointment_locations`, `custom_fields`, `whatsapp_forms`, `products`, `ai_agents` | `requireItemRoom` (`src/lib/billing/limits.ts`, counted by `countItems`) in the transaction that inserts: `createSequence`; a member's pipeline insert through the data API (`executeInTransaction`); `createLocation` and restoring an archived location; `createCustomField` and a member's custom-field insert through the data API; `createForm` and `duplicateForm`; `upsertProduct` (new product), `duplicateProduct`, restoring an archived product and `importFromMeta`; `createAgent` (and `duplicateAgent`) | existing items over a lowered limit are kept; nothing is archived for these keys on a downgrade. Product imports: the inline CSV import is refused whole (402); a queued CSV import or a Shopify/WooCommerce import stops at the refused chunk or page with `plan_limit` (what was already applied stays) |
 | `messages_monthly`, `monthly_active_contacts` | `requireCampaignSendRoom` (`src/lib/billing/limits.ts`) where recipients are committed: campaign creation (`src/lib/broadcasts/create-campaign.ts`), API campaigns (`src/lib/whatsapp/broadcast-core.ts`, `src/lib/broadcasts/api-campaign.ts`) and each scheduled-automation occurrence that sends (`src/lib/jobs/scheduled-audience.ts`) | `messages_monthly`: sent + queued + this campaign may not pass the limit; `monthly_active_contacts`: refused once the month has reached the limit. A refused scheduled automation is turned off with the reason logged (as for `campaign_recipients`). Manual replies, bot replies and inbound are never gated |
 
 A unit test (`src/lib/billing/limits-policy.test.ts`) fails when a limit that is not
-`soft` has no gate in the server code.
+`soft` or `per_reply` has no gate in the server code.
 
 ## Warnings
 

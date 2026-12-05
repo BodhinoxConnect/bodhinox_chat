@@ -6,6 +6,8 @@ import {
   buildAgentSystemPrompt,
   defuseUntrustedText,
   emptyAgentProfile,
+  fitKnowledge,
+  MAX_EXCERPTS,
   matchHandoffKeyword,
   parseHandoffRules,
   saveAgentProfile,
@@ -128,5 +130,48 @@ describe('profile input', () => {
 describe('defuseUntrustedText', () => {
   it('keeps ordinary text', () => {
     expect(defuseUntrustedText('Price: 40 <b>rupees</b>')).toBe('Price: 40 <b>rupees</b>')
+  })
+})
+
+describe('per-reply context budget (ai_context_tokens)', () => {
+  const excerpt = (i: number, chars = 400) => `fact ${i} `.padEnd(chars, 'x')
+
+  it('without a budget keeps the earlier fixed count of eight', () => {
+    expect(fitKnowledge(Array.from({ length: 12 }, (_, i) => excerpt(i)))).toHaveLength(8)
+  })
+
+  it('fills excerpts in rank order until the budget is used, the conversation counted first', () => {
+    const knowledge = Array.from({ length: 30 }, (_, i) => excerpt(i)) // 100 tokens each
+    expect(fitKnowledge(knowledge, { tokens: 1000 })).toHaveLength(10)
+    // 400 tokens of conversation leave room for six.
+    const fitted = fitKnowledge(knowledge, { tokens: 1000, history: [{ content: 'h'.repeat(1600) }] })
+    expect(fitted).toEqual(knowledge.slice(0, 6))
+    // A conversation larger than the budget leaves no knowledge at all; a zero budget quotes none.
+    expect(fitKnowledge(knowledge, { tokens: 1000, history: [{ content: 'h'.repeat(8000) }] })).toEqual([])
+    expect(fitKnowledge(knowledge, { tokens: 0 })).toEqual([])
+  })
+
+  it('skips an excerpt that does not fit and keeps filling with smaller ones, never past the hard bound', () => {
+    const fitted = fitKnowledge([excerpt(0, 400), excerpt(1, 2000), excerpt(2, 400)], { tokens: 250 })
+    expect(fitted.map((k) => k.slice(0, 7))).toEqual(['fact 0 ', 'fact 2 '])
+    const many = Array.from({ length: 60 }, (_, i) => `fact ${i}`)
+    expect(fitKnowledge(many, { tokens: 1_000_000 })).toHaveLength(MAX_EXCERPTS)
+  })
+
+  it('counts non-Latin text at a token per character, so a Hindi excerpt uses more of the budget', () => {
+    const hindi = 'नमस्ते'.repeat(50) // 300 code points
+    expect(fitKnowledge([hindi, hindi], { tokens: 400 })).toHaveLength(1)
+  })
+
+  it('quotes only the fitted excerpts, in the profile prompt and the legacy one', () => {
+    const knowledge = Array.from({ length: 10 }, (_, i) => excerpt(i))
+    const prompt = buildAgentSystemPrompt(profile, { knowledge, context: { tokens: 300 } })
+    expect(prompt).toContain('<reference id="3">')
+    expect(prompt).not.toContain('<reference id="4">')
+    const legacy = buildAgentSystemPrompt(null, { knowledge, context: { tokens: 200 } })
+    expect(legacy).toContain('fact 1 ')
+    expect(legacy).not.toContain('fact 2 ')
+    // No budget: the legacy prompt is exactly the pre-profile one.
+    expect(buildAgentSystemPrompt(null, { knowledge })).toBe(buildSystemPrompt({ userPrompt: null, mode: 'auto_reply', knowledge }))
   })
 })

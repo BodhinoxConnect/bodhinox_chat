@@ -9,9 +9,14 @@
 // instead of taking down the web process. Extracted text is customer content
 // and is never logged.
 import { Worker } from 'node:worker_threads'
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
 import type { ExtractJob, ExtractReply } from './file-extract-worker'
 
-export const FILE_MAX_BYTES = 10 * 1024 * 1024
+/**
+ * The largest file any plan may upload (the plan's knowledge_file_bytes is usually lower and is
+ * checked by the upload route before the body is read, src/lib/billing/limits.ts knowledgeFileLimit).
+ */
+export const FILE_MAX_BYTES = LIMIT_CEILINGS.knowledge_file_bytes
 export const PDF_MAX_PAGES = 300
 export const FILE_TEXT_MAX_CHARS = 300_000
 /** Real bytes a DOCX may inflate to, across every part mammoth reads. */

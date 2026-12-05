@@ -10,7 +10,7 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { buildConversationContext } from '@/lib/ai/context';
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge';
 import { generateReply } from '@/lib/ai/generate';
-import { buildAgentSystemPrompt, loadAgentProfile, type AgentProfile } from '@/lib/ai/agent-profile';
+import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, type AgentProfile } from '@/lib/ai/agent-profile';
 import { latestUserMessage, recentCustomerText } from '@/lib/ai/query';
 import { promptCharsOf, usageLog } from '@/lib/ai/usage';
 import { chatTokenEstimate, failAi, reserveAi, settleAi } from '@/lib/ai/budget';
@@ -149,10 +149,13 @@ export async function POST(request: Request) {
     // business context and instructions), else the legacy system prompt
     // unchanged. The profile is read best-effort, like auto-reply.
     const profile: AgentProfile | null = await loadAgentProfile({ accountId, userId, role }).catch(() => null);
+    // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
+    const contextTokens = await loadReplyContextTokens({ accountId, userId, role });
     const systemPrompt = buildAgentSystemPrompt(profile, {
       mode: 'draft',
       knowledge: excerpts,
       legacyPrompt: config.systemPrompt,
+      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
     });
     const healthWorkspace = await withTenant({ accountId, userId, role }, (tx) => isHealthWorkspace(tx, accountId, profile))
       .catch(() => true);

@@ -191,10 +191,17 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
   products: 'catalogue products',
   ai_agents: 'AI agents',
   knowledge_base_bytes: 'bytes of AI knowledge base',
+  knowledge_sources: 'knowledge sources',
+  knowledge_file_bytes: 'bytes per knowledge file',
+  ai_context_tokens: 'tokens of context per AI reply',
 };
 
 /** The refusal message for a limit (English; the UI localises by the 402 'plan_limit' code). */
 export function limitMessage(planName: string, key: LimitKey, limit: number): string {
+  if (key === 'knowledge_file_bytes') {
+    const mb = Math.round((limit / (1024 * 1024)) * 10) / 10;
+    return `The ${planName} plan allows knowledge files up to ${mb.toLocaleString('en')} MB. Upgrade for larger files.`;
+  }
   return `The ${planName} plan allows up to ${limit.toLocaleString('en')} ${LIMIT_NAMES[key]}. Upgrade for more.`;
 }
 
