@@ -2,24 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuth } from '@/hooks/use-auth';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
-import {
-  Bell,
-  ChevronRight,
-  LogOut,
-  Menu,
-  Settings as SettingsIcon,
-  User,
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Bell, ChevronRight, Menu } from 'lucide-react';
+import { AccountMenu } from '@/components/layout/account-menu';
 import { HeaderSlot, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { PageSearch } from '@/components/layout/page-search';
@@ -42,18 +27,12 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const t = useTranslations('Header');
   const nav = useTranslations('Sidebar');
   const pathname = usePathname();
-  const { profile, signOut } = useAuth();
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
-
-  const initial =
-    profile?.full_name?.charAt(0)?.toUpperCase() ??
-    profile?.email?.charAt(0)?.toUpperCase() ??
-    'U';
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
@@ -111,75 +90,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </span>
           )}
         </Link>
-        {/* Light / dark and the account menu sit in the top bar at every size (the sidebar keeps its own too). */}
+        {/* Light / dark and the account menu sit in the top bar at every size. */}
         <ModeToggle />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none"
-            aria-label={t('openAccountMenu')}
-          >
-            <Avatar className="size-8">
-              {profile?.avatar_url ? (
-                <AvatarImage
-                  src={profile.avatar_url}
-                  alt={profile.full_name ?? t('defaultAvatar')}
-                />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
-              {profile?.full_name ?? t('defaultUser')}
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            sideOffset={6}
-            className="bg-popover text-popover-foreground ring-border min-w-56"
-          >
-            <div className="px-2 py-1.5">
-              <p className="text-foreground truncate text-sm font-medium">
-                {profile?.full_name ?? t('defaultUser')}
-              </p>
-              <p className="text-muted-foreground truncate text-xs">
-                {profile?.email ?? ''}
-              </p>
-            </div>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              render={
-                <Link
-                  href="/settings?tab=profile"
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                />
-              }
-            >
-              <User className="size-4" />
-              {t('menuProfile')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              render={
-                <Link
-                  href="/settings"
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                />
-              }
-            >
-              <SettingsIcon className="size-4" />
-              {t('menuSettings')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              onClick={signOut}
-              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-            >
-              <LogOut className="size-4" />
-              {t('menuSignOut')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AccountMenu />
       </div>
     </header>
   );

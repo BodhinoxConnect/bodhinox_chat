@@ -10,10 +10,9 @@
 import Link from 'next/link';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
-import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
@@ -23,9 +22,7 @@ import { addChannelPrompt } from '@/components/layout/page-search-navigation';
 import { buildSections, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
 import {
   BarChart3,
-  Check,
   House,
-  LogOut,
   MessageSquare,
   Megaphone,
   Package,
@@ -35,28 +32,11 @@ import {
   Settings,
   ShoppingBag,
   Store,
-  User,
   Users,
   Workflow,
   X,
-  Moon,
-  Sun,
 } from 'lucide-react';
-import { useTheme } from '@/hooks/use-theme';
-import { setManualAway, useManualAway } from '@/lib/presence-manual';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-import { CreateWorkspaceDialog } from '@/components/workspaces/create-workspace';
-import { RoleChip } from '@/components/workspaces/role-chip';
-import { WorkspaceSwitcherSection } from '@/components/workspaces/workspace-switcher';
-import { useWorkspaces, useWorkspaceSwitch } from '@/components/workspaces/workspaces';
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
@@ -88,13 +68,9 @@ interface SidebarProps {
 export function Sidebar({ open = false, onClose, compact = false, onToggleCompact }: SidebarProps) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
-  const { profile, account, accountRole, signOut } = useAuth();
   const unread = useTotalUnread();
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
-  const away = useManualAway();
-  const { mode, toggleMode } = useTheme();
-  const tMode = useTranslations('ModeToggle');
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
   const sections = buildSections(channels?.enabled);
@@ -102,10 +78,6 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
   const settings = sections.find((s) => s.id === 'settings')!;
-  // The workspace switcher (account menu): the list loads each time the menu opens.
-  const workspaces = useWorkspaces({ auto: false });
-  const switcher = useWorkspaceSwitch();
-  const [creating, setCreating] = useState(false);
 
   // Close the drawer when the route changes: the user opened it to navigate.
   useEffect(() => {
@@ -230,82 +202,6 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
             </RailTip>
           )}
 
-          <DropdownMenu onOpenChange={(next) => { if (next) void workspaces.load(); }}>
-            <DropdownMenuTrigger disabled={!!switcher.switching} data-testid="account-menu" className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
-              <span className="relative shrink-0">
-              <Avatar className="size-8 shrink-0">
-                {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
-                <AvatarFallback className="bg-primary/12 text-primary text-sm font-semibold">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U'}
-                </AvatarFallback>
-              </Avatar>
-              {/* Your availability: green when new chats can be assigned to you, amber when away. */}
-              <span
-                data-availability={away ? 'away' : 'available'}
-                aria-hidden
-                className={cn('ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
-              />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
-                <p className="text-muted-foreground truncate text-[11px]" title={account?.name ?? undefined}>
-                  {account?.name ?? profile?.email ?? ''}
-                </p>
-              </div>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" sideOffset={6} className="bg-popover text-popover-foreground ring-border min-w-60">
-              <div className="flex items-center gap-2 px-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{account?.name ?? profile?.full_name}</p>
-                  <p className="text-muted-foreground truncate text-xs">{profile?.email}</p>
-                </div>
-                <RoleChip role={accountRole} />
-                <Check className="text-primary size-4 shrink-0" aria-hidden />
-              </div>
-              <DropdownMenuSeparator className="bg-border" />
-              {/* Availability: Away keeps new chats from being auto-assigned to you. */}
-              <DropdownMenuItem onClick={() => setManualAway(false)} data-availability-option="available">
-                <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-emerald-500" /></span>
-                <span className="flex-1">{t('availability.available')}</span>
-                {!away && <Check className="text-primary size-4" />}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setManualAway(true)} data-availability-option="away">
-                <span className="flex size-4 items-center justify-center"><span className="size-2 rounded-full bg-amber-500" /></span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span>{t('availability.away')}</span>
-                  <span className="text-muted-foreground text-[11px] leading-tight">{t('availability.awayHint')}</span>
-                </span>
-                {away && <Check className="text-primary size-4" />}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-border" />
-              <WorkspaceSwitcherSection
-                workspaces={workspaces.workspaces}
-                error={workspaces.error}
-                switching={!!switcher.switching}
-                onSwitch={(accountId) => void switcher.open(accountId)}
-                onCreate={() => setCreating(true)}
-                onNavigate={onClose}
-              />
-              <DropdownMenuItem render={<Link href="/settings?tab=profile" onClick={onClose} />}>
-                <User className="size-4" />
-                {t('menuProfile')}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/settings" onClick={onClose} />}>
-                <Settings className="size-4" />
-                {t('menuSettings')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={toggleMode} data-theme-toggle>
-                {mode === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                {tMode('switchMode', { mode: mode === 'dark' ? 'light' : 'dark' })}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={signOut}>
-                <LogOut className="size-4" />
-                {t('menuSignOut')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />
         </div>
       </aside>
     </>
