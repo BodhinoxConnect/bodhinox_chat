@@ -140,36 +140,36 @@ export function KhagaSupport() {
         onClick={() => (open ? close() : (setView({ kind: "home" }), setOpen(true)))}
         data-testid="khaga-launcher"
         className={cn(
-          // A round launcher in the bottom corner, like a chat bubble: it pops in, lifts on hover and
-          // turns into a close chevron while the panel is open.
-          "group fixed right-4 bottom-4 z-[51] grid size-14 place-items-center rounded-full sm:right-5 sm:bottom-5",
-          "bg-[#22221F] shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_3px_8px_-3px_rgb(0_0_0/0.2)] ring-1 ring-white/10",
-          "animate-in fade-in-0 zoom-in-50 duration-300 ease-out",
-          "transition-[transform,box-shadow] duration-200 ease-out hover:scale-[1.07] hover:shadow-[0_16px_40px_-8px_rgb(0_0_0/0.5),0_4px_10px_-3px_rgb(0_0_0/0.25)] active:scale-95",
-          "motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:scale-100",
+          // A small dark orb in the bottom corner with a turning AI-colour ring (studio.css .khaga-orb):
+          // it rises in, its glow brightens on hover, and it becomes a close chevron while the panel is open.
+          "khaga-orb group fixed right-4 bottom-4 z-[51] size-12 rounded-full sm:right-5 sm:bottom-5",
+          "transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
           FOCUS,
           open && "max-sm:hidden",
           annotating && "hidden",
         )}
       >
-        <KhagaIcon
-          className={cn(
-            "col-start-1 row-start-1 size-11 transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
-            "group-hover:rotate-[20deg]",
-            open ? "scale-50 rotate-90 opacity-0" : "scale-100 opacity-100",
-          )}
-        />
-        <ChevronDown
-          aria-hidden
-          className={cn(
-            "col-start-1 row-start-1 size-6 text-white transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
-            open ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0",
-          )}
-        />
+        <span aria-hidden className="khaga-orb-glow" />
+        <span aria-hidden className="khaga-orb-ring" />
+        <span className="absolute inset-[1.5px] grid place-items-center rounded-full bg-[#161618]">
+          <KhagaIcon
+            className={cn(
+              "col-start-1 row-start-1 size-8 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
+              open ? "scale-75 opacity-0" : "scale-100 opacity-100",
+            )}
+          />
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "col-start-1 row-start-1 size-5 text-white transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
+              open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
+            )}
+          />
+        </span>
         {!open && (unread > 0 || notes.length > 0) && (
           <span
             data-testid="khaga-unread"
-            className={cn("ring-background absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ring-2",
+            className={cn("ring-background absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2",
               "animate-in zoom-in-0 duration-300",
               unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground")}
           >
@@ -189,7 +189,7 @@ export function KhagaSupport() {
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            "inset-0 sm:inset-auto sm:right-5 sm:bottom-[92px] sm:h-[min(640px,calc(100dvh-112px))] sm:w-[380px] sm:rounded-3xl",
+            "inset-0 sm:inset-auto sm:right-5 sm:bottom-[84px] sm:h-[min(640px,calc(100dvh-104px))] sm:w-[380px] sm:rounded-3xl",
             "animate-in fade-in-0 duration-200 ease-out sm:origin-bottom-right sm:zoom-in-90 sm:slide-in-from-bottom-3 motion-reduce:animate-none",
             "sm:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] sm:ring-1 sm:ring-black/[0.06] dark:sm:ring-white/10",
           )}
