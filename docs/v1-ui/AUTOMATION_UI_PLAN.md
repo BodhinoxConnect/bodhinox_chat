@@ -224,3 +224,66 @@ Not built yet (from the plan):
 - "+" (stub, line or toolbar) opens the existing step list, not the Simple builder's tiles.
 - Ports don't take the colour of their line, and run counts look the same as before.
 - Inserting a step on a line takes 4 undo steps instead of 1.
+
+## UI gap audit: Automation, after the canvas redesign (2026-12-07, System B, report only)
+
+How it was checked: every Automation tab, the canvas and its step panels (added to the empty Walkthrough flow, then undone), the Simple builder, dialogs, Instagram Quick automations, the rule and sequence editors, and logs and runs. Each was checked at 1440×900 light, then for breakage in dark (the real toggle), at 320, at 768–1024 and at about 620 tall. A script in the page measured sideways scroll, clipped elements, scrolling dialogs, raw keys and uppercase text. The four locale files have the same keys (diffed by script).
+Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinished or inconsistent; **L** = polish. ✓ = checklist point (memory ui-checklist). [B] = UI-only fix (System B). [A] = needs System A (data, validator or engine).
+
+### Lists: My Automations, Rules, Sequences (`flow-list.tsx`)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| L1 | All three, while loading | The skeleton has no rail, search or filters, so the page jumps when it loads. The header shows "User" / "U" until the profile arrives (also on Keywords) | 8 | [B] Draw the rail and the filter bar in the skeleton. Show an avatar shimmer, not "User" | M |
+| L2 | Cards | A card opens on click but isn't a link: no keyboard focus, no middle-click or open in new tab (`find` sees only ⋯ and the switch) | – | [B] Make the card title an `<a href>` or `Link` (stretched link) | M |
+| L3 | Rules, Sequences rail | No Trash row, while My Automations has one | 8 | [B] The same rail on all three (All / channels / Trash) | M |
+| L4 | Sequences card, 1440 | The stats wrap ("CTR —" drops to a second line on Post-purchase), so cards have uneven heights | 8 | [B] Keep stats on one line (`flex-nowrap`, smaller gap) or drop CTR when empty | L |
+| L5 | Default reply cards | Their summary reads "No other automation replies". Two "Default reply" cards (WA and IG) differ only by a 12px glyph | – | [B] Say "Replies when nothing else does". Name the channel in the subtitle | L |
+| L6 | 320×640 | The tab strip cuts "Se(quences)", with no fade or arrow to show it scrolls. The channel pills squeeze to "Al" beside search, the placeholder reads "Search automat", and the header title reads "My Automa…" | 7 | [B] Put search on its own row under 400px, the pills under it, and a fade on the tab strip's edge | M |
+| L7 | Demo data | "bjkbkk" (My Automations) and "dvdcxvdb" (Rules) are junk test entries in the demo workspace | 9 | Leave as is (keep demo data). The user decides whether to delete them | L |
+
+### Basic (`automation-basics.tsx`)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| B1 | Card footers | Four different footers: switch + Edit (Default reply), an "Off" chip + Set up (Ice breakers), Set up only (Off-hours) and "Always on" (Opt-out) | 8 | [B] One footer: a status pill on the left (Off / On / Always on) and one button on the right (Set up / Edit) | M |
+| B2 | Ice breakers | The text says "Set per number in Settings › WhatsApp", but the card has its own Set up button | – | [B] Drop the sentence, or make Set up open that settings page | L |
+| B3 | Header | A search icon button shows on Basic only. It is the only tab with a subtitle row | 8 | [B] The same header on every tab | L |
+| B4 | Loading | The skeleton shows for about 5s and the rail shows WhatsApp only until the load ends | 8 | [B] Draw both channel rows from the start | L |
+
+### Keywords (`keyword-list.tsx`)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| K1 | Rows | Every row has the same "T" tile, so it adds nothing | 8 | [B] Use the channel glyph or the match-type icon, or no tile | L |
+| K2 | Rail | Only All keywords and Clashes. The planned WhatsApp / Instagram filters aren't there | 8 | [B] Add the channel rows (as on the lists) | L |
+| K3 | "Starts" column | Rules are marked with a plain-text "(rule)" suffix | 8 | [B] Use a small "Rule" pill | L |
+| K4 | Loading | "+ New keyword" is greyed out until the profile loads | – | Expected (role check). Use a shimmer instead of a disabled look | L |
+
+### Canvas (`flow-canvas.tsx`, `canvas-extras.tsx`)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| C1 | "+ Add step" (top right) | Every new step lands at the same spot in the middle of the view. Five added in a row stack on top of each other and over the When card | – | [B] Place each new step beside the selected step, or offset each one (+40/+40) to the first free spot | H |
+| C2 | First-step picker | It is a different picker (a list with "Add a step here" and "Search blocks…") from the "+" picker (a tile grid). It says "blocks", not "steps", and covers the card it came from | 5, 8 | [B] One picker everywhere (the tile grid). The title follows the action ("Choose first step"); the placeholder says "Search steps…"; it opens beside the card | M |
+| C3 | Empty flow | The "Choose first step" card and the hint at the bottom ("Click + to add a step, or click Then…") say the same thing | 8 | [B] Drop the bottom hint when the empty card shows | L |
+| C4 | Empty flow | The keyword trigger has no keywords, and the When card shows no problem dot (only the header's Fix it) | – | [B] The When card shows the same red dot as steps when its trigger is incomplete | M |
+| C5 | Step selected near the right | Output "+" stubs sit under the step panel. Pan-into-view counts the card but not the stubs (about 40px) | – | [B] Add the stub width to the pan margin | L |
+| C6 | Insert on a line | One insert takes 4 undo steps | – | [B] Group the insert into one history entry | M |
+| C7 | Undo | Undo stopped once with one step left, and needed more presses (history is split per change) | – | [B] The same grouping as C6 | L |
+| C8 | 900×620 with Preview and a step open | The phone and the panel cover the whole canvas. The bottom toolbar and the cards are hidden | 7 | [B] Below about 1100px, open Preview as a tab inside the step panel, or close the panel when Preview opens | M |
+| C9 | Help "?" (bottom right) | It sits over cards when the canvas is panned there | – | [B] Move it into the bottom toolbar | L |
+| C10 | Collapsed "›" handle (left edge) | A round button with no label next to the When card. Its purpose is unclear | 8 | [B] Give it a tooltip and label ("Show summary"), or make it a pill | L |
+
+### Step panels (`forms/*`)
+| # | Step | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| S1 | Smart delay | The contact-field select shows the raw "\_\_none\_\_" | 9 | [B] `fields.tsx` already names the empty option. The delay form uses its own select: route it through the same helper | H |
+| S2 | Smart delay | "1 hours" (the unit doesn't follow the number) | 9 | [B] ICU plural units | M |
+| S3 | Smart delay | The Duration / Date switch is square, not a pill | 8 | [B] Use the pill segmented control (as the header's) | L |
+| S4 | If / else | Developer error text: "Condition needs a subject_key (var name, tag id, or field name)", "Operator \"equals\" usually expects…", "Variable '' has not been collected…" | 9 | [A] The messages come from `validate.ts`; rewrite them as plain text ("Pick what to check") | H |
+| S5 | If / else | Branches read "true" / "false" (lowercase) on the card and "If true — advance to" in the panel. The field label is "var name" | 9 | [B] Say "Yes" / "No", "If yes, go to", "Variable" | M |
+| S6 | Randomizer | "Next node…" placeholder. Two identical "Choose what happens after this step." errors, with no A/B to tell them apart | 9 | [B] "Choose what happens next". [A] Name the path in the message ("Path A: choose…") | M |
+| S7 | Actions | "Add at least one action." shows twice (red at the top, orange inline) | 8 | [B] Keep only the inline note | L |
+| S8 | Khaga reply (AI) | Cramped: the knowledge-base switch row, "Answers in this step" and the help texts touch the next label. "Confidence threshold (0–1)" is developer wording. The selects cut off ("Choose what happen") | 8, 9 | [B] Space the groups (gap-3), say "How sure it must be", widen the "go to" selects to full width under their label | M |
+| S9 | Khaga reply | The ports say "Answered" / "Handoff", but the panel says "When answered" / "When it hands off" | 9 | [B] The same two words in both places | L |
+| S10 | End | "Terminal node. When the runner reaches this node the run is marked complete. No config needed." The step also shows a Timing section that does nothing | 9 | [B] "The flow stops here." Hide Timing on End | H |
+| S11 | Ask question | "Variable key (stored in flow_runs.vars; alphanumeric + underscore)" and "After capturing, advance to" | 9 | [B] "Save the answer as" with an example, and "Then" (like other steps) | H |
+| S12 | Step ⋯ menu | "Set as entry" (code word) vs the "First step" pill | 9 | [B] "Make this the first step" | M |
+| S13 | `flow-message-composer.spec.ts:33` | The e2e test reads a `code` element in the step panel that the redesign no longer prints | – | [A] Update the spec (System A runs the e2e) | M |
