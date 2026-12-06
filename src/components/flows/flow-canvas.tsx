@@ -167,6 +167,8 @@ interface NodeData extends Record<string, unknown> {
   isFlashed: boolean;
   /** Stage 5: Waiting / Passed counts (smart delays), when loaded. */
   stat?: NodeStat | null;
+  /** Outputs that lead nowhere yet: each gets a "+" beside its port. */
+  open?: string[];
 }
 
 const NODE_WIDTH = 280;
@@ -203,13 +205,15 @@ const PORT_LABELS: Record<string, string> = { skip: 'ports.skip', exhausted: 'po
 
 function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const t = useTranslations('Flows.builder');
-  const { node, isEntry, isFlashed, stat } = data as NodeData;
+  const { node, isEntry, isFlashed, stat, open = [] } = data as NodeData;
   const tCanvas = useTranslations('Flows.canvas');
-  const { channelScope } = useFlowEditor();
-  // Content steps name the channel they send on, above the step's name.
+  const { channelScope, issues } = useFlowEditor();
+  // Content steps show the channel they send on as its small logo beside the step's name.
   const channelLabel = groupOf(node.node_type) === 'content' && channelScope !== 'any' ? tCanvas(`summaryChannels.${channelScope}`) : null;
   const c = nodeColors(node.node_type);
-  const g = groupColors(groupOf(node.node_type));
+  // Problems show as a red (or amber) dot with a count; the panel lists them.
+  const mine = issues.filter((i) => i.node_key === node.node_key);
+  const errors = mine.filter((i) => i.severity === 'error').length;
   const tSummary = useTranslations('Flows.summary');
   const summary = summarizeNode(node, tSummary, useTagNames());
   const slots = outgoingSlots(node);
@@ -234,23 +238,28 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           '--nc-soft': c.soft,
           '--nc-ring': c.ring,
           '--nc-text': c.text,
-          borderColor: selected ? c.solid : undefined,
+          // Selected: an accent ring and a deeper shadow (the card lifts 2px).
           boxShadow: selected
-            ? `0 0 0 1px ${c.solid}, 0 14px 36px -12px ${c.ring}`
+            ? '0 0 0 3px var(--primary-soft), 0 18px 40px -16px rgb(15 23 42 / 0.35)'
             : undefined,
         } as React.CSSProperties
       }
       className={cn(
-        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left shadow-[0_2px_10px_-4px_rgb(0_0_0/0.12)] transition-[box-shadow,border-color]',
+        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color,transform] duration-200',
         selected
-          ? 'border-[var(--nc)]'
-          : 'border-border hover:border-[var(--nc-ring)]',
-        // Flash overrides hover/selected colors briefly. Tailwind's
-        // built-in `animate-pulse` is too gentle; a ring with the
-        // amber accent matches the list view's flash semantics.
-        isFlashed && '!border-amber-400 ring-2 ring-amber-400/60'
+          ? '-translate-y-0.5 border-primary'
+          : 'border-border/80 hover:border-foreground/20',
+        // "Look here" from a problem or a jump: the accent ring, briefly.
+        isFlashed && '!border-primary ring-4 ring-primary/25'
       )}
     >
+      {mine.length > 0 && (
+        <span data-step-problems={mine.length} title={mine.map((i) => i.message).join('\n')}
+          className={cn('absolute -top-2 -right-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold text-white shadow-sm ring-2 ring-[var(--flow-surface)]',
+            errors ? 'bg-red-500' : 'bg-amber-500')}>
+          {mine.length}
+        </span>
+      )}
       {hasTarget && (
         <Handle
           type="target"
@@ -258,26 +267,26 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           // Handles default to connectable; pass the canvas lock through
           // or a locked canvas still accepts drag / click connections.
           isConnectable={isConnectable}
-          className="!bg-card !h-2.5 !w-2.5 !border-2 !border-[var(--nc-ring)]"
+          className="!bg-card !h-3 !w-3 !border-2 !border-[var(--flow-edge)]"
         />
       )}
 
-      {/* Stage 5: a header in the step group's colour (Content, AI, Logic). */}
-      <div className="-mx-4 mb-0 flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: g.soft }} data-step-group={groupOf(node.node_type)}>
+      {/* The header: the step's icon in its colour, then its name in plain text. Colour lives in the chip only. */}
+      <div className="flex items-center gap-2.5 pt-3.5 pb-0.5" data-step-group={groupOf(node.node_type)}>
         <NodeIconChip
           type={node.node_type}
-          size={24}
-          iconSize={14}
-          className="rounded-md"
+          size={28}
+          iconSize={15}
+          className="rounded-lg"
         />
-        <span className="flex min-w-0 flex-col">
-          {channelLabel && <span className="truncate text-[10px] leading-tight text-muted-foreground">{channelLabel}</span>}
-          <span className="truncate text-[13px] font-semibold leading-tight" style={{ color: g.text }}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
             {t(`nodes.${node.node_type}.label`)}
           </span>
+          {channelLabel && channelScope !== 'any' && <ChannelGlyph channel={channelScope} title={channelLabel} className="size-3.5 shrink-0" />}
         </span>
         {isEntry && (
-          <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold">
+          <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
             {t('badgeEntry')}
           </span>
         )}
@@ -317,10 +326,11 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
                 }}
                 // Override default absolute positioning so the handle
                 // sits flush with the right edge of the card instead
-                // of floating at vertical center. The negative offset
-                // matches the card's px-3 + the handle's own radius.
-                className="!bg-card !absolute !top-1/2 !right-0 !h-2.5 !w-2.5 !-translate-y-1/2 !translate-x-[22px] !border-2"
+                // of floating at vertical center. The offset matches
+                // the card's px-4 + the handle's own radius.
+                className="!bg-card !absolute !top-1/2 !right-0 !h-3 !w-3 !-translate-y-1/2 !translate-x-[22px] !border-2"
               />
+              {open.includes(slot.id) && <NextStepStub source={node.node_key} handle={slot.id} enabled={!!isConnectable} className="left-[calc(100%+28px)]" />}
             </div>
           ))}
         </div>
@@ -334,8 +344,9 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
             id={slots[0].id}
             isConnectable={!!isConnectable}
             style={{ borderColor: c.solid }}
-            className="!bg-card !relative !top-auto !right-auto !h-2.5 !w-2.5 !translate-x-[14px] !transform-none !border-2"
+            className="!bg-card !relative !top-auto !right-auto !h-3 !w-3 !translate-x-[15px] !transform-none !border-2"
           />
+          {open.includes(slots[0].id) && <NextStepStub source={node.node_key} handle={slots[0].id} enabled={!!isConnectable} className="left-[calc(100%+22px)]" />}
         </div>
       )}
     </div>
@@ -352,6 +363,26 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
 }) {
   const click = useOutputClick(source, id, isConnectable);
   return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} style={style} className={className} {...click} />;
+}
+
+/**
+ * An output that leads nowhere yet: a short dashed line from its port to a round "+", as ManyChat
+ * draws it. A click opens the same step menu as clicking the port. Absolutely placed outside the
+ * card, so the card's measured size (and the layout) does not change.
+ */
+function NextStepStub({ source, handle, enabled, className }: { source: string; handle: string; enabled: boolean; className: string }) {
+  const t = useTranslations('Flows.builder');
+  const click = useOutputClick(source, handle, enabled);
+  if (!enabled || !click.onClick) return null;
+  return (
+    <span className={cn('nodrag nopan absolute top-1/2 flex -translate-y-1/2 items-center', className)} data-next-stub={handle}>
+      <span aria-hidden className="w-4 border-t-2 border-dashed border-[var(--flow-edge)]" />
+      <button type="button" onClick={click.onClick} aria-label={t('nextStep')} title={t('nextStep')}
+        className="flex size-6 items-center justify-center rounded-full border border-dashed border-[var(--flow-edge)] bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+        <Plus className="size-3.5" />
+      </button>
+    </span>
+  );
 }
 
 const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstStep: FirstStepCard };
@@ -594,6 +625,7 @@ function FlowCanvasInner() {
   }, [autoLayoutPositions, updateNodePositions]);
 
   const derivedRfNodes = useMemo(() => {
+    const linked = new Set(deriveCanvasEdges(builderNodes).map((e) => `${e.source}|${e.sourceHandle}`));
     const nodes: RfNode<NodeData>[] = builderNodes.filter((n) => n.node_key !== foldedStart?.node_key).map((n) => {
       const fallback = autoLayoutPositions?.get(n.node_key);
       return {
@@ -608,6 +640,7 @@ function FlowCanvasInner() {
           isEntry: n.node_key === firstStepId,
           isFlashed: n.node_key === flashKey,
           stat: stats?.[n.node_key] ?? (stats ? { waiting: 0, passed: 0 } : null),
+          open: outgoingSlots(n).map((s) => s.id).filter((id) => !linked.has(`${n.node_key}|${id}`)),
         },
       };
     });

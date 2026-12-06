@@ -333,11 +333,12 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
   const d = data as WhenData;
   const c = groupColors('start');
   return (
-    <div className="flow-studio-card bg-card relative w-[260px] rounded-2xl border border-border text-left shadow-sm" data-testid="when-card">
+    <div className="flow-studio-card bg-card relative w-[260px] rounded-2xl border border-border/80 text-left" data-testid="when-card">
       {/* No overflow-hidden: it clipped half of the Then handle, which sits on the right edge. */}
-      <div className="flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: c.soft }}>
-        <Zap className="size-4" style={{ color: c.solid }} />
-        <span className="text-sm font-semibold" style={{ color: c.text }}>{tm('when')}</span>
+      {/* Calm header: the trigger icon in a tinted chip, then "When…" in plain text. */}
+      <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-0.5">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg" style={{ background: c.soft, color: c.solid }}><Zap className="size-4" /></span>
+        <span className="text-sm font-semibold text-foreground">{tm('when')}</span>
         {typeof d.runs === 'number' && d.runs > 0 && (
           <span className="ml-auto text-[11px] font-medium tabular-nums text-muted-foreground" data-testid="when-runs">{tm('runCount', { count: d.runs })}</span>
         )}
@@ -349,7 +350,7 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
       <div className="border-border relative flex items-center justify-end gap-2 border-t px-4 py-2 text-[11px] font-medium text-muted-foreground">
         {tm('then')}
         <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} {...thenClick}
-          style={{ borderColor: c.solid }} className="!bg-card !h-2.5 !w-2.5 !border-2" />
+          style={{ borderColor: c.solid }} className="!bg-card !h-3 !w-3 !border-2" />
       </div>
     </div>
   );

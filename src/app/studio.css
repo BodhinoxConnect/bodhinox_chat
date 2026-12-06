@@ -137,8 +137,13 @@ button:not(:disabled), a { touch-action: manipulation; }
 .flow-studio-grid[data-library="closed"][data-inspector="open"] { grid-template-columns: minmax(0, 1fr) 304px; }
 .studio-flow-shell .studio-header { height: 44px; min-height: 44px; }
 .flow-studio-inspector .grid { grid-template-columns: minmax(0, 1fr); }
-.flow-studio-card { box-shadow: 0 8px 28px -16px color-mix(in srgb, var(--primary) 35%, transparent); }
-.flow-studio .react-flow__edge-path { stroke: color-mix(in srgb, var(--primary) 68%, var(--border)); stroke-width: 1.8; }
+/* A calm card: a hairline border and a soft two-layer shadow (deeper in dark mode). */
+.flow-studio-card { box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
+:is(.dark, [data-mode="dark"]) .flow-studio-card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 32px -14px rgb(0 0 0 / 0.7); }
+.flow-studio .react-flow__edge-path { stroke: var(--flow-edge); stroke-width: 2; }
+/* Ports grow a little under the pointer, so they read as something to grab. */
+.flow-studio .react-flow__handle { transition: transform 150ms ease, border-color 150ms ease; }
+.flow-studio .react-flow__handle:hover { transform: scale(1.35); }
 .flow-studio .react-flow__node:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 @container (max-width: 850px) {
   .flow-studio-grid { grid-template-columns: 192px minmax(0, 1fr); }
