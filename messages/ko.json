@@ -19,6 +19,7 @@
     "passwordLabel": "비밀번호",
     "forgotPassword": "비밀번호를 잊으셨나요?",
     "passwordPlaceholder": "비밀번호를 입력하세요",
+    "mfaCodeLabel": "인증 앱 코드 또는 복구 코드",
     "signingIn": "로그인 중...",
     "signIn": "로그인",
     "noAccount": "계정이 없으신가요?",
@@ -48,6 +49,11 @@
     "continueTo": "<b>{slug}</b>(으)로 계속하려면 로그인하세요"
   },
   "Sidebar": {
+    "availability": {
+      "available": "대화 가능",
+      "away": "자리 비움",
+      "awayHint": "새 채팅이 배정되지 않습니다"
+    },
     "campaigns": "캠페인",
     "sales": "판매",
     "overview": "개요",
@@ -65,7 +71,7 @@
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
     "flows": "플로우",
-    "aiAgents": "AI 에이전트",
+    "aiAgents": "Khaga AI",
     "settings": "설정",
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",
@@ -115,7 +121,7 @@
     "sequences": "시퀀스",
     "subscription": "구독",
     "automation": "자동화",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "collapseSidebar": "접기",
     "expandSidebar": "펼치기",
     "analyticsConversations": "대화",
@@ -156,7 +162,7 @@
     "menuSignOut": "로그아웃",
     "workspace": "워크스페이스",
     "flows": "플로우",
-    "aiAgents": "AI 에이전트",
+    "aiAgents": "Khaga AI",
     "forms": "양식",
     "analytics": "분석",
     "orders": "주문",
@@ -178,7 +184,7 @@
     "sequences": "시퀀스",
     "subscription": "구독",
     "automation": "자동화",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "catalogue": "카탈로그",
     "onlineStore": "온라인 스토어",
     "reviews": "리뷰",
@@ -6917,6 +6923,19 @@
     "workspaceReadyBody": "워크스페이스 \"{name}\"이(가) 준비되었습니다.\n언제든지 여기에서 열 수 있습니다: {link}\n\n다음 단계:\n1. WhatsApp 번호를 연결하세요(설정 → WhatsApp).\n2. 메시지 템플릿 승인을 받으세요(WhatsApp → 템플릿).\n3. 팀을 초대하세요(설정 → 멤버).\n\n이 링크는 로그인 화면으로 이동하며, 워크스페이스 멤버만 열 수 있습니다."
   },
   "Notifications": {
+    "unreadCount": "읽지 않음 {count}개",
+    "expand": "알림 페이지 열기",
+    "seeAll": "모든 알림 보기",
+    "filters": "알림 필터",
+    "nothingHere": "표시할 항목이 없습니다",
+    "filter": {
+      "all": "전체",
+      "unread": "읽지 않음",
+      "chats": "채팅",
+      "bookings": "예약",
+      "payments": "결제",
+      "alerts": "알림"
+    },
     "title": "알림",
     "description": "다른 팀원이 나에게 배정한 대화가 여기에 표시됩니다.",
     "markAllRead": "모두 읽음으로 표시",
@@ -6926,6 +6945,12 @@
     "emptyTitle": "아직 알림이 없습니다",
     "emptyDesc": "누군가 대화를 배정하면 여기에 알림이 표시됩니다.",
     "unread": "읽지 않음",
+    "all": "전체",
+    "today": "오늘",
+    "yesterday": "어제",
+    "earlier": "이전",
+    "caughtUp": "모두 확인했습니다",
+    "caughtUpDesc": "읽지 않은 알림이 없습니다.",
     "descriptionAll": "배정, 멘션, 지연된 응답, 캠페인 결과, WhatsApp 알림이 여기에 표시됩니다.",
     "emptyDescAll": "대화가 배정되거나, 팀원이 회원님을 멘션하거나, 워크스페이스에 확인이 필요한 일이 생기면 여기에 알림이 표시됩니다.",
     "types": {
@@ -7063,6 +7088,12 @@
     "tabFeatures": "어시스턴트 기능"
   },
   "Interactive": {
+    "headerShort": "헤더",
+    "footerShort": "푸터",
+    "optional": "선택 사항",
+    "moreOptions": "머리글, 바닥글, 미디어",
+    "phoneBusiness": "내 비즈니스",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "답장 버튼",
     "list": "목록",
     "body": "본문",
@@ -7144,7 +7175,7 @@
       "deleteContacts": "연락처를 삭제할",
       "createFlows": "플로우를 만들",
       "createPipelines": "파이프라인을 만들",
-      "createDeals": "거래를 만들",
+      "createDeals": "리드를 만들",
       "sendMessages": "메시지를 보낼",
       "manageForms": "WhatsApp 양식 관리",
       "manageCatalogs": "카탈로그 관리"
@@ -8177,7 +8208,7 @@
   "Validation": {
     "flows": {
       "nameRequired": "플로우 이름은 필수입니다.",
-      "entryRequired": "활성화하기 전에 시작 노드를 선택하세요.",
+      "entryRequired": "활성화하기 전에 첫 단계를 선택하세요.",
       "needsNode": "활성화하려면 플로우에 노드가 하나 이상 있어야 합니다.",
       "entryMissing": "시작 노드 \"{id}\"이(가) 존재하지 않습니다.",
       "duplicateNodeKey": "중복된 node_key \"{key}\".",

@@ -27,9 +27,19 @@ body { -webkit-font-smoothing: antialiased; }
 ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); color: inherit; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), a { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* In the base layer, so a control that draws its own focus ring (outline-none plus a ring) shows only that ring, not a second box. */
+@layer base { :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; } }
 .studio-shell { height: 100dvh; background: var(--background); }
-.studio-main { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* Every scroll area: a slim rounded thumb that darkens on hover, no arrow buttons, no track. In the base layer, so a
+   component that hides or restyles its scrollbar keeps its own rules. Firefox (no ::-webkit-scrollbar) gets thin bars. */
+@layer base {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background-color: var(--input); background-clip: padding-box; border: 3px solid transparent; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+}
 .studio-main:has(> .studio-inbox) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 .studio-main > .studio-inbox { flex: 1; height: auto; min-height: 0; margin: 0; }
 .studio-main > :not(.studio-inbox) { margin-inline: auto; max-width: 1440px; }
@@ -38,7 +48,25 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
 .studio-sidebar { --material-tint: var(--sidebar); }
 .studio-sidebar, .studio-header { background-color: var(--material-tint, var(--background)); }
-.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* The sidebar's scrollbar stays out of sight until the pointer is over it (or a link has focus). */
+/* Chromium draws a slim 4px line with no arrows (it skips these rules when scrollbar-color is set, so that stays Firefox-only). */
+.studio-sidebar nav::-webkit-scrollbar { width: 4px; }
+.studio-sidebar nav::-webkit-scrollbar-button { display: none; }
+.studio-sidebar nav::-webkit-scrollbar-track { background: transparent; }
+.studio-sidebar nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.studio-sidebar nav:hover::-webkit-scrollbar-thumb, .studio-sidebar nav:focus-within::-webkit-scrollbar-thumb { background: var(--input); }
+/* Any short scrolling list (menus): the same slim 4px line, no arrows, always faintly visible so it reads as scrollable. */
+.slim-scroll::-webkit-scrollbar { width: 4px; }
+.slim-scroll::-webkit-scrollbar-button { display: none; }
+.slim-scroll::-webkit-scrollbar-track { background: transparent; }
+.slim-scroll::-webkit-scrollbar-thumb { background: var(--input); border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) {
+  .slim-scroll { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
+}
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
@@ -52,10 +80,32 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="button"]:not(:disabled):active { transform: translateY(1px); }
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background-color: var(--card); box-shadow: 0 1px 2px #0000000a; }
 [data-slot="input"]::placeholder, [data-slot="textarea"]::placeholder { opacity: .85; }
+/* Toasts (sonner): a frosted card with rounded corners and a soft layered shadow, the icon a coloured round
+   tile, a semibold title over a muted description, pill buttons. Beats sonner's own [data-styled] rules. */
+[data-sonner-toaster] { --width: 340px; }
+.apple-toast[data-sonner-toast][data-styled="true"] {
+  gap: 10px; padding: 10px 14px 10px 10px; border-radius: 16px; align-items: center;
+  background: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--popover-foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -10px rgb(0 0 0 / .22);
+  font-size: 13px; line-height: 18px;
+}
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] > * { flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-title] { font-weight: 600; letter-spacing: -.005em; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-description] { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-button] { height: 26px; border-radius: 999px; padding: 0 12px; font-size: 12px; font-weight: 600; background: var(--primary); color: var(--primary-foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-cancel] { background: var(--muted); color: var(--foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-close-button] { background: var(--popover); border-color: var(--border); color: var(--muted-foreground); }
 [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .32); backdrop-filter: blur(3px); }
-[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
+[data-slot="dialog-content"]::-webkit-scrollbar { width: 12px; }
+[data-slot="dialog-content"]::-webkit-scrollbar-button { display: none; height: 0; }
+[data-slot="dialog-content"]::-webkit-scrollbar-track { background: transparent; margin-block: var(--radius-sheet); }
+[data-slot="dialog-content"]::-webkit-scrollbar-thumb { background: var(--input); background-clip: padding-box; border: 4px solid transparent; border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) { [data-slot="dialog-content"] { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
-[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px #0000000a, 0 12px 40px rgb(0 0 0 / .14); }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
 [data-slot="table-head"] { color: var(--muted-foreground); font-size: .68rem; letter-spacing: .06em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }

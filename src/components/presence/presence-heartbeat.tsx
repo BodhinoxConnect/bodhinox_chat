@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
 import { HEARTBEAT_MS, IDLE_AFTER_MS, type StoredPresence } from "@/lib/presence";
+import { isManualAway, MANUAL_AWAY_EVENT } from "@/lib/presence-manual";
 
 /**
  * PresenceHeartbeat — headless. Mount ONCE per signed-in dashboard tab
@@ -43,6 +44,8 @@ export function PresenceHeartbeat() {
     };
 
     const currentStatus = (): StoredPresence => {
+      // The member's own Away switch wins over activity.
+      if (isManualAway()) return "away";
       if (typeof document !== "undefined" && document.hidden) return "away";
       if (Date.now() - lastActivityRef.current > IDLE_AFTER_MS) return "away";
       return "online";
@@ -85,6 +88,12 @@ export function PresenceHeartbeat() {
       void beat();
     };
     document.addEventListener("visibilitychange", onReturn);
+    // Flipping the Away switch reports at once rather than at the next beat.
+    const onManual = () => {
+      lastBeatAt = 0;
+      void beat();
+    };
+    window.addEventListener(MANUAL_AWAY_EVENT, onManual);
     window.addEventListener("focus", onReturn);
 
     void beat();
@@ -97,6 +106,7 @@ export function PresenceHeartbeat() {
         document.removeEventListener(e, markActive),
       );
       document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener(MANUAL_AWAY_EVENT, onManual);
       window.removeEventListener("focus", onReturn);
     };
   }, [accountId]);

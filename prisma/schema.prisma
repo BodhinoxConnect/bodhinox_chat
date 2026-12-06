@@ -638,6 +638,8 @@ model member_presence {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   status String  @default("online")
   last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270119000000: the member's own Away switch; touch_presence keeps status 'away' while it is set.
+  manual_away Boolean @default(false)
   @@id([account_id, user_id])
 }
 

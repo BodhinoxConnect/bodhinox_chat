@@ -3616,6 +3616,14 @@
         "default": "now()",
         "reference": null,
         "definition": "last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "manual_away",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "manual_away boolean NOT NULL DEFAULT false"
       }
     ],
     "api_keys": [

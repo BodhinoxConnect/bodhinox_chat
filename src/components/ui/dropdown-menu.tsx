@@ -8,14 +8,15 @@ import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 /**
  * One menu style for the whole app: dropdown menus and select lists share these classes (select.tsx
- * imports them). Popover material, 12px corners, 8px padding, 32px rows on desktop and 44px rows on
- * touch screens; studio.css adds the hairline border and shadow by data-slot.
+ * imports them). Popover glass, 14px corners, 6px padding, 34px rows of 13px text with muted icons
+ * that darken on the focused row, 44px rows on touch screens; studio.css adds the hairline border and
+ * the soft layered shadow by data-slot.
  */
 const menuPopupClassName =
-  "max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[12px] material-popover p-2 text-popover-foreground shadow-md outline-none duration-(--motion-fast) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+  "max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[14px] material-popover p-1.5 text-popover-foreground shadow-md outline-none duration-(--motion-fast) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
 
 const menuItemClassName =
-  "relative flex min-h-8 cursor-default items-center gap-2 rounded-[8px] px-2 py-1 text-sm outline-hidden select-none pointer-coarse:min-h-11 focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative flex min-h-[34px] cursor-default items-center gap-2.5 rounded-[9px] px-2.5 py-1 text-[13px] leading-5 font-medium outline-hidden select-none transition-colors duration-100 pointer-coarse:min-h-11 focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground focus:[&>svg:not([class*='text-'])]:text-foreground"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -76,7 +77,7 @@ function DropdownMenuLabel({
       data-slot="dropdown-menu-label"
       data-inset={inset}
       className={cn(
-        "px-2 py-1 text-xs font-medium text-muted-foreground data-inset:pl-8",
+        "px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase data-inset:pl-8",
         className
       )}
       {...props}
@@ -180,12 +181,11 @@ function DropdownMenuCheckboxItem({
       {...props}
     >
       <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
+        className="pointer-events-none absolute right-2.5 flex items-center justify-center"
         data-slot="dropdown-menu-checkbox-item-indicator"
       >
         <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon
-          />
+          <CheckIcon className="size-3.5 text-primary" strokeWidth={2.5} />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -222,12 +222,11 @@ function DropdownMenuRadioItem({
       {...props}
     >
       <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
+        className="pointer-events-none absolute right-2.5 flex items-center justify-center"
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon
-          />
+          <CheckIcon className="size-3.5 text-primary" strokeWidth={2.5} />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}
@@ -242,7 +241,7 @@ function DropdownMenuSeparator({
   return (
     <MenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-2 my-1 h-px bg-border", className)}
+      className={cn("-mx-1.5 my-1.5 h-px bg-border/70", className)}
       {...props}
     />
   )
