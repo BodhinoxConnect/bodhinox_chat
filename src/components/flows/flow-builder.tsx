@@ -56,6 +56,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
@@ -201,7 +202,7 @@ export function FlowBuilder() {
               <span className="block truncate text-sm font-medium">{tb('when')}</span>
               <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
-            {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />}
+            {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />}
           </button>
         </StepGroup>
         <StepGroup title={tb('thenCaption', { count: connected.length })}>
@@ -269,13 +270,14 @@ export function FlowBuilder() {
   );
 }
 
-const STEP_ROW = 'flex items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
-const STEP_ROW_ACTIVE = 'border-primary/40 bg-primary/10 hover:bg-primary/10';
+const STEP_ROW = 'flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
+// The picked step: a soft grey row, as the Inbox rail picks.
+const STEP_ROW_ACTIVE = 'bg-muted hover:bg-muted';
 
 function StepGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wider uppercase">{title}</h3>
+      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold">{title}</h3>
       {hint && <p className="text-muted-foreground px-1 pb-1 text-[11px] leading-snug">{hint}</p>}
       {children}
     </section>
@@ -301,16 +303,16 @@ function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t
   return (
     <div className={cn('group relative', STEP_ROW, 'p-0', active && STEP_ROW_ACTIVE)} data-step={node.node_key}>
       <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary">
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary">
         <NodeIconChip type={node.node_type} size={28} iconSize={14} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium">{label}</span>
-            {isEntry && <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary h-4 px-1 text-[9px]">{t('badgeEntry')}</Badge>}
+            {isEntry && <Badge variant="outline" className="h-4 rounded-full border-transparent bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">{t('badgeEntry')}</Badge>}
           </span>
           {summary && <span className="text-muted-foreground block truncate text-xs">{summary}</span>}
         </span>
-        {hasError ? <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />
+        {hasError ? <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />
           : index !== undefined && <span className="text-muted-foreground shrink-0 text-xs font-semibold tabular-nums" aria-hidden>{index}</span>}
       </button>
       {/* Floats over the row's end on hover or focus, so names keep their full width. Touch
@@ -336,7 +338,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const hint = 'm-auto px-4 text-center text-xs ' + (instagram ? 'text-black/50' : 'text-white/60');
   return (
     <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
-      <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
+      <p className="text-muted-foreground self-start text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div data-testid="step-phone" className="contents">
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
@@ -421,9 +423,10 @@ function ChannelScopePanel({
   if (scope !== 'any') {
     return (
       <div className="flex items-center gap-2" data-flow-channel={scope}>
-        <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+        <span className="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium">
+          <ChannelGlyph channel={scope} />
           {t(scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
-        </Badge>
+        </span>
       </div>
     );
   }
@@ -708,7 +711,7 @@ function StepEditor({
       aria-label={t(`nodes.${node.node_type}.label`)}
       data-testid="step-editor"
       className={cn(
-        'bg-card relative overflow-hidden rounded-xl border transition-shadow duration-500',
+        'bg-card relative overflow-hidden rounded-2xl border shadow-sm transition-shadow duration-500',
         issues.some((i) => i.severity === 'error') ? 'border-red-500/40' : isEntry ? 'border-primary/50' : 'border-border',
         isFlashed && 'ring-primary ring-offset-background ring-2 ring-offset-2'
       )}
@@ -719,7 +722,7 @@ function StepEditor({
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <span className="truncate" style={{ color: c.text }}>{label}</span>
             {isEntry && (
-              <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px]">{t('badgeEntry')}</Badge>
+              <Badge variant="outline" className="rounded-full border-transparent bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300">{t('badgeEntry')}</Badge>
             )}
           </h2>
           <p className="text-muted-foreground truncate text-xs">
@@ -868,7 +871,7 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
           <Fragment key={group.group}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+              <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold">
                 {group.group === 'content' ? tc('groupContentOn', { channel: tc(`summaryChannels.${channelScope}`) }) : tc(`groups.${group.group}`)}
               </DropdownMenuLabel>
               {group.types.map((t_type) => {

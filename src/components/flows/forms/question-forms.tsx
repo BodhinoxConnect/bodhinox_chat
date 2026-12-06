@@ -659,7 +659,7 @@ function SubjectSearchPicker({ scope, onPick, t }: { scope: FlowChannelScope; on
         <div className="max-h-64 overflow-y-auto">
           {groups.map((g) => (
             <div key={g.group} className="mb-1.5">
-              <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{tc(`groups.${g.group}`)}</p>
+              <p className="px-1 py-1 text-[11px] font-semibold text-muted-foreground">{tc(`groups.${g.group}`)}</p>
               {g.subjects.map((s) => (
                 <button key={s} type="button" onClick={() => { onPick(s); setOpen(false); setQuery(""); }}
                   className="flex w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">

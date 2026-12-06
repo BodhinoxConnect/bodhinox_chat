@@ -79,7 +79,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  ChevronLeft, ChevronRight, CircleHelp, Clock, Hand, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  Activity, ChevronLeft, ChevronRight, CircleHelp, Clock, Hand, ListOrdered, Radio, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -89,6 +89,8 @@ import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { PanelIcon, type PanelTone } from '@/components/inbox/panel-icon';
 import { useWorkspaceCapabilities } from './palette';
 import { canvasNodeDimensions } from './canvas-layout';
 import {
@@ -276,7 +278,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           </span>
         </span>
         {isEntry && (
-          <span className="border-border text-muted-foreground ml-auto rounded border px-1.5 py-0.5 text-[8.5px] font-bold tracking-[0.1em] uppercase">
+          <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold">
             {t('badgeEntry')}
           </span>
         )}
@@ -1196,12 +1198,15 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
   const th = useTranslations('Flows.header');
   const { state, setState, channelScope } = useFlowEditor();
   const status = ({ draft: 'draft', active: 'live', paused: 'stopped', archived: 'archived' } as const)[state.status];
-  const fact = (label: string, value: string) => (
-    <div className="rounded-xl border border-border bg-background px-3 py-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm font-medium text-foreground">{value}</dd>
+  // One soft card of rows, as the Inbox contact panel: a coloured tile, the label, the value at the right.
+  const fact = (icon: typeof Zap, tone: PanelTone, label: string, value: React.ReactNode) => (
+    <div className="flex min-h-10 items-center gap-2.5 px-3 py-1.5">
+      <PanelIcon icon={icon} tone={tone} />
+      <dt className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-medium text-foreground">{value}</dd>
     </div>
   );
+  const statusTone = { live: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400', stopped: 'bg-amber-500/15 text-amber-700 dark:text-amber-300', draft: 'bg-muted text-muted-foreground', archived: 'bg-muted text-muted-foreground' }[status];
   return (
     <aside className={SIDE_PANEL} aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
       <div className="flex items-start gap-2 border-b border-border px-5 py-4">
@@ -1214,16 +1219,20 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        <dl className="grid grid-cols-2 gap-2">
-          {fact(tc('summaryChannel'), tc(`summaryChannels.${channelScope}`))}
-          {fact(tc('summaryStatus'), th(`status.${status}`))}
-          {fact(tc('summaryTriggers'), String(triggers))}
-          {fact(tc('summarySteps'), String(steps))}
+        <dl className="divide-border/60 divide-y rounded-2xl bg-muted/50">
+          {fact(Radio, 'green', tc('summaryChannel'), <>
+            {channelScope !== 'any' && <ChannelGlyph channel={channelScope} />}
+            <span className="truncate">{tc(`summaryChannels.${channelScope}`)}</span>
+          </>)}
+          {fact(Activity, 'blue', tc('summaryStatus'),
+            <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold', statusTone)}>{th(`status.${status}`)}</span>)}
+          {fact(Zap, 'amber', tc('summaryTriggers'), <span className="tabular-nums">{triggers}</span>)}
+          {fact(ListOrdered, 'violet', tc('summarySteps'), <span className="tabular-nums">{steps}</span>)}
         </dl>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           {th('descriptionLabel')}
           <Textarea value={state.description} rows={4} placeholder={th('descriptionPlaceholder')}
-            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="text-sm" />
+            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="rounded-xl border-transparent bg-muted! text-sm shadow-none" />
         </label>
         <p className="text-xs leading-relaxed text-muted-foreground">{tc('summaryHint')}</p>
       </div>
@@ -1315,7 +1324,7 @@ function NodeInspector({
             <h3 className="flex items-center gap-2 text-base font-semibold">
               <span style={{ color: g.text }}>{t(`nodes.${node.node_type}.label`)}</span>
               {isEntry && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-300 uppercase">
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
                   {t('badgeEntry')}
                 </span>
               )}
@@ -1408,7 +1417,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
       <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
         <span className="flex size-9 items-center justify-center rounded-lg bg-card" style={{ color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: g.text }}>{index === 0 ? tm('primary') : tm('when')}</h3>
+          <h3 className="text-[11px] font-semibold" style={{ color: g.text }}>{index === 0 ? tm('primary') : tm('when')}</h3>
           <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
@@ -1488,7 +1497,7 @@ function DropStepPicker({ x, y, onPick, onClose, t }: {
         style={{ left: x, top: y, width: PICKER_WIDTH, maxHeight: PICKER_HEIGHT }}
         className="border-border bg-card absolute z-20 flex flex-col overflow-hidden rounded-xl border shadow-[0_14px_36px_-12px_rgba(0,0,0,0.45)]"
       >
-        <p className="text-muted-foreground px-3 pt-2 text-[11px] font-semibold uppercase tracking-wider">{t('addStepHere')}</p>
+        <p className="text-muted-foreground px-3 pt-2 text-[11px] font-semibold">{t('addStepHere')}</p>
         <AddStepList nodeTypes={nodeTypes} caps={caps} channel={channelScope} onPick={onPick} />
       </div>
     </>

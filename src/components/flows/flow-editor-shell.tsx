@@ -125,7 +125,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
                 className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
                 <Settings2 className="h-3.5 w-3.5" /><span className="hidden @5xl:inline">{t("studioSettings")}</span>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-96"><FlowSettings /></PopoverContent>
+              <PopoverContent align="end" className="w-96 rounded-2xl"><FlowSettings /></PopoverContent>
             </Popover>
           }
           lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} />}

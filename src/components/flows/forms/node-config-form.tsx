@@ -594,7 +594,7 @@ function SendListForm({
                 placeholder={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 aria-label={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 maxLength={24}
-                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold tracking-wider uppercase outline-none placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
               />
               {sections.length > 1 && (
                 <Button variant="ghost" size="icon-sm" onClick={() => removeSection(sIdx)} aria-label={t("removeSection")}

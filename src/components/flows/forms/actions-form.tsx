@@ -145,7 +145,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
             {actionPickerGroups(channelScope === "instagram").map(({ group, types }) => (
               <section key={group}>
-                <h3 className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{t(`groups.${group}`)}</h3>
+                <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                   {types.map((type) => (
                     <Button key={type} type="button" variant="ghost" className="h-auto justify-start py-2 text-left text-xs"

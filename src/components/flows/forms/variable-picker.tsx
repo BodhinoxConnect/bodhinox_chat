@@ -172,7 +172,7 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
           {groups.length === 0 && <p className="px-1 py-3 text-center text-xs text-muted-foreground">{t("empty")}</p>}
           {groups.map((g) => (
             <div key={g.source} className="mb-1.5">
-              <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{t(GROUP_LABEL[g.source])}</p>
+              <p className="px-1 py-1 text-[11px] font-semibold text-muted-foreground">{t(GROUP_LABEL[g.source])}</p>
               {g.items.map((o) => (
                 <button key={`${o.source}:${o.key}`} type="button" onClick={() => pick(o)}
                   className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">

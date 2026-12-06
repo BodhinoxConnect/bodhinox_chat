@@ -55,8 +55,9 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 
 ### Flow builder (`flow-editor-shell.tsx`, `header.tsx`, `flow-builder.tsx`, `flow-canvas.tsx`, forms/*)
 - [x] Two header bars merged: from lg the builder bar sits in the app header (EditorSlot); phones keep it under the header
-- [ ] Left panel: grey boxed stat tiles; use Inbox-style sections
-- [ ] Flow settings popover, Preview, Simple builder, ⋯, + add step, test run, version chip, issues bar
+- [x] Left panel: grey boxed stat tiles became one soft card of rows (coloured tile, label, value; channel glyph, status pill); soft description field
+- [x] Flow settings popover (soft fields, outline 8px upload buttons), dry run sheet (soft fields; light-mode colours for notes and issues), Test mode, + add step (soft tiles and search, plain group heading), issues bar (soft tinted card, turning chevron), Simple builder (soft grey pick, channel chip with glyph, rounded step cards, plain headings). Preview (phone mock-up), ⋯ and the Draft chip were checked and kept
+- [x] Uppercase labels dropped across the builder, step forms, trigger picker and variable picker (entry badges are soft pills)
 - [ ] Every step editor (message, question, actions, condition, AI, delay...) and the variable picker
 
 ## Shared pieces to build first

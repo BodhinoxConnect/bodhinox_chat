@@ -145,7 +145,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
             t={t}
           />
         ))}
-        {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px] uppercase tracking-wider', dark ? 'text-white/60' : 'text-black/60')}>{t('ended')}</p>}
+        {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{t('ended')}</p>}
         <div ref={endRef} />
       </PhoneFrame>
       <div className="flex flex-col gap-2">
@@ -272,7 +272,7 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
             )}
             {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
             {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, dark)}</p>}
-            {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
+            {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
             {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, dark)}</p>}
             {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
             {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
@@ -401,7 +401,7 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
 function PublicReplyLabel() {
   const tNodes = useTranslations('Flows.builder.nodes');
   return (
-    <p className="text-muted-foreground mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider">
+    <p className="text-muted-foreground mb-1 flex items-center gap-1 text-[11px] font-medium">
       <MessageCircle className="h-3 w-3" />{tNodes('ig_comment_reply.label')}
     </p>
   );

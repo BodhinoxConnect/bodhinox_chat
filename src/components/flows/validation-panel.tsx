@@ -17,7 +17,7 @@
  * concept). User can switch to List to address them.
  */
 
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import type { ValidationIssue } from "@/lib/flows/validate";
@@ -41,21 +41,19 @@ export function ValidationPanel() {
   const errors = issues.filter((i) => i.severity === "error");
   const warnings = issues.filter((i) => i.severity === "warning");
   return (
+    // A soft tinted card, as the Inbox shows a notice: no hard border, a chevron that turns when it opens.
     <details
       className={cn(
-        "rounded-lg border bg-background",
-        errors.length > 0 ? "border-red-500/40" : "border-amber-500/40",
+        "group rounded-xl",
+        errors.length > 0 ? "bg-red-500/[0.07]" : "bg-amber-500/[0.09]",
       )}
     >
-      <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-foreground">
-        {errors.length > 0 ? (
-          <CircleAlert className="mr-2 inline h-3.5 w-3.5 text-red-600" />
-        ) : (
-          <CircleAlert className="mr-2 inline h-3.5 w-3.5 text-amber-600" />
-        )}
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
+        <CircleAlert aria-hidden className={cn("size-4 shrink-0", errors.length > 0 ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400")} />
         {t("summary", { errorCount: errors.length, warningCount: warnings.length })}
       </summary>
-      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto border-t border-border p-2">
+      <div className="slim-scroll flex max-h-40 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
         {issues.map((i, ix) => (
           <IssueLine key={ix} issue={i} onJump={requestFlash} t={t} />
         ))}
@@ -82,7 +80,7 @@ export function IssueLine({
   const tone =
     issue.severity === "error" ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300";
   const iconTone =
-    issue.severity === "error" ? "text-red-400" : "text-amber-400";
+    issue.severity === "error" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400";
   const body = (
     <>
       <CircleAlert className={cn("mt-0.5 h-3 w-3 shrink-0", iconTone)} />

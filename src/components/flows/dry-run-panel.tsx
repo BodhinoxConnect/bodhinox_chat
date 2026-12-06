@@ -134,17 +134,17 @@ export function DryRunPanel() {
           <div className="border-border flex flex-col gap-2 border-b px-4 py-3 text-xs">
             <div className="flex flex-col gap-1">
               <span className="text-muted-foreground font-medium">{t('source')}</span>
-              <OptionSelect value={source} onValueChange={setSource} aria-label={t('source')} options={[
+              <OptionSelect className="rounded-xl border-transparent bg-muted! shadow-none" value={source} onValueChange={setSource} aria-label={t('source')} options={[
                 { value: 'draft', label: t('sourceDraft') },
                 ...(versions.length > 0 ? [{ value: 'published', label: t('sourcePublished') }] : []),
                 ...versions.map((v) => ({ value: v.id, label: t('sourceVersion', { version: v.version }) })),
               ]} />
             </div>
-            {source === 'draft' && dirty && <p className="text-amber-400">{t('unsavedNote')}</p>}
+            {source === 'draft' && dirty && <p className="text-amber-600 dark:text-amber-400">{t('unsavedNote')}</p>}
             <div className="flex flex-col gap-1">
               <span className="text-muted-foreground font-medium">{t('contact')}</span>
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('contactSearch')} aria-label={t('contactSearch')} className="h-8 text-xs" />
-              <OptionSelect value={contactId} onValueChange={setContactId} aria-label={t('contact')} options={[
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('contactSearch')} aria-label={t('contactSearch')} className="h-8 rounded-xl border-transparent bg-muted! shadow-none text-xs" />
+              <OptionSelect className="rounded-xl border-transparent bg-muted! shadow-none" value={contactId} onValueChange={setContactId} aria-label={t('contact')} options={[
                 { value: '', label: t('noContact') },
                 ...contacts.map((c) => ({ value: c.id, label: c.name || t('unnamedContact') })),
               ]} />
@@ -157,7 +157,7 @@ export function DryRunPanel() {
                   return (
                     <div key={node.node_key} className="flex items-center gap-2">
                       <code className="bg-muted shrink-0 rounded px-1 text-[10px]">{node.node_key}</code>
-                      <OptionSelect size="sm" className="text-xs" value={apiPorts[node.node_key] ?? ''} aria-label={t('apiPortFor', { node: node.node_key })}
+                      <OptionSelect size="sm" className="rounded-xl border-transparent bg-muted! shadow-none text-xs" value={apiPorts[node.node_key] ?? ''} aria-label={t('apiPortFor', { node: node.node_key })}
                         onValueChange={(value) => setApiPorts((p) => {
                           const next = { ...p };
                           if (value) next[node.node_key] = value;
@@ -186,7 +186,7 @@ export function DryRunPanel() {
                 </Button>
               )}
             </div>
-            {error && <p className="text-red-400" role="alert">{error}</p>}
+            {error && <p className="text-destructive" role="alert">{error}</p>}
           </div>
 
           <div className="bg-muted/60 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-4" aria-live="polite" data-testid="dry-run-trace">
@@ -200,14 +200,14 @@ export function DryRunPanel() {
               <div key={m.id} className="flex flex-col gap-1">
                 <Bubble message={m} active={false} listOpen={false} onToggleList={() => undefined} onPickButton={() => undefined} onPickRow={() => undefined} t={tPreview} />
                 {(notesByMessage.get(m.id) ?? []).map((note, i) => (
-                  <span key={i} data-testid="dry-run-would" className={cn('self-start rounded-full border border-dashed border-sky-600/40 bg-sky-500/10 px-2 py-0.5 text-[10.5px] text-sky-300', m.from === 'customer' && 'self-end')}>
+                  <span key={i} data-testid="dry-run-would" className={cn('self-start rounded-full border border-dashed border-sky-600/40 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300', m.from === 'customer' && 'self-end')}>
                     {t(`would.${note.code}`, { ...note.params })}
                   </span>
                 ))}
               </div>
             ))}
-            {result?.ended && <p className="text-muted-foreground pt-2 text-center text-[11px] uppercase tracking-wider">{t('ended')}</p>}
-            {result && result.rejected_input !== null && <p className="text-center text-[11px] text-amber-400">{t('inputRejected')}</p>}
+            {result?.ended && <p className="text-muted-foreground pt-2 text-center text-[11px] font-medium">{t('ended')}</p>}
+            {result && result.rejected_input !== null && <p className="text-center text-[11px] text-amber-600 dark:text-amber-400">{t('inputRejected')}</p>}
           </div>
 
           {waiting && (
@@ -232,7 +232,7 @@ export function DryRunPanel() {
               )}
               {waiting.kind === 'text' && (
                 <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) step({ option_id: 'text', text: answer }); }}>
-                  <Input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder={tPreview('answerPlaceholder')} aria-label={tPreview('answerPlaceholder')} className="h-9 text-sm" />
+                  <Input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder={tPreview('answerPlaceholder')} aria-label={tPreview('answerPlaceholder')} className="h-9 rounded-xl border-transparent bg-muted! shadow-none text-sm" />
                   <Button type="submit" size="icon-sm" disabled={busy || !answer.trim()} aria-label={tPreview('send')}><SendHorizontal className="h-4 w-4" /></Button>
                 </form>
               )}
@@ -244,7 +244,7 @@ export function DryRunPanel() {
               <p className="mb-1 font-semibold">{t('issuesTitle', { count: errors.length })}</p>
               <ul className="flex flex-col gap-1">
                 {[...errors, ...warnings].map((issue, i) => (
-                  <li key={i} className={issue.severity === 'error' ? 'text-red-400' : 'text-amber-400'}>
+                  <li key={i} className={issue.severity === 'error' ? 'text-destructive' : 'text-amber-600 dark:text-amber-400'}>
                     {issue.node_key ? <code className="mr-1 text-[10px]">{issue.node_key}</code> : null}
                     {issue.message}
                   </li>

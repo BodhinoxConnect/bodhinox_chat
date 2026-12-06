@@ -206,7 +206,7 @@ export function TriggerTypeOptions({ offered, scope }: { offered: readonly FlowT
   const tm = useTranslations("Flows.multiTrigger");
   return triggerPickerGroups(offered, scope).map(({ group, options }) => (
     <SelectGroup key={group}>
-      <SelectLabel className="text-[10px] font-semibold uppercase tracking-widest">{tm(`groups.${group}`)}</SelectLabel>
+      <SelectLabel className="text-[11px] font-semibold">{tm(`groups.${group}`)}</SelectLabel>
       {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
     </SelectGroup>
   ));
@@ -247,7 +247,7 @@ export function TriggerPickerDialog({ open, onOpenChange, offered, scope, onPick
         <div className="flex max-h-80 flex-col gap-3 overflow-y-auto" data-testid="trigger-picker">
           {groups.map(({ group, options }) => (
             <section key={group} data-trigger-group={group} aria-label={tm(`groups.${group}`)}>
-              <h3 className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{tm(`groups.${group}`)}</h3>
+              <h3 className="px-2 pb-1 text-[11px] font-semibold text-muted-foreground">{tm(`groups.${group}`)}</h3>
               <div className="flex flex-col gap-0.5">
                 {options.map(({ type, combinable }) => (
                   <Button key={type} type="button" variant="ghost" disabled={!combinable} title={combinable ? undefined : tm("notCombinable")}

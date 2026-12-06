@@ -30,7 +30,7 @@ import { useFlowEditor } from "./flow-editor-state";
 import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from "./forms/node-config-form";
 
 const label = "mb-1 block text-xs text-muted-foreground";
-const help = "mt-1 text-[10px] text-muted-foreground";
+const help = "mt-1 text-[11px] text-muted-foreground";
 
 /**
  * Shows `next` at once, saves it, and puts `previous` back if the save
@@ -118,7 +118,7 @@ export function FlowSettings() {
         <label htmlFor="flow-description" className={label}>{tHeader("descriptionLabel")}</label>
         <Input id="flow-description" value={state.description}
           onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))}
-          placeholder={tHeader("descriptionPlaceholder")} className="h-8 text-xs" />
+          placeholder={tHeader("descriptionPlaceholder")} className="h-9 rounded-xl border-transparent bg-muted! shadow-none text-[13px]" />
       </div>
 
       {(whatsappNumbers.length > 1 || triggerNumber !== null) && (
@@ -126,7 +126,7 @@ export function FlowSettings() {
           <label htmlFor="flow-trigger-number" className={label}>{tn("picker.triggersOn")}</label>
           <NumberSelect id="flow-trigger-number" numbers={whatsappNumbers} value={triggerNumber}
             onChange={(next) => void saveTriggerNumber(next)} emptyLabel={tn("picker.allNumbers")}
-            disabled={savingNumber} className="w-full rounded border border-border bg-card px-2 py-1 text-xs" />
+            disabled={savingNumber} className="h-9 w-full rounded-xl bg-muted px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />
           <p className={help}>{tn("picker.triggersOnHelp")}</p>
         </div>
       )}
@@ -134,7 +134,7 @@ export function FlowSettings() {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <span id="flow-fallback-label">{t("label")}</span>
-          <OptionSelect aria-labelledby="flow-fallback-label" className="w-auto" value={resolveFallbackPolicy(policy).on_unknown_reply}
+          <OptionSelect aria-labelledby="flow-fallback-label" className="w-auto rounded-xl border-transparent bg-muted! shadow-none" value={resolveFallbackPolicy(policy).on_unknown_reply}
             onValueChange={(value) => setState((previous) => ({ ...previous, fallback_policy: { ...previous.fallback_policy,
               on_unknown_reply: value as FlowRow["fallback_policy"]["on_unknown_reply"],
             } }))}
@@ -151,7 +151,7 @@ export function FlowSettings() {
       <div>
         <label htmlFor="fallback-text" className={label}>{t("messageLabel")}</label>
         <Textarea id="fallback-text" rows={2} value={message.text ?? ""} maxLength={1024}
-          onChange={(e) => setMessage({ text: e.target.value })} className="bg-muted text-xs" />
+          onChange={(e) => setMessage({ text: e.target.value })} className="rounded-xl border-transparent bg-muted! shadow-none text-[13px]" />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {message.media_url ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs">
@@ -162,7 +162,7 @@ export function FlowSettings() {
             </span>
           ) : (
             (["image", "video"] as const).map((kind) => (
-              <label key={kind} className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
+              <label key={kind} className="hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 text-[13px] transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring/50">
                 {uploading ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />}
                 {t(kind === "image" ? "addImage" : "addVideo")}
                 <input type="file" className="sr-only" accept={MEDIA_ACCEPT[kind]} disabled={uploading}
@@ -217,7 +217,7 @@ export function TestModeFields() {
             aria-invalid={usernameIssue ? true : undefined}
             onChange={(e) => setUsernames(e.target.value)} onBlur={commitUsernames}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitUsernames(); } }}
-            className="bg-muted font-mono text-xs" />
+            className="rounded-xl border-transparent bg-muted! shadow-none font-mono text-xs" />
           {usernameIssue && <p className="mt-1 text-[10px] text-amber-500">{tUsers(usernameIssue)}</p>}
           {(state.test_usernames ?? []).length > 0 && (
             <Button type="button" variant="ghost" size="sm" className="mt-1 h-7 px-2 text-xs"
@@ -238,7 +238,7 @@ export function TestModeFields() {
           <Input id="test-numbers" value={numbers} placeholder="919876543210, 14155550100"
             onChange={(e) => setNumbers(e.target.value)} onBlur={commitNumbers}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitNumbers(); } }}
-            className="bg-muted font-mono text-xs" />
+            className="rounded-xl border-transparent bg-muted! shadow-none font-mono text-xs" />
           {(state.test_numbers ?? []).length > 0 && (
             <Button type="button" variant="ghost" size="sm" className="mt-1 h-7 px-2 text-xs"
               onClick={() => { setNumbers(""); setState((s) => ({ ...s, test_numbers: [] })); }}>
