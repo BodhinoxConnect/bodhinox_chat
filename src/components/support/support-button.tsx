@@ -1,8 +1,9 @@
 "use client";
 
-// How members open Khaga Support (khaga-support.tsx): a round Khaga button in the sidebar, just above
-// Settings, on every page. The panel opens beside it on desktop (full screen on phones, where the
-// drawer closes first). It names itself in a tooltip. A red badge counts unseen replies; a blue one
+// How members open Khaga Support (khaga-support.tsx): "Support" in the sidebar, just below Settings,
+// on every page. It is a sidebar row like the others: a small Khaga icon and the label; in the
+// collapsed rail the icon alone, with a tooltip. The panel opens beside the sidebar on desktop (full
+// screen on phones, where the drawer closes first). A red badge counts unseen replies; a blue one
 // counts notes pinned with Annotate and not sent yet.
 
 import { useTranslations } from "next-intl";
@@ -17,38 +18,36 @@ export function SupportLauncher({ compact = false, onOpen }: { compact?: boolean
   const count = open ? 0 : unread > 0 ? unread : notes;
 
   return (
-    // A span, not a div: the collapsed rail hides direct div children of the sidebar footer.
-    <span className={cn("mb-2 flex", compact ? "justify-center" : "px-1.5")}>
-      <RailTip label={t("button")}>
-        <button
-          type="button"
-          data-khaga-support=""
-          data-testid="khaga-launcher"
-          aria-label={unread ? t("openUnread", { count: unread }) : t("open")}
-          aria-expanded={open}
-          onClick={() => { if (!open) onOpen?.(); toggleSupport(); }}
-          className={cn(
-            "relative grid size-10 shrink-0 place-items-center rounded-full",
-            "bg-[#1d1d1f] shadow-[0_8px_20px_-6px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.14)] ring-1 ring-black/80",
-            "outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--sidebar)]",
-            "transition-transform duration-150 ease-out hover:scale-105 active:scale-95 motion-reduce:transform-none",
-            open && "ring-2 ring-[#0071e3]",
-          )}
-        >
-          <KhagaIcon character="support" className="size-8" />
-          {count > 0 && (
-            <span
-              data-testid="khaga-unread"
-              className={cn(
-                "ring-sidebar absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2",
-                unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground",
-              )}
-            >
-              {count > 99 ? "99+" : count}
-            </span>
-          )}
-        </button>
-      </RailTip>
-    </span>
+    <RailTip label={t("button")} enabled={compact}>
+      <button
+        type="button"
+        data-khaga-support=""
+        data-testid="khaga-launcher"
+        aria-label={unread ? t("openUnread", { count: unread }) : t("open")}
+        aria-expanded={open}
+        onClick={() => { if (!open) onOpen?.(); toggleSupport(); }}
+        className={cn(
+          "studio-sidebar-link group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 lg:min-h-10",
+          "focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
+          open
+            ? "bg-sidebar-accent text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_rgb(0_0_0/0.05)] dark:shadow-none"
+            : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
+        )}
+      >
+        <KhagaIcon character="support" className="-mx-1 h-6 w-6" />
+        <span className="flex-1">{t("button")}</span>
+        {count > 0 && (
+          <span
+            data-testid="khaga-unread"
+            className={cn(
+              "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+              unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground",
+            )}
+          >
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
+      </button>
+    </RailTip>
   );
 }

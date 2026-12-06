@@ -1,6 +1,6 @@
 "use client";
 
-// Khaga Support: the in-product support messenger. A round Khaga button in the sidebar, above Settings
+// Khaga Support: the in-product support messenger. "Support" in the sidebar, below Settings
 // (support-button.tsx), opens a panel beside it (360 wide, at most 520 tall; full screen on a phone)
 // with two tabs. Home is only as tall as its content and does not scroll:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga answers
