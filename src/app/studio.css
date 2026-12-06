@@ -200,74 +200,38 @@ button:not(:disabled), a { touch-action: manipulation; }
   .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
 
-/* Khaga Support launcher: Khaga as a living orb. A warm orange core with pink, violet and gold slowly
-   swirling inside, a glass shine on top, and Khaga's two eyes, which blink now and then and follow the
-   pointer (khaga-support.tsx sets --khaga-x/--khaga-y). A faint glow breathes behind it; hover lifts
-   it and brightens the glow; unread replies speed the swirl; while the panel is open the eyes give
-   way to a chevron. Motion stops for reduced-motion users. */
-@property --khaga-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-.khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.khaga-orb-core {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: #f28a24;
-  box-shadow: inset 0 -5px 10px rgb(120 30 0 / 0.28), inset 0 2px 4px rgb(255 255 255 / 0.35), 0 6px 18px -6px rgb(242 138 36 / 0.6);
-}
-.khaga-orb-core::before {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  background: conic-gradient(from var(--khaga-turn), #f28a24, #ff6b9a, #a855f7, #f28a24 52%, #ffc24b 70%, #f28a24);
-  filter: blur(7px);
-  animation: khaga-turn 7s linear infinite;
-}
-.khaga-orb-core::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.6), transparent 38%),
-    radial-gradient(circle at 70% 85%, rgb(255 255 255 / 0.12), transparent 40%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
-}
+/* Khaga Support launcher: a small dark orb with a slowly turning AI-colour ring and a soft glow
+   behind it (Khaga's orange into pink, violet and blue). Hover brightens the glow; motion stops
+   for people who ask for reduced motion. */
+@property --khaga-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.khaga-orb-ring,
 .khaga-orb-glow {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: conic-gradient(from var(--khaga-turn), #f28a24, #ff6b9a, #a855f7, #ffc24b, #f28a24);
-  filter: blur(12px);
-  opacity: 0.35;
+  background: conic-gradient(from var(--khaga-turn), #f28a24, #ff5e8a, #8b5cf6, #3b82f6, #22c3ee, #f28a24);
+  animation: khaga-turn 6s linear infinite;
   pointer-events: none;
-  animation: khaga-turn 7s linear infinite, khaga-breathe 4s ease-in-out infinite;
+}
+.khaga-orb-ring {
+  padding: 1.5px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.khaga-orb-glow {
+  inset: -3px;
+  filter: blur(10px);
+  opacity: 0.38;
   transition: opacity 300ms ease-out, inset 300ms ease-out;
 }
-.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -4px; opacity: 0.7; animation-play-state: running, paused; }
-.khaga-orb[data-unread] .khaga-orb-core::before, .khaga-orb[data-unread] .khaga-orb-glow { animation-duration: 2.5s, 2s; }
-.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0; }
-.khaga-orb-eyes {
-  position: relative;
-  display: flex;
-  gap: 5px;
-  transform: translate(var(--khaga-x, 0px), var(--khaga-y, 0px));
-  transition: transform 180ms ease-out, opacity 250ms ease-out;
-}
-.khaga-orb-eyes > span {
-  width: 5px;
-  height: 13px;
-  border-radius: 9999px;
-  background: #fffaed;
-  box-shadow: 0 1px 2px rgb(90 20 0 / 0.35);
-  transform-origin: center;
-  animation: khaga-blink 5s ease-in-out infinite;
-}
-.khaga-orb:hover .khaga-orb-eyes > span { height: 11px; }
+.khaga-orb:hover .khaga-orb-glow,
+.khaga-orb:focus-visible .khaga-orb-glow { opacity: 0.7; inset: -5px; }
+.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.22; }
 @keyframes khaga-turn { to { --khaga-turn: 360deg; } }
-@keyframes khaga-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.45; } }
-@keyframes khaga-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
-@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(10px) scale(0.85); } }
+/* The launcher arrives once: rises and fades in. */
+.khaga-orb { animation: khaga-orb-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(8px) scale(0.9); } }
 @media (prefers-reduced-motion: reduce) {
-  .khaga-orb, .khaga-orb-core::before, .khaga-orb-glow, .khaga-orb-eyes > span { animation: none; }
-  .khaga-orb-eyes { transform: none; }
+  .khaga-orb, .khaga-orb-ring, .khaga-orb-glow { animation: none; }
 }
