@@ -89,8 +89,9 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** `hideTrigger`: the page has its own search box (the inbox); Cmd/Ctrl+K still opens this one. */
-export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = {}) {
+/** `hideTrigger`: the page has its own search box (the inbox), or "desktop" where its bar needs the
+ *  room (the flow editor); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' } = {}) {
   const t = useTranslations('PageSearch');
   const plan = usePlan();
   const locked = (href: string) => {
@@ -144,7 +145,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = 
       <DialogTrigger
         className={cn(
           'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
-          hideTrigger && 'hidden'
+          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger && 'hidden'
         )}
         aria-label={t('trigger')}
       >

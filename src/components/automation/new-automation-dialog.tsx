@@ -10,7 +10,7 @@
  * Instagram while Instagram is on (batch 7). The AI flow builder stays for WhatsApp.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, Clock, Loader2, MessageCircle, PhoneCall, Plus, Sparkles, UserPlus, Users, Workflow, Zap } from 'lucide-react';
@@ -96,8 +96,10 @@ export function NewAutomationDialog({
 }) {
   // An Instagram sequence needs Instagram's sequences on.
   const offered = onlyKind === 'sequence' && !sequencesOn ? channels.filter((c) => c === 'whatsapp') : channels;
+  // While AI drafts a flow the dialog stays open (✕, Esc and a click outside wait), as the AI dialog did.
+  const [locked, setLocked] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (next || !locked) onOpenChange(next); }}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
       <DialogContent className={cn('bg-popover text-popover-foreground', onlyKind
         ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
@@ -106,15 +108,16 @@ export function NewAutomationDialog({
           <DialogBody key={initialChannel} onlyKind={onlyKind} channels={offered.length ? offered : channels}
             initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
             sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated}
-            onCancel={() => onOpenChange(false)} />
+            onCancel={() => onOpenChange(false)} onBusyChange={setLocked} />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind }: {
+function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind, onBusyChange }: {
   onlyKind?: 'rule' | 'sequence';
+  onBusyChange: (busy: boolean) => void;
   channels: Channel[];
   initialChannel: Channel;
   templates: TemplateSummary[];
@@ -135,6 +138,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai'>(onlyKind ? 'scratch' : 'gallery');
   const [inDetail, setInDetail] = useState(false);
   const ai = useAiGenerate(onAiCreated);
+  useEffect(() => { onBusyChange(ai.busy); }, [ai.busy, onBusyChange]);
   const tAi = useTranslations('AiFlowGenerator');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);

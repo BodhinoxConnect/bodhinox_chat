@@ -104,7 +104,8 @@ export function TriggerSentence({ sentence, className }: { sentence: Sentence; c
   const firstWord = sentence.chips.length;
   return (
     <span className={cn('flex min-w-0 flex-wrap items-center gap-1', className)} title={[lead, ...all].join(' ')}>
-      <span className="shrink-0">{lead}</span>
+      {/* A long lead ("Someone messages for the first time") wraps inside its column, not over the next. */}
+      <span className="min-w-0">{lead}</span>
       {shown.map((text, i) => (
         <span key={i} className="contents">
           {i === firstWord && sentence.words.length > 0 && <span className="shrink-0">{t('withWords')}</span>}

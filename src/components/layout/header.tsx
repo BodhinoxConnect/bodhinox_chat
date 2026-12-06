@@ -41,7 +41,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
-      <div className={cn('flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
+      <div className={cn('group/left flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
         {/* Menu: phones only (and the full-screen flow editor). 44×44 hit target per Apple HIG. */}
         <button
           type="button"
@@ -53,8 +53,9 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           <Menu className="h-5 w-5" />
         </button>
         {crumbs.length > 0 && (
-          // The flow editor's own bar names the flow (and links back) from lg, in the slot beside this.
-          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:hidden')}>
+          // Once the flow editor's bar fills the slot beside this (lg+), it names the flow and links back;
+          // until then (loading, a load error) the breadcrumb stays.
+          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -85,7 +86,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
         {withActions && <HeaderActions />}
-        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions || showMenuToggle} />
+        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions ? true : showMenuToggle ? 'desktop' : false} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}

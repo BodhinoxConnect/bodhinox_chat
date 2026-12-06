@@ -184,7 +184,9 @@ export function KeywordList() {
                               {row.clashes.length > 0 && (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"
                                   title={t('clashHint', { names: row.clashes.map((c) => c.name).join(', ') })}>
-                                  <AlertTriangle className="h-3 w-3" aria-hidden />{t('clash', { count: row.clashes.length })}
+                                  <AlertTriangle className="h-3 w-3" aria-hidden />
+                                  {/* Tablet-wide tables keep the word whole: the badge shows its icon, the words stay for readers. */}
+                                  <span className="lg:max-xl:sr-only">{t('clash', { count: row.clashes.length })}</span>
                                 </span>
                               )}
                             </span>
