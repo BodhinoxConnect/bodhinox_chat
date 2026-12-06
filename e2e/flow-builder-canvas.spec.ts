@@ -38,7 +38,8 @@ test('an agent builds on the canvas with "+", edits in the side panel, undoes a 
   // Delete the step, then undo it from the keyboard (focus is not in a text field).
   const card = page.locator('.react-flow__node-flow').filter({ hasText: 'Hello from the canvas' });
   await card.click();
-  await page.getByTestId('step-panel').getByRole('button', { name: 'Delete step' }).click();
+  await page.getByTestId('step-panel').getByRole('button', { name: /^Tools for / }).click();
+  await page.getByRole('menuitem', { name: 'Delete step' }).click();
   await expect(card).toHaveCount(0);
   await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('Control+z');

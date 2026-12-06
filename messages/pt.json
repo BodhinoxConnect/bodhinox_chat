@@ -5006,7 +5006,8 @@
       "messageTile": "Mensagem do {channel}",
       "messageTileAny": "Mensagem",
       "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…",
-      "insertStep": "Adicionar um passo aqui"
+      "insertStep": "Adicionar um passo aqui",
+      "resetZoom": "Zoom em 100%"
     },
     "testMode": {
       "menu": "Modo de teste",
