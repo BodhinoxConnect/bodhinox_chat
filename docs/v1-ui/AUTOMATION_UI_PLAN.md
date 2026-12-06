@@ -62,6 +62,23 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [x] Uppercase labels dropped across the builder, step forms, trigger picker and variable picker (entry badges are soft pills)
 - [x] Every step editor and the variable picker: soft grey fields through one scoped rule (.soft-fields in studio.css on the side panel, the Simple builder column and the form popovers; invalid fields keep the red edge, focus keeps the blue edge); issue and warning notes as soft tinted cards; Timing as a soft disclosure; form groups rounded-xl with a lighter edge. Checked: Send buttons, Ask question, Tag contact, Handoff, the trigger editor, light and dark; fields inside a grey group (Timing, action and goal items) are white so they stay visible. AI, delay, randomizer, actions, commerce and integration editors were not opened (no demo flow uses them) and are covered by the shared rule only
 
+### Too many choices: audit 2026-12-07 (trigger list, add-step menu, step editors)
+Counts today: a WhatsApp flow offers 24 triggers and 30 steps (plus Note and New trigger); an Instagram flow 14 triggers and about 26 steps; the Actions step offers 13 to 16 action types; the keyword trigger has 6 match modes.
+
+Done (UI only):
+- [x] Trigger list in short sections instead of one "Contact events" wall of 17: WhatsApp (7), Contacts (3), Orders and payments (7), Forms and leads (2), Appointments (5)
+- [x] Canvas no longer offers "shares your post to their story" while that feature is off (the list view already hid it)
+- [x] Start step folded into "When…" in the Simple builder too (as on the canvas): not listed, the step after it is the first step, the Starting step picker moves the Start's arrow
+- [x] "Set as entry" on the canvas follows the When card's first step (it showed on the first step of a flow with a Start step, and clicking it orphaned the Start)
+- [x] The 24-hour window control is hidden where it cannot switch (Send buttons, Send list, templates with routed replies); the raw step key is no longer printed in the canvas step panel
+
+Waiting on the user's decision (each changes what users can build, not just how it looks):
+- (?) Remove End completely (as ManyChat). The engine already stops when a step has no next step, but the checker calls a step without a next step an error (13 "needs a next step" rules, src/lib/flows/validate.ts), so End is only there to satisfy it. Plan: System A relaxes those rules (a missing next step = the flow ends), then End leaves the add-step menu and existing End steps are hidden like Start
+- (?) Show the 8 most used triggers first and put the rest (orders, forms, appointments) under "More triggers"
+- (?) Keyword match: show contains / is / begins with, with whole word, does not contain and pattern under "More"
+- (?) Same thing in two places: Assign agent vs Handoff to agent; the Actions step's add tag, set field, start flow and conversion vs the Tag contact, Set attribute, Start another automation and Conversion event steps; "New contact is created" vs "Customer's first ever inbound message"; the Default reply, Off-hours and Welcome triggers vs the Basic page rows
+- (?) Move rarely used step settings (Timing, reply ids) behind one "More options" per step
+
 ## Shared pieces to build first
 - [x] `AutomationRail` exported (folders optional) and reused by Keywords; the list shell (bar, sticky headings, soft rows), moved out of `flow-list.tsx` for Keywords and Basic to reuse
 - One channel segmented control (with `ChannelGlyph`) for every dialog
@@ -76,6 +93,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - Step and trigger editors carry a `soft-fields` class (studio.css); tests matching `uppercase` classes on builder labels will need updating (labels are plain case now)
 - The builder bar renders inside `[data-header-editor]` from 1024px (portal); `header.test.tsx` may need the editor slot
 - New automation dialog: the gallery and details views lost their Cancel footer (✕ closes); Start with AI is now an inline view (`[data-ai-view]`, goal field `#ai-flow-goal`) instead of a second dialog, and the dialog will not close while AI is drafting; `template-gallery.test.tsx` covers AutomationGallery (Back moved to the top of the details view)
+- Trigger sections: TriggerGroup gained orders, leads and appointments (trigger-stack.test.ts updated to match); the Simple builder folds a Start step (EntryPicker now takes value / onChange); canvas Set as entry calls setFirstStep; SendWindowLine renders nothing when it cannot switch
 - Automation list: `[data-testid=view-toggle]` (List view / Grid view radios, `wacrm:automation:view` in localStorage); new strings AutomationList.viewLabel, listView, gridView in all four locales. Basic: each basic is a grid card with an `h2` title and Edit / Open are the secondary button
 - Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only

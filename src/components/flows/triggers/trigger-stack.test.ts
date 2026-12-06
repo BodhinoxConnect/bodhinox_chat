@@ -60,11 +60,15 @@ describe("trigger picker sections", () => {
     expect(groups[1].options.map((o) => o.type)).toEqual(expect.arrayContaining(["contact_created", "tag_added", "manual"]));
   });
 
-  it("lists a WhatsApp flow's message triggers under WhatsApp and its commerce, form and appointment events under contact events", () => {
+  it("lists a WhatsApp flow's message triggers under WhatsApp, then contacts, orders, forms and leads, and appointments", () => {
     const groups = triggerPickerGroups(triggerTypesForScope("whatsapp"), "whatsapp");
-    expect(groups.map((g) => g.group)).toEqual(["whatsapp", "contact"]);
-    expect(groups[0].options.map((o) => o.type)).toEqual(expect.arrayContaining(["keyword", "template_reply", "order_received", "outside_hours"]));
-    expect(groups[1].options.map((o) => o.type)).toEqual(expect.arrayContaining(["order_paid", "form_submitted", "appointment_booked"]));
+    expect(groups.map((g) => g.group)).toEqual(["whatsapp", "contact", "orders", "leads", "appointments"]);
+    const of = (group: string) => groups.find((g) => g.group === group)!.options.map((o) => o.type);
+    expect(of("whatsapp")).toEqual(expect.arrayContaining(["keyword", "template_reply", "order_received", "outside_hours"]));
+    expect(of("contact")).toEqual(expect.arrayContaining(["contact_created", "tag_added", "manual"]));
+    expect(of("orders")).toEqual(expect.arrayContaining(["order_paid", "payment_received", "cart_abandoned"]));
+    expect(of("leads")).toEqual(expect.arrayContaining(["form_submitted", "deal_stage_changed"]));
+    expect(of("appointments")).toEqual(expect.arrayContaining(["appointment_booked", "appointment_no_show"]));
   });
 
   it("puts every offered trigger in exactly one section, and only triggers the flow offers", () => {

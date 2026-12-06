@@ -4687,7 +4687,10 @@
       "groups": {
         "instagram": "Instagram",
         "whatsapp": "WhatsApp",
-        "contact": "Eventos do contato"
+        "contact": "Contatos",
+        "orders": "Pedidos e pagamentos",
+        "leads": "Formulários e leads",
+        "appointments": "Agendamentos"
       },
       "when": "Quando…",
       "then": "Então",

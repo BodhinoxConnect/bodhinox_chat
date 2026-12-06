@@ -161,12 +161,21 @@ export function FlowBuilder() {
     else el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [picked, flashSeq]);
 
-  const { connected, unconnected } = useMemo(() => groupSteps(state.nodes, state.entry_node_id), [state.nodes, state.entry_node_id]);
+  const { connected: chain, unconnected } = useMemo(() => groupSteps(state.nodes, state.entry_node_id), [state.nodes, state.entry_node_id]);
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, state.entry_node_id);
+  // As on the canvas (ManyChat has no Start step), an older flow's Start step is folded into "When…":
+  // it is not listed, the step after it is the first step, and picking a first step moves the Start's arrow.
+  const foldedStart = state.nodes.find((n) => n.node_key === state.entry_node_id && n.node_type === 'start') ?? null;
+  const connected = foldedStart ? chain.filter((n) => n !== foldedStart) : chain;
+  const firstStepKey = foldedStart ? ((foldedStart.config as { next_node_key?: string | null }).next_node_key || null) : state.entry_node_id;
+  const setFirstStep = (key: string | null) => {
+    if (foldedStart) updateNodeConfig(foldedStart.node_key, { next_node_key: key ?? '' });
+    else setState((s) => ({ ...s, entry_node_id: key }));
+  };
   const nodeIssues = (key: string) => issues.filter((i) => i.scope === 'node' && i.node_key === key);
   const triggerIssues = issues.filter((i) => i.scope === 'trigger');
   const row = (node: BuilderNode, index?: number) => (
-    <StepRow key={node.node_key} node={node} index={index} active={picked === node.node_key} isEntry={state.entry_node_id === node.node_key}
+    <StepRow key={node.node_key} node={node} index={index} active={picked === node.node_key} isEntry={firstStepKey === node.node_key}
       hasError={nodeIssues(node.node_key).some((i) => i.severity === 'error')}
       onSelect={() => setPicked(node.node_key)} onRemove={() => removeNode(node.node_key)} t={t} />
   );
@@ -225,7 +234,7 @@ export function FlowBuilder() {
               key={state.nodes.indexOf(selected)}
               node={selected}
               allNodes={state.nodes}
-              isEntry={state.entry_node_id === selected.node_key}
+              isEntry={firstStepKey === selected.node_key}
               isFlashed={flashKey === selected.node_key}
               issues={nodeIssues(selected.node_key)}
               onUpdate={(patch) => {
@@ -237,9 +246,10 @@ export function FlowBuilder() {
               }}
               onUpdateConfig={(patch) => updateNodeConfig(selected.node_key, patch)}
               onRemove={() => removeNode(selected.node_key)}
-              onSetEntry={entryIsLocked ? undefined : () => setState((s) => ({ ...s, entry_node_id: selected.node_key }))}
+              onSetEntry={entryIsLocked ? undefined : () => setFirstStep(selected.node_key)}
               position={position >= 0 ? { index: position + 1, total: connected.length } : null}
-              canMoveUp={moves.up}
+              // The first step cannot move above a folded Start step.
+              canMoveUp={moves.up && !(foldedStart && selected.node_key === firstStepKey)}
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
@@ -252,7 +262,7 @@ export function FlowBuilder() {
                 dirty={dirty} section={section} onSaved={setChannelScope} />
               <TriggerPanel state={state} setState={setState} triggerTypes={triggerTypes} triggerIssues={triggerIssues}
                 instagramOnly={channelScope === 'instagram'} t={t} />
-              <EntryPicker state={state} setState={setState} t={t} />
+              <EntryPicker state={state} value={firstStepKey} onChange={setFirstStep} hidden={foldedStart?.node_key} t={t} />
               {state.nodes.length === 0 && (
                 <div className="border-border bg-card/50 text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
                   {t.rich('nodesEmpty', { strong: (chunks) => <strong>{chunks}</strong> })}
@@ -623,11 +633,17 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
 
 function EntryPicker({
   state,
-  setState,
+  value,
+  onChange,
+  hidden,
   t,
 }: {
   state: BuilderState;
-  setState: React.Dispatch<React.SetStateAction<BuilderState>>;
+  /** The first step (the folded Start step's next, else the flow's entry). */
+  value: string | null;
+  onChange: (key: string | null) => void;
+  /** A folded Start step: not offered as a first step. */
+  hidden?: string;
   t: ReturnType<typeof useTranslations>;
 }) {
   const tNodes = useTranslations('Flows.nodes.igPrivateReply');
@@ -650,9 +666,9 @@ function EntryPicker({
       <span className="text-muted-foreground text-xs">{t('entryNodeTitle')}</span>
       <NodeKeySelect
         entry
-        value={state.entry_node_id}
-        nodes={state.nodes}
-        onChange={(key) => setState((s) => ({ ...s, entry_node_id: key }))}
+        value={value}
+        nodes={hidden ? state.nodes.filter((n) => n.node_key !== hidden) : state.nodes}
+        onChange={onChange}
         placeholder={t('entryNodePlaceholder')}
         className="max-w-xs flex-1"
       />

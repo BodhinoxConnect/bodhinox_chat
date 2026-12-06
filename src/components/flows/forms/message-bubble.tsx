@@ -155,6 +155,8 @@ export function SendWindowLine({ node, onSwitch }: { node: BuilderNode; onSwitch
   const tc = useTranslations("Flows.builder.composer");
   const outside = node.node_type === "send_template";
   const toOther = switchSendWindow(node, !outside);
+  // Buttons, lists and a template with routed replies cannot switch: a choice with both sides greyed is noise.
+  if (!toOther) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm" data-testid="send-window">
       <span>{tc("send")}</span>

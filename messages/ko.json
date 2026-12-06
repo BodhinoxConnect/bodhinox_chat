@@ -4687,7 +4687,10 @@
       "groups": {
         "instagram": "Instagram",
         "whatsapp": "WhatsApp",
-        "contact": "연락처 이벤트"
+        "contact": "연락처",
+        "orders": "주문 및 결제",
+        "leads": "양식 및 리드",
+        "appointments": "예약"
       },
       "when": "다음의 경우…",
       "then": "그러면",

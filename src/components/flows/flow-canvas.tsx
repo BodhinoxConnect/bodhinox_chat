@@ -471,7 +471,7 @@ function FlowCanvasInner() {
     flashKey,
     channelScope,
     nodeTypes,
-    triggerTypes,
+    triggerTypes: allTriggerTypes,
     reveal,
     issues,
   } = useFlowEditor();
@@ -481,6 +481,10 @@ function FlowCanvasInner() {
   const entryNodeId = state.entry_node_id;
   const notes = useMemo(() => readNotes(state.canvas_notes), [state.canvas_notes]);
   const triggers = useMemo(() => stackTriggers(state), [state]);
+  // Share-to-Story is offered only while its flag is on (as the list view); a flow that already uses it keeps it.
+  const shareToStoryOn = useShareToStoryEnabled();
+  const triggerTypes = useMemo(() => allTriggerTypes.filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || triggers.some((x) => x.trigger_type === trigger)),
+    [allTriggerTypes, shareToStoryOn, triggers]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
   // ManyChat has no Start node: the When… card is the start. An older flow that begins with a
@@ -1017,10 +1021,12 @@ function FlowCanvasInner() {
     setSelectedNodeKey(null);
   }, [selectedNodeKey, removeNode, setSelectedNodeKey]);
 
+  // "Make first step" points the When… card at the step, as dragging its arrow does: with a folded
+  // Start step it moves the Start step's next (the flow's entry stays the Start), so nothing is orphaned.
   const handleSetEntry = useCallback(() => {
     if (!selectedNodeKey) return;
-    setState((s) => ({ ...s, entry_node_id: selectedNodeKey }));
-  }, [selectedNodeKey, setState]);
+    setFirstStep(selectedNodeKey);
+  }, [selectedNodeKey, setFirstStep]);
 
   const panelOpen = !!selectedNode || selectedTrigger !== null;
   const tools = 'inline-flex size-9 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
@@ -1034,7 +1040,7 @@ function FlowCanvasInner() {
           node={selectedNode}
           issues={issues.filter((i) => i.node_key === selectedNode.node_key)}
           revealed={reveal?.target === 'node' && reveal.key === selectedNode.node_key}
-          isEntry={selectedNode.node_key === entryNodeId}
+          isEntry={selectedNode.node_key === firstStepId}
           allNodes={builderNodes}
           onClose={() => setSelectedNodeKey(null)}
           onUpdateConfig={onSelectedUpdateConfig}
@@ -1345,7 +1351,6 @@ function NodeInspector({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-          <code className="text-[10px] text-muted-foreground">{node.node_key}</code>
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}

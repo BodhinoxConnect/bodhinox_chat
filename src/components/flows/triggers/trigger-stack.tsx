@@ -68,25 +68,30 @@ export function triggerPickerOptions(offered: readonly FlowTriggerType[]): Array
   return offered.map((type) => ({ type, combinable: isCombinableTrigger(type) }));
 }
 
-/** The trigger picker's sections: the channel's messages and comments, then contact events. */
-export type TriggerGroup = "instagram" | "whatsapp" | "contact";
+/** The trigger picker's sections: the channel's messages and comments, then contacts, orders, forms and appointments. */
+export type TriggerGroup = "instagram" | "whatsapp" | "contact" | "orders" | "leads" | "appointments";
 
 /**
  * Which section a trigger is listed under. Instagram-only and WhatsApp-only
  * triggers go under their channel; message triggers both channels offer go
- * under the flow's own channel; contact, commerce, form and appointment
- * events (and starting by hand) under "Contact events".
+ * under the flow's own channel; new contact, tag added and starting by hand
+ * under "Contacts"; then orders and payments, forms and leads, and
+ * appointments each in a short section of their own, so no section is a wall.
  */
 export function triggerGroupOf(type: FlowTriggerType, scope: FlowChannelScope | null | undefined): TriggerGroup {
   if (type.startsWith("ig_")) return "instagram";
+  if (type.startsWith("appointment_")) return "appointments";
+  if (type === "form_submitted" || type === "deal_stage_changed") return "leads";
+  if (type.startsWith("order_") && type !== "order_received" || type === "payment_received" || type === "cart_abandoned") return "orders";
   if (type === "manual" || type === "contact_created" || type === "tag_added" || isEventTriggerType(type)) return "contact";
   if (type === "template_reply" || type === "order_received") return "whatsapp";
   return scope === "instagram" ? "instagram" : "whatsapp";
 }
 
-/** The picker's entries in sections (the flow's channel first, contact events last); empty sections are left out. */
+/** The picker's entries in sections (the flow's channel first, then contacts, orders, forms and leads, appointments); empty sections are left out. */
 export function triggerPickerGroups(offered: readonly FlowTriggerType[], scope: FlowChannelScope | null | undefined): Array<{ group: TriggerGroup; options: Array<{ type: FlowTriggerType; combinable: boolean }> }> {
-  const order: TriggerGroup[] = scope === "instagram" ? ["instagram", "whatsapp", "contact"] : ["whatsapp", "instagram", "contact"];
+  const events: TriggerGroup[] = ["contact", "orders", "leads", "appointments"];
+  const order: TriggerGroup[] = [...(scope === "instagram" ? ["instagram", "whatsapp"] as const : ["whatsapp", "instagram"] as const), ...events];
   const options = triggerPickerOptions(offered);
   return order
     .map((group) => ({ group, options: options.filter((o) => triggerGroupOf(o.type, scope) === group) }))
