@@ -203,3 +203,14 @@ Open questions:
 - Toolbar at the bottom centre (Figma/Miro style)?
 
 Queued after this: the product-wide animations list, then a login page and "commercial" polish across the product (AiSensy / ManyChat level), planned first.
+
+### Canvas redesign build notes (2026-12-07)
+
+All 10 built, in slices (20c05abd, bd349f24, 91d64e9e, eda0325d, 9e28b849). The open questions took the plan's defaults: the panel on the right, no pastel bands, the toolbar at the bottom centre. Text, bubble and button sizes are unchanged, and the card is still 280px.
+
+Where the build differs from the plan:
+- Path labels show in a pill at the middle of the line on hover or select, together with "+" and "×". They don't sit on every line, because each button's name is already beside its port on the card, and a pill near the start would repeat it.
+- Undo and redo stay in the header and aren't repeated in the bottom toolbar.
+- The step panel's ⋯ menu holds Set as first step and Delete. The canvas has no Duplicate yet.
+- The empty "Then" stub is a round dashed "+" for every output (the port's own label says what it is), not a "Next step" pill.
+- Tidy up doesn't run by itself on saved flows. Only a never-arranged flow is laid out (now left to right). Welcome menu keeps its saved positions until someone clicks Tidy up.

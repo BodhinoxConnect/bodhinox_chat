@@ -1270,7 +1270,7 @@ function FlowCanvasInner() {
             t={t}
           />
         )}
-        {builderNodes.length === 0 && <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center p-8 text-center text-sm text-muted-foreground">{t('studioEmpty')}</div>}
+        {builderNodes.length === 0 && <div className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center p-6 text-center text-sm text-muted-foreground">{t('studioEmpty')}</div>}
       </div>
       </div>
       <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} scope={channelScope} onPick={pickTrigger} />
