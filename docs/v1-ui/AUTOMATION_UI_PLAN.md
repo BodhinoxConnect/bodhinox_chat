@@ -136,3 +136,28 @@ Plan:
 4. Inbox pickers and the interactive builder keep their smaller phone (they sit inside dialogs) but stop shrinking: fixed 248 x 430. (?) Or the same 304 x 632.
 5. Campaigns / templates / AI test (ui/phone-frame) are a different, themed card on purpose; leave as is unless you want them as handsets too.
 - Built 2026-12-07: phones follow the app light/dark mode (PHONE_SKIN in flows/phone-frame: WhatsApp light #efeae2 chat / dark #0b141a, Instagram white / black). One Handset shell (304 x 632, never shrinks; the column scrolls). Flow Preview and step phone use it at full size; Quick automations wizard (instagram/android-phone) now draws the same Handset, its posts/comments/DM in light and dark. Kept as they were (fixed sizes inside dialogs/pages, no dialog scroll): rule phone 304 x 560, templates gallery 264 x 480, inbox pickers and interactive builder 248 x up to 430.
+
+## Simple builder, made simple: plan, 2026-12-07 (after ManyChat's Basic Builder)
+
+ManyChat's Basic Builder is "a linear, message-by-message view": you write a message, add buttons under it, and for each button pick what happens next (a new message or an existing step). Nothing else is on screen until you ask for it.
+
+What makes ours hard today (Walkthrough flow, Send buttons step):
+- "Add step" opens a long scrolling menu (Content, AI, Logic, Extras: 20+ step types) before you have written anything.
+- Each button has a small ">" you must find to pick its next step; until then a red list says "send_buttons Button 1 needs a next node" (raw step key, engine words).
+- The step header shows the raw key chip, four tools (up, down, duplicate, delete), and the body ends with "Timing" and "Show advanced" (the step key field).
+- A separate "Starting step: send_buttons" bar under the trigger repeats what the "First step" badge already says, with the raw key.
+- "End" is a step you have to add, though a flow already stops when nothing comes next.
+
+Plan (UI only, sizes unchanged):
+1. **Add step: four big choices** - Message, Ask a question, Wait, Condition - and "More steps" that opens today's full list. The channel's product steps stay under More.
+2. **Every button says where it goes, in place**: under each button a row "Then -> [step name v]" with "New message" (creates the step right after and links it), "Ask a question", and the existing steps by name. An unlinked button reads "Choose what happens next" in amber on that row. No ">" icon, no red list.
+3. **A message without buttons ends with the same "Then -> [v]" row**, with "End here" as a choice (empty next = the flow stops).
+4. **Step header: name and one "..." menu** (Move up, Move down, Duplicate, Set as first step, Delete). No raw key chip.
+5. **"Timing" and "Show advanced" fold into one "More options"** at the bottom of the step, closed by default.
+6. **Remove the "Starting step" bar**: the first step is the top of the list (First step badge); "Set as first step" lives in the step's "..." menu.
+7. **Steps list on the left reads as the conversation**: each message shows its first line, its buttons nested under it as "Yes -> Send card", so you can see the path at a glance; click to jump.
+8. **Problems in words where they are** (on the button, on Then), never step keys; Set live still jumps to the first one.
+
+Waiting on a decision:
+- (?) **One "Message" step instead of three** (Send message / Send buttons / Send list): "Add buttons" inside a message would switch it to Send buttons keeping the text, and back when the last button is removed. UI-only change in the builder state, but it changes the step type saved; needs your OK.
+- (?) **No End step at all** in the Simple builder: needs System A to relax the "needs a next step" checks in src/lib/flows/validate.ts so an empty next means "end".
