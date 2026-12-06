@@ -114,13 +114,24 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   return (
     // A handset beside the builder; on a phone it covers the editor.
     <aside
-      className={cn('absolute inset-0 z-30 flex items-center justify-center gap-3 bg-background/70 p-4 backdrop-blur-sm sm:items-start sm:p-0 sm:backdrop-blur-none',
+      className={cn('absolute inset-0 z-30 flex flex-col items-center justify-center gap-2.5 bg-background/70 p-4 backdrop-blur-sm sm:justify-start sm:p-0 sm:backdrop-blur-none',
         floating ? 'sm:inset-auto sm:bottom-4 sm:right-20 sm:top-4 sm:bg-transparent'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
       aria-label={t('title')}
       data-preview-channel={phone}
     >
+      {/* The preview's own small bar above the phone, in the app's look: its name, Restart and Close. */}
+      <div className="flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{t('title')}</span>
+        <button type="button" onClick={restart} title={t('restart')} className={PREVIEW_TOOL}>
+          <RotateCcw className="size-3.5" aria-hidden />{t('restart')}
+        </button>
+        <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={cn(PREVIEW_TOOL, 'w-8 justify-center px-0')}>
+          <X className="size-4" aria-hidden />
+        </button>
+      </div>
       <PhoneFrame
+        className="h-auto max-h-[632px] min-h-0 flex-1"
         channel={phone}
         title={account?.name || t('phoneBusiness')}
         subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}
@@ -148,16 +159,12 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{t('ended')}</p>}
         <div ref={endRef} />
       </PhoneFrame>
-      <div className="flex flex-col gap-2">
-        <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={PHONE_CONTROL}><X className="h-5 w-5" /></button>
-        <button type="button" onClick={restart} aria-label={t('restart')} title={t('restart')} className={PHONE_CONTROL}><RotateCcw className="h-5 w-5" /></button>
-      </div>
     </aside>
   );
 }
 
-/** The dark square buttons beside the phone. */
-const PHONE_CONTROL = 'flex h-11 w-11 items-center justify-center rounded-lg bg-[#1f2329] text-white shadow-lg transition-colors hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+/** Restart and Close in the preview's bar: small soft buttons, 44px tall on touch phones. */
+const PREVIEW_TOOL = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11';
 
 const phoneChip = (dark: boolean) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
   dark ? 'border-white/20 text-white hover:bg-white/10' : 'border-black/15 text-black hover:bg-black/5');

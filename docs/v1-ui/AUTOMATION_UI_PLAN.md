@@ -98,3 +98,5 @@ Waiting on the user's decision (each changes what users can build, not just how 
 - Automation list: `[data-testid=view-toggle]` (List view / Grid view radios, `wacrm:automation:view` in localStorage); new strings AutomationList.viewLabel, listView, gridView in all four locales. Basic: each basic is a grid card with an `h2` title and Edit / Open are the secondary button
 - Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only
+
+- Preview panel (2026-12-07): Close/Restart are a light pill bar above the phone (title, Restart preview, close X) instead of dark squares beside it that were cut off at the right edge; the phone shrinks to fit the height.
