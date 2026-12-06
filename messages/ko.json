@@ -3932,7 +3932,8 @@
         "phoneSubtitleWhatsapp": "비즈니스 채팅",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "이 템플릿은 고객의 메시지를 기다리며 시작합니다.",
-        "publicReply": "공개 답글"
+        "publicReply": "공개 답글",
+        "quickReplies": "빠른 답장"
       },
       "studioLockedHint": "캔버스가 잠겨 있습니다. 이 단계를 편집하려면 잠금을 해제하세요.",
       "triggerOrderReceivedTitle": "고객이 카탈로그에서 장바구니를 보냄",
@@ -21971,6 +21972,7 @@
   },
   "PhoneFrame": {
     "today": "오늘",
-    "message": "메시지"
+    "message": "메시지",
+    "seen": "읽음"
   }
 }

@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
+import { CheckCheck, ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
@@ -101,9 +101,9 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         >
           <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('answerPlaceholder')} aria-label={t('answerPlaceholder')} autoFocus
             className={cn('h-9 min-w-0 flex-1 rounded-full px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              dark ? 'bg-[#2c3541] text-white placeholder:text-white/40' : 'bg-[#efefef] text-black placeholder:text-black/40')} />
+              dark ? 'bg-[#1f2c34] text-white placeholder:text-white/45' : 'bg-black/[0.05] text-black placeholder:text-black/45')} />
           <button type="submit" disabled={!answer.trim()} aria-label={t('send')}
-            className="bg-primary text-primary-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40">
+            className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40', dark ? 'bg-[#00a884]' : 'bg-[#3797f0]')}>
             <SendHorizontal className="h-4 w-4" />
           </button>
         </form>
@@ -139,23 +139,20 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         live
       >
         {run.messages.length === 0 && <p className={cn('px-4 py-8 text-center text-xs', dark ? 'text-white/55' : 'text-black/60')}>{t('empty')}</p>}
-        {run.messages.map((m) => (
-          <PhoneBubble
-            key={m.id}
-            message={m}
-            channel={phone}
-            active={m.id === activeId}
-            listOpen={openList === m.id}
-            onToggleList={() => setOpenList((v) => (v === m.id ? null : m.id))}
-            // Buttons line up with waiting.options; list rows carry their own ids.
-            onPickButton={(i) => {
-              const option = waiting?.options[i];
-              if (option) pick(option.id);
-            }}
-            onPickRow={(id) => pick(id)}
-            t={t}
-          />
-        ))}
+        <PhoneThread
+          messages={run.messages}
+          channel={phone}
+          t={t}
+          activeId={activeId}
+          openList={openList}
+          onToggleList={(id) => setOpenList((v) => (v === id ? null : id))}
+          // Buttons line up with waiting.options; list rows carry their own ids.
+          onPickButton={(i) => {
+            const option = waiting?.options[i];
+            if (option) pick(option.id);
+          }}
+          onPickRow={(id) => pick(id)}
+        />
         {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{t('ended')}</p>}
         <div ref={endRef} />
       </PhoneFrame>
@@ -191,12 +188,101 @@ export function withSamples(text: string, dark: boolean): ReactNode {
   });
 }
 
+/** Steps that do their work out of sight: the customer's chat shows nothing for them. */
+const SILENT_NOTES = new Set<PreviewMessage['note']>([
+  'condition', 'condition_true', 'condition_false', 'set_tag', 'set_attribute', 'api_request', 'api_port',
+  'actions', 'randomizer', 'google_sheets', 'conversion_event',
+]);
+/** A wait reads as the business typing. */
+const TYPING_NOTES = new Set<PreviewMessage['note']>(['delay', 'smart_delay']);
+const isTyping = (m?: PreviewMessage) => !!m && m.from === 'system' && TYPING_NOTES.has(m.note);
+/** The business's side of the chat: its messages and its typing. */
+const businessSide = (m?: PreviewMessage) => !!m && (m.from === 'bot' || isTyping(m));
+
+/** The fixed clock every message in the phone shows (the status bar's 9:41). */
+const PHONE_TIME = '9:41';
+
 /**
- * One message inside the phone: the business's bubbles on the left beside its
- * avatar with their buttons inside the bubble (WhatsApp) or under it
- * (Instagram), the customer's on the right, notes in between.
+ * A thread as a real chat lays it out: silent steps hidden, waits as typing,
+ * one Instagram avatar per run of business messages, WhatsApp's tail on the
+ * first of a run, quick replies under the newest question only, and "Seen"
+ * (Instagram) under the customer's last message. `activeId`: the message the
+ * customer is answering (the interactive Preview); without it the newest
+ * business message shows its quick replies, idle.
  */
-export function PhoneBubble({ message: m, channel, active, listOpen = false, onToggleList, onPickButton, onPickRow, t }: {
+export function PhoneThread({ messages, channel, t, activeId, openList, onToggleList, onPickButton, onPickRow }: {
+  messages: PreviewMessage[];
+  channel: PhoneChannel;
+  t: T;
+  activeId?: number;
+  openList?: number | null;
+  onToggleList?: (id: number) => void;
+  onPickButton?: (index: number) => void;
+  onPickRow?: (id: string) => void;
+}) {
+  const shown = messages.filter((m) => !(m.from === 'system' && SILENT_NOTES.has(m.note)));
+  const lastBot = [...shown].reverse().find((m) => m.from === 'bot')?.id;
+  const last = shown[shown.length - 1];
+  const seenId = last?.from === 'customer' ? last.id : undefined;
+  return (
+    <>
+      {shown.map((m, i) => {
+        const prev = shown[i - 1];
+        const next = shown[i + 1];
+        const sameAsPrev = m.from === 'customer' ? prev?.from === 'customer' : businessSide(m) && businessSide(prev);
+        const lastOfRun = m.from === 'customer' ? next?.from !== 'customer' : !businessSide(next);
+        if (isTyping(m)) return <TypingBubble key={m.id} channel={channel} avatar={lastOfRun} first={!sameAsPrev} />;
+        return (
+          <PhoneBubble key={m.id} message={m} channel={channel} t={t}
+            active={m.id === activeId}
+            first={!sameAsPrev}
+            avatar={lastOfRun}
+            quickReplies={activeId === undefined ? m.id === lastBot : m.id === activeId}
+            seen={m.id === seenId}
+            listOpen={openList === m.id}
+            onToggleList={() => onToggleList?.(m.id)}
+            onPickButton={onPickButton}
+            onPickRow={onPickRow} />
+        );
+      })}
+    </>
+  );
+}
+
+/** WhatsApp's little tail on the first bubble of a run. */
+function Tail({ side, color }: { side: 'left' | 'right'; color: string }) {
+  return (
+    <span aria-hidden className={cn('absolute top-0 size-0 border-t-[10px]', side === 'left' ? '-left-2 border-l-[10px] border-l-transparent' : '-right-2 border-r-[10px] border-r-transparent', color)} />
+  );
+}
+
+/** The business typing (a wait in the flow). */
+function TypingBubble({ channel, avatar, first }: { channel: PhoneChannel; avatar: boolean; first: boolean }) {
+  const dark = channel === 'whatsapp';
+  return (
+    <div className="mr-auto flex shrink-0 items-end gap-2" data-typing="">
+      {!dark && (avatar ? <PhoneAvatar channel={channel} /> : <span aria-hidden className="size-7 shrink-0" />)}
+      <div className={cn('relative flex items-center gap-1 px-4 py-3', dark ? 'rounded-lg bg-[#202c33]' : 'rounded-3xl bg-[#efefef]', dark && first && 'rounded-tl-none')}>
+        {dark && first && <Tail side="left" color="border-t-[#202c33]" />}
+        {[0, 1, 2].map((i) => (
+          <span key={i} className={cn('size-2 animate-pulse rounded-full motion-reduce:animate-none', dark ? 'bg-white/50' : 'bg-black/35')} style={{ animationDelay: `${i * 180}ms` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One message inside the phone, drawn as the customer's phone shows it.
+ * WhatsApp: the business's dark bubbles with the time inside and the reply
+ * buttons as their own rows under the bubble; the customer's green ones with
+ * the time and read ticks. Instagram: grey bubbles beside the business's
+ * avatar, link buttons as rows inside one grey card, quick replies as pills
+ * under the newest question; the customer's purple ones with "Seen".
+ * `first`: first of a run (WhatsApp's tail); `avatar`: last of a run
+ * (Instagram's avatar); `quickReplies`: show this message's quick replies.
+ */
+export function PhoneBubble({ message: m, channel, active, listOpen = false, onToggleList, onPickButton, onPickRow, first = true, avatar = true, quickReplies = true, seen = false, t }: {
   message: PreviewMessage;
   channel: PhoneChannel;
   active: boolean;
@@ -204,102 +290,142 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
   onToggleList?: () => void;
   onPickButton?: (index: number) => void;
   onPickRow?: (id: string) => void;
+  first?: boolean;
+  avatar?: boolean;
+  quickReplies?: boolean;
+  seen?: boolean;
   t: T;
 }) {
+  const tPhone = useTranslations('PhoneFrame');
   const dark = channel === 'whatsapp';
   if (m.from === 'system') {
     return <p className={cn('mx-auto max-w-[90%] text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{noteText(m, t)}</p>;
   }
   if (m.from === 'customer') {
-    return (
-      <div className={cn('ml-auto max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]',
-        dark ? 'bg-[#005c4b] text-white' : 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white')}>
-        {m.shared ? (
-          <span className="flex items-center gap-1.5 italic">
-            {m.shared === 'location' ? <MapPin className="h-4 w-4 shrink-0" /> : m.shared === 'form' ? <ClipboardList className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}
-            {t(m.shared === 'location' ? 'shared.location' : m.shared === 'form' ? 'shared.form' : 'shared.media')}
+    const content = m.shared ? (
+      <span className="flex items-center gap-1.5 italic">
+        {m.shared === 'location' ? <MapPin className="h-4 w-4 shrink-0" /> : m.shared === 'form' ? <ClipboardList className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}
+        {t(m.shared === 'location' ? 'shared.location' : m.shared === 'form' ? 'shared.form' : 'shared.media')}
+      </span>
+    ) : m.text;
+    if (dark) {
+      return (
+        <div className={cn('relative ml-auto max-w-[80%] shrink-0 whitespace-pre-wrap break-words rounded-lg bg-[#005c4b] px-3.5 py-2 text-[15px] text-white', first && 'rounded-tr-none')}>
+          {first && <Tail side="right" color="border-t-[#005c4b]" />}
+          {content}
+          <span className="float-right mt-1.5 ml-2 inline-flex translate-y-1 items-center gap-0.5 text-[11px] text-white/60">
+            {PHONE_TIME}<CheckCheck aria-hidden className="size-4 text-[#53bdeb]" />
           </span>
-        ) : m.text}
+        </div>
+      );
+    }
+    return (
+      <div className="ml-auto flex max-w-[80%] shrink-0 flex-col items-end gap-0.5">
+        <div className="whitespace-pre-wrap break-words rounded-3xl bg-gradient-to-br from-violet-600 to-fuchsia-500 px-3.5 py-2 text-[15px] text-white">{content}</div>
+        {seen && <span className="pr-1 text-[11px] text-black/45">{tPhone('seen')}</span>}
       </div>
     );
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
   const empty = !m.text && !m.media && !m.template && !m.cards;
   const muted = dark ? 'text-white/55' : 'text-black/60';
-  const tap = (enabled: boolean) => cn('w-full rounded-lg px-3 py-2 text-center text-sm font-medium transition-colors',
-    dark ? 'bg-[#3b4552] text-white' : 'border border-black/10 bg-white text-[#0b62d6]',
-    enabled ? (dark ? 'hover:bg-[#46515f]' : 'hover:bg-black/5') : 'cursor-default opacity-70');
-  const buttons = (
+  // WhatsApp: each reply button its own row under the bubble. Instagram: rows inside the grey card.
+  const row = (enabled: boolean) => cn('flex w-full items-center justify-center gap-1.5 px-3 py-2 text-center text-sm font-medium transition-colors',
+    dark ? 'rounded-lg bg-[#202c33] text-[#53bdeb]' : 'border-t border-black/10 text-[#0b62d6]',
+    enabled ? (dark ? 'hover:bg-[#2a3942]' : 'hover:bg-black/5') : 'cursor-default');
+  const replies = m.buttons ?? [];
+  // On Instagram the flow's reply buttons go out as quick replies: pills under the newest question.
+  const pills = !dark && replies.length > 0;
+  const rows = (
     <>
-      {m.buttons?.map((label, i) => (
-        <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)} className={tap(active)}>{label}</button>
+      {dark && replies.map((label, i) => (
+        <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)} className={row(active)}>{label}</button>
       ))}
       {m.links?.map((label, i) => (
-        <span key={`link-${i}`} className={cn(tap(false), 'flex items-center justify-center gap-1.5 opacity-100')}><ExternalLink className="h-3.5 w-3.5" />{label}</span>
+        <span key={`link-${i}`} className={row(false)}><ExternalLink className="h-3.5 w-3.5" />{label}</span>
       ))}
       {m.list && (
-        <button type="button" disabled={!active} onClick={onToggleList} aria-expanded={listOpen} className={cn(tap(active), 'flex items-center justify-center gap-1.5')}>
+        <button type="button" disabled={!active} onClick={onToggleList} aria-expanded={listOpen} className={row(active)}>
           <List className="h-3.5 w-3.5" />{m.list.button || t('listFallback')}
         </button>
       )}
     </>
   );
-  const hasActions = !!(m.buttons?.length || m.links?.length || m.list);
+  const hasRows = !!((dark && replies.length) || m.links?.length || m.list);
+  const several = (m.cards?.length ?? 0) > 1;
   return (
-    <div className="mr-auto flex max-w-[92%] items-end gap-2">
-      <PhoneAvatar channel={channel} />
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {m.cards ? (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {m.cards.map((card, i) => (
-              <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black">
-                {card.hasImage && <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40"><ImageIcon className="h-6 w-6" /></div>}
-                <div className="px-3 py-2">
-                  <p className="break-words text-sm font-semibold">{card.title || <span className="italic text-black/40">{t('emptyMessage')}</span>}</p>
-                  {card.subtitle && <p className="break-words text-xs text-black/55">{card.subtitle}</p>}
+    <div className={cn('mr-auto flex shrink-0 flex-col gap-1.5', several ? 'max-w-full' : 'max-w-[92%]')}>
+      <div className="flex min-w-0 items-end gap-2">
+        {!dark && (avatar ? <PhoneAvatar channel={channel} /> : <span aria-hidden className="size-7 shrink-0" />)}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          {m.cards ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {m.cards.map((card, i) => (
+                <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black">
+                  {/* The picture's place, even before one is added. */}
+                  <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40"><ImageIcon className="h-6 w-6" /></div>
+                  <div className="px-3 py-2">
+                    <p className="break-words text-sm font-semibold">{card.title || <span className="italic text-black/40">{t('emptyMessage')}</span>}</p>
+                    {card.subtitle && <p className="break-words text-xs text-black/55">{card.subtitle}</p>}
+                  </div>
+                  {card.buttons.map((btn, j) => (btn.replyId ? (
+                    <button key={j} type="button" disabled={!active} onClick={() => onPickRow?.(btn.replyId!)}
+                      className={cn('block w-full border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]', active ? 'hover:bg-black/5' : 'cursor-default')}>
+                      {btn.label}
+                    </button>
+                  ) : (
+                    <span key={j} className="flex w-full items-center justify-center gap-1.5 border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]"><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
+                  )))}
                 </div>
-                {card.buttons.map((btn, j) => (btn.replyId ? (
-                  <button key={j} type="button" disabled={!active} onClick={() => onPickRow?.(btn.replyId!)}
-                    className={cn('block w-full border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]', active ? 'hover:bg-black/5' : 'opacity-70')}>
-                    {btn.label}
-                  </button>
-                ) : (
-                  <span key={j} className="flex w-full items-center justify-center gap-1.5 border-t border-black/10 px-3 py-1.5 text-sm font-medium text-[#0b62d6]"><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
-                )))}
+              ))}
+            </div>
+          ) : (
+            <div className={cn('relative text-[15px] leading-snug',
+              dark ? cn('rounded-lg bg-[#202c33] p-3.5 text-white', first && 'rounded-tl-none') : 'overflow-hidden rounded-3xl bg-[#efefef] text-[#111]')}>
+              {dark && first && <Tail side="left" color="border-t-[#202c33]" />}
+              <div className={dark ? undefined : 'px-4 py-2.5'}>
+                {m.media && (
+                  <div className={cn('mb-2 flex items-center gap-2 rounded-lg px-3 py-4 text-xs', dark ? 'bg-white/10 text-white/70' : 'bg-white text-black/55')}>
+                    <MediaIcon className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
+                  </div>
+                )}
+                {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
+                {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, dark)}</p>}
+                {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
+                {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, dark)}</p>}
+                {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
+                {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
+                {dark && <span className="float-right mt-1 ml-2 translate-y-1 text-[11px] text-white/55">{PHONE_TIME}</span>}
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className={cn('text-[15px] leading-snug', dark ? 'rounded-2xl bg-[#2c3541] p-3.5 text-white' : 'rounded-3xl bg-[#efefef] px-4 py-2.5 text-[#111]')}>
-            {m.media && (
-              <div className={cn('mb-2 flex items-center gap-2 rounded-lg px-3 py-4 text-xs', dark ? 'bg-white/10 text-white/70' : 'bg-white text-black/55')}>
-                <MediaIcon className="h-5 w-5 shrink-0" />
-                <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
-              </div>
-            )}
-            {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
-            {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, dark)}</p>}
-            {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
-            {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, dark)}</p>}
-            {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
-            {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
-            {/* WhatsApp draws the reply buttons inside the bubble. */}
-            {dark && hasActions && <div className="mt-3 flex flex-col gap-1.5">{buttons}</div>}
-          </div>
-        )}
-        {!dark && hasActions && <div className="flex flex-col gap-1.5">{buttons}</div>}
-        {m.list && listOpen && active && (
-          <div className={cn('overflow-hidden rounded-xl', dark ? 'bg-[#2c3541]' : 'border border-black/10 bg-white')} role="listbox" aria-label={m.list.button || t('listFallback')}>
-            {m.list.rows.map((row) => (
-              <button key={row.id} type="button" role="option" aria-selected={false} onClick={() => onPickRow?.(row.id)}
-                className={cn('block w-full border-b px-3 py-2 text-left last:border-b-0', dark ? 'border-white/10 hover:bg-white/5' : 'border-black/10 hover:bg-black/5')}>
-                <span className="block text-sm">{row.title}</span>
-                {row.description && <span className={cn('block text-xs', muted)}>{row.description}</span>}
-              </button>
-            ))}
-          </div>
-        )}
+              {/* Instagram: link buttons and the list button as rows inside the same grey card. */}
+              {!dark && hasRows && <div className="flex flex-col">{rows}</div>}
+            </div>
+          )}
+          {dark && hasRows && <div className="flex flex-col gap-0.5">{rows}</div>}
+        </div>
       </div>
+      {pills && quickReplies && (
+        <div className="-mr-3 flex gap-1.5 self-stretch overflow-x-auto pr-3 pl-9 [justify-content:safe_flex-end]" role="group" aria-label={t('quickReplies')}>
+          {replies.map((label, i) => (
+            <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)}
+              className={cn('shrink-0 rounded-full border border-[#3797f0]/40 bg-white px-3.5 py-1.5 text-sm font-medium text-[#3797f0] transition-colors', active ? 'hover:bg-[#3797f0]/5' : 'cursor-default')}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {m.list && listOpen && active && (
+        <div className={cn('overflow-hidden rounded-xl', dark ? 'bg-[#202c33]' : 'ml-9 border border-black/10 bg-white')} role="listbox" aria-label={m.list.button || t('listFallback')}>
+          {m.list.rows.map((r) => (
+            <button key={r.id} type="button" role="option" aria-selected={false} onClick={() => onPickRow?.(r.id)}
+              className={cn('block w-full border-b px-3 py-2 text-left last:border-b-0', dark ? 'border-white/10 hover:bg-white/5' : 'border-black/10 hover:bg-black/5')}>
+              <span className="block text-sm">{r.title}</span>
+              {r.description && <span className={cn('block text-xs', muted)}>{r.description}</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

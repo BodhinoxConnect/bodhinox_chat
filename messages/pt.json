@@ -3932,7 +3932,8 @@
         "phoneSubtitleWhatsapp": "Conversa comercial",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "Este modelo começa esperando o cliente.",
-        "publicReply": "Resposta pública"
+        "publicReply": "Resposta pública",
+        "quickReplies": "Respostas rápidas"
       },
       "studioLockedHint": "A tela está bloqueada. Desbloqueie-a para editar esta etapa.",
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
@@ -21971,6 +21972,7 @@
   },
   "PhoneFrame": {
     "today": "Hoje",
-    "message": "Mensagem"
+    "message": "Mensagem",
+    "seen": "Visto"
   }
 }

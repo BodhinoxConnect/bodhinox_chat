@@ -56,7 +56,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { cn } from "@/lib/utils";
 import type { FlowTemplateMeta, TemplateGoal, TemplateTrigger } from "@/lib/flows/types";
 import type { PreviewMessage } from "@/lib/flows/preview";
-import { PhoneBubble } from "./flow-preview";
+import { PhoneThread } from "./flow-preview";
 import { PhoneFrame, type PhoneChannel } from "./phone-frame";
 
 /** Shallow card data served by GET /api/flows/templates. */
@@ -341,7 +341,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
           className="h-[30rem] w-[264px]">
           {(template.preview ?? []).length === 0
             ? <p className="px-4 py-8 text-center text-xs opacity-60">{tPreview("phoneNoMessages")}</p>
-            : template.preview!.map((m) => <PhoneBubble key={m.id} message={m} channel={channel} active={false} t={tPreview} />)}
+            : <PhoneThread messages={template.preview!} channel={channel} t={tPreview} />}
         </PhoneFrame>
       </div>
     </div>

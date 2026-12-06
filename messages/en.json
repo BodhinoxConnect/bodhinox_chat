@@ -3932,7 +3932,8 @@
         "phoneSubtitleWhatsapp": "Business chat",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "This template starts by waiting for the customer.",
-        "publicReply": "Public reply"
+        "publicReply": "Public reply",
+        "quickReplies": "Quick replies"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -21971,6 +21972,7 @@
   },
   "PhoneFrame": {
     "today": "Today",
-    "message": "Message"
+    "message": "Message",
+    "seen": "Seen"
   }
 }

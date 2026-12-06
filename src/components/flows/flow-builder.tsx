@@ -85,7 +85,7 @@ import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
-import { PhoneBubble } from './flow-preview';
+import { PhoneThread } from './flow-preview';
 import { PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
@@ -358,7 +358,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
           ) : messages.length === 0 ? (
             <p className={hint}>{tb('phoneNothing')}</p>
           ) : (
-            messages.map((m) => <PhoneBubble key={m.id} message={m} channel={channel} active={false} t={t} />)
+            <PhoneThread messages={messages} channel={channel} t={t} />
           )}
         </PhoneFrame>
       </div>

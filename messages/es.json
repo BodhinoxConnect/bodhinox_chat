@@ -3932,7 +3932,8 @@
         "phoneSubtitleWhatsapp": "Chat de empresa",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "Esta plantilla empieza esperando al cliente.",
-        "publicReply": "Respuesta pública"
+        "publicReply": "Respuesta pública",
+        "quickReplies": "Respuestas rápidas"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -21971,6 +21972,7 @@
   },
   "PhoneFrame": {
     "today": "Hoy",
-    "message": "Mensaje"
+    "message": "Mensaje",
+    "seen": "Visto"
   }
 }

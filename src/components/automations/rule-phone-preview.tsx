@@ -62,6 +62,7 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
                 </p>
               ) : (
                 <PhoneBubble key={i} channel={channel} active={false} t={t}
+                  first={lines[i - 1]?.kind !== 'bot'} avatar={lines[i + 1]?.kind !== 'bot'}
                   message={{ id: i, from: 'bot', text: line.text, header: line.header, footer: line.footer, buttons: line.buttons, list: line.list, template: line.template }} />
               )))
             )}
