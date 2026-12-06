@@ -49,7 +49,9 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [x] New keyword dialog: Match as a tap-to-pick control; the same channel control as the other dialogs
 
 ### Rule and sequence editors, logs (`/whatsapp/automations/:id`, sequence editor, automation logs)
-- [ ] Open, audit and restyle to match
+- [x] Rule editor: soft trigger and step cards with coloured tiles, channel glyph on Runs on, plain headings (6e3c821f)
+- [x] Logs: soft rows with an initial, trigger and step names in words, status pills (6e3c821f)
+- [x] Sequence editor: status pill, rounded cards, channel glyphs on the channel control, soft subscriber rows with an initial, soft fields in the step, add, rename and delay forms
 
 ### Flow builder (`flow-editor-shell.tsx`, `header.tsx`, `flow-builder.tsx`, `flow-canvas.tsx`, forms/*)
 - [x] Two header bars merged: from lg the builder bar sits in the app header (EditorSlot); phones keep it under the header
