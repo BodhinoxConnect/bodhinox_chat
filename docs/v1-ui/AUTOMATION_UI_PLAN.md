@@ -39,9 +39,9 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [x] Start from scratch, the Instagram tab, and Blank rule / Blank sequence views
 
 ### Basic (`automation-basics.tsx`)
-- [ ] Drop the large "Basic" title (the tab names the page), and the card-in-card boxes
-- [ ] Inbox look: rail with WhatsApp / Instagram; the rows in one soft list with coloured tiles; consistent Set up / Edit / On / Always on badges
-- [ ] Check every row's Set up / Edit target, the ⓘ tips and the section chevrons (read the handlers for rows that create things)
+- [x] Drop the large "Basic" title (the tab names the page), and the card-in-card boxes
+- [x] Inbox look: rail with WhatsApp / Instagram; the rows in one soft list with coloured tiles; consistent Set up / Edit / On / Always on badges
+- [x] Check every row's Set up (handlers unchanged; hints now show under each title instead of ⓘ) / Edit target, the ⓘ tips and the section chevrons (read the handlers for rows that create things)
 
 ### Keywords (`keyword-list.tsx`)
 - [x] Old layout (large title, boxed table, the whole page scrolls): Inbox shell with rail (All / WhatsApp / Instagram / Clashes), list search, sticky headings, soft rows, New keyword in the header
@@ -67,5 +67,5 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - A second full sweep from a fresh reload at the end
 
 ## For System A
-- Tests that may need new selectors: the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
+- Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only
