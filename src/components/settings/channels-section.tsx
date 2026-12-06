@@ -5,12 +5,16 @@
  * each channel is turned on or off, then one tab per channel the workspace
  * uses with its full connection page (WhatsApp numbers, embedded signup,
  * green-tick checklist and business profile; the Instagram account). Each tab
- * keeps its old URL (?tab=whatsapp, ?tab=instagram).
+ * keeps its old URL (?tab=whatsapp, ?tab=instagram). A channel's page ends
+ * with its STOP/START keywords, then shortcuts to its automations, templates
+ * and contact fields.
  */
 import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
+import { ChannelShortcuts } from './channel-shortcuts';
 import { ChannelsCard } from './channels-card';
+import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
 import { SectionTabsBar } from './section-tabs-bar';
 import { WhatsAppConfig } from './whatsapp-config';
@@ -35,6 +39,8 @@ export function ChannelsSection({ active, hidden, onSelect }: {
       {tabs.length > 1 && <SectionTabsBar label={t('tabs')} tabs={tabs} active={active} onSelect={onSelect} idPrefix="channels-tab" />}
       <div role="tabpanel" aria-labelledby={`channels-tab-${active}`}>
         {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} /> : <ChannelsCard key={accountId} />}
+        {active !== 'channels' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+        {active !== 'channels' && <ChannelShortcuts channel={active} />}
       </div>
     </div>
   );

@@ -10,9 +10,9 @@
 import Link from 'next/link';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/hooks/use-auth';
+import { RailTip } from '@/components/ui/rail-tip';
 import { useCan } from '@/hooks/use-can';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
@@ -24,9 +24,7 @@ import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import {
   BarChart3,
-  Check,
   House,
-  LogOut,
   MessageSquare,
   Megaphone,
   Package,
@@ -36,24 +34,11 @@ import {
   Settings,
   ShoppingBag,
   Store,
-  User,
   Users,
   Workflow,
   X,
 } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-import { CreateWorkspaceDialog } from '@/components/workspaces/create-workspace';
-import { RoleChip } from '@/components/workspaces/role-chip';
-import { WorkspaceSwitcherSection } from '@/components/workspaces/workspace-switcher';
-import { useWorkspaces, useWorkspaceSwitch } from '@/components/workspaces/workspaces';
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
@@ -85,7 +70,6 @@ interface SidebarProps {
 export function Sidebar({ open = false, onClose, compact = false, onToggleCompact }: SidebarProps) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
-  const { profile, account, accountRole, signOut } = useAuth();
   const unread = useTotalUnread();
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
@@ -96,10 +80,6 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
   const settings = sections.find((s) => s.id === 'settings')!;
-  // The workspace switcher (account menu): the list loads each time the menu opens.
-  const workspaces = useWorkspaces({ auto: false });
-  const switcher = useWorkspaceSwitch();
-  const [creating, setCreating] = useState(false);
 
   // Close the drawer when the route changes: the user opened it to navigate.
   useEffect(() => {
@@ -177,15 +157,16 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
             ),
             <ul key={group.labelKey ?? 'top'} className="flex flex-col gap-0.5">
               {group.sections.map((section) => (
-                <SectionLink key={section.id} section={section} active={current?.id === section.id}
+                <SectionLink key={section.id} section={section} active={current?.id === section.id} compact={compact}
                   unread={section.unread ? unread[section.unread] : 0} attention={section.id === 'sales' && bookingAlerts > 0} />
               ))}
             </ul>,
           ])}
           {addChannel && (
+            <RailTip label={t('addInstagram')} enabled={compact}>
             <Link
               href={CHANNELS_SETTINGS_PATH}
-              title={t('addInstagram')}
+              title={compact ? undefined : t('addInstagram')}
               data-nav-add-channel={addChannel.channel}
               className="studio-sidebar-link text-muted-foreground hover:bg-sidebar-accent hover:text-foreground mt-4 flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150"
             >
@@ -197,78 +178,32 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
                 </span>
               )}
             </Link>
+            </RailTip>
           )}
         </nav>
 
         <div className="shrink-0 px-3 pb-3">
           <ul className="flex flex-col gap-0.5">
             {/* A channel that needs attention (a lost connection) shows as a dot on Settings, where it is fixed. */}
-            <SectionLink section={settings} active={current?.id === 'settings'} unread={0}
+            <SectionLink section={settings} active={current?.id === 'settings'} unread={0} compact={compact}
               attention={(['whatsapp', 'instagram'] as const).some((c) => channels?.channels[c]?.enabled && channels.channels[c].state === 'attention')} />
           </ul>
           {onToggleCompact && (
+            <RailTip label={t('expandSidebar')} enabled={compact}>
             <button
               type="button"
               data-testid="sidebar-collapse"
               aria-expanded={!compact}
               onClick={onToggleCompact}
-              title={compact ? t('expandSidebar') : t('collapseSidebar')}
+              title={compact ? undefined : t('collapseSidebar')}
               className="studio-sidebar-link text-muted-foreground hover:bg-sidebar-accent hover:text-foreground mt-0.5 hidden min-h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 lg:flex"
             >
               {compact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               <span className="flex-1 text-left">{compact ? t('expandSidebar') : t('collapseSidebar')}</span>
             </button>
+            </RailTip>
           )}
 
-          <DropdownMenu onOpenChange={(next) => { if (next) void workspaces.load(); }}>
-            <DropdownMenuTrigger disabled={!!switcher.switching} data-testid="account-menu" className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
-              <Avatar className="size-8 shrink-0">
-                {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
-                <AvatarFallback className="bg-primary/12 text-primary text-sm font-semibold">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
-                <p className="text-muted-foreground truncate text-[11px]" title={account?.name ?? undefined}>
-                  {account?.name ?? profile?.email ?? ''}
-                </p>
-              </div>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" sideOffset={6} className="bg-popover text-popover-foreground ring-border min-w-60">
-              <div className="flex items-center gap-2 px-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{account?.name ?? profile?.full_name}</p>
-                  <p className="text-muted-foreground truncate text-xs">{profile?.email}</p>
-                </div>
-                <RoleChip role={accountRole} />
-                <Check className="text-primary size-4 shrink-0" aria-hidden />
-              </div>
-              <DropdownMenuSeparator className="bg-border" />
-              <WorkspaceSwitcherSection
-                workspaces={workspaces.workspaces}
-                error={workspaces.error}
-                switching={!!switcher.switching}
-                onSwitch={(accountId) => void switcher.open(accountId)}
-                onCreate={() => setCreating(true)}
-                onNavigate={onClose}
-              />
-              <DropdownMenuItem render={<Link href="/settings?tab=profile" onClick={onClose} />}>
-                <User className="size-4" />
-                {t('menuProfile')}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/settings" onClick={onClose} />}>
-                <Settings className="size-4" />
-                {t('menuSettings')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={signOut}>
-                <LogOut className="size-4" />
-                {t('menuSignOut')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />
         </div>
       </aside>
     </>
@@ -276,7 +211,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
 }
 
 /** One section row: icon, label and the unread dot (Inbox). */
-function SectionLink({ section, active, unread, attention = false }: { section: Section; active: boolean; unread: number; attention?: boolean }) {
+function SectionLink({ section, active, unread, attention = false, compact = false }: { section: Section; active: boolean; unread: number; attention?: boolean; compact?: boolean }) {
   const t = useTranslations('Sidebar');
   const Icon = SECTION_ICONS[section.id];
   const label = t(section.labelKey);
@@ -285,9 +220,10 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
   const locked = feature !== null && !planAllows(plan, feature);
   return (
     <li>
+      <RailTip label={unread > 0 && !active ? `${label} · ${unread > 99 ? '99+' : unread}` : label} enabled={compact}>
       <Link
         href={section.href}
-        title={label}
+        title={compact ? undefined : label}
         data-nav-section={section.id}
         aria-current={active ? 'page' : undefined}
         className={cn(
@@ -317,6 +253,7 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
           </span>
         )}
       </Link>
+      </RailTip>
     </li>
   );
 }

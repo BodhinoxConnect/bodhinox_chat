@@ -18,7 +18,7 @@ import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
-import { InboxSettings } from '@/components/settings/inbox-settings';
+import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
@@ -214,9 +214,11 @@ function SettingsPageInner() {
     deals: <DealsSettings />,
     inbox: (
       <div key={accountId} className="space-y-10">
-        <InboxSettings />
-        {/* Ids are the settings search's anchors (settings-index.ts). */}
+        {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
+        <InboxPanelHead />
+        {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
+        <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
         <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
@@ -237,9 +239,9 @@ function SettingsPageInner() {
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
-    integrations: <IntegrationsSection onOpenApi={openWebhooks} />,
-    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} />,
-    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} />,
+    integrations: <IntegrationsSection onOpenApi={openWebhooks} onOpenSection={select} />,
+    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} onOpenSection={select} />,
+    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
       <div className="space-y-10">

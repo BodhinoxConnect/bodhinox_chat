@@ -60,6 +60,8 @@ interface Step2Props {
   channel?: 'whatsapp' | 'instagram';
   audience: AudienceConfig;
   onUpdate: (audience: AudienceConfig) => void;
+  /** The matching count once known (null while counting or when it failed), for the wizard's summary. */
+  onCountChange?: (count: number | null) => void;
   onNext: () => void;
   onBack: () => void;
 }
@@ -68,6 +70,7 @@ export function Step2SelectAudience({
   channel = 'whatsapp',
   audience,
   onUpdate,
+  onCountChange,
   onNext,
   onBack,
 }: Step2Props) {
@@ -229,6 +232,10 @@ export function Step2SelectAudience({
     fetchEstimatedCount();
   }, [fetchEstimatedCount]);
 
+  useEffect(() => {
+    onCountChange?.(loadingCount ? null : estimatedCount);
+  }, [onCountChange, loadingCount, estimatedCount]);
+
   async function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
     if (!selected) return;
@@ -307,12 +314,7 @@ export function Step2SelectAudience({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-foreground">{t('selectAudience.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('selectAudience.subtitle')}
-        </p>
-      </div>
+      <h2 className="text-base font-semibold text-foreground">{t('selectAudience.title')}</h2>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {audienceOptions.map((option: { type: AudienceType; label: string; description: string; icon: typeof Users }) => {
@@ -624,19 +626,18 @@ export function Step2SelectAudience({
 
       {/* Audience Summary */}
       <div className="rounded-xl border border-border bg-card p-4">
-        <p className="mb-2 text-sm font-medium text-foreground">{t('selectAudience.audienceSummary')}</p>
         {loadingCount ? (
           <div className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             <span className="text-xs text-muted-foreground">{t('selectAudience.calculating')}</span>
           </div>
         ) : estimatedCount !== null ? (
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary" />
-            <span className="text-sm text-foreground">
+          <div className="flex items-baseline gap-2" aria-live="polite">
+            <Users className="size-5 self-center text-primary" aria-hidden />
+            <strong className="text-3xl font-bold tracking-tight tabular-nums text-foreground">
               {estimatedCount.toLocaleString()}
-            </span>
-            <span className="text-xs text-muted-foreground">
+            </strong>
+            <span className="text-sm text-muted-foreground">
               {channel === 'instagram' ? tc('wizard.instagramReach') : t('selectAudience.estimatedRecipients')}
             </span>
           </div>

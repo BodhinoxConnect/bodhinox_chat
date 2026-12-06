@@ -1,0 +1,130 @@
+'use client';
+
+// "New label" / "New tag" from the inbox rail: a name and a colour, nothing else.
+// The caller does the write (the labels route, or the tags resource) and says whether it worked.
+import { useState } from 'react';
+import { Check, Loader2 } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+
+export interface RailColour {
+  value: string;
+  label: string;
+  /** Tailwind classes for the swatch (labels), or none when `hex` is given (tags). */
+  className?: string;
+  hex?: string;
+}
+
+export function RailCreateDialog({
+  open,
+  onOpenChange,
+  title,
+  nameLabel,
+  colourLabel,
+  submitLabel,
+  cancelLabel,
+  colours,
+  defaultColour,
+  maxLength = 40,
+  onCreate,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  nameLabel: string;
+  colourLabel: string;
+  submitLabel: string;
+  cancelLabel: string;
+  colours: RailColour[];
+  defaultColour: string;
+  maxLength?: number;
+  /** Resolves true once created; false keeps the window open (the caller has said why). */
+  onCreate: (name: string, colour: string) => Promise<boolean>;
+}) {
+  const [name, setName] = useState('');
+  const [colour, setColour] = useState(defaultColour);
+  const [busy, setBusy] = useState(false);
+  const close = (next: boolean) => {
+    if (!next) {
+      setName('');
+      setColour(defaultColour);
+    }
+    onOpenChange(next);
+  };
+  const submit = async () => {
+    const trimmed = name.trim();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    const ok = await onCreate(trimmed, colour).catch(() => false);
+    setBusy(false);
+    if (ok) close(false);
+  };
+  const swatch = (c: RailColour) => c.hex;
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent showCloseButton={false} className="gap-0 overflow-hidden! p-0 sm:max-w-sm">
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="border-border flex items-center gap-3 border-b px-4 py-3.5">
+            <span
+              aria-hidden
+              className={cn('size-3.5 shrink-0 rounded-full', colours.find((c) => c.value === colour)?.className)}
+              style={{ backgroundColor: swatch(colours.find((c) => c.value === colour) ?? colours[0]) }}
+            />
+            <input
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={maxLength}
+              placeholder={nameLabel}
+              aria-label={nameLabel}
+              data-rail-create-name
+              className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none!"
+            />
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{colourLabel}</p>
+            <div role="radiogroup" aria-label={colourLabel} className="flex flex-wrap gap-2">
+              {colours.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={colour === c.value}
+                  aria-label={c.label}
+                  title={c.label}
+                  onClick={() => setColour(c.value)}
+                  className={cn(
+                    'inline-flex size-7 items-center justify-center rounded-full text-white transition-transform duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2',
+                    c.className,
+                    colour === c.value && 'ring-foreground/25 ring-2 ring-offset-2 ring-offset-[var(--popover)]'
+                  )}
+                  style={{ backgroundColor: swatch(c) }}
+                >
+                  {colour === c.value && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">
+            <Button type="button" variant="ghost" size="sm" onClick={() => close(false)}>
+              {cancelLabel}
+            </Button>
+            <Button type="submit" size="sm" disabled={!name.trim() || busy} data-rail-create-submit>
+              {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+              {submitLabel}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

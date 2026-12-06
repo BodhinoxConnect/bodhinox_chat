@@ -16,6 +16,7 @@ import { TrialBanner } from '@/components/settings/billing/trial-notice';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { TitleTooltips } from '@/components/ui/title-tooltips';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { pageLockForPath } from '@/components/layout/sections';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -79,6 +80,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     <div className={`studio-shell bg-background flex h-dvh overflow-hidden${flowEditor ? ' studio-flow-shell' : ''}`}>
       {/* Reports this tab's online/away presence once we know a user is
           signed in. Headless — renders nothing. */}
+      {/* Every title= hint shows as the app's own tooltip. Headless until hovered. */}
+      <TitleTooltips />
       <PresenceHeartbeat />
       {/* Desktop alerts for new customer messages (opt-in via Settings →
           Your profile). Headless — renders nothing. */}
@@ -101,8 +104,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <AnnouncementBanner />
           {/* Owners/admins on a no-card trial: days left, then that it ended. */}
           <TrialBanner />
-          {/* The section's pages as tabs (none in the full-screen flow editor). */}
-          {!flowEditor && <SectionTabs />}
+          {/* The section's pages as tabs, below lg only: on desktop they sit in the toolbar (Header). */}
+          {!flowEditor && <SectionTabs placement="page" />}
           {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
               plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children

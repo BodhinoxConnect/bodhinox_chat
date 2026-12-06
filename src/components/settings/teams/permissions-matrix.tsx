@@ -73,7 +73,7 @@ export function PermissionsMatrix({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <SettingsGroup title={t("title")} footer={<>{t("description")} {view ? t("footnote") : null}</>}>
+    <SettingsGroup title={t("title")} footer={view ? `${t("description")} ${t("footnote")}` : t("description")}>
       <SettingsBlock>
         {loadFailed ? (
           <InlineError message={t("loadFailed")} onRetry={() => void load()} />

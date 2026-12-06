@@ -7,7 +7,21 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({}) }));
 
-import { completedSteps, ONBOARDING_STEPS, onboardingSteps, showNextMoves, STEP_HREF, teamCount } from './onboarding-checklist';
+import type { Channel } from '@/types';
+import {
+  channelMoves,
+  channelSetupOpen,
+  channelSteps,
+  completedSteps,
+  defaultChannel,
+  metricsEmpty,
+  ONBOARDING_STEPS,
+  onboardingSteps,
+  setupOpen,
+  showNextMoves,
+  STEP_HREF,
+  teamCount,
+} from './onboarding-checklist';
 
 describe('team step', () => {
   it('counts open invitations with members', () => {
@@ -85,5 +99,49 @@ describe('next moves (Stage 5)', () => {
   it('counts a member (who has no comment-rule step) as done after the two steps they have', () => {
     const steps = onboardingSteps(['instagram'], false);
     expect(showNextMoves(steps, completedSteps({ instagramConnect: 1, instagramAllowMessages: 1 }, steps), [move('menu', false)])).toBe(true);
+  });
+});
+
+describe('per-channel checklist (Home)', () => {
+  const base = { admin: true, setupDismissed: false, moves: null, movesDismissed: false };
+  const whatsappDone = completedSteps({ whatsapp: 1, contacts: 1, templates: 1, automation: 1, team: 2 }, onboardingSteps(['whatsapp', 'instagram']));
+
+  it('each channel has its own steps plus the shared ones', () => {
+    expect(channelSteps('whatsapp')).toEqual(['whatsapp', 'contacts', 'templates', 'automation', 'team']);
+    expect(channelSteps('instagram')).toEqual(['instagramConnect', 'instagramAllowMessages', 'instagramCommentAutomation', 'automation', 'team']);
+    expect(channelSteps('instagram', false)).not.toContain('instagramCommentAutomation');
+  });
+
+  it('opens on the first channel still being set up, and reports setup open until every channel is done', () => {
+    const progress = { ...base, channels: ['whatsapp', 'instagram'] as Channel[], done: whatsappDone };
+    expect(channelSetupOpen(progress, 'whatsapp')).toBe(false);
+    expect(channelSetupOpen(progress, 'instagram')).toBe(true);
+    expect(defaultChannel(progress)).toBe('instagram');
+    expect(setupOpen(progress)).toBe(true);
+    expect(setupOpen({ ...progress, channels: ['whatsapp'] })).toBe(false);
+    expect(defaultChannel({ ...progress, channels: ['whatsapp'] })).toBe('whatsapp');
+  });
+
+  it('is never open while loading or once dismissed', () => {
+    expect(setupOpen({ ...base, channels: ['whatsapp'], done: null })).toBe(false);
+    expect(setupOpen({ ...base, channels: ['whatsapp'], done: new Set(), setupDismissed: true })).toBe(false);
+  });
+
+  it('only Instagram has next moves, after its setup, until dismissed', () => {
+    const moves = [{ key: 'menu' as const, done: false, href: '/instagram/menu' }];
+    const instagramDone = completedSteps({ instagramConnect: 1, instagramAllowMessages: 1, instagramCommentAutomation: 1 }, channelSteps('instagram'));
+    const progress = { ...base, done: instagramDone, moves };
+    expect(channelMoves(progress, 'instagram')).toEqual(moves);
+    expect(channelMoves(progress, 'whatsapp')).toBeNull();
+    expect(channelMoves({ ...progress, movesDismissed: true }, 'instagram')).toBeNull();
+    expect(channelMoves({ ...progress, done: new Set() }, 'instagram')).toBeNull();
+  });
+
+  it('KPI tiles count as empty only when every number is zero', () => {
+    const zero = { current: 0, previous: 0 };
+    const empty = { activeConversations: zero, newContactsToday: zero, messagesSentToday: zero, openDealsValue: 0, openDealsCount: 0 };
+    expect(metricsEmpty(empty)).toBe(true);
+    expect(metricsEmpty({ ...empty, newContactsToday: { current: 0, previous: 1 } })).toBe(false);
+    expect(metricsEmpty({ ...empty, openDealsCount: 1 })).toBe(false);
   });
 });

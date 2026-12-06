@@ -33,7 +33,7 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
     key !== "displayName" || !name ? "todo" : APPROVED_NAMES.has(name) ? "done" : REJECTED_NAMES.has(name) ? "rejected" : "todo";
 
   return (
-    <SettingsGroup title={t("title")} footer={<>{t("description")} {t("footnote")}</>}>
+    <SettingsGroup title={t("title")} footer={`${t("description")} ${t("footnote")}`}>
         <ol className="contents">
           {STEPS.map(({ key, href }) => {
             const status = state(key);

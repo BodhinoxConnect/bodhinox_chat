@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type {
+  InteractiveListPayload,
   InteractiveMessagePayload,
   InteractiveMedia,
 } from '@/lib/whatsapp/interactive';
@@ -205,6 +206,50 @@ function MediaPreview({
       <span className="break-all">
         {media.filename || labels?.file || 'File attachment'}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The list as the customer sees it after tapping the menu button: a sheet with
+ * the button label as its title, each section's title, and every row (title,
+ * description and a round choice mark). The builder's phone shows it under the
+ * message so the rows change as they are typed.
+ */
+export function InteractiveListSheet({
+  payload,
+  rowLabel = 'Row title',
+}: {
+  payload: InteractiveListPayload;
+  /** Shown in place of an untitled row. */
+  rowLabel?: string;
+}) {
+  return (
+    <div data-list-sheet className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-t-2xl bg-[#111b21] text-white">
+      <div className="flex shrink-0 justify-center pt-1.5" aria-hidden>
+        <span className="h-1 w-8 rounded-full bg-white/20" />
+      </div>
+      <p className="shrink-0 truncate px-3 pt-1.5 pb-1 text-center text-[13px] font-semibold">
+        {payload.button_label || 'Menu'}
+      </p>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 [scrollbar-width:none]">
+        {payload.sections.map((section, s) => (
+          <div key={s}>
+            {section.title && (
+              <p className="pt-2 pb-0.5 text-[10px] font-semibold tracking-wide text-[#25d366] uppercase">{section.title}</p>
+            )}
+            {section.rows.map((row, r) => (
+              <div key={r} className="flex items-center gap-2 border-b border-white/8 py-1.5 last:border-b-0">
+                <div className="min-w-0 flex-1">
+                  <p className={cn('truncate text-[12px]', !row.title && 'text-white/40')}>{row.title || rowLabel}</p>
+                  {row.description && <p className="truncate text-[10px] text-white/55">{row.description}</p>}
+                </div>
+                <span aria-hidden className="size-3.5 shrink-0 rounded-full border-[1.5px] border-white/40" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

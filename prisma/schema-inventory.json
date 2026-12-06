@@ -1134,6 +1134,30 @@
         "default": null,
         "reference": null,
         "definition": "arrival_sequence BIGINT GENERATED ALWAYS AS IDENTITY"
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sent_at TIMESTAMPTZ"
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "delivered_at TIMESTAMPTZ"
+      },
+      {
+        "name": "read_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "read_at TIMESTAMPTZ"
       }
     ],
     "whatsapp_config": [

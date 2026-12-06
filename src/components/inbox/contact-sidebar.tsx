@@ -3,11 +3,12 @@
 import { ContactAppointmentsCard } from "@/components/appointments/contact-appointments-card";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { RefreshCw, Copy, Check, ChevronRight, Pencil, Plus, UserRound, Sparkles } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, Sparkles, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
-import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
+import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/data/client';
@@ -24,6 +25,7 @@ import {
 } from '@/lib/inbox/contact-details';
 import { CONTACT_RECORDS_CHANGED, type PanelChange } from '@/lib/inbox/panel-reload';
 import type { ContactCommerceSummary } from '@/lib/contacts/commerce-summary';
+import { LeadStageSection } from '@/components/inbox/lead-stage-section';
 import { SidebarCommerce, loadContactSummary } from '@/components/inbox/sidebar-commerce';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { MASK_CHAR } from '@/lib/inbox/masking';
@@ -32,12 +34,13 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { AssessmentPanel } from '@/components/inbox/ai-assessment/assessment-panel';
 import { HandlingHistory } from '@/components/inbox/handling-history';
 import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -65,6 +68,8 @@ interface ContactSidebarProps {
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
   botPaused?: boolean;
   pauseKey?: string;
+  /** When the open conversation's last message came, shown under the channel. */
+  lastMessageAt?: string | null;
 }
 
 export function ContactSidebar({
@@ -79,8 +84,8 @@ export function ContactSidebar({
   folders,
   botPaused = false,
   pauseKey,
+  lastMessageAt = null,
 }: ContactSidebarProps) {
-  const tPanel = useTranslations('Inbox.contactPanel');
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
@@ -88,6 +93,8 @@ export function ContactSidebar({
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  const tList = useTranslations('Inbox.conversationList');
   const { accountId, user, canSendMessages, canEditSettings } = useAuth();
   // AI summary for staff, when the workspace turned it on.
   const assist = useAssistAvailability(canSendMessages);
@@ -102,6 +109,16 @@ export function ContactSidebar({
   const [values, setValues] = useState<Record<string, string>>({});
   const [newNote, setNewNote] = useState('');
   const [copied, setCopied] = useState(false);
+  /** Tags section open, and its picker showing (the header's + opens both). */
+  const [tagsOpen, setTagsOpen] = useState(false);
+  /** Details and Notes open (their header buttons open them), the field just copied, the note field. */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [pickingTags, setPickingTags] = useState(false);
+  /** Details shows only fields with a value until this is on. */
+  const [showAllFields, setShowAllFields] = useState(false);
   /** Bumped by Refresh and the panel's own saves, for the sections that load themselves. */
   const [panelToken, setPanelToken] = useState(0);
   const request = useRef(0);
@@ -209,7 +226,6 @@ export function ContactSidebar({
     ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ml-1.5 text-[11px]" />
     : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ml-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
-    { key: 'channel', label: t('channel'), value: tChannel(channel), extra: accountBadge },
     { key: 'phone', label: t('phone'), value: current.phone },
     { key: 'email', label: t('email'), value: current.email },
     { key: 'company', label: t('company'), value: current.company },
@@ -224,6 +240,24 @@ export function ContactSidebar({
       value: current.created_at ? format.dateTime(new Date(current.created_at), { dateStyle: 'medium' }) : null,
     },
   ];
+  const copyValue = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1500);
+    } catch {
+      setError(t('copyError'));
+    }
+  };
+  /** "3h ago" within a week, then "Dec 5, 5:00 PM". */
+  const friendlyTime = (iso: string) => {
+    const at = new Date(iso);
+    return now.getTime() - at.getTime() < 7 * 24 * 3600 * 1000
+      ? format.relativeTime(at, now)
+      : format.dateTime(at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
+  const filledRows = detailRows.filter((row) => row.value);
+  const visibleRows = showAllFields ? detailRows : filledRows;
   return (
     <aside
       aria-label={t('contactDetails')}
@@ -231,95 +265,107 @@ export function ContactSidebar({
     >
       <ScrollArea className="min-h-0 flex-1">
         <div className="studio-panel-body pb-5">
-          {/* Who this is: avatar with its channel, name, handle and a way to the full contact. */}
-          {/* Compact chat profile: tools on one line, then the avatar beside name and number. */}
-          <div className="border-border border-b px-3 pt-2 pb-3">
-            <div className="flex items-center justify-between">
-              {onCollapse ? (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={tThread('hideContactPanel')}
-                  title={tThread('hideContactPanel')}
-                  disabled={busy}
-                  onClick={onCollapse}
-                  className="text-muted-foreground"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              ) : (
-                <span />
-              )}
+          {/* Who this is: a centred profile card; the panel tools float in its corners and quick actions sit under the name. */}
+          <div className="relative px-4 pt-5 pb-4">
+            {onCollapse && (
               <Button
+                type="button"
                 size="icon-sm"
                 variant="ghost"
-                aria-label={t('refresh')}
-                title={t('refresh')}
-                disabled={loading || busy}
-                onClick={refreshAll}
-                className="text-muted-foreground"
+                aria-label={tThread('hideContactPanel')}
+                title={tThread('hideContactPanel')}
+                disabled={busy}
+                onClick={onCollapse}
+                className="text-muted-foreground absolute top-2 left-2"
               >
-                <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+                <ChevronRight className="size-4" />
               </Button>
-            </div>
-            <div className="mt-1 flex min-w-0 items-center gap-3">
-            <div
-              className={cn(
-                'relative flex size-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold',
-                avatarTone(current.name || handle)
-              )}
-            >
-              {current.avatar_url ? (
-                // Existing contact avatars may come from connected WhatsApp accounts.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={current.avatar_url} alt="" className="size-11 rounded-full object-cover" />
-              ) : (
-                initials(current.name || handle)
-              )}
-              <span
-                aria-hidden
-                className={cn(
-                  'ring-card absolute right-0 bottom-0 size-3 rounded-full ring-2',
-                  channel === 'instagram'
-                    ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600'
-                    : 'bg-emerald-500'
-                )}
-              />
-            </div>
-            <div className="flex min-w-0 flex-col items-start">
-            <h3 className="max-w-full truncate text-[15px] leading-5 font-semibold tracking-[-0.01em]">
-              {current.name || handle}
-            </h3>
-            {/* An Instagram-only contact has no phone or WhatsApp handle. */}
-            {!handle ? null : handleMasked ? (
-              <span className="text-muted-foreground mt-0.5 inline-flex max-w-full text-[13px] break-all">{handle}</span>
-            ) : (
-              <button
-                className="text-muted-foreground hover:text-foreground mt-0.5 inline-flex max-w-full items-center gap-1.5 text-[13px] transition-colors duration-150"
-                aria-label={t('copyPhone')}
-                title={t('copyPhone')}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(handle);
-                    setCopied(true);
-                  } catch {
-                    setError(t('copyError'));
-                  }
-                }}
-              >
-                <span className="break-all">{handle}</span>
-                {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-60" />}
-              </button>
             )}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('refresh')}
+              title={t('refresh')}
+              disabled={loading || busy}
+              onClick={refreshAll}
+              className="text-muted-foreground absolute top-2 right-2"
+            >
+              <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+            </Button>
+            <div className="flex min-w-0 flex-col items-center text-center">
+              <div
+                className={cn(
+                  'relative flex size-16 shrink-0 items-center justify-center rounded-full text-[20px] font-semibold shadow-sm',
+                  avatarTone(current.name || handle)
+                )}
+              >
+                {current.avatar_url ? (
+                  // Existing contact avatars may come from connected WhatsApp accounts.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
+                ) : (
+                  initials(current.name || handle)
+                )}
+                <ChannelGlyph channel={channel} className="ring-card absolute -right-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
+              </div>
+              <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
+                {current.name || handle}
+              </h3>
+              {/* An Instagram-only contact has no phone or WhatsApp handle. */}
+              {!handle ? null : handleMasked ? (
+                <span className="text-muted-foreground inline-flex max-w-full text-[13px] break-all">{handle}</span>
+              ) : (
+                <button
+                  className="text-muted-foreground hover:text-foreground group inline-flex max-w-full items-center gap-1.5 text-[13px] tabular-nums transition-colors duration-150"
+                  aria-label={t('copyPhone')}
+                  title={t('copyPhone')}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(handle);
+                      setCopied(true);
+                    } catch {
+                      setError(t('copyError'));
+                    }
+                  }}
+                >
+                  <span className="break-all">{handle}</span>
+                  {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
+                </button>
+              )}
+              {/* The channel and its number or account, as one quiet pill. */}
+              <span
+                data-panel-section="channel"
+                className="bg-muted text-muted-foreground mt-2 inline-flex h-6 max-w-full min-w-0 items-center rounded-full px-2.5 text-[11px] font-medium"
+              >
+                <span className="sr-only">{t('channel')}: </span>
+                <span className="truncate">{tChannel(channel)}</span>
+                {accountBadge}
+              </span>
+              {/* When the last message came (either channel); the exact date on hover. */}
+              {lastMessageAt && (
+                <span
+                  data-panel-last-message
+                  title={format.dateTime(new Date(lastMessageAt), { dateStyle: 'medium', timeStyle: 'short' })}
+                  className="text-muted-foreground mt-2 inline-flex items-center gap-1 text-[12px]"
+                >
+                  <Clock className="size-3 shrink-0" aria-hidden />
+                  {tList('lastMessageAt', { time: format.relativeTime(new Date(lastMessageAt), now) })}
+                </span>
+              )}
+              {/* Started from an ad; renders nothing otherwise. */}
+              {conversationId && channel !== 'instagram' && (
+                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+              )}
+            </div>
+            {/* Quick actions, one tap each. */}
+            <div className="mt-4 flex items-center justify-center gap-2">
               <Link
                 href={`/contacts/${encodeURIComponent(contact.id)}`}
-                className="text-primary mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold hover:underline"
+                className="bg-muted hover:bg-muted/70 text-foreground inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12px] font-semibold transition-colors duration-150"
               >
-                <UserRound className="size-3" aria-hidden />
+                <UserRound className="size-3.5" aria-hidden />
                 {t('viewContact')}
               </Link>
-            </div>
             </div>
           </div>
           {error && (
@@ -337,30 +383,164 @@ export function ContactSidebar({
           )}
           {data && (
             <>
-              {/* WhatsApp consent; an Instagram chat shows its own subscription under Instagram facts. */}
-              {channel !== 'instagram' && <ConsentSection
-                contact={current}
-                canEdit={canSendMessages}
-                onChanged={(fields) => {
-                  setData((prev) => (prev ? { ...prev, contact: { ...prev.contact, ...fields } } : prev));
-                  onUpdated?.({ ...current, ...fields, tags: data.tags });
-                }}
-              />}
-              {conversationId && canSendMessages && assist?.summary.ok && (
-                <details open data-panel-section="ai-summary">
-                  <summary className={summaryClass}>
-                    <Sparkles className="text-primary size-3.5" aria-hidden />
-                    <h3>{tPanel('aiSummary')}</h3>
-                  </summary>
-                  <AiSummaryPanel key={conversationId} conversationId={conversationId} embedded />
-                </details>
+              {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
+                  its since/until line and its action. An Instagram chat shows its own
+                  subscription under Instagram facts. */}
+              {(channel !== 'instagram' || conversationId) && (
+                <section data-panel-section="status" aria-label={t('status')} className="!py-2.5">
+                  <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
+                  {channel !== 'instagram' && <ConsentSection
+                    contact={current}
+                    canEdit={canSendMessages}
+                    onChanged={(fields) => {
+                      setData((prev) => (prev ? { ...prev, contact: { ...prev.contact, ...fields } } : prev));
+                      onUpdated?.({ ...current, ...fields, tags: data.tags });
+                    }}
+                  />}
+                  {conversationId && (
+                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
+                  )}
+                  </div>
+                </section>
               )}
-              <AssessmentPanel conversationId={conversationId} refreshToken={panelToken} />
-              <details open>
-                <summary className={summaryClass}><h3>{t('details')}</h3></summary>
+              {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
+              <div aria-hidden className="studio-panel-gap" />
+              {conversationId && (
+                <KhagaSection
+                  key={conversationId}
+                  conversationId={conversationId}
+                  refreshToken={panelToken}
+                  canSummarize={canSendMessages && !!assist?.summary.ok}
+                  summaryClassName={summaryClass}
+                />
+              )}
+              <div aria-hidden className="studio-panel-gap" />
+              {/* Tags: the contact's tags as chips; + opens the picker below them (like Labels). */}
+              <details data-panel-section="tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
+                <summary className={summaryClass}>
+                  <PanelIcon icon={Tag} tone="blue" />
+                  <h3>{t('tags')}</h3>
+                  {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
+                  <span className="flex-1" />
+                  {canSendMessages && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('manageTags')}
+                      title={t('manageTags')}
+                      aria-expanded={pickingTags}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setTagsOpen(true);
+                        setPickingTags((v) => !v);
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Plus className="size-4" aria-hidden />
+                    </Button>
+                  )}
+                </summary>
+                <div className="space-y-2">
+                  {data.tags.length > 0 ? (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {data.tags.map((tag) => (
+                        <li
+                          key={tag.id}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
+                          style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
+                        >
+                          <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                          <span className="max-w-32 truncate">{tag.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    !pickingTags && (
+                      <p className="text-muted-foreground text-xs">
+                        {t('emptyTags')}
+                        {canSendMessages && (
+                          <>
+                            {' · '}
+                            <button type="button" onClick={() => setPickingTags(true)} className="text-primary font-medium hover:underline">
+                              {t('emptyAdd')}
+                            </button>
+                          </>
+                        )}
+                      </p>
+                    )
+                  )}
+                  {canSendMessages && pickingTags && (
+                    <div className="border-border rounded-xl border p-2">
+                      {lists && !lists.availableTags.length ? (
+                        <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
+                      ) : (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {(lists?.availableTags ?? []).map((tag) => {
+                            const selected = data.tags.some((item) => item.id === tag.id);
+                            return (
+                              <li key={tag.id}>
+                                <button
+                                  type="button"
+                                  aria-pressed={selected}
+                                  disabled={disabled}
+                                  className={cn(
+                                    'focus-visible:ring-ring inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none transition-colors duration-150 focus-visible:ring-2 disabled:opacity-50',
+                                    selected ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted'
+                                  )}
+                                  onClick={() =>
+                                    void mutate(() =>
+                                      selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
+                                    )
+                                  }
+                                >
+                                  <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                                  <span className="max-w-32 truncate">{tag.name}</span>
+                                  {selected && <Check className="size-3" aria-hidden />}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </details>
+              {conversationId && folders && (
+                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
+              )}
+              <div aria-hidden className="studio-panel-gap" />
+              {/* Details: the contact's fields as a quiet list with hairlines; the header's pencil edits them. */}
+              <details data-panel-section="details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+                <summary className={summaryClass}>
+                  <PanelIcon icon={IdCard} tone="slate" />
+                  <h3>{t('details')}</h3>
+                  <span className="flex-1" />
+                  {canSendMessages && !editing && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('editDetails')}
+                      title={t('editDetails')}
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setDetailsOpen(true);
+                        setBasics({ name: current.name ?? '', email: current.email ?? '', company: current.company ?? '' });
+                        setValues(data.customValues);
+                        setEditing(true);
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Pencil className="size-3.5" aria-hidden />
+                    </Button>
+                  )}
+                </summary>
                 {editing ? (
                   <form
-                    className="mt-2 space-y-3"
+                    className="space-y-3"
                     onSubmit={(event) => {
                       event.preventDefault();
                       void mutate(async () => {
@@ -404,186 +584,197 @@ export function ContactSidebar({
                       <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
                         {t('cancel')}
                       </Button>
+                      {!addressExists && canEditSettings && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            void mutate(async () => {
+                              if (!accountId || !user) throw new Error(t('saveError'));
+                              await createAddressField({ accountId, userId: user.id });
+                              setLists(await loadWorkspaceLists(accountId, { fresh: true }));
+                            })
+                          }
+                          className="text-primary ml-auto inline-flex items-center gap-1 text-[12px] font-semibold hover:underline disabled:opacity-50"
+                        >
+                          <Plus className="size-3.5" aria-hidden />
+                          {t('addAddress')}
+                        </button>
+                      )}
                     </div>
                   </form>
                 ) : (
-                  <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]">
-                    {detailRows.map((row) => (
-                      <div key={row.key} className="contents">
-                        <dt className="text-muted-foreground max-w-32 break-words">{row.label}</dt>
-                        <dd
-                          className={cn('min-w-0 text-right break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground')}
-                        >
-                          {row.value || t('notSet')}
-                          {row.value && row.extra}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {!editing && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {canSendMessages && (
+                  // The same inset card as the record lists: one hairline row per field, then "N more fields".
+                  <div data-panel-card className="bg-card ring-border/80 overflow-hidden rounded-xl ring-1">
+                    <dl className="divide-border/70 divide-y px-3 text-[13px]">
+                      {visibleRows.map((row) => (
+                        <div key={row.key} className="group/row flex min-h-10 items-center gap-3 py-2">
+                          <dt className="text-muted-foreground max-w-28 shrink-0 text-[12px] break-words">{row.label}</dt>
+                          <dd className={cn('min-w-0 flex-1 text-right font-medium break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70 font-normal')}>
+                            {row.value || t('notSet')}
+                          </dd>
+                          {/* Phone and email copy with one tap (hover shows the button). */}
+                          {row.value && (row.key === 'phone' || row.key === 'email') && !row.value.includes(MASK_CHAR) && (
+                            <button
+                              type="button"
+                              aria-label={t('copyValue', { field: row.label })}
+                              title={t('copyValue', { field: row.label })}
+                              onClick={() => void copyValue(row.key, row.value!)}
+                              className="text-muted-foreground hover:text-foreground -mr-1 grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                            >
+                              {copiedKey === row.key ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </dl>
+                    {/* Empty fields stay hidden until asked for. */}
+                    {filledRows.length < detailRows.length && (
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setBasics({ name: current.name ?? '', email: current.email ?? '', company: current.company ?? '' });
-                          setValues(data.customValues);
-                          setEditing(true);
-                        }}
-                        className="bg-muted hover:bg-muted/70 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 disabled:opacity-50"
+                        aria-expanded={showAllFields}
+                        onClick={() => setShowAllFields((v) => !v)}
+                        className="text-primary hover:bg-muted/50 border-border/70 flex h-9 w-full items-center gap-1 border-t px-3 text-[12px] font-semibold transition-colors duration-150"
                       >
-                        <Pencil className="size-3.5" aria-hidden />
-                        {t('editDetails')}
-                      </button>
-                    )}
-                    {!addressExists && canEditSettings && (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() =>
-                          void mutate(async () => {
-                            if (!accountId || !user) throw new Error(t('saveError'));
-                            await createAddressField({ accountId, userId: user.id });
-                            setLists(await loadWorkspaceLists(accountId, { fresh: true }));
-                          })
-                        }
-                        className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors duration-150 disabled:opacity-50"
-                      >
-                        <Plus className="size-3.5" aria-hidden />
-                        {t('addAddress')}
+                        <span className="flex-1 text-left">
+                          {showAllFields ? t('fewerFields') : t('moreFields', { count: detailRows.length - filledRows.length })}
+                        </span>
+                        <ChevronRight className={cn('size-3.5 opacity-70 transition-transform duration-150', showAllFields && '-rotate-90')} aria-hidden />
                       </button>
                     )}
                   </div>
                 )}
               </details>
-              {conversationId && (
-                <details open data-panel-section="automation">
-                  <summary className={summaryClass}><h3>{tPanel('automation')}</h3></summary>
-                  <p className="text-muted-foreground mt-1 text-xs leading-relaxed">{tPanel('automationHint')}</p>
-                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-                    <BotPauseControl key={pauseKey ?? conversationId} conversationId={conversationId} paused={botPaused} />
-                  </div>
-                </details>
-              )}
-              {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
-              )}
-              <details open>
+              <div aria-hidden className="studio-panel-gap" />
+              {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
+              <details data-panel-section="notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
-                  <h3>{t('tags')}</h3>
-                  {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
-                </summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {data.tags.length ? (
-                    data.tags.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-                        style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
-                      >
-                        {tag.name}
-                      </span>
-                    ))
-                  ) : (
-                    <p className="text-muted-foreground text-xs">{t('noTags')}</p>
-                  )}
-                </div>
-                {canSendMessages && (
-                  <details className="mt-3 text-xs">
-                    <summary className="text-primary cursor-pointer font-medium">{t('manageTags')}</summary>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {(lists?.availableTags ?? []).map((tag) => {
-                        const selected = data.tags.some((item) => item.id === tag.id);
-                        return (
-                          <button
-                            type="button"
-                            key={tag.id}
-                            aria-pressed={selected}
-                            disabled={disabled}
-                            className="border-border aria-pressed:bg-primary/10 aria-pressed:text-primary rounded-full border px-2.5 py-1 transition-colors duration-150 aria-pressed:border-transparent disabled:opacity-50"
-                            onClick={() =>
-                              void mutate(() =>
-                                selected ? deleteContactTag(contact.id, tag.id) : addContactTag(contact.id, tag.id)
-                              )
-                            }
-                          >
-                            {selected && '✓ '}
-                            {tag.name}
-                          </button>
-                        );
-                      })}
-                      {lists && !lists.availableTags.length && <p>{t('noAvailableTags')}</p>}
-                    </div>
-                  </details>
-                )}
-              </details>
-              <details open>
-                <summary className={summaryClass}>
+                  <PanelIcon icon={StickyNote} tone="amber" />
                   <h3>{t('notes')}</h3>
                   {data.notes.length > 0 && <span className={countClass}>{data.notes.length}</span>}
-                </summary>
-                {canSendMessages && (
-                  <form
-                    className="mt-2 flex items-start gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void mutate(async () => {
-                        if (!accountId || !user) throw new Error(t('saveError'));
-                        const result = await createClient().from('contact_notes').insert({
-                          contact_id: contact.id,
-                          account_id: accountId,
-                          user_id: user.id,
-                          note_text: newNote.trim(),
-                        });
-                        if (result.error) throw new Error(result.error.message);
-                        setNewNote('');
-                      });
-                    }}
-                  >
-                    <textarea
-                      className={cn(inputClass, 'min-h-10 resize-none text-[13px] leading-5')}
-                      aria-label={t('addNotePlaceholder')}
-                      placeholder={t('addNotePlaceholder')}
-                      maxLength={10000}
-                      rows={1}
-                      value={newNote}
-                      disabled={busy}
-                      onChange={(e) => setNewNote(e.target.value)}
-                    />
-                    <Button type="submit" variant="secondary" className="h-10 shrink-0 rounded-full px-4" disabled={disabled || !newNote.trim()}>
-                      {t('addNote')}
+                  <span className="flex-1" />
+                  {canSendMessages && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('addNote')}
+                      title={t('addNote')}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setNotesOpen(true);
+                        requestAnimationFrame(() => noteRef.current?.focus());
+                      }}
+                      className="text-muted-foreground"
+                    >
+                      <Plus className="size-4" aria-hidden />
                     </Button>
-                  </form>
-                )}
-                <div className="mt-3 space-y-2">
-                  {data.notes.map((note) => (
-                    <div key={note.id} className="studio-note rounded-xl px-3 py-2.5 text-[13px]">
-                      <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
-                      <p className="mt-1 text-[11px] opacity-75">{formatDate(note.created_at)}</p>
-                    </div>
-                  ))}
+                  )}
+                </summary>
+                <div className="space-y-2">
+                  {canSendMessages && (
+                    <form
+                      className="border-border bg-card focus-within:border-ring/60 focus-within:ring-ring/20 flex items-end gap-1 rounded-xl border py-1 pr-1 pl-3 transition-shadow duration-150 focus-within:ring-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!newNote.trim()) return;
+                        void mutate(async () => {
+                          if (!accountId || !user) throw new Error(t('saveError'));
+                          const result = await createClient().from('contact_notes').insert({
+                            contact_id: contact.id,
+                            account_id: accountId,
+                            user_id: user.id,
+                            note_text: newNote.trim(),
+                          });
+                          if (result.error) throw new Error(result.error.message);
+                          setNewNote('');
+                        });
+                      }}
+                    >
+                      <textarea
+                        ref={noteRef}
+                        className="placeholder:text-muted-foreground max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-[13px] leading-5 outline-none disabled:opacity-60"
+                        aria-label={t('addNotePlaceholder')}
+                        placeholder={t('addNotePlaceholder')}
+                        maxLength={10000}
+                        rows={1}
+                        value={newNote}
+                        disabled={busy}
+                        onChange={(e) => setNewNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            e.currentTarget.form?.requestSubmit();
+                          }
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        aria-label={t('addNote')}
+                        title={t('addNote')}
+                        disabled={disabled || !newNote.trim()}
+                        className="bg-primary text-primary-foreground grid size-7 shrink-0 place-items-center rounded-lg transition-opacity duration-150 disabled:opacity-30"
+                      >
+                        <ArrowUp className="size-4" aria-hidden />
+                      </button>
+                    </form>
+                  )}
+                  {data.notes.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {data.notes.map((note) => (
+                        <li key={note.id} className="rounded-xl bg-amber-500/[0.07] px-3 py-2 text-[13px] ring-1 ring-amber-500/15 dark:bg-amber-400/[0.06]">
+                          <p className="text-foreground break-words whitespace-pre-wrap">{note.note_text}</p>
+                          <p className="text-muted-foreground mt-1 text-[11px]">
+                            {note.user_id === user?.id ? `${t('you')} · ` : ''}
+                            <time dateTime={note.created_at} title={format.dateTime(new Date(note.created_at), { dateStyle: 'medium', timeStyle: 'short' })}>
+                              {friendlyTime(note.created_at)}
+                            </time>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    !canSendMessages && <p className="text-muted-foreground text-xs">{t('emptyNotes')}</p>
+                  )}
                 </div>
               </details>
+              <div aria-hidden className="studio-panel-gap" />
+              {summary ? (
+                <SidebarCommerce
+                  contactId={contact.id}
+                  summary={summary}
+                  stagePicker={<LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} embedded />}
+                />
+              ) : (
+                <div aria-hidden className="mt-3 space-y-2">
+                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
+                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
+                </div>
+              )}
+              <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
+              <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />
               )}
-              {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               <details>
-                <summary className={summaryClass}><h3>{t('flowAnswers')}</h3></summary>
-                <p className="text-muted-foreground mt-1 text-xs">{t('flowAnswersHint')}</p>
+                <summary className={summaryClass}>
+                  <PanelIcon icon={Workflow} tone="green" />
+                  <h3 title={t('flowAnswersHint')}>{t('flowAnswers')}</h3>
+                </summary>
                 {data.flowRuns
                   .filter((run) => flowAnswers(run.vars).length)
                   .map((run, index) => (
-                    <details key={run.id} open={index === 0} className="border-border mt-3 rounded-xl border p-2.5 text-xs">
-                      <summary className="cursor-pointer">
-                        {data.flowNames[run.flow_id] || t('flow')}
-                        <span className="text-muted-foreground block text-[10px]">
-                          {formatDate(run.last_advanced_at)}
+                    <details key={run.id} open={index === 0} className="group/run bg-muted/40 mt-2 rounded-xl px-3 py-2.5 text-xs first:mt-0">
+                      <summary className="flex cursor-pointer items-center gap-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium">{data.flowNames[run.flow_id] || t('flow')}</span>
+                          <span className="text-muted-foreground block text-[11px]">
+                            {friendlyTime(run.last_advanced_at)}
+                          </span>
                         </span>
+                        <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open/run:rotate-90" aria-hidden />
                       </summary>
-                      <dl className="mt-2 space-y-2">
+                      <dl className="border-border mt-2 space-y-2 border-t pt-2">
                         {flowAnswers(run.vars).map((answer) => (
                           <div key={answer.key}>
                             <dt className="font-medium break-words">{answer.key}</dt>
@@ -594,18 +785,9 @@ export function ContactSidebar({
                     </details>
                   ))}
                 {!data.flowRuns.some((run) => flowAnswers(run.vars).length) && (
-                  <p className="text-muted-foreground mt-2 text-xs">{t('noFlowAnswers')}</p>
+                  <p className="text-muted-foreground text-xs">{t('noFlowAnswers')}</p>
                 )}
               </details>
-              {summary ? (
-                <SidebarCommerce contactId={contact.id} summary={summary} />
-              ) : (
-                <div aria-hidden className="mt-3 space-y-2">
-                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
-                  <div className="bg-muted h-9 animate-pulse rounded-lg" />
-                </div>
-              )}
-              <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
             </>
           )}
         </div>

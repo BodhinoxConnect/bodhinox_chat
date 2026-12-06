@@ -176,6 +176,14 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       if (stale) return;
       throw new StatusAwaitingPersistenceError();
     }
+    // Each delivery step keeps the first time Meta reported it, whatever order the events arrive in.
+    if (event.status !== "failed") {
+      await tx.$executeRaw`UPDATE messages SET
+        sent_at=CASE WHEN ${event.status}='sent' THEN COALESCE(sent_at,${when}) ELSE sent_at END,
+        delivered_at=CASE WHEN ${event.status}='delivered' THEN COALESCE(delivered_at,${when}) ELSE delivered_at END,
+        read_at=CASE WHEN ${event.status}='read' THEN COALESCE(read_at,${when}) ELSE read_at END
+        WHERE account_id=${accountId}::uuid AND message_id=${event.id}`;
+    }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${event.status},
       error_code=CASE WHEN ${event.status}='failed' THEN ${failure?.code ?? null} ELSE error_code END,
       error_title=CASE WHEN ${event.status}='failed' THEN ${failure?.title ?? null} ELSE error_title END,

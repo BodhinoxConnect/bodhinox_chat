@@ -1,23 +1,27 @@
 'use client';
 
-// "Create ad" (admins, ad management on): a four-step dialog that makes a
+// "Create ad" (admins, ad management on): the ad builder that makes a
 // click-to-WhatsApp, click-to-Instagram-Direct, instant-form lead or website
-// traffic ad on the connected Page. 1. Goal and ad account; 2. audience
+// traffic ad on the connected Page. Four accordion sections, each showing a
+// one-line summary once filled in: 1. goal and ad account; 2. audience
 // (places, interests, languages, saved audiences, placements incl. WhatsApp
 // Status), budget and schedule; 3. the ad (one image, a video, or a carousel;
-// text, button); 4. review, then
-// "Create paused" or "Publish" (Meta reviews a published ad before it runs).
+// text, button); 4. review. A live preview of the ad stays on the right (below
+// on narrow screens). "Create paused" or "Publish" (Meta reviews a published
+// ad before it runs) turn on once the first three sections are complete.
+// Meta's reach estimate is not shown: no route provides it yet.
 // The image uploads to the ad account first (POST /api/meta-ads/images); the
 // ad is then queued (POST /api/meta-ads/drafts) and made by the worker; its
 // progress shows in "Ads created in Bodhinox".
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Bookmark, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AtSign, Bookmark, Check, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
@@ -65,6 +69,7 @@ interface Card { key: number; image: UploadedImage | null; headline: string; des
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
 const AI_ERRORS = new Set(['ai_not_configured', 'image_not_supported', 'image_refused', 'rate_limited', 'invalid_key', 'manage_not_enabled']);
 const COMMON_COUNTRIES = ['IN', 'US', 'GB', 'AE', 'SA', 'SG', 'AU', 'CA', 'DE', 'BR', 'ID', 'MX'];
+const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'token_invalid', 'manage_not_enabled',
   'not_connected', 'rate_limited', 'meta_error']);
 
@@ -81,7 +86,7 @@ export interface CreateAdDialogProps {
 export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
-  const [step, setStep] = useState(0);
+  const [section, setSection] = useState<string[]>(['goal']);
   const [moreOpen, setMoreOpen] = useState(false);
   const tp = useTranslations('Ads.preview');
   const [busy, setBusy] = useState(false);
@@ -201,7 +206,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // A fresh dialog each time it opens.
   useEffect(() => {
     if (!open) return;
-    setStep(0);
+    setSection(['goal']);
     setMoreOpen(false);
     setAccount(adAccountId ?? accounts.find((a) => a.isPrimary)?.adAccountId ?? accounts[0]?.adAccountId ?? '');
   }, [open, adAccountId, accounts]);
@@ -425,27 +430,57 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
   );
 
-  const steps = [t('steps.goal'), t('steps.audience'), t('steps.ad'), t('steps.review')];
+  const ready = stepValid[0] && stepValid[1] && stepValid[2];
+  const formatLabel = format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image');
+  const summaries: (string | null)[] = [
+    [t(`kinds.${kind}.title`), accounts.length > 1 ? (accounts.find((a) => a.adAccountId === account)?.name ?? account) : null].filter(Boolean).join(' · '),
+    [name.trim() || null, `${countries.join(', ')} · ${ageMin}–${ageMax}`, budgetMinor !== null ? `${budget} ${currency ?? ''}`.trim() : null].filter(Boolean).join(' · '),
+    [formatLabel, primaryText.trim() ? primaryText.trim().slice(0, 60) : null].filter(Boolean).join(' · '),
+    null,
+  ];
+  const item = (i: number, content: ReactNode) => {
+    const key = SECTIONS[i];
+    const done = i < 3 && stepValid[i];
+    return (
+      <AccordionItem value={key} className="border-separator px-4" data-testid={`create-ad-section-${key}`}>
+        <AccordionTrigger className="items-center py-3 hover:no-underline">
+          <span className="flex min-w-0 items-center gap-3">
+            <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+              done ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+              {done ? <Check className="size-3.5" aria-label={t('sectionDone')} /> : i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground">{t(`steps.${key}`)}</span>
+              {summaries[i] && !section.includes(key) && (
+                <span className="block truncate text-xs font-normal text-muted-foreground">{summaries[i]}</span>
+              )}
+            </span>
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="space-y-4 pb-4 [&_p:not(:last-child)]:mb-0">
+          {content}
+          {i < 3 && (
+            <div className="flex justify-end">
+              <Button type="button" size="sm" onClick={() => setSection([SECTIONS[i + 1]])} disabled={!stepValid[i]}>{t('next')}</Button>
+            </div>
+          )}
+        </AccordionContent>
+      </AccordionItem>
+    );
+  };
 
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <SheetContent side="right" size="xl" className="gap-0 p-0" data-testid="create-ad-dialog">
+      <SheetContent side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
         <SheetHeader className="border-b border-border/50 pr-12">
           <SheetTitle>{t('title')}</SheetTitle>
           <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div className="grid min-h-0 flex-1 items-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <Accordion value={section} onValueChange={(value) => setSection(value as string[])}
+          className="rounded-group border border-separator bg-grouped-surface">
 
-        <ol className="flex flex-wrap gap-2 text-xs" aria-label={t('progress')}>
-          {steps.map((label, i) => (
-            <li key={label} aria-current={i === step ? 'step' : undefined}
-              className={cn('rounded-full px-2.5 py-1 font-medium', i === step ? 'bg-primary text-primary-foreground' : i < step ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
-              {i + 1}. {label}
-            </li>
-          ))}
-        </ol>
-
-        {step === 0 && (
+        {item(0, (
           <div className="space-y-4">
             {templates.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border p-3" data-testid="create-ad-setups">
@@ -493,9 +528,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             {kind === 'messenger' && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t('messengerNote')}</p>}
             {kind === 'whatsapp' && <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{t('whatsappNote')}</p>}
           </div>
-        )}
+        ))}
 
-        {step === 1 && (
+        {item(1, (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="create-ad-name">{t('name')}</Label>
@@ -616,9 +651,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               </div>
             </details>
           </div>
-        )}
+        ))}
 
-        {step === 2 && (
+        {item(2, (
           <div className={cn('grid gap-4', format !== 'carousel' && 'sm:grid-cols-[1fr_14rem]')}>
             <div className="flex flex-wrap gap-1.5 sm:col-span-2" role="radiogroup" aria-label={t('format.title')} data-testid="create-ad-format">
               {([['image', ImagePlus], ['video', Film], ['carousel', Images]] as const)
@@ -806,12 +841,10 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                 <p className="text-xs text-muted-foreground">{t('cards.help')}</p>
               </div>
             )}
-            <div className="border-t border-border pt-4 sm:col-span-2">{preview}</div>
           </div>
-        )}
+        ))}
 
-        {step === 3 && (
-          <div className="grid gap-4 sm:grid-cols-[1fr_17rem]">
+        {item(3, (
           <dl className="grid content-start gap-x-6 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm sm:grid-cols-2">
             {[
               [t('goal'), t(`kinds.${kind}.title`)],
@@ -846,24 +879,18 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               </Button>
             </div>
           </dl>
-          {preview}
-          </div>
-        )}
-
+        ))}
+        </Accordion>
+        <aside className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
         </div>
-        <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
-          {step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)} disabled={busy}>{t('back')}</Button>}
-          {step < 3 && <Button type="button" onClick={() => setStep(step + 1)} disabled={!stepValid[step]}>{t('next')}</Button>}
-          {step === 3 && (
-            <>
-              <Button type="button" variant="outline" onClick={() => void submit(false)} disabled={busy}>
-                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
-              </Button>
-              <Button type="button" onClick={() => void submit(true)} disabled={busy}>
-                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
-              </Button>
-            </>
-          )}
+        <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
+          {!ready && <span className="mr-auto text-xs text-muted-foreground">{t('finishSections')}</span>}
+          <Button type="button" variant="outline" onClick={() => void submit(false)} disabled={busy || !ready}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
+          </Button>
+          <Button type="button" onClick={() => void submit(true)} disabled={busy || !ready}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
+          </Button>
         </SheetFooter>
       </SheetContent>
       <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} onCreated={(form) => {

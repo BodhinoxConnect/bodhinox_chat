@@ -6,7 +6,7 @@ import { buildSections } from './sections';
 const BOTH = ['whatsapp', 'instagram'] as const;
 const hrefs = (enabled: Parameters<typeof navigationPages>[0]) => navigationPages(enabled).map((page) => page.href);
 
-const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/fields'];
+const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields'];
 const CAMPAIGNS = ['/broadcasts', '/templates', '/ads', '/forms'];
 const SELLING = [
   '/agents',
@@ -24,14 +24,14 @@ const INSTAGRAM_OWN = [
 describe('navigation per channel set', () => {
   it('only WhatsApp: every section tab, the WhatsApp inbox, Campaigns, then WhatsApp rules and Notifications', () => {
     expect(hrefs(['whatsapp'])).toEqual([
-      '/dashboard', '/whatsapp/inbox', ...CONTACTS, '/automation', ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces',
+      '/dashboard', '/whatsapp/inbox', ...CONTACTS, '/automation', '/automation/basic', ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces',
     ]);
     expect(navigationPages(['whatsapp'])[1]).toMatchObject({ labelKey: 'inbox', unread: 'whatsapp' });
   });
 
   it('only Instagram: Instagram tools and pages; broadcasts, templates, forms and ads are hidden', () => {
     expect(hrefs(['instagram'])).toEqual([
-      '/dashboard', '/instagram/inbox', ...CONTACTS, '/automation', '/instagram/home', ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces',
+      '/dashboard', '/instagram/inbox', ...CONTACTS, '/automation', '/automation/basic', '/instagram/home', ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces',
     ]);
     for (const href of ['/broadcasts', '/templates', '/forms', '/ads', '/inbox'])
       expect(hrefs(['instagram'])).not.toContain(href);
@@ -39,7 +39,7 @@ describe('navigation per channel set', () => {
 
   it('both: one Inbox for every channel, then each channel inbox for the search', () => {
     expect(hrefs(BOTH)).toEqual([
-      '/dashboard', '/inbox', ...CONTACTS, '/automation', '/instagram/home', ...CAMPAIGNS, ...SELLING,
+      '/dashboard', '/inbox', ...CONTACTS, '/automation', '/automation/basic', '/instagram/home', ...CAMPAIGNS, ...SELLING,
       '/whatsapp/automations', ...INSTAGRAM_OWN, '/whatsapp/inbox', '/instagram/inbox', '/notifications', '/workspaces',
     ]);
   });

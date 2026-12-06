@@ -1,15 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
 import { MessageTemplate } from '@/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FileText, ArrowRight, Search } from 'lucide-react';
-import { TemplatePreview } from '@/components/templates/template-preview';
-import type { TemplateDraftInput } from '@/components/templates/types';
+import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
+import { useCan } from '@/hooks/use-can';
+import { templateStatusConfig } from '@/lib/template-status';
+import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
+import { TemplateEditorDialog } from '@/components/templates/template-editor-dialog';
+import { emptyTemplateForm } from '@/components/templates/template-manager-helpers';
+import { cn } from '@/lib/utils';
+import { InfoHint } from '@/components/ui/info-hint';
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-primary/10 text-primary',
@@ -24,40 +30,88 @@ interface Step1Props {
   onBack: () => void;
 }
 
+const sendable = (tpl: MessageTemplate) =>
+  tpl.status === 'APPROVED' && templateSendRefusal(tpl, 'campaign') === null;
+
 export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns.sendControls');
+  // Writing a template is an admin action (the draft and submit routes require it).
+  const canCreate = useCan('edit-settings');
   const [query, setQuery] = useState('');
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  // Every row of the account: approved ones are listed to pick, the rest only once written here.
+  const [rows, setRows] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Templates written from this step, shown with their review status until approved.
+  const [createdIds, setCreatedIds] = useState<string[]>([]);
+  const [editorKey, setEditorKey] = useState(0);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const knownIds = useRef<Set<string> | null>(null);
+
+  async function loadTemplates(): Promise<MessageTemplate[]> {
+    const db = createClient();
+    const { data, error: fetchError } = await db
+      .from('message_templates')
+      .select('*')
+      .order('created_at', { ascending: false })
+      // Meta caps a WhatsApp Business Account at 250 templates; this bounds a multi-number workspace.
+      .limit(1000);
+    if (fetchError) throw fetchError;
+    const fresh: MessageTemplate[] = data ?? [];
+    setRows(fresh);
+    return fresh;
+  }
 
   useEffect(() => {
-    async function fetchTemplates() {
-      try {
-        const db = createClient();
-        // Only APPROVED templates can be sent via Meta — anything else
-        // would 400 at broadcast time. Hide them rather than letting
-        // the user pick a template that will fail.
-        const { data, error: fetchError } = await db
-          .from('message_templates')
-          .select('*')
-          .eq('status', 'APPROVED')
-          .order('created_at', { ascending: false })
-          // Meta caps a WhatsApp Business Account at 250 templates; this bounds a multi-number workspace.
-          .limit(1000);
+    loadTemplates()
+      .catch((err) => setError(err instanceof Error ? err.message : t('chooseTemplate.errorLoad')))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-        if (fetchError) throw fetchError;
-        setTemplates(data ?? []);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('chooseTemplate.errorLoad'));
-      } finally {
-        setLoading(false);
+  // Only APPROVED templates can be sent via Meta; anything else would 400 at broadcast time.
+  const templates = useMemo(() => rows.filter((tpl) => tpl.status === 'APPROVED'), [rows]);
+  const waiting = useMemo(
+    () => rows.filter((tpl) => createdIds.includes(tpl.id) && tpl.status !== 'APPROVED'),
+    [rows, createdIds],
+  );
+
+  function openEditor() {
+    knownIds.current = new Set(rows.map((r) => r.id));
+    setEditorKey((k) => k + 1);
+    setEditorOpen(true);
+  }
+
+  /** The editor's refresh: reload, note the rows it created, and pick one that is already approved. */
+  async function refreshFromEditor(): Promise<MessageTemplate[]> {
+    const fresh = await loadTemplates();
+    const before = knownIds.current;
+    if (before) {
+      const added = fresh.filter((r) => !before.has(r.id));
+      if (added.length) {
+        setCreatedIds((ids) => [...ids, ...added.map((r) => r.id).filter((id) => !ids.includes(id))]);
+        const approved = added.find(sendable);
+        if (approved) onSelect(approved);
       }
     }
+    return fresh;
+  }
 
-    fetchTemplates();
-  }, []);
+  /** Reload to see whether Meta has reviewed a template written here. */
+  async function recheck() {
+    setRefreshing(true);
+    try {
+      const fresh = await loadTemplates();
+      const approved = fresh.find((r) => createdIds.includes(r.id) && sendable(r));
+      if (approved && !selectedTemplate) onSelect(approved);
+    } catch {
+      /* the list keeps its last rows */
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   // Search by name, body text, category or language; the list is already in memory.
   const shown = useMemo(() => {
@@ -69,7 +123,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
         {[0, 1, 2, 3, 4, 5].map((n) => <div key={n} className="h-32 animate-pulse rounded-xl bg-muted" />)}
       </div>
     );
@@ -85,18 +139,60 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('chooseTemplate.subtitle')}
-        </p>
+        {canCreate && templates.length > 0 && (
+          <Button variant="outline" size="sm" onClick={openEditor}>
+            <Plus className="size-4" aria-hidden />
+            {t('chooseTemplate.newTemplate')}
+          </Button>
+        )}
       </div>
+
+      {waiting.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+              <Clock className="size-3.5 text-muted-foreground" aria-hidden />
+              {t('chooseTemplate.waitingTitle')}
+              <InfoHint text={t('chooseTemplate.waitingHint')} />
+            </p>
+            <Button variant="ghost" size="sm" onClick={() => void recheck()} disabled={refreshing}>
+              <RotateCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+              {t('chooseTemplate.checkStatus')}
+            </Button>
+          </div>
+          <ul className="space-y-1.5">
+            {waiting.map((tpl) => {
+              const status = tpl.status ? templateStatusConfig[tpl.status] : undefined;
+              return (
+                <li key={tpl.id} className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2">
+                  <span className="min-w-0 truncate font-mono text-[13px] text-foreground">{tpl.name}</span>
+                  <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium', status?.classes)}>
+                    {status?.label ?? tpl.status}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {templates.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card">
           <FileText className="mb-2 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">{t('chooseTemplate.noTemplates')}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+          {/* A way forward, not a dead end: write one here, or open Templates. */}
+          {canCreate ? (
+            <Button variant="outline" size="sm" className="mt-3" onClick={openEditor}>
+              <Plus className="size-4" aria-hidden />
+              {t('chooseTemplate.createFirst')}
+            </Button>
+          ) : (
+            <Link href="/templates" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
+              {t('chooseTemplate.createFirst')}
+            </Link>
+          )}
         </div>
       ) : (
         <>
@@ -117,7 +213,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>{tc('templateClearSearch')}</Button>
           </div>
         )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((template) => {
             const isSelected = selectedTemplate?.id === template.id;
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
@@ -154,23 +250,14 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 )}
                 <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                   <span>{template.language ?? 'en_US'}</span>
-                  {/* Status is omitted on purpose — every template
-                      shown here is already filtered to APPROVED,
+                  {/* Status is omitted on purpose: every template
+                      in this grid is already filtered to APPROVED,
                       so the chip carried no information. */}
                 </div>
               </button>
             );
           })}
         </div>
-        {/* The chosen template as the customer will see it. */}
-        {selectedTemplate && (
-          <section aria-label={tc('templatePreview')} className="space-y-2">
-            <p className="text-sm font-medium text-foreground">{tc('templatePreview')}</p>
-            <TemplatePreview
-              template={{ ...(selectedTemplate as unknown as TemplateDraftInput), language: selectedTemplate.language ?? 'en_US' }}
-            />
-          </section>
-        )}
         </>
       )}
 
@@ -187,6 +274,18 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+
+      {canCreate && editorKey > 0 && (
+        <TemplateEditorDialog
+          key={editorKey}
+          open={editorOpen}
+          onOpenChange={setEditorOpen}
+          initial={emptyTemplateForm(templateLanguageForAppLocale())}
+          editingId={null}
+          draftId={null}
+          onRefresh={refreshFromEditor}
+        />
+      )}
     </div>
   );
 }

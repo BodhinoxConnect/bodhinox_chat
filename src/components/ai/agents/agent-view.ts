@@ -129,6 +129,28 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
   }
 }
 
+// Words that point a one-sentence description at a role (English, Spanish, Portuguese, Korean).
+const ROLE_WORDS: readonly [AgentRole, readonly string[]][] = [
+  ['bookings', ['book', 'appointment', 'reserv', 'schedul', 'salon', 'clinic', 'consult', 'cita', 'agend', 'marca', '예약', '상담']],
+  ['orders', ['order', 'deliver', ' ship','track', 'invoice', 'pedido', 'entrega', 'envío', 'envio', 'factura', '주문', '배송']],
+  ['support', ['support', 'help', 'issue', 'problem', 'refund', 'complain', 'soporte', 'suporte', 'ayuda', 'ajuda', 'reembolso', '지원', '문의', '환불']],
+  ['sales', ['sell', 'sale', 'buy', 'price', 'lead', 'demo', 'offer', 'venta', 'vend', 'compr', 'precio', 'preço', '판매', '구매', '가격']],
+]
+
+/**
+ * A starting point for a new agent from one sentence about the business or
+ * goal (no AI call): the role its words point at, Instagram when it names
+ * Instagram, and the sentence itself as the start of the instructions.
+ */
+export function draftFromSentence(sentence: string): { role: AgentRole; channels: AgentChannel[]; goal: string } | null {
+  const goal = sentence.replace(/\s+/g, ' ').trim()
+  if (!goal) return null
+  const text = ` ${goal.toLowerCase()} `
+  const role = ROLE_WORDS.find(([, words]) => words.some((w) => text.includes(w)))?.[0] ?? 'general'
+  const channels: AgentChannel[] = text.includes('instagram') || text.includes('인스타') ? ['whatsapp', 'instagram'] : ['whatsapp']
+  return { role, channels, goal }
+}
+
 /** Starter messages for the test chat, per role (translation keys under AiStudio.test.starters). */
 export const STARTER_KEYS: Record<AgentRole, readonly string[]> = {
   sales: ['sales1', 'sales2', 'sales3'],

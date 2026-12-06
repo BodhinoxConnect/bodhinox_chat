@@ -108,7 +108,11 @@ function ButtonRow({ button }: { button: TemplateButton }) {
  * kind. Variables show their sample value when one is set, otherwise a
  * {{n}} chip. Purely presentational: no fetches, no remote media.
  */
-export function TemplatePreview({ template }: { template: TemplateDraftInput }) {
+export function TemplatePreview({ template, bare = false }: {
+  template: TemplateDraftInput;
+  /** Inside a phone frame: no grey backdrop of its own. */
+  bare?: boolean;
+}) {
   const t = useTranslations('Templates.studio.preview');
   const kind = template.template_kind ?? 'standard';
   const bodySamples = template.sample_values?.body;
@@ -116,7 +120,7 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
   if (kind === 'authentication') {
     const auth = template.auth_options;
     return (
-      <div className="rounded-xl bg-muted p-3" aria-label={t('label')}>
+      <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
         <div className="max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] bg-card text-sm shadow-sm">
           <div className="space-y-1 px-3 pt-2 pb-1.5">
             <p>
@@ -163,7 +167,7 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
   })();
 
   return (
-    <div className="rounded-xl bg-muted p-3" aria-label={t('label')}>
+    <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
       <div className="max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] bg-card text-sm shadow-sm">
         {header}
         {kind === 'limited_time_offer' && template.lto && (

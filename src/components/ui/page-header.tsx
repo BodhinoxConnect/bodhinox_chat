@@ -2,7 +2,9 @@
 
 /**
  * The page's large title and its actions (Apple's way): one <h1> per screen, one primary button top
- * right, every other action in a single "more" menu. `children` render as a row under the title for
+ * right, every other action in a single "more" menu. A sentence-long text subtitle (a description
+ * of the page) folds into an info button beside the title so the page starts with its content; a
+ * short one (a count, a status) or any element stays visible under the title. `children` render as a row under the title for
  * filters or a segmented control. At phone width the title takes its own line and the actions sit
  * right below it, aligned right.
  */
@@ -20,6 +22,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { InfoHint } from "@/components/ui/info-hint"
+
+/** Longer than this, a text subtitle is a description, not a status line. */
+const SHORT_SUBTITLE = 32
 
 export type PageHeaderAction = {
   label: string
@@ -83,12 +89,16 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   const hasMore = !!moreActions && moreActions.length > 0
+  const description = typeof subtitle === "string" && subtitle.length > SHORT_SUBTITLE ? subtitle : null
   return (
     <header data-slot="page-header" className={cn("mb-6 flex flex-col gap-4", className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-          <h1 className="text-large-title text-balance text-foreground">{title}</h1>
-          {subtitle ? (
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-large-title text-balance text-foreground">{title}</h1>
+            {description ? <InfoHint slot="page-header-info" text={description} /> : null}
+          </div>
+          {subtitle && !description ? (
             <div className="mt-1 text-subhead text-muted-foreground">{subtitle}</div>
           ) : null}
         </div>

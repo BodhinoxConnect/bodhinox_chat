@@ -27,9 +27,19 @@ body { -webkit-font-smoothing: antialiased; }
 ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); color: inherit; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), a { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* In the base layer, so a control that draws its own focus ring (outline-none plus a ring) shows only that ring, not a second box. */
+@layer base { :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; } }
 .studio-shell { height: 100dvh; background: var(--background); }
-.studio-main { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* Every scroll area: a slim rounded thumb that darkens on hover, no arrow buttons, no track. In the base layer, so a
+   component that hides or restyles its scrollbar keeps its own rules. Firefox (no ::-webkit-scrollbar) gets thin bars. */
+@layer base {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background-color: var(--input); background-clip: padding-box; border: 3px solid transparent; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+}
 .studio-main:has(> .studio-inbox) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 .studio-main > .studio-inbox { flex: 1; height: auto; min-height: 0; margin: 0; }
 .studio-main > :not(.studio-inbox) { margin-inline: auto; max-width: 1440px; }
@@ -38,7 +48,25 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
 .studio-sidebar { --material-tint: var(--sidebar); }
 .studio-sidebar, .studio-header { background-color: var(--material-tint, var(--background)); }
-.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* The sidebar's scrollbar stays out of sight until the pointer is over it (or a link has focus). */
+/* Chromium draws a slim 4px line with no arrows (it skips these rules when scrollbar-color is set, so that stays Firefox-only). */
+.studio-sidebar nav::-webkit-scrollbar { width: 4px; }
+.studio-sidebar nav::-webkit-scrollbar-button { display: none; }
+.studio-sidebar nav::-webkit-scrollbar-track { background: transparent; }
+.studio-sidebar nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.studio-sidebar nav:hover::-webkit-scrollbar-thumb, .studio-sidebar nav:focus-within::-webkit-scrollbar-thumb { background: var(--input); }
+/* Any short scrolling list (menus): the same slim 4px line, no arrows, always faintly visible so it reads as scrollable. */
+.slim-scroll::-webkit-scrollbar { width: 4px; }
+.slim-scroll::-webkit-scrollbar-button { display: none; }
+.slim-scroll::-webkit-scrollbar-track { background: transparent; }
+.slim-scroll::-webkit-scrollbar-thumb { background: var(--input); border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) {
+  .slim-scroll { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
+}
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
@@ -52,10 +80,32 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="button"]:not(:disabled):active { transform: translateY(1px); }
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background-color: var(--card); box-shadow: 0 1px 2px #0000000a; }
 [data-slot="input"]::placeholder, [data-slot="textarea"]::placeholder { opacity: .85; }
+/* Toasts (sonner): a frosted card with rounded corners and a soft layered shadow, the icon a coloured round
+   tile, a semibold title over a muted description, pill buttons. Beats sonner's own [data-styled] rules. */
+[data-sonner-toaster] { --width: 340px; }
+.apple-toast[data-sonner-toast][data-styled="true"] {
+  gap: 10px; padding: 10px 14px 10px 10px; border-radius: 16px; align-items: center;
+  background: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--popover-foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -10px rgb(0 0 0 / .22);
+  font-size: 13px; line-height: 18px;
+}
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] > * { flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-title] { font-weight: 600; letter-spacing: -.005em; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-description] { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-button] { height: 26px; border-radius: 999px; padding: 0 12px; font-size: 12px; font-weight: 600; background: var(--primary); color: var(--primary-foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-cancel] { background: var(--muted); color: var(--foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-close-button] { background: var(--popover); border-color: var(--border); color: var(--muted-foreground); }
 [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .32); backdrop-filter: blur(3px); }
-[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
+[data-slot="dialog-content"]::-webkit-scrollbar { width: 12px; }
+[data-slot="dialog-content"]::-webkit-scrollbar-button { display: none; height: 0; }
+[data-slot="dialog-content"]::-webkit-scrollbar-track { background: transparent; margin-block: var(--radius-sheet); }
+[data-slot="dialog-content"]::-webkit-scrollbar-thumb { background: var(--input); background-clip: padding-box; border: 4px solid transparent; border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) { [data-slot="dialog-content"] { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
-[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px #0000000a, 0 12px 40px rgb(0 0 0 / .14); }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
 [data-slot="table-head"] { color: var(--muted-foreground); font-size: .68rem; letter-spacing: .06em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }
@@ -109,6 +159,10 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
+/* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
+@media (max-width: 1023px) {
+  .studio-shell:has([data-mobile-thread]) .studio-header { display: none; }
+}
 @media (max-width: 639px) {
   .studio-header { min-height: 64px; }
   [data-slot="dialog-content"] { max-width: calc(100vw - 1.5rem); }
@@ -129,3 +183,80 @@ button:not(:disabled), a { touch-action: manipulation; }
 
 /* Template detail: the phone sits on a drawing-board grid (ManyChat-style). */
 .template-phone-stage { background-color: var(--muted); background-image: linear-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px); background-size: 64px 64px; }
+
+/* Khaga's answers write themselves in: a soft sweep from the top-left (the text stays whole for copy and screen readers). */
+.khaga-reveal {
+  -webkit-mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  -webkit-mask-size: 300% 300%;
+  mask-size: 300% 300%;
+  animation: khaga-reveal 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes khaga-reveal {
+  from { -webkit-mask-position: 100% 100%; mask-position: 100% 100%; }
+  to { -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* Khaga Support launcher: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
+   behind it. The petals turn slowly; the eyes blink, and look around on hover;
+   it rises in once. Motion stops for reduced-motion users. */
+.khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.khaga-orb-glow {
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 170 60 / 0.9), rgb(242 138 36 / 0.45) 55%, transparent 72%);
+  filter: blur(10px);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: khaga-breathe 4s ease-in-out infinite;
+  transition: opacity 300ms ease-out, inset 300ms ease-out;
+}
+.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -4px; opacity: 0.75; animation-play-state: paused; }
+/* Support Khaga floats and tilts in perspective over a ground shadow that shrinks as it rises. */
+/* One slow 6s cycle shared by the float, ground shadow and petal breath, so they move together.
+   Hover never changes a duration (that makes the motion jump); it grows the glow and the eyes look. */
+.khaga-sun { transform-origin: 50% 50%; animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-orb-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 36px;
+  height: 7px;
+  margin-left: -18px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(110 50 5 / 0.45), transparent);
+  filter: blur(1.5px);
+  pointer-events: none;
+  animation: khaga-shadow 6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.khaga-sun-pulse { transform-origin: 24px 24px; animation: khaga-pulse 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-sun-sweep { animation: khaga-sweep 9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.khaga-sun-led { animation: khaga-led 2.8s ease-in-out infinite; }
+@keyframes khaga-float {
+  0%, 100% { transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-7deg); }
+  50% { transform: perspective(260px) translateY(-3px) rotateX(-4deg) rotateY(7deg); }
+}
+@keyframes khaga-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.75; } 50% { transform: scaleX(0.78); opacity: 0.45; } }
+@keyframes khaga-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes khaga-sweep { 0%, 70% { transform: translateX(-22px); } 90%, 100% { transform: translateX(22px); } }
+@keyframes khaga-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
+.khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
+.khaga-sun-eyes { transform-origin: 24px 24px; animation: khaga-blink 5s ease-in-out infinite; transition: opacity 200ms ease-out; }
+.khaga-orb:hover .khaga-sun-eyes { animation: khaga-look 1.6s ease-in-out infinite; }
+.khaga-sun-chevron { transition: opacity 200ms ease-out, transform 250ms ease-out; }
+.khaga-sun-hide { opacity: 0; }
+path.khaga-sun-hide { transform: translateY(-1.5px); }
+@keyframes khaga-sun-turn { to { transform: rotate(360deg); } }
+@keyframes khaga-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+@keyframes khaga-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+@keyframes khaga-look { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(10px) scale(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .khaga-orb, .khaga-orb-glow, .khaga-sun-petals, .khaga-sun-eyes, .khaga-orb:hover .khaga-sun-eyes,
+  .khaga-sun, .khaga-orb-shadow, .khaga-sun-pulse, .khaga-sun-sweep, .khaga-sun-led { animation: none; }
+}

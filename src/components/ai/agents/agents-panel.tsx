@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -154,13 +155,14 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
             onValueChange={setFilter}
             options={filters.map(([id, label, n]) => ({ value: id, label, count: n }))}
           />
+          {agents.length > 1 && <InfoHint text={t('agents.orderHint')} className="mr-auto -ml-1" />}
           <label className="relative flex min-h-11 w-full min-w-0 items-center sm:w-64">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('agents.search')} aria-label={t('agents.search')}
               className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
           </label>
         </div>
-        {agents.length > 1 && <p className="text-xs text-muted-foreground">{t('agents.orderHint')}</p>}
+        
 
         {agents.length === 0 ? (
           <EmptyState
@@ -222,8 +224,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                       <span><b className="block text-[17px] font-bold tabular-nums text-foreground">{pct === null ? t('agents.newLabel') : `${pct}%`}</b>{pct === null ? t('agents.noChats') : t('agents.solved')}</span>
                     </div>
                   )}
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant={a.enabled ? 'default' : 'outline'} className="rounded-full">{a.enabled ? t('agents.statusOn') : t('agents.statusOff')}</Badge>
+                  <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
+                    
                     <div className="flex items-center gap-1.5">
                       {canTest && (
                         <Button type="button" size="sm" variant="outline" onClick={() => setTestingId(a.id)}>

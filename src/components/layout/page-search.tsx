@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
-import { ArrowUpRight, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, LayoutGrid, Package, Plus, Search, ShoppingBag, User, type LucideIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { hasMinRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
@@ -56,19 +57,40 @@ export function globalSearchUrl(query: string): string | null {
   return q.length >= SERVER_SEARCH_MIN_LENGTH ? `/api/search?q=${encodeURIComponent(q)}` : null;
 }
 
+// Spotlight-style rows: a coloured icon tile, the name (and its detail), an arrow that shows on the row in focus.
 const rowClass =
-  'hover:bg-accent focus-visible:bg-accent flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:outline-none';
+  'group/row hover:bg-muted/70 focus-visible:bg-primary/10 flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[13px] transition-colors duration-100 focus-visible:outline-none';
+const rowArrow = 'text-muted-foreground size-3.5 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100';
+
+const GROUP_TILE: Record<'pages' | (typeof RECORD_GROUPS)[number] | 'create', { icon: LucideIcon; tone: string }> = {
+  pages: { icon: LayoutGrid, tone: 'bg-muted text-muted-foreground' },
+  contacts: { icon: User, tone: 'bg-blue-500/12 text-blue-600 dark:text-blue-400' },
+  orders: { icon: ShoppingBag, tone: 'bg-orange-500/12 text-orange-600 dark:text-orange-400' },
+  products: { icon: Package, tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400' },
+  bookings: { icon: CalendarDays, tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400' },
+  create: { icon: Plus, tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' },
+};
+
+function Tile({ kind }: { kind: keyof typeof GROUP_TILE }) {
+  const { icon: Icon, tone } = GROUP_TILE[kind];
+  return (
+    <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center rounded-lg', tone)}>
+      <Icon className="size-3.5" />
+    </span>
+  );
+}
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <li>
-      <p className="text-muted-foreground px-3 pt-3 pb-1 text-xs font-medium">{label}</p>
-      <ul className="space-y-0.5">{children}</ul>
+      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide uppercase">{label}</p>
+      <ul className="space-y-px">{children}</ul>
     </li>
   );
 }
 
-export function PageSearch() {
+/** `hideTrigger`: the page has its own search box (the inbox); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = {}) {
   const t = useTranslations('PageSearch');
   const plan = usePlan();
   const locked = (href: string) => {
@@ -120,7 +142,10 @@ export function PageSearch() {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
-        className="border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors"
+        className={cn(
+          'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
+          hideTrigger && 'hidden'
+        )}
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />
@@ -129,18 +154,19 @@ export function PageSearch() {
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>
-      <DialogContent className="gap-4 rounded-2xl p-5 sm:max-w-lg" initialFocus={input}>
-        <div className="pr-7">
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription className="mt-2 text-xs">{t('description')}</DialogDescription>
-        </div>
-        <Input
+      <DialogContent showCloseButton={false} className="top-[14vh] translate-y-0 gap-0 overflow-hidden rounded-[20px] p-0 sm:max-w-xl" initialFocus={input}>
+        <DialogTitle className="sr-only">{t('title')}</DialogTitle>
+        <DialogDescription className="sr-only">{t('description')}</DialogDescription>
+        {/* One large search field across the top, Spotlight style. */}
+        <div className="border-border/70 flex items-center gap-3 border-b px-4">
+          <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
+          <Input
           ref={input}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('placeholder')}
           aria-label={t('trigger')}
-          className="h-11"
+          className="h-14 flex-1 rounded-none border-0 bg-transparent px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px] dark:bg-transparent"
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'Enter') {
               const first = results.current?.querySelector<HTMLAnchorElement>('a');
@@ -151,12 +177,14 @@ export function PageSearch() {
               }
             }
           }}
-        />
+          />
+          <kbd className="text-muted-foreground border-border hidden shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold sm:inline">esc</kbd>
+        </div>
         <ul
           ref={results}
           aria-label={t('results')}
           aria-busy={server.loading}
-          className="-mx-1 max-h-[min(60dvh,440px)] overflow-y-auto px-1"
+          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2"
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             const links = Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
@@ -172,12 +200,13 @@ export function PageSearch() {
               {pages.map((page) => (
                 <li key={page.href}>
                   <Link href={page.href} aria-current={pathname === page.href ? 'page' : undefined} onClick={close} className={rowClass}>
-                    <span>
-                      {page.group !== 'workspace' && <span className="text-muted-foreground">{groupLabel(page.group)} · </span>}
+                    <Tile kind="pages" />
+                    <span className="min-w-0 flex-1 truncate font-medium">
                       {nav(page.labelKey)}
+                      {page.group !== 'workspace' && <span className="text-muted-foreground font-normal"> · {groupLabel(page.group)}</span>}
                       {locked(page.href) && <span className="ml-2"><UpgradePill /></span>}
                     </span>
-                    <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
+                    <ArrowUpRight className={rowArrow} />
                   </Link>
                 </li>
               ))}
@@ -188,13 +217,14 @@ export function PageSearch() {
               {server.data![group].map((item) => (
                 <li key={item.id}>
                   <Link href={item.href} onClick={close} className={rowClass}>
-                    <span className="min-w-0 flex-1 py-1.5">
-                      <span className="block truncate">{item.title || t('noName')}</span>
+                    <Tile kind={group} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{item.title || t('noName')}</span>
                       {itemMeta(group, item) && (
-                        <span className="text-muted-foreground block truncate text-xs">{itemMeta(group, item)}</span>
+                        <span className="text-muted-foreground block truncate text-[11px]">{itemMeta(group, item)}</span>
                       )}
                     </span>
-                    <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
+                    <ArrowUpRight className={rowArrow} />
                   </Link>
                 </li>
               ))}
@@ -203,7 +233,7 @@ export function PageSearch() {
           {server.loading && (
             <li role="status" aria-label={t('searching')} className="space-y-1 pt-3">
               {[0, 1, 2].map((n) => (
-                <div key={n} className="flex min-h-11 items-center gap-3 px-3 motion-safe:animate-pulse">
+                <div key={n} className="flex min-h-11 items-center gap-3 px-2.5 motion-safe:animate-pulse">
                   <div className="bg-muted h-3 flex-1 rounded" />
                   <div className="bg-muted h-3 w-12 rounded" />
                 </div>
@@ -223,8 +253,9 @@ export function PageSearch() {
               {creates.map((entry) => (
                 <li key={entry.key}>
                   <Link href={entry.href} onClick={close} className={rowClass}>
-                    <span>{t(`create.${entry.key}`)}</span>
-                    <Plus className="text-muted-foreground size-3.5 shrink-0" />
+                    <Tile kind="create" />
+                    <span className="min-w-0 flex-1 truncate font-medium">{t(`create.${entry.key}`)}</span>
+                    <ArrowUpRight className={rowArrow} />
                   </Link>
                 </li>
               ))}
@@ -236,6 +267,11 @@ export function PageSearch() {
             </li>
           )}
         </ul>
+        <div aria-hidden className="border-border/70 text-muted-foreground bg-muted/40 hidden items-center gap-4 border-t px-4 py-2 text-[11px] sm:flex">
+          <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↑</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↓</kbd></span>
+          <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↵</kbd></span>
+          <span className="ml-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
+        </div>
       </DialogContent>
     </Dialog>
   );
