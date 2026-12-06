@@ -1,13 +1,14 @@
 "use client";
 
-// Khaga Support: the in-product support messenger. The Support button at the bottom of the sidebar
-// (support-button.tsx) opens a panel beside it (about 380 x 640; full screen on a phone) with two tabs:
+// Khaga Support: the in-product support messenger. A round Khaga button at the bottom right on desktop
+// (support-button.tsx; Support in the menu drawer on phones) opens a panel just above it (about
+// 360 x 560; full screen on a phone) with two tabs:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga answers
 //             from the Bodhinox help first, then the team), "Search for help" over the help articles,
 //             and "Annotate this page".
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
-// The panel polls while it is open (no realtime channel); the Support button's dot shows unseen replies.
+// The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -31,6 +32,7 @@ import {
   MAX_ANNOTATIONS, buildReport, describeElement, findElement, loadAnnotations, saveAnnotations, selectorFor, storageKey,
   toSupportAnnotations, type Annotation,
 } from "./annotation-meta";
+import { SupportLauncher, launcherSpot } from "./support-button";
 import {
   supportApi, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportMessageView, type SupportThread,
 } from "./support-api";
@@ -116,24 +118,18 @@ export function KhagaSupport() {
 
   // Share the counts with the Support button.
   useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
-  // Each time the panel opens it starts on Home, beside the sidebar's Support button on desktop.
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  // Each time the panel opens it starts on Home.
   useEffect(() => {
-    if (!open) return;
-    /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the button opens it */
-    setView({ kind: "home" });
-    const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
-    const r = button?.getBoundingClientRect();
-    setAnchor(r && r.width > 0 && window.innerWidth >= 1024
-      ? { left: Math.round(r.right + 12), bottom: Math.max(16, Math.round(window.innerHeight - r.bottom)) }
-      : null);
-    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the view when the launcher opens the panel
+    if (open) setView({ kind: "home" });
   }, [open]);
-  useEffect(() => () => setSupport({ open: false }), []);
+  // The launcher hides while annotating.
+  useEffect(() => { setSupport({ annotating }); }, [annotating]);
+  useEffect(() => () => setSupport({ open: false, annotating: false }), []);
 
   const close = useCallback(() => {
     setOpen(false);
-    // Back to the Support button when it is on screen (on phones the drawer has closed).
+    // Back to the launcher when it is on screen (on phones the drawer has closed).
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
     if (button && button.getBoundingClientRect().width > 0) button.focus();
   }, [setOpen]);
@@ -150,21 +146,25 @@ export function KhagaSupport() {
 
   return (
     <>
+      <SupportLauncher />
       {open && (
         <div
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
-          style={anchor ? { left: anchor.left, bottom: anchor.bottom, height: `min(640px, calc(100dvh - ${anchor.bottom + 16}px))` } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            // Bottom left, beside the sidebar's Support button (left and bottom set from the button on desktop).
-            "inset-0 sm:inset-auto sm:bottom-4 sm:left-4 sm:h-[min(640px,calc(100dvh-32px))] sm:w-[380px] sm:origin-bottom-left sm:rounded-3xl",
-            "animate-in fade-in-0 duration-200 ease-out sm:zoom-in-95 sm:slide-in-from-bottom-2 motion-reduce:animate-none",
-            "sm:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] sm:ring-1 sm:ring-black/[0.06] dark:sm:ring-white/10",
+            // Full screen on phones; on desktop a compact card just above the bottom-right launcher.
+            "inset-0 lg:inset-auto lg:right-5 lg:w-[360px]",
+            launcherSpot(pathname) === "raised" ? "lg:bottom-[164px] lg:h-[min(560px,calc(100dvh-188px))]"
+              : launcherSpot(pathname) === "hidden" ? "lg:bottom-5 lg:h-[min(560px,calc(100dvh-40px))]"
+              : "lg:bottom-[92px] lg:h-[min(560px,calc(100dvh-116px))]",
+            " lg:origin-bottom-right lg:rounded-[22px]",
+            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-bottom-2 motion-reduce:animate-none",
+            "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
           {view.kind === "home" && (
@@ -331,19 +331,19 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
 
   return (
     <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="from-primary/25 via-primary/10 to-background bg-gradient-to-b px-5 pt-5 pb-16">
+      <div className="bg-[linear-gradient(160deg,rgb(0_113_227/0.22),rgb(0_113_227/0.08)_45%,rgb(242_138_36/0.12)_75%,var(--background))] px-5 pt-4 pb-12">
         <div className="flex items-center gap-2">
-          <KhagaIcon character="support" className="size-10" />
+          <KhagaIcon character="support" className="size-9" />
           <span className="flex-1" />
           <CloseButton onClose={onClose} light />
         </div>
-        <h2 className="mt-6 text-[26px] leading-tight font-semibold tracking-tight">
+        <h2 className="mt-4 text-[22px] leading-tight font-semibold tracking-tight">
           <span className="text-muted-foreground block">{firstName ? t("greeting", { name: firstName }) : t("greetingAnonymous")}</span>
           {t("headline")}
         </h2>
       </div>
 
-      <div className="-mt-10 flex flex-col gap-3 px-4 pb-4">
+      <div className="-mt-8 flex flex-col gap-2.5 px-3.5 pb-3.5">
         {recent && (
           <section className={cn(CARD, "p-1.5")} aria-label={t("recent")}>
             <h3 className="px-3 pt-2 text-[13px] font-semibold">{t("recent")}</h3>

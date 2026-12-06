@@ -21824,7 +21824,6 @@
     "title": "Khaga 지원",
     "open": "Khaga 지원",
     "button": "지원",
-    "buttonHint": "도움말, 가이드, 채팅",
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
     "close": "닫기",
     "tabsLabel": "Khaga 지원",

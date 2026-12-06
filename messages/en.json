@@ -21824,7 +21824,6 @@
     "title": "Khaga Support",
     "open": "Khaga Support",
     "button": "Support",
-    "buttonHint": "Help, guides and chat",
     "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
     "close": "Close",
     "tabsLabel": "Khaga Support",
