@@ -214,3 +214,13 @@ Where the build differs from the plan:
 - The step panel's ⋯ menu holds Set as first step and Delete. The canvas has no Duplicate yet.
 - The empty "Then" stub is a round dashed "+" for every output (the port's own label says what it is), not a "Next step" pill.
 - Tidy up doesn't run by itself on saved flows. Only a never-arranged flow is laid out (now left to right). Welcome menu keeps its saved positions until someone clicks Tidy up.
+- 4c24e7bd: with Preview open, a step panel pushes the phone left of the panel and the "+ Add step" button. The When line of a comment flow (fixed first step) has no "+", and a step inserted on a line links onward only where the private-reply rule allows.
+
+Not built yet (from the plan):
+- Preview is still its own toggle button in the header, not moved into the ⋯ menu.
+- Flow settings is not in ⋯ either, and the Live / status pill is unchanged.
+- At 1440 the header's channel pill shows only "⚠ Fix it". Its short text ("WhatsApp needs attention") shows from 80rem of header width.
+- The empty canvas still shows the dashed "Add your first step" card, not the tile card from the Simple builder.
+- "+" (stub, line or toolbar) opens the existing step list, not the Simple builder's tiles.
+- Ports don't take the colour of their line, and run counts look the same as before.
+- Inserting a step on a line takes 4 undo steps instead of 1.
