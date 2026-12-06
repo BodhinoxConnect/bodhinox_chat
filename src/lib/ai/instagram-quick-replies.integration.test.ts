@@ -21,6 +21,11 @@ import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { createFakeTransport, setAiTransportForTests } from './providers/fake';
 import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from './auto-reply';
 import { AgentError, getAgent, listAgents, pickAgentTx, updateAgent } from './agents';
+import { prepareInstagramAiReply, sendInstagramAiReply, sendInstagramAiTyping } from './instagram-send';
+import { loadInstagramTarget } from '@/lib/channels/sender';
+import { persistInstagramWebhook } from '@/lib/instagram/webhook';
+import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
+import { INSTAGRAM_ECHO_PAUSE_JOB, runEchoPauseCheck } from '@/lib/instagram/echo-pause';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -43,6 +48,7 @@ const igsid = `95${seed}`;
 const TITLES = ['See prices', 'Book a visit', 'Talk to us'];
 let owner: pg.Client;
 let agentId = '';
+const receipts: string[] = [];
 let thread = { conversation: '', contact: '', message: '', mid: '' };
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -82,6 +88,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI quick replies 
     if (owner) {
       await owner.query('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
+      if (receipts.length) {
+        await owner.query("DELETE FROM jobs WHERE type='instagram.webhook' AND payload->>'receiptId' = ANY($1::text[])", [receipts]);
+        await owner.query('DELETE FROM webhook_receipts WHERE id=ANY($1::uuid[])', [receipts]);
+      }
       await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
       await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[ownerAUser, memberA, ownerBUser]]);
       await owner.end();
@@ -164,5 +174,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI quick replies 
     expect(bots).toEqual([{ content_type: 'text', ai_generated: true, interactive_payload: { ig: { quick_replies: true }, quick_replies: TITLES } }]);
     expect((await owner.query("SELECT stage, status FROM inbound_action_steps WHERE account_id=$1 AND message_id=$2 AND stage LIKE 'ai_reply%' ORDER BY stage",
       [accountA, thread.message])).rows).toEqual([{ stage: 'ai_reply', status: 'completed' }, { stage: 'ai_reply_burst', status: 'completed' }]);
+  });
+
+  it('never leaves an external-echo row behind, so the app-reply pause never fires for the buttons or the typing indicator', async () => {
+    const igUser = `86${seed}`;
+    const deliverEcho = async (mid: string) => {
+      const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now(), messaging: [{ sender: { id: igUser }, recipient: { id: igsid },
+        timestamp: Date.now() - 1000, message: { mid, text: 'Answer', is_echo: true, quick_replies: [{ content_type: 'text', title: 'See prices', payload: 'ai-qr:1' }] } }] }] };
+      const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
+      receipts.push(receiptId);
+      await processInstagramWebhookJob({ receiptId });
+    };
+    const echoJobs = async (mid: string) => (await owner.query('SELECT payload FROM jobs WHERE type=$1 AND payload->>$2=$3',
+      [INSTAGRAM_ECHO_PAUSE_JOB, 'messageId', mid])).rows.map((r) => r.payload as Record<string, unknown>);
+    const externalEchoes = async () => (await owner.query(
+      "SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND interactive_payload->'ig'->>'external_echo'='true'", [thread.conversation])).rows[0].n;
+    const messageCount = async () => (await owner.query('SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1', [thread.conversation])).rows[0].n;
+    const mid = `mid.ai.race.${randomUUID()}`;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL, init?: RequestInit) => String(init?.body).includes('"sender_action"')
+      ? json(200, { recipient_id: igsid }) : json(200, { recipient_id: igsid, message_id: mid })));
+
+    // "typing..." is a sender action: Meta sends no message echo for it, and nothing is stored.
+    const before = await messageCount();
+    const target = await withTenant({ accountId: accountA, role: 'owner' }, (tx) => loadInstagramTarget(tx, accountA, thread.conversation), getWorkerPrisma());
+    expect(await sendInstagramAiTyping(target)).toBe(true);
+    expect(await messageCount()).toBe(before);
+
+    // The race: the echo of the answer-with-buttons is processed first (stored as an external echo, check queued) ...
+    await deliverEcho(mid);
+    const [job] = await echoJobs(mid);
+    expect(job).toBeTruthy();
+    expect(await externalEchoes()).toBe(1);
+    // ... then our sender stores its own row with the same message id, replacing the echo.
+    const prepared = await prepareInstagramAiReply(accountA, thread.conversation, 'Answer', { quickReplies: TITLES });
+    await sendInstagramAiReply(prepared);
+    expect(await externalEchoes()).toBe(0);
+    expect(await runEchoPauseCheck(accountA, job)).toBe('own_send');
+    expect((await owner.query('SELECT bot_paused FROM conversations WHERE id=$1', [thread.conversation])).rows[0].bot_paused).toBe(false);
+    const [row] = (await owner.query('SELECT sender_type, ai_generated, interactive_payload FROM messages WHERE conversation_id=$1 AND message_id=$2',
+      [thread.conversation, mid])).rows;
+    expect(row).toEqual({ sender_type: 'bot', ai_generated: true, interactive_payload: { ig: { quick_replies: true }, quick_replies: TITLES } });
+
+    // A redelivered echo after our row exists stores and queues nothing more.
+    await deliverEcho(mid);
+    expect(await echoJobs(mid)).toHaveLength(1);
+    expect(await externalEchoes()).toBe(0);
   });
 });
