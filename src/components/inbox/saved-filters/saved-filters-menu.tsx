@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, ChevronDown, Loader2, Trash2, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, Loader2, Settings2, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -109,30 +109,45 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
           {!iconOnly && <span className="truncate">{active ? active.name : t('views')}</span>}
           {!iconOnly && <ChevronDown className="size-3.5 shrink-0 opacity-60" />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="border-border bg-popover min-w-52">
+        {/* The panel's menu style: a small heading, each view with a round bookmark tile (accent and a
+            check on the one in use), then Save and Manage with their icons. */}
+        <DropdownMenuContent align="start" className="w-60 p-1.5">
+          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+            <Bookmark className="size-3" aria-hidden />
+            {t('views')}
+          </p>
           {!loaded ? (
             <div className="flex justify-center py-2">
-              <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
+              <Loader2 className="text-muted-foreground size-4 animate-spin" />
             </div>
           ) : views.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1.5 text-xs">{t('empty')}</p>
+            <p className="text-muted-foreground px-2 pb-1.5 text-[12px] leading-4">{t('empty')}</p>
           ) : (
-            views.map((view) => (
-              <DropdownMenuItem
-                key={view.id}
-                onClick={() => onApply(filtersInScope(view.filters, scope))}
-                className={cn('text-sm', active?.id === view.id ? 'text-primary' : 'text-popover-foreground')}
-              >
-                <span className="truncate">{view.name}</span>
-              </DropdownMenuItem>
-            ))
+            views.map((view) => {
+              const on = active?.id === view.id;
+              return (
+                <DropdownMenuItem
+                  key={view.id}
+                  onClick={() => onApply(filtersInScope(view.filters, scope))}
+                  className={cn('gap-2.5 text-[13px]', on && 'text-primary')}
+                >
+                  <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', on ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                    {on ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{view.name}</span>
+                  {on && <Check className="text-primary size-4" aria-hidden />}
+                </DropdownMenuItem>
+              );
+            })
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!canSave} onClick={openDialog} className="text-sm">
+          <DropdownMenuSeparator className="my-1.5" />
+          <DropdownMenuItem disabled={!canSave} onClick={openDialog} className="gap-2.5 text-[13px]">
+            <BookmarkPlus className="size-4" aria-hidden />
             {t('saveCurrent')}
           </DropdownMenuItem>
           {views.length > 0 && (
-            <DropdownMenuItem onClick={openDialog} className="text-sm">
+            <DropdownMenuItem onClick={openDialog} className="gap-2.5 text-[13px]">
+              <Settings2 className="size-4" aria-hidden />
               {t('manage')}
             </DropdownMenuItem>
           )}

@@ -454,6 +454,7 @@
       "needsAttention": "확인 필요",
       "views": "보기",
       "clearFilters": "필터 지우기",
+      "resetFilters": "초기화",
       "reminderTag": "{when}에 후속 조치",
       "activeChip": "활성",
       "windowLeft": "24시간 창 {time} 남음",
@@ -640,6 +641,8 @@
       "moreActions": "더보기",
       "interactiveMessage": "인터랙티브 메시지",
       "quickReplies": "빠른 답장",
+      "quickRepliesMove": "이동",
+      "quickRepliesInsert": "삽입",
       "quickRepliesSearch": "빠른 답장 검색",
       "quickRepliesNoMatch": "일치하는 빠른 답장이 없습니다.",
       "quickRepliesFavourites": "즐겨찾기",
@@ -753,6 +756,11 @@
       "cancelReply": "답장 취소"
     },
     "templatePicker": {
+      "allCategories": "전체",
+      "category": "템플릿 카테고리",
+      "noTemplateMatches": "일치하는 템플릿이 없습니다.",
+      "use": "사용",
+      "searchTemplates": "템플릿 검색",
       "sendTemplate": "템플릿 보내기",
       "fillPlaceholders": "이 템플릿을 렌더링하려면 자리표시자를 채워주세요. Meta는 모든 변수 값을 요구합니다.",
       "pickTemplate": "이 연락처에 보낼 승인된 WhatsApp 템플릿을 선택하세요.",
@@ -886,6 +894,12 @@
       "staffOnly": "팀에게만 보여요."
     },
     "sendForm": {
+      "buttonShort": "버튼",
+      "preview": "메시지",
+      "headerShort": "머리글(선택)",
+      "bodyShort": "메시지를 입력하세요…",
+      "footerShort": "바닥글(선택)",
+      "cancel": "취소",
       "title": "양식 보내기",
       "form": "양식",
       "pickForm": "게시된 양식 선택",
@@ -1023,6 +1037,12 @@
       "note": "메모(선택)",
       "notePlaceholder": "다시 확인할 내용",
       "noteTooLong": "메모는 {max}자 이내로 작성하세요.",
+      "clock": {
+        "date": "날짜",
+        "time": "시간",
+        "hour": "시",
+        "minute": "분"
+      },
       "presets": {
         "oneHour": "1시간 후",
         "threeHours": "3시간 후",
@@ -7020,6 +7040,12 @@
     "workspaceReadyBody": "워크스페이스 \"{name}\"이(가) 준비되었습니다.\n언제든지 여기에서 열 수 있습니다: {link}\n\n다음 단계:\n1. WhatsApp 번호를 연결하세요(설정 → WhatsApp).\n2. 메시지 템플릿 승인을 받으세요(WhatsApp → 템플릿).\n3. 팀을 초대하세요(설정 → 멤버).\n\n이 링크는 로그인 화면으로 이동하며, 워크스페이스 멤버만 열 수 있습니다."
   },
   "Notifications": {
+    "unreadCount": "읽지 않음 {count}개",
+    "expand": "알림 페이지 열기",
+    "seeAll": "모든 알림 보기",
+    "filters": "알림 필터",
+    "nothingHere": "표시할 항목이 없습니다",
+    "filter": {"all":"전체","unread":"읽지 않음","chats":"채팅","bookings":"예약","payments":"결제","alerts":"알림"},
     "title": "알림",
     "description": "다른 팀원이 나에게 배정한 대화가 여기에 표시됩니다.",
     "markAllRead": "모두 읽음으로 표시",
@@ -7186,6 +7212,12 @@
     "tabFeatures": "어시스턴트 기능"
   },
   "Interactive": {
+    "headerShort": "헤더",
+    "footerShort": "푸터",
+    "optional": "선택 사항",
+    "moreOptions": "머리글, 바닥글, 미디어",
+    "phoneBusiness": "내 비즈니스",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "답장 버튼",
     "list": "목록",
     "body": "본문",
@@ -10245,6 +10277,14 @@
         "numberHelp": "대화의 WhatsApp 번호에서 해당 번호에 연결된 카탈로그로 보냅니다. 24시간 대화 창이 열려 있어야 합니다."
       },
       "sendDialog": {
+        "messageLabel": "메시지",
+        "sections": "섹션",
+        "headerShort": "머리글",
+        "bodyShort": "메시지를 입력하세요…",
+        "bodyOptionalShort": "메시지 추가(선택)…",
+        "footerShort": "바닥글(선택)",
+        "sectionShort": "섹션 {n} 제목",
+        "removeProduct": "{name} 제거",
         "title": "상품 보내기",
         "description": "상품은 이 대화의 WhatsApp 번호에 연결된 카탈로그에서 가져옵니다.",
         "kindLabel": "보낼 내용",
@@ -19078,6 +19118,7 @@
       "dealNotFound": "이 워크스페이스에서 해당 리드를 찾을 수 없습니다"
     },
     "deal": {
+      "clearDate": "날짜 지우기",
       "saving": "저장 중…",
       "saved": "저장됨",
       "autosaveHint": "변경 사항은 바로 저장됩니다.",

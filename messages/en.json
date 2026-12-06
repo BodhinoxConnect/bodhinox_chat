@@ -454,6 +454,7 @@
       "needsAttention": "Needs attention",
       "views": "Views",
       "clearFilters": "Clear filters",
+      "resetFilters": "Reset",
       "reminderTag": "Follow up {when}",
       "activeChip": "Active",
       "windowLeft": "{time} left in the 24-hour window",
@@ -640,6 +641,8 @@
       "moreActions": "More",
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
+      "quickRepliesMove": "Move",
+      "quickRepliesInsert": "Insert",
       "quickRepliesSearch": "Search quick replies",
       "quickRepliesNoMatch": "No quick replies match.",
       "quickRepliesFavourites": "Favourites",
@@ -753,6 +756,11 @@
       "cancelReply": "Cancel reply"
     },
     "templatePicker": {
+      "allCategories": "All",
+      "category": "Template category",
+      "noTemplateMatches": "No templates match.",
+      "use": "Use",
+      "searchTemplates": "Search templates",
       "sendTemplate": "Send template",
       "fillPlaceholders": "Fill in the placeholders to render this template. Meta requires every variable to be set.",
       "pickTemplate": "Pick an approved WhatsApp template to send to this contact.",
@@ -886,6 +894,12 @@
       "staffOnly": "Only your team sees this."
     },
     "sendForm": {
+      "buttonShort": "Button",
+      "preview": "Message",
+      "headerShort": "Header (optional)",
+      "bodyShort": "Write the message…",
+      "footerShort": "Footer (optional)",
+      "cancel": "Cancel",
       "title": "Send a form",
       "form": "Form",
       "pickForm": "Pick a published form",
@@ -1023,6 +1037,12 @@
       "note": "Note (optional)",
       "notePlaceholder": "What to follow up on",
       "noteTooLong": "Keep the note under {max} characters.",
+      "clock": {
+        "date": "Date",
+        "time": "Time",
+        "hour": "Hour",
+        "minute": "Minute"
+      },
       "presets": {
         "oneHour": "In 1 hour",
         "threeHours": "In 3 hours",
@@ -7020,6 +7040,12 @@
     "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
   },
   "Notifications": {
+    "unreadCount": "{count} unread",
+    "expand": "Open the Notifications page",
+    "seeAll": "See all notifications",
+    "filters": "Filter notifications",
+    "nothingHere": "Nothing here",
+    "filter": {"all":"All","unread":"Unread","chats":"Chats","bookings":"Bookings","payments":"Payments","alerts":"Alerts"},
     "title": "Notifications",
     "description": "Conversations other teammates assign to you show up here.",
     "markAllRead": "Mark all as read",
@@ -7186,6 +7212,12 @@
     "tabFeatures": "Assistant features"
   },
   "Interactive": {
+    "headerShort": "Header",
+    "footerShort": "Footer",
+    "optional": "Optional",
+    "moreOptions": "Header, footer and media",
+    "phoneBusiness": "Your business",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "Reply buttons",
     "list": "List",
     "body": "Body",
@@ -10245,6 +10277,14 @@
         "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window."
       },
       "sendDialog": {
+        "messageLabel": "Message",
+        "sections": "Sections",
+        "headerShort": "Header",
+        "bodyShort": "Write the message…",
+        "bodyOptionalShort": "Add a message (optional)…",
+        "footerShort": "Footer (optional)",
+        "sectionShort": "Section {n} title",
+        "removeProduct": "Remove {name}",
         "title": "Send products",
         "description": "Products come from the catalogue linked to this chat's WhatsApp number.",
         "kindLabel": "What to send",
@@ -19078,6 +19118,7 @@
       "dealNotFound": "That lead was not found in this workspace"
     },
     "deal": {
+      "clearDate": "Clear date",
       "saving": "Saving…",
       "saved": "Saved",
       "autosaveHint": "Changes save as you go.",

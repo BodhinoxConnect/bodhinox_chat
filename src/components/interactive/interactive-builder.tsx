@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Minus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { OptionSelect } from '@/components/ui/option-select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -19,9 +19,35 @@ import {
   type InteractiveListPayload,
   type InteractiveMessagePayload,
 } from '@/lib/whatsapp/interactive';
-import { InteractivePreview } from './interactive-preview';
+import { InteractiveListSheet, InteractivePreview } from './interactive-preview';
+import { PhoneFrame } from '@/components/flows/phone-frame';
 import { InteractiveMediaEditor } from './interactive-media-editor';
 import { authFetch } from '@/lib/auth/client';
+
+// The Apple look: grouped inset lists (one rounded card, rows split by hairlines),
+// bare inputs inside the rows, a red minus to remove and a blue plus to add.
+const GROUP = 'bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl';
+const ROW = 'flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]';
+const BARE = 'h-10 min-w-0 flex-1 rounded-none border-0 !bg-transparent px-0 text-[13px] !shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:outline-none';
+const COUNT = 'text-muted-foreground/70 shrink-0 text-[11px] tabular-nums';
+const ADD_ROW = 'text-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.05] focus-visible:bg-black/[0.04] dark:focus-visible:bg-white/[0.05] flex h-10 w-full items-center gap-2.5 px-3 text-[13px] font-medium outline-none transition-colors';
+
+function RemoveDot({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label}
+      className="grid size-[18px] shrink-0 place-items-center rounded-full bg-red-500 text-white transition-opacity outline-none hover:opacity-85 focus-visible:ring-2 focus-visible:ring-red-500/50">
+      <Minus className="size-3" strokeWidth={3} aria-hidden />
+    </button>
+  );
+}
+
+function AddDot() {
+  return (
+    <span aria-hidden className="bg-primary text-primary-foreground grid size-[18px] shrink-0 place-items-center rounded-full">
+      <Plus className="size-3" strokeWidth={3} />
+    </span>
+  );
+}
 
 interface ActionOptions {
   automations: { id: string; name: string; is_active: boolean }[];
@@ -68,6 +94,11 @@ interface InteractiveBuilderProps {
   onChange: (payload: InteractiveMessagePayload) => void;
   /** Show the live WhatsApp-style preview beside the form. Default true. */
   showPreview?: boolean;
+  /**
+   * The simple layout (the inbox): the preview inside a phone beside the form, and the
+   * header, footer and media folded under "More options" until opened or in use.
+   */
+  phone?: { title: string; subtitle: string };
 }
 
 /**
@@ -81,6 +112,7 @@ export function InteractiveBuilder({
   value,
   onChange,
   showPreview = true,
+  phone,
 }: InteractiveBuilderProps) {
   const t = useTranslations('Interactive');
   const [advanced, setAdvanced] = useState(false);
@@ -156,8 +188,8 @@ export function InteractiveBuilder({
     <div className="@container">
       <div className="flex flex-col gap-4 @2xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          {/* Kind toggle */}
-          <div className="flex gap-2">
+          {/* Kind toggle: a segmented control. */}
+          <div role="tablist" className="bg-muted grid grid-cols-2 gap-0.5 rounded-xl p-1">
             <KindButton
               active={value.kind === 'buttons'}
               label={t('replyButtons')}
@@ -179,10 +211,66 @@ export function InteractiveBuilder({
               maxLength={INTERACTIVE_LIMITS.bodyMaxLength}
               onChange={(e) => setField({ body: e.target.value })}
               placeholder={t('bodyPlaceholder')}
-              className="bg-muted text-foreground min-h-20"
+              className="text-foreground min-h-20 rounded-2xl border-0 px-3 py-2.5 text-[13px] !bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] placeholder:text-muted-foreground"
             />
           </Field>
 
+          {/* Header, footer and media: shown inline, or (the simple layout) folded until needed. */}
+          {phone ? (
+            <details open={Boolean(value.header || value.footer || value.media) || undefined}
+              className="group/more bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] overflow-hidden rounded-2xl [&_summary::-webkit-details-marker]:hidden">
+              <summary className="hover:bg-black/[0.04] dark:hover:bg-white/[0.05] focus-visible:bg-black/[0.04] dark:focus-visible:bg-white/[0.05] flex h-10 cursor-pointer list-none items-center gap-2 px-3 text-[13px] font-medium transition-colors outline-none select-none">
+                <span className="min-w-0 flex-1 truncate">{t('moreOptions')}</span>
+                <ChevronRight className="text-muted-foreground size-4 transition-transform duration-150 group-open/more:rotate-90" aria-hidden />
+              </summary>
+              <div className="divide-border/60 border-border/60 divide-y border-t">
+                <label className={ROW}>
+                  <span className="text-muted-foreground w-20 shrink-0 text-[13px]">{t('headerShort')}</span>
+                  <Input
+                    value={value.header ?? ''}
+                    maxLength={INTERACTIVE_LIMITS.headerTextMaxLength}
+                    onChange={(e) => setField({ header: e.target.value })}
+                    placeholder={t('optional')}
+                    className={BARE}
+                  />
+                  <span className={COUNT}>{(value.header ?? '').length}/{INTERACTIVE_LIMITS.headerTextMaxLength}</span>
+                </label>
+                <label className={ROW}>
+                  <span className="text-muted-foreground w-20 shrink-0 text-[13px]">{t('footerShort')}</span>
+                  <Input
+                    value={value.footer ?? ''}
+                    maxLength={INTERACTIVE_LIMITS.footerMaxLength}
+                    onChange={(e) => setField({ footer: e.target.value })}
+                    placeholder={t('optional')}
+                    className={BARE}
+                  />
+                  <span className={COUNT}>{(value.footer ?? '').length}/{INTERACTIVE_LIMITS.footerMaxLength}</span>
+                </label>
+              </div>
+              <div className="border-border/60 flex flex-col gap-2 border-t p-2">
+
+              <InteractiveMediaEditor
+                value={value.media}
+                onChange={(media) => setField({ media })}
+              />
+              {value.media &&
+                (value.media.type === 'location' || value.kind === 'list') && (
+                  <p className="text-muted-foreground text-xs">
+                    {t('separateMediaHint')}
+                  </p>
+                )}
+              {value.kind === 'buttons' &&
+                value.media &&
+                value.media.type !== 'location' && (
+                  <p className="text-muted-foreground text-xs">
+                    {t('mediaHeaderHint')}
+                  </p>
+                )}
+
+              </div>
+            </details>
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-2">
             <Field
               label={t('header')}
@@ -192,7 +280,7 @@ export function InteractiveBuilder({
                 value={value.header ?? ''}
                 maxLength={INTERACTIVE_LIMITS.headerTextMaxLength}
                 onChange={(e) => setField({ header: e.target.value })}
-                className="bg-muted text-foreground"
+                className="bg-muted/60 text-foreground h-9 rounded-xl border-transparent text-[13px]"
               />
             </Field>
             <Field
@@ -203,7 +291,7 @@ export function InteractiveBuilder({
                 value={value.footer ?? ''}
                 maxLength={INTERACTIVE_LIMITS.footerMaxLength}
                 onChange={(e) => setField({ footer: e.target.value })}
-                className="bg-muted text-foreground"
+                className="bg-muted/60 text-foreground h-9 rounded-xl border-transparent text-[13px]"
               />
             </Field>
           </div>
@@ -226,6 +314,9 @@ export function InteractiveBuilder({
               </p>
             )}
 
+            </>
+          )}
+
           {value.kind === 'buttons' ? (
             <ButtonsEditor
               value={value}
@@ -242,8 +333,9 @@ export function InteractiveBuilder({
             <ListEditor value={value} onChange={onChange} advanced={advanced} />
           )}
 
-          <label className="text-muted-foreground flex items-center gap-2 text-xs">
-            <Checkbox
+          <label className={cn(GROUP, ROW, 'cursor-pointer')}>
+            <span className="min-w-0 flex-1 text-[13px]">{t('showIds')}</span>
+            <Switch
               checked={advanced}
               onCheckedChange={(checked) => {
                 if (checked && !needsOptions)
@@ -251,7 +343,6 @@ export function InteractiveBuilder({
                 setAdvanced(checked);
               }}
             />
-            {t('showIds')}
           </label>
 
           {!validation.ok && (
@@ -259,12 +350,38 @@ export function InteractiveBuilder({
           )}
         </div>
 
-        {showPreview && (
+        {showPreview && phone && (
+          // The phone, as in the Instagram tools: the message as the customer will see it.
+          <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[252px] @2xl:self-start">
+            <PhoneFrame channel="whatsapp" title={phone.title} subtitle={phone.subtitle}
+              className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]"
+              footerClassName="flex max-h-[55%] min-h-0 flex-col border-0 p-0"
+              footer={value.kind === 'list' ? <InteractiveListSheet payload={value} rowLabel={t('rowTitlePlaceholder')} /> : undefined}>
+              <InteractivePreview
+                payload={value}
+                labels={{
+                  body: t('previewBody'),
+                  button: t('previewButton'),
+                  menu: t('previewMenu'),
+                  link: t('openLink'),
+                  automation: t('existingAutomation'),
+                  flow: t('existingFlow'),
+                  location: t('mediaLocation'),
+                  file: t('mediaFile'),
+                  image: t('mediaImage'),
+                  video: t('mediaVideo'),
+                }}
+                targetNames={targetNames}
+              />
+            </PhoneFrame>
+          </div>
+        )}
+        {showPreview && !phone && (
           <div className="flex shrink-0 flex-col gap-1.5 @2xl:w-[280px]">
-            <span className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+            <span className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">
               {t('preview')}
             </span>
-            <div className="bg-muted/40 rounded-lg p-3">
+            <div className="bg-muted/60 rounded-2xl p-3">
               <InteractivePreview
                 payload={value}
                 labels={{
@@ -337,19 +454,17 @@ function ButtonsEditor({
 
   return (
     <div>
-      <label className="text-muted-foreground mb-2 block text-xs">
+      <label className="text-muted-foreground mb-1.5 block px-1 text-[11px] font-semibold tracking-wide uppercase">
         {t('buttonsCount', {
           count: buttons.length,
           max: INTERACTIVE_LIMITS.maxButtons,
         })}
       </label>
-      <div className="flex flex-col gap-2">
+      <div className={GROUP}>
         {buttons.map((b, i) => (
-          <div
-            key={i}
-            className="border-border bg-muted/40 flex min-w-0 flex-col gap-2 rounded-md border p-2"
-          >
-            <div className="flex min-w-0 items-center gap-2">
+          <div key={i} className="flex min-w-0 flex-col">
+            <div className={ROW}>
+              {buttons.length > 1 && <RemoveDot label={t('removeButton')} onClick={() => remove(i)} />}
               {advanced && (
                 <Input
                   value={b.id}
@@ -357,7 +472,7 @@ function ButtonsEditor({
                     update(i, { id: slugify(e.target.value, `btn_${i + 1}`) })
                   }
                   placeholder={t('idPlaceholder')}
-                  className="bg-muted w-28 font-mono text-xs"
+                  className="h-7 w-24 shrink-0 rounded-md border-0 !bg-card px-2 font-mono text-[11px] !shadow-none"
                 />
               )}
               <Input
@@ -365,26 +480,15 @@ function ButtonsEditor({
                 maxLength={INTERACTIVE_LIMITS.buttonTitleMaxLength}
                 onChange={(e) => update(i, { title: e.target.value })}
                 placeholder={t('buttonLabelPlaceholder')}
-                className="bg-muted flex-1"
+                className={BARE}
               />
-              <span className="text-muted-foreground w-10 shrink-0 text-right text-[10px]">
+              <span className={COUNT}>
                 {b.title.length}/{INTERACTIVE_LIMITS.buttonTitleMaxLength}
               </span>
-              {buttons.length > 1 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => remove(i)}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                  aria-label={t('removeButton')}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              )}
             </div>
             {advanced && (
-              <>
-                <div className="text-muted-foreground flex flex-col gap-1 text-xs">
+              <div className="flex flex-col gap-2 px-3 pb-3">
+                <div className="text-muted-foreground flex flex-col gap-1 text-[11px]">
                   <span aria-hidden>{t('buttonAction')}</span>
                   <OptionSelect
                     aria-label={t('buttonAction')}
@@ -493,21 +597,21 @@ function ButtonsEditor({
                       </>
                     );
                   })()}
-              </>
+              </div>
             )}
           </div>
         ))}
+        {buttons.length < INTERACTIVE_LIMITS.maxButtons && (
+          <button type="button" onClick={add} className={ADD_ROW}>
+            <AddDot />
+            {t('addButton')}
+          </button>
+        )}
       </div>
       {buttons.some((button) => button.action?.type === 'url') && (
-        <p className="text-muted-foreground mt-2 text-xs">
+        <p className="text-muted-foreground mt-1.5 px-1 text-[11px]">
           {t('urlButtonConstraint')}
         </p>
-      )}
-      {buttons.length < INTERACTIVE_LIMITS.maxButtons && (
-        <Button variant="ghost" size="sm" onClick={add} className="mt-2">
-          <Plus className="h-3.5 w-3.5" />
-          {t('addButton')}
-        </Button>
       )}
     </div>
   );
@@ -587,55 +691,47 @@ function ListEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      <Field
-        label={t('listButtonLabel')}
-        counter={`${value.button_label.length}/${INTERACTIVE_LIMITS.buttonTitleMaxLength}`}
-      >
+      <label className={cn(GROUP, ROW)}>
+        <span className="text-muted-foreground shrink-0 text-[13px]">{t('listButtonLabel')}</span>
         <Input
           value={value.button_label}
           maxLength={INTERACTIVE_LIMITS.buttonTitleMaxLength}
           onChange={(e) => onChange({ ...value, button_label: e.target.value })}
-          className="bg-muted text-foreground"
+          className={cn(BARE, 'text-right font-medium')}
         />
-      </Field>
+        <span className={COUNT}>{value.button_label.length}/{INTERACTIVE_LIMITS.buttonTitleMaxLength}</span>
+      </label>
 
-      <label className="text-muted-foreground block text-xs">
+      <p className="text-muted-foreground -mb-1.5 px-1 text-[11px] font-semibold tracking-wide uppercase">
         {t('rowsCount', {
           count: totalRows,
           max: INTERACTIVE_LIMITS.maxListRowsTotal,
         })}
-      </label>
+      </p>
 
       {sections.map((section, sIdx) => (
-        <div
-          key={sIdx}
-          className="border-border bg-muted/40 rounded-md border p-2"
-        >
-          <div className="mb-2 flex items-center gap-2">
+        <div key={sIdx} className="flex flex-col gap-1">
+          {/* The section title sits above its rows, like a grouped-list header. */}
+          <div className="flex items-center gap-2 px-1">
             <Input
               value={section.title ?? ''}
               onChange={(e) => updateSection(sIdx, { title: e.target.value })}
               placeholder={t('sectionTitlePlaceholder')}
-              className="bg-muted flex-1 text-xs"
+              aria-label={t('sectionTitlePlaceholder')}
+              className="text-muted-foreground placeholder:text-muted-foreground h-7 min-w-0 flex-1 rounded-md border-0 !bg-transparent px-1 text-[11px] font-semibold tracking-wide uppercase !shadow-none focus-visible:!bg-muted/60 focus-visible:ring-0"
             />
             {sections.length > 1 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => removeSection(sIdx)}
-                aria-label={t('removeSection')}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              <button type="button" onClick={() => removeSection(sIdx)}
+                className="text-[12px] font-medium text-red-500 outline-none hover:underline focus-visible:underline">
+                {t('removeSection')}
+              </button>
             )}
           </div>
-          <div className="flex flex-col gap-2">
+          <div className={GROUP}>
             {section.rows.map((row, rIdx) => (
-              <div
-                key={rIdx}
-                className="border-border bg-card rounded border p-2"
-              >
+              <div key={rIdx} className={cn(ROW, 'items-start py-1')}>
+                {totalRows > 1 && <span className="pt-2.5"><RemoveDot label={t('removeRow')} onClick={() => removeRow(sIdx, rIdx)} /></span>}
+                <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   {advanced && (
                     <Input
@@ -646,7 +742,7 @@ function ListEditor({
                         })
                       }
                       placeholder={t('idPlaceholder')}
-                      className="bg-muted w-24 font-mono text-xs"
+                      className="h-7 w-24 shrink-0 rounded-md border-0 !bg-card px-2 font-mono text-[11px] !shadow-none"
                     />
                   )}
                   <Input
@@ -656,23 +752,11 @@ function ListEditor({
                       updateRow(sIdx, rIdx, { title: e.target.value })
                     }
                     placeholder={t('rowTitlePlaceholder')}
-                    className="bg-muted flex-1"
+                    className={cn(BARE, 'h-8 font-medium')}
                   />
-                  <span className="text-muted-foreground w-10 shrink-0 text-right text-[10px]">
-                    {row.title.length}/
-                    {INTERACTIVE_LIMITS.listRowTitleMaxLength}
+                  <span className={COUNT}>
+                    {row.title.length}/{INTERACTIVE_LIMITS.listRowTitleMaxLength}
                   </span>
-                  {totalRows > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeRow(sIdx, rIdx)}
-                      aria-label={t('removeRow')}
-                      className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
                 </div>
                 <Input
                   value={row.description ?? ''}
@@ -681,28 +765,24 @@ function ListEditor({
                     updateRow(sIdx, rIdx, { description: e.target.value })
                   }
                   placeholder={t('rowDescriptionPlaceholder')}
-                  className="bg-muted mt-2 text-xs"
+                  className={cn(BARE, 'text-muted-foreground -mt-1 h-7 text-[12px]')}
                 />
+                </div>
               </div>
             ))}
+            {totalRows < INTERACTIVE_LIMITS.maxListRowsTotal && (
+              <button type="button" onClick={() => addRow(sIdx)} className={ADD_ROW}>
+                <AddDot />
+                {t('addRow')}
+              </button>
+            )}
           </div>
-          {totalRows < INTERACTIVE_LIMITS.maxListRowsTotal && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => addRow(sIdx)}
-              className="mt-2"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t('addRow')}
-            </Button>
-          )}
         </div>
       ))}
 
       {sections.length < INTERACTIVE_LIMITS.maxListSections &&
         totalRows < INTERACTIVE_LIMITS.maxListRowsTotal && (
-          <Button variant="ghost" size="sm" onClick={addSection}>
+          <Button variant="ghost" size="sm" onClick={addSection} className="text-primary hover:bg-primary/10 hover:text-primary self-start rounded-full">
             <Plus className="h-3.5 w-3.5" />
             {t('addSection')}
           </Button>
@@ -728,11 +808,13 @@ function KindButton({
     <button
       type="button"
       onClick={onClick}
+      role="tab"
+      aria-selected={active}
       className={cn(
-        'flex-1 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
+        'h-8 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
         active
-          ? 'border-primary bg-primary/10 text-primary'
-          : 'border-border bg-muted text-muted-foreground hover:text-foreground'
+          ? 'bg-card text-foreground shadow-sm'
+          : 'text-muted-foreground hover:text-foreground'
       )}
     >
       {label}
@@ -751,10 +833,10 @@ function Field({
 }) {
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <label className="text-muted-foreground text-xs">{label}</label>
+      <div className="mb-1 flex items-center justify-between px-1">
+        <label className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</label>
         {counter && (
-          <span className="text-muted-foreground text-[10px]">{counter}</span>
+          <span className="text-muted-foreground/70 text-[11px] tabular-nums">{counter}</span>
         )}
       </div>
       {children}

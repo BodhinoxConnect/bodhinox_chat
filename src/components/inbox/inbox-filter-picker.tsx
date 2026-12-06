@@ -154,7 +154,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
         </div>
         <div className="flex h-72">
           {!matches && (
-            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-r p-1.5 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin] sm:w-44">
+            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-r p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
                 const count = c.options.filter((o) => o.selected && !o.reset).length;
@@ -182,7 +182,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
               })}
             </ul>
           )}
-          <ul className="min-w-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+          <ul className="min-w-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 slim-scroll">
             {list.length === 0 && <li className="text-muted-foreground px-3 py-6 text-center text-sm">{t('noFilterMatches')}</li>}
             {list.map((option, index) => (
               <li key={`${option.section ?? ''}-${option.id}`}>

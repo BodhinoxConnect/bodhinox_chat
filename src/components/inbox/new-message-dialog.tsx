@@ -302,7 +302,7 @@ export function NewMessageDialog({
               </div>
             )}
 
-            <div role="listbox" aria-label={t("contact")} className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+            <div role="listbox" aria-label={t("contact")} className="min-h-0 flex-1 overflow-y-auto p-2 slim-scroll">
               {searching && contacts.length === 0 ? (
                 <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">{t("searching")}</p>
               ) : contacts.length === 0 ? (

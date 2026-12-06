@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, CalendarClock, Clock, Loader2, X } from "lucide-react";
+import { BellRing, CalendarClock, CalendarDays, Clock, Loader2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "./panel-icon";
+import { TimeWheels } from "./time-wheels";
+import { MonthCalendar } from "./month-calendar";
 import {
   Dialog,
   DialogContent,
@@ -279,6 +281,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // The calendar or the time wheels, one at a time, inside the dialog.
+  const [picker, setPicker] = useState<"date" | "time" | null>(null);
 
   // Each opening starts an hour from now with an empty note.
   const [openedFor, setOpenedFor] = useState<string | null>(null);
@@ -288,6 +292,7 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
     if (openKey) {
       setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour")));
       setNote(reminder?.note ?? "");
+      setPicker(null);
     }
   }
 
@@ -326,21 +331,27 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   const pickedLabel = picked && !Number.isNaN(picked.getTime())
     ? format.dateTime(picked, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
     : null;
+  const pickedDay = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { weekday: "short", month: "short", day: "numeric", year: picked.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—";
+  const pickerButton = (open: boolean) => cn(
+    "inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm tabular-nums ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    open ? "bg-primary/8 text-primary ring-primary/40" : "bg-muted/70 hover:bg-muted ring-transparent"
+  );
+  const pickedTime = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { hour: "numeric", minute: "2-digit" }) : "—";
   const field = "bg-muted/70 focus-visible:bg-card mt-1.5 rounded-xl border-transparent shadow-none";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 sm:max-w-[420px]">
+      <DialogContent className="gap-2.5 sm:max-w-[420px]">
         <DialogHeader className="flex-row items-center gap-3">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
             <BellRing className="size-5" />
           </span>
           <div className="min-w-0">
             <DialogTitle>{reminder ? t("changeTitle") : t("title")}</DialogTitle>
-            <p aria-live="polite" className="text-muted-foreground mt-1 truncate text-[13px] tabular-nums">{pickedLabel ?? "—"}</p>
+            <p aria-live="polite" className="text-muted-foreground mt-0.5 truncate text-[13px] tabular-nums">{pickedLabel ?? "—"}</p>
           </div>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {/* Quick picks as tiles: the name, then the time it means; the one in use is highlighted. */}
           <div role="group" aria-label={t("remindAt")} className="grid grid-cols-2 gap-2">
             {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => {
@@ -353,32 +364,56 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
                   aria-pressed={on}
                   onClick={() => setWhen(toLocalInput(at))}
                   className={cn(
-                    "rounded-xl px-3 py-2.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
+                    "rounded-xl px-3 py-1.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
                     on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
                   )}
                 >
                   <span className={cn("block text-[13px] font-semibold", on && "text-primary")}>{t(`presets.${p}`)}</span>
-                  <span className="text-muted-foreground mt-0.5 block text-[11px] tabular-nums">
+                  <span className="text-muted-foreground block text-[11px] tabular-nums">
                     {format.dateTime(at, p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" })}
                   </span>
                 </button>
               );
             })}
           </div>
-          <label className="block text-[12px] font-semibold">
-            {t("remindAt")}
-            <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(field, "h-10 font-normal tabular-nums")} />
-          </label>
+          {/* Or any day and time: the date on a calendar, the time on wheels. */}
+          <div role="group" aria-label={t("remindAt")}>
+            <p className="text-[12px] font-semibold">{t("remindAt")}</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <button type="button" aria-expanded={picker === "date"} aria-label={`${t("clock.date")}: ${pickedDay}`}
+                onClick={() => setPicker((v) => (v === "date" ? null : "date"))}
+                className={cn(pickerButton(picker === "date"), "min-w-0 flex-1 basis-36 justify-start")}>
+                <CalendarDays className="size-4 shrink-0 opacity-70" aria-hidden />
+                <span className="truncate">{pickedDay}</span>
+              </button>
+              <button type="button" aria-expanded={picker === "time"} aria-label={`${t("clock.time")}: ${pickedTime}`}
+                onClick={() => setPicker((v) => (v === "time" ? null : "time"))}
+                className={cn(pickerButton(picker === "time"), "grow justify-center sm:grow-0")}>
+                <Clock className="size-4 shrink-0 opacity-70" aria-hidden />
+                {pickedTime}
+              </button>
+            </div>
+            {/* The calendar opens right here in the dialog, under the date and time. */}
+            {picker === "date" && (
+              <MonthCalendar className="mt-1.5" value={when.slice(0, 10)} min={toLocalInput(new Date()).slice(0, 10)}
+                onChange={(day) => setWhen(`${day}T${when.slice(11, 16) || "09:00"}`)} />
+            )}
+            {/* The time wheels open right here in the dialog, under the date and time. */}
+            {picker === "time" && (
+              <TimeWheels className="mt-1.5" value={when.slice(11, 16)}
+                onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date()).slice(0, 10)}T${time}`)} />
+            )}
+          </div>
           <label className="block text-[12px] font-semibold">
             {t("note")}
-            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")} rows={2}
-              onChange={(e) => setNote(e.target.value)} className={cn(field, "min-h-16 resize-none font-normal")} />
+            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")} rows={1}
+              onChange={(e) => setNote(e.target.value)} className={cn(field, "field-sizing-content min-h-10 max-h-32 resize-none py-2 font-normal")} />
           </label>
         </div>
-        <DialogFooter className="items-center gap-2 sm:gap-2">
-          {!reminder && <p className="text-muted-foreground mr-auto text-[11px] leading-4 sm:max-w-44">{t("snoozeHelp")}</p>}
+        <DialogFooter className="min-w-0 items-stretch gap-2 py-3 sm:items-center sm:gap-2">
+          {!reminder && <p id="reminder-snooze-help" className="sr-only">{t("snoozeHelp")}</p>}
           {!reminder && (
-            <Button type="button" variant="outline" className="rounded-full" disabled={busy || !when} onClick={() => void save("snooze")}>
+            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !when} onClick={() => void save("snooze")}>
               <Clock className="size-4" aria-hidden />
               {t("snooze")}
             </Button>

@@ -84,6 +84,7 @@ import {
   Clock,
   Hand,
   UserMinus,
+  Settings2,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
@@ -1765,7 +1766,7 @@ export function MessageThread({
                 Resolve and Assign sit in the header; the chat updates live, so there is no Refresh. */}
             <DropdownMenuContent
               align="end"
-              className="border-border bg-popover w-64 p-1.5 [scrollbar-width:thin] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
+              className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
               {(folders || canSendMessages) && (
                 <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
@@ -1830,7 +1831,7 @@ export function MessageThread({
                         <span className="text-muted-foreground text-xs tabular-nums">{conversationLabels?.size}</span>
                       )}
                     </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto [scrollbar-width:thin]">
+                    <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto slim-scroll">
                       {folders.labels.map((label) => {
                         const on = conversationLabels?.has(label.id) ?? false;
                         return (
@@ -1934,17 +1935,30 @@ export function MessageThread({
                     {t('resumeLater')}
                     <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="border-border bg-popover">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-muted-foreground text-xs">{t('resumeLaterLabel')}</DropdownMenuLabel>
+                  {/* The same layout as the panel's Automation menu: a heading, the lengths as a
+                      two-column grid of tiles with "Until I resume" across the bottom, then settings. */}
+                  <DropdownMenuContent align="end" className="w-64 p-1.5">
+                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+                      <Clock className="size-3.5" aria-hidden />
+                      {t('resumeLaterLabel')}
+                    </p>
+                    <DropdownMenuGroup className="grid grid-cols-2 gap-1">
                       {PAUSE_MINUTES_CHOICES.map((minutes) => (
-                        <DropdownMenuItem key={String(minutes)} className="text-sm" onClick={() => void setAutomation(true, minutes)}>
+                        <DropdownMenuItem
+                          key={String(minutes)}
+                          onClick={() => void setAutomation(true, minutes)}
+                          className={cn(
+                            'bg-muted/60 hover:bg-muted min-h-8 justify-center rounded-lg px-2 text-[13px] font-medium tabular-nums',
+                            minutes === null && 'col-span-2'
+                          )}
+                        >
                           {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-sm" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                    <DropdownMenuSeparator className="my-1.5" />
+                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                      <Settings2 aria-hidden />
                       {t('resumeDefaultSetting')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>

@@ -454,6 +454,7 @@
       "needsAttention": "Requieren atención",
       "views": "Vistas",
       "clearFilters": "Quitar filtros",
+      "resetFilters": "Restablecer",
       "reminderTag": "Seguimiento: {when}",
       "activeChip": "Activos",
       "windowLeft": "Quedan {time} en la ventana de 24 horas",
@@ -640,6 +641,8 @@
       "moreActions": "Más",
       "interactiveMessage": "Mensaje interactivo",
       "quickReplies": "Respuestas rápidas",
+      "quickRepliesMove": "Mover",
+      "quickRepliesInsert": "Insertar",
       "quickRepliesSearch": "Buscar respuestas rápidas",
       "quickRepliesNoMatch": "Ninguna respuesta rápida coincide.",
       "quickRepliesFavourites": "Favoritas",
@@ -753,6 +756,11 @@
       "cancelReply": "Cancelar respuesta"
     },
     "templatePicker": {
+      "allCategories": "Todas",
+      "category": "Categoría de la plantilla",
+      "noTemplateMatches": "Ninguna plantilla coincide.",
+      "use": "Usar",
+      "searchTemplates": "Buscar plantillas",
       "sendTemplate": "Enviar plantilla",
       "fillPlaceholders": "Completa las variables para renderizar esta plantilla. Meta exige que todas las variables estén definidas.",
       "pickTemplate": "Elige una plantilla aprobada de WhatsApp para enviar a este contacto.",
@@ -886,6 +894,12 @@
       "staffOnly": "Solo tu equipo ve esto."
     },
     "sendForm": {
+      "buttonShort": "Botón",
+      "preview": "Mensaje",
+      "headerShort": "Encabezado (opcional)",
+      "bodyShort": "Escribe el mensaje…",
+      "footerShort": "Pie (opcional)",
+      "cancel": "Cancelar",
       "title": "Enviar un formulario",
       "form": "Formulario",
       "pickForm": "Elige un formulario publicado",
@@ -1023,6 +1037,12 @@
       "note": "Nota (opcional)",
       "notePlaceholder": "Qué debes retomar",
       "noteTooLong": "Mantén la nota por debajo de {max} caracteres.",
+      "clock": {
+        "date": "Fecha",
+        "time": "Hora",
+        "hour": "Hora",
+        "minute": "Minuto"
+      },
       "presets": {
         "oneHour": "En 1 hora",
         "threeHours": "En 3 horas",
@@ -7020,6 +7040,12 @@
     "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo."
   },
   "Notifications": {
+    "unreadCount": "{count} sin leer",
+    "expand": "Abrir la página de notificaciones",
+    "seeAll": "Ver todas las notificaciones",
+    "filters": "Filtrar notificaciones",
+    "nothingHere": "No hay nada aquí",
+    "filter": {"all":"Todas","unread":"No leídas","chats":"Chats","bookings":"Reservas","payments":"Pagos","alerts":"Alertas"},
     "title": "Notificaciones",
     "description": "Las conversaciones que otros compañeros te asignan aparecen aquí.",
     "markAllRead": "Marcar todas como leídas",
@@ -7186,6 +7212,12 @@
     "tabFeatures": "Funciones del asistente"
   },
   "Interactive": {
+    "headerShort": "Encabezado",
+    "footerShort": "Pie",
+    "optional": "Opcional",
+    "moreOptions": "Encabezado, pie y multimedia",
+    "phoneBusiness": "Tu negocio",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "Botones de respuesta",
     "list": "Lista",
     "body": "Cuerpo",
@@ -10245,6 +10277,14 @@
         "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta."
       },
       "sendDialog": {
+        "messageLabel": "Mensaje",
+        "sections": "Secciones",
+        "headerShort": "Encabezado",
+        "bodyShort": "Escribe el mensaje…",
+        "bodyOptionalShort": "Añade un mensaje (opcional)…",
+        "footerShort": "Pie (opcional)",
+        "sectionShort": "Título de la sección {n}",
+        "removeProduct": "Quitar {name}",
         "title": "Enviar productos",
         "description": "Los productos vienen del catálogo vinculado al número de WhatsApp de este chat.",
         "kindLabel": "Qué enviar",
@@ -19078,6 +19118,7 @@
       "dealNotFound": "No se encontró ese lead en este espacio de trabajo"
     },
     "deal": {
+      "clearDate": "Borrar fecha",
       "saving": "Guardando…",
       "saved": "Guardado",
       "autosaveHint": "Los cambios se guardan al momento.",

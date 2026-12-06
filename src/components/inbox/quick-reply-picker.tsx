@@ -1,8 +1,8 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 
-import { useEffect, useState } from "react";
-import { Loader2, MessageSquare, Search, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { CornerDownLeft, Loader2, MessageSquare, Search, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -45,8 +45,24 @@ export function QuickReplyPicker({
     qr.kind === "interactive" && qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : (qr.content_text ?? "");
   const q = query.trim().toLowerCase();
   const shown = q ? sorted.filter((qr) => `${qr.title} ${previewOf(qr)}`.toLowerCase().includes(q)) : sorted;
+  // Spotlight-style: one row is active (↑ ↓ or the pointer moves it) and Enter inserts it.
+  const [active, setActive] = useState(0);
+  const current = Math.min(active, Math.max(shown.length - 1, 0));
+  const list = useRef<HTMLUListElement>(null);
+  const move = (by: number) => {
+    if (shown.length === 0) return;
+    const next = (current + by + shown.length) % shown.length;
+    setActive(next);
+    list.current?.querySelector(`[data-qr-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      move(event.key === "ArrowDown" ? 1 : -1);
+    }
+  };
   const close = (next: boolean) => {
-    if (!next) setQuery("");
+    if (!next) { setQuery(""); setActive(0); }
     onOpenChange(next);
   };
   const pick = (qr: QuickReply) => {
@@ -79,29 +95,34 @@ export function QuickReplyPicker({
       {/* The same shape as the other inbox pickers: one large search, then the list. */}
       <DialogContent
         showCloseButton={false}
-        className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
+        className="top-[12vh] flex max-h-[min(76vh,560px)]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
       >
         <DialogTitle className="sr-only">{t("quickReplies")}</DialogTitle>
         <form
-          className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4"
+          className="border-border/70 flex h-13 shrink-0 items-center gap-2.5 border-b px-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (shown[0]) pick(shown[0]);
+            if (shown[current]) pick(shown[current]);
           }}
         >
-          <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
+          <Search className="text-muted-foreground size-[18px] shrink-0" aria-hidden />
           <input
             type="search"
             autoFocus
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+            onKeyDown={onSearchKey}
+            role="combobox"
+            aria-expanded
+            aria-controls="quick-reply-list"
+            aria-activedescendant={shown[current] ? `quick-reply-${shown[current].id}` : undefined}
             placeholder={t("quickRepliesSearch")}
             aria-label={t("quickRepliesSearch")}
             className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none! [&::-webkit-search-cancel-button]:hidden"
           />
-          <kbd className="border-border text-muted-foreground hidden shrink-0 rounded-md border px-1.5 py-0.5 font-sans text-[11px] sm:inline">Esc</kbd>
+          <kbd className="bg-muted text-muted-foreground hidden shrink-0 rounded-md px-1.5 py-0.5 font-sans text-[11px] font-medium sm:inline">Esc</kbd>
         </form>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
           {loading ? (
             <div className="flex justify-center py-10">
               <Loader2 className="text-muted-foreground size-5 animate-spin" aria-hidden />
@@ -111,7 +132,7 @@ export function QuickReplyPicker({
           ) : shown.length === 0 ? (
             <p className="text-muted-foreground py-10 text-center text-sm">{t("quickRepliesNoMatch")}</p>
           ) : (
-            <ul className="flex flex-col gap-0.5">
+            <ul ref={list} id="quick-reply-list" role="listbox" aria-label={t("quickReplies")} className="flex flex-col">
               {shown.map((qr, index) => {
                 const favourite = favourites.has(qr.id);
                 const prevFavourite = index > 0 && favourites.has(shown[index - 1].id);
@@ -123,32 +144,43 @@ export function QuickReplyPicker({
                       : t("quickRepliesAll")
                     : null;
                 return (
-                  <li key={qr.id}>
+                  <li key={qr.id} role="presentation">
                     {heading && (
-                      <p className="text-muted-foreground px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">{heading}</p>
+                      <p role="presentation" className={cn("text-muted-foreground px-2.5 pb-1 text-[11px] font-semibold tracking-wide uppercase", index === 0 ? "pt-1" : "pt-3")}>{heading}</p>
                     )}
-                    <div className="group hover:bg-muted flex items-start gap-1 rounded-xl pr-1.5 transition-colors duration-150">
+                    <div
+                      data-qr-index={index}
+                      data-active={index === current || undefined}
+                      onPointerMove={() => index !== current && setActive(index)}
+                      className="group data-active:bg-muted flex items-center gap-1 rounded-xl pr-1.5 transition-colors duration-100"
+                    >
                       <button
                         type="button"
+                        id={`quick-reply-${qr.id}`}
+                        role="option"
+                        aria-selected={index === current}
+                        tabIndex={-1}
                         onClick={() => pick(qr)}
-                        className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2"
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none"
                       >
                         <PanelIcon
                           icon={qr.kind === "interactive" ? Zap : MessageSquare}
                           tone={qr.kind === "interactive" ? "violet" : "blue"}
-                          className="mt-0.5 size-8 rounded-lg"
+                          className="size-8 rounded-[10px]"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="text-foreground block truncate text-sm font-medium">{qr.title}</span>
-                          <span className="text-muted-foreground line-clamp-2 text-xs break-words">{previewOf(qr)}</span>
+                          <span className="text-foreground block truncate text-[13.5px] leading-5 font-medium">{qr.title}</span>
+                          <span className="text-muted-foreground block truncate text-[12px] leading-4">{previewOf(qr)}</span>
                         </span>
                       </button>
+                      {/* The active row shows ↵ (Enter inserts it); a starred row keeps its star. */}
+                      <CornerDownLeft className="text-muted-foreground hidden size-3.5 shrink-0 group-data-active:block" aria-hidden />
                       {canSendMessages && (
                         <FavouriteToggle
                           favourite={favourite}
                           title={qr.title}
                           onToggle={(next) => void setFavourite(qr.id, next)}
-                          className={cn("mt-2.5", !favourite && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+                          className={cn("rounded-full", !favourite && "opacity-0 group-hover:opacity-100 group-data-active:opacity-100 focus-visible:opacity-100")}
                         />
                       )}
                     </div>
@@ -158,6 +190,13 @@ export function QuickReplyPicker({
             </ul>
           )}
         </div>
+        {/* Keyboard hints, as in Spotlight. */}
+        {shown.length > 0 && (
+          <div aria-hidden className="border-border/70 text-muted-foreground hidden h-9 shrink-0 items-center gap-3 border-t px-4 text-[11px] sm:flex">
+            <span className="flex items-center gap-1"><kbd className="bg-muted rounded px-1 font-sans font-medium">↑</kbd><kbd className="bg-muted rounded px-1 font-sans font-medium">↓</kbd>{t("quickRepliesMove")}</span>
+            <span className="flex items-center gap-1"><kbd className="bg-muted rounded px-1 font-sans font-medium">↵</kbd>{t("quickRepliesInsert")}</span>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

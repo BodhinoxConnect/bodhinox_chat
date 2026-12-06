@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
-import { Bell, ChevronRight, Menu } from 'lucide-react';
+import { ChevronRight, Menu } from 'lucide-react';
+import { NotificationsBell } from '@/components/notifications/notifications-panel';
 import { AccountMenu } from '@/components/layout/account-menu';
 import { HeaderSlot, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
@@ -77,19 +78,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
         <PageSearch hideTrigger={hasHeaderSlot(pathname)} />
-        <Link
-          href="/notifications"
-          aria-label={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
+        <NotificationsBell
+          ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground relative flex h-9 w-9 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors"
-        >
-          <Bell className="h-[18px] w-[18px]" />
-          {unreadNotifications > 0 && (
-            <span className="bg-primary text-primary-foreground ring-card absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
-              {unreadNotifications > 9 ? '9+' : unreadNotifications}
-            </span>
-          )}
-        </Link>
+        />
         {/* Light / dark and the account menu sit in the top bar at every size. */}
         <ModeToggle />
 

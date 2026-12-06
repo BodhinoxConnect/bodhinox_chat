@@ -1,5 +1,6 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
+import { useAuth } from "@/hooks/use-auth";
 
 import {
   useState,
@@ -318,6 +319,8 @@ export function MessageComposer({
 
   // Interactive-message builder dialog + quick-reply picker.
   const [interactiveOpen, setInteractiveOpen] = useState(false);
+  const { account } = useAuth();
+  const tInteractive = useTranslations("Interactive");
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
   const [savingQuickReply, setSavingQuickReply] = useState(false);
@@ -1086,7 +1089,7 @@ export function MessageComposer({
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             {/* Grouped by what the agent wants to do; each action has its own coloured tile. */}
-            <DropdownMenuContent align="start" className="w-64 border-border bg-popover p-1.5 [scrollbar-width:thin] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1">
+            <DropdownMenuContent align="start" className="w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1">
               <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
               {!isInstagram && (
@@ -1256,19 +1259,24 @@ export function MessageComposer({
 
       {/* Interactive-message builder dialog. */}
       <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{t("interactiveMessage")}</DialogTitle>
+        <DialogContent className="gap-3 sm:max-w-3xl">
+          <DialogHeader className="flex-row items-center gap-3 pr-8">
+            <span className="bg-violet-500/12 grid size-9 shrink-0 place-items-center rounded-xl text-violet-600 dark:text-violet-400" aria-hidden>
+              <Zap className="size-[18px]" />
+            </span>
+            <DialogTitle className="text-[15px] font-semibold">{t("interactiveMessage")}</DialogTitle>
           </DialogHeader>
-          <div className="max-h-[70vh] overflow-y-auto">
+          <div className="-mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1">
             <InteractiveBuilder
               value={interactivePayload}
               onChange={setInteractivePayload}
+              phone={{ title: account?.name || tInteractive("phoneBusiness"), subtitle: tInteractive("phoneSubtitle") }}
             />
           </div>
           <DialogFooter>
             <Button
               variant="outline"
+              className="rounded-full"
               disabled={savingQuickReply}
               onClick={saveAsQuickReply}
             >
@@ -1279,7 +1287,7 @@ export function MessageComposer({
               )}
               {t("saveAsQuickReply")}
             </Button>
-            <Button onClick={sendInteractive}>
+            <Button className="rounded-full" onClick={sendInteractive}>
               <Send className="mr-1 h-4 w-4" />
               {t("send")}
             </Button>

@@ -7,17 +7,18 @@
  */
 
 import { useEffect, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { ClipboardList, Loader2, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { authFetch } from "@/lib/auth/client";
+import { useAuth } from "@/hooks/use-auth";
+import { PhoneFrame } from "@/components/flows/phone-frame";
+import { InteractivePreview } from "@/components/interactive/interactive-preview";
+import { cn } from "@/lib/utils";
 
 const CTA_MAX = 30;
 const BODY_MAX = 1024;
@@ -49,6 +50,8 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   conversationId: string;
 }) {
   const t = useTranslations("Inbox.sendForm");
+  const tI = useTranslations("Interactive");
+  const { account } = useAuth();
   const [forms, setForms] = useState<PublishedForm[] | null>(null);
   const [formId, setFormId] = useState("");
   const [body, setBody] = useState("");
@@ -112,44 +115,99 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
     }
   };
 
+  // Left: the form and the message as grouped rows (header, message, footer, button).
+  // Right: a phone showing the message as the customer will see it, with the button
+  // that opens the form under it. Each field keeps its full label (with its limit) for
+  // screen readers; the message shows how many characters are left.
+  const row = "flex min-h-10 items-center gap-2.5 px-3 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]";
+  const rowLabel = "text-muted-foreground w-20 shrink-0 text-[13px]";
+  const bare = "h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground";
+  const count = "text-muted-foreground/70 shrink-0 text-[11px] tabular-nums";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+      <DialogContent className="gap-3 sm:max-w-3xl">
+        <DialogHeader className="flex-row items-center gap-3 pr-8">
+          <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
+            <ClipboardList className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle className="text-[15px] font-semibold">{t("title")}</DialogTitle>
+            <DialogDescription className="text-[12px] leading-4">{t("windowHelp")}</DialogDescription>
+          </div>
         </DialogHeader>
-        <div className="space-y-3">
-          <div>
-            <Label htmlFor="send-form-form" className="mb-1 block text-xs text-muted-foreground">{t("form")}</Label>
-            <Select value={formId} onValueChange={(v) => setFormId(v ?? "")}>
-              <SelectTrigger id="send-form-form" className="w-full"><SelectValue placeholder={t("pickForm")} /></SelectTrigger>
-              <SelectContent>
-                {(forms ?? []).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {forms !== null && forms.length === 0 && <p className="mt-1 text-xs text-muted-foreground">{t("noForms")}</p>}
+
+        <div className="@container -mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1 slim-scroll">
+          <div className="flex flex-col gap-4 @2xl:flex-row">
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="space-y-1">
+                <label htmlFor="send-form-form" className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("form")}</label>
+                <Select value={formId} items={(forms ?? []).map((f) => ({ value: f.id, label: f.name }))} onValueChange={(v) => setFormId(v ?? "")}>
+                  <SelectTrigger id="send-form-form" className="!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] h-10 w-full rounded-2xl border-transparent px-3 text-[13px]">
+                    <SelectValue placeholder={t("pickForm")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(forms ?? []).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {forms !== null && forms.length === 0 && <p className="text-muted-foreground px-1 text-[12px]">{t("noForms")}</p>}
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase">{t("preview")}</p>
+                <div data-send-form-fields className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 divide-y overflow-hidden rounded-2xl">
+                  <label className={row}>
+                    <span className={rowLabel}>{tI("headerShort")}</span>
+                    <input id="send-form-header" aria-label={t("header", { max: LINE_MAX })} value={header} maxLength={LINE_MAX}
+                      onChange={(e) => setHeader(e.target.value)} placeholder={tI("optional")} className={cn(bare, "font-semibold")} />
+                    <span className={count}>{header.length}/{LINE_MAX}</span>
+                  </label>
+                  <div className="px-3 pt-2.5 pb-2 transition-colors focus-within:bg-black/[0.03] dark:focus-within:bg-white/[0.04]">
+                    <textarea id="send-form-body" aria-label={t("body", { max: BODY_MAX })} value={body} maxLength={BODY_MAX} rows={3}
+                      onChange={(e) => setBody(e.target.value)} placeholder={t("bodyShort")}
+                      className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-16 w-full resize-none bg-transparent text-[13px] leading-5 outline-none" />
+                    <p className={cn("text-right text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
+                      {BODY_MAX - body.length}
+                    </p>
+                  </div>
+                  <label className={row}>
+                    <span className={rowLabel}>{tI("footerShort")}</span>
+                    <input id="send-form-footer" aria-label={t("footer", { max: LINE_MAX })} value={footer} maxLength={LINE_MAX}
+                      onChange={(e) => setFooter(e.target.value)} placeholder={tI("optional")} className={bare} />
+                    <span className={count}>{footer.length}/{LINE_MAX}</span>
+                  </label>
+                  <label className={row}>
+                    <span className={rowLabel}>{t("buttonShort")}</span>
+                    <input id="send-form-cta" aria-label={t("cta", { max: CTA_MAX })} value={cta} maxLength={CTA_MAX}
+                      onChange={(e) => setCta(e.target.value)} placeholder={t("ctaPlaceholder")} className={cn(bare, "text-primary font-medium")} />
+                    <span className={count}>{cta.length}/{CTA_MAX}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* The phone, as in the Interactive message: what the customer will see. */}
+            <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[252px] @2xl:self-start">
+              <PhoneFrame channel="whatsapp" title={account?.name || tI("phoneBusiness")} subtitle={tI("phoneSubtitle")}
+                className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]">
+                <InteractivePreview
+                  payload={{
+                    kind: "buttons",
+                    body,
+                    header: header || undefined,
+                    footer: footer || undefined,
+                    buttons: [{ id: "form", title: cta, action: { type: "url", url: "" } }],
+                  }}
+                  labels={{ body: t("bodyShort"), button: t("ctaPlaceholder"), link: "" }}
+                />
+              </PhoneFrame>
+            </div>
           </div>
-          <div>
-            <Label htmlFor="send-form-header" className="mb-1 block text-xs text-muted-foreground">{t("header", { max: LINE_MAX })}</Label>
-            <Input id="send-form-header" value={header} maxLength={LINE_MAX} onChange={(e) => setHeader(e.target.value)} />
-          </div>
-          <div>
-            <Label htmlFor="send-form-body" className="mb-1 block text-xs text-muted-foreground">{t("body", { max: BODY_MAX })}</Label>
-            <Textarea id="send-form-body" value={body} maxLength={BODY_MAX} rows={3} onChange={(e) => setBody(e.target.value)} />
-          </div>
-          <div>
-            <Label htmlFor="send-form-footer" className="mb-1 block text-xs text-muted-foreground">{t("footer", { max: LINE_MAX })}</Label>
-            <Input id="send-form-footer" value={footer} maxLength={LINE_MAX} onChange={(e) => setFooter(e.target.value)} />
-          </div>
-          <div>
-            <Label htmlFor="send-form-cta" className="mb-1 block text-xs text-muted-foreground">{t("cta", { max: CTA_MAX })}</Label>
-            <Input id="send-form-cta" value={cta} maxLength={CTA_MAX} onChange={(e) => setCta(e.target.value)} placeholder={t("ctaPlaceholder")} />
-          </div>
-          <p className="text-xs text-muted-foreground">{t("windowHelp")}</p>
         </div>
-        <DialogFooter>
-          <Button onClick={() => void send()} disabled={!ready}>
-            {sending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
+          <Button className="rounded-full" onClick={() => void send()} disabled={!ready}>
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
             {t("send")}
           </Button>
         </DialogFooter>

@@ -250,7 +250,7 @@ export function InboxFolderRail({
       data-inbox-rail
       className="border-border bg-card flex h-full w-[200px] shrink-0 flex-col border-r"
     >
-      <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-2 py-2">
+      <div className="min-h-0 flex-1 slim-scroll overflow-y-auto px-2 py-2">
         {/* The main folders, then Labels, Tags, Views and Team grouped on one soft card. */}
         {[
           sections.filter((s) => !s.title),

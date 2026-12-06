@@ -454,6 +454,7 @@
       "needsAttention": "Precisam de atenção",
       "views": "Visualizações",
       "clearFilters": "Limpar filtros",
+      "resetFilters": "Redefinir",
       "reminderTag": "Acompanhar em {when}",
       "activeChip": "Ativos",
       "windowLeft": "Restam {time} na janela de 24 horas",
@@ -640,6 +641,8 @@
       "moreActions": "Mais",
       "interactiveMessage": "Mensagem interativa",
       "quickReplies": "Respostas rápidas",
+      "quickRepliesMove": "Mover",
+      "quickRepliesInsert": "Inserir",
       "quickRepliesSearch": "Pesquisar respostas rápidas",
       "quickRepliesNoMatch": "Nenhuma resposta rápida corresponde.",
       "quickRepliesFavourites": "Favoritas",
@@ -753,6 +756,11 @@
       "cancelReply": "Cancelar resposta"
     },
     "templatePicker": {
+      "allCategories": "Todas",
+      "category": "Categoria do modelo",
+      "noTemplateMatches": "Nenhum modelo corresponde.",
+      "use": "Usar",
+      "searchTemplates": "Pesquisar modelos",
       "sendTemplate": "Enviar modelo",
       "fillPlaceholders": "Preencha as variáveis para renderizar este modelo. A Meta exige que todas as variáveis sejam definidas.",
       "pickTemplate": "Escolha um modelo aprovado do WhatsApp para enviar a este contato.",
@@ -886,6 +894,12 @@
       "staffOnly": "Só sua equipe vê isto."
     },
     "sendForm": {
+      "buttonShort": "Botão",
+      "preview": "Mensagem",
+      "headerShort": "Cabeçalho (opcional)",
+      "bodyShort": "Escreva a mensagem…",
+      "footerShort": "Rodapé (opcional)",
+      "cancel": "Cancelar",
       "title": "Enviar um formulário",
       "form": "Formulário",
       "pickForm": "Escolha um formulário publicado",
@@ -1023,6 +1037,12 @@
       "note": "Nota (opcional)",
       "notePlaceholder": "O que acompanhar",
       "noteTooLong": "Mantenha a nota abaixo de {max} caracteres.",
+      "clock": {
+        "date": "Data",
+        "time": "Hora",
+        "hour": "Hora",
+        "minute": "Minuto"
+      },
       "presets": {
         "oneHour": "Em 1 hora",
         "threeHours": "Em 3 horas",
@@ -7020,6 +7040,12 @@
     "workspaceReadyBody": "Seu espaço de trabalho \"{name}\" está pronto.\nAbra-o quando quiser em: {link}\n\nPróximos passos:\n1. Conecte seu número do WhatsApp (Configurações → WhatsApp).\n2. Obtenha a aprovação de um modelo de mensagem (WhatsApp → Modelos).\n3. Convide sua equipe (Configurações → Membros).\n\nEste link leva ao login; só os membros do espaço de trabalho podem abri-lo."
   },
   "Notifications": {
+    "unreadCount": "{count} não lidas",
+    "expand": "Abrir a página de notificações",
+    "seeAll": "Ver todas as notificações",
+    "filters": "Filtrar notificações",
+    "nothingHere": "Nada por aqui",
+    "filter": {"all":"Todas","unread":"Não lidas","chats":"Conversas","bookings":"Reservas","payments":"Pagamentos","alerts":"Alertas"},
     "title": "Notificações",
     "description": "As conversas que outros colegas atribuem a você aparecem aqui.",
     "markAllRead": "Marcar todas como lidas",
@@ -7186,6 +7212,12 @@
     "tabFeatures": "Recursos do assistente"
   },
   "Interactive": {
+    "headerShort": "Cabeçalho",
+    "footerShort": "Rodapé",
+    "optional": "Opcional",
+    "moreOptions": "Cabeçalho, rodapé e mídia",
+    "phoneBusiness": "Sua empresa",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "Botões de resposta",
     "list": "Lista",
     "body": "Corpo",
@@ -10245,6 +10277,14 @@
         "numberHelp": "Enviado pelo número do WhatsApp da conversa, com o catálogo vinculado a ele. Precisa de uma janela de 24 horas aberta."
       },
       "sendDialog": {
+        "messageLabel": "Mensagem",
+        "sections": "Seções",
+        "headerShort": "Cabeçalho",
+        "bodyShort": "Escreva a mensagem…",
+        "bodyOptionalShort": "Adicione uma mensagem (opcional)…",
+        "footerShort": "Rodapé (opcional)",
+        "sectionShort": "Título da seção {n}",
+        "removeProduct": "Remover {name}",
         "title": "Enviar produtos",
         "description": "Os produtos vêm do catálogo vinculado ao número do WhatsApp desta conversa.",
         "kindLabel": "O que enviar",
@@ -19078,6 +19118,7 @@
       "dealNotFound": "Esse lead não foi encontrado neste espaço de trabalho"
     },
     "deal": {
+      "clearDate": "Limpar data",
       "saving": "Salvando…",
       "saved": "Salvo",
       "autosaveHint": "As alterações são salvas na hora.",

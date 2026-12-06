@@ -134,6 +134,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -798,6 +801,7 @@ export function ConversationList({
     setSelectedCompany(null);
     setSessionFilter('all');
     setNumberFilter(null);
+    setAccountFilter(null);
     setChannelFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
@@ -1350,7 +1354,25 @@ export function ConversationList({
     </button>
   );
 
-  // The All inbox lists both channels; a channel inbox has nothing to pick.
+  // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
+  // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
+  // shows that channel and that number or account (the same filters the Filter picker sets).
+  const pickChannel = (value: ConversationChannel | null) => {
+    setChannelFilter(value);
+    setNumberFilter(null);
+    setAccountFilter(null);
+  };
+  const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
+  const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
+  const channelSubs = (value: ConversationChannel) =>
+    value === 'whatsapp'
+      ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
+      : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
+  const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
+    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : false;
+  const channelMenuLabel = !activeChannelFilter ? tc('all')
+    : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
+    : tc(activeChannelFilter);
   const channelMenu = allChannels && (connectedChannels.length !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
@@ -1359,18 +1381,49 @@ export function ConversationList({
         ) : (
           <MessagesSquare className={cn('size-3.5 shrink-0', toolbarInSlot ? '@4xl:hidden' : 'hidden')} aria-hidden />
         )}
-        <span className={pillLabel}>{activeChannelFilter ? tc(activeChannelFilter) : tc('all')}</span>
+        <span className={cn(pillLabel, 'max-w-40 truncate')}>{channelMenuLabel}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="border-border bg-popover min-w-48">
-        {([null, 'whatsapp', 'instagram'] as const).map((value) => (
-          <DropdownMenuItem key={value ?? 'all'} data-channel-choice={value ?? 'all'} onClick={() => setChannelFilter(value)} className="gap-2 text-sm">
-            {value ? <ChannelDot channel={value} /> : <span className="size-2 shrink-0" aria-hidden />}
-            <span className="flex-1">{value ? tc(value) : tc('all')}</span>
-            <span className="text-muted-foreground text-xs tabular-nums">{channelCounts[value ?? 'all']}</span>
-            <Check className={cn('size-3.5', activeChannelFilter === value ? 'text-primary' : 'invisible')} aria-hidden />
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="start" className="border-border bg-popover w-64">
+        {([null, 'whatsapp', 'instagram'] as const).map((value) => {
+          const subs = value ? channelSubs(value) : [];
+          const row = (
+            <>
+              {value ? <ChannelDot channel={value} /> : <span className="size-2 shrink-0" aria-hidden />}
+              <span className="flex-1">{value ? tc(value) : tc('all')}</span>
+              <span className="text-muted-foreground text-xs tabular-nums">{channelCounts[value ?? 'all']}</span>
+            </>
+          );
+          const picked = activeChannelFilter === value;
+          return (
+            <Fragment key={value ?? 'all'}>
+              {value && <DropdownMenuSeparator className="my-1" />}
+              {value && subs.length > 0 ? (
+                // A channel with several numbers / accounts: clicking it picks the whole channel, and
+                // its side list (on hover or →) holds only the numbers or accounts.
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger data-channel-choice={value} onClick={() => pickChannel(value)} className="gap-2 text-sm">
+                    {row}
+                    <Check className={cn('size-3.5', picked && !subPicked ? 'text-primary' : 'invisible')} aria-hidden />
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-60 p-1.5">
+                    {subs.map((sub) => (
+                      <DropdownMenuItem key={sub.id} data-channel-account={sub.id} onClick={sub.pick} className="min-h-8 gap-2 text-[13px] font-normal">
+                        <span className="min-w-0 flex-1 truncate">{sub.label}</span>
+                        <Check className={cn('size-3.5', sub.on ? 'text-primary' : 'invisible')} aria-hidden />
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ) : (
+                <DropdownMenuItem data-channel-choice={value ?? 'all'} onClick={() => pickChannel(value)} className="gap-2 text-sm">
+                  {row}
+                  <Check className={cn('size-3.5', picked && !subPicked ? 'text-primary' : 'invisible')} aria-hidden />
+                </DropdownMenuItem>
+              )}
+            </Fragment>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1457,6 +1510,25 @@ export function ConversationList({
     </>
   );
   // The header row: message search sits in the search box.
+  // Reset (ManyChat): shows while anything narrows the list, and puts every filter back at once:
+  // folder, status and Unread, channel, number or account, the Filter picks and the search.
+  const narrowed = filter !== 'all' || sessionFilter !== 'all' || hasPickedChips || !!activeChannelFilter || search.trim() !== '';
+  const resetButton = narrowed && (
+    <button
+      type="button"
+      data-filter-reset
+      onClick={() => {
+        setSearch('');
+        clearContactFilters();
+        selectFilter('all');
+      }}
+      className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 pointer-coarse:h-11"
+    >
+      <RotateCcw className="size-3.5" aria-hidden />
+      <span className={pillLabel}>{t('resetFilters')}</span>
+    </button>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1464,16 +1536,21 @@ export function ConversationList({
       {unreadToggle}
       {channelMenu}
       {filterPicker}
+      {resetButton}
       {viewsMenu}
     </>
   );
-  const toolbarPills = (
+
+  // `withReset`: the desktop row has room for Reset beside Filter; on a narrow screen the pill row
+  // scrolls sideways, so there Reset is pinned at the row's right end instead (always in view).
+  const pills = (withReset: boolean) => (
     <>
       {selectAll}
       {statusMenu}
       {unreadToggle}
       {channelMenu}
       {filterPicker}
+      {withReset && resetButton}
       {viewsMenu}
       {headerAction}
     </>
@@ -1493,7 +1570,7 @@ export function ConversationList({
     <div data-inbox-toolbar className="border-border bg-card @container flex flex-col border-b">
       {selectBar || (
         <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
-          <div className="flex shrink-0 items-center gap-1.5">{toolbarPills}</div>
+          <div className="flex shrink-0 items-center gap-1.5">{pills(true)}</div>
           {searchField('ml-auto w-60 min-w-32 shrink')}
           {newMessageButton(true)}
         </div>
@@ -1715,7 +1792,10 @@ export function ConversationList({
               {searchField('flex-1')}
               {newMessageButton(false)}
             </div>
-            <div className="-mx-3 flex min-w-0 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{toolbarPills}</div>
+            <div className="-mx-3 flex min-w-0 items-center">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{pills(false)}</div>
+              {resetButton && <div className="border-border bg-card shrink-0 border-l pr-2 pl-1">{resetButton}</div>}
+            </div>
           </>
         )}
         {!stripInHeader && windowStrip}
