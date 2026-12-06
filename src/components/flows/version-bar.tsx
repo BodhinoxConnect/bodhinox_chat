@@ -288,7 +288,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
       {live && info?.has_unpublished_changes && (
         <span title={t('unpublishedChanges')} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
-          <span className="sr-only @6xl:not-sr-only">{t('unpublishedChanges')}</span>
+          <span className="sr-only @5xl:not-sr-only">{t('unpublishedChanges')}</span>
         </span>
       )}
 

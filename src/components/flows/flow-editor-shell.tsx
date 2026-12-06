@@ -24,7 +24,9 @@
  */
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
+import { useEditorSlot } from "@/components/layout/header-slot";
 import { Settings2 } from "lucide-react";
 
 import { FlowBuilder, FlowVersionBar } from "./flow-builder";
@@ -89,6 +91,10 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   // WhatsApp-style preview beside either view; local only, never sends.
   const [previewOpen, setPreviewOpen] = useState(false);
   const effectiveView: View = isMobile ? "list" : view;
+  // Desktop: the bar sits in the app header (one bar of chrome); phones and tablets keep it here.
+  const editorSlot = useEditorSlot();
+  const wide = !useMatchMedia("(max-width: 1023px)");
+  const inHeader = wide && editorSlot !== null;
 
   const choose = (next: View) => {
     setView(next);
@@ -105,7 +111,10 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
         {/* Stage 5 top bar: the view switch ("Simple builder"), Preview and
             Settings sit in the header beside Undo / Redo and Set live. Phones
             only get the list view, so the switch is left out there. */}
+        {(() => {
+          const bar = (
         <EditorHeader
+          inHeader={inHeader}
           view={isMobile ? undefined : effectiveView}
           onViewChange={isMobile ? undefined : choose}
           previewOpen={previewOpen}
@@ -114,16 +123,19 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
             <Popover>
               <PopoverTrigger aria-label={t("studioSettings")} title={t("studioSettings")}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-                <Settings2 className="h-3.5 w-3.5" /><span className="hidden @7xl:inline">{t("studioSettings")}</span>
+                <Settings2 className="h-3.5 w-3.5" /><span className="hidden @5xl:inline">{t("studioSettings")}</span>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-96"><FlowSettings /></PopoverContent>
             </Popover>
           }
           lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} />}
         />
+          );
+          return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;
+        })()}
 
         {/* ---- stage: the active view, edge to edge, owning its own overflow ---- */}
-        <div className="relative min-h-0 flex-1 overflow-hidden border-t border-border bg-card-2">
+        <div className={`relative min-h-0 flex-1 overflow-hidden border-border bg-card-2${inHeader ? "" : " border-t"}`}>
           <div className="flex h-full min-h-0">
             <div className="relative h-full min-w-0 flex-1">
               {effectiveView === "canvas" ? (

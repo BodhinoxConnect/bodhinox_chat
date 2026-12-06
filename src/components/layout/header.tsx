@@ -6,7 +6,7 @@ import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { ChevronRight, Menu } from 'lucide-react';
 import { NotificationsBell } from '@/components/notifications/notifications-panel';
 import { AccountMenu } from '@/components/layout/account-menu';
-import { HeaderActions, HeaderSlot, hasHeaderActions, hasHeaderSlot } from '@/components/layout/header-slot';
+import { EditorSlot, HeaderActions, HeaderSlot, hasHeaderActions, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { PageSearch } from '@/components/layout/page-search';
 import { SectionTabs } from '@/components/layout/section-tabs';
@@ -41,7 +41,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className={cn('flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
         {/* Menu: phones only (and the full-screen flow editor). 44×44 hit target per Apple HIG. */}
         <button
           type="button"
@@ -53,7 +53,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           <Menu className="h-5 w-5" />
         </button>
         {crumbs.length > 0 && (
-          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden')}>
+          // The flow editor's own bar names the flow (and links back) from lg, in the slot beside this.
+          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -75,6 +76,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           </nav>
         )}
         {tabsLeft && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
+        {showMenuToggle && <EditorSlot />}
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
@@ -83,7 +85,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
         {withActions && <HeaderActions />}
-        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions} />
+        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions || showMenuToggle} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}

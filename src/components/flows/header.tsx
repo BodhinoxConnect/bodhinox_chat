@@ -90,7 +90,9 @@ export function saveStateView(status: AutosaveStatus, dirty: boolean): { key: "s
 
 export type EditorView = "canvas" | "list";
 
-export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle }: {
+export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle, inHeader = false }: {
+  /** Shown inside the app header (desktop): one row that never wraps. */
+  inHeader?: boolean;
   /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
   view?: EditorView;
   onViewChange?: (view: EditorView) => void;
@@ -227,7 +229,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
     // every pixel below it belongs to the canvas.
-    <div className="@container flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
+    <div className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
       {/* ---- left: back · breadcrumb › name · save state ---- */}
       <div className="flex min-w-[10rem] flex-1 items-center gap-1">
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}
@@ -240,10 +242,10 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 flex-1 items-center gap-1">
-          <Link href={backHref} className="hidden shrink-0 rounded px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary @7xl:inline">
+          <Link href={backHref} className="hidden shrink-0 rounded px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary @6xl:inline">
             {t("automations")}
           </Link>
-          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @7xl:block" aria-hidden />
+          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @6xl:block" aria-hidden />
           <input
             ref={nameRef}
             value={state.name}
@@ -280,7 +282,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       </div>
 
       {/* ---- right: undo · redo · preview · view · settings · pill · dry run · Set live · ⋮ ---- */}
-      <div className="flex max-w-full flex-wrap items-center gap-1">
+      <div className={cn("flex max-w-full items-center gap-1", inHeader ? "shrink-0 flex-nowrap" : "flex-wrap")}>
         <Button variant="ghost" size="icon-sm" onClick={history.undo} disabled={!history.canUndo}
           aria-label={tHistory("undo")} title={history.canUndo ? tHistory("undoShortcut") : tHistory("nothingToUndo")}>
           <Undo2 className="h-4 w-4" />
@@ -293,7 +295,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
             aria-label={tCanvas("preview")} title={tCanvas("preview")}
             className={cn(previewOpen && "bg-primary-soft text-primary")}>
-            <Smartphone className="h-3.5 w-3.5" /><span className="hidden @6xl:inline">{tCanvas("preview")}</span>
+            <Smartphone className="h-3.5 w-3.5" /><span className="hidden @4xl:inline">{tCanvas("preview")}</span>
           </Button>
         )}
         {view && onViewChange && (
@@ -306,7 +308,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
                   className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
                     view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                   {v === "canvas" ? <GitFork className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />}
-                  <span className="hidden @7xl:inline">{label}</span>
+                  <span className="hidden @5xl:inline">{label}</span>
                 </button>
               );
             })}

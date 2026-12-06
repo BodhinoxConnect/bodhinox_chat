@@ -52,7 +52,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Open, audit and restyle to match
 
 ### Flow builder (`flow-editor-shell.tsx`, `header.tsx`, `flow-builder.tsx`, `flow-canvas.tsx`, forms/*)
-- (?) Two header bars (the app's breadcrumb, then the builder's own bar): merge them into one
+- [x] Two header bars merged: from lg the builder bar sits in the app header (EditorSlot); phones keep it under the header
 - [ ] Left panel: grey boxed stat tiles; use Inbox-style sections
 - [ ] Flow settings popover, Preview, Simple builder, ⋯, + add step, test run, version chip, issues bar
 - [ ] Every step editor (message, question, actions, condition, AI, delay...) and the variable picker
@@ -67,5 +67,6 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - A second full sweep from a fresh reload at the end
 
 ## For System A
+- The builder bar renders inside `[data-header-editor]` from 1024px (portal); `header.test.tsx` may need the editor slot
 - Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only

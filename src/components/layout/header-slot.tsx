@@ -74,3 +74,33 @@ export function HeaderActions() {
 export function useHeaderActions(): HTMLElement | null {
   return useSyncExternalStore(subscribeActions, () => actions, () => null);
 }
+
+/*
+ * The flow editor's slot: on desktop the builder's own bar (back, name, undo, views, Set live)
+ * moves into the app header, so the editor has one bar of chrome above the canvas.
+ */
+let editor: HTMLElement | null = null;
+const editorListeners = new Set<() => void>();
+
+function setEditor(element: HTMLElement | null) {
+  if (editor === element) return;
+  editor = element;
+  editorListeners.forEach((listener) => listener());
+}
+
+function subscribeEditor(listener: () => void) {
+  editorListeners.add(listener);
+  return () => {
+    editorListeners.delete(listener);
+  };
+}
+
+/** The editor slot element; rendered by the header in the flow editor, from lg. */
+export function EditorSlot() {
+  return <div ref={setEditor} data-header-editor className="hidden h-full min-w-0 flex-1 items-center lg:flex" />;
+}
+
+/** The mounted editor slot, or null outside the flow editor. */
+export function useEditorSlot(): HTMLElement | null {
+  return useSyncExternalStore(subscribeEditor, () => editor, () => null);
+}
