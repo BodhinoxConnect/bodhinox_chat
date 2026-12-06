@@ -3142,7 +3142,9 @@
         "lastRun": "Última execução",
         "runLog": "Registro de execuções",
         "adClickInstagram": "Anúncio de clique para Instagram",
-        "adClickInstagramHint": "O cliente envia mensagem a partir de um anúncio que abre o Instagram Direct"
+        "adClickInstagramHint": "O cliente envia mensagem a partir de um anúncio que abre o Instagram Direct",
+        "whenColumn": "Quando isto acontecer",
+        "performColumn": "Executar estas ações"
       }
     },
     "channelSection": {
@@ -4135,7 +4137,10 @@
       "duplicate": "Duplicar",
       "duplicated": "Copiada como \"{name}\"",
       "duplicateFailed": "Não foi possível duplicar esta automação.",
-      "versionHistory": "Histórico de versões"
+      "versionHistory": "Histórico de versões",
+      "convertToInstagram": "Copiar para o Instagram",
+      "convertToWhatsapp": "Copiar para o WhatsApp",
+      "converted": "Copiado como \"{name}\""
     },
     "gallery": {
       "searchLabel": "Buscar modelos",

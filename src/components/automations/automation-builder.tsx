@@ -20,6 +20,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronDown,
   Plus,
   Trash2,
@@ -1079,9 +1080,12 @@ export function AutomationBuilder({
           and its preview (and, once saved, its insights) sits beside it on wide screens. */}
       <div className="flex min-h-0 flex-1">
       <div className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
-        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10">
+        {/* ManyChat's rule editor: "When this happens" and "Perform these actions" side by side on wide screens. */}
+        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10 xl:max-w-5xl xl:flex-row xl:items-start xl:justify-center xl:gap-8">
           <BuilderChannelContext.Provider value={channel}>
           <ResourcesProvider>
+            <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="when">
+            <h2 className="text-muted-foreground mb-2 hidden w-80 text-xs font-semibold uppercase tracking-widest xl:block">{tQuick('whenColumn')}</h2>
             <TriggerCard
               type={state.trigger_type}
               config={state.trigger_config}
@@ -1096,7 +1100,11 @@ export function AutomationBuilder({
               onConfigChange={(c) => patchTop('trigger_config', c)}
               t={t}
             />
-            <p className="text-muted-foreground mt-4 flex w-full max-w-[320px] items-center gap-0.5 text-sm font-medium sm:w-80">
+            </section>
+            <ArrowRight className="text-muted-foreground mt-12 hidden size-5 shrink-0 xl:block" aria-hidden />
+            <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="perform">
+            <h2 className="text-muted-foreground mb-2 hidden w-80 text-xs font-semibold uppercase tracking-widest xl:block">{tQuick('performColumn')}</h2>
+            <p className="text-muted-foreground mt-4 flex w-full max-w-[320px] items-center gap-0.5 text-sm font-medium sm:w-80 xl:mt-0">
               {tQuick('then', { count: state.steps.length })}
               {channel === 'instagram' && <InfoHint text={tSection('instagramWindowHint')} />}
             </p>
@@ -1111,6 +1119,7 @@ export function AutomationBuilder({
               deleteStepAt={deleteStepAt}
               moveStepAt={moveStepAt}
             />
+            </section>
           </ResourcesProvider>
           </BuilderChannelContext.Provider>
         </div>

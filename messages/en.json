@@ -3142,7 +3142,9 @@
         "lastRun": "Last run",
         "runLog": "Run log",
         "adClickInstagram": "Click-to-Instagram ad",
-        "adClickInstagramHint": "Customer messages you from an ad that opens Instagram Direct"
+        "adClickInstagramHint": "Customer messages you from an ad that opens Instagram Direct",
+        "whenColumn": "When this happens",
+        "performColumn": "Perform these actions"
       }
     },
     "channelSection": {
@@ -4135,7 +4137,10 @@
       "duplicate": "Duplicate",
       "duplicated": "Copied as \"{name}\"",
       "duplicateFailed": "Could not duplicate this automation.",
-      "versionHistory": "Version history"
+      "versionHistory": "Version history",
+      "convertToInstagram": "Copy to Instagram",
+      "convertToWhatsapp": "Copy to WhatsApp",
+      "converted": "Copied as \"{name}\""
     },
     "gallery": {
       "searchLabel": "Search templates",

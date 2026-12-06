@@ -27,6 +27,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   ChevronRight,
   CircleAlert,
@@ -58,6 +59,8 @@ import {
 import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { navChannels } from "@/components/layout/page-search-navigation";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
 import { TestModeFields } from "./flow-settings";
 import { authFetch } from "@/lib/auth/client";
@@ -156,6 +159,29 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       setDuplicating(false);
     }
   };
+  // ManyChat's "Convert channels": a copy of this flow on the other channel, opened in its editor.
+  const { data: channelData } = useWorkspaceChannels();
+  const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
+  const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel);
+  const convert = async () => {
+    if (!otherChannel || (dirty && !(await flush()))) return;
+    setDuplicating(true);
+    try {
+      const res = await authFetch(`/api/flows/${flow.id}/duplicate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel_scope: otherChannel }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { flow?: { id: string; name: string }; error?: string };
+      if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateFailed"));
+      toast.success(t("converted", { name: json.flow.name }));
+      router.push(channelPath(otherChannel, "flows", json.flow.id));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("duplicateFailed"));
+    } finally {
+      setDuplicating(false);
+    }
+  };
   const saveView = saveStateView(saveStatus, dirty);
   const backHref = channelPath(section, "flows");
   // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
@@ -168,6 +194,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
         <Copy className="h-4 w-4" />{t("duplicate")}
       </DropdownMenuItem>
+      {canConvert && (
+        <DropdownMenuItem onClick={() => void convert()} disabled={duplicating}>
+          <ArrowLeftRight className="h-4 w-4" />{t(otherChannel === "instagram" ? "convertToInstagram" : "convertToWhatsapp")}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onClick={() => void openRuns()}>
         <History className="h-4 w-4" />{t("runs")}
         <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>

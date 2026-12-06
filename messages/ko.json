@@ -3142,7 +3142,9 @@
         "lastRun": "마지막 실행",
         "runLog": "실행 기록",
         "adClickInstagram": "Instagram 클릭 광고",
-        "adClickInstagramHint": "고객이 Instagram Direct를 여는 광고에서 메시지를 보냅니다"
+        "adClickInstagramHint": "고객이 Instagram Direct를 여는 광고에서 메시지를 보냅니다",
+        "whenColumn": "이런 일이 생기면",
+        "performColumn": "이 작업 실행"
       }
     },
     "channelSection": {
@@ -4135,7 +4137,10 @@
       "duplicate": "복제",
       "duplicated": "\"{name}\"(으)로 복사됨",
       "duplicateFailed": "이 자동화를 복제하지 못했습니다.",
-      "versionHistory": "버전 기록"
+      "versionHistory": "버전 기록",
+      "convertToInstagram": "Instagram으로 복사",
+      "convertToWhatsapp": "WhatsApp으로 복사",
+      "converted": "\"{name}\"(으)로 복사됨"
     },
     "gallery": {
       "searchLabel": "템플릿 검색",

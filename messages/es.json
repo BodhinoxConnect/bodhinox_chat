@@ -3142,7 +3142,9 @@
         "lastRun": "Última ejecución",
         "runLog": "Registro de ejecuciones",
         "adClickInstagram": "Anuncio de clic a Instagram",
-        "adClickInstagramHint": "El cliente te escribe desde un anuncio que abre Instagram Direct"
+        "adClickInstagramHint": "El cliente te escribe desde un anuncio que abre Instagram Direct",
+        "whenColumn": "Cuando ocurra esto",
+        "performColumn": "Realizar estas acciones"
       }
     },
     "channelSection": {
@@ -4135,7 +4137,10 @@
       "duplicate": "Duplicar",
       "duplicated": "Copiada como \"{name}\"",
       "duplicateFailed": "No se pudo duplicar esta automatización.",
-      "versionHistory": "Historial de versiones"
+      "versionHistory": "Historial de versiones",
+      "convertToInstagram": "Copiar a Instagram",
+      "convertToWhatsapp": "Copiar a WhatsApp",
+      "converted": "Copiado como \"{name}\""
     },
     "gallery": {
       "searchLabel": "Buscar plantillas",
