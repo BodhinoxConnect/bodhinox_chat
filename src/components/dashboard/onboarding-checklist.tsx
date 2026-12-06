@@ -1,30 +1,48 @@
 'use client';
 
-// The dashboard's "Get started" checklist (Phase 14). Every step is read from
-// state the workspace already has (no new table). Its steps follow the
-// workspace's enabled channels (Stage 1):
+// Home's setup checklist (Phase 14, per channel since the UI overhaul). Every
+// step is read from state the workspace already has (no new table). Each
+// enabled channel has its own tab and steps:
 //   WhatsApp:  a connected number, a contact, a message template
 //   Instagram: a connected account, a received Instagram message (proof that
 //              "Allow access to messages" is on), a comment-reply rule (admins)
 //   shared:    a flow or automation, and a second member or pending invitation
-// Hidden once every step is done, or when dismissed; dismissal is per user and
+// Each step is a card that opens the real setup screen. While a channel is not
+// set up, Home shows this instead of empty KPI tiles. Dismissal is per user and
 // workspace in this browser (localStorage, the store the app already uses for
 // per-user display preferences).
 //
-// Stage 5 (5F): once the three Instagram steps are done the card does not just
-// disappear: it shows "Next moves" (conversation starters, menu, default reply,
-// a ref link, AI comment replies, lead capture), each ticked from real state
-// read by GET /api/instagram/home, with progress, until all are done or the
-// card is dismissed (its own dismissal, so an earlier dismissal of the setup
-// steps does not hide it).
+// Stage 5 (5F): once the Instagram steps are done, the Instagram tab shows
+// "Next moves" (conversation starters, menu, default reply, a ref link, AI
+// comment replies, lead capture), each ticked from real state read by
+// GET /api/instagram/home, until all are done or they are dismissed (their own
+// dismissal, so an earlier dismissal of the setup steps does not hide them).
+// Under either, "Start from a template" offers three starters for the tab's
+// channel.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { CheckCircle2, Circle, X } from 'lucide-react';
+import {
+  AtSign,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  FileText,
+  MessageCircle,
+  MessageSquare,
+  MessagesSquare,
+  UserPlus,
+  Users,
+  Workflow,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 
+import { TemplateCarousel } from '@/components/dashboard/template-carousel';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -32,8 +50,10 @@ import { authFetch } from '@/lib/auth/client';
 import { CHANNELS } from '@/lib/channels/capabilities';
 import { channelPath, channelSettingsPath } from '@/lib/channels/routes';
 import { createClient } from '@/lib/data/client';
+import type { MetricsBundle } from '@/lib/dashboard/types';
 import type { InstagramAccountView } from '@/lib/instagram/connection';
 import type { InstagramHomeSummary } from '@/lib/instagram/home-summary';
+import { cn } from '@/lib/utils';
 import type { Channel } from '@/types';
 
 export type OnboardingStep =
@@ -120,10 +140,10 @@ async function loadNextMoves(): Promise<NextMoves | null> {
 }
 
 /** The next-moves checklist (the dashboard card and the Instagram home page). */
-export function NextMovesList({ moves }: { moves: NextMoves }) {
+export function NextMovesList({ moves, className }: { moves: NextMoves; className?: string }) {
   const t = useTranslations('Dashboard.nextMoves');
   return (
-    <ul className="space-y-2">
+    <ul className={cn('space-y-2', className)}>
       {moves.map((move) => (
         <li key={move.key} className="flex items-center gap-2 text-sm" data-next-move={move.key}>
           {move.done ? <CheckCircle2 className="size-4 text-emerald-500" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
@@ -179,29 +199,86 @@ async function countCommentRules(): Promise<number | null> {
   }
 }
 
-export function OnboardingChecklist() {
-  const t = useTranslations('Dashboard.onboarding');
-  const tMoves = useTranslations('Dashboard.nextMoves');
+/** A channel's own checklist: its steps, then the shared ones. */
+export function channelSteps(channel: Channel, admin = true): OnboardingStep[] {
+  return onboardingSteps([channel], admin);
+}
+
+/** No activity at all in the KPI tiles (nothing to show but zeros). */
+export function metricsEmpty(metrics: MetricsBundle): boolean {
+  const { activeConversations: a, newContactsToday: c, messagesSentToday: m } = metrics;
+  return a.current + a.previous + c.current + c.previous + m.current + m.previous + metrics.openDealsValue + metrics.openDealsCount === 0;
+}
+
+/** What Home knows about setup, from useOnboardingProgress. */
+export interface OnboardingProgress {
+  /** Enabled channels in nav order (WhatsApp while the channel state is unknown). */
+  channels: Channel[];
+  /** Admins also get the comment-automation step. */
+  admin: boolean;
+  /** Steps done; null while loading. */
+  done: ReadonlySet<OnboardingStep> | null;
+  moves: NextMoves | null;
+  setupDismissed: boolean;
+  movesDismissed: boolean;
+  dismissSetup: () => void;
+  dismissMoves: () => void;
+}
+
+/** A channel still has setup to show: loaded, not dismissed and a step open. */
+export function channelSetupOpen(progress: Pick<OnboardingProgress, 'done' | 'admin' | 'setupDismissed'>, channel: Channel): boolean {
+  const { done } = progress;
+  return !!done && !progress.setupDismissed && channelSteps(channel, progress.admin).some((step) => !done.has(step));
+}
+
+/** Any enabled channel is not set up yet (Home then shows the checklist instead of empty tiles). */
+export function setupOpen(progress: Pick<OnboardingProgress, 'channels' | 'done' | 'admin' | 'setupDismissed'>): boolean {
+  return progress.channels.some((channel) => channelSetupOpen(progress, channel));
+}
+
+/** The tab Home opens on: the first channel still being set up, else the first channel. */
+export function defaultChannel(progress: Pick<OnboardingProgress, 'channels' | 'done' | 'admin' | 'setupDismissed'>): Channel {
+  return progress.channels.find((channel) => channelSetupOpen(progress, channel)) ?? progress.channels[0] ?? 'whatsapp';
+}
+
+/** A channel's next moves to show (Instagram's, once its setup is done and a move is open). */
+export function channelMoves(progress: Pick<OnboardingProgress, 'done' | 'admin' | 'moves' | 'movesDismissed'>, channel: Channel): NextMoves | null {
+  if (channel !== 'instagram' || progress.movesDismissed || !progress.done) return null;
+  return showNextMoves(channelSteps('instagram', progress.admin), progress.done, progress.moves) ? progress.moves : null;
+}
+
+type Loaded = {
+  key: string;
+  done: Set<OnboardingStep>;
+  moves: NextMoves | null;
+  setupDismissed: boolean;
+  movesDismissed: boolean;
+};
+
+/**
+ * Setup progress for the current workspace and user: every step read from
+ * state the workspace already has, the Instagram next moves, and both
+ * dismissals. Nothing is counted when both cards were dismissed.
+ */
+export function useOnboardingProgress(): OnboardingProgress {
   const { user, accountId } = useAuth();
   const canEdit = useCan('edit-settings');
-  const channels = useWorkspaceChannels();
-  const [done, setDone] = useState<Set<OnboardingStep> | null>(null);
-  const [dismissed, setDismissed] = useState(false);
-  const [moves, setMoves] = useState<NextMoves | null>(null);
-  const [movesDismissed, setMovesDismissed] = useState(false);
+  const channelState = useWorkspaceChannels();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The steps wait for the channel state; if it cannot load, the WhatsApp steps (as before Stage 1).
-  const enabled = channels.data?.enabled ?? (channels.error ? ONBOARDING_ENABLED_FALLBACK : null);
+  const enabled = channelState.data?.enabled ?? (channelState.error ? ONBOARDING_ENABLED_FALLBACK : null);
   const stepsKey = enabled ? onboardingSteps(enabled, canEdit).join(',') : null;
-  const instagramConnected = !!channels.data && channels.data.channels.instagram.connection !== 'none';
+  const instagramConnected = !!channelState.data && channelState.data.channels.instagram.connection !== 'none';
+  const key = user?.id && accountId && stepsKey ? `${accountId}:${user.id}:${stepsKey}` : null;
 
   useEffect(() => {
-    if (!user?.id || !accountId || !stepsKey) return;
+    if (!user?.id || !accountId || !stepsKey || !key) return;
     const steps = stepsKey.split(',') as OnboardingStep[];
     // Read after mount (never during render) so server and client markup match.
     const setupDismissed = readDismissed(dismissKey(accountId, user.id));
     const wantsMoves = steps.some((step) => INSTAGRAM_SETUP_STEPS.includes(step)) && !readDismissed(nextMovesDismissKey(accountId, user.id));
-    if (setupDismissed && !wantsMoves) return;
-    const needs = (step: OnboardingStep) => steps.includes(step);
+    const counting = !setupDismissed || wantsMoves;
+    const needs = (step: OnboardingStep) => counting && steps.includes(step);
     let live = true;
     const db = createClient();
     const count = (table: string, where?: [column: string, value: string]) => {
@@ -219,113 +296,167 @@ export function OnboardingChecklist() {
         needs('instagramAllowMessages') ? count('conversations', ['channel', 'instagram']) : skip,
         // Comment rules are admin-only on the server (members do not get this step).
         needs('instagramCommentAutomation') && canEdit && instagramConnected ? countCommentRules() : skip,
-        count('flows'),
-        count('automations'),
-        authFetch('/api/account/members', { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((b: { members?: unknown[] } | null) => (Array.isArray(b?.members) ? b.members.length : null))
-          .catch(() => null),
+        counting ? count('flows') : skip,
+        counting ? count('automations') : skip,
+        counting
+          ? authFetch('/api/account/members', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((b: { members?: unknown[] } | null) => (Array.isArray(b?.members) ? b.members.length : null))
+            .catch(() => null)
+          : skip,
         // Open invitations (admins and owners only; a 403 for others counts as none).
-        authFetch('/api/account/invitations', { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((b: { invitations?: unknown[] } | null) => (Array.isArray(b?.invitations) ? b.invitations.length : null))
-          .catch(() => null),
+        counting
+          ? authFetch('/api/account/invitations', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((b: { invitations?: unknown[] } | null) => (Array.isArray(b?.invitations) ? b.invitations.length : null))
+            .catch(() => null)
+          : skip,
         wantsMoves ? loadNextMoves() : Promise.resolve(null),
       ]);
       if (!live) return;
-      setDismissed(setupDismissed);
-      setMovesDismissed(!wantsMoves);
-      setMoves(nextMoves);
-      setDone(completedSteps({
-        whatsapp,
-        contacts,
-        templates,
-        instagramConnect: instagramConnected ? 1 : 0,
-        instagramAllowMessages: instagramMessages,
-        instagramCommentAutomation: commentRules,
-        automation: (flows ?? 0) + (automations ?? 0),
-        team: teamCount(members, invitations),
-      }, steps));
+      setLoaded({
+        key,
+        setupDismissed,
+        movesDismissed: !wantsMoves,
+        moves: nextMoves,
+        done: completedSteps({
+          whatsapp,
+          contacts,
+          templates,
+          instagramConnect: instagramConnected ? 1 : 0,
+          instagramAllowMessages: instagramMessages,
+          instagramCommentAutomation: commentRules,
+          automation: (flows ?? 0) + (automations ?? 0),
+          team: teamCount(members, invitations),
+        }, steps),
+      });
     })();
     return () => {
       live = false;
     };
-  }, [user?.id, accountId, stepsKey, canEdit, instagramConnected]);
+  }, [user?.id, accountId, stepsKey, key, canEdit, instagramConnected]);
 
-  const steps = stepsKey ? (stepsKey.split(',') as OnboardingStep[]) : [];
-  if (!done || !steps.length || !user?.id || !accountId) return null;
-  const setupOpen = !dismissed && !steps.every((step) => done.has(step));
-  const movesOpen = !movesDismissed && showNextMoves(steps, done, moves);
-  if (!setupOpen && !movesOpen) return null;
-
-  const dismissMoves = () => {
+  const current = loaded && loaded.key === key ? loaded : null;
+  const remember = (storageKey: string | null, patch: Partial<Loaded>) => {
     try {
-      window.localStorage.setItem(nextMovesDismissKey(accountId, user.id), '1');
+      if (storageKey) window.localStorage.setItem(storageKey, '1');
     } catch {
       // Storage unavailable: hide for this visit only.
     }
-    setMovesDismissed(true);
+    setLoaded((prev) => (prev ? { ...prev, ...patch } : prev));
   };
-  const movesCard = movesOpen && moves ? (
-    <Card data-testid="next-moves">
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div>
-          <CardTitle className="text-foreground">{tMoves('title')}</CardTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {tMoves('progress', { done: moves.filter((move) => move.done).length, total: moves.length })}
-          </p>
-        </div>
-        <Button variant="ghost" size="icon-sm" onClick={dismissMoves} aria-label={t('dismiss')} title={t('dismiss')}>
-          <X className="size-4" />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <NextMovesList moves={moves} />
-      </CardContent>
-    </Card>
+  return {
+    channels: enabled ? CHANNELS.filter((channel) => enabled.includes(channel)) : [],
+    admin: canEdit,
+    done: current?.done ?? null,
+    moves: current?.moves ?? null,
+    setupDismissed: current?.setupDismissed ?? false,
+    movesDismissed: current?.movesDismissed ?? true,
+    dismissSetup: () => remember(accountId && user?.id ? dismissKey(accountId, user.id) : null, { setupDismissed: true }),
+    dismissMoves: () => remember(accountId && user?.id ? nextMovesDismissKey(accountId, user.id) : null, { movesDismissed: true }),
+  };
+}
+
+const STEP_ICON: Record<OnboardingStep, LucideIcon> = {
+  whatsapp: MessageCircle,
+  contacts: Users,
+  templates: FileText,
+  instagramConnect: AtSign,
+  instagramAllowMessages: MessageSquare,
+  instagramCommentAutomation: MessagesSquare,
+  automation: Workflow,
+  team: UserPlus,
+};
+
+/**
+ * Home's channel card: tabs for each enabled channel (when there are two), the
+ * channel's setup steps as cards that open the real setup screens, or once set
+ * up its next moves, then "Start from a template" for that channel.
+ */
+export function HomeChecklist({ progress, canCreate }: { progress: OnboardingProgress; canCreate: boolean }) {
+  const t = useTranslations('Dashboard.onboarding');
+  const tMoves = useTranslations('Dashboard.nextMoves');
+  const tNames = useTranslations('Channels.names');
+  const [picked, setPicked] = useState<Channel | null>(null);
+  const { channels, done } = progress;
+  if (!done || !channels.length) return null;
+  const channel = picked && channels.includes(picked) ? picked : defaultChannel(progress);
+  const steps = channelSteps(channel, progress.admin);
+  const setup = channelSetupOpen(progress, channel);
+  const moves = setup ? null : channelMoves(progress, channel);
+  if (!setup && !moves && !canCreate) return null;
+
+  const title = setup ? t('title') : moves ? tMoves('title') : null;
+  const count = setup
+    ? t('progress', { done: steps.filter((step) => done.has(step)).length, total: steps.length })
+    : moves ? tMoves('progress', { done: moves.filter((move) => move.done).length, total: moves.length }) : null;
+  const heading = title && (
+    <h2 className="text-foreground text-[15px] font-semibold tracking-tight">
+      {title} <span className="text-muted-foreground ml-1 text-[13px] font-normal tabular-nums">{count}</span>
+    </h2>
+  );
+  const dismiss = setup || moves ? (
+    <Button variant="ghost" size="icon-sm" onClick={setup ? progress.dismissSetup : progress.dismissMoves}
+      aria-label={t('dismiss')} title={t('dismiss')}>
+      <X className="size-4" />
+    </Button>
   ) : null;
-  if (!setupOpen) return movesCard;
 
-  const dismiss = () => {
-    try {
-      window.localStorage.setItem(dismissKey(accountId, user.id), '1');
-    } catch {
-      // Storage unavailable: hide for this visit only.
-    }
-    setDismissed(true);
-  };
-
-  const setupCard = (
-    <Card data-testid="onboarding-checklist">
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div>
-          <CardTitle className="text-foreground">{t('title')}</CardTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('progress', { done: steps.filter((step) => done.has(step)).length, total: steps.length })}
-          </p>
-        </div>
-        <Button variant="ghost" size="icon-sm" onClick={dismiss} aria-label={t('dismiss')} title={t('dismiss')}>
-          <X className="size-4" />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <ul className="space-y-2">
-          {steps.map((step) => {
-            const complete = done.has(step);
-            return (
-              <li key={step} className="flex items-center gap-2 text-sm" data-onboarding-step={step}>
-                {complete ? <CheckCircle2 className="size-4 text-emerald-500" /> : <Circle className="size-4 text-muted-foreground" />}
-                {complete ? (
-                  <span className="text-muted-foreground line-through">{t(LABEL[step])}</span>
-                ) : (
-                  <Link href={STEP_HREF[step]} className="text-foreground hover:text-primary hover:underline">{t(LABEL[step])}</Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+  return (
+    <Card data-testid="home-checklist" data-channel={channel}>
+      <CardContent className="space-y-4">
+        {(channels.length > 1 || heading || dismiss) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {channels.length > 1 ? (
+              <SegmentedControl
+                aria-label={t('channel')}
+                value={channel}
+                onValueChange={(value) => setPicked(value)}
+                options={channels.map((value) => ({ value, label: tNames(value) }))}
+              />
+            ) : heading}
+            {dismiss}
+          </div>
+        )}
+        {channels.length > 1 && heading}
+        {setup && (
+          <ul data-testid="onboarding-checklist" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {steps.map((step) => {
+              const complete = done.has(step);
+              const Icon = STEP_ICON[step];
+              return (
+                <li key={step}>
+                  <Link
+                    href={STEP_HREF[step]}
+                    data-onboarding-step={step}
+                    data-done={complete || undefined}
+                    className={cn(
+                      'group border-border flex h-full items-center gap-3 rounded-xl border p-3 transition-colors duration-150',
+                      complete ? 'bg-muted/40' : 'bg-card hover:bg-muted/60',
+                    )}
+                  >
+                    <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-[10px]',
+                      complete ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'bg-primary/10 text-primary')}>
+                      {complete ? <CheckCircle2 className="size-4" /> : <Icon className="size-4" />}
+                    </span>
+                    <span className={cn('line-clamp-2 min-w-0 flex-1 text-[13px] font-medium',
+                      complete ? 'text-muted-foreground line-through' : 'text-foreground')}>
+                      {t(LABEL[step])}
+                    </span>
+                    {!complete && <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {moves && (
+          <div data-testid="next-moves">
+            <NextMovesList moves={moves} className="grid gap-2 space-y-0 sm:grid-cols-2" />
+          </div>
+        )}
+        {canCreate && <TemplateCarousel channel={channel} />}
       </CardContent>
     </Card>
   );
-  return movesCard ? <div className="space-y-4">{setupCard}{movesCard}</div> : setupCard;
 }

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { formatCurrency } from '@/lib/currency';
 import {
   MessageSquare,
@@ -12,7 +13,6 @@ import {
   DollarSign,
   Send,
   ArrowUpRight,
-  ChevronRight,
 } from 'lucide-react';
 
 import {
@@ -38,7 +38,13 @@ import { PipelineDonut } from '@/components/dashboard/pipeline-donut';
 import { ResponseTimeChart } from '@/components/dashboard/response-time-chart';
 import { ActivityFeed } from '@/components/dashboard/activity-feed';
 import { OperationsPanel } from '@/components/dashboard/operations-panel';
-import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist';
+import {
+  HomeChecklist,
+  metricsEmpty,
+  setupOpen,
+  useOnboardingProgress,
+} from '@/components/dashboard/onboarding-checklist';
+import { WhatsAppHealthStrip } from '@/components/dashboard/whatsapp-health-strip';
 import { ChannelPickerCard } from '@/components/dashboard/channel-picker-card';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
@@ -51,7 +57,15 @@ type RangeDays = 7 | 30 | 90;
 
 export default function DashboardPage() {
   const t = useTranslations('Dashboard.page');
-  const { defaultCurrency } = useAuth();
+  // Named like its sidebar entry.
+  const tNav = useTranslations('Sidebar');
+  const { defaultCurrency, profile } = useAuth();
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? '';
+  const canCreate = useCan('send-messages');
+  const { data: channels } = useWorkspaceChannels();
+  // The health strip is WhatsApp's; until the channel state loads, WhatsApp shows as before.
+  const whatsapp = channels ? channels.enabled.includes('whatsapp') : true;
+  const progress = useOnboardingProgress();
   const [metrics, setMetrics] = useState<MetricsBundle | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [replyTargetMinutes, setReplyTargetMinutes] = useState(0);
@@ -173,13 +187,16 @@ export default function DashboardPage() {
     [series, fail]
   );
 
+  const tilesEmptyDuringSetup =
+    setupOpen(progress) && !!metrics && !failed.metrics && metricsEmpty(metrics);
+
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-5">
       {/* One large title, one line, and the one primary action. */}
       <PageHeader
         className="mb-0"
-        title={t('title')}
-        subtitle={t('description')}
+        title={tNav('home')}
+        subtitle={firstName ? t('greeting', { name: firstName }) : undefined}
         primaryAction={
           <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>
             {t('openInbox')} <ArrowUpRight aria-hidden />
@@ -187,11 +204,16 @@ export default function DashboardPage() {
         }
       />
 
-      <ChannelPickerCard />
-      <OnboardingChecklist />
+      {whatsapp && <WhatsAppHealthStrip />}
 
-      {/* Metric cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* What to do next comes first: the common actions, then setup, then numbers. */}
+      <QuickActions />
+      <ChannelPickerCard />
+      <HomeChecklist progress={progress} canCreate={canCreate} />
+
+      {/* Metric cards; while a channel is being set up and there is nothing
+          to count yet, the checklist above takes their place. */}
+      <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', tilesEmptyDuringSetup && 'hidden')}>
         {failed.metrics ? (
           <WidgetError className="col-span-2 lg:col-span-4" onRetry={retry} />
         ) : metricsLoading || !metrics ? (
@@ -255,25 +277,6 @@ export default function DashboardPage() {
 
       {/* Business cards: revenue, bookings, ad spend, AI handled (each opens its records) */}
       <BusinessCards currency={defaultCurrency} />
-
-      {/* Quick actions, with the AI workspace as one more calm row */}
-      <QuickActions />
-      <Link
-        href="/agents"
-        className="border-border bg-card hover:bg-muted/60 group flex items-center gap-3 rounded-xl border p-3 pr-4 transition-colors duration-150"
-      >
-        <Image src="/brand/khaga-sun-orange.webp" alt="" aria-hidden="true"
-          width={80} height={80} sizes="40px"
-          className="bg-muted size-10 shrink-0 rounded-xl object-contain p-1" />
-        <span className="min-w-0 flex-1">
-          <span className="text-foreground block text-sm font-semibold">{t('aiTitle')}</span>
-          <span className="text-muted-foreground block truncate text-xs">{t('aiDescription')}</span>
-        </span>
-        <span className="text-primary hidden items-center gap-1 text-[13px] font-medium sm:inline-flex">
-          {t('openAi')}
-        </span>
-        <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-      </Link>
 
       <OperationsPanel onReplyTarget={setReplyTargetMinutes} />
 
