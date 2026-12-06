@@ -4875,7 +4875,7 @@
       "moreTriggers": "+{count} mais",
       "deleteTitle": "Excluir esta automação?",
       "deleteTriggers": "Estes gatilhos param junto com ela:",
-      "deleteArchiveHint": "Uma automação que já esteve ativa é arquivada, e você pode restaurá-la pelo estado Arquivada.",
+      "deleteArchiveHint": "Uma automação que já esteve ativa vai para a Lixeira, e você pode restaurá-la de lá.",
       "confirmDelete": "Excluir",
       "cancel": "Cancelar",
       "ctrValue": "{value}%",
@@ -4885,7 +4885,7 @@
       "actions": "Mais ações",
       "restore": "Restaurar",
       "restored": "Restaurada. Abra-a para ativá-la de novo.",
-      "archivedDone": "Arquivada. Você pode restaurá-la a partir do estado Arquivada.",
+      "archivedDone": "Movida para a Lixeira. Você pode restaurá-la de lá.",
       "deletePermanent": "Isto exclui a automação para sempre. Não pode ser desfeito.",
       "triggerTypes": {
         "keyword": "Palavra-chave",
@@ -19876,16 +19876,19 @@
     },
     "pages": {
       "flow": {
+        "search": "Pesquisar automações",
         "title": "Minhas automações",
         "subtitle": "Fluxos para WhatsApp e Instagram. Cada um começa por um gatilho.",
         "new": "Nova automação"
       },
       "rule": {
+        "search": "Pesquisar regras",
         "title": "Regras",
         "subtitle": "Quando algo acontece, faça estas ações.",
         "new": "Nova regra"
       },
       "sequence": {
+        "search": "Pesquisar sequências",
         "title": "Sequências",
         "subtitle": "Mensagens enviadas ao longo de dias a quem se inscreve.",
         "new": "Nova sequência"

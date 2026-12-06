@@ -45,6 +45,7 @@ export function OptionSelect({
   invalid,
   fit,
   className,
+  contentClassName,
   size,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
@@ -59,6 +60,8 @@ export function OptionSelect({
   /** Size the trigger to its label instead of filling the container. */
   fit?: boolean;
   className?: string;
+  /** The open list's own classes (a filter pill whose choices are wider than the pill). */
+  contentClassName?: string;
   size?: "sm" | "default";
   "aria-label"?: string;
   "aria-labelledby"?: string;
@@ -85,7 +88,7 @@ export function OptionSelect({
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className={contentClassName}>
         {options.filter((o) => !o.group).map((o) => (
           <Item key={o.value || OPTION_SELECT_EMPTY} option={o} />
         ))}

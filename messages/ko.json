@@ -4875,7 +4875,7 @@
       "moreTriggers": "+{count}개 더",
       "deleteTitle": "이 자동화를 삭제할까요?",
       "deleteTriggers": "함께 중지되는 트리거:",
-      "deleteArchiveHint": "한 번이라도 게시된 자동화는 보관되며, 보관됨 상태에서 복원할 수 있어요.",
+      "deleteArchiveHint": "한 번이라도 게시된 자동화는 휴지통으로 이동하며, 거기서 복원할 수 있어요.",
       "confirmDelete": "삭제",
       "cancel": "취소",
       "ctrValue": "{value}%",
@@ -4885,7 +4885,7 @@
       "actions": "추가 작업",
       "restore": "복원",
       "restored": "복원했습니다. 다시 활성화하려면 자동화를 여세요.",
-      "archivedDone": "보관했습니다. 보관됨 상태에서 복원할 수 있습니다.",
+      "archivedDone": "휴지통으로 이동했습니다. 거기서 복원할 수 있습니다.",
       "deletePermanent": "이 자동화를 영구적으로 삭제합니다. 되돌릴 수 없습니다.",
       "triggerTypes": {
         "keyword": "키워드",
@@ -19876,16 +19876,19 @@
     },
     "pages": {
       "flow": {
+        "search": "자동화 검색",
         "title": "내 자동화",
         "subtitle": "WhatsApp과 Instagram용 플로우입니다. 각 플로우는 트리거로 시작합니다.",
         "new": "새 자동화"
       },
       "rule": {
+        "search": "규칙 검색",
         "title": "규칙",
         "subtitle": "어떤 일이 일어나면 이 작업을 실행합니다.",
         "new": "새 규칙"
       },
       "sequence": {
+        "search": "시퀀스 검색",
         "title": "시퀀스",
         "subtitle": "구독한 사람에게 며칠에 걸쳐 보내는 메시지입니다.",
         "new": "새 시퀀스"

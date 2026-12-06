@@ -4875,7 +4875,7 @@
       "moreTriggers": "+{count} más",
       "deleteTitle": "¿Eliminar esta automatización?",
       "deleteTriggers": "Estos disparadores se detienen con ella:",
-      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez se archiva, y puedes restaurarla desde el estado Archivada.",
+      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez va a la Papelera, y puedes restaurarla desde allí.",
       "confirmDelete": "Eliminar",
       "cancel": "Cancelar",
       "ctrValue": "{value} %",
@@ -4885,7 +4885,7 @@
       "actions": "Más acciones",
       "restore": "Restaurar",
       "restored": "Restaurada. Ábrela para activarla de nuevo.",
-      "archivedDone": "Archivada. Puedes restaurarla desde el estado Archivada.",
+      "archivedDone": "Movida a la Papelera. Puedes restaurarla desde allí.",
       "deletePermanent": "Esto elimina la automatización para siempre. No se puede deshacer.",
       "triggerTypes": {
         "keyword": "Palabra clave",
@@ -19876,16 +19876,19 @@
     },
     "pages": {
       "flow": {
+        "search": "Buscar automatizaciones",
         "title": "Mis automatizaciones",
         "subtitle": "Flujos para WhatsApp e Instagram. Cada uno empieza con un disparador.",
         "new": "Nueva automatización"
       },
       "rule": {
+        "search": "Buscar reglas",
         "title": "Reglas",
         "subtitle": "Cuando algo pasa, haz estas acciones.",
         "new": "Nueva regla"
       },
       "sequence": {
+        "search": "Buscar secuencias",
         "title": "Secuencias",
         "subtitle": "Mensajes enviados a lo largo de días a quienes se suscriben.",
         "new": "Nueva secuencia"

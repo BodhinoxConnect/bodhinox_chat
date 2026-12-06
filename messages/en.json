@@ -4875,7 +4875,7 @@
       "moreTriggers": "+{count} more",
       "deleteTitle": "Delete this automation?",
       "deleteTriggers": "These triggers stop with it:",
-      "deleteArchiveHint": "An automation that was ever live is archived instead, and you can restore it from the Archived state.",
+      "deleteArchiveHint": "An automation that was ever live goes to Trash instead, and you can restore it from there.",
       "confirmDelete": "Delete",
       "cancel": "Cancel",
       "ctrValue": "{value}%",
@@ -4885,7 +4885,7 @@
       "actions": "More actions",
       "restore": "Restore",
       "restored": "Restored. Open it to set it live again.",
-      "archivedDone": "Archived. You can restore it from the Archived state.",
+      "archivedDone": "Moved to Trash. You can restore it from there.",
       "deletePermanent": "This deletes the automation for good. It cannot be undone.",
       "triggerTypes": {
         "keyword": "Keyword",
@@ -19876,16 +19876,19 @@
     },
     "pages": {
       "flow": {
+        "search": "Search automations",
         "title": "My Automations",
         "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger.",
         "new": "New automation"
       },
       "rule": {
+        "search": "Search rules",
         "title": "Rules",
         "subtitle": "When something happens, do these actions.",
         "new": "New rule"
       },
       "sequence": {
+        "search": "Search sequences",
         "title": "Sequences",
         "subtitle": "Messages sent over days to people who subscribe.",
         "new": "New sequence"

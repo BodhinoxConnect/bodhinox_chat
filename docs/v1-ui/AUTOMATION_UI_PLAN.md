@@ -1,0 +1,71 @@
+# Automation UI redesign: the Inbox look everywhere
+
+The goal is to make every Automation screen look and behave like the Inbox. The Inbox pattern is:
+
+- one header bar, with the main action at its right
+- a full-height left rail: soft grey picked row, grouped soft card sections with coloured tiles, « to fold
+- the list's own search at the top of the list
+- outline filter buttons (`rounded-lg`, 8px tall)
+- soft rounded rows with no divider lines, and round avatars with a channel badge
+
+The redesign is UI only: no data, API, tenancy or security changes.
+
+Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
+
+## Audit: 2026-12-06, System B, 1440px light (every list page, its menus and dialogs, and the builder's top controls)
+
+### My Automations, Sequences, Rules (`flow-list.tsx`)
+- [x] Inbox rail: All / channels / Trash + Folders card, folds to icons (b59c902e)
+- [x] List search at the top of the list, outline pills, soft rows, channel badge on the row icon
+- [ ] Sequences column headings run together ("SUBSCRIBEROPEN RATE"): drop the uppercase headings
+- [ ] Search placeholder says "Search automations" on Sequences and Rules: use each tab's own word
+- [ ] Trigger filter cuts names off ("Appointment booke…"): widen its list
+- [ ] Trash view: empty state shows a search icon and "Clear filters"; show a Trash icon and no clear button
+- (?) The status filter offers "Archived" next to the rail's Trash: drop the option from the filter on desktop
+- (?) ⋯ (More) only repeats Trash and New folder, which the rail already has: hide ⋯ when the rail shows
+- [ ] Row menu: Rename uses a tag icon; use a pencil-line icon
+- [ ] Delete confirmation says "restore it from the Archived state": say Trash
+- [ ] Move to folder uses a dropdown inside the dialog: use a tap-to-pick list of folders
+- [ ] Folder ⋯ rename and delete confirmation: restyle to match
+- [ ] Phone: the More menu, the folder picker and the channel pills, checked at 320px and 375px
+
+### New automation dialog (`new-automation-dialog.tsx`, `ai-generate-dialog.tsx`)
+- [ ] The whole dialog scrolls: keep the header and categories still and scroll only the template grid; fixed height across views
+- [ ] Categories column: make it look like the rail (soft grey pick)
+- [ ] Template details: "Back to templates" sits at the bottom; move it to the top-left as on Start from scratch
+- (?) Template details: the Cancel footer repeats ✕: drop it
+- (?) Start with AI opens a second dialog on top: make it a view inside the same dialog
+- [ ] Channel picker looks different in each dialog: one segmented control with the channel badges
+- [ ] Start from scratch, the Instagram tab, and Blank rule / Blank sequence views
+
+### Basic (`automation-basics.tsx`)
+- [ ] Drop the large "Basic" title (the tab names the page), and the card-in-card boxes
+- [ ] Inbox look: rail with WhatsApp / Instagram; the rows in one soft list with coloured tiles; consistent Set up / Edit / On / Always on badges
+- [ ] Check every row's Set up / Edit target, the ⓘ tips and the section chevrons (read the handlers for rows that create things)
+
+### Keywords (`keyword-list.tsx`)
+- [ ] Old layout (large title, boxed table, the whole page scrolls): Inbox shell with rail (All / WhatsApp / Instagram / Clashes), list search, sticky headings, soft rows, New keyword in the header
+- [ ] The clash chip and badge, and rule rows
+- [ ] New keyword dialog: Match as a tap-to-pick control; the same channel control as the other dialogs
+
+### Rule and sequence editors, logs (`/whatsapp/automations/:id`, sequence editor, automation logs)
+- [ ] Open, audit and restyle to match
+
+### Flow builder (`flow-editor-shell.tsx`, `header.tsx`, `flow-builder.tsx`, `flow-canvas.tsx`, forms/*)
+- (?) Two header bars (the app's breadcrumb, then the builder's own bar): merge them into one
+- [ ] Left panel: grey boxed stat tiles; use Inbox-style sections
+- [ ] Flow settings popover, Preview, Simple builder, ⋯, + add step, test run, version chip, issues bar
+- [ ] Every step editor (message, question, actions, condition, AI, delay...) and the variable picker
+
+## Shared pieces to build first
+- `AutomationRail`, plus the list shell (bar, sticky headings, soft rows), moved out of `flow-list.tsx` for Keywords and Basic to reuse
+- One channel segmented control (with `ChannelGlyph`) for every dialog
+
+## Checks for each change (memory: ui-checklist)
+- Every FlowList page after any FlowList change: My Automations, Sequences, Rules
+- Light and dark, 1440 / 1024 / 375 / 320, typing into each field, tabbing through (one focus ring), no dialog scroll
+- A second full sweep from a fresh reload at the end
+
+## For System A
+- Tests that may need new selectors: the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
+- A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only
