@@ -28,6 +28,7 @@ import type { VariableMapping } from '@/lib/broadcast-create';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
+import { InfoHint } from '@/components/ui/info-hint';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -189,12 +190,7 @@ export function Step4ScheduleSend({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('scheduleSend.subtitle')}
-        </p>
-      </div>
+      <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
 
       {/* Broadcast Name */}
       <div>
@@ -210,9 +206,12 @@ export function Step4ScheduleSend({
       {/* Send from: only when the workspace has more than one number. */}
       {allNumbers.length > 1 && (
         <div>
-          <label htmlFor="broadcast-send-from" className="mb-1.5 block text-sm font-medium text-foreground">
-            {tn('picker.sendFrom')}
-          </label>
+          <div className="mb-1.5 flex items-center gap-1">
+            <label htmlFor="broadcast-send-from" className="text-sm font-medium text-foreground">
+              {tn('picker.sendFrom')}
+            </label>
+            <InfoHint text={tn('picker.sendFromHelp')} />
+          </div>
           <NumberSelect
             id="broadcast-send-from"
             numbers={numbers}
@@ -225,7 +224,6 @@ export function Step4ScheduleSend({
             }
             className="border-border bg-muted text-foreground h-9 w-full rounded-md border px-2 text-sm"
           />
-          <p className="mt-1 text-xs text-muted-foreground">{tn('picker.sendFromHelp')}</p>
         </div>
       )}
 
@@ -278,8 +276,10 @@ export function Step4ScheduleSend({
 
       {/* Test send */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-2">
-        <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
-        <p className="text-xs text-muted-foreground">{t('scheduleSend.testHint')}</p>
+        <div className="flex items-center gap-1">
+          <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
+          <InfoHint text={t('scheduleSend.testHint')} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Input
             aria-label={t('scheduleSend.testNumbers')}
@@ -337,9 +337,9 @@ export function Step4ScheduleSend({
       {/* Quiet hours: sends outside the window wait until it opens. */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
-          <span>
+          <span className="flex items-center gap-1">
             {tc('quietHours')}
-            <span className="block text-xs text-muted-foreground">{tc('quietHoursHint')}</span>
+            <InfoHint text={tc('quietHoursHint')} />
           </span>
           <Switch
             checked={sendWindow !== null}

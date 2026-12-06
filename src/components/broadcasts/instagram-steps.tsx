@@ -2,6 +2,7 @@
 
 // Instagram campaign steps of the wizard (Campaigns redesign): write the text,
 // then review who gets it (only people inside their 24-hour window) and send.
+// The phone preview is the wizard's sticky one (broadcasts/new).
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -12,7 +13,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { estimateInstagramAudience, type InstagramAudienceCount } from '@/lib/broadcasts/campaign-client';
-import { PhoneFrame, TextBubble } from './broadcast-display';
 
 export const IG_TEXT_MAX = 1000;
 
@@ -44,10 +44,8 @@ export function InstagramMessageStep({ text, onTextChange, onNext, onBack }: {
     <div className="space-y-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">{t('messageTitle')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('messageSubtitle')}</p>
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor="ig-message">{t('messageLabel')}</Label>
             <Button type="button" variant="outline" size="sm" onClick={insertFirstName}>
@@ -73,12 +71,6 @@ export function InstagramMessageStep({ text, onTextChange, onNext, onBack }: {
             <span className="shrink-0 tabular-nums text-muted-foreground">{text.length}/{IG_TEXT_MAX}</span>
           </div>
         </div>
-        <aside aria-label={t('preview')}>
-          <PhoneFrame who={t('yourBusiness')}>
-            <TextBubble text={text} sampleName={t('sampleName')} emptyLabel={t('previewEmpty')} />
-          </PhoneFrame>
-        </aside>
-      </div>
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} className="text-muted-foreground">
           <ArrowLeft className="h-4 w-4" />
@@ -93,11 +85,10 @@ export function InstagramMessageStep({ text, onTextChange, onNext, onBack }: {
   );
 }
 
-export function InstagramReviewStep({ name, onNameChange, text, audience, audienceLabel, sending, onSend, onBack }: {
+export function InstagramReviewStep({ name, onNameChange, audience, audienceLabel, sending, onSend, onBack }: {
   /** Filled in with the channel and date; asked only here. */
   name: string;
   onNameChange: (name: string) => void;
-  text: string;
   audience: AudienceConfig;
   audienceLabel: string;
   sending: boolean;
@@ -123,10 +114,8 @@ export function InstagramReviewStep({ name, onNameChange, text, audience, audien
     <div className="space-y-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">{t('reviewTitle')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('reviewSubtitle')}</p>
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4">
           <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="self-center text-muted-foreground"><Label htmlFor="campaign-name">{t('reviewName')}</Label></dt>
             <dd>
@@ -163,12 +152,6 @@ export function InstagramReviewStep({ name, onNameChange, text, audience, audien
           </div>
           <p className="text-xs text-muted-foreground">{t('instagramNoSchedule')}</p>
         </div>
-        <aside aria-label={t('preview')}>
-          <PhoneFrame who={t('yourBusiness')}>
-            <TextBubble text={text} sampleName={t('sampleName')} emptyLabel={t('previewEmpty')} />
-          </PhoneFrame>
-        </aside>
-      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} disabled={sending} className="text-muted-foreground">
           <ArrowLeft className="h-4 w-4" />
