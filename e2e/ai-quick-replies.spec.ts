@@ -16,6 +16,8 @@ async function staffSend(page: Page, url: string, data: unknown) {
 }
 
 test('an admin saves Instagram quick replies for an agent and sees them in the editor', async ({ page }) => {
+  // The first visit compiles the AI page in the dev server.
+  test.setTimeout(150_000);
   await login(page, fixtures().users.admin);
   const list = await (await page.request.get('/api/ai/agents')).json();
   const agent = (list.agents as Array<{ id: string; name: string; channels: string[] }>).find((a) => a.channels.includes('instagram'));
@@ -30,7 +32,7 @@ test('an admin saves Instagram quick replies for an agent and sees them in the e
   expect((await saved.json()).agent.instagram_quick_replies).toEqual(['See prices', 'Book a visit']);
 
   try {
-    await page.goto('/agents');
+    await page.goto('/agents?tab=agents');
     const card = page.locator('li, article, div').filter({ hasText: agent!.name }).filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) }).last();
     await card.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByText('Quick replies on Instagram')).toBeVisible();
