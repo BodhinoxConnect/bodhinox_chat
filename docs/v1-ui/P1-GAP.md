@@ -205,7 +205,11 @@ It sets the demo account's currency to INR and inserts a fake "connected" WhatsA
 - **D4 → merge the demo seeder** (local Docker test DB only). Every module it seeds must work end to end
   in the UI on main (it already loads cleanly against main's schema + the delivery-times migration). In #8.
 - **D5 → rename AI labels app-wide to "Khaga AI".** Locale hunks with each module; AI screens in #7.
-- **D2 Away switch → pending** (explained to the owner; waiting for the answer).
+- **D2 Away switch → per member, in the database.** A manual-away flag on the member's presence
+  (`member_presence`), set by a small route (any role, own row only), shown on every device, honoured by
+  `touch_presence` (a heartbeat never flips it back to online) and by auto-assignment (routing.ts 'basic'
+  and rules modes skip away members). `presence-manual.ts` reads/writes the server value instead of
+  localStorage. Tests: tenancy, own-row only, heartbeat keeps away, auto-assign skips. In #2.
 
 ## Decisions for you (original list)
 
@@ -260,7 +264,7 @@ It sets the demo account's currency to INR and inserts a fake "connected" WhatsA
 |---|---|---|---|---|---|---|
 | P1 | Gap report | docs/v1-p1-gap-report | (this PR) | – | – | |
 | P1 | Shell and UI kit | feat/v1-p1-shell-ui-kit | | – | | |
-| P1 | Inbox | feat/v1-p1-inbox | | delivery times, conversation_pins (+ away if D2) | | |
+| P1 | Inbox | feat/v1-p1-inbox | | delivery times, conversation_pins, member away flag | | |
 | P1 | Contacts | feat/v1-p1-contacts | | member column preference | | |
 | P1 | Home | feat/v1-p1-home | | – | | |
 | P1 | Campaigns/Templates | feat/v1-p1-campaigns-templates | | – | | |
