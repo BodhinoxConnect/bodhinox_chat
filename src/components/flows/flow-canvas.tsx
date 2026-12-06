@@ -427,6 +427,7 @@ function DeletableEdge({
   style,
   markerEnd,
   interactionWidth,
+  data,
 }: EdgeProps) {
   const t = useTranslations('Flows.builder');
   const tc = useTranslations('Flows.canvas');
@@ -435,6 +436,8 @@ function DeletableEdge({
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 16, offset: 24 });
   const hovered = !!actions && actions.hoveredId === id;
   const show = !!actions && !actions.locked && !!sourceHandleId && (selected || hovered);
+  // No "+" where a step can't go: the When line of a flow whose first step is fixed (a comment flow's private reply).
+  const canInsert = !(data as { noInsert?: boolean } | undefined)?.noInsert;
   // A hovered or selected line takes the accent; the rest stay neutral.
   const lit = selected || hovered;
   const button = 'nodrag nopan pointer-events-auto flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary';
@@ -460,11 +463,11 @@ function DeletableEdge({
             {label && <span className="max-w-[10rem] truncate px-2 text-[11px] font-medium text-foreground">{label}</span>}
             {show && actions && (
               <>
-                <button type="button" aria-label={tc('insertStep')} title={tc('insertStep')}
+                {canInsert && <button type="button" aria-label={tc('insertStep')} title={tc('insertStep')}
                   onClick={(event) => actions.insert(source, sourceHandleId, target, event.clientX, event.clientY)}
                   className={cn(button, 'hover:border-primary hover:text-primary')}>
                   <Plus className="size-3.5" />
-                </button>
+                </button>}
                 <button type="button" aria-label={t('deleteConnection')} title={t('deleteConnection')}
                   onClick={() => actions.clearSlot(source, sourceHandleId)}
                   className={cn(button, 'hover:border-red-400 hover:text-red-400')}>
@@ -743,6 +746,7 @@ function FlowCanvasInner() {
         sourceHandle: WHEN_HANDLE,
         target: firstStepId,
         deletable: !entryIsLocked,
+        data: { noInsert: entryIsLocked },
         style: EDGE_STYLE,
         markerEnd: EDGE_MARKER,
       });
@@ -1016,7 +1020,9 @@ function FlowCanvasInner() {
       // Inserted on a line: a step with one "next" leads on to the old target (one with buttons is left for the author).
       if (dropPicker.insertBefore) {
         const onward = applyEdgeConnection({ node_key: key, node_type: type, config: {} } as BuilderNode, 'next', dropPicker.insertBefore);
-        if (onward) updateNodeConfig(key, onward);
+        // The same rule as drawing a line by hand: only a step allowed before a private reply may lead into one.
+        const target = builderNodes.find((n) => n.node_key === dropPicker.insertBefore);
+        if (onward && target && canRouteInto(type, target)) updateNodeConfig(key, onward);
       }
       setDropPicker(null);
       selectNode(key);
@@ -1101,14 +1107,18 @@ function FlowCanvasInner() {
   // A step opened near the right edge would sit under the floating panel: pan it into view.
   useEffect(() => {
     if (!selectedNodeKey) return;
-    const node = reactFlow.getNode(selectedNodeKey);
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!node || !rect) return;
-    const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y }).x;
-    const limit = rect.right - PANEL_ROOM - 16;
-    if (right <= limit) return;
-    const view = reactFlow.getViewport();
-    void reactFlow.setViewport({ ...view, x: view.x - (right - limit) }, { duration: 300 });
+    // Two frames: a step that was just added is on the canvas (and measured) by then.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+      const node = reactFlow.getNode(selectedNodeKey);
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!node || !rect) return;
+      const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y }).x;
+      const limit = rect.right - PANEL_ROOM - 16;
+      if (right <= limit) return;
+      const view = reactFlow.getViewport();
+      void reactFlow.setViewport({ ...view, x: view.x - (right - limit) }, { duration: 300 });
+    }); });
+    return () => cancelAnimationFrame(frame);
   }, [selectedNodeKey, reactFlow]);
   const tools = 'inline-flex size-9 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
   const chip = 'inline-flex size-9 items-center justify-center rounded-full border border-border/70 bg-card/85 text-foreground shadow-sm backdrop-blur-md transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
