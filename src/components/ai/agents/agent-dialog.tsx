@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
 import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import {
-  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, formFrom, formToBody,
+  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode,
 } from './agent-view';
 
@@ -73,6 +73,11 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
       setBusy(false);
     }
   };
+
+  // Quick replies are an Instagram feature: shown only when this agent answers there.
+  const onInstagram = (agent ? agent.channels : form.channels).includes('instagram');
+  const setQuickReply = (index: number, value: string) =>
+    set('quickReplies', form.quickReplies.map((v, i) => (i === index ? value : v)));
 
   const err = (key: keyof AgentFormErrors, message: string) =>
     errors[key] ? <p className="text-xs font-medium text-destructive" role="alert">{message}</p> : null;
@@ -149,6 +154,22 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
           </div>
             <p className="text-xs text-muted-foreground">{t('where.newAgentHint')}</p>
             </>
+          )}
+
+          {onInstagram && (
+            <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
+              <legend className="px-1.5 text-xs font-semibold text-muted-foreground">{t('editor.igQuickReplies.legend')}</legend>
+              <p className="text-xs text-muted-foreground">{t('editor.igQuickReplies.hint')}</p>
+              {form.quickReplies.map((value, index) => (
+                <div key={index} className={cn('space-y-1', index > 0 && 'border-t border-border pt-3')}>
+                  <Label htmlFor={`agent-quick-reply-${index}`}>{t('editor.igQuickReplies.label', { n: index + 1 })}</Label>
+                  <Input id={`agent-quick-reply-${index}`} value={value} maxLength={QUICK_REPLY_TITLE_MAX}
+                    placeholder={index === 0 ? t('editor.igQuickReplies.placeholder') : undefined}
+                    aria-invalid={errors.quickReplies ? true : undefined} onChange={(e) => setQuickReply(index, e.target.value)} />
+                </div>
+              ))}
+              {err('quickReplies', t('editor.igQuickReplies.error'))}
+            </fieldset>
           )}
 
           <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">

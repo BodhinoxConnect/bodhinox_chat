@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INSTAGRAM_LIMITS } from './graph-limits';
-import { PostbackPayloadError, decodePostback, encodePostback, type InstagramPostback } from './postback-payloads';
+import { PostbackPayloadError, aiQuickReplyPayload, decodePostback, encodePostback, isAiQuickReplyPayload, type InstagramPostback } from './postback-payloads';
 
 const FLOW = '3f1c2a4e-9b7d-4c1a-8e2f-0a1b2c3d4e5f';
 const RUN = 'a0b1c2d3-e4f5-4a6b-9c7d-8e9f0a1b2c3d';
@@ -43,5 +43,19 @@ describe('Instagram postback payloads', () => {
       `optin:${RUN}:${'x'.repeat(200)}`, 42, null, undefined, { kind: 'ice_breaker' },
       'menu:', `menu:${FLOW}:extra`, 'menu:not-a-uuid', `MENU:${FLOW}`, `menu:${RUN}:node`,
     ]) expect(decodePostback(payload), String(payload)).toBeNull();
+  });
+});
+
+describe('AI quick-reply payloads', () => {
+  it('are made from the position only and are never a flow postback', () => {
+    expect([1, 2, 3].map(aiQuickReplyPayload)).toEqual(['ai-qr:1', 'ai-qr:2', 'ai-qr:3']);
+    for (const bad of [0, 4, 1.5, Number.NaN]) expect(() => aiQuickReplyPayload(bad)).toThrow(PostbackPayloadError);
+    expect(decodePostback('ai-qr:1')).toBeNull();
+  });
+
+  it('are recognised exactly', () => {
+    expect(isAiQuickReplyPayload('ai-qr:2')).toBe(true);
+    for (const other of ['ai-qr:4', 'ai-qr:1:x', 'ai-qr:', 'menu:ai-qr:1', 'AI-QR:1', 'YES', null, 1])
+      expect(isAiQuickReplyPayload(other)).toBe(false);
   });
 });

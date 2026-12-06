@@ -20122,7 +20122,14 @@
       },
       "overnightHint": "시작 시간은 종료 시간보다 빨라야 합니다. 야간 운영(예: 22:00~06:00)은 \"이 시간 외에만\"을 선택하고 06:00~22:00을 입력하세요.",
       "noKnowledge": "지식에 답이 없을 때",
-      "noKnowledgeHint": "지식 없이 답하는 대신 인계합니다."
+      "noKnowledgeHint": "지식 없이 답하는 대신 인계합니다.",
+      "igQuickReplies": {
+        "legend": "Instagram 빠른 답장",
+        "hint": "Instagram에서 AI 답변마다 아래에 버튼을 3개까지 표시합니다. 고객이 버튼을 누르면 AI가 고객의 메시지로 읽습니다.",
+        "label": "버튼 {n}",
+        "placeholder": "예: 가격 보기",
+        "error": "버튼마다 서로 다른 20자 이하의 문구가 필요합니다."
+      }
     },
     "test": {
       "panelLabel": "{name} 테스트",

@@ -79,6 +79,10 @@ describe('parseMessagingEvent', () => {
     expect(story).toMatchObject({ kind: 'message', items: [{ contentType: 'story_reply', text: 'nice', ig: { story: true, url: 'https://cdn.example/story' } }] });
     const quick = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4', text: 'Yes', quick_reply: { payload: 'YES' } }), NOW);
     expect(quick).toMatchObject({ items: [{ contentType: 'interactive', interactiveReplyId: 'YES', text: 'Yes' }] });
+    // A tap on an AI agent's quick reply is plain typed text: no interactive id for a flow or automation to match.
+    const aiTap = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4b', text: 'See prices', quick_reply: { payload: 'ai-qr:1' } }), NOW);
+    expect(aiTap).toMatchObject({ items: [{ contentType: 'text', interactiveReplyId: null, text: 'See prices',
+      ig: { quick_reply: true, ai_quick_reply: true } }] });
     const unsupported = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm5', is_unsupported: true }), NOW);
     expect(unsupported).toMatchObject({ items: [{ contentType: 'unsupported' }] });
     const reply = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm6', text: 'x', reply_to: { mid: 'm1' } }), NOW);

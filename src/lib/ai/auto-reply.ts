@@ -189,6 +189,8 @@ export async function dispatchInboundToAiReply(
     }
   }
   let instagramSend: typeof import('./instagram-send') | null = null
+  // The thread's Instagram target once the account and window were checked (for the typing indicator).
+  let instagramReady: Awaited<ReturnType<typeof import('./instagram-send').assertInstagramAiReady>> | null = null
 
   try {
     const config = await loadAiConfig(db, accountId)
@@ -255,7 +257,7 @@ export async function dispatchInboundToAiReply(
       // Loaded only for Instagram threads, so the WhatsApp path's module graph is unchanged.
       instagramSend = await import('./instagram-send')
       try {
-        await instagramSend.assertInstagramAiReady(accountId, conversationId)
+        instagramReady = await instagramSend.assertInstagramAiReady(accountId, conversationId)
       } catch (error) {
         const code = instagramSend.instagramRefusalCode(error)
         if (!code) throw error
@@ -389,6 +391,8 @@ export async function dispatchInboundToAiReply(
     if (inboundMessageId && !instagram) {
       await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
     }
+    // Instagram: "typing..." once, fire and forget (short timeout, no retry, never fails the reply).
+    if (instagramSend && instagramReady) void instagramSend.sendInstagramAiTyping(instagramReady)
 
     // Stage 5 (5G): the workspace's Instagram goals. With none set (the
     // default) nothing changes. Lead details in this message are captured
@@ -582,7 +586,9 @@ export async function dispatchInboundToAiReply(
       // before the send (a refusal is a certain "not sent").
       let prepared: PreparedInstagramAiReply
       try {
-        prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text)
+        // The answering agent's own buttons ride on the answer; never on a holding or handoff message.
+        prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text,
+          { quickReplies: agent?.instagram_quick_replies ?? [] })
       } catch (error) {
         const code = instagramSend.instagramRefusalCode(error)
         if (!code) throw error

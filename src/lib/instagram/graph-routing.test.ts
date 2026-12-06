@@ -11,7 +11,7 @@ import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   connectionKindOf, getComment, getInstagramAccount, getMe, getProfile, listMedia, listMediaPage, onConnection, replyToComment,
-  sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText,
+  sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText, sendTypingOn,
   setIceBreakers, setPersistentMenu, subscribe, unsubscribe,
 } from './graph';
 
@@ -25,6 +25,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   sendText: () => sendText(IG, TOKEN, IGSID, 'hi'),
   sendAttachment: () => sendAttachment(IG, TOKEN, IGSID, { type: 'image', url: 'https://cdn.example.test/a.png' }),
   sendReaction: () => sendReaction(IG, TOKEN, IGSID, 'mid.1', true),
+  sendTypingOn: () => sendTypingOn(IG, TOKEN, IGSID),
   sendQuickReplies: () => sendQuickReplies(IG, TOKEN, IGSID, 'pick', [{ title: 'A', payload: 'a' }]),
   sendGenericTemplate: () => sendGenericTemplate(IG, TOKEN, IGSID, [{ title: 'Card' }]),
   sendButtonTemplate: () => sendButtonTemplate(IG, TOKEN, IGSID, 'text', [{ type: 'postback', title: 'Go', payload: 'go' }]),

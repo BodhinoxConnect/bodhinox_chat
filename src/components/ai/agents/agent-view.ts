@@ -7,6 +7,9 @@ export type AgentTone = (typeof AGENT_TONES)[number]
 export const AGENT_CHANNELS = ['whatsapp', 'instagram'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
 export type HoursMode = 'always' | 'during' | 'outside'
+/** Instagram quick replies under an agent's answers: at most 3, each at most 20 characters (Meta's limit). */
+export const QUICK_REPLIES_MAX = 3
+export const QUICK_REPLY_TITLE_MAX = 20
 
 export interface AgentView {
   id: string
@@ -17,6 +20,7 @@ export interface AgentView {
   channels: AgentChannel[]
   hours: { mode: HoursMode; from: string | null; to: string | null }
   handoff_rules: { keywords: string[]; on_low_confidence: boolean; confidence_threshold: number; on_no_knowledge?: boolean; max_turns_before_handoff: number }
+  instagram_quick_replies?: string[]
   enabled: boolean
   is_default: boolean
   position: number
@@ -54,9 +58,18 @@ export interface AgentForm {
   mode: HoursMode
   from: string
   to: string
+  /** Always QUICK_REPLIES_MAX slots; empty slots are skipped on save. */
+  quickReplies: string[]
 }
 
-export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours', true>>
+export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours' | 'quickReplies', true>>
+
+/** The filled slots, trimmed; null when one is too long or two are the same (ignoring case). */
+export function quickRepliesFrom(slots: readonly string[]): string[] | null {
+  const titles = slots.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  if (titles.length > QUICK_REPLIES_MAX || titles.some((t) => [...t].length > QUICK_REPLY_TITLE_MAX)) return null
+  return new Set(titles.map((t) => t.toLowerCase())).size === titles.length ? titles : null
+}
 
 export function formFrom(agent: AgentView | null): AgentForm {
   return {
@@ -72,6 +85,7 @@ export function formFrom(agent: AgentView | null): AgentForm {
     mode: agent?.hours.mode ?? 'always',
     from: agent?.hours.from ?? '09:00',
     to: agent?.hours.to ?? '19:00',
+    quickReplies: Array.from({ length: QUICK_REPLIES_MAX }, (_, i) => agent?.instagram_quick_replies?.[i] ?? ''),
   }
 }
 
@@ -92,6 +106,8 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
   const turns = Number(form.maxTurns)
   if (!/^\d+$/.test(form.maxTurns.trim()) || !Number.isInteger(turns) || turns < 0 || turns > 50) errors.maxTurns = true
   if (form.mode !== 'always' && (!/^\d\d:\d\d$/.test(form.from) || !/^\d\d:\d\d$/.test(form.to) || form.from >= form.to)) errors.hours = true
+  const quickReplies = quickRepliesFrom(form.quickReplies)
+  if (!quickReplies) errors.quickReplies = true
   if (Object.keys(errors).length) return { ok: false, errors }
   return {
     ok: true,
@@ -108,6 +124,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
         on_low_confidence: form.unsure,
         on_no_knowledge: form.noKnowledge,
       },
+      instagram_quick_replies: quickReplies ?? [],
     },
   }
 }

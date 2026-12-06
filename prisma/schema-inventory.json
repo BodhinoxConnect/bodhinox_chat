@@ -19346,6 +19346,14 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "instagram_quick_replies",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "instagram_quick_replies jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT ai_agents_instagram_quick_replies_check CHECK (jsonb_typeof(instagram_quick_replies) = 'array' AND jsonb_array_length(instagram_quick_replies) <= 3 AND pg_column_size(instagram_quick_replies) <= 1024)"
       }
     ],
     "ai_reply_ratings": [
