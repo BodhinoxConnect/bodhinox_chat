@@ -86,6 +86,9 @@ export interface SequenceRow {
   status: 'active' | 'paused' | 'archived';
   subscribers: number;
   messages: number;
+  /** Percent (0-100); null until something was sent. */
+  open_rate?: number | null;
+  ctr?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -138,7 +141,7 @@ export function sequenceItem(sequence: SequenceRow): AutomationItem {
   return {
     key: `sequence:${sequence.id}`, kind: 'sequence', id: sequence.id, name: sequence.name, description: null,
     channel: sequence.channel ?? 'instagram', status: sequence.status === 'active' ? 'active' : sequence.status === 'archived' ? 'archived' : 'paused',
-    runs: sequence.subscribers, ctr: null, updatedAt: sequence.updated_at, creatorId: null, folderId: null, sequence,
+    runs: sequence.subscribers, ctr: sequence.ctr ?? null, updatedAt: sequence.updated_at, creatorId: null, folderId: null, sequence,
   };
 }
 

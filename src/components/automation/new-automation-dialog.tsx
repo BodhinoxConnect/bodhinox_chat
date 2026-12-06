@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AutomationGallery, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
-import { AiGenerateFlowButton } from '@/components/flows/ai-generate-dialog';
+import { AiGenerateDialog } from '@/components/flows/ai-generate-dialog';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
 import type { TemplateGoal } from '@/lib/flows/types';
@@ -132,6 +132,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>(initialChannel);
   const [mode, setMode] = useState<'gallery' | 'scratch'>(onlyKind ? 'scratch' : 'gallery');
+  const [aiOpen, setAiOpen] = useState(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
   const sequenceAllowed = channel === 'whatsapp' || (sequencesOn && channel === 'instagram');
@@ -216,6 +217,22 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         <DialogDescription className="text-muted-foreground">{tList('createDesc')}</DialogDescription>
       </DialogHeader>
       {channelTabs('create-channel')}
+      {/* ManyChat's "Save time with AI": the AI builder makes WhatsApp flows, so it is offered on WhatsApp. */}
+      {channel === 'whatsapp' && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-primary/5 to-transparent p-4 sm:flex-row sm:items-center" data-ai-banner>
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300" aria-hidden>
+            <Sparkles className="size-5" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-semibold text-foreground">{t('aiBannerTitle')}</span>
+            <span className="text-[13px] text-muted-foreground">{t('aiBannerHint')}</span>
+          </span>
+          <Button type="button" onClick={() => setAiOpen(true)} disabled={creating} className="shrink-0">
+            <Sparkles className="size-4" aria-hidden />{t('aiBannerAction')}
+          </Button>
+        </div>
+      )}
+      <AiGenerateDialog open={aiOpen} onOpenChange={setAiOpen} onCreated={onAiCreated} />
       <AutomationGallery
         key={channel}
         templates={flowTemplates}
@@ -235,8 +252,6 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         )}
       />
       <DialogFooter>
-        {/* The AI builder makes WhatsApp flows, so it is offered only for WhatsApp. */}
-        {channel === 'whatsapp' && <AiGenerateFlowButton disabled={creating} onCreated={onAiCreated} />}
         <Button variant="ghost" onClick={onCancel} disabled={creating}>{tList('cancel')}</Button>
       </DialogFooter>
     </>

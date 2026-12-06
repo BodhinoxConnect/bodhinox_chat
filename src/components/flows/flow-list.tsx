@@ -744,7 +744,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                 className={cn(FILTER_SELECT, statusFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
                 options={STATUS_FILTERS.map((status) => ({ value: status, label: statusLabel(status) }))}
               />
-              {triggerChoices.length > 0 && (
+              {triggerChoices.length > 0 && kind !== "sequence" && (
                 <OptionSelect
                   size="sm"
                   aria-label={tRow("triggerFilter")}
@@ -816,11 +816,21 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
             <GroupedList>
               <div className={cn("hidden gap-3.5 bg-muted px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid", ROW_GRID)}>
                 <span>{tRow("nameColumn")}</span>
-                <span>{tList("startsWhen")}</span>
+                {/* Sequences read as ManyChat's: Messages, Subscribers, Open rate, CTR. */}
+                <span>{kind === "sequence" ? tList("seqColumns.messages") : tList("startsWhen")}</span>
                 <span>{tList("statusColumn")}</span>
-                <span className="text-right">{tRow("runs")}</span>
-                <span className="text-right" title={tRow("ctrHelp")}>{tRow("ctr")}</span>
-                <span>{tList("modifiedColumn")}</span>
+                <span className="text-right">{kind === "sequence" ? tList("seqColumns.subscribers") : tRow("runs")}</span>
+                {kind === "sequence" ? (
+                  <>
+                    <span className="whitespace-nowrap text-right">{tList("seqColumns.openRate")}</span>
+                    <span className="text-right">{tRow("ctr")}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-right" title={tRow("ctrHelp")}>{tRow("ctr")}</span>
+                    <span>{tList("modifiedColumn")}</span>
+                  </>
+                )}
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
@@ -1088,14 +1098,22 @@ function AutomationRow({
         <span className="sr-only">{runsLabel}: </span>
         {format.number(item.runs)}
       </span>
-      <span className="hidden text-right text-[13px] tabular-nums text-foreground lg:block" title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
+      {item.kind === "sequence" && (
+        <span className="hidden text-right text-[13px] tabular-nums text-foreground lg:block" data-sequence-open-rate>
+          <span className="sr-only">{tList("seqColumns.openRate")}: </span>
+          {item.sequence?.open_rate == null ? <span className="text-muted-foreground">{tRow("noCtr")}</span> : tRow("ctrValue", { value: item.sequence.open_rate })}
+        </span>
+      )}
+      <span className={cn("hidden text-right text-[13px] tabular-nums text-foreground lg:block")} title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
         <span className="sr-only">{tRow("ctr")}: </span>
         {item.ctr === null ? <span className="text-muted-foreground">{tRow("noCtr")}</span> : tRow("ctrValue", { value: item.ctr })}
       </span>
-      <span className="hidden truncate text-[13px] text-muted-foreground lg:block"
-        title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>
-        {modified}
-      </span>
+      {item.kind !== "sequence" && (
+        <span className="hidden truncate text-[13px] text-muted-foreground lg:block"
+          title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>
+          {modified}
+        </span>
+      )}
       <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
         {busy ? (
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />

@@ -19826,7 +19826,10 @@
         "rule": "Nueva regla",
         "sequence": "Nueva secuencia"
       },
-      "create": "Crear"
+      "create": "Crear",
+      "aiBannerTitle": "Ahorra tiempo con IA",
+      "aiBannerHint": "Describe lo que quieres y la IA crea el flujo. Queda como borrador hasta que lo actives.",
+      "aiBannerAction": "Empezar con IA"
     },
     "clearKind": "Quitar filtro: {kind}",
     "statusColumn": "Estado",
@@ -19890,7 +19893,12 @@
     "converted": "{name} copiada a {channel} como borrador",
     "convertToInstagram": "Copiar a Instagram",
     "convertToWhatsapp": "Copiar a WhatsApp",
-    "trashEmpty": "La papelera está vacía"
+    "trashEmpty": "La papelera está vacía",
+    "seqColumns": {
+      "messages": "Mensajes",
+      "subscribers": "Suscriptores",
+      "openRate": "Tasa de apertura"
+    }
   },
   "Campaigns": {
     "title": "Campañas",

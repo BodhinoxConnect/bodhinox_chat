@@ -2870,31 +2870,31 @@
       },
       "triggers": {
         "new_message_received": {
-          "label": "New Message Received",
+          "label": "New message received",
           "hint": "Any incoming message"
         },
         "first_inbound_message": {
-          "label": "First Message from Contact",
+          "label": "First message from contact",
           "hint": "First time this contact ever messages you (works for manually-added contacts too)"
         },
         "keyword_match": {
-          "label": "Keyword Match",
+          "label": "Keyword match",
           "hint": "Message contains specific keyword(s)"
         },
         "interactive_reply": {
-          "label": "Button / List Reply",
+          "label": "Button / list reply",
           "hint": "Customer taps a button or list row whose id matches — chain menus across automations"
         },
         "new_contact_created": {
-          "label": "New Contact Created",
+          "label": "New contact created",
           "hint": "When a contact is auto-created from an incoming message"
         },
         "conversation_assigned": {
-          "label": "Conversation Assigned",
+          "label": "Conversation assigned",
           "hint": "When assigned to an agent"
         },
         "tag_added": {
-          "label": "Tag Added",
+          "label": "Tag added",
           "hint": "When a tag is added to a contact"
         },
         "time_based": {
@@ -2906,67 +2906,67 @@
           "hint": "Customer messages you from a click-to-WhatsApp ad"
         },
         "appointment_booked": {
-          "label": "Appointment Booked",
+          "label": "Appointment booked",
           "hint": "An appointment is confirmed (by staff, a flow or the customer's WhatsApp code)"
         },
         "appointment_cancelled": {
-          "label": "Appointment Cancelled",
+          "label": "Appointment cancelled",
           "hint": "A confirmed appointment is cancelled"
         },
         "appointment_rescheduled": {
-          "label": "Appointment Rescheduled",
+          "label": "Appointment rescheduled",
           "hint": "A confirmed appointment moves to a new time"
         },
         "appointment_completed": {
-          "label": "Appointment Completed",
+          "label": "Appointment completed",
           "hint": "Staff mark an appointment completed"
         },
         "appointment_no_show": {
-          "label": "Appointment No-show",
+          "label": "Appointment no-show",
           "hint": "Staff mark an appointment as a no-show"
         },
         "tag_removed": {
-          "label": "Tag Removed",
+          "label": "Tag removed",
           "hint": "When a tag is removed from a contact"
         },
         "field_changed": {
-          "label": "Field Changed",
+          "label": "Field changed",
           "hint": "When a contact field changes"
         },
         "order_created": {
-          "label": "Order Created",
+          "label": "Order created",
           "hint": "A new order is placed"
         },
         "order_paid": {
-          "label": "Order Paid",
+          "label": "Order paid",
           "hint": "An order is paid"
         },
         "order_shipped": {
-          "label": "Order Shipped",
+          "label": "Order shipped",
           "hint": "An order is dispatched"
         },
         "order_delivered": {
-          "label": "Order Delivered",
+          "label": "Order delivered",
           "hint": "An order is delivered"
         },
         "order_returned": {
-          "label": "Order Returned",
+          "label": "Order returned",
           "hint": "A returned order is received back"
         },
         "payment_received": {
-          "label": "Payment Received",
+          "label": "Payment received",
           "hint": "A customer payment is captured"
         },
         "form_submitted": {
-          "label": "Form Submitted",
+          "label": "Form submitted",
           "hint": "A customer submits a WhatsApp form"
         },
         "deal_stage_changed": {
-          "label": "Lead Stage Changed",
+          "label": "Lead stage changed",
           "hint": "A lead moves to another stage"
         },
         "cart_abandoned": {
-          "label": "Cart Abandoned",
+          "label": "Cart abandoned",
           "hint": "A customer leaves a cart without ordering"
         }
       },
@@ -3302,7 +3302,7 @@
         "payment_received": "Payment Received",
         "form_submitted": "Form Submitted",
         "deal_stage_changed": "Lead Stage Changed",
-        "cart_abandoned": "Cart Abandoned",
+        "cart_abandoned": "Cart abandoned",
         "appointment_booked": "Appointment booked",
         "appointment_cancelled": "Appointment cancelled",
         "appointment_rescheduled": "Appointment rescheduled",
@@ -4031,7 +4031,7 @@
       "triggerPaymentReceivedTitle": "Payment Received",
       "triggerFormSubmittedTitle": "Form Submitted",
       "triggerDealStageChangedTitle": "Lead Stage Changed",
-      "triggerCartAbandonedTitle": "Cart Abandoned",
+      "triggerCartAbandonedTitle": "Cart abandoned",
       "triggerAppointmentBookedTitle": "Appointment booked",
       "triggerAppointmentCancelledTitle": "Appointment cancelled",
       "triggerAppointmentRescheduledTitle": "Appointment rescheduled",
@@ -4908,7 +4908,7 @@
         "payment_received": "Payment Received",
         "form_submitted": "Form Submitted",
         "deal_stage_changed": "Lead Stage Changed",
-        "cart_abandoned": "Cart Abandoned",
+        "cart_abandoned": "Cart abandoned",
         "appointment_booked": "Appointment booked",
         "appointment_cancelled": "Appointment cancelled",
         "appointment_rescheduled": "Appointment rescheduled",
@@ -19826,7 +19826,10 @@
         "rule": "New rule",
         "sequence": "New sequence"
       },
-      "create": "Create"
+      "create": "Create",
+      "aiBannerTitle": "Save time with AI",
+      "aiBannerHint": "Describe what you want and AI drafts the flow. It stays a draft until you set it live.",
+      "aiBannerAction": "Start with AI"
     },
     "clearKind": "Clear filter: {kind}",
     "statusColumn": "Status",
@@ -19890,7 +19893,12 @@
     "converted": "{name} copied to {channel} as a draft",
     "convertToInstagram": "Copy to Instagram",
     "convertToWhatsapp": "Copy to WhatsApp",
-    "trashEmpty": "Trash is empty"
+    "trashEmpty": "Trash is empty",
+    "seqColumns": {
+      "messages": "Messages",
+      "subscribers": "Subscribers",
+      "openRate": "Open rate"
+    }
   },
   "Campaigns": {
     "title": "Campaigns",
