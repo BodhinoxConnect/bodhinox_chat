@@ -1,13 +1,14 @@
 "use client";
 
-// Khaga Support: the in-product support messenger. The Khaga avatar sits on the right edge of every
-// dashboard page and opens a panel (about 380 x 640; full screen on a phone) with two tabs:
+// Khaga Support: the in-product support messenger. A round Khaga button at the bottom right on desktop
+// (support-button.tsx; Support in the menu drawer on phones) opens a panel just above it (about
+// 360 x 560; full screen on a phone) with two tabs:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga answers
 //             from the Bodhinox help first, then the team), "Search for help" over the help articles,
 //             and "Annotate this page".
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
-// The panel polls while it is open (no realtime channel); the launcher's dot shows unseen replies.
+// The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -24,13 +25,14 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
-import { KhagaSun3D } from "./khaga-sun-3d";
+import { setSupport, useSupport } from "./support-store";
 import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
 import {
   MAX_ANNOTATIONS, buildReport, describeElement, findElement, loadAnnotations, saveAnnotations, selectorFor, storageKey,
   toSupportAnnotations, type Annotation,
 } from "./annotation-meta";
+import { SupportLauncher, launcherSpot } from "./support-button";
 import {
   supportApi, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportMessageView, type SupportThread,
 } from "./support-api";
@@ -39,70 +41,6 @@ import {
 const OWN = "data-khaga-support";
 const POLL_MS = 8_000;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-
-// Where the launcher sits: a side and a distance from the bottom, kept in this browser. People
-// drag it anywhere; on release it snaps to the nearer side, and the panel opens on that side.
-type LauncherSpot = { side: "left" | "right"; bottom: number };
-const SPOT_KEY = "bodhinox:khaga-launcher-spot";
-const SIZE = 56;
-const EDGE = 20;
-const clampBottom = (bottom: number) => Math.round(Math.min(Math.max(bottom, 12), window.innerHeight - SIZE - 12));
-
-function useLauncherSpot() {
-  const [spot, setSpot] = useState<LauncherSpot | null>(null);
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const justDragged = useRef(false);
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(SPOT_KEY) ?? "null") as Partial<LauncherSpot> | null;
-      if (saved && (saved.side === "left" || saved.side === "right") && typeof saved.bottom === "number") {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSpot({ side: saved.side, bottom: clampBottom(saved.bottom) });
-      }
-    } catch { /* storage blocked: keep the corner */ }
-  }, []);
-
-  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    start.current = { x: e.clientX, y: e.clientY, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const s = start.current;
-    if (!s) return;
-    if (!s.moved && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 6) return;
-    s.moved = true;
-    setDrag({ x: e.clientX, y: e.clientY });
-  };
-  const onPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    const s = start.current;
-    start.current = null;
-    if (!s?.moved) return;
-    justDragged.current = true;
-    const next: LauncherSpot = {
-      side: e.clientX < window.innerWidth / 2 ? "left" : "right",
-      bottom: clampBottom(window.innerHeight - e.clientY - SIZE / 2),
-    };
-    setDrag(null);
-    setSpot(next);
-    try { window.localStorage.setItem(SPOT_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
-  };
-  /** True once after a drag, so the click that ends a drag does not open the panel. */
-  const swallowClick = () => {
-    const was = justDragged.current;
-    justDragged.current = false;
-    return was;
-  };
-
-  const style: React.CSSProperties | undefined = drag
-    ? { left: drag.x - SIZE / 2, top: drag.y - SIZE / 2, right: "auto", bottom: "auto", transition: "none", cursor: "grabbing" }
-    : spot
-      ? { [spot.side]: EDGE, [spot.side === "left" ? "right" : "left"]: "auto", bottom: spot.bottom }
-      : undefined;
-  return { spot, dragging: !!drag, style, swallowClick, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } };
-}
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -152,20 +90,18 @@ export function KhagaSupport() {
   const pathname = usePathname();
   const { user } = useAuth();
   const [notes, updateNotes] = useStoredAnnotations();
-  const [open, setOpen] = useState(false);
+  const { open } = useSupport();
+  const setOpen = useCallback((value: boolean) => setSupport({ open: value }), []);
   const [annotating, setAnnotating] = useState(false);
   const [view, setView] = useState<View>({ kind: "home" });
   const [unread, setUnread] = useState(0);
   const [list, setList] = useState<SupportConversationView[] | null>(null);
   const [listError, setListError] = useState(false);
-  const launcherRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const launcher = useLauncherSpot();
-  const onLeft = launcher.spot?.side === "left";
 
   const firstName = (user?.user_metadata?.full_name ?? "").trim().split(/\s+/)[0] ?? "";
 
-  // The launcher's dot: once on load and on each page change (cheap), and with every list refresh.
+  // The Support button's dot: once on load and on each page change (cheap), and with every list refresh.
   useEffect(() => {
     let live = true;
     supportApi.unread().then((r) => { if (live) setUnread(r.unread); }, () => { /* the dot can wait */ });
@@ -180,10 +116,23 @@ export function KhagaSupport() {
   }, []);
   usePoll(refreshList, POLL_MS, open && (view.kind === "home" || view.kind === "messages"));
 
+  // Share the counts with the Support button.
+  useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
+  // Each time the panel opens it starts on Home.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the view when the launcher opens the panel
+    if (open) setView({ kind: "home" });
+  }, [open]);
+  // The launcher hides while annotating.
+  useEffect(() => { setSupport({ annotating }); }, [annotating]);
+  useEffect(() => () => setSupport({ open: false, annotating: false }), []);
+
   const close = useCallback(() => {
     setOpen(false);
-    launcherRef.current?.focus();
-  }, []);
+    // Back to the launcher when it is on screen (on phones the drawer has closed).
+    const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
+    if (button && button.getBoundingClientRect().width > 0) button.focus();
+  }, [setOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -197,57 +146,7 @@ export function KhagaSupport() {
 
   return (
     <>
-      <button
-        ref={launcherRef}
-        type="button"
-        {...{ [OWN]: "" }}
-        aria-label={unread ? t("openUnread", { count: unread }) : t("open")}
-        aria-expanded={open}
-        onClick={() => { if (launcher.swallowClick()) return; if (open) close(); else { setView({ kind: "home" }); setOpen(true); } }}
-        {...launcher.handlers}
-        style={launcher.style}
-        data-testid="khaga-launcher"
-        className={cn(
-          // Support Khaga in the bottom corner (khaga-sun-3d.tsx, studio.css .khaga-orb): the 3D sun with
-          // its headset floats and tilts over a soft ground shadow, with a warm halo behind; it rises in,
-          // glows brighter on hover, and its eyes become a chevron while the panel is open. Drag it to
-          // move it (useLauncherSpot); touch-none keeps a touch drag from scrolling the page.
-          "khaga-orb group fixed right-3 bottom-3 z-[51] grid size-14 cursor-grab touch-none place-items-center rounded-full select-none sm:right-5 sm:bottom-5",
-          launcher.dragging && "scale-110",
-          "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none",
-          FOCUS,
-          open && "max-sm:hidden",
-          annotating && "hidden",
-        )}
-      >
-        <span aria-hidden className="khaga-orb-glow" />
-        <span aria-hidden className="khaga-orb-shadow" />
-        <KhagaSun3D open={open} className="relative size-[54px]" />
-        {/* "Ask Khaga" slides out to the left on hover (mouse only; never while open). */}
-        {!open && (
-          <span aria-hidden className={cn(
-            "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold",
-            onLeft ? "left-[calc(100%+10px)]" : "right-[calc(100%+10px)]",
-            "bg-white/90 text-foreground shadow-[0_6px_18px_-6px_rgb(0_0_0/0.25)] ring-1 ring-black/[0.06] backdrop-blur-xl dark:bg-[#1c1c1e]/95 dark:ring-white/10",
-            onLeft ? "-translate-x-2" : "translate-x-2",
-            "opacity-0 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-0 group-hover:opacity-100 pointer-coarse:hidden motion-reduce:transition-none",
-            launcher.dragging && "hidden",
-          )}>
-            {t("askKhaga")}
-          </span>
-        )}
-        {!open && (unread > 0 || notes.length > 0) && (
-          <span
-            data-testid="khaga-unread"
-            className={cn("ring-background absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2",
-              "animate-in zoom-in-0 duration-300",
-              unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground")}
-          >
-                        <span className="relative">{unread > 0 ? unread : notes.length}</span>
-          </span>
-        )}
-      </button>
-
+      <SupportLauncher />
       {open && (
         <div
           ref={panelRef}
@@ -256,13 +155,16 @@ export function KhagaSupport() {
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
-          style={launcher.spot ? ({ "--khaga-b": `${launcher.spot.bottom + SIZE + 12}px` } as React.CSSProperties) : undefined}
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            "inset-0 sm:inset-auto sm:bottom-[var(--khaga-b,88px)] sm:h-[min(640px,calc(100dvh-var(--khaga-b,88px)-20px))] sm:w-[380px] sm:rounded-3xl",
-            onLeft ? "sm:left-5 sm:origin-bottom-left" : "sm:right-5 sm:origin-bottom-right",
-            "animate-in fade-in-0 duration-200 ease-out sm:zoom-in-90 sm:slide-in-from-bottom-3 motion-reduce:animate-none",
-            "sm:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] sm:ring-1 sm:ring-black/[0.06] dark:sm:ring-white/10",
+            // Full screen on phones; on desktop a compact card just above the bottom-right launcher.
+            "inset-0 lg:inset-auto lg:right-5 lg:w-[360px]",
+            launcherSpot(pathname) === "raised" ? "lg:bottom-[164px] lg:h-[min(560px,calc(100dvh-188px))]"
+              : launcherSpot(pathname) === "hidden" ? "lg:bottom-5 lg:h-[min(560px,calc(100dvh-40px))]"
+              : "lg:bottom-[92px] lg:h-[min(560px,calc(100dvh-116px))]",
+            " lg:origin-bottom-right lg:rounded-[22px]",
+            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-bottom-2 motion-reduce:animate-none",
+            "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
           {view.kind === "home" && (
@@ -429,19 +331,19 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
 
   return (
     <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="from-primary/25 via-primary/10 to-background bg-gradient-to-b px-5 pt-5 pb-16">
+      <div className="bg-[linear-gradient(160deg,rgb(0_113_227/0.22),rgb(0_113_227/0.08)_45%,rgb(242_138_36/0.12)_75%,var(--background))] px-5 pt-4 pb-12">
         <div className="flex items-center gap-2">
-          <KhagaIcon character="support" className="size-10" />
+          <KhagaIcon character="support" className="size-9" />
           <span className="flex-1" />
           <CloseButton onClose={onClose} light />
         </div>
-        <h2 className="mt-6 text-[26px] leading-tight font-semibold tracking-tight">
+        <h2 className="mt-4 text-[22px] leading-tight font-semibold tracking-tight">
           <span className="text-muted-foreground block">{firstName ? t("greeting", { name: firstName }) : t("greetingAnonymous")}</span>
           {t("headline")}
         </h2>
       </div>
 
-      <div className="-mt-10 flex flex-col gap-3 px-4 pb-4">
+      <div className="-mt-8 flex flex-col gap-2.5 px-3.5 pb-3.5">
         {recent && (
           <section className={cn(CARD, "p-1.5")} aria-label={t("recent")}>
             <h3 className="px-3 pt-2 text-[13px] font-semibold">{t("recent")}</h3>

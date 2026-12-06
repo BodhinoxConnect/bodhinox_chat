@@ -42,6 +42,8 @@ Built end to end here: tables `support_conversations`, `support_messages` (FORCE
 `src/lib/support/*`, rate limits `supportRead/supportWrite/khagaUser/khagaAccount`, console nav, help
 articles (`scripts/build-help-articles.ts`), tenancy rows in `cross-tenant.routes.integration.test.ts`,
 e2e `khaga-support.spec.ts`. The deploy notes are in `docs/deployment/railway.md` on P2.
+Updated after the first push: members open it from a round Khaga button at the bottom right (desktop) or Support in
+the phone menu drawer; the panel is 360×560 above the button. The 3D sun launcher is removed. Details: SYSTEM_A_GUIDE §5.
 
 ### P3: Automation / Flows (frontend only so far)
 | UI | Needs (backend phase) |

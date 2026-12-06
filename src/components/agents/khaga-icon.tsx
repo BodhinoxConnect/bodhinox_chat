@@ -4,7 +4,7 @@ import styles from './khaga-icon.module.css';
 /** Khaga dressed for the job, drawn over the sun mark (48×48 view box). support: a headset with a boom mic. */
 export type KhagaCharacter = 'support';
 
-/** The accessory layer for a character; shared by KhagaIcon and the 3D launcher sun. */
+/** The accessory layer for a character; used by KhagaIcon. */
 export function KhagaAccessory({ character }: { character?: KhagaCharacter }) {
   if (character === 'support') {
     return (

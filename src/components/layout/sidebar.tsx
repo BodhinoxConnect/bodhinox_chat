@@ -2,7 +2,7 @@
 
 /**
  * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Automation, Campaigns,
- * AI; Sell: Sales, Products, Store; Insights: Analytics), Settings at the bottom. Each section's
+ * AI; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
  */
@@ -21,6 +21,7 @@ import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import { addChannelPrompt } from '@/components/layout/page-search-navigation';
 import { buildSections, featureForPath, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { SupportMenuItem } from '@/components/support/support-button';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import {
   BarChart3,
@@ -183,6 +184,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
         </nav>
 
         <div className="shrink-0 px-3 pb-3">
+          {/* Support in the phone drawer; desktop has the floating Khaga button at the bottom right. */}
+          <SupportMenuItem onOpen={onClose} />
           <ul className="flex flex-col gap-0.5">
             {/* A channel that needs attention (a lost connection) shows as a dot on Settings, where it is fixed. */}
             <SectionLink section={settings} active={current?.id === 'settings'} unread={0} compact={compact}

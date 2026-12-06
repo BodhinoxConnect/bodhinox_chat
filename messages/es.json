@@ -21821,9 +21821,9 @@
     "byModel": "Por modelo"
   },
   "KhagaSupport": {
-    "askKhaga": "Pregunta a Khaga",
     "title": "Soporte Khaga",
     "open": "Soporte Khaga",
+    "button": "Soporte",
     "openUnread": "{count, plural, one {Soporte Khaga, # respuesta nueva} other {Soporte Khaga, # respuestas nuevas}}",
     "close": "Cerrar",
     "tabsLabel": "Soporte Khaga",
