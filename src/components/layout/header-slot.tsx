@@ -38,3 +38,39 @@ export function HeaderSlot() {
 export function useHeaderSlot(): HTMLElement | null {
   return useSyncExternalStore(subscribe, () => slot, () => null);
 }
+
+/*
+ * The header's actions slot: the automation lists put their search and New button at the
+ * header's right (desktop), with the section tabs moved left beside the title, so the
+ * page has one bar of chrome above its filters instead of two.
+ */
+let actions: HTMLElement | null = null;
+const actionListeners = new Set<() => void>();
+
+function setActions(element: HTMLElement | null) {
+  if (actions === element) return;
+  actions = element;
+  actionListeners.forEach((listener) => listener());
+}
+
+function subscribeActions(listener: () => void) {
+  actionListeners.add(listener);
+  return () => {
+    actionListeners.delete(listener);
+  };
+}
+
+/** The automation lists (all automations, sequences, rules) get the actions slot. */
+export function hasHeaderActions(pathname: string): boolean {
+  return /^\/automation(\/(sequences|rules))?\/?$/.test(pathname);
+}
+
+/** The actions slot element; rendered by the header from lg, where the page portals into it. */
+export function HeaderActions() {
+  return <div ref={setActions} data-header-actions className="hidden items-center gap-2 lg:flex" />;
+}
+
+/** The mounted actions slot, or null when the header shows none. */
+export function useHeaderActions(): HTMLElement | null {
+  return useSyncExternalStore(subscribeActions, () => actions, () => null);
+}

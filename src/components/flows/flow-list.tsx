@@ -69,6 +69,8 @@ import { splitFlow } from "./split-flow";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
+import { useHeaderActions } from "@/components/layout/header-slot";
 import {
   automationItems,
   canSwitch,
@@ -194,6 +196,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
   const tUi = useTranslations("UiKit");
+  const headerActions = useHeaderActions();
   const tRules = useTranslations("Automations.builder.triggers");
   const tSeq = useTranslations("Instagram.sequences");
   const confirm = useConfirm();
@@ -694,6 +697,32 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   ];
   // The folder column has its own menus on desktop; on a phone the picked folder is renamed or deleted from More.
   const pickedFolder = foldersOn && canCreate ? folders.find((folder) => folder.id === folderFilter) : undefined;
+  // Desktop: search and New sit at the header's right (see header-slot.tsx); the bar below keeps the filters.
+  const inHeader = headerActions ? "lg:hidden" : undefined;
+  const searchBox = (wide: string) => (
+    <div className={cn("relative shrink-0", wide)}>
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
+        aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
+        className="h-8 rounded-full border-transparent bg-muted! pl-8 text-[13px] shadow-none focus-visible:bg-card!"
+      />
+    </div>
+  );
+  const newButton = (labelClass: string) => (
+    <GatedButton
+      canAct={canCreate}
+      gateReason={tGate("reasons.createFlows")}
+      onClick={() => setCreateOpen(true)}
+      className="h-8 shrink-0 rounded-full px-3.5 text-[13px]"
+    >
+      <Plus className="h-4 w-4" />
+      <span className={labelClass}>{kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}</span>
+    </GatedButton>
+  );
 
   const list = (
     // Laid out like the Inbox: a slim filter bar under the app header (the header's tabs name the page),
@@ -705,17 +734,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
         {!empty && (
           <>
-            <div className="relative w-44 shrink-0 sm:w-56">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                className="h-8 rounded-full border-transparent bg-muted pl-8 text-[13px] shadow-none"
-              />
-            </div>
+            {searchBox(cn("w-44 sm:w-56", inHeader))}
             {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
             {!kind && kindTab !== "all" && (
               <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
@@ -803,16 +822,15 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate("reasons.createFlows")}
-          onClick={() => setCreateOpen(true)}
-          className="h-8 shrink-0 rounded-full px-3.5 text-[13px]"
-        >
-          <Plus className="h-4 w-4" />
-          <span className="sr-only sm:not-sr-only">{kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}</span>
-        </GatedButton>
+        <span className={cn("contents", inHeader)}>{newButton("sr-only sm:not-sr-only")}</span>
       </div>
+      {headerActions && createPortal(
+        <>
+          {!empty && searchBox("w-40 xl:w-60")}
+          {newButton("sr-only xl:not-sr-only")}
+        </>,
+        headerActions,
+      )}
 
       <div className="flex min-h-0 flex-1">
       {foldersOn && !empty && (

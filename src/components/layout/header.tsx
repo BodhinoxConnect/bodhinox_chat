@@ -6,7 +6,7 @@ import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { ChevronRight, Menu } from 'lucide-react';
 import { NotificationsBell } from '@/components/notifications/notifications-panel';
 import { AccountMenu } from '@/components/layout/account-menu';
-import { HeaderSlot, hasHeaderSlot } from '@/components/layout/header-slot';
+import { HeaderActions, HeaderSlot, hasHeaderActions, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { PageSearch } from '@/components/layout/page-search';
 import { SectionTabs } from '@/components/layout/section-tabs';
@@ -34,6 +34,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
+  // Automation lists: one bar — tabs beside the title, the list's search and New at the right.
+  const withActions = !showMenuToggle && hasHeaderActions(pathname);
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
@@ -49,7 +51,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           <Menu className="h-5 w-5" />
         </button>
         {crumbs.length > 0 && (
-          <nav aria-label={nav('breadcrumb')} className="min-w-0">
+          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', withActions && 'lg:max-xl:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -70,14 +72,16 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </ol>
           </nav>
         )}
+        {withActions && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
-      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && <SectionTabs placement="toolbar" />}
+      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !withActions && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
-        <PageSearch hideTrigger={hasHeaderSlot(pathname)} />
+        {withActions && <HeaderActions />}
+        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}
