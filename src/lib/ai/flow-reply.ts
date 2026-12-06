@@ -68,6 +68,7 @@ import {
   sendInstagramAiReply,
   type PreparedInstagramAiReply,
 } from './instagram-send'
+import { toInstagramText } from './whatsapp-format'
 import { dispatchOnce } from '@/lib/jobs/dispatch'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
@@ -218,6 +219,8 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       } else if (await conversationNumberDisconnected(db, accountId, conversationId)) return unavailable('number_disconnected')
       if ((conversation.ai_reply_count ?? 0) >= config.autoReplyMaxPerConversation) return unavailable('reply_cap')
 
+      // Instagram shows no formatting: the model is told so and the reply is cleaned below.
+      const instagram = conversation.channel === 'instagram'
       const messages = await buildConversationContext(db, conversationId)
       transcript = messages
       const question = latestUserMessage(messages)
@@ -278,6 +281,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         knowledge: knowledge.excerpts,
         noAnswerRule: lowScoreHandsOff,
         context,
+        channel: instagram ? 'instagram' : 'whatsapp',
       })
 
       // Generation, billing, the decision and the reply slot are one
@@ -316,12 +320,14 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
           // Output guards: no medical advice, no claim that a payment, refund,
           // attendance, shipment or delivery happened, no unreadable script for
           // a health-type workspace, and only allowed links. Withheld, never sent.
-          const health = hasUncoveredScript(confidence.text) ? await healthWorkspace(accountId, profile) : false
+          // Instagram: plain text (markdown marks removed) before the guards check it.
+          const replyText = instagram ? toInstagramText(confidence.text) : confidence.text
+          const health = hasUncoveredScript(replyText) ? await healthWorkspace(accountId, profile) : false
           const allow = urlAllowlist({
             citations: knowledge.citations.map((c) => ({ chunk_id: '', document_id: c.document_id, source_id: null, title: c.title, source_url: c.url })),
             profile, legacyPrompt: config.systemPrompt,
           })
-          const guarded = guardCustomerText(confidence.text, {
+          const guarded = guardCustomerText(replyText, {
             allow: { ...allow, urls: [...allow.urls, ...(args.allowedUrls ?? []).filter((u) => /^https?:\/\//i.test(u))] },
             healthWorkspace: health,
           })

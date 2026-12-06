@@ -46,6 +46,7 @@ vi.mock('./instagram-send', () => ({
 
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 import { runFlowAiReply, type RunFlowAiReplyArgs } from './flow-reply'
+import { INSTAGRAM_REPLY_RULE } from './agent-profile'
 
 const ACCOUNT = 'acct-1'
 const config: AiConfig = {
@@ -103,6 +104,22 @@ describe('runFlowAiReply on Instagram', () => {
     expect(await runFlowAiReply({ ...args, intentKey: 'flow:run-2:ask_ai:0:0' })).toEqual({ kind: 'unavailable', reason: 'send_failed' })
     expect(h.dispatchOnce.mock.calls.map((call) => call[1])).not.toContain('flow:run-1:ask_ai:0:0')
     expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('tells the model Instagram wants plain text and cleans markdown out of the answer', async () => {
+    h.generateOpenAi.mockResolvedValue({ text: '**Yes**, in 3 days.\n\n\n## Shipping\n__Free__ over 50.', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } })
+    const outcome = await runFlowAiReply(args)
+    expect(JSON.stringify(h.generateOpenAi.mock.calls[0][0])).toContain(INSTAGRAM_REPLY_RULE)
+    expect(h.prepare).toHaveBeenCalledWith(ACCOUNT, 'cv-1', 'Yes, in 3 days.\n\nShipping\nFree over 50.')
+    expect(outcome).toMatchObject({ kind: 'answered', text: 'Yes, in 3 days.\n\nShipping\nFree over 50.' })
+  })
+
+  it('adds no Instagram rule and no cleaning on a WhatsApp conversation', async () => {
+    h.tables.conversations[0].channel = 'whatsapp'
+    h.conversationNumberDisconnected.mockResolvedValue(false)
+    h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'wamid.ai' })
+    await runFlowAiReply(args)
+    expect(JSON.stringify(h.generateOpenAi.mock.calls[0][0])).not.toContain(INSTAGRAM_REPLY_RULE)
   })
 
   it('still refuses a conversation on an unknown channel', async () => {

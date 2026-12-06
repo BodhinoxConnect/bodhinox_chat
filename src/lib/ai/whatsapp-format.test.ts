@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
+import { dedupeRepeatedReply, toInstagramText, toWhatsAppText } from './whatsapp-format'
 
 describe('dedupeRepeatedReply', () => {
   it('keeps one copy of an answer written twice', () => {
@@ -33,5 +33,26 @@ describe('toWhatsAppText', () => {
 
   it('collapses runs of blank lines', () => {
     expect(toWhatsAppText('One\n\n\n\nTwo')).toBe('One\n\nTwo')
+  })
+})
+
+describe('toInstagramText', () => {
+  it('strips bold, italic, strike and heading marks', () => {
+    expect(toInstagramText('Tell me about **Matah** and __this__ not ~~that~~')).toBe('Tell me about Matah and this not that')
+    expect(toInstagramText('## **Our hours**\nEvery day 9am to 9pm')).toBe('Our hours\nEvery day 9am to 9pm')
+  })
+
+  it('turns markdown links into label and address', () => {
+    expect(toInstagramText('Book [here](https://example.com/book).')).toBe('Book here: https://example.com/book.')
+  })
+
+  it('collapses blank lines and keeps one copy of a repeated answer', () => {
+    expect(toInstagramText('Hi there!\n\n\n\nHow can I help?')).toBe('Hi there!\n\nHow can I help?')
+    expect(toInstagramText('We open at 9am.\n\nWe open at 9am.')).toBe('We open at 9am.')
+  })
+
+  it('leaves plain text, list dashes and single asterisks alone', () => {
+    const text = 'Price is 5 * 100 = 500\n- Mon to Sat\n- 9am to 9pm'
+    expect(toInstagramText(text)).toBe(text)
   })
 })
