@@ -26,7 +26,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Row menu: Rename uses a tag icon; use a pencil-line icon
 - [ ] Delete confirmation says "restore it from the Archived state": say Trash
 - [ ] Move to folder uses a dropdown inside the dialog: use a tap-to-pick list of folders
-- [ ] Folder ⋯ rename and delete confirmation: restyle to match
+- [x] Folder name and Rename dialogs: soft field, ghost Cancel (delete keeps the app-wide confirm)
 - [ ] Phone: the More menu, the folder picker and the channel pills, checked at 320px and 375px
 
 ### New automation dialog (`new-automation-dialog.tsx`, `ai-generate-dialog.tsx`)

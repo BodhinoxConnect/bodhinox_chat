@@ -60,7 +60,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { TemplateSummary } from "@/components/flows/template-gallery";
 import type { AccountMember, Channel } from "@/types";
 import { cn } from "@/lib/utils";
@@ -1590,12 +1589,13 @@ function FolderNameForm({ state, onCancel, onSave }: {
               <DialogTitle>{state.mode === "create" ? t("new") : t("rename")}</DialogTitle>
             </DialogHeader>
             <div className="space-y-1.5">
-              <Label htmlFor="flow-folder-name">{t("name")}</Label>
-              <Input id="flow-folder-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoFocus />
+              <label htmlFor="flow-folder-name" className="text-[13px] font-semibold text-foreground">{t("name")}</label>
+              <Input id="flow-folder-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.currentTarget.select()}
+                className="rounded-xl border-transparent bg-muted! shadow-none" />
               {!valid && name.length > 0 && <p className="text-xs text-destructive">{t("nameInvalid")}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
               <Button type="submit" disabled={!valid}>{t("save")}</Button>
             </DialogFooter>
           </form>
