@@ -205,16 +205,40 @@ export function TriggerStackRows({ triggers, selected, scope, onSelect, onRemove
   );
 }
 
-/** A trigger-type select's options, in the picker's sections. */
-export function TriggerTypeOptions({ offered, scope }: { offered: readonly FlowTriggerType[]; scope: FlowChannelScope }) {
+/** Sections a trigger select keeps behind "More triggers": business events most flows never use. */
+const MORE_TRIGGER_GROUPS: readonly TriggerGroup[] = ["orders", "leads", "appointments"];
+
+/**
+ * A trigger-type select's options, in the picker's sections. The channel's
+ * own triggers and Contacts show first; orders, forms and leads, and
+ * appointments wait behind "More triggers" (shown at once when the picked
+ * trigger is one of them).
+ */
+export function TriggerTypeOptions({ offered, scope, value }: { offered: readonly FlowTriggerType[]; scope: FlowChannelScope; value?: FlowTriggerType }) {
   const t = useTranslations("Flows.builder");
   const tm = useTranslations("Flows.multiTrigger");
-  return triggerPickerGroups(offered, scope).map(({ group, options }) => (
-    <SelectGroup key={group}>
-      <SelectLabel className="text-[11px] font-semibold">{tm(`groups.${group}`)}</SelectLabel>
-      {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
-    </SelectGroup>
-  ));
+  const groups = triggerPickerGroups(offered, scope);
+  const isMore = (group: TriggerGroup) => MORE_TRIGGER_GROUPS.includes(group);
+  const [all, setAll] = useState(() => !!value && groups.some((g) => isMore(g.group) && g.options.some((o) => o.type === value)));
+  const shown = all ? groups : groups.filter((g) => !isMore(g.group));
+  const hiddenCount = groups.filter((g) => isMore(g.group)).reduce((n, g) => n + g.options.length, 0);
+  return (
+    <>
+      {shown.map(({ group, options }) => (
+        <SelectGroup key={group}>
+          <SelectLabel className="text-[11px] font-semibold">{tm(`groups.${group}`)}</SelectLabel>
+          {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
+        </SelectGroup>
+      ))}
+      {!all && hiddenCount > 0 && (
+        <button type="button" onClick={() => setAll(true)} data-testid="more-triggers"
+          className="mt-0.5 flex min-h-[34px] w-full items-center gap-1.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">
+          <Plus className="size-3.5" aria-hidden />
+          {tm("moreTriggers", { count: hiddenCount })}
+        </button>
+      )}
+    </>
+  );
 }
 
 /**

@@ -3370,7 +3370,8 @@
           "label": "padrão",
           "help": "A mensagem corresponde a um padrão (regex)"
         },
-        "ignoresCase": "Não diferencia maiúsculas de minúsculas."
+        "ignoresCase": "Não diferencia maiúsculas de minúsculas.",
+        "more": "Mais"
       },
       "basic": {
         "stepsNav": "Etapas",
@@ -4705,7 +4706,8 @@
       "edit": "Editar",
       "triggerType": "Começa quando",
       "chooseFirstStep": "Escolha a primeira etapa",
-      "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação."
+      "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação.",
+      "moreTriggers": "Mais gatilhos ({count})"
     },
     "conditions": {
       "question": "O contato atende {match} estas condições?",

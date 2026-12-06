@@ -3370,7 +3370,8 @@
           "label": "pattern",
           "help": "The message matches a pattern (regex)"
         },
-        "ignoresCase": "Upper and lower case match alike."
+        "ignoresCase": "Upper and lower case match alike.",
+        "more": "More"
       },
       "basic": {
         "stepsNav": "Steps",
@@ -4705,7 +4706,8 @@
       "edit": "Edit",
       "triggerType": "Starts when",
       "chooseFirstStep": "Choose first step",
-      "chooseFirstStepHint": "A message, a question, an AI step or an action."
+      "chooseFirstStepHint": "A message, a question, an AI step or an action.",
+      "moreTriggers": "More triggers ({count})"
     },
     "conditions": {
       "question": "Does the contact match {match} of these conditions?",

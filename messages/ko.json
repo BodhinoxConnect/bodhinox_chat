@@ -3370,7 +3370,8 @@
           "label": "패턴",
           "help": "메시지가 패턴(정규식)과 일치함"
         },
-        "ignoresCase": "대소문자를 구분하지 않습니다."
+        "ignoresCase": "대소문자를 구분하지 않습니다.",
+        "more": "더보기"
       },
       "basic": {
         "stepsNav": "단계",
@@ -4705,7 +4706,8 @@
       "edit": "편집",
       "triggerType": "시작 조건",
       "chooseFirstStep": "첫 단계 선택",
-      "chooseFirstStepHint": "메시지, 질문, AI 단계 또는 작업입니다."
+      "chooseFirstStepHint": "메시지, 질문, AI 단계 또는 작업입니다.",
+      "moreTriggers": "트리거 더보기 ({count})"
     },
     "conditions": {
       "question": "연락처가 다음 조건을 {match} 충족하나요?",

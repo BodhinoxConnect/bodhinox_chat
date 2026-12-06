@@ -74,8 +74,8 @@ Done (UI only):
 
 Waiting on the user's decision (each changes what users can build, not just how it looks):
 - (?) Remove End completely (as ManyChat). The engine already stops when a step has no next step, but the checker calls a step without a next step an error (13 "needs a next step" rules, src/lib/flows/validate.ts), so End is only there to satisfy it. Plan: System A relaxes those rules (a missing next step = the flow ends), then End leaves the add-step menu and existing End steps are hidden like Start
-- (?) Show the 8 most used triggers first and put the rest (orders, forms, appointments) under "More triggers"
-- (?) Keyword match: show contains / is / begins with, with whole word, does not contain and pattern under "More"
+- [x] Trigger select shows the channel's triggers and Contacts (10 on WhatsApp); orders, forms and leads, and appointments (14) wait behind "More triggers", shown at once when the picked trigger is one of them; the list is as wide as its longest name
+- [x] Keyword match shows is / contains / begins with (and the picked mode); whole word, does not contain and pattern wait behind "More"
 - (?) Same thing in two places: Assign agent vs Handoff to agent; the Actions step's add tag, set field, start flow and conversion vs the Tag contact, Set attribute, Start another automation and Conversion event steps; "New contact is created" vs "Customer's first ever inbound message"; the Default reply, Off-hours and Welcome triggers vs the Basic page rows
 - (?) Move rarely used step settings (Timing, reply ids) behind one "More options" per step
 

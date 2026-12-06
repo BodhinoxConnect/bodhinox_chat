@@ -1441,8 +1441,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
               <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
-              <SelectContent>
-                <TriggerTypeOptions offered={triggerTypes} scope={channelScope} />
+              <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
+                <TriggerTypeOptions offered={triggerTypes} scope={channelScope} value={trigger.trigger_type} />
               </SelectContent>
             </Select>
           </div>

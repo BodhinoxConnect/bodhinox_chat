@@ -546,8 +546,8 @@ function TriggerPanel({
             <SelectTrigger className="bg-muted">
               <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
-              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} />
+            <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
+              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} value={state.trigger_type} />
             </SelectContent>
           </Select>
         </div>

@@ -3370,7 +3370,8 @@
           "label": "patrón",
           "help": "El mensaje coincide con un patrón (regex)"
         },
-        "ignoresCase": "No distingue mayúsculas de minúsculas."
+        "ignoresCase": "No distingue mayúsculas de minúsculas.",
+        "more": "Más"
       },
       "basic": {
         "stepsNav": "Pasos",
@@ -4705,7 +4706,8 @@
       "edit": "Editar",
       "triggerType": "Empieza cuando",
       "chooseFirstStep": "Elige el primer paso",
-      "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción."
+      "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción.",
+      "moreTriggers": "Más disparadores ({count})"
     },
     "conditions": {
       "question": "¿El contacto cumple {match} estas condiciones?",
