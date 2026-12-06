@@ -1,7 +1,9 @@
 # V1 UI change: handoff from System B (UI) to System A (backend + main)
 
-These three branches are **reference snapshots, never merged as they are**. System B built the UI;
-System A lands each module in `main` with its backend, migrations and tests.
+> **How to work:** follow `docs/v1-ui/SYSTEM_A_GUIDE.md` (phase by phase: read the UI, gap report, then DB + backend + tests + UI per module).
+> This file is reference data only: what each branch holds, the backend each screen needs, migrations and known broken tests.
+
+These three branches are **reference snapshots, never merged as they are**.
 
 | Branch | Parent | Adds | Lands in main as |
 |---|---|---|---|
@@ -9,35 +11,12 @@ System A lands each module in `main` with its backend, migrations and tests.
 | `V1_UI_Change_P2` | P1 | Khaga Support messenger and the console Support inbox (UI **and** its backend) | One Khaga PR |
 | `V1_UI_Change_P3` | P2 | Automation section and flow builder (ManyChat style), frontend only | Automation PRs |
 
-Each branch is **one commit** on its parent, so `git diff V1_UI_Change_P1 V1_UI_Change_P2` shows exactly
+Each branch builds on the one before it, so `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2` shows exactly
 what P2 adds. The full 113-commit history stays on System B in `ui/overhaul-shell-cleanup`.
 
-## Rules for System A (from CLAUDE.md and docs/two-system-workflow.md section 10)
+## Workflow
 
-1. Always start from a fresh `origin/main`: `git fetch origin` then `git switch -c <branch> origin/main`.
-2. One module per branch and PR. Check open PRs for overlapping files before editing.
-3. Never merge a `V1_UI_Change_*` branch into main and never push to main or force-push.
-4. Migrations are additive, with a timestamp **later than main's newest** at the time you create them.
-   Re-date any migration that comes from these branches (see "Migrations" below).
-5. Do not copy shared files whole (`messages/*.json`, `src/types/index.ts`, `prisma/schema.prisma`,
-   `src/components/ui/*`, `src/components/layout/*`). Main may have moved on: copy only the hunks you need
-   (`git diff origin/main origin/V1_UI_Change_P1 -- <file>`, then apply by hand or `git checkout -p`).
-6. Module-only files (for example `src/components/inbox/*`) can be taken whole:
-   `git checkout origin/V1_UI_Change_P1 -- src/components/inbox/<file>`.
-7. Before each PR: `npm run typecheck`, `npm run lint`, `npm run test:all:local`, `npm run build`;
-   update `docs/architecture/bodhinox-functionality.md` and `docs/deployment/railway.md`.
-
-## Per-module order on System A
-
-For each module: **(a) backend PR** that keeps the old UI working, merge; **(b) UI PR** that brings that
-module's files from the branch, wires them to the real API, fixes its tests, merge.
-
-1. **Shell and UI kit** (P1): layout, header, sidebar, account menu, tooltips, scrollbars, `studio.css`.
-   No backend. Fix `sections.test.ts`, `sidebar.test.tsx`, `header.test.tsx`, `page-search-navigation.test.ts`.
-2. **Inbox** (P1): see the backend list below.
-3. **Contacts, Home, Campaigns/Templates, Ads, Settings, AI pages** (P1): mostly UI over existing APIs.
-4. **Khaga Support** (P2): backend is already written here; review it as a normal feature PR.
-5. **Automation / Flows** (P3): see the backend list below.
+See `docs/v1-ui/SYSTEM_A_GUIDE.md`. It replaces the workflow notes that used to be here.
 
 ## Backend and data the UI needs
 
