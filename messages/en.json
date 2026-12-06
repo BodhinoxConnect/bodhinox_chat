@@ -458,23 +458,47 @@
       "slaOverdue": "Overdue {value}{unit, select, m {m} h {h} other {d}}",
       "filterMyTeam": "My team",
       "addFilter": "Filter",
+      "filterStatus": "Status",
+      "saveAsView": "Save as view",
+      "saveView": "Save",
       "filterSearch": "Search filters",
       "noFilterMatches": "No matching filters",
       "title": "Inbox",
       "newMessage": "New message",
       "moreViews": "More views",
+      "needsAttention": "Needs attention",
       "views": "Views",
       "clearFilters": "Clear filters",
+      "resetFilters": "Reset",
       "reminderTag": "Follow up {when}",
       "activeChip": "Active",
       "windowLeft": "{time} left in the 24-hour window",
-      "windowStrip": "Open windows",
+      "lastMessageAt": "Last message {time}",
+      "windowStrip": "Waiting for your reply",
+      "searchInMessages": "Search in messages",
+      "channelAttention": "{channel} needs attention",
       "windowStripItem": "{name}, {time} left",
-      "windowStripPrev": "Earlier",
-      "windowStripNext": "More",
+      "pinned": "Pinned",
+      "pinLimit": "You can pin up to {count} chats. Unpin one first.",
+      "pinFailed": "Couldn't update your pinned chats. Try again.",
+      "windowStripPinned": "{name}, pinned",
+      "windowStripPinnedItem": "{name}, pinned, {time} left",
+      "windowStripPrevious": "Earlier chats",
+      "windowStripNext": "More chats",
       "tabActive": "Active",
       "tabRequesting": "Requesting",
       "tabIntervened": "Intervened",
+      "statusOpen": "Open chats",
+      "statusClosed": "Closed chats",
+      "statusAll": "All chats",
+      "stages": "Stages",
+      "assignedToMe": "Assigned to me",
+      "everyone": "Everyone",
+      "team": "Team",
+      "railCollapse": "Collapse folders",
+      "railExpand": "Expand folders",
+      "reminderDue": "Due {when}",
+      "unreadCount": "{count, plural, one {# unread message} other {# unread messages}}",
       "loadFailed": "Couldn't load conversations.",
       "select": "Select",
       "done": "Done",
@@ -496,7 +520,8 @@
       "bulkConfirmTitle": "{action} {count, plural, one {# conversation} other {# conversations}}?",
       "bulkConfirmMatching": "This changes every conversation that matches the filter, including ones not loaded yet.",
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
-      "loadingMore": "Loading more"
+      "loadingMore": "Loading more",
+      "windowStripPrev": "Earlier"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -513,6 +538,7 @@
       "assign": "Assign",
       "assigned": "Assigned",
       "unassign": "Unassign",
+      "unassigned": "Unassigned",
       "noTeammates": "No teammates available",
       "me": " (me)",
       "noMessagesYet": "No messages yet",
@@ -540,10 +566,11 @@
       "resolve": "Resolve",
       "reopen": "Reopen",
       "resolveFailed": "Couldn't update the conversation. Try again.",
-      "senderAi": "AI assistant",
+      "senderAi": "Khaga AI",
       "senderAutomation": "Automation",
       "senderTeam": "Your team",
       "senderFormerMember": "Former member",
+      "steppedIn": "{by} stepped in · {owner} is handling this chat",
       "moreActions": "More actions",
       "newMessage": "New message",
       "markedUnread": "Marked as unread",
@@ -555,8 +582,19 @@
       "blockedToast": "{name} blocked",
       "unblockedToast": "{name} unblocked",
       "markUnread": "Mark as unread",
+      "label": "Label",
+      "labelFailed": "Couldn't update the label.",
+      "hideSystemEvents": "Hide system events",
+      "showSystemEvents": "Show system events",
       "resumeAutomation": "Resume automation",
       "pauseAutomation": "Pause automation",
+      "tileFavourite": "Star",
+      "tileUnread": "Unread",
+      "tileRemind": "Remind",
+      "tilePause": "Pause",
+      "tileResume": "Resume",
+      "menuView": "View",
+      "menuContact": "Contact",
       "exportChat": "Export chat",
       "unblockContact": "Unblock contact",
       "blockContact": "Block contact",
@@ -587,7 +625,7 @@
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
-      "sessionExpiredPlaceholder": "Session expired - use a template",
+      "sessionExpiredPlaceholder": "Window closed: send a template to reach them",
       "typeMessagePlaceholder": "Type a message, or / for quick replies",
       "readOnlyTitle": "Read-only — your role can't send messages",
       "recording": "Recording… {current} / {max}",
@@ -599,19 +637,33 @@
       "document": "Document",
       "voiceNote": "Voice note",
       "sendTemplate": "Send template",
+      "menuSend": "Send",
+      "menuCompose": "Compose",
+      "menuFollowUp": "Follow-up",
+      "menuCreate": "Create",
+      "createOrder": "Order",
+      "createQuote": "Quote",
+      "createDeal": "Lead",
+      "createBooking": "Booking",
       "aiNotConfigured": "AI isn't set up yet — enable it in Settings → AI Assistant.",
       "draftFailed": "Couldn't draft a reply.",
       "draftEmpty": "The assistant didn't return a reply.",
-      "aiUnreachable": "Couldn't reach the AI assistant.",
+      "aiUnreachable": "Couldn't reach Khaga. Try again in a moment.",
       "recordingTooLong": "Recording is too long (over 16 MB).",
       "recordingUnsupported": "Voice recording isn't supported in this browser.",
       "microphoneDenied": "Microphone access denied or unavailable.",
-      "draftWithAI": "Draft a reply with AI",
+      "draftWithAI": "Ask Khaga to draft",
       "addCaption": "Add a caption…",
       "removeAttachment": "Remove attachment",
       "moreActions": "More",
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
+      "quickRepliesMove": "Move",
+      "quickRepliesInsert": "Insert",
+      "quickRepliesSearch": "Search quick replies",
+      "quickRepliesNoMatch": "No quick replies match.",
+      "quickRepliesFavourites": "Favourites",
+      "quickRepliesAll": "All replies",
       "quickRepliesEmpty": "No quick replies yet. Add some in Settings → Quick replies.",
       "saveAsQuickReply": "Save as quick reply",
       "send": "Send",
@@ -645,7 +697,12 @@
       "addNote": "Add note",
       "newOrder": "New order",
       "newQuote": "New quote",
-      "newDeal": "New deal"
+      "newDeal": "New lead",
+      "windowClosedShort": "Outside the 24-hour window",
+      "useTemplate": "Use template",
+      "windowOpen": "{time} left in the 24-hour window",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "Quick replies (or type /)"
     },
     "bubble": {
       "photo": "Photo",
@@ -658,14 +715,23 @@
       "buttonReply": "Button reply",
       "interactiveReply": "[Interactive reply]",
       "unsupported": "[Unsupported message type]",
-      "aiBadge": "AI",
-      "aiBadgeTitle": "Sent automatically by the AI assistant",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Sent automatically by Khaga AI",
       "notDelivered": "Not delivered",
       "download": "Download",
       "downloadFailed": "Couldn't download the attachment",
       "viewImage": "View image",
       "expandVideo": "Expand video",
       "imageAlt": "Shared image",
+      "info": {
+        "received": "Received",
+        "sending": "Sending",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Not delivered",
+        "unknown": "Delivery not confirmed"
+      },
       "igReceipt": {
         "sending": "Sending…",
         "sent": "Sent",
@@ -707,6 +773,11 @@
       "cancelReply": "Cancel reply"
     },
     "templatePicker": {
+      "allCategories": "All",
+      "category": "Template category",
+      "noTemplateMatches": "No templates match.",
+      "use": "Use",
+      "searchTemplates": "Search templates",
       "sendTemplate": "Send template",
       "fillPlaceholders": "Fill in the placeholders to render this template. Meta requires every variable to be set.",
       "pickTemplate": "Pick an approved WhatsApp template to send to this contact.",
@@ -744,9 +815,26 @@
       "contactInfo": "Contact info",
       "tags": "Tags",
       "notes": "Notes",
-      "deals": "Deals",
+      "deals": "Leads",
       "noTags": "No tags",
-      "noDeals": "No deals",
+      "noDeals": "No leads",
+      "leadStage": "Lead stage",
+      "stageOf": "{n} of {total}",
+      "leadStageEmpty": "No open lead for this contact yet.",
+      "status": "Status",
+      "copyValue": "Copy {field}",
+      "moreFields": "{count, plural, one {# more field} other {# more fields}}",
+      "fewerFields": "Show fewer",
+      "you": "You",
+      "emptyTags": "No tags yet",
+      "emptyLabels": "No labels yet",
+      "emptyNotes": "No notes yet",
+      "emptyAdd": "Add",
+      "emptyOrders": "No orders yet",
+      "emptyPayments": "No payments yet",
+      "emptyDeals": "No leads yet",
+      "leadStageMoved": "Moved to {stage}",
+      "leadStageFailed": "Could not change the stage",
       "addNotePlaceholder": "Add a note...",
       "contactDetails": "Contact details",
       "refresh": "Refresh contact",
@@ -789,13 +877,46 @@
       "activeText": "AI assistant is replying automatically",
       "humanOwned": "A human agent owns this chat. Resume AI releases the assignment and lets AI handle the next eligible customer message.",
       "takeOver": "Take over",
+      "chipOn": "AI on",
+      "chipPaused": "AI paused",
+      "activeDetail": "Answers new customer messages.",
+      "pausedDetail": "Your team is replying.",
+      "ownedShort": "A teammate owns this chat.",
+      "menuOn": "AI is replying",
+      "menuPaused": "AI is paused",
       "resume": "Resume AI",
       "tookOver": "You’ve taken over this chat.",
       "resumed": "AI resumed.",
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
     },
+    "khaga": {
+      "name": "Khaga AI",
+      "shortcut": "Open Khaga from anywhere in the chat",
+      "statusOn": "Replying for you",
+      "statusPaused": "Stepped back",
+      "statusOwned": "Listening",
+      "lineOn": "I'm answering new messages in this chat.",
+      "linePaused": "I've stepped back. Your team has this chat.",
+      "lineOwned": "A teammate has this chat, so I'm staying quiet.",
+      "lineHandoff": "I handed this over: {summary}",
+      "suggest": "Suggest a reply",
+      "catchUp": "Catch me up",
+      "translate": "Translate their message",
+      "takeOver": "I'll take it from here",
+      "handBack": "Hand back to Khaga",
+      "reading": "Reading the chat…",
+      "summaryFailed": "I couldn't summarise this chat right now.",
+      "nextStep": "Next: {step}",
+      "staffOnly": "Only your team sees this."
+    },
     "sendForm": {
+      "buttonShort": "Button",
+      "preview": "Message",
+      "headerShort": "Header (optional)",
+      "bodyShort": "Write the message…",
+      "footerShort": "Footer (optional)",
+      "cancel": "Cancel",
       "title": "Send a form",
       "form": "Form",
       "pickForm": "Pick a published form",
@@ -899,7 +1020,13 @@
       "all": "All channels",
       "windowOpen": "Reply window closes in {time}",
       "windowHumanAgent": "Human agent reply only ({time} left)",
+      "expiresIn": "Expires in {time}",
+      "windowExplainWhatsapp": "You can reply freely until {at}. After that, only an approved template can reach the customer. Each new message from them restarts the 24 hours.",
+      "windowExplainInstagram": "You can reply until {at}. Each new message from the customer restarts the 24 hours.",
+      "windowExplainHumanAgent": "Past the 24 hours, a person on your team (not automation) can still reply until {at}.",
       "windowClosed": "Can't reply: the window is closed",
+      "windowClosedChip": "Window closed",
+      "windowClosedExplain": "The customer's last message was more than 24 hours ago. Only an approved template can reach them now; their next message reopens the window.",
       "storyReply": "Replied to your story",
       "share": "Shared a post",
       "unsupported": "This Instagram message type isn't supported yet",
@@ -927,6 +1054,12 @@
       "note": "Note (optional)",
       "notePlaceholder": "What to follow up on",
       "noteTooLong": "Keep the note under {max} characters.",
+      "clock": {
+        "date": "Date",
+        "time": "Time",
+        "hour": "Hour",
+        "minute": "Minute"
+      },
       "presets": {
         "oneHour": "In 1 hour",
         "threeHours": "In 3 hours",
@@ -1012,6 +1145,8 @@
       }
     },
     "pause": {
+      "running": "Flows and AI replies are on",
+      "pauseShort": "Pause",
       "pause": "Pause automations",
       "resume": "Resume",
       "pausedBy": "Paused by {name}",
@@ -1029,7 +1164,8 @@
       },
       "allConversations": "All of this contact's conversations",
       "failed": "Could not change the pause. Try again.",
-      "paused": "Automations paused"
+      "paused": "Automations paused",
+      "pausedShort": "Paused"
     },
     "labels": {
       "title": "Labels",
@@ -1068,7 +1204,8 @@
       "favourites": "Favourites",
       "reminders": "Reminders",
       "labels": "Labels",
-      "failed": "Failed"
+      "failed": "Failed",
+      "title": "Folders"
     },
     "history": {
       "title": "Chat history",
@@ -1202,6 +1339,8 @@
     },
     "rowMenu": {
       "label": "Conversation actions",
+      "pin": "Pin to top",
+      "unpin": "Unpin",
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "assignToMe": "Assign to me",
@@ -1232,7 +1371,9 @@
       "send": "Send location"
     },
     "contactPanel": {
-      "aiSummary": "AI summary",
+      "aiSummary": "Khaga summary",
+      "khaga": "Khaga AI",
+      "khagaSummary": "Summary",
       "automation": "Automation",
       "automationHint": "Pause flows and AI replies for this chat; they stay off until the time you pick, or until you resume."
     },
@@ -1773,6 +1914,8 @@
         "owner": "Owner",
         "city": "City",
         "lastSeen": "Last active",
+        "created": "Date added",
+        "picker": "Columns",
         "actions": "Actions"
       },
       "badges": {
@@ -1788,7 +1931,8 @@
         "optedOut": "Opted out",
         "clear": "Clear",
         "clearAll": "Clear search and filters",
-        "title": "Filters"
+        "title": "Filters",
+        "saveSegment": "Save as segment"
       },
       "sort": {
         "label": "Sort: {order}",
@@ -1801,7 +1945,9 @@
       },
       "bulk": {
         "assignOwner": "Assign owner",
-        "export": "Export"
+        "export": "Export",
+        "more": "More",
+        "moreLabel": "More actions"
       },
       "row": {
         "open": "Open",
@@ -1958,6 +2104,10 @@
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed"
+      },
+      "listsTab": {
+        "emptyTitle": "No lists yet",
+        "emptyText": "Hand-pick contacts into a list, then message it or export it."
       },
       "fieldsTab": {
         "hint": "Custom fields show on every contact and can be used in segments.",
@@ -4787,7 +4937,11 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "integrationsConnected": "{count} connected",
+      "integrationsAttention": "{count, plural, =1 {# needs attention} other {# need attention}}",
+      "noIntegrations": "None connected yet",
+      "integrationsHint": "Shopify, Razorpay, Zoom and more"
     },
     "members": {
       "title": "Team members",
@@ -5138,7 +5292,8 @@
       "discardTitle": "Discard changes?",
       "discardBody": "This template has changes you haven't saved. Closing it loses them.",
       "keepEditing": "Keep editing",
-      "discardChanges": "Discard"
+      "discardChanges": "Discard",
+      "browseLibrary": "Browse ready-made templates"
     },
     "roles": {
       "admin": "Admin",
@@ -5472,24 +5627,6 @@
       "saveFailed": "Failed to save default currency",
       "saveSuccess": "Default currency updated"
     },
-    "openRouterPicker": {
-      "title": "OpenRouter models",
-      "hint": "Prices are US dollars per million tokens, input / output, from OpenRouter. Free models may be slow or fail at busy times. Not listed? Type its ID in the model box.",
-      "loading": "Loading OpenRouter models…",
-      "unavailable": "The model list is unavailable right now. You can use the automatic free model or type a model ID; it is checked with a test call when you save.",
-      "search": "Search models",
-      "freeOnly": "Free only",
-      "free": "Free",
-      "automaticFree": "Automatic free model",
-      "mayBeSlow": "May be slow or fail",
-      "price": "{input} in · {output} out per 1M",
-      "context": "{tokens} tokens context",
-      "copyId": "Copy model ID {id}",
-      "copied": "Model ID copied.",
-      "copyFailed": "Could not copy the model ID.",
-      "noMatches": "No models match.",
-      "showing": "Showing {shown} of {total}. Search to narrow the list."
-    },
     "aiConfig": {
       "title": "Agent setup",
       "description": "Choose OpenAI, Anthropic, an OpenAI-compatible API, or Google Gemini. Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key. This powers AI drafts, auto-replies, and the Playground.",
@@ -5507,7 +5644,6 @@
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
-      "behaviour": "Behaviour",
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
       "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
@@ -5539,6 +5675,21 @@
         "unavailable": "Connect Instagram to turn this on."
       },
       "loading": "Loading AI setup…",
+      "connectStep": "Step 1 · Connect provider",
+      "connectedKeySaved": "Connected · key saved",
+      "notConnected": "Not connected yet. Choose a provider, add the key and test the connection.",
+      "recommendedModel": "{model} (Recommended)",
+      "otherModel": "Other…",
+      "modelId": "Model ID",
+      "testFailed": "Could not connect: {reason}",
+      "removeConfirmTitle": "Remove the AI setup?",
+      "removeConfirmBody": "The saved key is deleted and the assistant and auto-replies turn off. You can set it up again later.",
+      "removeConfirmAction": "Remove",
+      "showKey": "Show key",
+      "hideKey": "Hide key",
+      "repliesTitle": "Replies",
+      "advanced": "Advanced",
+      "advancedTitle": "Model, keys and limits",
       "setup": {
         "choiceTitle": "How AI answers",
         "managedTitle": "Bodhinox AI",
@@ -5560,18 +5711,7 @@
         "helpersTitle": "Helpers",
         "helpersFooter": "Help for your team inside the inbox. The AI never sends these to customers on its own."
       },
-      "connectStep": "Step 1 · Connect provider",
-      "connectedKeySaved": "Connected · key saved",
-      "notConnected": "Not connected yet. Choose a provider, add the key and test the connection.",
-      "recommendedModel": "{model} (Recommended)",
-      "otherModel": "Other…",
-      "modelId": "Model ID",
-      "testFailed": "Could not connect: {reason}",
-      "removeConfirmTitle": "Remove the AI setup?",
-      "removeConfirmBody": "The saved key is deleted and the assistant and auto-replies turn off. You can set it up again later.",
-      "removeConfirmAction": "Remove",
-      "showKey": "Show key",
-      "hideKey": "Hide key"
+      "behaviour": "Behaviour"
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -6785,6 +6925,24 @@
       "disconnected": "Disconnected.",
       "disconnectFailed": "Could not disconnect.",
       "adminOnly": "Only admins can change courier connections."
+    },
+    "openRouterPicker": {
+      "title": "OpenRouter models",
+      "hint": "Prices are US dollars per million tokens, input / output, from OpenRouter. Free models may be slow or fail at busy times. Not listed? Type its ID in the model box.",
+      "loading": "Loading OpenRouter models…",
+      "unavailable": "The model list is unavailable right now. You can use the automatic free model or type a model ID; it is checked with a test call when you save.",
+      "search": "Search models",
+      "freeOnly": "Free only",
+      "free": "Free",
+      "automaticFree": "Automatic free model",
+      "mayBeSlow": "May be slow or fail",
+      "price": "{input} in · {output} out per 1M",
+      "context": "{tokens} tokens context",
+      "copyId": "Copy model ID {id}",
+      "copied": "Model ID copied.",
+      "copyFailed": "Could not copy the model ID.",
+      "noMatches": "No models match.",
+      "showing": "Showing {shown} of {total}. Search to narrow the list."
     }
   },
   "SignupPage": {
@@ -9357,6 +9515,16 @@
       "saved": "Visibility saved.",
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the visibility setting."
+    },
+    "pageDescription": "Hours, away reply, reply time and who gets each chat.",
+    "targetTitle": "Reply time",
+    "jump": {
+      "label": "Inbox settings",
+      "hours": "Hours",
+      "away": "Away reply",
+      "replyTime": "Reply time",
+      "routing": "Routing",
+      "assignment": "Assignment"
     }
   },
   "Plan": {
@@ -10143,6 +10311,14 @@
         "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window."
       },
       "sendDialog": {
+        "messageLabel": "Message",
+        "sections": "Sections",
+        "headerShort": "Header",
+        "bodyShort": "Write the message…",
+        "bodyOptionalShort": "Add a message (optional)…",
+        "footerShort": "Footer (optional)",
+        "sectionShort": "Section {n} title",
+        "removeProduct": "Remove {name}",
         "title": "Send products",
         "description": "Products come from the catalogue linked to this chat's WhatsApp number.",
         "kindLabel": "What to send",
@@ -11462,7 +11638,10 @@
         "waiting": "{count, plural, one {# person is waiting for this} other {# people are waiting for this}}",
         "madeToOrder": "Made to order",
         "sku": "SKU",
-        "price": "Price ({currency})"
+        "price": "Price ({currency})",
+        "previewTitle": "Chat preview",
+        "previewName": "Product name",
+        "previewView": "View"
       },
       "list": {
         "selected": "{count, plural, one {# selected} other {# selected}}",
@@ -13550,6 +13729,13 @@
     "noResults": "No messages match your search.",
     "unknownContact": "Unknown contact",
     "loadMore": "Load more",
+    "clearQuery": "Clear search",
+    "date": "Date",
+    "anyTime": "Any time",
+    "today": "Today",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "customRange": "Custom range",
     "jumpNotFound": "That message is too far back in the history to show here."
   },
   "Billing": {
@@ -15903,8 +16089,8 @@
       "meeting_sync_failed": "Zoom meeting could not be set up",
       "meeting_joined_provider": "Zoom recorded a join",
       "attendance_confirmed": "Customer confirmed",
-      "deal_linked": "Deal linked",
-      "deal_unlinked": "Deal unlinked",
+      "deal_linked": "Lead linked",
+      "deal_unlinked": "Lead unlinked",
       "refund_requested": "Refund requested"
     },
     "actors": {
@@ -16203,6 +16389,7 @@
       "upcoming": "Upcoming",
       "past": "Past and cancelled",
       "newBooking": "New booking",
+      "book": "Book",
       "empty": "No bookings yet",
       "loadFailed": "Couldn't load bookings.",
       "showMore": "Show more",
@@ -16223,7 +16410,7 @@
       "noBookingsToday": "No bookings today",
       "noBookings": "No bookings in these dates",
       "settingsMessages": "Messages and reminders",
-      "settingsDeals": "Deals"
+      "settingsDeals": "Leads"
     },
     "payment": {
       "title": "Payment",
@@ -16244,20 +16431,20 @@
       "adNoName": "Ad click"
     },
     "deal": {
-      "title": "Deal",
-      "none": "No deal linked",
-      "link": "Link a deal",
+      "title": "Lead",
+      "none": "No lead linked",
+      "link": "Link a lead",
       "unlink": "Unlink",
-      "unlinkConfirm": "Unlink this deal from the booking?",
-      "open": "Open deal",
-      "search": "Search deals",
-      "empty": "No open deals for this customer",
+      "unlinkConfirm": "Unlink this lead from the booking?",
+      "open": "Open lead",
+      "search": "Search leads",
+      "empty": "No open leads for this customer",
       "loadMore": "Load more",
-      "linked": "Deal linked",
-      "unlinked": "Deal unlinked",
-      "stageLabel": "When a booking is completed, move its deal to",
-      "stageNone": "Leave deals where they are",
-      "stageHelp": "Only open deals move, and only to a stage in the deal's own pipeline.",
+      "linked": "Lead linked",
+      "unlinked": "Lead unlinked",
+      "stageLabel": "When a booking is completed, move its lead to",
+      "stageNone": "Leave leads where they are",
+      "stageHelp": "Only open leads move, and only to a stage in the lead's own pipeline.",
       "stageSaved": "Saved"
     },
     "intake": {
@@ -16740,26 +16927,26 @@
   },
   "AiFallback": {
     "deployment_off": "AI is turned off on this deployment.",
-    "not_configured": "AI is not set up for this workspace yet.",
+    "not_configured": "Khaga isn't set up for this workspace yet.",
     "feature_off": "This AI feature is turned off for your workspace.",
     "no_permission": "Your role cannot use this AI feature.",
-    "quota": "This month's AI usage limit is reached.",
-    "timeout": "The AI provider took too long. Try again.",
-    "provider_error": "The AI provider could not answer. Try again later.",
-    "invalid_output": "The AI answer could not be used. Try again.",
+    "quota": "Khaga has used this month's limit.",
+    "timeout": "Khaga took too long to think. Try again.",
+    "provider_error": "Khaga couldn't get an answer right now. Try again in a minute.",
+    "invalid_output": "Khaga's answer wasn't usable. Try again.",
     "guard_blocked": "The AI answer was withheld for safety. Please reply yourself or route to qualified staff."
   },
   "AiAssist": {
-    "summarize": "Summarize with AI",
-    "summarizing": "Summarizing…",
-    "summaryTitle": "AI summary",
+    "summarize": "Ask Khaga to summarise",
+    "summarizing": "Khaga is reading the chat…",
+    "summaryTitle": "Khaga summary",
     "openQuestions": "Open questions",
     "nextSteps": "Next steps",
-    "reviewNote": "AI-generated for staff. Check the records before acting.",
+    "reviewNote": "Written by Khaga for your team. Check the records before acting.",
     "dataAsOf": "Records as of {time}.",
     "close": "Close",
     "sensitiveBanner": "The latest message touches a health or other sensitive topic. Route it to qualified staff.",
-    "suggestReplies": "Suggest replies with AI",
+    "suggestReplies": "Khaga, suggest replies",
     "suggestionsTitle": "Suggested replies",
     "loadingSuggestions": "Finding replies…",
     "use": "Use",
@@ -16774,11 +16961,11 @@
     "errors": {
       "notFound": "This conversation is not available.",
       "noMessages": "There is no customer message to work from yet.",
-      "failed": "The AI assistant could not be reached. Try again."
+      "failed": "Couldn't reach Khaga. Try again."
     }
   },
   "AiAssessment": {
-    "title": "AI assessment",
+    "title": "Khaga lead score",
     "refresh": "Refresh assessment",
     "empty": "No assessment yet. One is made after the customer's next message.",
     "queued": "Assessment queued. Check back in a minute.",
@@ -16789,9 +16976,19 @@
     "routeToStaff": "Health topic: a qualified member of staff should answer. Assign this conversation and do not reply with AI.",
     "confidence": "{value}% confidence",
     "leadScore": "Lead score",
+    "temperature": {
+      "hot": "Hot lead",
+      "warm": "Warm lead",
+      "cold": "Cold lead"
+    },
+    "temperatureShort": {
+      "hot": "Hot",
+      "warm": "Warm",
+      "cold": "Cold"
+    },
     "noScore": "Not scored (keyword match only)",
     "leadScoreTitle": "Lead score {score}/100 · {intent}",
-    "sourceModel": "AI assessment",
+    "sourceModel": "Scored by Khaga",
     "sourceKeywords": "Keyword match",
     "assessedAt": "assessed {at, date, medium} {at, time, short}",
     "advisory": "Advisory only. Check before acting; nothing is changed or sent automatically.",
@@ -19347,7 +19544,9 @@
           "company": "Company",
           "text": "Text"
         }
-      }
+      },
+      "messageColumn": "Message",
+      "messageMenu": "Options for message {number}"
     },
     "subscription": {
       "title": "Subscribe and unsubscribe",
@@ -19699,6 +19898,7 @@
       "dealNotFound": "That deal was not found in this workspace"
     },
     "deal": {
+      "clearDate": "Clear date",
       "saving": "Saving…",
       "saved": "Saved",
       "autosaveHint": "Changes save as you go.",
@@ -19953,71 +20153,12 @@
     }
   },
   "AiStudio": {
-    "where": {
-      "title": "Where the AI answers",
-      "intro": "Turn the AI on or off for each WhatsApp number and Instagram account, and choose the agent that answers there.",
-      "agentTitle": "Where this agent answers",
-      "whatsapp": "WhatsApp",
-      "instagram": "Instagram",
-      "noWhatsapp": "No WhatsApp number connected.",
-      "noInstagram": "No Instagram account connected.",
-      "connect": "Connect",
-      "instagramPlan": "Instagram is not in your plan.",
-      "seePlans": "See plans",
-      "defaultNote": "New numbers and accounts you connect later are answered by default.",
-      "agentDefaultNote": "New numbers and accounts you connect later are answered by this agent.",
-      "pickAgent": "Agent that answers on {name}",
-      "toggle": "AI answers on {name}",
-      "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
-      "needsPageLink": "Open Channels settings",
-      "openSetup": "Open Setup",
-      "saved": "Saved.",
-      "failed": "Could not save. Try again.",
-      "loadFailed": "Could not load where the AI answers.",
-      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
-      "blocked": {
-        "read_only": "Only admins can change where the AI answers.",
-        "not_set_up": "Not set up: add a model in Setup first.",
-        "plan": "Your plan does not include AI replies.",
-        "paused": "AI is paused for the whole workspace."
-      },
-      "state": {
-        "on": "AI answers here with {agent}",
-        "onMore": "AI answers here with {agent}, and {count} more by hours",
-        "off": "Off: messages go to your team",
-        "noAgent": "On, but its agent is switched off in Agents",
-        "notSetUp": "Not set up: add a model in Setup",
-        "plan": "Your plan does not include AI replies",
-        "paused": "Paused: the AI is off for the whole workspace",
-        "instagramPlan": "Instagram is not in your plan",
-        "disconnected": "Disconnected. Reconnect to use.",
-        "agentOn": "This agent answers here",
-        "agentOnButOff": "Chosen, but this agent is switched off",
-        "agentOff": "This agent does not answer here",
-        "agentOffElse": "{agent} answers here"
-      }
-    },
-    "master": {
-      "line": "AI answers customers: {state}",
-      "on": "On",
-      "off": "Off",
-      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
-      "hintOff": "Paused: messages go to your team.",
-      "notSetUp": "Not set up: add a model in Setup.",
-      "plan": "Your plan does not include AI replies.",
-      "openSetup": "Open Setup",
-      "toastOn": "The AI is answering customers.",
-      "toastOff": "The AI is paused.",
-      "failed": "Could not change the AI switch. Try again."
-    },
-    "setupHelpers": "Helpers",
     "title": "AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
     "newAgent": "New agent",
     "addSource": "Add source",
     "sectionsLabel": "AI sections",
     "tabs": {
-      "channels": "Channels",
       "agents": "Agents",
       "knowledge": "Knowledge",
       "features": "Assistant features",
@@ -20025,7 +20166,8 @@
       "setup": "Setup",
       "learnings": "Learnings",
       "usage": "Usage",
-      "activity": "Activity"
+      "activity": "Activity",
+      "channels": "Channels"
     },
     "common": {
       "cancel": "Cancel",
@@ -20035,7 +20177,6 @@
       "failed": "That did not work. Try again."
     },
     "agents": {
-      "count": "{channel} {on} of {total}",
       "filterAll": "All",
       "filterOn": "On",
       "filterOff": "Off",
@@ -20078,8 +20219,6 @@
       "solved": "solved without a person",
       "newLabel": "New",
       "noChats": "no chats yet",
-      "statusOn": "On",
-      "statusOff": "Off",
       "test": "Test agent",
       "edit": "Edit",
       "more": "More for {name}",
@@ -20114,7 +20253,10 @@
         "limit_reached": "A workspace can have up to 20 agents.",
         "default_agent": "The default agent cannot be deleted. Turn it off instead."
       },
-      "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page."
+      "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
+      "count": "{channel} {on} of {total}",
+      "statusOn": "On",
+      "statusOff": "Off"
     },
     "editor": {
       "newTitle": "New agent",
@@ -20154,6 +20296,15 @@
       "overnightHint": "The start must be before the end. For overnight cover (for example 22:00 to 06:00), choose \"Only outside these hours\" and enter 06:00 to 22:00.",
       "noKnowledge": "When knowledge has no answer",
       "noKnowledgeHint": "Hands over instead of replying without your knowledge.",
+      "sentence": {
+        "label": "Start from one sentence",
+        "hint": "Describe your business or the agent’s goal. We fill in the role, name and instructions for you to review.",
+        "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
+        "apply": "Fill in",
+        "filled": "Filled in. Review and create.",
+        "name": "{role} assistant",
+        "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
+      },
       "igQuickReplies": {
         "legend": "Quick replies on Instagram",
         "hint": "Up to 3 buttons under each AI answer on Instagram. When a customer taps one, the AI reads it as their message.",
@@ -20192,7 +20343,8 @@
         "general1": "What are your working hours?",
         "general2": "How much is it?",
         "general3": "This is urgent"
-      }
+      },
+      "phoneSubtitle": "Test chat"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -20549,7 +20701,65 @@
       "replaced": "Reply translated. Check it, then send.",
       "failed": "The translation did not work. Try again."
     },
-    "activityLog": "Activity log"
+    "activityLog": "Activity log",
+    "where": {
+      "title": "Where the AI answers",
+      "intro": "Turn the AI on or off for each WhatsApp number and Instagram account, and choose the agent that answers there.",
+      "agentTitle": "Where this agent answers",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "No WhatsApp number connected.",
+      "noInstagram": "No Instagram account connected.",
+      "connect": "Connect",
+      "instagramPlan": "Instagram is not in your plan.",
+      "seePlans": "See plans",
+      "defaultNote": "New numbers and accounts you connect later are answered by default.",
+      "agentDefaultNote": "New numbers and accounts you connect later are answered by this agent.",
+      "pickAgent": "Agent that answers on {name}",
+      "toggle": "AI answers on {name}",
+      "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
+      "needsPageLink": "Open Channels settings",
+      "openSetup": "Open Setup",
+      "saved": "Saved.",
+      "failed": "Could not save. Try again.",
+      "loadFailed": "Could not load where the AI answers.",
+      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
+      "blocked": {
+        "read_only": "Only admins can change where the AI answers.",
+        "not_set_up": "Not set up: add a model in Setup first.",
+        "plan": "Your plan does not include AI replies.",
+        "paused": "AI is paused for the whole workspace."
+      },
+      "state": {
+        "on": "AI answers here with {agent}",
+        "onMore": "AI answers here with {agent}, and {count} more by hours",
+        "off": "Off: messages go to your team",
+        "noAgent": "On, but its agent is switched off in Agents",
+        "notSetUp": "Not set up: add a model in Setup",
+        "plan": "Your plan does not include AI replies",
+        "paused": "Paused: the AI is off for the whole workspace",
+        "instagramPlan": "Instagram is not in your plan",
+        "disconnected": "Disconnected. Reconnect to use.",
+        "agentOn": "This agent answers here",
+        "agentOnButOff": "Chosen, but this agent is switched off",
+        "agentOff": "This agent does not answer here",
+        "agentOffElse": "{agent} answers here"
+      }
+    },
+    "master": {
+      "line": "AI answers customers: {state}",
+      "on": "On",
+      "off": "Off",
+      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
+      "hintOff": "Paused: messages go to your team.",
+      "notSetUp": "Not set up: add a model in Setup.",
+      "plan": "Your plan does not include AI replies.",
+      "openSetup": "Open Setup",
+      "toastOn": "The AI is answering customers.",
+      "toastOff": "The AI is paused.",
+      "failed": "Could not change the AI switch. Try again."
+    },
+    "setupHelpers": "Helpers"
   },
   "SettingsRedesign": {
     "saveBar": {

@@ -159,6 +159,10 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
+/* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
+@media (max-width: 1023px) {
+  .studio-shell:has([data-mobile-thread]) .studio-header { display: none; }
+}
 @media (max-width: 639px) {
   .studio-header { min-height: 64px; }
   [data-slot="dialog-content"] { max-width: calc(100vw - 1.5rem); }
@@ -179,3 +183,19 @@ button:not(:disabled), a { touch-action: manipulation; }
 
 /* Template detail: the phone sits on a drawing-board grid (ManyChat-style). */
 .template-phone-stage { background-color: var(--muted); background-image: linear-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px); background-size: 64px 64px; }
+
+/* Khaga's answers write themselves in: a soft sweep from the top-left (the text stays whole for copy and screen readers). */
+.khaga-reveal {
+  -webkit-mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  -webkit-mask-size: 300% 300%;
+  mask-size: 300% 300%;
+  animation: khaga-reveal 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes khaga-reveal {
+  from { -webkit-mask-position: 100% 100%; mask-position: 100% 100%; }
+  to { -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
+}

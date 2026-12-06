@@ -24,12 +24,14 @@ import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
 import { cn } from '@/lib/utils';
-import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
-import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
-import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
+import { handlingSentence } from './handling-history';
+import type { HandlingEvent } from '@/lib/inbox/handling-history';
+import type { InboxFolders } from './use-inbox-folders';
+import { LabelDot } from './label-picker';
+import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
@@ -45,9 +47,9 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { ConsentChip, OptedOutBanner } from './consent';
+import { OptedOutBanner } from './consent';
+import { ChannelGlyph } from './channel-glyph';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
-import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import type {
   Conversation,
   Message,
@@ -61,11 +63,8 @@ import type {
 import {
   MessageSquare,
   ChevronDown,
-  UserPlus,
   Check,
-  Clock,
   ArrowLeft,
-  RefreshCw,
   PanelRight,
   Bell,
   StickyNote,
@@ -78,15 +77,30 @@ import {
   PauseCircle,
   PlayCircle,
   SquarePen,
+  Tag as TagIcon,
+  EyeOff,
+  Eye,
+  Star,
+  Clock,
+  Hand,
+  UserMinus,
+  Settings2,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
   MESSAGE_ID_ATTRIBUTE,
   useJumpToMessage,
 } from './search/use-jump-to-message';
-import { LifecycleChip, SlaBadge } from './conversation-list';
-import { firstResponseSla, lifecycleOf } from '@/lib/inbox/lifecycle-view';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
+import { shortTimeLeft } from './session-rail';
+import { instagramWindowBanner } from '@/lib/instagram/window';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+
+/** The reply window's time left: the inbox's shared rounding (down), with days for Instagram's 7-day window. */
+function windowTimeLeft(ms: number): string {
+  if (ms >= 48 * 60 * 60_000) return `${Math.floor(ms / (24 * 60 * 60_000))}d`;
+  return shortTimeLeft(ms);
+}
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { addDays } from '@/lib/analytics/range';
@@ -94,7 +108,6 @@ import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
-import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -102,6 +115,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { MessageBubble } from './message-bubble';
@@ -117,8 +133,8 @@ import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
+import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
-import { AdReferralBadge } from './ad-referral-badge';
 import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
@@ -162,14 +178,6 @@ interface MessageThreadProps {
    */
   resyncToken?: number;
   /**
-   * Fired by the manual-refresh button in the thread header. The parent
-   * typically bumps the same `resyncToken` it controls — this gives the
-   * user a way to force a refetch when they suspect realtime missed an
-   * event (or they're impatient). Optional so existing callers keep
-   * working; the button is only rendered when this is provided.
-   */
-  onRefresh?: () => void;
-  /**
    * Desktop-only contact-panel toggle. The page owns the open/closed
    * state (it's the one that renders the sidebar), so the thread just
    * reflects it and asks the page to flip it. Both optional so existing
@@ -193,6 +201,8 @@ interface MessageThreadProps {
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
+  /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
+  folders?: InboxFolders;
 }
 
 /** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
@@ -210,34 +220,81 @@ export function formatDateSeparator(
   return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
-/** A message, or an internal note shown among the messages. */
+/** A message, an internal note, or a system event (assigned, resolved, reopened) shown among the messages. */
 export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
-  | { kind: 'note'; at: string; note: ConversationNoteView };
+  | { kind: 'note'; at: string; note: ConversationNoteView }
+  | { kind: 'event'; at: string; event: HandlingEvent };
 
 /**
- * Messages in their order with the notes merged in by time. While older
- * history is not loaded, notes from before the oldest loaded message wait
- * with it (they would otherwise all pile up at the top).
+ * Messages in their order with the notes and system events merged in by time.
+ * While older history is not loaded, notes and events from before the oldest
+ * loaded message wait with it (they would otherwise all pile up at the top).
  */
-export function buildTimeline(messages: Message[], notes: ConversationNoteView[], hasOlder: boolean): TimelineItem[] {
+export function buildTimeline(
+  messages: Message[],
+  notes: ConversationNoteView[],
+  hasOlder: boolean,
+  events: readonly HandlingEvent[] = []
+): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
-  const pending = notes
-    .filter((n) => Date.parse(n.created_at) >= firstAt)
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const pending: TimelineItem[] = [
+    ...notes.map((note): TimelineItem => ({ kind: 'note', at: note.created_at, note })),
+    ...events.map((event): TimelineItem => ({ kind: 'event', at: event.at, event })),
+  ]
+    .filter((item) => Date.parse(item.at) >= firstAt)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const items: TimelineItem[] = [];
   let next = 0;
   for (const message of messages) {
     const at = Date.parse(message.created_at);
-    while (next < pending.length && Date.parse(pending[next].created_at) < at) {
-      items.push({ kind: 'note', at: pending[next].created_at, note: pending[next] });
+    while (next < pending.length && Date.parse(pending[next].at) < at) {
+      items.push(pending[next]);
       next += 1;
     }
     items.push({ kind: 'message', at: message.created_at, message });
   }
-  for (; next < pending.length; next += 1) items.push({ kind: 'note', at: pending[next].created_at, note: pending[next] });
+  for (; next < pending.length; next += 1) items.push(pending[next]);
   return items;
 }
+
+/**
+ * Replies a teammate sent while the chat was assigned to someone else, for the
+ * team's "stepped in" line. The assignee at each message comes from the
+ * assignment history; only the first message of each run by the same teammate
+ * is marked. Unknown history (no event before the message) marks nothing.
+ */
+export function steppedInMessages(
+  messages: readonly Message[],
+  events: readonly HandlingEvent[]
+): Map<string, { ownerId: string; ownerName: string | null }> {
+  const changes = events
+    .filter((e) => e.kind === 'assigned' || e.kind === 'unassigned')
+    .map((e) => ({ at: Date.parse(e.at), owner: e.kind === 'assigned' ? e.to : null }))
+    .sort((a, b) => a.at - b.at);
+  const marked = new Map<string, { ownerId: string; ownerName: string | null }>();
+  let runKey: string | null = null;
+  for (const message of messages) {
+    if (message.sender_type !== 'agent' || !message.sender_id) continue;
+    const at = Date.parse(message.created_at);
+    let owner: (typeof changes)[number]['owner'] = null;
+    for (const change of changes) {
+      if (change.at > at) break;
+      owner = change.owner;
+    }
+    if (!owner || owner.id === message.sender_id) {
+      runKey = null;
+      continue;
+    }
+    const key = `${message.sender_id}|${owner.id}`;
+    if (key !== runKey) marked.set(message.id, { ownerId: owner.id, ownerName: owner.name });
+    runKey = key;
+  }
+  return marked;
+}
+
+/** Remembered per browser: whether the thread hides its system event lines. */
+const HIDE_SYSTEM_KEY = 'inbox.hideSystemEvents';
 
 /** Timeline items grouped by their day in the workspace time zone. */
 export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
@@ -257,17 +314,6 @@ export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
   return groups;
 }
 
-const STATUS_OPTIONS: {
-  label: string;
-  value: ConversationStatus;
-  color: string;
-}[] = [
-  // "Pending" is never shown: a legacy pending chat reads as Open. 'Closed' names the
-  // statusClosed key, whose text is "Resolved".
-  { label: 'Open', value: 'open', color: 'text-primary' },
-  { label: 'Closed', value: 'closed', color: 'text-muted-foreground' },
-];
-
 // The empty and selected thread share the same quiet workspace surface.
 const THREAD_BG_CLASSES = 'studio-thread bg-card';
 
@@ -282,7 +328,6 @@ export function MessageThread({
   onAssignChange,
   onBack,
   resyncToken = 0,
-  onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
   jumpRequest = null,
@@ -291,26 +336,22 @@ export function MessageThread({
   onContactUpdated,
   onConversationPatch,
   onStartNew,
+  folders,
 }: MessageThreadProps) {
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
-  const tList = useTranslations('Inbox.conversationList');
-  const tLifecycle = useTranslations('InboxLifecycle');
   const tChannel = useTranslations('Inbox.channel');
+  const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
+  const tFavourites = useTranslations('Inbox.favourites');
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
   const [resolving, setResolving] = useState(false);
-  const tTimer = useTranslations('Inbox.sessionTimer');
-  // Which number this conversation is on (shown with 2+ numbers only).
-  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
-  // Which Instagram account it is on (shown with 2+ accounts only).
-  const instagramAccounts = useInstagramAccounts();
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
@@ -348,28 +389,44 @@ export function MessageThread({
   const [notesRevision, setNotesRevision] = useState(0);
   // Internal notes shown in the thread (the composer's Note tab adds them).
   const threadNotes = useThreadNotes(conversation?.id, notesRevision);
-  // Purely visual spin state for the manual-refresh button. The actual
-  // refetch is fire-and-forget through `onRefresh` (which bumps the
-  // parent's resyncToken); the 700ms spin is just feedback so the click
-  // doesn't feel like a no-op. Cleared via the timer ref on unmount.
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current !== null) {
-        clearTimeout(refreshTimerRef.current);
+  const tHistory = useTranslations('Inbox.history');
+  // System events in the thread (I7): assignments, resolves and reopens, read from the
+  // same history the contact panel shows. Re-read when the assignee or status changes.
+  const [hideSystem, setHideSystem] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(HIDE_SYSTEM_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleHideSystem = () => {
+    setHideSystem((prev) => {
+      try {
+        window.localStorage.setItem(HIDE_SYSTEM_KEY, prev ? '0' : '1');
+      } catch {
+        // Only the preference is lost.
       }
+      return !prev;
+    });
+  };
+  const [handling, setHandling] = useState<{ conversationId: string; events: HandlingEvent[] } | null>(null);
+  const handlingFor = conversation?.id;
+  const handlingAssignee = conversation?.assigned_agent_id ?? null;
+  const handlingStatus = conversation?.status ?? null;
+  useEffect(() => {
+    // Loaded even while system lines are hidden: the "stepped in" line reads the assignments too.
+    if (!handlingFor) return;
+    let cancelled = false;
+    authFetch(`/api/conversations/${encodeURIComponent(handlingFor)}/handling`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { events?: HandlingEvent[] } | null;
+        if (!cancelled && res.ok && Array.isArray(json?.events)) setHandling({ conversationId: handlingFor, events: json.events });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
     };
-  }, []);
-  const handleRefreshClick = useCallback(() => {
-    if (isRefreshing || !onRefresh) return;
-    setIsRefreshing(true);
-    onRefresh();
-    refreshTimerRef.current = setTimeout(() => {
-      setIsRefreshing(false);
-      refreshTimerRef.current = null;
-    }, 700);
-  }, [isRefreshing, onRefresh]);
+  }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -414,24 +471,28 @@ export function MessageThread({
     [messages, conversation?.last_customer_message_at]
   );
 
-  // 24-hour session timer
-  const sessionInfo = useMemo(() => {
-    if (!lastCustomerAt)
-      return { expired: true, remaining: tTimer('noCustomerMessages') };
-    const window = getSessionWindow(lastCustomerAt, sessionNow);
-    if (!window.active) {
-      return { expired: true, remaining: tTimer('expired') };
-    }
-    const remaining =
-      window.remainingMs >= 3_600_000
-        ? tTimer('xhRemaining', {
-            hours: Math.ceil(window.remainingMs / 3_600_000),
-          })
-        : tTimer('xmRemaining', {
-            minutes: Math.ceil(window.remainingMs / 60_000),
-          });
-    return { expired: false, remaining };
-  }, [lastCustomerAt, sessionNow, tTimer]);
+  // 24-hour session window: closed or not, and (WhatsApp) the time left, shown as a chip in the header.
+  const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
+  const sessionExpired = !sessionWindow?.active;
+  // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
+  // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
+  const igWindow = isInstagram
+    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
+    : null;
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isInstagram
+    ? igWindow && igWindow.kind !== 'closed'
+      ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
+      : null
+    : sessionWindow?.active
+      ? { remainingMs: sessionWindow.remainingMs, humanAgent: false }
+      : null;
+  const headerWindowLabel = headerWindow
+    ? headerWindow.humanAgent
+      ? tChannel('windowHumanAgent', { time: windowTimeLeft(headerWindow.remainingMs) })
+      : isInstagram
+        ? tChannel('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
+        : tComposer('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
+    : '';
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -973,21 +1034,6 @@ export function MessageThread({
     [conversation, onNewMessage, onUpdateMessage, t]
   );
 
-  const handleStatusChange = useCallback(
-    async (status: ConversationStatus) => {
-      if (!conversation) return;
-
-      const db = createClient();
-      await db
-        .from('conversations')
-        .update({ status })
-        .eq('id', conversation.id);
-
-      onStatusChange(conversation.id, status);
-    },
-    [conversation, onStatusChange]
-  );
-
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
   // trigger moves lifecycle_state (closed → resolved, reopen → requesting or
   // assigned) and stamps resolved_at / reopened_count.
@@ -1139,6 +1185,8 @@ export function MessageThread({
   // Images + videos in the thread, in order — the set the media viewer
   // pages through with ← / →.
   const mediaGallery = useMemo(() => collectMediaGallery(messages), [messages]);
+  // The header lead chip re-reads the assessment when the customer writes, not on the team's own sends.
+  const customerMessageCount = useMemo(() => messages.filter((m) => m.sender_type === 'customer').length, [messages]);
 
   // Bucket reactions by their target message_id for O(1) per-bubble lookup.
   const reactionsByMessageId = useMemo(() => {
@@ -1421,9 +1469,6 @@ export function MessageThread({
         <h3 className="text-foreground mt-4 text-[15px] font-semibold">
           {t('selectConversation')}
         </h3>
-        <p className="text-muted-foreground mt-1 max-w-72 text-[13px] leading-relaxed">
-          {t('selectConversationHint')}
-        </p>
         {onStartNew && (
           <button
             type="button"
@@ -1440,10 +1485,24 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const contactBlocked = !!contact.blocked_at;
+  const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
+  const systemEvents = hideSystem ? [] : handlingEvents;
+  const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder),
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents),
     workspaceZone
   );
+  const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
+  const toggleLabel = async (labelId: string, on: boolean) => {
+    if (!folders) return;
+    if (!(await folders.setLabel(conversation.id, labelId, on))) toast.error(t('labelFailed'));
+  };
+  // Favourites are personal, so every member may mark one (moved here from the panel's Labels).
+  const isFavourite = folders?.favouriteIds.has(conversation.id) ?? false;
+  const toggleFavourite = async () => {
+    if (!folders) return;
+    if (!(await folders.setFavourite(conversation.id, !isFavourite))) toast.error(tSidebar('saveError'));
+  };
   const isAdmin = accountRole === 'owner' || accountRole === 'admin';
   const memberNames = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || '']));
   // Who sent an outgoing message: the member (by sender_id), automation, or the team when
@@ -1458,16 +1517,11 @@ export function MessageThread({
   const lastOutgoingId = isInstagram
     ? [...messages].reverse().find((m) => m.sender_type === 'agent' || m.sender_type === 'bot')?.id
     : undefined;
-  const currentStatus = STATUS_OPTIONS.find(
-    (s) => s.value === (conversation.status === 'pending' ? 'open' : conversation.status)
-  );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
   const assignLabel = assignedAgentId
     ? (currentAssignee?.full_name ?? t('assigned'))
     : t('assign');
-  const lifecycle = lifecycleOf(conversation);
-  const sla = firstResponseSla(conversation, sessionNow);
   const isResolved = conversation.status === 'closed';
   const noteMembers = profiles.map((p) => ({
     id: p.user_id,
@@ -1501,156 +1555,177 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          {/* The contact: tapping it opens their details, like the panel button on the right.
-              The heading stays outside the button so screen readers can still jump to it. */}
+          {/* The contact: tapping the name (or avatar) opens their details, like the panel button
+              on the right. The assignee sits under the name (ManyChat). The heading stays
+              outside the button so screen readers can still jump to it. */}
           <h2 className="sr-only">{displayName}</h2>
-          <button
-            type="button"
-            data-thread-who
-            aria-label={`${displayName}: ${contactPanelOpen ? t('hideContact') : t('showContact')}`}
-            onClick={onToggleContactPanel}
-            disabled={!onToggleContactPanel}
-            aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
-            title={contactPanelOpen ? t('hideContact') : t('showContact')}
-            className="hover:bg-muted/60 -my-1 flex min-w-0 shrink items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 text-left transition-colors duration-150 disabled:pointer-events-none @md:gap-3"
-          >
+          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 pl-1 @md:gap-3">
             <span
               aria-hidden
+              onClick={onToggleContactPanel}
               className={cn(
                 'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                onToggleContactPanel && 'cursor-pointer',
                 avatarTone(displayName)
               )}
             >
               {initials(contact.name || displayName)}
             </span>
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-[15px] leading-5 font-semibold">
+            <span className="flex min-w-0 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                data-thread-who
+                aria-label={`${displayName}: ${contactPanelOpen ? t('hideContact') : t('showContact')}`}
+                onClick={onToggleContactPanel}
+                disabled={!onToggleContactPanel}
+                aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
+                title={contactPanelOpen ? t('hideContact') : t('showContact')}
+                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-left text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
+              >
                 {displayName}
+              </button>
+              {/* The channel, as a dot; the side panel names it with the number and consent. */}
+              <ChannelGlyph channel={threadChannel} title={tChannel(threadChannel)} className="size-4" />
               </span>
-              <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs leading-4">
-                <span
-                  aria-hidden
-                  className={cn(
-                    'size-2 shrink-0 rounded-full',
-                    isInstagram ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500'
-                  )}
-                />
-                <span className="truncate">
-                  {[tChannel(threadChannel), isInstagram ? null : contactHandle(contact), currentStatus ? t(`status${currentStatus.label}`) : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+              <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
+                {/* Assignee: a small menu under the name; it never wraps. */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    title={t('assign')}
+                    data-assignee
+                    className={cn(
+                      'hover:bg-muted data-popup-open:bg-muted -mx-1 inline-flex h-5 max-w-[10rem] shrink-0 items-center gap-0.5 rounded-md px-1 font-medium whitespace-nowrap transition-colors duration-150',
+                      assignedAgentId ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    <span className="min-w-0 truncate">{assignedAgentId ? assignLabel : t('unassigned')}</span>
+                    <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
+                  </DropdownMenuTrigger>
+                  {/* Assign to: a roomy list of teammates, each with avatar, presence and last seen. */}
+                  <DropdownMenuContent align="start" className="border-border bg-popover w-64 p-1.5">
+                    <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+                      {t('assign')}
+                    </DropdownMenuLabel>
+                    {profiles.length === 0 ? (
+                      <DropdownMenuItem disabled className="text-muted-foreground text-sm">
+                        {t('noTeammates')}
+                      </DropdownMenuItem>
+                    ) : (
+                      // About six people show at once; a bigger team scrolls inside the list, the heading stays put.
+                      <div data-assign-list className="slim-scroll -mx-0.5 max-h-[21rem] overflow-y-auto overscroll-contain px-0.5">
+                      {profiles.map((p) => {
+                        const isSelected = p.user_id === assignedAgentId;
+                        const presence = getPresence(p.user_id);
+                        const seen = presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now);
+                        return (
+                          <DropdownMenuItem
+                            key={p.id}
+                            onClick={() => handleAssignChange(p.user_id)}
+                            aria-checked={isSelected}
+                            className={cn('gap-2.5 rounded-lg px-2 py-1.5 text-sm', isSelected && 'bg-primary/8')}
+                          >
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'relative flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                                avatarTone(p.full_name || p.user_id)
+                              )}
+                            >
+                              {initials(p.full_name || '?')}
+                              <PresenceDot status={presence} className="ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 ring-2" />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                              <span className={cn('truncate font-medium', isSelected && 'text-primary')}>
+                                {p.full_name}
+                                {p.user_id === user?.id && <span className="text-muted-foreground font-normal">{t('me')}</span>}
+                              </span>
+                              <span className="text-muted-foreground truncate text-[11px]">{seen}</span>
+                            </span>
+                            {isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden />}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                      </div>
+                    )}
+                    </DropdownMenuGroup>
+                    {assignedAgentId && (
+                      <>
+                        <DropdownMenuSeparator className="bg-border my-1" />
+                        <DropdownMenuItem
+                          onClick={() => handleAssignChange(null)}
+                          className="text-muted-foreground gap-2.5 rounded-lg px-2 py-1.5 text-sm"
+                        >
+                          <span aria-hidden className="border-border flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed">
+                            <UserMinus className="size-3.5" />
+                          </span>
+                          {t('unassign')}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </span>
             </span>
-          </button>
-          <div data-thread-chips className="flex h-5 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1.5 self-end overflow-hidden text-xs">
-              {/* A flex line always keeps its first item, so a chip wider than the room
-                  left would be cut in half. This empty first item lets every chip that
-                  does not fit whole wrap onto the hidden second line instead. */}
-              <span aria-hidden className="-mr-1.5 h-5 w-0" />
-              {!isInstagram && (
-                <span className="hidden shrink-0 @2xl:inline-flex">
-                  <ConversationNumberBadge conversation={conversation} numbers={whatsappNumbers} />
-                </span>
-              )}
-              {isInstagram && instagramAccounts.length > 1 && (
-                <span className="hidden shrink-0 @2xl:inline-flex">
-                  <ConversationAccountBadge conversation={conversation} accounts={instagramAccounts} />
-                </span>
-              )}
-              {!isInstagram && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    // Only from a wide header: narrower, the badge was cut in half beside the assignee.
-                    'border-border hidden h-4 shrink-0 gap-1 px-1.5 text-[10px] @2xl:inline-flex',
-                    sessionInfo.expired ? 'text-red-400' : 'text-primary'
-                  )}
-                >
-                  <Clock className="h-3 w-3" />
-                  {sessionInfo.remaining}
-                </Badge>
-              )}
-              {/* WhatsApp consent: may templates and broadcasts reach this customer? */}
-              {!isInstagram && <ConsentChip contact={contact} className="hidden @3xl:inline-flex" />}
-              <span className="hidden shrink-0 items-center gap-1.5 @3xl:flex">
-                <LifecycleChip state={lifecycle} label={tLifecycle(lifecycle)} />
-                {sla && <SlaBadge sla={sla} t={tList} tl={tLifecycle} />}
-              </span>
-              {!isInstagram && (
-                <span className="hidden shrink-0 @3xl:inline-flex">
-                  <AdReferralBadge conversationId={conversation.id} />
-                </span>
-              )}
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
-          {/* Assignee: their initials, and their name once there is room; it never wraps. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={assignLabel}
-              title={assignLabel}
-              data-assignee
+          {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
+          {headerWindow && (
+            <Tooltip>
+            <TooltipTrigger
+              delay={150}
+              render={<span tabIndex={0} />}
+              data-wa-window={isInstagram ? undefined : 'open'}
+              data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               className={cn(
-                'border-border hover:bg-muted data-popup-open:bg-muted inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-full border pr-2.5 pl-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150',
-                assignedAgentId ? 'text-foreground' : 'text-muted-foreground'
+                'inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline-2',
+                headerWindow.humanAgent
+                  ? 'bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                  : headerWindow.remainingMs < 3_600_000
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               )}
             >
-              <span
-                className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
-                  assignedAgentId ? avatarTone(assignLabel) : 'bg-muted'
+              <Clock className="size-3.5" aria-hidden />
+              {/* A narrow pane (phones) shows just the time so the contact's name keeps its room. */}
+              <span className="hidden @md:inline">{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
+              <span aria-hidden className="@md:hidden">{windowTimeLeft(headerWindow.remainingMs)}</span>
+              <span className="sr-only">{headerWindowLabel}</span>
+            </TooltipTrigger>
+            {/* What the chip means: when the window closes and what happens then. */}
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+              <span className="block font-semibold">{headerWindowLabel}</span>
+              <span className="mt-0.5 block opacity-80">
+                {tChannel(
+                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
+                  { at: format.dateTime(new Date(sessionNow + headerWindow.remainingMs), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
                 )}
-              >
-                {assignedAgentId ? initials(assignLabel) : <UserPlus className="h-3.5 w-3.5" />}
               </span>
-              <span className="hidden min-w-0 truncate @2xl:inline">{assignLabel}</span>
-              <ChevronDown className="h-3 w-3 shrink-0" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="border-border bg-popover">
-              {profiles.length === 0 ? (
-                <DropdownMenuItem disabled className="text-muted-foreground text-sm">
-                  {t('noTeammates')}
-                </DropdownMenuItem>
-              ) : (
-                profiles.map((p) => {
-                  const isSelected = p.user_id === assignedAgentId;
-                  const presence = getPresence(p.user_id);
-                  return (
-                    <DropdownMenuItem
-                      key={p.id}
-                      onClick={() => handleAssignChange(p.user_id)}
-                      className={cn('text-sm', isSelected ? 'text-primary' : 'text-popover-foreground')}
-                    >
-                      <PresenceDot
-                        status={presence}
-                        label={presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now)}
-                        className="mr-2"
-                      />
-                      <span className="flex-1">
-                        {p.full_name}
-                        {p.user_id === user?.id ? t('me') : ''}
-                      </span>
-                      {isSelected && <Check className="ml-2 h-3 w-3" />}
-                    </DropdownMenuItem>
-                  );
-                })
-              )}
-              {assignedAgentId && (
-                <>
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem
-                    onClick={() => handleAssignChange(null)}
-                    className="text-muted-foreground text-sm"
-                  >
-                    {t('unassign')}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
+            </TooltipContent>
+            </Tooltip>
+          )}
+          <HeaderLeadChip conversationId={conversation.id} refreshToken={customerMessageCount} />
+          {!headerWindow && !isInstagram && sessionExpired && (
+            <Tooltip>
+            <TooltipTrigger
+              delay={150}
+              render={<span tabIndex={0} />}
+              data-wa-window="closed"
+              className="inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-[12px] font-semibold text-amber-700 focus-visible:outline-2 dark:text-amber-300"
+            >
+              <Clock className="size-3.5" aria-hidden />
+              <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
+              <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+              <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
+              <span className="mt-0.5 block opacity-80">{tChannel('windowClosedExplain')}</span>
+            </TooltipContent>
+            </Tooltip>
+          )}
           {canSendMessages && (
             <button
               type="button"
@@ -1670,19 +1745,6 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Remind me: a reminder or snooze for this chat. */}
-          <button
-            type="button"
-            onClick={() => setReminderOpen(true)}
-            disabled={!canSendMessages}
-            aria-label={tReminders('add')}
-            title={tReminders('add')}
-            data-thread-remind
-            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-9 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-          </button>
-
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
             <button
@@ -1701,7 +1763,7 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Everything else: status, internal notes, refresh. */}
+          {/* Everything else, in one menu: label, mark unread, remind, pause automation, status, view options. */}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t('moreActions')}
@@ -1714,70 +1776,129 @@ export function MessageThread({
             >
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="border-border bg-popover min-w-52">
+            {/* Quick actions as tiles, then Label, what the thread shows, the contact, and Block last.
+                Resolve and Assign sit in the header; the chat updates live, so there is no Refresh. */}
+            <DropdownMenuContent
+              align="end"
+              className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
+            >
+              {(folders || canSendMessages) && (
+                <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+                  {folders && (
+                    <DropdownMenuItem
+                      onClick={() => void toggleFavourite()}
+                      aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
+                      title={isFavourite ? tFavourites('remove') : tFavourites('add')}
+                      data-thread-favourite
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
+                      <span className="w-full truncate text-center">{t('tileFavourite')}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => void handleMarkUnread()}
+                      disabled={busyAction}
+                      aria-label={t('markUnread')}
+                      title={t('markUnread')}
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{t('tileUnread')}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => setReminderOpen(true)}
+                      aria-label={tReminders('add')}
+                      title={tReminders('add')}
+                      data-thread-remind
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{t('tileRemind')}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canSendMessages && (
+                    <DropdownMenuItem
+                      onClick={() => void setAutomation(!automationPaused)}
+                      disabled={busyAction}
+                      aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
+                      title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
+                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                    >
+                      <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
+                      <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>
+                    </DropdownMenuItem>
+                  )}
+                </div>
+              )}
+              {canSendMessages && folders && folders.labels.length > 0 && (
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="text-sm" data-thread-label>
+                      <PanelIcon icon={TagIcon} tone="amber" />
+                      <span className="flex-1">{t('label')}</span>
+                      {(conversationLabels?.size ?? 0) > 0 && (
+                        <span className="text-muted-foreground text-xs tabular-nums">{conversationLabels?.size}</span>
+                      )}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="border-border bg-popover max-h-72 min-w-44 overflow-y-auto slim-scroll">
+                      {folders.labels.map((label) => {
+                        const on = conversationLabels?.has(label.id) ?? false;
+                        return (
+                          <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
+                            <LabelDot color={label.color} />
+                            <span className="flex-1 truncate">{label.name}</span>
+                            <Check className={cn('size-3.5', on ? 'text-primary' : 'invisible')} />
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                </>
+              )}
+              <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-muted-foreground text-xs">{t('status')}</DropdownMenuLabel>
-                {STATUS_OPTIONS.map((opt) => (
-                  <DropdownMenuItem
-                    key={opt.value}
-                    onClick={() => handleStatusChange(opt.value)}
-                    className={cn('text-sm', opt.color)}
-                  >
-                    <span className="flex-1">{t(`status${opt.label}`)}</span>
-                    {currentStatus?.value === opt.value && <Check className="ml-2 h-3 w-3" />}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuView')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
+                  <PanelIcon icon={hideSystem ? Eye : EyeOff} tone="slate" />
+                  {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
+                  <PanelIcon icon={StickyNote} tone="amber" />
+                  {notesOpen ? t('hideNotes') : t('showNotes')}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void handleMarkUnread()} disabled={busyAction} className="text-sm">
-                  <Mail className="mr-2 h-4 w-4" />
-                  {t('markUnread')}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuContact')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
+                  <PanelIcon icon={UserRound} tone="blue" />
+                  {tSidebar('viewContact')}
                 </DropdownMenuItem>
-              )}
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => setReminderOpen(true)} className="text-sm">
-                  <Bell className="mr-2 h-4 w-4" />
-                  {tReminders('add')}
-                </DropdownMenuItem>
-              )}
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void setAutomation(!automationPaused)} disabled={busyAction} className="text-sm">
-                  {automationPaused ? <PlayCircle className="mr-2 h-4 w-4" /> : <PauseCircle className="mr-2 h-4 w-4" />}
-                  {automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
-                <StickyNote className="mr-2 h-4 w-4" />
-                {notesOpen ? t('hideNotes') : t('showNotes')}
-              </DropdownMenuItem>
-              {canSendMessages && (
-                <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
-                  <Download className="mr-2 h-4 w-4" />
-                  {t('exportChat')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
-                <UserRound className="mr-2 h-4 w-4" />
-                {tSidebar('viewContact')}
-              </DropdownMenuItem>
-              {onRefresh && (
-                <DropdownMenuItem onClick={handleRefreshClick} disabled={isRefreshing} className="text-sm">
-                  <RefreshCw className={cn('mr-2 h-4 w-4', isRefreshing && 'animate-spin')} />
-                  {t('refresh')}
-                </DropdownMenuItem>
-              )}
+                {canSendMessages && (
+                  <DropdownMenuItem onClick={() => void handleExport()} disabled={busyAction} className="text-sm">
+                    <PanelIcon icon={Download} tone="green" />
+                    {t('exportChat')}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
               {canSendMessages && (
                 <>
                   <DropdownMenuSeparator className="bg-border" />
                   {contactBlocked ? (
                     <DropdownMenuItem onClick={() => void setBlocked(false)} disabled={busyAction} className="text-sm">
-                      <Ban className="mr-2 h-4 w-4" />
+                      <PanelIcon icon={Ban} tone="slate" />
                       {t('unblockContact')}
                     </DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem onClick={() => setBlockOpen(true)} className="text-destructive text-sm">
-                      <Ban className="mr-2 h-4 w-4" />
+                      <span aria-hidden className="bg-destructive/10 text-destructive flex size-6 shrink-0 items-center justify-center rounded-md">
+                        <Ban className="size-3.5" />
+                      </span>
                       {t('blockContact')}
                     </DropdownMenuItem>
                   )}
@@ -1794,8 +1915,7 @@ export function MessageThread({
           <div role="status" data-blocked-banner className="border-border flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-red-500/5 px-3 py-2 text-[13px] @md:px-4">
             <Ban className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold">{t('blockedBanner')}</strong>{' '}
-              <span className="text-muted-foreground">{t('blockedBannerHint')}</span>
+              <strong className="text-foreground font-semibold" title={t('blockedBannerHint')}>{t('blockedBanner')}</strong>
             </span>
             {canSendMessages && (
               <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" disabled={busyAction} onClick={() => void setBlocked(false)}>
@@ -1809,12 +1929,13 @@ export function MessageThread({
           <div role="status" data-automation-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold">{t('automationPausedBanner')}</strong>{' '}
-              <span className="text-muted-foreground">
-                {automationResumesAt
-                  ? t('automationResumesAt', { time: format.dateTime(new Date(automationResumesAt), { dateStyle: 'medium', timeStyle: 'short' }) })
-                  : t('automationPausedHint')}
-              </span>
+              <strong className="text-foreground font-semibold" title={t('automationPausedHint')}>{t('automationPausedBanner')}</strong>
+              {automationResumesAt && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  {t('automationResumesAt', { time: format.dateTime(new Date(automationResumesAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
+                </span>
+              )}
             </span>
             {canSendMessages && (
               <div className="flex shrink-0 items-center gap-1.5">
@@ -1828,17 +1949,30 @@ export function MessageThread({
                     {t('resumeLater')}
                     <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="border-border bg-popover">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-muted-foreground text-xs">{t('resumeLaterLabel')}</DropdownMenuLabel>
+                  {/* The same layout as the panel's Automation menu: a heading, the lengths as a
+                      two-column grid of tiles with "Until I resume" across the bottom, then settings. */}
+                  <DropdownMenuContent align="end" className="w-64 p-1.5">
+                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+                      <Clock className="size-3.5" aria-hidden />
+                      {t('resumeLaterLabel')}
+                    </p>
+                    <DropdownMenuGroup className="grid grid-cols-2 gap-1">
                       {PAUSE_MINUTES_CHOICES.map((minutes) => (
-                        <DropdownMenuItem key={String(minutes)} className="text-sm" onClick={() => void setAutomation(true, minutes)}>
+                        <DropdownMenuItem
+                          key={String(minutes)}
+                          onClick={() => void setAutomation(true, minutes)}
+                          className={cn(
+                            'bg-muted/60 hover:bg-muted min-h-8 justify-center rounded-lg px-2 text-[13px] font-medium tabular-nums',
+                            minutes === null && 'col-span-2'
+                          )}
+                        >
                           {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-sm" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                    <DropdownMenuSeparator className="my-1.5" />
+                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                      <Settings2 aria-hidden />
                       {t('resumeDefaultSetting')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -1906,6 +2040,18 @@ export function MessageThread({
                 {/* Messages */}
                 <div className="space-y-2">
                   {group.items.map((item, index) => {
+                    if (item.kind === 'event') {
+                      // A thin centred grey line: who assigned, resolved or reopened, and when.
+                      return (
+                        <div key={`event-${item.event.id}`} data-system-event={item.event.kind} className="flex items-center gap-2 py-0.5">
+                          <span aria-hidden className="bg-border h-px flex-1" />
+                          <span className="text-muted-foreground max-w-[75%] truncate text-center text-[11px]">
+                            {handlingSentence(item.event, tHistory)} · {format.dateTime(new Date(item.event.at), { timeStyle: 'short' })}
+                          </span>
+                          <span aria-hidden className="bg-border h-px flex-1" />
+                        </div>
+                      );
+                    }
                     if (item.kind === 'note') {
                       const note = item.note;
                       return (
@@ -1924,7 +2070,8 @@ export function MessageThread({
                     const label = senderLabel(msg);
                     const before = index > 0 ? group.items[index - 1] : null;
                     const previous = before?.kind === 'message' ? before.message : null;
-                    const showSender = label !== null && (!previous || senderLabel(previous) !== label);
+                    const stepIn = steppedIn.get(msg.id);
+                    const showSender = label !== null && (!!stepIn || !previous || senderLabel(previous) !== label);
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
@@ -1957,6 +2104,22 @@ export function MessageThread({
                         key={msg.id}
                         {...{ [MESSAGE_ID_ATTRIBUTE]: msg.id }}
                       >
+                      {/* Team-only: someone replied in a chat a teammate is handling. */}
+                      {stepIn && (
+                        <div data-stepped-in className="my-1.5 flex items-center gap-2">
+                          <span aria-hidden className="h-px flex-1 bg-amber-300/60 dark:bg-amber-500/30" />
+                          <span className="inline-flex max-w-[80%] items-center gap-1.5 truncate rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                            <Hand className="size-3 shrink-0" aria-hidden />
+                            <span className="truncate">
+                              {t('steppedIn', {
+                                by: msg.sender_id === user?.id ? t('you') : (label ?? t('senderTeam')),
+                                owner: memberNames.get(stepIn.ownerId) || stepIn.ownerName || t('senderFormerMember'),
+                              })}
+                            </span>
+                          </span>
+                          <span aria-hidden className="h-px flex-1 bg-amber-300/60 dark:bg-amber-500/30" />
+                        </div>
+                      )}
                       {showSender && (
                         <p className="studio-sender text-muted-foreground mb-0.5 truncate pr-2 text-right text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
                           {label}
@@ -2005,30 +2168,30 @@ export function MessageThread({
         )}
       </div>
 
-      {/* AI auto-reply banner — take over an active bot, or resume it
-          after a handoff. Renders nothing unless the account has
-          auto-reply configured. */}
-      <AiThreadBanner
-        conversationId={conversation.id}
-        disabled={conversation.ai_autoreply_disabled ?? false}
-        channel={conversation.channel}
-        handoffSummary={conversation.ai_handoff_summary}
-        assignedAgentId={assignedAgentId}
-        currentUserId={user?.id}
-        onChange={(patch) => {
-          if ('assigned_agent_id' in patch) {
-            onAssignChange(conversation.id, patch.assigned_agent_id ?? null);
-          }
-        }}
-      />
-
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && <OptedOutBanner contact={contact} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
-        sessionExpired={sessionInfo.expired}
+        // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
+        aiControl={(tools) => <AiThreadBanner
+            variant="chip"
+            tools={tools}
+            canSummarize={canSendMessages && (assist?.summary.ok ?? false)}
+            conversationId={conversation.id}
+            disabled={conversation.ai_autoreply_disabled ?? false}
+            channel={conversation.channel}
+            handoffSummary={conversation.ai_handoff_summary}
+            assignedAgentId={assignedAgentId}
+            currentUserId={user?.id}
+            onChange={(patch) => {
+              if ('assigned_agent_id' in patch) {
+                onAssignChange(conversation.id, patch.assigned_agent_id ?? null);
+              }
+            }}
+          />}
+        sessionExpired={sessionExpired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

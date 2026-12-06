@@ -1,17 +1,21 @@
 .icon { overflow: visible; }
 .eyes { transform-origin: 24px 24px; }
-.petals { transform-origin: 24px 24px; }
+/* The rays turn slowly, like the sun; faster while Khaga thinks. */
+.petals { transform-origin: 24px 24px; animation: sun 18s linear infinite; }
 .searching .eyes { animation: look 1.8s ease-in-out infinite; }
-.thinking .petals { animation: ponder 2.4s ease-in-out infinite; }
+.thinking .petals { animation: sun 3s linear infinite, glow 1.5s ease-in-out infinite; }
 .typing .eyes { animation: blink 1.6s ease-in-out infinite; }
 
+@keyframes sun {
+  to { transform: rotate(360deg); }
+}
+@keyframes glow {
+  0%, 100% { opacity: .75; }
+  50% { opacity: 1; }
+}
 @keyframes look {
   0%, 100% { transform: translateX(-2px); }
   50% { transform: translateX(2px); }
-}
-@keyframes ponder {
-  0%, 100% { transform: rotate(-7deg); opacity: .75; }
-  50% { transform: rotate(7deg); opacity: 1; }
 }
 @keyframes blink {
   0%, 40%, 60%, 100% { transform: scaleY(1); }

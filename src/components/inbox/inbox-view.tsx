@@ -61,9 +61,9 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Camera, TextSearch, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -599,16 +599,6 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
     };
   }, []);
 
-  /**
-   * Manual refresh trigger for the thread-header refresh button.
-   * Bumps the same resyncToken the reconnect / visibility paths use,
-   * so it goes through the existing dedupe & refetch plumbing — no
-   * separate code path to keep in sync.
-   */
-  const handleManualRefresh = useCallback(() => {
-    setResyncToken((n) => n + 1);
-  }, []);
-
   const resolveDeepLink = useCallback(
     (loaded: Conversation[]) => {
       // Resolve a pending deep-link here rather than in an effect — this
@@ -678,7 +668,14 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       const activeId = activeIdRef.current;
-      setConversations(activeId ? loaded.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c)) : loaded);
+      // A page may hold the same conversation twice (a row moved while the page was read): keep the first.
+      const seen = new Set<string>();
+      const unique = loaded.filter((c) => {
+        if (seen.has(c.id)) return false;
+        seen.add(c.id);
+        return true;
+      });
+      setConversations(activeId ? unique.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c)) : unique);
       resolveDeepLinkOrFetch(loaded);
     },
     [resolveDeepLinkOrFetch]
@@ -855,6 +852,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // Message search: picking a hit opens its conversation (loading it when the
   // list doesn't hold it) and asks the thread to scroll to the message.
   const [searchOpen, setSearchOpen] = useState(false);
+  // What the header's search box held when "Search in messages" was picked.
+  const [searchSeed, setSearchSeed] = useState('');
   const handleOpenSearchResult = useCallback(
     async (conversationId: string, messageId: string) => {
       setSearchOpen(false);
@@ -945,6 +944,9 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // it back to the list. On lg+ both panes render side-by-side as
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
+  // Desktop: the list renders its folder rail and toolbar into these (ManyChat's placement).
+  const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null);
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   // Each channel's banners show only in its own inbox (the channel layout
   // leaves the slim channel banner to this page).
   const instagramBanners = scope === 'instagram' ? instagramBannerRows(instagramAccounts, conversations) : [];
@@ -996,6 +998,12 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
       ))}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Folder rail (xl+), filled by the list. */}
+        <div ref={setRailSlot} data-inbox-rail-slot className="hidden h-full shrink-0 xl:flex" />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* One toolbar across the list and the chat (lg+), filled by the list. */}
+        <div ref={setToolbarSlot} data-inbox-toolbar-slot className="hidden shrink-0 lg:block" />
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
             thread can occupy the full width. Always visible on lg+. */}
@@ -1018,18 +1026,27 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             resyncToken={resyncToken}
             channel={scope}
             folders={folders}
+            railSlot={railSlot}
+            toolbarSlot={toolbarSlot}
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             onRowAction={canSendMessages ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
+            onSearchMessages={(query) => {
+              setSearchSeed(query);
+              setSearchOpen(true);
+            }}
             headerAction={
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                aria-label={tSearch('placeholder')}
-                title={tSearch('placeholder')}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors duration-150"
-              >
-                <TextSearch className="h-4 w-4" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger
+                  delay={300}
+                  onClick={() => setSearchOpen(true)}
+                  aria-label={tSearch('placeholder')}
+                  data-message-search
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 shrink-0 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors duration-150"
+                >
+                  <TextSearch className="h-4 w-4" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{tSearch('placeholder')}</TooltipContent>
+              </Tooltip>
             }
           />
         </div>
@@ -1045,6 +1062,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             its share and pushes the contact-sidebar panel off-screen
             on the right. Issue #165. */}
         <div
+          // Below lg an open chat fills the screen: the app bar steps aside (studio.css).
+          data-mobile-thread={hasActiveConv ? '' : undefined}
           className={cn(
             'flex h-full min-w-0 flex-1 lg:flex',
             hasActiveConv ? 'flex' : 'hidden lg:flex'
@@ -1061,7 +1080,6 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onAssignChange={handleAssignChange}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
-            onRefresh={handleManualRefresh}
             contactPanelOpen={panelShown}
             onToggleContactPanel={handleToggleContactPanel}
             jumpRequest={jumpRequestFor(jumpRequest, activeConversation?.id)}
@@ -1070,7 +1088,10 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
+            folders={folders}
           />
+        </div>
+        </div>
         </div>
 
         {/* Right panel: Contact sidebar. A side column from 1366px (the agent can
@@ -1102,6 +1123,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
               key={activeContact?.id}
               contact={activeContact}
               conversationId={activeConversation?.id}
+              lastMessageAt={activeConversation?.last_message_at ?? null}
               channel={conversationChannel(activeConversation)}
               onAccount={activeConversation}
               folders={folders}
@@ -1124,12 +1146,16 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
       />
 
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{tSearch('placeholder')}</DialogTitle>
-          </DialogHeader>
+        {/* Spotlight-style: anchored near the top so it does not jump as results come in. */}
+        <DialogContent
+          showCloseButton={false}
+          className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-[52rem]"
+        >
+          <DialogTitle className="sr-only">{tSearch('placeholder')}</DialogTitle>
           <div className="min-h-0 flex-1">
             <InboxSearch
+              key={searchSeed}
+              initialQuery={searchSeed}
               onOpen={(conversationId, messageId) =>
                 void handleOpenSearchResult(conversationId, messageId)
               }

@@ -9,15 +9,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Send, Trash2 } from "lucide-react";
+import { LayoutList, Loader2, Package, Plus, Send, ShoppingBag, Store, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { COMMERCE_NODE_LIMITS as L } from "@/lib/flows/commerce-nodes";
 import { cn } from "@/lib/utils";
 import { sendProduct, sendRejectedDefinitely, type ProductPublic, type SendProductBody } from "./catalog-api";
@@ -118,53 +115,55 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
     }));
   };
 
-  const field = "mb-1 block text-xs text-muted-foreground";
-  const kinds: SendProductKind[] = ["product", "product_list", "catalog"];
+  const kinds: { kind: SendProductKind; icon: typeof Package }[] = [
+    { kind: "product", icon: Package },
+    { kind: "product_list", icon: LayoutList },
+    { kind: "catalog", icon: Store },
+  ];
+  // Apple-style: small uppercase section labels, inset cards, fields without boxes inside the
+  // message card (built the way the customer sees it), pill buttons.
+  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+  const bare = "w-full bg-transparent outline-none placeholder:text-muted-foreground/70";
+  const setSectionTitle = (index: number, title: string) =>
+    setSections((prev) => prev.map((s, i) => (i === index ? { ...s, title } : s)));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent size="md" className="w-full gap-0">
-        <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
+        <SheetHeader className="flex-row items-center gap-3 pr-12">
+          <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
+            <ShoppingBag className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <SheetTitle className="text-[15px] font-semibold">{t("title")}</SheetTitle>
+            <SheetDescription className="text-[12px] leading-4">{t("description")}</SheetDescription>
+          </div>
         </SheetHeader>
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-        <div className="space-y-3">
-          <div role="tablist" aria-label={t("kindLabel")} className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-            {kinds.map((k) => (
+
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
+          {/* What to send: a segmented control with an icon on each. */}
+          <div role="tablist" aria-label={t("kindLabel")} className="bg-muted grid grid-cols-3 gap-0.5 rounded-xl p-1">
+            {kinds.map(({ kind: k, icon: Icon }) => (
               <button
                 key={k}
                 type="button"
                 role="tab"
                 aria-selected={kind === k}
                 onClick={() => setKind(k)}
-                className={cn("rounded px-2 py-1 text-xs", kind === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}
+                className={cn(
+                  "inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  kind === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                )}
               >
-                {t(`kinds.${k}`)}
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{t(`kinds.${k}`)}</span>
               </button>
             ))}
           </div>
 
-          {kind === "product_list" && (
-            <div>
-              <Label htmlFor="send-product-header" className={field}>{t("header", { max: L.header })}</Label>
-              <Input id="send-product-header" value={header} maxLength={L.header} onChange={(e) => setHeader(e.target.value)} />
-            </div>
-          )}
-          <div>
-            <Label htmlFor="send-product-body" className={field}>
-              {kind === "product" ? t("bodyOptional", { max: L.body }) : t("body", { max: L.body })}
-            </Label>
-            <Textarea id="send-product-body" value={body} maxLength={L.body} rows={3} onChange={(e) => setBody(e.target.value)} />
-          </div>
-          <div>
-            <Label htmlFor="send-product-footer" className={field}>{t("footer", { max: L.footer })}</Label>
-            <Input id="send-product-footer" value={footer} maxLength={L.footer} onChange={(e) => setFooter(e.target.value)} />
-          </div>
-
           {kind === "product" && (
             <div>
-              <span className={field}>{t("product")}</span>
+              <span className={label}>{t("product")}</span>
               <ProductPicker conversationId={conversationId} selected={single ? [single] : []} keyOf={(p) => p.id}
                 onToggle={(p) => setSingle((cur) => (cur === p.id ? null : p.id))} />
             </div>
@@ -172,48 +171,90 @@ export function SendProductDialog({ open, onOpenChange, conversationId }: {
 
           {kind === "catalog" && (
             <div>
-              <span className={field}>{t("thumbnail")}</span>
+              <span className={label}>{t("thumbnail")}</span>
               <ProductPicker conversationId={conversationId} selected={thumbnail ? [thumbnail] : []} keyOf={(p) => p.id}
                 onToggle={(p) => setThumbnail((cur) => (cur === p.id ? null : p.id))} />
             </div>
           )}
 
           {kind === "product_list" && (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">{t("listLimits", { products: L.maxProducts, sections: L.maxSections, count: total })}</p>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{t("sections")}</span>
+                <span className={cn("text-[11px] tabular-nums", total >= L.maxProducts ? "text-amber-600" : "text-muted-foreground")}>
+                  {total} / {L.maxProducts}
+                </span>
+              </div>
               {sections.map((section, index) => (
-                <div key={index} className="space-y-2 rounded-md border border-border p-2">
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <Label htmlFor={`send-product-section-${index}`} className={field}>{t("sectionTitle", { max: L.sectionTitle })}</Label>
-                      <Input id={`send-product-section-${index}`} value={section.title} maxLength={L.sectionTitle}
-                        onChange={(e) => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, title: e.target.value } : s)))} />
-                    </div>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeSection")} disabled={sections.length <= 1}
-                      onClick={() => setSections((prev) => prev.filter((_, i) => i !== index))}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                <div key={index} data-product-section className="bg-muted/60 space-y-2 rounded-2xl p-2">
+                  <div className="bg-card ring-border/60 focus-within:ring-primary/35 flex h-9 items-center gap-2 rounded-xl pr-1 pl-3 ring-1">
+                    <input aria-label={t("sectionTitle", { max: L.sectionTitle })} value={section.title} maxLength={L.sectionTitle}
+                      onChange={(e) => setSectionTitle(index, e.target.value)}
+                      placeholder={t("sectionShort", { n: index + 1 })} className={cn(bare, "min-w-0 flex-1 text-[13px] font-medium")} />
+                    {sections.length > 1 && (
+                      <button type="button" aria-label={t("removeSection")} onClick={() => setSections((prev) => prev.filter((_, i) => i !== index))}
+                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 grid size-7 shrink-0 place-items-center rounded-lg transition-colors">
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </button>
+                    )}
                   </div>
                   {section.products.length > 0 && (
-                    <p className="text-xs text-foreground">{section.products.map((p) => p.name).join(", ")}</p>
+                    <div className="flex flex-wrap gap-1">
+                      {section.products.map((p) => (
+                        <span key={p.id} className="bg-card ring-border/60 inline-flex h-6 max-w-full items-center gap-1 rounded-full pr-0.5 pl-2.5 text-[12px] ring-1">
+                          <span className="truncate">{p.name}</span>
+                          <button type="button" aria-label={t("removeProduct", { name: p.name })}
+                            onClick={() => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, products: s.products.filter((x) => x.id !== p.id) } : s)))}
+                            className="text-muted-foreground hover:text-foreground hover:bg-muted grid size-5 place-items-center rounded-full">
+                            <X className="size-3" aria-hidden />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
                   )}
                   <ProductPicker conversationId={conversationId} selected={section.products.map((p) => p.id)} keyOf={(p) => p.id}
                     disabled={total >= L.maxProducts} onToggle={(p) => toggleInSection(index, p)} />
                 </div>
               ))}
-              <Button type="button" variant="outline" size="sm" disabled={sections.length >= L.maxSections}
-                onClick={() => setSections((prev) => [...prev, blankSection()])}>
-                <Plus className="h-3.5 w-3.5" />
-                {t("addSection")}
-              </Button>
+              {sections.length < L.maxSections && (
+                <button type="button" onClick={() => setSections((prev) => [...prev, blankSection()])}
+                  className="text-primary hover:bg-primary/10 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors">
+                  <Plus className="size-3.5" aria-hidden />
+                  {t("addSection")}
+                </button>
+              )}
             </div>
           )}
-          <p className="text-xs text-muted-foreground">{t("windowHelp")}</p>
+
+          {/* The message, as the customer will see it: header (lists), text, footer. */}
+          <div>
+            <span className={label}>{t("messageLabel")}</span>
+            <div className="bg-muted/60 rounded-2xl p-2">
+              <div className="bg-card ring-border/60 focus-within:ring-primary/35 space-y-1 rounded-xl px-3 pt-2.5 pb-2 ring-1 transition-shadow">
+                {kind === "product_list" && (
+                  <input id="send-product-header" aria-label={t("header", { max: L.header })} value={header} maxLength={L.header}
+                    onChange={(e) => setHeader(e.target.value)} placeholder={t("headerShort")} className={cn(bare, "text-[14px] font-semibold")} />
+                )}
+                <textarea id="send-product-body" aria-label={kind === "product" ? t("bodyOptional", { max: L.body }) : t("body", { max: L.body })}
+                  value={body} maxLength={L.body} rows={2} onChange={(e) => setBody(e.target.value)}
+                  placeholder={kind === "product" ? t("bodyOptionalShort") : t("bodyShort")}
+                  className={cn(bare, "field-sizing-content max-h-40 min-h-10 resize-none text-[13px] leading-5")} />
+                <div className="flex items-center gap-2">
+                  <input id="send-product-footer" aria-label={t("footer", { max: L.footer })} value={footer} maxLength={L.footer}
+                    onChange={(e) => setFooter(e.target.value)} placeholder={t("footerShort")} className={cn(bare, "text-muted-foreground min-w-0 flex-1 text-[12px]")} />
+                  <span className={cn("shrink-0 text-[11px] tabular-nums", body.length > L.body - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
+                    {L.body - body.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        </div>
-        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
-          <Button onClick={() => void send()} disabled={!ready}>
-            {sending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+
+        <SheetFooter className="border-border/70 flex-row items-center gap-3 border-t">
+          <p className="text-muted-foreground min-w-0 flex-1 text-[11px] leading-4">{t("windowHelp")}</p>
+          <Button className="shrink-0 rounded-full" onClick={() => void send()} disabled={!ready}>
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
             {t("send")}
           </Button>
         </SheetFooter>
