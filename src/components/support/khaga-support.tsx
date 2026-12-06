@@ -1,8 +1,8 @@
 "use client";
 
-// Khaga Support: the in-product support messenger. A round Khaga button at the bottom right on desktop
-// (support-button.tsx; Support in the menu drawer on phones) opens a panel just above it (about
-// 360 x 560; full screen on a phone) with two tabs:
+// Khaga Support: the in-product support messenger. "Support" in the sidebar, below Settings
+// (support-button.tsx), opens a panel beside it (360 wide, at most 520 tall; full screen on a phone)
+// with two tabs. Home is only as tall as its content and does not scroll:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga answers
 //             from the Bodhinox help first, then the team), "Search for help" over the help articles,
 //             and "Annotate this page".
@@ -32,7 +32,6 @@ import {
   MAX_ANNOTATIONS, buildReport, describeElement, findElement, loadAnnotations, saveAnnotations, selectorFor, storageKey,
   toSupportAnnotations, type Annotation,
 } from "./annotation-meta";
-import { SupportLauncher, launcherSpot } from "./support-button";
 import {
   supportApi, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportMessageView, type SupportThread,
 } from "./support-api";
@@ -40,6 +39,8 @@ import {
 // Everything Khaga Support draws carries this, so the picker never picks itself.
 const OWN = "data-khaga-support";
 const POLL_MS = 8_000;
+/** At most 520 px tall, and never past the top of the window. */
+const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -118,12 +119,22 @@ export function KhagaSupport() {
 
   // Share the counts with the Support button.
   useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
-  // Each time the panel opens it starts on Home.
+  // Each time the panel opens it starts on Home, beside the sidebar's Khaga button on desktop.
+  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the view when the launcher opens the panel
-    if (open) setView({ kind: "home" });
+    if (!open) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the button opens it */
+    setView({ kind: "home" });
+    const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
+    const r = button?.getBoundingClientRect();
+    // Beside the sidebar (expanded or rail), level with the bottom of the button.
+    const edge = button?.closest("aside")?.getBoundingClientRect().right ?? r?.right ?? 0;
+    setAnchor(r && r.width > 0 && window.innerWidth >= 1024
+      ? { left: Math.round(edge + 12), bottom: Math.max(12, Math.round(window.innerHeight - r.bottom)) }
+      : null);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
-  // The launcher hides while annotating.
+  // Shared so the button can tell while notes are being pinned.
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
   useEffect(() => () => setSupport({ open: false, annotating: false }), []);
 
@@ -146,24 +157,21 @@ export function KhagaSupport() {
 
   return (
     <>
-      <SupportLauncher />
       {open && (
         <div
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
+          style={anchor ? { left: anchor.left, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            // Full screen on phones; on desktop a compact card just above the bottom-right launcher.
-            "inset-0 lg:inset-auto lg:right-5 lg:w-[360px]",
-            launcherSpot(pathname) === "raised" ? "lg:bottom-[164px] lg:h-[min(560px,calc(100dvh-188px))]"
-              : launcherSpot(pathname) === "hidden" ? "lg:bottom-5 lg:h-[min(560px,calc(100dvh-40px))]"
-              : "lg:bottom-[92px] lg:h-[min(560px,calc(100dvh-116px))]",
-            " lg:origin-bottom-right lg:rounded-[22px]",
-            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-bottom-2 motion-reduce:animate-none",
+            // Full screen on phones; on desktop a compact card beside the sidebar's Khaga button (left and
+            // bottom come from the button).
+            "inset-0 lg:inset-auto lg:bottom-4 lg:left-4 lg:max-h-[min(520px,calc(100dvh-32px))] lg:w-[360px] lg:origin-bottom-left lg:rounded-[22px]",
+            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-left-2 motion-reduce:animate-none",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
@@ -331,79 +339,46 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
 
   return (
     <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="bg-[linear-gradient(160deg,rgb(0_113_227/0.22),rgb(0_113_227/0.08)_45%,rgb(242_138_36/0.12)_75%,var(--background))] px-5 pt-4 pb-12">
-        <div className="flex items-center gap-2">
-          <KhagaIcon character="support" className="size-9" />
-          <span className="flex-1" />
+      {/* One compact row: Khaga, the greeting and Close. Home fits the panel without scrolling. */}
+      <div className="bg-[linear-gradient(160deg,rgb(0_113_227/0.22),rgb(0_113_227/0.08)_45%,rgb(242_138_36/0.12)_75%,var(--background))] px-4 pt-4 pb-9">
+        <div className="flex items-center gap-3">
+          <KhagaIcon character="support" className="size-10" />
+          <h2 className="min-w-0 flex-1 leading-tight">
+            <span className="text-muted-foreground block truncate text-[12px] font-medium">{firstName ? t("greeting", { name: firstName }) : t("greetingAnonymous")}</span>
+            <span className="block text-[17px] font-semibold tracking-tight">{t("headline")}</span>
+          </h2>
           <CloseButton onClose={onClose} light />
         </div>
-        <h2 className="mt-4 text-[22px] leading-tight font-semibold tracking-tight">
-          <span className="text-muted-foreground block">{firstName ? t("greeting", { name: firstName }) : t("greetingAnonymous")}</span>
-          {t("headline")}
-        </h2>
       </div>
 
-      <div className="-mt-8 flex flex-col gap-2.5 px-3.5 pb-3.5">
+      <div className="-mt-5 flex flex-col gap-2 px-3 pb-3">
         {recent && (
-          <section className={cn(CARD, "p-1.5")} aria-label={t("recent")}>
-            <h3 className="px-3 pt-2 text-[13px] font-semibold">{t("recent")}</h3>
+          <section className={cn(CARD, "p-1")} aria-label={t("recent")}>
+            <h3 className="px-3 pt-1.5 text-[12px] font-semibold">{t("recent")}</h3>
             <ConversationRow c={recent} onOpen={() => onOpenThread(recent.id)} />
           </section>
         )}
 
-        <button type="button" onClick={onAsk} data-testid="khaga-ask"
-          className={cn(CARD, "hover:bg-muted/40 flex items-center gap-3 px-4 py-3.5 text-left transition-colors", FOCUS)}>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-semibold">{t("ask")}</span>
-            <span className="text-muted-foreground block text-[12px]">{t("askHint")}</span>
-          </span>
-          <Send className="text-primary size-5" />
-        </button>
-
-        <section className={cn(CARD, "p-2")} aria-label={t("searchLabel")}>
-          <label className="bg-muted flex items-center gap-2 rounded-xl px-3">
-            <Search className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              maxLength={200}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("searchPlaceholder")}
-              aria-label={t("searchLabel")}
-              className="placeholder:text-muted-foreground h-10 min-w-0 flex-1 bg-transparent text-[14px] outline-none"
-            />
-          </label>
-          {searchError ? <p role="alert" className="text-destructive px-2 pt-2 text-[12px]">{t("searchFailed")}</p>
-            : results && results.length === 0 ? <p className="text-muted-foreground px-2 pt-2 text-[12px]">{t("searchEmpty")}</p>
-            : results ? (
-              <ul className="pt-1">
-                {results.map((a) => (
-                  <li key={a.id}>
-                    <button type="button" onClick={() => onArticle(a.id)} data-testid="khaga-article-result"
-                      className={cn("hover:bg-muted/60 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left", FOCUS)}>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{a.title}</span>
-                        <span className="text-muted-foreground line-clamp-2 block text-[12px]">{a.excerpt}</span>
-                      </span>
-                      <ChevronRight className="text-muted-foreground size-4 shrink-0" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-        </section>
-
-        <section className={cn(CARD, "overflow-hidden")} aria-label={t("annotate")}>
+        {/* Ask and Annotate as one grouped card; pinned notes list under Annotate. */}
+        <div className={cn(CARD, "divide-border/70 divide-y overflow-hidden")}>
+          <button type="button" onClick={onAsk} data-testid="khaga-ask"
+            className={cn("hover:bg-muted/40 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", FOCUS)}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold">{t("ask")}</span>
+              <span className="text-muted-foreground block text-[12px] lg:truncate">{t("askHint")}</span>
+            </span>
+            <Send className="text-primary size-[18px] shrink-0" />
+          </button>
           <button type="button" onClick={onAnnotate} disabled={notes.length >= MAX_ANNOTATIONS}
-            className={cn("hover:bg-muted/40 flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors disabled:opacity-50", FOCUS)}>
+            className={cn("hover:bg-muted/40 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors disabled:opacity-50", FOCUS)}>
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-semibold">{t("annotate")}</span>
-              <span className="text-muted-foreground block text-[12px]">{t("annotateHint")}</span>
+              <span className="text-muted-foreground block text-[12px] lg:truncate">{t("annotateHint")}</span>
             </span>
-            <MousePointerClick className="text-primary size-5" />
+            <MousePointerClick className="text-primary size-[18px] shrink-0" />
           </button>
           {notes.length > 0 && (
-            <div className="border-border/70 border-t">
+            <div>
               <div className="flex items-center px-4 pt-2.5 pb-1">
                 <h3 className="text-muted-foreground flex-1 text-[11px] font-semibold tracking-wide uppercase">{t("notes", { count: notes.length })}</h3>
                 <button type="button" onClick={onClearNotes}
@@ -411,7 +386,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
                   {t("clearAll")}
                 </button>
               </div>
-              <ol className="slim-scroll max-h-48 space-y-0.5 overflow-y-auto px-2 pb-2">
+              <ol className="slim-scroll max-h-32 space-y-0.5 overflow-y-auto px-2 pb-2">
                 {notes.map((a, i) => (
                   <li key={a.id} className="hover:bg-muted/60 group/note flex items-start gap-2.5 rounded-xl px-2 py-2">
                     <span className="bg-primary text-primary-foreground mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums">{i + 1}</span>
@@ -440,7 +415,41 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
               </div>
             </div>
           )}
+        </div>
+
+        <section className={cn(CARD, "p-1.5")} aria-label={t("searchLabel")}>
+          <label className="bg-muted flex items-center gap-2 rounded-xl px-3">
+            <Search className="text-muted-foreground size-4 shrink-0" />
+            <input
+              type="search"
+              value={query}
+              maxLength={200}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("searchPlaceholder")}
+              aria-label={t("searchLabel")}
+              className="placeholder:text-muted-foreground h-9 min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+            />
+          </label>
+          {searchError ? <p role="alert" className="text-destructive px-2 pt-2 text-[12px]">{t("searchFailed")}</p>
+            : results && results.length === 0 ? <p className="text-muted-foreground px-2 pt-2 text-[12px]">{t("searchEmpty")}</p>
+            : results ? (
+              <ul className="pt-1">
+                {results.map((a) => (
+                  <li key={a.id}>
+                    <button type="button" onClick={() => onArticle(a.id)} data-testid="khaga-article-result"
+                      className={cn("hover:bg-muted/60 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left", FOCUS)}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium">{a.title}</span>
+                        <span className="text-muted-foreground line-clamp-2 block text-[12px]">{a.excerpt}</span>
+                      </span>
+                      <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
         </section>
+
         {listError && <p role="alert" className="text-muted-foreground px-1 text-[12px]">{t("loadFailed")}</p>}
       </div>
     </div>
