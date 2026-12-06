@@ -95,8 +95,9 @@ test.describe('[WFH-01] [WFH-02] sign-up and invitations', () => {
     expect(rows.memberships).toEqual([{ account_id: inviter.accountId, role: 'agent' }]);
     expect(rows.owned).toBe(0);
     expect(rows.invitation.by).toBe(user.id);
-    // The dashboard shows the inviting workspace.
-    await expect(page.getByText(inviter.name).first()).toBeVisible();
+    // The account menu in the top bar names the inviting workspace.
+    await page.getByTestId('account-menu').click();
+    await expect(page.getByRole('menu')).toContainText(inviter.name);
   });
 
   test('a used invitation link is refused on a second sign-up', async ({ page }) => {
