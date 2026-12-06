@@ -188,7 +188,26 @@ It sets the demo account's currency to INR and inserts a fake "connected" WhatsA
 | `Settings.aiConfig.behaviour` locale key | **fail — keep main's key** |
 | Pause after Instagram-app reply, typing indicator (inbox AI banner) | to re-test in the Inbox PR (`ai-thread-banner.tsx` is rewritten) |
 
-## Decisions for you
+## Decisions made (owner, 2026-12-06)
+
+- **Scope: build every P1 option and feature exactly as the P1 UI shows it.** D6, D7, D9, D10, D11, D12
+  are therefore accepted as P1 designs them (thread-header chips move, search shortcut on inbox pages,
+  Home rows, campaign/template changes, Ads checklist step, Publish without Review).
+- **D1 → per team member, in the database.**
+  - Pinned chats: `conversation_pins(account_id, user_id, conversation_id, pinned_at)`, FORCE RLS,
+    unique (account_id, user_id, conversation_id), limit 10 per member, `PUT/DELETE /api/conversations/[id]/pin`
+    + pins in the inbox list response; a pinned chat outside the loaded page still shows; only chats the
+    member may see. Tests: tenancy, visibility, limit, viewer allowed to pin (own view only). In #2.
+  - Contacts columns: per-member preference (`member_preferences` key `contacts.columns`, or a column on
+    the membership), GET/PUT route, falls back to defaults; tenancy test. In #3.
+- **D3 → label delete only owner/admin.** `DELETE /api/inbox/labels/[id]` raised to admin; rail hides
+  Delete for agents; tests: agent refused, admin allowed, other tenant 404. Create stays agent. In #2.
+- **D4 → merge the demo seeder** (local Docker test DB only). Every module it seeds must work end to end
+  in the UI on main (it already loads cleanly against main's schema + the delivery-times migration). In #8.
+- **D5 → rename AI labels app-wide to "Khaga AI".** Locale hunks with each module; AI screens in #7.
+- **D2 Away switch → pending** (explained to the owner; waiting for the answer).
+
+## Decisions for you (original list)
 
 - **D1 Browser-only state.** Pinned chats, and Contacts column choice: keep per browser, or store per member
   in the database? (Pins in the DB = `conversation_pins(account_id, user_id, conversation_id, pinned_at)`,
@@ -241,8 +260,8 @@ It sets the demo account's currency to INR and inserts a fake "connected" WhatsA
 |---|---|---|---|---|---|---|
 | P1 | Gap report | docs/v1-p1-gap-report | (this PR) | – | – | |
 | P1 | Shell and UI kit | feat/v1-p1-shell-ui-kit | | – | | |
-| P1 | Inbox | feat/v1-p1-inbox | | delivery times (+ pins / away if D1/D2 yes) | | |
-| P1 | Contacts | feat/v1-p1-contacts | | – | | |
+| P1 | Inbox | feat/v1-p1-inbox | | delivery times, conversation_pins (+ away if D2) | | |
+| P1 | Contacts | feat/v1-p1-contacts | | member column preference | | |
 | P1 | Home | feat/v1-p1-home | | – | | |
 | P1 | Campaigns/Templates | feat/v1-p1-campaigns-templates | | – | | |
 | P1 | Ads/Commerce | feat/v1-p1-ads-commerce | | – | | |
