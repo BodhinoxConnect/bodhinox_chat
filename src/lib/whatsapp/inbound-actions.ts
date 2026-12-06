@@ -5,6 +5,7 @@ import { dispatchInboundToFlows, startFlowById } from "@/lib/flows/engine";
 import { flowSend } from "@/lib/flows/channel-send";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
+import { instagramAiReadable, instagramAiUnreadable } from "@/lib/instagram/ai-readable";
 import { applyInstagramConsent, customKeywords, workerConsentSettings, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
@@ -242,7 +243,9 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
  * stage checkpoint, in the WhatsApp order. The AI reply and the away message
  * read their own Instagram switches (both off by default) and check the
  * 24-hour window themselves, skipping with a reason when it is closed.
- * Webhooks go only to endpoints that opted into Instagram and carry the
+ * A typed reply to a story reaches the AI like text; an emoji-only story
+ * reaction, a share or a story mention is recorded as unreadable for a person
+ * (src/lib/instagram/ai-readable.ts). Webhooks go only to endpoints that opted into Instagram and carry the
  * Instagram ids, never a phone number. Still skipped because they are
  * WhatsApp-only: campaign reply credit, WhatsApp forms, cart orders and their
  * confirmation, and BOOK codes.
@@ -290,12 +293,12 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     // As on WhatsApp, the AI waits a few seconds for the rest of a burst ("deferred"): its job then
     // answers once and takes over the away message for this inbound.
     let aiDeferred=false;
-    if((aiFallback||unanswered)&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
+    if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
     })))==="deferred";
-    else if((aiFallback||unanswered)&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
+    else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
@@ -309,7 +312,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
   },{channel:"instagram"}));
-  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
+  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
 }
 
