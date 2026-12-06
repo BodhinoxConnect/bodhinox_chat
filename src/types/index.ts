@@ -478,6 +478,10 @@ export interface Message {
   message_id?: string;
   status: MessageStatus;
   created_at: string;
+  /** When WhatsApp reported each delivery step (outbound; null before migration 20270120 or when not reported). */
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  read_at?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of

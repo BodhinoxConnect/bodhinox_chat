@@ -1,4 +1,4 @@
-// Stage 5 (5E): role checks and tenancy wiring of the label and favourite routes.
+// Stage 5 (5E): role checks and tenancy wiring of the label, favourite and pin routes.
 // CSRF/mutation origin is enforced for every /api mutation by src/proxy.ts (its own tests).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,7 @@ const CONV = '44444444-4444-4444-8444-444444444444';
 const h = vi.hoisted(() => ({
   role: 'agent', limited: false,
   listLabels: vi.fn(), listLinks: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), setLink: vi.fn(),
-  listFavourites: vi.fn(), setFavourite: vi.fn(),
+  listFavourites: vi.fn(), setFavourite: vi.fn(), listPins: vi.fn(), setPin: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/session', async (importOriginal) => ({
@@ -48,11 +48,19 @@ vi.mock('@/lib/inbox/favourites', async (importOriginal) => ({
   setFavourite: h.setFavourite,
 }));
 
+vi.mock('@/lib/inbox/pins', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/inbox/pins')>()),
+  listPins: h.listPins,
+  setPin: h.setPin,
+}));
+
 import { LabelError } from '@/lib/inbox/labels';
 import { GET, POST } from './route';
 import { DELETE, PATCH } from './[id]/route';
 import { DELETE as UNLINK, PUT as LINK } from './[id]/conversations/[conversationId]/route';
 import { GET as FAVOURITES, PUT as FAVOURITE } from '../favourites/route';
+import { GET as PINS } from '../pins/route';
+import { DELETE as UNPIN, PUT as PIN } from '../../conversations/[id]/pin/route';
 
 const tenant = { accountId: ACCOUNT, userId: USER, role: 'agent' };
 const json = (body: unknown) => JSON.stringify(body);
@@ -68,6 +76,7 @@ beforeEach(() => {
   h.create.mockResolvedValue({ id: LABEL, name: 'VIP', color: 'gray' });
   h.update.mockResolvedValue({ id: LABEL, name: 'Gold', color: 'gray' });
   h.listFavourites.mockResolvedValue([CONV]);
+  h.listPins.mockResolvedValue([{ conversation_id: CONV, pinned_at: '2026-12-06T00:00:00.000Z' }]);
 });
 
 describe('labels collection', () => {
@@ -99,17 +108,28 @@ describe('labels collection', () => {
 });
 
 describe('one label', () => {
-  it('renames and deletes for agents, 404 for another workspace, refuses viewers', async () => {
+  it('renames for agents, deletes for owners and admins only (D3), 404 for another workspace, refuses viewers', async () => {
     const patch = (body: unknown) => PATCH(new Request('http://localhost/x', { method: 'PATCH', body: json(body) }), idParams);
+    const remove = () => DELETE(new Request('http://localhost/x', { method: 'DELETE' }), idParams);
     expect((await patch({ name: 'Gold' })).status).toBe(200);
     expect(h.update).toHaveBeenCalledWith(tenant, LABEL, { name: 'Gold' });
+    // An agent may rename but not delete.
+    expect((await remove()).status).toBe(403);
+    expect(h.remove).not.toHaveBeenCalled();
+    h.role = 'admin';
+    expect((await remove()).status).toBe(200);
+    expect(h.remove).toHaveBeenCalledWith({ ...tenant, role: 'admin' }, LABEL);
+    h.role = 'owner';
     h.remove.mockRejectedValueOnce(new LabelError('not_found', 404));
-    expect((await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), idParams)).status).toBe(404);
+    expect((await remove()).status).toBe(404);
+    h.limited = true;
+    expect((await remove()).status).toBe(429);
+    h.limited = false;
     h.role = 'viewer';
     expect((await patch({ name: 'Gold' })).status).toBe(403);
-    expect((await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), idParams)).status).toBe(403);
+    expect((await remove()).status).toBe(403);
     expect(h.update).toHaveBeenCalledTimes(1);
-    expect(h.remove).toHaveBeenCalledTimes(1);
+    expect(h.remove).toHaveBeenCalledTimes(2);
   });
 
   it('applies and removes a label on a conversation for agents only', async () => {
@@ -137,5 +157,36 @@ describe('favourites', () => {
     expect((await put({ conversation_id: CONV })).status).toBe(400);
     h.setFavourite.mockRejectedValueOnce(new LabelError('not_found', 404));
     expect((await put({ conversation_id: CONV, favourite: false })).status).toBe(404);
+  });
+});
+
+describe('pins', () => {
+  const pinParams = { params: Promise.resolve({ id: CONV }) };
+  const req = (method: string) => new Request(`http://localhost/api/conversations/${CONV}/pin`, { method });
+
+  it('are personal: every member lists, pins and unpins their own, the member from the session only', async () => {
+    h.role = 'viewer';
+    const res = await PINS();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    expect(await res.json()).toEqual({ pins: [{ conversation_id: CONV, pinned_at: '2026-12-06T00:00:00.000Z' }] });
+    expect(h.listPins).toHaveBeenCalledWith({ ...tenant, role: 'viewer' });
+    expect(await (await PIN(req('PUT'), pinParams)).json()).toEqual({ ok: true });
+    expect(h.setPin).toHaveBeenLastCalledWith({ ...tenant, role: 'viewer' }, CONV, true);
+    expect((await UNPIN(req('DELETE'), pinParams)).status).toBe(200);
+    expect(h.setPin).toHaveBeenLastCalledWith({ ...tenant, role: 'viewer' }, CONV, false);
+  });
+
+  it('answers 409 pin_limit when full, 404 for a hidden or foreign chat, and rate-limits', async () => {
+    h.setPin.mockRejectedValueOnce(new LabelError('pin_limit', 409));
+    const full = await PIN(req('PUT'), pinParams);
+    expect(full.status).toBe(409);
+    expect(await full.json()).toMatchObject({ error: 'pin_limit' });
+    h.setPin.mockRejectedValueOnce(new LabelError('not_found', 404));
+    expect((await PIN(req('PUT'), { params: Promise.resolve({ id: 'not-a-uuid' }) })).status).toBe(404);
+    h.limited = true;
+    expect((await PIN(req('PUT'), pinParams)).status).toBe(429);
+    expect((await UNPIN(req('DELETE'), pinParams)).status).toBe(429);
+    expect(h.setPin).toHaveBeenCalledTimes(2);
   });
 });

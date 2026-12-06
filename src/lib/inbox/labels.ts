@@ -1,7 +1,8 @@
 // Stage 5 (5E): conversation labels, applied by hand. Labels are per workspace
 // (at most 20, a database trigger counts them under a per-workspace lock), unique
 // by name without case, with a colour from a fixed palette of theme tokens.
-// Agents and above create, rename, delete and apply them (RLS write 'agent');
+// Agents and above create, rename and apply them (RLS write 'agent'); only owners
+// and admins delete them (deleteLabel and its route);
 // every member reads them. Applying a label, and the label links a member reads,
 // go through the agent-visibility predicate (inbox-scope.ts): a conversation the
 // member may not see is 404 and never listed. Every query runs inside withTenant
@@ -9,6 +10,7 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { toErrorResponse } from '@/lib/auth/account';
+import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { LABEL_COLORS, STAGE5_LIMITS, type LabelColor } from '@/types';
 import { conversationVisibleSql } from './inbox-scope';
@@ -24,16 +26,16 @@ export interface LabelLink {
   label_id: string;
 }
 
-export type LabelErrorCode = 'invalid_body' | 'invalid_name' | 'invalid_color' | 'name_taken' | 'limit' | 'not_found';
+export type LabelErrorCode = 'invalid_body' | 'invalid_name' | 'invalid_color' | 'name_taken' | 'limit' | 'not_found' | 'forbidden' | 'pin_limit';
 
 export class LabelError extends Error {
-  constructor(readonly code: LabelErrorCode, readonly status: 400 | 404 | 409) {
+  constructor(readonly code: LabelErrorCode, readonly status: 400 | 403 | 404 | 409) {
     super(code);
     this.name = 'LabelError';
   }
 }
 
-/** 400/404/409 with the code; anything else goes through toErrorResponse. */
+/** 400/403/404/409 with the code; anything else goes through toErrorResponse. */
 export function labelErrorResponse(error: unknown): NextResponse {
   if (error instanceof LabelError) return NextResponse.json({ error: error.code, code: error.code }, { status: error.status });
   return toErrorResponse(error);
@@ -42,7 +44,7 @@ export function labelErrorResponse(error: unknown): NextResponse {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
-/** Per-member write budget for labels and favourites. */
+/** Per-member write budget for labels, favourites and pins. */
 export const LABEL_WRITE_LIMIT = { limit: 60, windowMs: 60_000 };
 
 /** A trimmed, whitespace-collapsed label name of 1 to 40 characters, or null. */
@@ -143,6 +145,8 @@ export async function updateLabel(tenant: TenantContext, id: string, patch: { na
 
 /** Deletes the label; its links go with it (foreign key cascade). */
 export async function deleteLabel(tenant: TenantContext, id: string): Promise<void> {
+  // Owner decision D3: only owners and admins delete a workspace label.
+  if (!tenant.role || !hasMinRole(tenant.role, 'admin')) throw new LabelError('forbidden', 403);
   if (!isUuid(id)) throw new LabelError('not_found', 404);
   const deleted = await withTenant(tenant, (tx) => tx.$executeRaw`DELETE FROM conversation_labels
     WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid`);
