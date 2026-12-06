@@ -290,11 +290,14 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     const automations=flow?.consumed ? {replied:false as const,matched:false} : await respondWithInstagramAutomations(input,text,stage);
     const aiFallback=flow?.outcome==="ai_fallback"||automations.replied==="ai_fallback";
     const unanswered=!flow?.consumed&&!automations.replied&&!automations.matched;
-    if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) await stage("ai_reply",()=>dispatchInboundToAiReply({
+    // As on WhatsApp, the AI waits a few seconds for the rest of a burst ("deferred"): its job then
+    // answers once and takes over the away message for this inbound.
+    let aiDeferred=false;
+    if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
-      routingChecked:true,requireHandoffOnUnavailable:aiFallback,
-    }));
+      routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
+    })))==="deferred";
     else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
@@ -302,7 +305,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
     // Out of hours and nobody automatic answered: the away message, once per window.
-    if(!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+    if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
