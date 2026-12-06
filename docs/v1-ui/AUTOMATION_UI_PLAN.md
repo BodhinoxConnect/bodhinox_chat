@@ -42,7 +42,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 ### Basic (`automation-basics.tsx`)
 - [x] Drop the large "Basic" title (the tab names the page), and the card-in-card boxes
 - [x] Inbox look: rail with WhatsApp / Instagram; the rows in one soft list with coloured tiles; consistent Set up / Edit / On / Always on badges
-- [x] Each basic is a full-width feature card: tile, title, the full explanation, its state and action under it, and a small wordless sketch at the right (md and up); Edit / Open use the soft grey button (the outline one vanished on a white card)
+- [x] Basics as a grid of cards (1 column on phones, 2 from sm, 3 from xl): tile and title, the full explanation, state and action at the foot; no pictures. Edit / Open use the soft grey button (the outline one vanished on a white card)
 - [x] Check every row's Set up (handlers unchanged; hints now show under each title instead of ⓘ) / Edit target, the ⓘ tips and the section chevrons (read the handlers for rows that create things)
 
 ### Keywords (`keyword-list.tsx`)
@@ -76,6 +76,6 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - Step and trigger editors carry a `soft-fields` class (studio.css); tests matching `uppercase` classes on builder labels will need updating (labels are plain case now)
 - The builder bar renders inside `[data-header-editor]` from 1024px (portal); `header.test.tsx` may need the editor slot
 - New automation dialog: the gallery and details views lost their Cancel footer (✕ closes); Start with AI is now an inline view (`[data-ai-view]`, goal field `#ai-flow-goal`) instead of a second dialog, and the dialog will not close while AI is drafting; `template-gallery.test.tsx` covers AutomationGallery (Back moved to the top of the details view)
-- Automation list: `[data-testid=view-toggle]` (List view / Grid view radios, `wacrm:automation:view` in localStorage); new strings AutomationList.viewLabel, listView, gridView in all four locales. Basic: each basic is a card with an `h2` title and Edit / Open are the secondary button
+- Automation list: `[data-testid=view-toggle]` (List view / Grid view radios, `wacrm:automation:view` in localStorage); new strings AutomationList.viewLabel, listView, gridView in all four locales. Basic: each basic is a grid card with an `h2` title and Edit / Open are the secondary button
 - Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only

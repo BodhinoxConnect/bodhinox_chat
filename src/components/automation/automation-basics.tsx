@@ -2,8 +2,8 @@
 
 /**
  * Automation › Basic (/automation/basic): each enabled channel's always-on
- * replies, laid out like the Inbox (a rail of channels), one feature card each
- * (title, explanation and a sketch of it) with its state and a Set up / Edit
+ * replies, laid out like the Inbox (a rail of channels), as a grid of cards
+ * (title and explanation) with its state and a Set up / Edit
  * action that opens the existing editor or setting. Nothing here has an
  * endpoint of its own:
  *
@@ -63,16 +63,13 @@ const WHATSAPP_ICON: Record<WhatsAppBasic, LucideIcon> = {
 const WHATSAPP_TONE: Record<WhatsAppBasic, PanelTone> = {
   defaultReply: 'blue', iceBreakers: 'violet', optOut: 'orange', welcome: 'pink', offHours: 'amber',
 };
-const WHATSAPP_PREVIEW: Record<WhatsAppBasic, PreviewKind> = {
-  defaultReply: 'reply', iceBreakers: 'chips', optOut: 'icon', welcome: 'reply', offHours: 'icon',
-};
 
-const INSTAGRAM_ROWS: Array<{ key: HomeDefaultKey; title: string; body: string; icon: LucideIcon; tone: PanelTone; preview: PreviewKind }> = [
-  { key: 'defaultReply', title: 'defaultReply', body: 'defaultReplyBody', icon: MessageSquareReply, tone: 'blue', preview: 'reply' },
-  { key: 'conversationStarters', title: 'conversationStarters', body: 'conversationStartersBody', icon: MessagesSquare, tone: 'violet', preview: 'chips' },
-  { key: 'storyMentions', title: 'storyMention', body: 'storyMentionBody', icon: AtSign, tone: 'pink', preview: 'icon' },
-  { key: 'menu', title: 'mainMenu', body: 'mainMenuBody', icon: ListTree, tone: 'amber', preview: 'chips' },
-  { key: 'keywords', title: 'keywords', body: 'keywordsBody', icon: KeyRound, tone: 'green', preview: 'reply' },
+const INSTAGRAM_ROWS: Array<{ key: HomeDefaultKey; title: string; body: string; icon: LucideIcon; tone: PanelTone }> = [
+  { key: 'defaultReply', title: 'defaultReply', body: 'defaultReplyBody', icon: MessageSquareReply, tone: 'blue' },
+  { key: 'conversationStarters', title: 'conversationStarters', body: 'conversationStartersBody', icon: MessagesSquare, tone: 'violet' },
+  { key: 'storyMentions', title: 'storyMention', body: 'storyMentionBody', icon: AtSign, tone: 'pink' },
+  { key: 'menu', title: 'mainMenu', body: 'mainMenuBody', icon: ListTree, tone: 'amber' },
+  { key: 'keywords', title: 'keywords', body: 'keywordsBody', icon: KeyRound, tone: 'green' },
 ];
 
 /** Set up / Edit / Open: the lists' 32px rounded buttons, 44px tall on touch phones. */
@@ -88,68 +85,25 @@ function StatePill({ on, label }: { on: boolean; label: string }) {
   );
 }
 
-/** The soft tint behind each card's preview, in the card's tile colour. */
-const PREVIEW_TINT: Record<PanelTone, string> = {
-  blue: 'bg-sky-500/10', violet: 'bg-violet-500/10', amber: 'bg-amber-500/12', green: 'bg-emerald-500/10',
-  pink: 'bg-pink-500/10', orange: 'bg-orange-500/10', slate: 'bg-muted',
-};
-
-/** What the preview sketches: a message and its reply, the tap-to-send buttons, or the basic's own symbol. */
-type PreviewKind = 'reply' | 'chips' | 'icon';
-
-/** A chat bubble drawn without words (a line stands for the text), so the sketch needs no translation. */
-function Bubble({ out = false, width }: { out?: boolean; width: string }) {
-  return (
-    <span className={cn('flex h-7 items-center rounded-2xl px-3 shadow-sm', width,
-      out ? 'self-end rounded-br-md bg-primary' : 'self-start rounded-bl-md bg-card')}>
-      <span className={cn('h-1.5 w-full rounded-full', out ? 'bg-primary-foreground/45' : 'bg-foreground/15')} />
-    </span>
-  );
-}
-
-/** The picture at the right of a basic's card: a small sketch of what the customer sees. Decorative only. */
-function BasicPreview({ kind, icon: Icon, tone }: { kind: PreviewKind; icon: LucideIcon; tone: PanelTone }) {
-  return (
-    <div aria-hidden className={cn('hidden h-[136px] flex-col justify-center gap-2 rounded-xl px-5 md:flex', PREVIEW_TINT[tone])}>
-      {kind === 'reply' && (<><Bubble width="w-28" /><Bubble out width="w-40" /></>)}
-      {kind === 'chips' && ['w-36', 'w-44', 'w-32'].map((w) => (
-        <span key={w} className={cn('flex h-7 items-center justify-center self-center rounded-full bg-card shadow-sm', w)}>
-          <span className="h-1.5 w-1/2 rounded-full bg-primary/40" />
-        </span>
-      ))}
-      {kind === 'icon' && (
-        <>
-          <PanelIcon icon={Icon} tone={tone} className="size-11 self-start rounded-2xl bg-card shadow-sm [&_svg]:size-5" />
-          <Bubble out width="w-40" />
-        </>
-      )}
-    </div>
-  );
-}
-
-/** A basic as a feature card: its tile, title and explanation with its state and action under them, and a sketch of it at the right. */
-function BasicRow({ icon, tone, title, hint, preview = 'icon', muted = false, children, testId }: {
-  icon: LucideIcon; tone: PanelTone; title: string; hint: string; preview?: PreviewKind; muted?: boolean; children: ReactNode; testId: string;
+/** A basic as a card in the grid: its tile and title, the full explanation, then its state and action at the foot. */
+function BasicRow({ icon, tone, title, hint, muted = false, children, testId }: {
+  icon: LucideIcon; tone: PanelTone; title: string; hint: string; muted?: boolean; children: ReactNode; testId: string;
 }) {
   return (
-    <li data-basic={testId}
-      className="grid gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(200px,280px)] md:items-center">
-      <div className="flex min-w-0 gap-3">
+    <li data-basic={testId} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+      <div className="flex min-w-0 items-center gap-3">
         <PanelIcon icon={icon} tone={muted ? 'slate' : tone} className="size-9 rounded-xl [&_svg]:size-[18px]" />
-        <div className="min-w-0 flex-1">
-          <h2 className={cn('text-[15px] font-semibold leading-snug', muted ? 'text-muted-foreground' : 'text-foreground')}>{title}</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">{children}</div>
-        </div>
+        <h2 className={cn('min-w-0 text-[15px] font-semibold leading-snug', muted ? 'text-muted-foreground' : 'text-foreground')}>{title}</h2>
       </div>
-      <BasicPreview kind={preview} icon={icon} tone={muted ? 'slate' : tone} />
+      <p className="text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">{children}</div>
     </li>
   );
 }
 
-/** The basics' cards, one under another. */
+/** The basics' cards: one column on a phone, two from sm, three from xl. */
 function BasicList({ children }: { children: ReactNode }) {
-  return <ul className="space-y-3">{children}</ul>;
+  return <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>;
 }
 
 export function AutomationBasics() {
@@ -293,7 +247,7 @@ function WhatsAppBasics() {
   const row = (key: WhatsAppBasic): ReactNode => {
     const title = t(`whatsapp.${key}`);
     const hint = key === 'optOut' ? t('whatsapp.optOutHint', { words: BUILT_IN_OPT_OUT.join(', ') }) : t(`whatsapp.${key}Hint`);
-    const common = { icon: WHATSAPP_ICON[key], tone: WHATSAPP_TONE[key], preview: WHATSAPP_PREVIEW[key], title, hint, testId: `whatsapp:${key}` };
+    const common = { icon: WHATSAPP_ICON[key], tone: WHATSAPP_TONE[key], title, hint, testId: `whatsapp:${key}` };
     if (key === 'optOut') {
       return <BasicRow key={key} {...common}><StatePill on label={t('alwaysOn')} /></BasicRow>;
     }
@@ -409,7 +363,7 @@ function InstagramBasics() {
 
   return (
     <BasicList>
-      {INSTAGRAM_ROWS.map(({ key, title, body, icon, tone, preview }) => {
+      {INSTAGRAM_ROWS.map(({ key, title, body, icon, tone }) => {
         const state = defaults.get(key);
         const label = tIg(title);
         const action = state?.on ? t('edit') : t('setUp');
@@ -417,7 +371,7 @@ function InstagramBasics() {
         // Story mention reply opens its automation (an active one first), else the list of Instagram automations.
         const href = key === 'storyMentions' && state?.flowId ? channelPath('instagram', 'flows', state.flowId) : state?.href;
         return (
-          <BasicRow key={key} icon={icon} tone={tone} preview={preview} title={label} hint={tIg(body)} testId={`instagram:${key}`}>
+          <BasicRow key={key} icon={icon} tone={tone} title={label} hint={tIg(body)} testId={`instagram:${key}`}>
             {state && <StatePill on={state.on} label={state.on ? t('on') : t('off')} />}
             {createsFlow ? (
               <Button size="sm" className={ACTION} disabled={!canCreate || creating} onClick={() => void createStoryMentionFlow()}
