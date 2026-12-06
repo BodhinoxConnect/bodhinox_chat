@@ -36,11 +36,13 @@ export function LabelDot({ color, className }: { color: LabelColor; className?: 
 interface LabelPickerProps {
   conversationId: string;
   folders: InboxFolders;
-  /** Agents and above apply, create and delete labels. */
+  /** Agents and above apply and create labels. */
   canEdit: boolean;
+  /** Only owners and admins delete a label (decision D3). */
+  canDelete: boolean;
 }
 
-export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerProps) {
+export function LabelPicker({ conversationId, folders, canEdit, canDelete }: LabelPickerProps) {
   const t = useTranslations('Inbox.labels');
   const tf = useTranslations('Inbox.favourites');
   const confirm = useConfirm();
@@ -141,7 +143,7 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
                   <span className="max-w-32 truncate">{label.name}</span>
                   {on && <Check className="size-3" aria-hidden />}
                 </button>
-                {managing && canEdit && (
+                {managing && canDelete && (
                   <button
                     type="button"
                     disabled={busy}
