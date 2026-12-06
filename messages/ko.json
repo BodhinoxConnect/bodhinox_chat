@@ -17489,6 +17489,7 @@
     "nav": {
       "overview": "개요",
       "tenants": "구독자",
+      "supportInbox": "지원 받은편지함",
       "plans": "요금제 및 가격",
       "billing": "결제 대사",
       "health": "연동 상태",
@@ -18755,6 +18756,62 @@
       "failed": "내보내지 못했습니다. 다시 시도하세요.",
       "rateLimited": "내보내기가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
       "truncated": "파일에는 최신 워크스페이스 10,000개가 들어 있습니다. 나머지는 필터를 좁혀 내보내세요."
+    },
+    "supportInbox": {
+      "title": "지원 받은편지함",
+      "description": "회원이 Khaga 지원에서 상담원에게 넘긴 질문입니다. 답변은 회원의 메신저에 표시됩니다.",
+      "filterLabel": "표시",
+      "filters": {
+        "waiting": "대기 중",
+        "open": "진행 중",
+        "resolved": "해결됨",
+        "all": "전체"
+      },
+      "loadFailed": "지원 받은편지함을 불러올 수 없습니다.",
+      "empty": "항목이 없습니다",
+      "emptyBody": "회원이 상담원에게 넘긴 대화가 여기에 표시됩니다.",
+      "listLabel": "지원 대화",
+      "unread": "읽지 않음",
+      "status": {
+        "bot": "Khaga 응대 중",
+        "open": "진행 중",
+        "resolved": "해결됨"
+      },
+      "unknownMember": "이전 회원",
+      "lastAuthor": {
+        "member": "회원이 마지막으로 작성",
+        "khaga": "Khaga가 마지막으로 답변",
+        "staff": "팀이 마지막으로 답변"
+      },
+      "threadLabel": "대화",
+      "pick": "읽을 대화를 선택하세요.",
+      "loading": "불러오는 중…",
+      "reopen": "다시 열기",
+      "resolve": "해결됨으로 표시",
+      "author": {
+        "member": "회원",
+        "khaga": "Khaga",
+        "staff": "팀"
+      },
+      "notice": {
+        "no_answer": "Khaga: 도움말에 없음.",
+        "unavailable": "Khaga: 답변하지 못함(AI 사용 불가 또는 한도 도달).",
+        "handed_off": "회원이 상담원을 요청했습니다."
+      },
+      "annotations": "페이지 메모",
+      "replyLabel": "답변",
+      "replyPlaceholder": "회원에게 보일 답변을 작성하세요…",
+      "send": "답변 보내기",
+      "sent": "답변을 보냈습니다.",
+      "resolvedDone": "해결됨으로 표시했습니다.",
+      "reopenedDone": "다시 열었습니다.",
+      "errors": {
+        "invalid": "답변을 확인하고 다시 시도하세요.",
+        "unknown_conversation": "이 대화는 더 이상 없습니다.",
+        "invalid_support_message": "답변은 1~4,000자여야 합니다.",
+        "invalid_support_status": "허용되지 않는 상태입니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     }
   },
   "Marketing": {
@@ -21762,6 +21819,91 @@
     "chartTokens": "AI 토큰",
     "chartKnowledge": "지식 색인",
     "byModel": "모델별"
+  },
+  "KhagaSupport": {
+    "askKhaga": "Khaga에게 물어보기",
+    "title": "Khaga 지원",
+    "open": "Khaga 지원",
+    "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
+    "close": "닫기",
+    "tabsLabel": "Khaga 지원",
+    "tabs": {
+      "home": "홈",
+      "messages": "메시지"
+    },
+    "status": {
+      "withKhaga": "Khaga",
+      "withTeam": "팀이 확인 중",
+      "resolved": "해결됨"
+    },
+    "unread": "새 답변",
+    "notice": {
+      "no_answer": "Bodhinox 도움말에서 찾지 못했어요. “상담원과 대화”를 누르면 팀이 도와드려요.",
+      "unavailable": "지금은 답변할 수 없어요. 아래 도움말을 참고하거나 “상담원과 대화”를 누르세요.",
+      "handed_off": "이 대화를 Bodhinox 팀에 전달했어요. 팀이 보통 영업일 기준 하루 안에 여기로 답변해요."
+    },
+    "greeting": "안녕하세요, {name}님 👋",
+    "greetingAnonymous": "안녕하세요 👋",
+    "headline": "무엇을 도와드릴까요?",
+    "recent": "최근 메시지",
+    "ask": "질문하기",
+    "askHint": "Khaga AI가 먼저 답하고, 팀도 도와드려요",
+    "searchLabel": "도움말 검색",
+    "searchPlaceholder": "도움말 검색",
+    "searchFailed": "지금은 검색할 수 없습니다. 다시 시도하세요.",
+    "searchEmpty": "일치하는 도움말이 없습니다. 다른 단어로 찾거나 질문하세요.",
+    "annotate": "이 페이지에 메모하기",
+    "annotateHint": "페이지에서 아무 곳이나 클릭해 메모를 붙이세요.",
+    "notes": "{count, plural, other {메모 #개}}",
+    "clearAll": "모두 지우기",
+    "thisPage": "이 페이지",
+    "remove": "메모 삭제",
+    "copy": "보고서 복사",
+    "copied": "복사됨",
+    "copyFailed": "보고서를 복사할 수 없습니다.",
+    "sendNotes": "지원팀에 보내기",
+    "reportHeading": "Khaga 지원 보고서",
+    "loadFailed": "불러올 수 없습니다. 연결을 확인하세요.",
+    "retry": "다시 시도",
+    "loading": "불러오는 중…",
+    "noMessages": "아직 메시지가 없습니다",
+    "noMessagesHint": "Khaga와 팀에게 한 질문이 여기에 표시됩니다.",
+    "author": {
+      "member": "나",
+      "khaga": "Khaga",
+      "staff": "Bodhinox 팀"
+    },
+    "attachedNotes": "{count, plural, other {페이지 메모 #개 첨부됨}}",
+    "articles": "도움말",
+    "back": "뒤로",
+    "newConversation": "새 질문",
+    "teamReplies": "Bodhinox 팀이 여기에 답변합니다",
+    "khagaReplies": "Khaga AI가 Bodhinox 도움말로 답변합니다",
+    "resolve": "해결됨으로 표시",
+    "intro": "안녕하세요, Khaga예요. Bodhinox 사용법을 무엇이든 물어보세요. 제가 못 도우면 팀이 도와드려요.",
+    "thinking": "Khaga가 도움말을 찾는 중…",
+    "handoff": "상담원과 대화",
+    "resolvedHint": "해결되었습니다. 다시 쓰면 대화가 다시 열립니다.",
+    "sendFailed": "메시지가 전송되지 않았습니다. 다시 보내세요.",
+    "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
+    "attachNotes": "{count, plural, other {페이지 메모 #개 첨부}}",
+    "placeholderKhaga": "Khaga에게 질문하기…",
+    "placeholderTeam": "팀에게 메시지 쓰기…",
+    "messageLabel": "메시지",
+    "send": "보내기",
+    "teammateThread": "팀원이 시작한 대화입니다. 시작한 사람만 답할 수 있습니다.",
+    "help": "도움말",
+    "stillNeedHelp": "도움이 더 필요하신가요? 질문하기",
+    "removeHint": "클릭하여 삭제",
+    "removeNumbered": "메모 {number} 삭제",
+    "notePlaceholder": "여기서 무엇이 문제인가요?",
+    "noteLabel": "메모",
+    "writing": "무엇이 문제인지 적어 주세요",
+    "pickHint": "아무 곳이나 클릭해 메모 추가",
+    "full": "메모가 최대 개수입니다. 먼저 보내거나 지우세요.",
+    "done": "완료",
+    "cancel": "취소",
+    "save": "메모 저장"
   },
   "AutomationKeywords": {
     "title": "키워드",

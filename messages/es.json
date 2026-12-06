@@ -17489,6 +17489,7 @@
     "nav": {
       "overview": "Resumen",
       "tenants": "Suscriptores",
+      "supportInbox": "Bandeja de soporte",
       "plans": "Planes y precios",
       "billing": "Conciliación de facturación",
       "health": "Estado de las integraciones",
@@ -18755,6 +18756,62 @@
       "failed": "No se pudo exportar. Inténtalo de nuevo.",
       "rateLimited": "Demasiadas exportaciones. Inténtalo de nuevo en unos minutos.",
       "truncated": "El archivo incluye los 10 000 espacios de trabajo más recientes. Ajusta los filtros para exportar el resto."
+    },
+    "supportInbox": {
+      "title": "Bandeja de soporte",
+      "description": "Preguntas que los miembros pasaron a una persona desde Soporte Khaga. Las respuestas aparecen en su mensajero.",
+      "filterLabel": "Mostrar",
+      "filters": {
+        "waiting": "En espera",
+        "open": "Abiertas",
+        "resolved": "Resueltas",
+        "all": "Todas"
+      },
+      "loadFailed": "No se pudo cargar la bandeja de soporte.",
+      "empty": "No hay nada aquí",
+      "emptyBody": "Aquí aparecen las conversaciones que los miembros pasan a una persona.",
+      "listLabel": "Conversaciones de soporte",
+      "unread": "No leída",
+      "status": {
+        "bot": "Con Khaga",
+        "open": "Abierta",
+        "resolved": "Resuelta"
+      },
+      "unknownMember": "Antiguo miembro",
+      "lastAuthor": {
+        "member": "el miembro escribió último",
+        "khaga": "Khaga respondió último",
+        "staff": "el equipo respondió último"
+      },
+      "threadLabel": "Conversación",
+      "pick": "Elige una conversación para leerla.",
+      "loading": "Cargando…",
+      "reopen": "Reabrir",
+      "resolve": "Marcar como resuelta",
+      "author": {
+        "member": "Miembro",
+        "khaga": "Khaga",
+        "staff": "Equipo"
+      },
+      "notice": {
+        "no_answer": "Khaga: no está en la ayuda.",
+        "unavailable": "Khaga: no pudo responder (IA no disponible o limitada).",
+        "handed_off": "El miembro pidió una persona."
+      },
+      "annotations": "Notas de página",
+      "replyLabel": "Respuesta",
+      "replyPlaceholder": "Escribe una respuesta que verá el miembro…",
+      "send": "Enviar respuesta",
+      "sent": "Respuesta enviada.",
+      "resolvedDone": "Marcada como resuelta.",
+      "reopenedDone": "Reabierta.",
+      "errors": {
+        "invalid": "Revisa la respuesta e inténtalo de nuevo.",
+        "unknown_conversation": "Esta conversación ya no existe.",
+        "invalid_support_message": "Una respuesta necesita de 1 a 4000 caracteres.",
+        "invalid_support_status": "Ese estado no está permitido.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
     }
   },
   "Marketing": {
@@ -21762,6 +21819,91 @@
     "chartTokens": "Tokens de IA",
     "chartKnowledge": "Indexación del conocimiento",
     "byModel": "Por modelo"
+  },
+  "KhagaSupport": {
+    "askKhaga": "Pregunta a Khaga",
+    "title": "Soporte Khaga",
+    "open": "Soporte Khaga",
+    "openUnread": "{count, plural, one {Soporte Khaga, # respuesta nueva} other {Soporte Khaga, # respuestas nuevas}}",
+    "close": "Cerrar",
+    "tabsLabel": "Soporte Khaga",
+    "tabs": {
+      "home": "Inicio",
+      "messages": "Mensajes"
+    },
+    "status": {
+      "withKhaga": "Khaga",
+      "withTeam": "Con el equipo",
+      "resolved": "Resuelto"
+    },
+    "unread": "Respuesta nueva",
+    "notice": {
+      "no_answer": "No encontré esto en la ayuda de Bodhinox. Toca «Hablar con una persona» y el equipo te ayudará.",
+      "unavailable": "Ahora no puedo responder. Estos artículos de ayuda pueden servirte, o toca «Hablar con una persona».",
+      "handed_off": "He pasado esta conversación al equipo de Bodhinox. Responden aquí, normalmente en un día laborable."
+    },
+    "greeting": "Hola, {name} 👋",
+    "greetingAnonymous": "Hola 👋",
+    "headline": "¿Cómo podemos ayudarte?",
+    "recent": "Mensaje reciente",
+    "ask": "Hacer una pregunta",
+    "askHint": "Khaga IA responde primero y el equipo puede ayudar",
+    "searchLabel": "Buscar ayuda",
+    "searchPlaceholder": "Buscar ayuda",
+    "searchFailed": "La búsqueda no funciona ahora. Inténtalo de nuevo.",
+    "searchEmpty": "Ningún artículo de ayuda coincide. Prueba con otras palabras o haz una pregunta.",
+    "annotate": "Anotar esta página",
+    "annotateHint": "Haz clic en cualquier parte de la página para fijar una nota.",
+    "notes": "{count, plural, one {# nota} other {# notas}}",
+    "clearAll": "Borrar todo",
+    "thisPage": "Esta página",
+    "remove": "Quitar nota",
+    "copy": "Copiar informe",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar el informe.",
+    "sendNotes": "Enviar a soporte",
+    "reportHeading": "Informe de Soporte Khaga",
+    "loadFailed": "No se pudo cargar. Revisa tu conexión.",
+    "retry": "Reintentar",
+    "loading": "Cargando…",
+    "noMessages": "Aún no hay mensajes",
+    "noMessagesHint": "Aquí aparecen las preguntas que hagas a Khaga y al equipo.",
+    "author": {
+      "member": "Tú",
+      "khaga": "Khaga",
+      "staff": "Equipo de Bodhinox"
+    },
+    "attachedNotes": "{count, plural, one {# nota de página adjunta} other {# notas de página adjuntas}}",
+    "articles": "Artículos de ayuda",
+    "back": "Atrás",
+    "newConversation": "Nueva pregunta",
+    "teamReplies": "El equipo de Bodhinox responde aquí",
+    "khagaReplies": "Khaga IA responde con la ayuda de Bodhinox",
+    "resolve": "Marcar como resuelto",
+    "intro": "Hola, soy Khaga. Pregúntame lo que quieras sobre cómo usar Bodhinox. Si no puedo ayudarte, el equipo sí.",
+    "thinking": "Khaga está buscando en la ayuda…",
+    "handoff": "Hablar con una persona",
+    "resolvedHint": "Resuelto. Escribe de nuevo para reabrirlo.",
+    "sendFailed": "Tu mensaje no se envió. Envíalo de nuevo.",
+    "actionFailed": "No funcionó. Inténtalo de nuevo.",
+    "attachNotes": "{count, plural, one {Adjuntar mi # nota de página} other {Adjuntar mis # notas de página}}",
+    "placeholderKhaga": "Pregunta a Khaga…",
+    "placeholderTeam": "Escribe al equipo…",
+    "messageLabel": "Mensaje",
+    "send": "Enviar",
+    "teammateThread": "Un compañero inició esta conversación. Solo esa persona puede responder.",
+    "help": "Ayuda",
+    "stillNeedHelp": "¿Necesitas más ayuda? Haz una pregunta",
+    "removeHint": "Haz clic para quitar",
+    "removeNumbered": "Quitar nota {number}",
+    "notePlaceholder": "¿Qué falla aquí?",
+    "noteLabel": "Nota",
+    "writing": "Escribe lo que falla",
+    "pickHint": "Haz clic en cualquier cosa para añadir una nota",
+    "full": "Tienes el máximo de notas. Envíalas o bórralas primero.",
+    "done": "Listo",
+    "cancel": "Cancelar",
+    "save": "Guardar nota"
   },
   "AutomationKeywords": {
     "title": "Palabras clave",

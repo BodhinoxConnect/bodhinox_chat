@@ -8,7 +8,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Activity, ArrowLeft, Building2, CircleDollarSign, Layers, LayoutDashboard, LifeBuoy, Megaphone, Menu, MonitorPlay, ReceiptText, ScrollText, Sparkles, Tags, Users,
+  Activity, ArrowLeft, Building2, CircleDollarSign, Layers, LayoutDashboard, LifeBuoy, Megaphone, Menu, MessagesSquare, MonitorPlay, ReceiptText, ScrollText, Sparkles, Tags, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,12 +18,13 @@ import { cn } from '@/lib/utils';
 import type { PlatformRole } from '@/lib/platform/permissions';
 import { Initials } from './console-ui';
 
-export type ConsoleNavKey = 'overview' | 'tenants' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'announcements' | 'ai' | 'aiUsage' | 'aiPrices'
+export type ConsoleNavKey = 'overview' | 'tenants' | 'supportInbox' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'announcements' | 'ai' | 'aiUsage' | 'aiPrices'
   | 'demo';
 
 export const CONSOLE_NAV: { group: 'top' | 'customers' | 'revenue' | 'operations' | 'administration'; items: { key: ConsoleNavKey; href: string }[] }[] = [
   { group: 'top', items: [{ key: 'overview', href: '/platform' }] },
-  { group: 'customers', items: [{ key: 'tenants', href: '/platform/tenants' }, { key: 'support', href: '/platform/support' }] },
+  { group: 'customers', items: [{ key: 'tenants', href: '/platform/tenants' }, { key: 'supportInbox', href: '/platform/support-inbox' },
+    { key: 'support', href: '/platform/support' }] },
   { group: 'revenue', items: [{ key: 'plans', href: '/platform/plans' }, { key: 'billing', href: '/platform/billing' },
     { key: 'aiUsage', href: '/platform/ai/usage' }, { key: 'aiPrices', href: '/platform/ai/prices' }] },
   { group: 'operations', items: [{ key: 'health', href: '/platform/health' }, { key: 'audit', href: '/platform/audit' }] },
@@ -32,7 +33,7 @@ export const CONSOLE_NAV: { group: 'top' | 'customers' | 'revenue' | 'operations
 ];
 
 const ICONS: Record<ConsoleNavKey, LucideIcon> = {
-  overview: LayoutDashboard, tenants: Building2, support: LifeBuoy, plans: Layers, billing: ReceiptText,
+  overview: LayoutDashboard, tenants: Building2, supportInbox: MessagesSquare, support: LifeBuoy, plans: Layers, billing: ReceiptText,
   health: Activity, audit: ScrollText, team: Users, announcements: Megaphone, ai: Sparkles, aiUsage: CircleDollarSign,
   aiPrices: Tags, demo: MonitorPlay,
 };

@@ -4743,4 +4743,42 @@ model analytics_daily_ai_usage {
   @@id([account_id, day, provider, model])
 }
 
+/// Khaga Support (20270117000000): a member's support thread. Khaga answers while 'bot'; staff after hand-off (console definers only).
+model support_conversations {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  subject String
+  /// 'bot' | 'open' | 'resolved'
+  status String @default("bot")
+  handed_off_at DateTime? @db.Timestamptz(6)
+  /// 'member' | 'khaga' | 'staff'
+  last_author String @default("member")
+  last_message_at DateTime @default(now()) @db.Timestamptz(6)
+  member_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  staff_seen_at DateTime? @db.Timestamptz(6)
+  resolved_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, user_id, last_message_at(sort: Desc)], map: "support_conversations_member_idx")
+}
 
+/// A Khaga Support message: the member's (user_id), Khaga's or staff's (staff_email, never shown to members).
+model support_messages {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  /// 'member' | 'khaga' | 'staff'
+  author String
+  user_id String? @db.Uuid
+  staff_email String?
+  body String
+  annotations Json?
+  article_ids String[]
+  /// Khaga fixed replies: 'no_answer' | 'unavailable' | 'handed_off'
+  notice String?
+  client_ref String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, conversation_id, created_at], map: "support_messages_thread_idx")
+}

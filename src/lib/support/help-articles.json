@@ -1,0 +1,380 @@
+[
+  {
+    "id": "user-guide/find-your-way-around-the-application",
+    "title": "Find your way around the application",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Page · Purpose · First useful action\nDashboard /dashboard · Conversation, contact, message and deal overview · Review activity after adding data\nInbox /inbox · Read/reply, assign conversations, mark unread/status, use media/templates and human handoff · Open an incoming conversation; assign it to a teammate\nNotifications /notifications · Work alerts · Review new items; enable browser notifications if desired\nContacts /contacts · Customer records, CSV import, search, tags and custom fields · Add one test contact with an authorized phone number\nPipelines /pipelines · Sales stages, deal cards, values and analytics · Add a deal linked to that contact\nBroadcasts /broadcasts · Template campaign wizard, delivery status and retries · Start with one opted-in test recipient\nAutomations /automations · Event/keyword/schedule rules and logs · Clone a starter automation, then review its steps\nFlows /flows · Multi-step conversation journeys and run history · Clone Welcome menu or build a keyword flow\nAgents /agents · AI: Agents, Knowledge, Channels, Usage, Activity (Quality, Learnings, log) and Setup (provider, helpers, wizard) · Test a provider before enabling auto-reply\nSettings /settings · Profile/security, WhatsApp, templates, tags/fields, deals/currency, team, API keys · Configure owner security and WhatsApp\n\nOwner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The Team members page is for human agents; the Agents page is for AI configuration. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA."
+  },
+  {
+    "id": "user-guide/connect-the-official-whatsapp-cloud-api",
+    "title": "Connect the official WhatsApp Cloud API",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The browser app does not connect directly to WhatsApp. Meta sends events to Bodhinox's webhook; the server verifies them and stores work; the worker processes them. Bodhinox sends outbound messages through Meta's Cloud API.\n\n1. In Meta for Developers, create/select a business app with WhatsApp, a WhatsApp Business Account (WABA), and a sending phone number. Start with Meta's test sender and an authorized test recipient. Keep the Phone number ID and WABA ID distinct from the visible phone number.\n2. Obtain an appropriate access token for the app/business and grant the required WhatsApp messaging/management permissions. Temporary dashboard tokens are suitable for initial testing, not long-term production operation. Store the Meta App Secret as META_APP_SECRET in the web service environment; it validates the X-Hub-Signature-256 on incoming POSTs. Never put it in the WhatsApp settings form.\n3. As an owner/admin, open Settings → WhatsApp. Enter Phone Number ID, WABA ID, Access Token, and a strong Webhook Verify Token that you choose. Supply the six-digit two-step PIN only when required for registration of your real number; do not invent one for Meta's test number. Save, then use Test API Connection and, where shown, Verify with Meta. The page reports whether the WABA app subscription is present.\n4. After a publicly reachable HTTPS web deployment exists, copy the Webhook URL shown in Settings. It is /api/whatsapp/webhook. localhost cannot serve as Meta's production callback. In the Meta app's WhatsApp webhook settings, set this callback URL and the exact same Verify Token entered in Bodhinox; subscribe to the messages field. A successful GET challenge verifies the token. Receiving actual messages also requires the WABA/app subscription to be active.\n5. Send a WhatsApp message from the authorized test recipient to the sender number. Check that it appears in Inbox. Reply from Inbox and confirm delivery on the recipient's phone. Test one delivery/read status update and a media message if you plan to use media. Verify the worker is running and inspect any job failure before treating the integration as live.\n6. For an existing WhatsApp Business app number, first check Meta's current coexistence eligibility and onboarding route. Do not remove or register the current number just to try this app. The current settings form is credential-based; it is not a finished customer-facing Embedded Signup/coexistence wizard. Multi-tenant customer onboarding remains later product work. See the integration setup guide.\n\nMeta's Cloud API documentation describes the Meta-owned sender, WABA, access-token model and API examples. Meta's webhook setup guide covers public callbacks and field subscriptions. Review Meta's current policies, customer opt-in, template approval, sender limits and pricing for your business before a real campaign. A free-form reply is normally tied to an open customer-service window; business-initiated/out-of-window sends need an approved template.\n\nIf…"
+  },
+  {
+    "id": "user-guide/set-up-contacts-team-and-a-sales-pipeline",
+    "title": "Set up contacts, team and a sales pipeline",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "1. In Settings → Fields & tags, create New lead, Qualified, and Follow-up. Add any custom fields you need, such as Product interest.\n2. In Contacts, add one test contact (for example, Asha Rao) with the correct country-code phone number. Add New lead; optionally import a small, consented CSV. Search and phone identity matching help prevent duplicate records.\n3. In Pipelines, the first workspace can seed a default pipeline with New lead → Qualified → Proposal sent → Negotiation → Won. Owner/admin can use pipeline settings to rename, add, reorder or remove empty stages. Choose a currency in Settings → Deals & currency.\n4. Choose Add Deal, for example Asha — Annual plan, value ₹25,000, link Asha's contact, select New lead, assign an agent and add an expected close date. Move the deal across the board as sales work advances; open it to edit value, notes, outcome or linked conversation. Pipeline analytics summarize the board.\n5. In Settings → Team members, create a one-time invitation link for an agent, admin or viewer; choose expiry (1, 7 or 30 days). Copy/share it immediately. A new invitee signs up from the link and, after verifying their email, signs in straight into your workspace as that role; an existing user signs in from the link and accepts. People in several workspaces return to the one they used last. An agent can take the conversation, manually reply, and update the deal. Manual sending pauses bot/flow replies for that conversation until someone explicitly resumes automation."
+  },
+  {
+    "id": "user-guide/create-a-visual-flow",
+    "title": "Create a visual Flow",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "A Flow is a structured WhatsApp conversation with nodes and branches. It starts on a keyword, a contact's first inbound message, or a manual trigger. A Flow is different from an Automation, which is a general event rule with a sequence of actions.\n\n1. Open Flows → Create, or clone a starter: Welcome menu, FAQ bot, or Lead capture. A new blank flow starts as a draft.\n2. Give it a name and trigger. For example, set trigger Keyword to pricing. A keyword trigger can match when the message contains a keyword, is exactly a keyword, contains it as a whole word (price matches \"the price?\" but not \"priceless\"), begins with it, contains none of the keywords, or matches a pattern (regex). \"Contains none\" starts the flow on almost every message, ahead of the default reply, so the builder warns about it.\n3. In the builder, connect Start → Send buttons with the text Which plan would you like? and buttons Basic and Enterprise. Route each button to a different Send message node. Optionally add Collect input (company_size), Condition, Set tag, Send media, or Handoff, then an End node. Pick an entry node and configure fallback/timeout behavior in the builder.\n   On the canvas, the round + at the top right is where you add a step. Its groups (Starting step, Content, AI, Logic, Extras) fold open one at a time, with Content open first. Searching opens every group that has a match. A step whose provider is not set up yet shows a Set up link instead.\n   A message step is edited as the message itself. Its text sits in a grey bubble, with a small toolbar for emoji, variables and the characters left. Reply buttons hang under the bubble: type a button's title in place, and press > to choose where it leads (or to remove it). + Add button adds one, up to three. A list message is the same bubble with its button title, and its options appear below it. On WhatsApp, Send within 24 hour window at the top explains the 24-hour rule. It also turns a plain text step into a template step for customers outside the window, and back. Preview shows the flow in a phone beside the canvas; tap its buttons to walk through it.\n   The editor has two views of the same draft, switched at the top: Canvas (steps as cards you connect) and Simple builder. The Simple builder shows three columns. On the left are When… (the triggers), the steps a customer can reach in the order they are reached, and any steps nothing leads to (listed apart as Not connected, because they never run), plus Add node. The middle shows the settings of whatever you pick. On wide screens, the right shows the picked step in a phone as the customer will see it; nothing is sent. The first step you add to an empty flow becomes its entry. Hover a step (or tab to it) to delete it. On a phone, only the Simple builder is offered, with the list above the settings.\n   The steps under Then… are numbered. A step's header has Move up, Move down, Duplicate and Delete. Moving works for steps in a straight line; a step after buttons or a cond…"
+  },
+  {
+    "id": "user-guide/create-an-automation",
+    "title": "Create an Automation",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Flows, rules (Automations) and Instagram sequences are all listed on the Automation page, under All / Flows / Rules / Sequences. Each row has a Live switch: turning it on publishes or activates it, and an automation with problems stays off with a message saying how many (open it to fix them). The row menu also renames, duplicates and deletes. New automation shows the templates; Start from scratch asks for a name, the type (Flow, Rule or Sequence) and the channel.\n\nAn Automation runs when a trigger fires and performs steps. The builder supports message received, first inbound, keyword match, interactive reply, new contact, assigned conversation, added tag, and time-based triggers. Steps include message/buttons/list/template, add/remove tag, assign conversation, update contact field, create deal, wait, condition, signed outbound webhook, and close conversation. Scheduled/delayed work requires the worker.\n\n1. Open Automations → New, or start from Welcome message, Out of office, Lead qualifier, or Follow-up reminder. Give the rule a clear name.\n2. Example Lead qualifier: choose Keyword match, keywords pricing or demo, and a match mode. Add Send message: Thanks for your interest. Which plan are you considering?; optionally Wait 10 minutes; Add tag Qualified; Create deal in the sales pipeline; Assign conversation round-robin. Save and switch the rule Active.\n3. Send a test keyword from a permitted phone. Confirm the message, contact tag, deal and assignment. Open the automation's Logs to inspect failures or partial outcomes. Pause the rule before changing it.\n4. For an after-hours reply, clone Out of office and configure its time-of-day condition. For a periodic task, choose Time based, a five-field schedule/timezone, and an explicit contact audience if the actions affect contacts; use an approved template for recipients outside the service window.\n\nKeep one active responder for a given trigger while testing. A Flow, Automation and AI auto-reply can all react to incoming messages; coordinate their triggers and handoff rules to avoid duplicate responses."
+  },
+  {
+    "id": "user-guide/configure-ai-agents",
+    "title": "Configure AI Agents",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The AI page (/agents) has six tabs: Agents, Knowledge, Channels, Usage (admins), Activity (Quality, Learnings and the activity log) and Setup (the provider, the assistant helpers for admins, and the setup wizard). Old links keep working: ?tab=features opens Setup, ?tab=quality and ?tab=learnings open Activity, ?tab=usage opens Usage.\n\n- AI answers customers: On / Off. The first line of Agents is the master switch for the whole workspace. Off, nobody gets an automatic reply and every number and account below says \"Paused\".\n- Channels: where the AI answers. One row per WhatsApp number and per Instagram account, grouped under WhatsApp and Instagram. Each row has an On/Off switch, the agent that answers there (when you have more than one agent) and one line in plain words: \"AI answers here with Sales agent\", \"Off: messages go to your team\", \"Not set up: add a model in Setup\", \"Disconnected. Reconnect to use.\" An Instagram account connected with Unified Login that has no linked Facebook Page yet says DMs may need that Page, with a link to Settings → Instagram. Turning a row off means messages on that number or account go to your team (the activity log records a once-a-day \"Channel off\" row per conversation). Picking an agent on a row makes that agent alone answer there. Numbers and accounts you connect later are answered by default (as before) until you switch them off. The same list appears in each agent's editor as Where this agent answers, with this agent's own switches. Turning the first account of a channel on also turns that channel on (only that account starts answering); turning the last one off turns the channel off. Members see the list read-only.\n\n- Agents. A workspace can have several named AI agents (up to 20). Each card shows the agent's role, goal, where it answers as counts (for example \"WhatsApp 1 of 2 · Instagram 2 of 2\"), working hours, conversations handled and the share solved without a person in the last 30 days, plus an on/off switch. Filter by All, On or Off, or search. The ⋯ menu has Test, Edit, Duplicate, Move up/down and Delete. New agent (page header) opens one form with name, role, goal, tone, channels (WhatsApp, Instagram; after creating it, choose the exact numbers and accounts under Where this agent answers), handover rules (keywords, maximum AI turns, hand over when unsure) and when it replies: always, only between two times, or only outside them (in the workspace time zone from inbox settings). Exactly one agent answers each customer message: the agent that already answered the conversation if it is still on for that channel and hour, otherwise the first agent in list order that is; an agent chosen for the conversation's own number or Instagram account goes before agents that cover it only by default, and an agent switched off there never answers it. When no agent is on for the channel and hour, nobody replies automatically. Your existing single agent becomes the default agent (Assistant) the first time an admin open…"
+  },
+  {
+    "id": "user-guide/templates-and-broadcasts",
+    "title": "Templates and Broadcasts",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "1. In Settings → Templates, create a WhatsApp template with name, language, category, body and any variables/media, then submit it to Meta. You can also Sync from Meta. Wait for an approved status before using it for business-initiated or out-of-window sends.\n2. In Broadcasts → New, choose an approved template. Select All, Tags, Custom field, or CSV audience, then exclude unsuitable tags and map template variables to static/contact/custom-field values. Start with one opted-in test contact and review the estimated reach.\n3. Name and confirm the broadcast. Watch its detail page for recipient, delivery/read/reply state and retry controls. The current wizard labels its last stage Schedule / Send, but it does not expose a future-date scheduler; confirmation starts the send. Campaigns are limited to 1,000 recipients per campaign in this foundation.\n4. Do not use broad audiences until Meta, opt-in, template variables, worker processing, and a one-recipient send have all passed on the real sender. An uncertain provider result must be reconciled before retrying to avoid duplicates."
+  },
+  {
+    "id": "user-guide/click-to-whatsapp-ads",
+    "title": "Click-to-WhatsApp ads",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The Ads page (sidebar) collects what happens after someone taps a click-to-WhatsApp ad.\n\n1. Not enabled yet. Until the platform's Meta app is approved for ads and an administrator turns ads on for the deployment, the Ads page and Settings → Ads say so. Nothing on these screens contacts Facebook while they are off. Conversations that customers start from your ads are still recorded from the WhatsApp messages themselves; they show as Started from an ad in Analytics → Overview under conversations by source.\n2. Connect (admins). When ads are enabled, open Settings → Ads, choose Connect with Facebook, sign in, then pick one ad account and one Facebook Page for the workspace. The card lists any permission you did not grant and which feature it blocks. Disconnect stops lead delivery for the Page and removes the stored tokens.\n3. Ads tab. Campaigns and ads with spend, clicks, conversations started (Meta's figure) and conversations that actually reached your inbox, plus purchases. Chats and purchases are counted on your workspace time zone's days. An ad that brought chats but has no synced Meta figures for the range is still listed, with spend, impressions and clicks shown as \"-\". Retarget opens the segment builder with a \"clicked this ad\" condition; save the segment and use it as a campaign audience. Opt-out and consent rules apply as for any campaign.\n4. Leads tab. Leads from your Facebook lead forms, filterable by form, ad and date. A lead with a phone number is matched to an existing contact or creates one, but it is not opted in to WhatsApp: ask for consent in the lead form. Broadcast to these leads (agents and above) saves a lead-form segment and opens a new campaign with that segment already chosen as the audience. Admins can export the list as CSV (needs the contact export plan feature) and delete a lead when a person asks to be erased. Members whose phone numbers are masked see lead phone answers masked too.\n5. Conversions tab (admins). Purchases (paid payment links and orders), lead-form submissions on WhatsApp and the Conversion event flow step (any event except Purchase, which is always reported from the order or payment link) are reported to Meta for customers who came from an ad in the last 7 days, once each, when the Conversions API is switched on for a WhatsApp number in Settings → Ads. If a send's outcome is unknown (for example a timeout), it waits under Outcome unknown: check Meta Events Manager and record whether it arrived. It is never re-sent automatically.\n6. Flows and automations. The trigger A customer messages you from an ad starts a flow (or automation) when a message arrives from an ad, optionally only for listed ad IDs. A flow that is already running for that customer keeps running.\n\nCreating or editing ads is done in Meta Ads Manager; Bodhinox does not create ads or spend budget."
+  },
+  {
+    "id": "user-guide/appointments-and-booking-pages",
+    "title": "Appointments and booking pages",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The Appointments page (sidebar) books consultations, confirms them on WhatsApp and follows up after the visit.\n\n1. Set up (admins). Add Locations (each with its own time zone), Services (duration, buffer, capacity, price, in person or online with a meeting link, and the days it can be booked: the Offline free consultation: Monday only preset allows Mondays only, judged on the location's local date), and Staff & hours (weekly hours per practitioner and location). A service at a location is either a shared calendar or offered by named practitioners, not both. Add Holidays & exceptions for closed days or changed hours.\n2. Booking page. Under Booking pages, choose a slug, the services, optionally a location and the WhatsApp number, and share the link /book/. Visitors choose a service, place, practitioner (or any available), a date and a time (always shown in the location's time zone), optionally their name, city and state, and get a code. The slot is held for 15 minutes; it becomes a booking when they send BOOK  to your WhatsApp number from their own phone. The page never asks for a phone number.\n3. Customer link. Confirmed customers receive a link to their booking. It shows the service, practitioner, place, time and price (and the meeting link from 24 hours before an online visit), and lets them cancel or move the booking until the cutoff set in settings (default 2 hours before). It never shows their name or phone, so it is safe if forwarded.\n4. Reminders. Sent 24 hours and 2 hours before the visit when the toggles are on; a reminder that would be late is skipped, never sent late, and a booking that was moved or cancelled never gets the old reminder. Outside the 24-hour WhatsApp window you need approved Utility templates in settings.\n5. After the visit. Mark Completed or No-show (recorded by staff). A no-show creates a follow-up task; a completed visit can send a feedback message and creates a rebooking task when the service has those settings. Do not record clinical details in the staff note.\n6. Flows and automations. The Book appointment flow step lets customers book inside a WhatsApp conversation; the triggers Appointment booked / cancelled / rescheduled / completed / no-show start automations.\n\nPaid consultations: in Appointments → Services, set a price and turn on Require advance payment (needs Razorpay connected under Payments and a plan with the storefront). Customers booking online see \"Pay in advance\"; after they send the WhatsApp code they receive a payment link, and the booking is confirmed automatically once the payment is verified. Bookings you make yourself are confirmed straight away and are not charged online."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments",
+    "title": "Store, orders and payments",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Commerce in the sidebar holds Orders, Catalogue, Meta catalogue (the products mirrored from your WhatsApp catalogue), Payments and Store settings."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-catalogue",
+    "title": "Store, orders and payments: Catalogue",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Commerce → Catalogue lists the products you sell. Admins add a product by name, then on its page fill in the\ndescription, the disclosure (usage or regulatory notes shown with the product), the category, images (https links,\nup to ten) and one or more variants. Each variant needs a SKU; add a price in your store currency (set the currency in\nStore settings first), an optional tax rate (leave empty to use the store default), HSN code and weight. Untick\n\"Track stock\" for made-to-order items. \"Review and publish\" makes the product available to storefront links and\nrecords you as the reviewer; \"Unpublish\" takes it off the storefront, and \"Archive\" hides it for good while keeping past\norders intact.\n\nCategories can be nested one level (for example Ayurveda → Oils).\n\nThe \"Meta catalogue link\" tab shows which variants match your WhatsApp (Meta) catalogue by SKU and content ID. You can\nimport Meta products you do not have yet as drafts; review their price before publishing."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-inventory",
+    "title": "Store, orders and payments: Inventory",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The Inventory tab shows on hand, reserved (held for orders waiting for payment) and available stock. Use \"Adjust\nstock\" to record received goods, write off damaged or expired units (a reason is required) or correct a count. If the\nstock changed while the dialog was open, the change is refused and the list reloads, so check the count and try\nagain. Every change appears in the stock history with who made it. Agents can see stock; only admins whose role keeps\nthe \"Adjust stock\" permission can change it."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-store-settings",
+    "title": "Store, orders and payments: Store settings",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Commerce → Store settings holds the store currency, tax, how long a placed order holds stock while the customer pays,\nthe online checkout switch, the seller details printed on receipts, shipping rates and coupons. Only admins can change them.\nThe page is split into sections listed on the left (on a phone, tap a section to open it and Back to return): General,\nTaxes and invoices, Checkout and payments, Shipping and delivery, Discounts and pricing, Buyers and accounts, Notifications\nand messages, Marketing and Advanced. Each section has its own Save, and the app asks before you leave a section with\nunsaved changes. A link can open one section directly with ?section=, for example /commerce/settings?section=shipping.\nSet the store currency in General first; the other sections open once it is saved. The currency cannot change once any variant has a price. If no tax rate applies to an item, or no shipping rate covers an\naddress, checkout refuses rather than charging zero.\n\nCash on delivery (COD). Turn on Offer cash on delivery in Store settings and, if you like, set a COD fee. Customers\nthen see \"Pay online now\" or \"Cash on delivery\" at checkout; COD appears only when every product in the cart allows it\n(untick Cash on delivery available on a product to keep it prepaid). A COD order is confirmed at once and its stock\nis held; it shows a COD badge in Orders. Ship it as usual. When the cash arrives, open the order and press **Record\ncash received**. If the parcel comes back, cancel the order: its stock is returned."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-storefront-links",
+    "title": "Store, orders and payments: Storefront links",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "In a conversation, open the composer menu and choose Send storefront link. Pick whether the link opens the store or the\ncustomer's latest order and how long it stays valid, then send. The customer must have written in the last 24 hours. Only\nthat customer can use the link; it never shows their other orders or details, and sending a new store link replaces the old\none. The customer adds items, enters a delivery address, sees tax and shipping, and pays on a secure Razorpay page. Their\nitems are held for the store's hold time; an unpaid order expires and releases its stock. An order becomes paid only after\nthe store verifies the payment, never because the customer reached the success page.\n\nWhen a customer sends a WhatsApp cart while online checkout is on, they receive a checkout link for that cart automatically;\nit is priced from your catalogue, not from the prices Meta shows."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-orders",
+    "title": "Store, orders and payments: Orders",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Orders. An order is marked paid only when the payment gateway confirms it, or when an admin records an\n  offline payment. The status menu no longer offers \"Paid\". A storefront order moves Awaiting payment → Paid →\n  Dispatched → Delivered (the order shows whether each step was courier confirmed or staff recorded). Older orders without store pricing can still go Confirmed → Delivered.\n- Flows. Add a \"Storefront link\" step to send the store (or the customer's latest order) from a flow. On a\n  \"Payment link\" step, turn on \"Charge the order from this flow\" in flows started by an order to ask for exactly what\n  the order still owes.\n- Permissions (Settings → Permissions): \"Adjust stock\", \"Refund customer payments\" and \"Record offline payments\"\n  are for admins and above; \"Send storefront links\" is for agents and above. Each can be turned off per role.\n- Dispatch / Deliver: on a paid order, enter an optional tracking note and choose Mark dispatched; later Mark delivered. These are recorded by your team. The customer gets a WhatsApp notice when their 24-hour window is open.\n- Feedback: after delivery, record the customer's score (1-5). Bodhinox asks the customer a day after delivery when it can.\n- Cancel and refund (admins with the Refunds permission): refunds what is left on the order's payments and cancels it. Stock returns when Razorpay confirms the refund.\n- Returns: open a return on a dispatched or delivered order, mark it received, choose restock or discard for each item, then refund it or close it (admins may close with restock).\n- Receipts: each paid order gets a numbered receipt (Tax invoice when your GSTIN is set in Store settings); refunds get credit notes. Open them from the order's Documents list and print from the browser."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-courier-shipping-shiprocket",
+    "title": "Store, orders and payments: Courier shipping (Shiprocket)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "1. In Shiprocket: Settings → API → Create an API user (not your own login).\n2. In Bodhinox: Settings → Meetings & shipping → Shiprocket. Enter the API user email and password, press Check details, choose the pickup location, optionally set a default package, and Connect Shiprocket.\n3. Press Generate token, copy the webhook URL and the token (shown once) into Shiprocket → Settings → API → Webhooks.\n4. On a paid order, Create shipment, check the package size and confirm. This charges your Shiprocket wallet. The AWB, courier and tracking status appear on the order; use Track, Label, Cancel shipment (before pickup) or Assign courier again (only after Shiprocket refused the courier assignment).\n5. If Shiprocket did not confirm a shipment or a courier assignment, Bodhinox never repeats it automatically; it looks it up and, if it cannot find it, opens a shipment exception for an admin.\n\n- Courier tracking. When Shiprocket is connected and an order has a shipment, tracking moves the order to Dispatched and Delivered by itself and sends the usual customer notices once. You can still record dispatch or delivery yourself; the order shows whether each step was Courier confirmed, Staff recorded or Not confirmed.\n- Cancelling a shipped order. Cancel and refund is refused while a courier shipment is live. Cancel the shipment first, or, once it was picked up, use Returns.\n- Shipments that need attention (admins, Orders page): tracking that changed after a final status, parcels returning to origin, lost or damaged parcels, and courier updates that disagree with the order. Accepting a correction updates the shipment only; the order's status never moves backwards, so use Returns for goods that come back."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-order-notice-templates",
+    "title": "Store, orders and payments: Order notice templates",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Go to Commerce → Store settings → Order notice templates. Choose an approved template for:\n- the dispatched notice, the delivered notice and the feedback request. These need utility templates;\n- the reorder reminder. This needs a marketing template.\n\nThese templates are used only after the customer's 24-hour WhatsApp window has closed. Inside the window, Bodhinox sends a short text instead, and the dispatched text includes the courier tracking link when the order has a Shiprocket shipment. A warning appears when a chosen template is no longer approved. Only admins can change these settings."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-reorder-reminders",
+    "title": "Store, orders and payments: Reorder reminders",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "1. In the product editor, set Reorder reminder after (days), for example 30 for a month's supply.\n2. Choose a marketing template for Reorder reminder in Store settings.\n3. Customers who tick \"Send me reorder reminders and offers on WhatsApp\" at checkout get one reminder that many days after delivery.\n\nCustomers who do not tick the box, and anyone who has ever replied STOP, never receive it. Orders placed before this checkbox existed never receive it either. On the order's timeline under Messages, a reminder that was not sent shows the reason, for example \"no_marketing_consent\"."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-payments-customer-payments",
+    "title": "Store, orders and payments: Payments → Customer payments",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Every payment Razorpay confirmed (after Bodhinox checked it with Razorpay itself) and every offline payment recorded by staff. \"Needs review\" means it was not credited automatically; see Exceptions. Admins can refund from the row (Refund): choose the amount, a reason and, for an order not yet dispatched, whether to put the items back in stock. The refund shows \"Pending at Razorpay\" until Razorpay processes it. A refund shown as \"Needs check\" was sent but Razorpay's answer was unclear: use \"Check with Razorpay\"; it is never sent twice automatically. \"Send again\" appears only when Razorpay definitely did not make it."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-record-offline-payment-order-page",
+    "title": "Store, orders and payments: Record offline payment (order page)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "For cash, UPI to a personal handle, bank transfer and similar. The amount must be exactly what the order still owes. Any open payment link for the order is cancelled first. The order shows the payment as recorded by you. Requires the \"Record offline payments\" permission (admins by default)."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-payments-exceptions-admins",
+    "title": "Store, orders and payments: Payments → Exceptions (admins)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Payments that arrived late (after the stock hold ended), for a cancelled order, twice, for the wrong amount or currency, or under old Razorpay keys, and refunds that failed or have an unknown outcome. Resolve held payments by refunding them in full and then \"Mark refunded\"; a late payment that found no stock can instead be accepted after adding stock (\"Restock and accept\")."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-payments-reconciliation-admins",
+    "title": "Store, orders and payments: Payments → Reconciliation (admins)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Per day: money captured, refunds (including ones made in the Razorpay dashboard) and net, to compare with Razorpay's settlement report."
+  },
+  {
+    "id": "user-guide/store-orders-and-payments-templates-and-analytics",
+    "title": "Store, orders and payments: Templates and analytics",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Ayurvedic store template: Flows → templates → \"Ayurvedic store\".\n- Commerce revenue: Analytics shows net merchandise revenue, average order value, money collected (online and recorded by staff), refunds (including Razorpay dashboard refunds) and net collections for the chosen dates."
+  },
+  {
+    "id": "user-guide/online-meetings-and-courier-shipping",
+    "title": "Online meetings and courier shipping",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → Meetings & shipping is where admins connect Zoom (online appointments) and Shiprocket (courier shipping). Both are optional and off until connected.\n- Creating and cancelling courier shipments needs the Create and cancel courier shipments permission; connecting Zoom needs Connect Zoom for online meetings. Both can be taken away from admins in Settings → Team members → Feature permissions."
+  },
+  {
+    "id": "user-guide/online-meetings-and-courier-shipping-online-meetings-zoom",
+    "title": "Online meetings and courier shipping: Online meetings (Zoom)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → Meetings & shipping → Zoom meetings → Connect Zoom. A Zoom account admin approves the app once. Meetings for confirmed online appointments are then created automatically. The host is the practitioner's Zoom host email (Appointments → Practitioners), or otherwise the admin who connected Zoom.\n- If an appointment shows that its meeting needs attention, open its task. Create again makes a new Zoom meeting; Use supplied link goes back to the service's own meeting link.\n- Disconnect stops Bodhinox from creating, moving or removing meetings. Links already sent keep working.\n- After Zoom is connected (Settings → Meetings & shipping), set a Zoom host email on each practitioner who hosts from their own Zoom user in your Zoom account; leave it blank to host from the account that connected Zoom.\n- The appointment sheet shows the meeting state and, after the meeting, what Zoom recorded about joins. This is evidence only: mark the appointment completed or no-show yourself. A Record outcome task reminds the practitioner after Zoom reports the meeting ended.\n- If the sheet says Needs attention, choose Create again (a new Zoom meeting and link) or Use supplied link (go back to the link you entered before Zoom)."
+  },
+  {
+    "id": "user-guide/instagram",
+    "title": "Instagram",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Not enabled yet. Until the platform's Instagram app is approved and an administrator turns Instagram on for the deployment, Settings → Instagram shows Instagram: not enabled with the reason, and the inbox has no Instagram filter or banner. Nothing contacts Instagram while it is off.\n- Connect (admins). Settings → Instagram → Connect Instagram, sign in with the professional account and accept the permissions; you come back to Settings. Turn on Also reply to comments before connecting if you want comment rules. The card shows whether direct messages and comment replies are available, when the last message arrived and when access renews. If it says Access expired or Permission missing, press Reconnect. Disconnect stops new messages but keeps the conversations; you can't reply until you connect again. Other members see the card read-only.\n- Inbox. Instagram conversations carry an Instagram badge, and you can filter by channel. Within 24 hours of the customer's last message you can reply with text (up to 1000 bytes), images, audio, video or PDF. Templates, forms, catalogue messages, location requests, replies-to and reactions are not available on Instagram. If a message shows Delivery uncertain, check Instagram before you send it again. A banner in the inbox tells you when an Instagram account needs reconnecting.\n- Flows. In the flow editor, Runs on chooses WhatsApp, Instagram or both. A flow for Instagram cannot contain steps Instagram does not support, and the editor marks them. Send shop and payment links as text; storefront and payment links work in an Instagram conversation while its reply window is open.\n- Routing rules. Settings → Inbox → Routing rules can match the Channel (WhatsApp or Instagram).\n- Comment replies (admins). A comment rule sends one private message to someone who comments on your posts, optionally only for chosen posts or keywords. Press Choose post in the rule to pick one of your 50 most recent posts by its picture and caption (or leave it on Any post); you can still type a post ID under Or enter a post ID. Their reply continues in the inbox.\n- Linking a person's Instagram and WhatsApp (admins). Bodhinox never joins them automatically, even when names match. Contacts → open a contact → Channel identities → Link, search for the other contact, add an optional note and confirm. The Instagram conversation moves to that contact and both histories are kept; Unlink undoes it. A linked person counts once in monthly active contacts.\n- Segments. Add the condition Instagram identity → has / has no Instagram identity.\n\nBroadcasts, automations, AI auto-replies, away messages and chat order or appointment notices are not available on Instagram."
+  },
+  {
+    "id": "user-guide/publishing-flows-dry-runs-safer-automations-and-reports-publishing-a-flow",
+    "title": "Publishing flows, dry runs, safer automations and reports: Publishing a flow",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Save vs Publish. Save keeps your draft; customers never see it. Publish makes the saved draft the new live version (v1, v2, …). Save any edits before publishing. The bar under the flow's name shows Draft, Live vN, Paused vN or Archived, and Unpublished changes when your draft differs from the live version.\n- Customers stay on their version. Someone midway through the flow finishes it the way it was when they started; edits only affect people who start later. To move people waiting at a question onto the new version, open Versions and choose Move waiting runs on the old version (only runs idle for a minute, waiting at a step the new version still has). You can also cancel an old version's runs.\n- Pause, Resume, Archive. Pause stops new customers while people already in the flow finish; tick \"also cancel\" to stop everyone now. Resume publishes the draft again. Archive needs no one in the flow (or tick \"cancel\"). A flow that was ever published must be archived before it can be deleted.\n- Why publish can be refused. A step that needs a provider your workspace has not set up (payments, appointments, AI, Conversions API, store checkout) is shown greyed out with a Set up link, and publishing refuses it. Connect flow steps that would bounce customers between flows with no reply in between are refused too."
+  },
+  {
+    "id": "user-guide/publishing-flows-dry-runs-safer-automations-and-reports-dry-run-run-history-and-",
+    "title": "Publishing flows, dry runs, safer automations and reports: Dry run, run history and replay",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Dry run vs live test. Dry run (in the version bar) shows what the flow would do for a sample contact and sends nothing, calls nothing and charges nothing. It uses the saved draft or a published version. The live test (flow settings, test numbers) sends real WhatsApp messages to those numbers.\n- Run history. Flows → a flow → Runs lists runs with their version; filter by status or version and open Details to see each step, what was sent and whether a message's delivery is uncertain.\n- Replay a failed run (admins). On a failed run's details, Replay failed step appears when it is safe. If the page says a message \"may already have been delivered\", check the conversation first: Bodhinox never re-sends it automatically.\n- Permissions. \"Replay failed flow runs\" (admins and owners by default) and \"Publish automations\" (agents and above by default) can be taken away from a role in Settings → Team members → Permissions."
+  },
+  {
+    "id": "user-guide/publishing-flows-dry-runs-safer-automations-and-reports-automations",
+    "title": "Publishing flows, dry runs, safer automations and reports: Automations",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Avoiding loops. Saving an active automation that would trigger itself through tags is refused, with the automations in the loop. Change one tag so the chain ends.\n- Webhooks. Use JSON for the body, with placeholders inside quotes, for example {\"text\": \"{{message.text}}\"}. Only an admin can use a secret workspace value in a webhook header or body. Private or internal addresses are refused. If the destination does not answer, the step says so and does not send again: check the receiving system before you re-run anything.\n- Scheduled recipients. Contacts in a saved segment re-reads the segment at every run (opted-out and blocked contacts are skipped). Turn on Run once per contact to reach each contact only once.\n- Notify team. Sends a notice to the conversation's assignee or to the owners and admins. It is not a WhatsApp message. Each member chooses in-app and email digest for Automation notices in Settings → Notifications."
+  },
+  {
+    "id": "user-guide/publishing-flows-dry-runs-safer-automations-and-reports-journey-templates",
+    "title": "Publishing flows, dry runs, safer automations and reports: Journey templates",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Flows → New flow → Journeys: start with Journey menu (a four-option list, plus \"Type a number\" for phones that do not show lists), clone the journeys you need (Work From Home registration, Free consultation, Chiropractic visit, Ayurvedic store), then replace each menu placeholder with a Connect flow step to that journey's flow. Set the workspace values wfh_link and chiropractic_fee in Settings."
+  },
+  {
+    "id": "user-guide/publishing-flows-dry-runs-safer-automations-and-reports-analytics-comparisons-an",
+    "title": "Publishing flows, dry runs, safer automations and reports: Analytics comparisons and reports",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Calendar periods. Besides Today / 7 / 30 / 90 days and Custom, Calendar period offers This week, Last week, This month and Last month in your workspace's timezone (weeks run Monday to Sunday). Reports offer the same periods.\n- Compare. The Compare panel on Analytics shows 2-5 campaigns side by side, appointment outcomes per service (with the no-show rate), and, for agents and above, the top products by net revenue in the period.\n- Choose a format. In Analytics → Reports, pick CSV or PDF. PDF is for reading and printing: it shows up to 2,000 rows, and characters its font cannot show (for example Korean) appear as \"?\". Use CSV for the complete data. New report kinds: product sales, appointments by service and collections by day.\n- Schedule a report (admins). Under Scheduled reports, choose the report, format, how often (daily, weekly on Monday, monthly on the 1st) and the hour, then pick up to 10 admins or owners. Each report covers the previous complete day, week or month. Recipients get an email with a sign-in link. A recipient who is no longer an admin is skipped. If the person who created the schedule is no longer an admin, the schedule pauses.\n- Share a report (admins). Next to a ready report, choose Share, pick who can open it (viewers, agents, or admins and above) and for how long (up to 7 days), then copy the link. Only people signed in to this workspace with that role can open it; the page shows the report and until when it opens. You can see how often it was opened and revoke it at any time. Someone signed in to a different workspace sees \"not available\" and should switch workspace first."
+  },
+  {
+    "id": "user-guide/ai-business-assistant",
+    "title": "AI business assistant",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "The assistant helps your team; it never acts on its own. Summaries, suggested replies, assessments and insights are shown to members, and nothing reaches a customer until a member reviews it and presses Send. It never marks a payment, attendance or delivery as confirmed, never gives medical advice, and routes health questions to qualified staff. (AI auto-reply and the flow AI reply step, which already existed, still send without review; they now hand health questions and unsafe answers to staff instead.)"
+  },
+  {
+    "id": "user-guide/ai-business-assistant-turning-it-on-admins",
+    "title": "AI business assistant: Turning it on (admins)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → AI assistant (admins and owners) has four switches: Summaries, Suggested replies, Intent and lead assessment and Business insights. All are off until you turn them on. You can also set a monthly AI token cap for the workspace (empty means only your plan's limit applies). The cap stops summaries, suggested replies, assessments and insights once reached; auto-replies, flow AI replies and Draft are counted towards it but are limited by your plan's monthly AI messages instead.\n- A switched-on feature still needs an active AI key (AI Agents → Setup). The status line on the page tells you when the key is missing or AI is turned off for the whole deployment.\n- What each role can do is in Settings → Team members → Permissions: \"AI summaries, suggested replies and drafts\", \"Refresh AI lead assessments\", \"Request AI business insights\", \"Control who can see knowledge sources\" and \"Manage AI assistant settings\". Taking the first one away from agents also removes their ✨ Draft."
+  },
+  {
+    "id": "user-guide/ai-business-assistant-in-the-inbox",
+    "title": "AI business assistant: In the inbox",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Summarize with AI shows a summary of the conversation for staff only, with open questions and next steps. Any statement about a payment, refund, appointment or delivery is replaced with \"[check the order/payment/appointment record]\": always check the real record.\n- Suggested replies: the ✨ button in the composer shows up to three replies with the knowledge they used. Use puts the text in the composer; edit it and press Send yourself. If suggested replies are off, ✨ gives the usual single AI draft.\n- When the customer asks about a health topic (symptoms, treatment, dosage, emergencies, pregnancy), you see Route to qualified staff instead of text: assign the conversation from the control at the top of the thread.\n- Assessment (contact panel): the customer's likely intent (pricing, purchase, booking, support, order status, complaint and so on), how sure it is, buying signals and a lead score from 0 to 100, with when it was assessed and whether it came from AI or keyword matching. Refresh reassesses now (once per 10 minutes). Keyword-only results have no score. The contacts list shows a small lead-score badge next to each name. Assessments are advice only: they never tag, create deals or send anything."
+  },
+  {
+    "id": "user-guide/ai-business-assistant-knowledge-access-admins",
+    "title": "AI business assistant: Knowledge access (admins)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- AI Agents → Knowledge: each source has Visible to (agents and above, or admins only) and Use in customer replies. Customer-facing text (Draft, suggested replies, auto-reply, flow AI replies) uses only sources marked for customer replies and visible to agents. Admin-only sources are never used for customers. Existing and uploaded sources start as visible to agents and used in customer replies."
+  },
+  {
+    "id": "user-guide/ai-business-assistant-business-insights",
+    "title": "AI business assistant: Business insights",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Analytics → AI insights (agents and above): pick an insight (conversation volume, response times, agent workload, campaign funnel, flow outcomes, template delivery, AI performance, commerce sales) and a period. The numbers come from the same reports as the Analytics page; a short written summary is added, by AI when it is available and every number it quotes matches the data, otherwise from a template. Each insight shows its data range, when it was read, how much of the period it covers, caveats, how certain it is, and a link to the report. Up to three insights can be waiting at once."
+  },
+  {
+    "id": "user-guide/ai-business-assistant-ai-quality-admins",
+    "title": "AI business assistant: AI quality (admins)",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Below the switches, AI quality shows the last 30 days: how many suggested replies were sent as written, edited, rejected or left unused, how much people changed them, summaries, route-to-staff items, which safety checks fired, how many assessments used AI vs keywords, and AI tokens used this month. It shows counts only, never message text."
+  },
+  {
+    "id": "user-guide/ai-business-assistant-data-kept",
+    "title": "AI business assistant: Data kept",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Suggested reply text is cleared after 30 days and the records removed after 180; old assessments are removed after 30 days (all after 180), insights after 90 days and AI usage records after 400 days."
+  },
+  {
+    "id": "user-guide/plans-usage-privacy-and-account-plan-usage",
+    "title": "Plans, usage, privacy and account: Plan & usage",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → Plan & usage shows each limit of your plan with its meter: contacts, connected integrations, messages sent this month, AI replies and tokens, members, flows, automations and more. Each finite limit says what happens when it is reached; How limits work explains it in full. Customers who message you are always added as contacts, even past the limit, and inbound messages, opt-outs and payment notifications always keep working.\n- Owners and admins get one notice (and an email when email is configured) at 80% and at 100% of a limit each month.\n- The subscription card explains what happens if a subscription ends or stays unpaid: the workspace moves to Free and nothing is deleted (extras are archived and come back on resubscribing). A plan's features and limits stay as they were when you subscribed, including at renewal."
+  },
+  {
+    "id": "user-guide/plans-usage-privacy-and-account-integration-health",
+    "title": "Plans, usage, privacy and account: Integration health",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → Meetings & shipping starts with the Integration health card: each connected integration with its state, last success, last error and a link to fix it."
+  },
+  {
+    "id": "user-guide/plans-usage-privacy-and-account-privacy-access",
+    "title": "Plans, usage, privacy and account: Privacy & access",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- Settings → Privacy & access:\n  - Export workspace data (owners and admins): a zip of your workspace's records, ready to download for 7 days. Needs a two-step code if you use two-step sign-in.\n  - Support access (owners and admins): approve, shorten, deny or revoke a Bodhinox support request, or give access to a named support email. Support then sees statuses, counts and error codes only, never message text or contact details, and every view is in your audit log.\n  - Leave workspace (everyone except the owner), Create another workspace, Delete workspace (owner; sending stops at once and the workspace is kept for 30 days, during which you can cancel) and Delete my account.\n- When new terms of service are published, a banner asks you to accept them; you can choose Later."
+  },
+  {
+    "id": "user-guide/plans-usage-privacy-and-account-getting-started-and-help",
+    "title": "Plans, usage, privacy and account: Getting started and help",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "- The dashboard shows a Get started checklist (connect WhatsApp, add a contact, create a template, a flow or automation, invite a teammate) until every step is done or you dismiss it.\n- Help pages are at /help; the ? link under Plan & usage opens the billing section."
+  },
+  {
+    "id": "user-guide/other-functionality-and-where-to-go-next",
+    "title": "Other functionality and where to go next",
+    "guide": "Bodhinox Connect: user guide",
+    "body": "Inbox: use quick replies from Settings, send permitted text/media/templates or interactive choices, assign conversations, mark status/unread, and deliberately pause/resume bot handoff. Contacts: edit profile, tags, custom fields and notes. Settings: profile, password/security/MFA, appearance, browser notifications, account/team, WhatsApp, templates, quick replies, fields/tags, deals/currency and API keys. Integrations: public scoped API keys, outbound signed webhooks and an MCP API client are implemented for later integrations; use minimal scopes and test delivery. Live updates: authenticated server-sent events refresh the UI, while a separate worker handles durable jobs.\n\nAn end-to-end pilot in sensible order is: configure email and create the owner → (optional) enable MFA → invite one agent → connect Meta's test sender and webhook → receive/reply to one message → add/tag the contact → create and move a deal → activate one keyword Flow → inspect run logs → test one Automation → connect/test AI in Playground → submit/approve one template → send a one-recipient broadcast. Only then repeat with a real business number after Meta eligibility and policy checks.\n\nFor implementation detail and feature acceptance boundaries, see the functionality matrix, README, Railway runbook, and integration plan."
+  },
+  {
+    "id": "agent-knowledge-base/give-the-agent-business-knowledge",
+    "title": "Give the agent business knowledge",
+    "guide": "Give the agent business knowledge",
+    "body": "1. Open AI Agents → Setup → Knowledge base → Add document.\n2. Enter a clear title and approved business facts. Use question-and-answer pairs\n   for FAQs, and separate documents for policies, products, prices, and services.\n3. Click Save document. Saving creates searchable text chunks immediately.\n4. Open Playground and ask a question covered by the document. Check the\n   answer before relying on it for customer replies.\n\nThe saved text is retrieved and included as reference in each relevant agent\nrequest. This is retrieval-augmented generation, not model retraining. The same\nretrieval path is used by Playground, Inbox drafts, and automatic replies.\nEditing a document rebuilds its searchable chunks; no model training job is\nneeded. Keep business instructions/personality in **Business context &\ninstructions**, and factual reference material in the Knowledge base.\n\nWith the current OpenRouter setup, keyword search works without any extra API\nkey. Include likely customer questions and product names in FAQs because this\nmode matches words rather than meaning. An optional OpenAI embeddings key\nenables semantic retrieval; adding an OpenRouter chat key alone does not create\nembeddings. Reindex existing documents after adding an embeddings key.\n\nUse only accurate, approved information. Do not include passwords, API keys, or\nunnecessary customer details. The model receives the relevant retrieved excerpts\nthrough the configured provider. When the knowledge does not cover a question,\nthe existing agent can hand off to a person instead of inventing an answer.\n\nIf a save reports an indexing warning, the document exists but its index may\nneed attention. An embeddings failure retains keyword-search chunks; a storage\nfailure may require retrying the document edit or reindexing."
+  },
+  {
+    "id": "agent-knowledge-base/understand-replies-and-response-time",
+    "title": "Understand replies and response time",
+    "guide": "Give the agent business knowledge",
+    "body": "Each Playground reply shows the selected model, number of retrieved knowledge\nexcerpts, and time spent retrieving knowledge versus waiting for the model.\nZero excerpts means no matching document was found for that question; the agent\ncan still use its business instructions and conversation context, or hand off.\nOpenRouter calls request low reasoning effort for concise support replies.\nFree-provider congestion can still cause delays. Errors stay visible and retain\nthe question so it can be retried; the app never switches to a paid model."
+  },
+  {
+    "id": "agent-knowledge-base/use-ai-in-the-inbox",
+    "title": "Use AI in the Inbox",
+    "guide": "Give the agent business knowledge",
+    "body": "AI uses the current conversation, including button/list prompt text and customer\nreplies. Automatic replies require the assistant and auto-reply switches to be\nenabled, an active 24-hour customer window, and an unassigned, unpaused chat.\nHuman-owned chats show why AI is waiting. Resume AI explicitly releases the\nhuman assignment and pause for the next eligible customer message; it does not\nsend an old message again.\n\nUnrelated requests, unsupported business questions, and explicit requests for a\nperson hand off instead of receiving a general-knowledge answer. Matched flows\nand automations retain priority over AI.\n\nTo let AI answer unexpected typed questions while a flow is waiting for a menu\nbutton/list tap, select AI as that flow's unknown-reply fallback. Supported\nquestions can be answered without changing the menu position or captured data;\nthe customer can still tap the original option afterward. Existing fallback\npolicies remain unchanged until this option is selected. Text collection nodes\nkeep their existing input-validation behavior."
+  },
+  {
+    "id": "quick-reply-actions/quick-reply-media-and-actions",
+    "title": "Quick reply media and actions",
+    "guide": "Quick reply media and actions",
+    "body": "In Settings → Quick replies, create or edit an Interactive reply. Choose Text,\nImage, Video, Location, or File in Media. Upload attachments through the existing\naccount media storage, or enter a supported URL. For Location, enter coordinates\nand an optional name and address. The preview shows the resulting messages.\n\nEnable Advanced to configure each reply button's action:\n\n- Reply only: keep the existing reply ID behavior.\n- Link: enter an HTTP(S) URL. WhatsApp supports one link button in this message;\n  it cannot be mixed with other reply buttons.\n- Automation: select an active automation in this workspace.\n- Flow: select an active flow in this workspace.\n\nSave the quick reply and select it from the Inbox's existing quick reply picker.\nA customer tap on an Automation or Flow button runs the selected workflow. These\nbuttons hand control back from a manually paused bot. An already active flow is\nnot replaced. Inactive or deleted destinations cannot be selected or sent; an\nolder sent button whose destination is unavailable will not start another bot.\n\nImage, video, and file attachments replace a reply-button message's text header.\nWhatsApp requires locations, and media attached to a list, to be sent as a\nseparate message before the interactive prompt. The preview shows this order.\nExisting WhatsApp service-window and media size/type rules still apply.\n\nNo new environment variables or database migrations are required. The web and\nworker services must both run this release. Existing account media storage and\nWhatsApp credentials remain required.\n\nWorkflow actions use an opaque per-send button ID and the exact parent message,\naccount, and conversation. The existing durable inbound checkpoints prevent\nreprocessing the same customer event. Link buttons open a URL and do not produce\nan automation callback."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/whatsapp-connection-troubleshooting",
+    "title": "WhatsApp connection troubleshooting",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Settings → WhatsApp connection talks to the Meta Graph API in a fixed\norder when you click Save Configuration. When one of those calls\nfails, Bodhinox Connect now tells you which call failed, which field to check,\nand gives you the Meta error code and trace id to quote to Meta support\n(issue #505). This page lists the common causes and the exact text\nBodhinox Connect shows for each."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/what-save-configuration-does",
+    "title": "What Save Configuration does",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Step (shown in the error details) · Meta call · Proves\n(before any Meta call) · — · Phone Number ID and WABA ID are digit strings\nverify_number · GET /{phone_number_id} · the token can read the number\nwaba_phone_numbers · GET /{waba_id}/phone_numbers · the number really lives under that WABA\nregister · POST /{phone_number_id}/register (only when a PIN is entered) · the number is registered with the Cloud API for inbound webhooks\nsubscribe_waba · POST /{waba_id}/subscribed_apps · the WABA is subscribed to your Meta App, so webhooks are delivered\n\nThe first four failures stop the save; nothing is written until the\ncause is fixed. A register failure still saves the credentials (so\nyou can retry with only the PIN) and shows the reason in the\nRegistration status banner.\n\nTest API Connection re-runs verify_number with the stored token\nand, when a WABA ID is on file, reads GET /{waba_id}/subscribed_apps\nand reports whether the WABA is subscribed to an app. Valid\ncredentials plus an unsubscribed WABA is exactly the \"connected but no\nmessages arrive\" state."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/reading-the-error-details",
+    "title": "Reading the error details",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Under the actionable message, small muted text shows:\n\nStep: verify_number · Meta error code: 190/463 · Trace ID: AbCdEf...\nMeta said: Error validating access token: Session has expired ...\n\n* Step — the row in the table above.\n* Meta error code — code/subcode from Meta's envelope. The\n  Cloud API error code reference\n  documents every value.\n* Trace ID — Meta's fbtrace_id. Meta support can look up the\n  request with it; quote it together with the code.\n\nThe HTTP status also tells you who has to act: 400 means the fix\nis on the settings form (token, ids, PIN); 502 means Meta has to\nchange something (rate limit, restriction, outage)."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-phone-number-id-is-not-an-id",
+    "title": "Common causes and what Bodhinox Connect shows: Phone Number ID is not an id",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Cause: the phone number (+1 555 ...) or a display name was pasted\ninstead of the numeric id.\n\nPhone Number ID must contain only digits — it is the numeric id shown\nunder Meta → WhatsApp → API Setup, not the phone number itself.\n\nThe same check runs for the WABA ID:\n\nWhatsApp Business Account ID must contain only digits — copy it from\nMeta → WhatsApp → API Setup."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-access-token-expired-or-invalid-co",
+    "title": "Common causes and what Bodhinox Connect shows: Access token expired or invalid (code 190)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Cause: the 24-hour temporary token from the API Setup page was used,\nor a System User token was revoked / reset.\n\nThe access token has expired. Temporary tokens from the API Setup\npage expire after 24 hours. Generate a permanent token in Meta\nBusiness Settings → System Users → Generate token, with the\nwhatsapp_business_management and whatsapp_business_messaging\npermissions, and paste it into Permanent Access Token.\n\n(The first sentence varies with the subcode: \"has been invalidated\" for\n460/467, \"Meta rejected the access token as invalid\" otherwise.)"
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-token-lacks-permissions-code-10-20",
+    "title": "Common causes and what Bodhinox Connect shows: Token lacks permissions (code 10, 200–299)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Cause: the System User token was generated without\nwhatsapp_business_management / whatsapp_business_messaging, or the\nSystem User was never assigned to the WABA.\n\nThe access token is not allowed to perform this action (subscribing\nthe WhatsApp Business Account to the app). Its System User needs the\nwhatsapp_business_management and whatsapp_business_messaging\npermissions AND must be assigned to this WhatsApp Business Account\n(Business Settings → System Users → Add assets → WhatsApp accounts).\nThen generate a new token.\n\nCode 131005 (access denied) gets a similar message naming the id that\nwas refused."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-wrong-phone-number-id-or-waba-id-c",
+    "title": "Common causes and what Bodhinox Connect shows: Wrong Phone Number ID or WABA ID (code 100 \"Unsupported get request\", code 33)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Cause: the id is mistyped, or it belongs to a different Business\nportfolio than the one the token was generated in.\n\nMeta cannot find Phone Number ID 1234567890, or the business that\nowns the access token does not own it. Copy the Phone Number ID\nexactly from Meta → WhatsApp → API Setup and check the token was\ngenerated inside the same Business portfolio.\n\nWhen the failing step is WABA-scoped the message names the\nWhatsApp Business Account ID instead."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-phone-number-is-under-a-different-",
+    "title": "Common causes and what Bodhinox Connect shows: Phone number is under a different WABA",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Cause: both ids are valid, but the WABA you typed does not own the\nnumber. Before #505 this saved fine and subscribed the wrong WABA — the\nwebhook simply never fired.\n\nPhone Number ID 111 does not belong to WhatsApp Business Account 999.\nMeta lists these numbers under it: +1 555-0100 (222), +1 555-0200\n(333). Check both values in Meta → WhatsApp → API Setup: the WABA ID\nshown there must be the one that lists this phone number."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-number-not-registered-with-the-clo",
+    "title": "Common causes and what Bodhinox Connect shows: Number not registered with the Cloud API (code 133010)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "This phone number is not registered with the WhatsApp Cloud API yet.\nEnter the two-step verification PIN below and save again so Bodhinox Connect can\nregister it (POST /register)."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-wrong-two-step-pin-codes-133005-13",
+    "title": "Common causes and what Bodhinox Connect shows: Wrong two-step PIN (codes 133005, 136025)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "The two-step verification PIN is wrong. Use the 6-digit PIN set in\nWhatsApp Manager → Phone numbers → Two-step verification (or reset it\nthere), then save again.\n\nToo many wrong guesses (133008 / 133009) lock attempts for a while:\n\nMeta has temporarily locked PIN attempts for this number after too\nmany wrong guesses. Wait a while before saving again with the correct\nPIN."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-account-restricted-by-meta-code-13",
+    "title": "Common causes and what Bodhinox Connect shows: Account restricted by Meta (code 131031, 368)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Nothing in Bodhinox Connect fixes this — it is a Meta policy or verification\nstate.\n\nMeta has restricted or locked this WhatsApp Business Account, so\nnothing in Bodhinox Connect can connect it. Open Meta Business Manager → Account\nquality (or WhatsApp Manager → Overview) to see the restriction and\nappeal it."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-rate-limited-codes-4-17-32-613-800",
+    "title": "Common causes and what Bodhinox Connect shows: Rate limited (codes 4, 17, 32, 613, 80007, 130429, …)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Meta is rate-limiting this app or WhatsApp Business Account right\nnow. Nothing needs changing — wait a few minutes and try again."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-temporary-meta-side-failure-codes-",
+    "title": "Common causes and what Bodhinox Connect shows: Temporary Meta-side failure (codes 1, 2, 131000, 133004, 133016)",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Meta returned a temporary error while reading the phone number (code\n131000). Retry in a minute; if it keeps happening, check\nmetastatus.com and quote the trace id to Meta support."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/common-causes-and-what-bodhinox-connect-shows-anything-else",
+    "title": "Common causes and what Bodhinox Connect shows: Anything else",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "Unknown codes keep Meta's own words plus the trace id:\n\nMeta returned an error while registering the phone number (code\n12345/6): . Trace id AbCdEf.\n\nIf the server cannot reach graph.facebook.com at all:\n\nCould not reach the Meta Graph API while reading the phone number:\nfetch failed. Check that this server has outbound internet access to\ngraph.facebook.com and try again."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/credentials-valid-but-no-messages-arrive",
+    "title": "Credentials valid, but no messages arrive",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "1. Click Test API Connection. If it says *\"The WhatsApp Business\n   Account is not subscribed to this app\"*, re-enter the token and save\n   again — the save subscribes the WABA.\n2. Check the Registration status banner. Not registered means\n   /register never succeeded for this number; enter the two-step PIN\n   and save.\n3. Click Verify with Meta for a per-check breakdown\n   (phone_metadata_ok, waba_subscribed_to_app,\n   locally_marked_registered).\n4. Confirm the webhook itself: in the Meta App → WhatsApp →\n   Configuration, the callback URL must be https:///api/whatsapp/webhook,\n   the verify token must match the one saved here, and the messages\n   field must be subscribed. META_APP_SECRET in the server\n   environment must be that app's secret, or every delivery is\n   rejected with a 401 before Bodhinox Connect looks at it."
+  },
+  {
+    "id": "whatsapp-connection-troubleshooting/where-the-mapping-lives",
+    "title": "Where the mapping lives",
+    "guide": "WhatsApp connection troubleshooting",
+    "body": "* src/lib/whatsapp/meta-error-explain.ts — code → explanation, field,\n  and 400/502 side. Pure and unit-tested; add new codes there.\n* src/lib/whatsapp/waba-pairing.ts — id format check and the\n  phone-under-WABA check.\n* src/app/api/whatsapp/config/route.ts — the connect flow. Every\n  Meta failure returns `{ error, meta: { code, subcode, fbtrace_id,\n  step, field, message } }`."
+  }
+]

@@ -15,6 +15,7 @@ import { AnnouncementBanner } from '@/components/layout/announcement-banner';
 import { TrialBanner } from '@/components/settings/billing/trial-notice';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
+import { KhagaSupport } from '@/components/support/khaga-support';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { TitleTooltips } from '@/components/ui/title-tooltips';
 import { FeatureLocked } from '@/components/billing/feature-locked';
@@ -114,6 +115,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : <FeatureLocked feature={pageLock.feature} />}
         </main>
       </div>
+      {/* Khaga Support: the help and support messenger on the right edge of every page. */}
+      <KhagaSupport />
     </div>
   );
 }

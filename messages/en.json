@@ -17489,6 +17489,7 @@
     "nav": {
       "overview": "Overview",
       "tenants": "Subscribers",
+      "supportInbox": "Support inbox",
       "plans": "Plans & prices",
       "billing": "Billing reconciliation",
       "health": "Integration health",
@@ -18755,6 +18756,62 @@
       "failed": "Could not export. Try again.",
       "rateLimited": "Too many exports. Try again in a few minutes.",
       "truncated": "The file has the newest 10,000 workspaces. Narrow the filters to export the rest."
+    },
+    "supportInbox": {
+      "title": "Support inbox",
+      "description": "Questions members handed to a person from Khaga Support. Replies appear in their messenger.",
+      "filterLabel": "Show",
+      "filters": {
+        "waiting": "Waiting",
+        "open": "Open",
+        "resolved": "Resolved",
+        "all": "All"
+      },
+      "loadFailed": "Could not load the support inbox.",
+      "empty": "Nothing here",
+      "emptyBody": "Conversations members hand to a person appear here.",
+      "listLabel": "Support conversations",
+      "unread": "Unread",
+      "status": {
+        "bot": "With Khaga",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "unknownMember": "Former member",
+      "lastAuthor": {
+        "member": "member wrote last",
+        "khaga": "Khaga answered last",
+        "staff": "team replied last"
+      },
+      "threadLabel": "Conversation",
+      "pick": "Choose a conversation to read it.",
+      "loading": "Loading…",
+      "reopen": "Reopen",
+      "resolve": "Mark resolved",
+      "author": {
+        "member": "Member",
+        "khaga": "Khaga",
+        "staff": "Team"
+      },
+      "notice": {
+        "no_answer": "Khaga: not in the help.",
+        "unavailable": "Khaga: could not answer (AI unavailable or limited).",
+        "handed_off": "Member asked for a person."
+      },
+      "annotations": "Page notes",
+      "replyLabel": "Reply",
+      "replyPlaceholder": "Write a reply the member will see…",
+      "send": "Send reply",
+      "sent": "Reply sent.",
+      "resolvedDone": "Marked resolved.",
+      "reopenedDone": "Reopened.",
+      "errors": {
+        "invalid": "Check the reply and try again.",
+        "unknown_conversation": "This conversation no longer exists.",
+        "invalid_support_message": "A reply needs 1 to 4,000 characters.",
+        "invalid_support_status": "That status is not allowed.",
+        "failed": "Something went wrong. Try again."
+      }
     }
   },
   "Marketing": {
@@ -21762,6 +21819,91 @@
     "chartTokens": "AI tokens",
     "chartKnowledge": "Knowledge indexing",
     "byModel": "By model"
+  },
+  "KhagaSupport": {
+    "askKhaga": "Ask Khaga",
+    "title": "Khaga Support",
+    "open": "Khaga Support",
+    "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
+    "close": "Close",
+    "tabsLabel": "Khaga Support",
+    "tabs": {
+      "home": "Home",
+      "messages": "Messages"
+    },
+    "status": {
+      "withKhaga": "Khaga",
+      "withTeam": "With the team",
+      "resolved": "Resolved"
+    },
+    "unread": "New reply",
+    "notice": {
+      "no_answer": "I could not find this in the Bodhinox help. Tap “Talk to a person” and the team will help.",
+      "unavailable": "I cannot answer right now. These help articles may help, or tap “Talk to a person”.",
+      "handed_off": "I have passed this to the Bodhinox team. They reply here, usually within one business day."
+    },
+    "greeting": "Hi {name} 👋",
+    "greetingAnonymous": "Hi there 👋",
+    "headline": "How can we help?",
+    "recent": "Recent message",
+    "ask": "Ask a question",
+    "askHint": "Khaga AI answers first, and the team can help",
+    "searchLabel": "Search for help",
+    "searchPlaceholder": "Search for help",
+    "searchFailed": "Search is not working right now. Try again.",
+    "searchEmpty": "No help articles match. Try other words, or ask a question.",
+    "annotate": "Annotate this page",
+    "annotateHint": "Click anything on the page to pin a note to it.",
+    "notes": "{count, plural, one {# note} other {# notes}}",
+    "clearAll": "Clear all",
+    "thisPage": "This page",
+    "remove": "Remove note",
+    "copy": "Copy report",
+    "copied": "Copied",
+    "copyFailed": "Could not copy the report.",
+    "sendNotes": "Send to support",
+    "reportHeading": "Khaga Support report",
+    "loadFailed": "Could not load. Check your connection.",
+    "retry": "Try again",
+    "loading": "Loading…",
+    "noMessages": "No messages yet",
+    "noMessagesHint": "Questions you ask Khaga and the team appear here.",
+    "author": {
+      "member": "You",
+      "khaga": "Khaga",
+      "staff": "Bodhinox team"
+    },
+    "attachedNotes": "{count, plural, one {# page note attached} other {# page notes attached}}",
+    "articles": "Help articles",
+    "back": "Back",
+    "newConversation": "New question",
+    "teamReplies": "The Bodhinox team replies here",
+    "khagaReplies": "Khaga AI answers from the Bodhinox help",
+    "resolve": "Mark resolved",
+    "intro": "Hi, I am Khaga. Ask me anything about using Bodhinox. If I cannot help, the team can.",
+    "thinking": "Khaga is looking in the help…",
+    "handoff": "Talk to a person",
+    "resolvedHint": "Resolved. Write again to reopen it.",
+    "sendFailed": "Your message was not sent. Send it again.",
+    "actionFailed": "That did not work. Try again.",
+    "attachNotes": "{count, plural, one {Attach my # page note} other {Attach my # page notes}}",
+    "placeholderKhaga": "Ask Khaga a question…",
+    "placeholderTeam": "Write to the team…",
+    "messageLabel": "Message",
+    "send": "Send",
+    "teammateThread": "A teammate started this conversation. Only they can reply.",
+    "help": "Help",
+    "stillNeedHelp": "Still need help? Ask a question",
+    "removeHint": "Click to remove",
+    "removeNumbered": "Remove note {number}",
+    "notePlaceholder": "What is wrong here?",
+    "noteLabel": "Note",
+    "writing": "Write what is wrong",
+    "pickHint": "Click anything to add a note",
+    "full": "You have the most notes allowed. Send or clear them first.",
+    "done": "Done",
+    "cancel": "Cancel",
+    "save": "Save note"
   },
   "AutomationKeywords": {
     "title": "Keywords",
