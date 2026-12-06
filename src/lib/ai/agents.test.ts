@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AgentError, AGENT_NAME_MAX, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
+  AgentError, AGENT_NAME_MAX, parseQuickReplies, toAgent, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
   type AgentChoice,
 } from './agents'
 import type { AgentProfile } from './agent-profile'
@@ -137,5 +137,42 @@ describe('copyName', () => {
   it('stays within the name limit', () => {
     const long = 'x'.repeat(AGENT_NAME_MAX)
     expect(copyName(long, []).length).toBeLessThanOrEqual(AGENT_NAME_MAX)
+  })
+})
+
+describe('Instagram quick replies (agent input)', () => {
+  const parse = (list: unknown) => parseAgentInput({ instagram_quick_replies: list }, false).instagram_quick_replies
+
+  it('trims each title and keeps up to 3', () => {
+    expect(parse(['  See   prices ', 'Book a visit', 'Talk to us'])).toEqual(['See prices', 'Book a visit', 'Talk to us'])
+    expect(parse([])).toEqual([])
+    // 20 characters is Meta's limit; an emoji counts once.
+    expect(parse(['x'.repeat(20), '😀'.repeat(20)])).toEqual(['x'.repeat(20), '😀'.repeat(20)])
+  })
+
+  it.each([
+    ['more than 3', ['a', 'b', 'c', 'd']],
+    ['an empty title', ['a', '   ']],
+    ['a title over 20 characters', ['x'.repeat(21)]],
+    ['two titles that are the same', ['Prices', ' prices ']],
+    ['a non-string title', [1]],
+    ['a payload object (the operator writes titles only)', [{ title: 'a', payload: 'x' }]],
+    ['not a list', 'Prices'],
+  ])('refuses %s', (_label, list) => {
+    expect(() => parse(list)).toThrow(AgentError)
+  })
+
+  it('reads a stored list defensively', () => {
+    expect(parseQuickReplies(['A', 'B'])).toEqual(['A', 'B'])
+    expect(parseQuickReplies(null)).toEqual([])
+    expect(parseQuickReplies(['a', 'b', 'c', 'd'])).toEqual([])
+    expect(legacyAgent(null).instagram_quick_replies).toEqual([])
+    const row = {
+      id: 'a', name: 'Maya', role: 'sales', instructions: 'x', tone: null, channels: ['instagram'], hours_mode: 'always',
+      hours_from: null, hours_to: null, handoff_rules: {}, enabled: true, is_default: false, position: 0,
+      created_at: new Date(0), updated_at: new Date(0),
+    }
+    expect(toAgent(row, null).instagram_quick_replies).toEqual([])
+    expect(toAgent({ ...row, instagram_quick_replies: ['Prices'] }, null).instagram_quick_replies).toEqual(['Prices'])
   })
 })

@@ -7283,7 +7283,7 @@
         "no_messages": "Nada que responder",
         "rate_limited": "Demasiadas respuestas de IA a la vez",
         "rate_limited_retry": "Demasiadas respuestas de IA a la vez; lo reintentará en un minuto",
-        "media_only": "Foto, nota de voz o ubicación que la IA no puede leer",
+        "media_only": "Foto, nota de voz, ubicación, contenido compartido o reacción a una historia que la IA no puede leer",
         "plan_ai_limit": "Créditos de IA del plan agotados",
         "slot_lost": "Otra respuesta ocupó el último turno",
         "claim_failed": "No se pudo reservar un turno de respuesta",
@@ -20539,6 +20539,13 @@
         "filled": "Listo. Revísalo y créalo.",
         "name": "Asistente de {role}",
         "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
+      },
+      "igQuickReplies": {
+        "legend": "Respuestas rápidas en Instagram",
+        "hint": "Hasta 3 botones debajo de cada respuesta de la IA en Instagram. Cuando un cliente toca uno, la IA lo lee como su mensaje.",
+        "label": "Botón {n}",
+        "placeholder": "Por ejemplo, Ver precios",
+        "error": "Cada botón necesita su propio texto de 20 caracteres o menos."
       }
     },
     "test": {

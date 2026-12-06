@@ -127,3 +127,25 @@ export function drainWhatsAppReceipts(receiptIds: string[]) {
   });
   if (result.status !== 0) throw new Error(`WhatsApp drain failed: ${(result.stderr || result.stdout || '').slice(-2000)}`);
 }
+
+/**
+ * Delivers one Instagram DM to `accountIgId` and runs the jobs it queues (the
+ * inbound actions and the AI burst job) in a child process with test-only
+ * Instagram settings, since the dev server and end-to-end runs keep Instagram
+ * off and have no worker. Meta is never called (e2e/drain-instagram-ai.ts).
+ */
+export function drainInstagramDm(input: { accountId: string; accountIgId: string; customerIgsid: string; text: string }) {
+  const root = process.cwd();
+  const env = {
+    ...process.env,
+    INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'e2e-only-instagram-secret',
+    INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'e2e-only-verify',
+    // instagramConfig() needs an app address for its redirect; this run's dev server.
+    APP_URL: process.env.APP_URL || `http://localhost:${process.env.E2E_PORT || '3100'}`,
+    // The model is the dev server's local OpenAI-compatible stub (scripts/e2e-server.cjs).
+    AI_PROVIDER_ALLOWED_PRIVATE_HOSTS: '127.0.0.1',
+  };
+  const result = spawnSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'e2e/drain-instagram-ai.ts'),
+    input.accountId, input.accountIgId, input.customerIgsid, input.text], { cwd: root, env, encoding: 'utf8', timeout: 90_000 });
+  if (result.status !== 0) throw new Error(`Instagram drain failed: ${(result.stderr || result.stdout || '').slice(-2000)}`);
+}

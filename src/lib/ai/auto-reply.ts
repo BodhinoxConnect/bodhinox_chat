@@ -5,7 +5,7 @@ import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
-import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
+import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
@@ -37,13 +37,19 @@ import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { enqueueJob } from '@/lib/jobs/queue'
+import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
 /** Deferred retries per inbound before it is left for a person, as before. */
 export const MAX_RATE_LIMIT_RETRIES = 5
-/** Customer message types the agent can read; media and locations after a text never supersede it. */
-const AI_READABLE_TYPES = ['text', 'interactive', 'template']
+/**
+ * Customer message types the agent can read; media and locations after a text never supersede it.
+ * story_reply (Instagram): only a typed reply counts; an emoji reaction to a story never supersedes a text.
+ */
+const AI_READABLE_TYPES = ['text', 'interactive', 'template', 'story_reply']
+const readableRow = (row: { content_type?: string | null; content_text?: string | null }) =>
+  row.content_type !== 'story_reply' || isTypedStoryReply(row.content_type, row.content_text)
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -133,9 +139,17 @@ export async function dispatchInboundToAiReply(
     const conversation = await readConversation()
     if (!conversation || (!inboundMessageId && observedCustomerTimestamp && conversation.last_customer_message_at !== observedCustomerTimestamp)) return null
     if (inboundMessageId) {
-      const { data: latest, error } = await db.from('messages').select('message_id')
+      type Row = { message_id: string | null; content_type?: string | null; content_text?: string | null }
+      const newest = () => db.from('messages').select('message_id, content_type, content_text')
         .eq('conversation_id', conversationId).eq('sender_type', 'customer').in('content_type', AI_READABLE_TYPES)
-        .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false }).limit(1).maybeSingle()
+        .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
+      let { data: latest, error } = await newest().limit(1).maybeSingle() as { data: Row | null; error: unknown }
+      if (!error && latest && !readableRow(latest)) {
+        // An emoji reaction to a story is newest: the newest readable message among the last few decides.
+        const recent = await newest().limit(5) as { data: Row[] | null; error: unknown }
+        error = recent.error
+        latest = (recent.data ?? []).find(readableRow) ?? null
+      }
       if (error || latest?.message_id !== inboundMessageId) return null
     }
     return conversation
@@ -180,6 +194,21 @@ export async function dispatchInboundToAiReply(
     try {
       const stillOwned = async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') }
       await stillOwned()
+      if (instagramSend) {
+        // Instagram: the same window and account checks as a reply. A refusal
+        // (window closed, account gone) is a skip with its reason code.
+        let prepared: PreparedInstagramAiReply
+        try {
+          prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, AI_HOLDING_MESSAGE)
+        } catch (error) {
+          const code = instagramSend.instagramRefusalCode(error)
+          if (!code) throw error
+          console.info('[ai auto-reply] holding message skipped', { reason: code })
+          return
+        }
+        await instagramSend.sendInstagramAiReply(prepared, { beforeSend: stillOwned })
+        return
+      }
       await engineSendText({
         accountId, userId: configOwnerUserId, conversationId, contactId,
         text: AI_HOLDING_MESSAGE, aiGenerated: true, beforeSend: stillOwned,
@@ -189,6 +218,8 @@ export async function dispatchInboundToAiReply(
     }
   }
   let instagramSend: typeof import('./instagram-send') | null = null
+  // The thread's Instagram target once the account and window were checked (for the typing indicator).
+  let instagramReady: Awaited<ReturnType<typeof import('./instagram-send').assertInstagramAiReady>> | null = null
 
   try {
     const config = await loadAiConfig(db, accountId)
@@ -255,7 +286,7 @@ export async function dispatchInboundToAiReply(
       // Loaded only for Instagram threads, so the WhatsApp path's module graph is unchanged.
       instagramSend = await import('./instagram-send')
       try {
-        await instagramSend.assertInstagramAiReady(accountId, conversationId)
+        instagramReady = await instagramSend.assertInstagramAiReady(accountId, conversationId)
       } catch (error) {
         const code = instagramSend.instagramRefusalCode(error)
         if (!code) throw error
@@ -283,7 +314,7 @@ export async function dispatchInboundToAiReply(
     // wait. A message arriving meanwhile queues its own job, and eligible()
     // drops this one then, so the newest message answers every turn since the
     // last reply. A failed enqueue answers now, as before.
-    if (args.waitForBurst && !instagram && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
+    if (args.waitForBurst && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
@@ -389,6 +420,8 @@ export async function dispatchInboundToAiReply(
     if (inboundMessageId && !instagram) {
       await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
     }
+    // Instagram: "typing..." once, fire and forget (short timeout, no retry, never fails the reply).
+    if (instagramSend && instagramReady) void instagramSend.sendInstagramAiTyping(instagramReady)
 
     // Stage 5 (5G): the workspace's Instagram goals. With none set (the
     // default) nothing changes. Lead details in this message are captured
@@ -452,6 +485,7 @@ export async function dispatchInboundToAiReply(
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
+      channel: instagram ? 'instagram' : 'whatsapp',
     })
 
     // Personal data in customer messages is masked before it leaves for the provider.
@@ -498,9 +532,10 @@ export async function dispatchInboundToAiReply(
       threshold: autoReplyThreshold(rules?.confidence_threshold ?? 0, retrieval),
     })
     event.confidence = confidence.score
-    // Chat-ready text: one copy of a repeated answer, and WhatsApp's own
-    // formatting instead of markdown (guards below then check the final text).
-    let text = instagram ? dedupeRepeatedReply(confidence.text) : toWhatsAppText(confidence.text)
+    // Chat-ready text: one copy of a repeated answer, and the channel's own
+    // formatting instead of markdown: WhatsApp's marks, or plain text on
+    // Instagram (guards below then check the final text).
+    let text = instagram ? toInstagramText(confidence.text) : toWhatsAppText(confidence.text)
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
     // The question the agent could not answer goes to the Learnings list
@@ -582,7 +617,9 @@ export async function dispatchInboundToAiReply(
       // before the send (a refusal is a certain "not sent").
       let prepared: PreparedInstagramAiReply
       try {
-        prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text)
+        // The answering agent's own buttons ride on the answer; never on a holding or handoff message.
+        prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text,
+          { quickReplies: agent?.instagram_quick_replies ?? [] })
       } catch (error) {
         const code = instagramSend.instagramRefusalCode(error)
         if (!code) throw error
@@ -609,11 +646,11 @@ export async function dispatchInboundToAiReply(
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
-    // The model failed (provider down, bad key, timeout) on a WhatsApp chat the
-    // AI owns: the customer is not left in silence. One holding message (no
-    // reply was sent or started, so it never follows an uncertain send), then
-    // the chat goes to a person.
-    if (modelFailed && !instagram) {
+    // The model failed (provider down, bad key, timeout) on a chat the AI owns
+    // (WhatsApp or Instagram): the customer is not left in silence. One holding
+    // message (no reply was sent or started, so it never follows an uncertain
+    // send), then the chat goes to a person.
+    if (modelFailed) {
       await sendHoldingMessage()
       try {
         await pauseForHuman('AI agent handed off: the AI reply failed and the customer was told the team will reply. A human should review the latest customer message.', handoffAgentId)

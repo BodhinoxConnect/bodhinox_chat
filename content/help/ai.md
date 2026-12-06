@@ -11,6 +11,16 @@ The current **Agents** page configures an **account-level AI assistant**, not a 
 
 Bodhinox AI needs no credentials from you; your own provider's key is stored encrypted and never shown again. The model can only answer accurately from material you provide and approve.
 
+### Quick replies on Instagram
+
+An agent that answers on Instagram can show up to 3 buttons under each of its answers, for example **See prices**, **Book a visit** and **Talk to us**.
+
+1. Open **AI → Agents**, choose **Edit** on the agent, and fill in **Quick replies on Instagram**. Each button needs its own text of 20 characters or fewer. Leave a box empty for fewer buttons.
+2. Save. The buttons appear under that agent's next Instagram answers. They never appear on WhatsApp, on the "the team will reply" message, or when the chat is handed to a person.
+3. When a customer taps a button, it counts as the customer typing that text: the AI answers it like any other message.
+
+While the AI is writing an Instagram answer, the customer sees "typing...". If Instagram does not show it, the answer still goes.
+
 ## AI business assistant
 
 The assistant helps your team; it never acts on its own. Summaries, suggested replies, assessments and insights are shown to members, and nothing reaches a customer until a member reviews it and presses Send. It never marks a payment, attendance or delivery as confirmed, never gives medical advice, and routes health questions to qualified staff. (AI auto-reply and the flow AI reply step, which already existed, still send without review; they now hand health questions and unsafe answers to staff instead.)

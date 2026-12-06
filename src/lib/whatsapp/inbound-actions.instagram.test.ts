@@ -92,10 +92,25 @@ describe('Instagram inbound pipeline', () => {
     expect(h.routeStaff).toHaveBeenCalledWith({ accountId: ID, conversationId: ID, contactId: ID, configOwnerUserId: ID, text: expect.any(String) });
     expect(h.autoLabel).toHaveBeenCalledWith(ID, ID);
     expect(h.ai).toHaveBeenCalledWith({ accountId: ID, conversationId: ID, contactId: ID, configOwnerUserId: ID,
-      inboundMessageId: 'mid.in-1', inboundRowId: ID, routingChecked: true, requireHandoffOnUnavailable: false });
+      inboundMessageId: 'mid.in-1', inboundRowId: ID, routingChecked: true, requireHandoffOnUnavailable: false, waitForBurst: true });
     expect(h.away).toHaveBeenCalledWith({ accountId: ID, userId: ID, conversationId: ID, contactId: ID, messageId: ID });
     // A typed message lets a parked menu reserve it for the AI, as on WhatsApp.
     expect(h.resume).toHaveBeenCalledWith(expect.objectContaining({ channel: 'instagram', reserveMenuTextForAi: true }));
+  });
+
+  it('lets the AI wait for the rest of a burst: its job then owns the away message, also on a replay', async () => {
+    h.ai.mockResolvedValueOnce('deferred');
+    await processInboundActions(message());
+    expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
+    expect(h.lifecycle).toHaveBeenCalledTimes(1);
+    expect(h.calls).not.toContain('away_message');
+    // A re-leased job reads the stored "deferred" outcome and still leaves the away message to the burst job.
+    h.calls = [];
+    await processInboundActions(message());
+    expect(h.ai).toHaveBeenCalledTimes(1);
+    expect(h.calls).toContain('ai_reply');
+    expect(h.calls).not.toContain('away_message');
+    expect(h.away).not.toHaveBeenCalled();
   });
 
   it('sends the webhooks only to Instagram endpoints, with Instagram ids and never a WhatsApp id', async () => {

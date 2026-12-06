@@ -1,6 +1,7 @@
 import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
 import { aiContextMessageLimit } from './defaults'
+import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 
 interface DbMessage {
   sender_type: 'customer' | 'agent' | 'bot'
@@ -10,6 +11,8 @@ interface DbMessage {
 }
 
 const MAX_MESSAGE_CHARACTERS = 4000
+/** Tells the model the customer is answering one of the business's Instagram stories (it cannot see the story). */
+export const STORY_REPLY_PREFIX = '[Reply to our Instagram story] '
 const MAX_CONTEXT_MESSAGES = 50
 
 function record(value: unknown): Record<string, unknown> {
@@ -19,8 +22,13 @@ function record(value: unknown): Record<string, unknown> {
 
 /** Read only customer-visible labels; never serialize actions, IDs or media. */
 function visibleText(message: DbMessage): string {
-  if (message.content_type && !['text', 'interactive', 'interactive_reply', 'template'].includes(message.content_type)) return ''
   const text = typeof message.content_text === 'string' ? message.content_text.trim() : ''
+  // An Instagram story reply the customer typed words into; an emoji reaction to a story is left out.
+  if (message.content_type === 'story_reply') {
+    return message.sender_type === 'customer' && isTypedStoryReply(message.content_type, text)
+      ? `${STORY_REPLY_PREFIX}${text}`.slice(0, MAX_MESSAGE_CHARACTERS) : ''
+  }
+  if (message.content_type && !['text', 'interactive', 'interactive_reply', 'template'].includes(message.content_type)) return ''
   if (message.sender_type === 'customer' || message.content_type !== 'interactive') return text.slice(0, MAX_MESSAGE_CHARACTERS)
   const payload = record(message.interactive_payload)
   const parts: string[] = []

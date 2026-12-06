@@ -7283,7 +7283,7 @@
         "no_messages": "응답할 내용 없음",
         "rate_limited": "동시에 너무 많은 AI 응답",
         "rate_limited_retry": "동시에 너무 많은 AI 응답, 1분 후 다시 시도합니다",
-        "media_only": "AI가 읽을 수 없는 사진, 음성 메시지 또는 위치",
+        "media_only": "AI가 읽을 수 없는 사진, 음성 메시지, 위치, 공유 또는 스토리 반응",
         "plan_ai_limit": "요금제의 AI 크레딧 소진",
         "slot_lost": "다른 응답이 마지막 슬롯을 사용함",
         "claim_failed": "응답 슬롯을 예약하지 못함",
@@ -20539,6 +20539,13 @@
         "filled": "채웠습니다. 검토 후 만드세요.",
         "name": "{role} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
+      },
+      "igQuickReplies": {
+        "legend": "Instagram 빠른 답장",
+        "hint": "Instagram에서 AI 답변마다 아래에 버튼을 3개까지 표시합니다. 고객이 버튼을 누르면 AI가 고객의 메시지로 읽습니다.",
+        "label": "버튼 {n}",
+        "placeholder": "예: 가격 보기",
+        "error": "버튼마다 서로 다른 20자 이하의 문구가 필요합니다."
       }
     },
     "test": {
