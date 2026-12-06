@@ -50,6 +50,8 @@ import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, typ
 import { liveCommentMatches } from '@/lib/flows/triggers';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { normalizeInboundRef } from './ref-links';
+import { isEmojiOnly } from './ai-readable';
+import { queueEchoPauseCheck } from './echo-pause';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
 
@@ -106,14 +108,7 @@ const httpsUrl = (value: unknown): string | null =>
 const mid = (value: unknown): string | null =>
   typeof value === 'string' && value.length >= 1 && value.length <= 240 && /^[\x21-\x7e]+$/.test(value) ? value : null;
 
-/** Text made only of emoji (a story reaction): at least one pictograph, no letters or digits, short. */
-export function isEmojiOnly(text: string | null): boolean {
-  if (!text) return false;
-  const trimmed = text.trim();
-  return trimmed.length > 0 && trimmed.length <= 32 && /\p{Extended_Pictographic}/u.test(trimmed) &&
-    !/[\p{L}\p{N}]/u.test(trimmed.replace(/\p{Extended_Pictographic}/gu, '')) &&
-    /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\s]+$/u.test(trimmed);
-}
+export { isEmojiOnly } from './ai-readable';
 
 function eventDate(value: unknown, now: Date): Date {
   const ms = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : NaN;
@@ -510,7 +505,8 @@ async function storeCustomerMessage(owner: Owner, auditUserId: string,
 /**
  * A message the business sent from the Instagram app: stored as an agent
  * message (deduped by mid, so our own sends are a no-op). Never creates a
- * contact or conversation, and never counts as a customer message.
+ * contact or conversation, and never counts as a customer message. A newly
+ * stored echo queues the app-reply pause check (echo-pause.ts).
  */
 async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo' }>): Promise<void> {
   await tenant(owner.accountId, async (tx) => {
@@ -523,6 +519,7 @@ async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo
     if (!conversation) return;
     let inserted = 0;
     let preview: string | null = null;
+    let firstNew: string | null = null;
     for (const item of event.items) {
       const rows = await tx.$executeRaw(Prisma.sql`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
         content_text,media_url,message_id,status,created_at,interactive_reply_id,interactive_payload)
@@ -532,10 +529,14 @@ async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo
       if (rows) {
         inserted += rows;
         preview ??= item.text || `[${item.contentType}]`;
+        firstNew ??= item.messageId;
       }
     }
     if (inserted) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview},last_message_at=now(),updated_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${conversation.id}::uuid`;
+    // A new echo row may be a person replying from the Instagram app: checked shortly, once our own
+    // senders have claimed their rows (echo-pause.ts). A replayed webhook inserts nothing and queues nothing.
+    if (firstNew) await queueEchoPauseCheck(tx, owner.accountId, conversation.id, firstNew);
   });
 }
 
