@@ -200,38 +200,35 @@ button:not(:disabled), a { touch-action: manipulation; }
   .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
 
-/* Khaga Support launcher: a small dark orb with a slowly turning AI-colour ring and a soft glow
-   behind it (Khaga's orange into pink, violet and blue). Hover brightens the glow; motion stops
-   for people who ask for reduced motion. */
-@property --khaga-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.khaga-orb-ring,
+/* Khaga Support launcher: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
+   behind it. The petals turn slowly and faster on hover; the eyes blink, and look around on hover;
+   it rises in once. Motion stops for reduced-motion users. */
+.khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .khaga-orb-glow {
   position: absolute;
-  inset: 0;
+  inset: 8px;
   border-radius: 9999px;
-  background: conic-gradient(from var(--khaga-turn), #f28a24, #ff5e8a, #8b5cf6, #3b82f6, #22c3ee, #f28a24);
-  animation: khaga-turn 6s linear infinite;
+  background: radial-gradient(circle, rgb(255 170 60 / 0.9), rgb(242 138 36 / 0.45) 55%, transparent 72%);
+  filter: blur(8px);
+  opacity: 0.45;
   pointer-events: none;
-}
-.khaga-orb-ring {
-  padding: 1.5px;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-.khaga-orb-glow {
-  inset: -3px;
-  filter: blur(10px);
-  opacity: 0.38;
+  animation: khaga-breathe 4s ease-in-out infinite;
   transition: opacity 300ms ease-out, inset 300ms ease-out;
 }
-.khaga-orb:hover .khaga-orb-glow,
-.khaga-orb:focus-visible .khaga-orb-glow { opacity: 0.7; inset: -5px; }
-.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.22; }
-@keyframes khaga-turn { to { --khaga-turn: 360deg; } }
-/* The launcher arrives once: rises and fades in. */
-.khaga-orb { animation: khaga-orb-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(8px) scale(0.9); } }
+.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: 2px; opacity: 0.8; animation-play-state: paused; }
+.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
+.khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
+.khaga-orb:hover .khaga-sun-petals { animation-duration: 6s; }
+.khaga-sun-eyes { transform-origin: 24px 24px; animation: khaga-blink 5s ease-in-out infinite; transition: opacity 200ms ease-out; }
+.khaga-orb:hover .khaga-sun-eyes { animation: khaga-look 1.6s ease-in-out infinite; }
+.khaga-sun-chevron { transition: opacity 200ms ease-out, transform 250ms ease-out; }
+.khaga-sun-hide { opacity: 0; }
+path.khaga-sun-hide { transform: translateY(-1.5px); }
+@keyframes khaga-sun-turn { to { transform: rotate(360deg); } }
+@keyframes khaga-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+@keyframes khaga-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+@keyframes khaga-look { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(10px) scale(0.85); } }
 @media (prefers-reduced-motion: reduce) {
-  .khaga-orb, .khaga-orb-ring, .khaga-orb-glow { animation: none; }
+  .khaga-orb, .khaga-orb-glow, .khaga-sun-petals, .khaga-sun-eyes, .khaga-orb:hover .khaga-sun-eyes { animation: none; }
 }

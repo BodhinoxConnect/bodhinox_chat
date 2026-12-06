@@ -18,12 +18,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
-  ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, Copy, Home, MessageSquareText, MousePointerClick, Paperclip, Search, Send,
+  ArrowLeft, BookOpen, Check, ChevronRight, Copy, Home, MessageSquareText, MousePointerClick, Paperclip, Search, Send,
   Trash2, UserRound, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
+import { KhagaSun3D } from "./khaga-sun-3d";
 import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
 import {
@@ -139,32 +140,17 @@ export function KhagaSupport() {
         onClick={() => (open ? close() : (setView({ kind: "home" }), setOpen(true)))}
         data-testid="khaga-launcher"
         className={cn(
-          // A small dark orb in the bottom corner with a turning AI-colour ring (studio.css .khaga-orb):
-          // it rises in, its glow brightens on hover, and it becomes a close chevron while the panel is open.
-          "khaga-orb group fixed right-4 bottom-4 z-[51] size-12 rounded-full sm:right-5 sm:bottom-5",
-          "transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+          // The Khaga sun in 3D in the bottom corner (khaga-sun-3d.tsx, studio.css .khaga-orb): it rises
+          // in, glows warmly, turns faster on hover, and its eyes become a chevron while the panel is open.
+          "khaga-orb group fixed right-3 bottom-3 z-[51] grid size-[60px] place-items-center rounded-full sm:right-4 sm:bottom-4",
+          "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none",
           FOCUS,
           open && "max-sm:hidden",
           annotating && "hidden",
         )}
       >
         <span aria-hidden className="khaga-orb-glow" />
-        <span aria-hidden className="khaga-orb-ring" />
-        <span className="absolute inset-[1.5px] grid place-items-center rounded-full bg-[#161618]">
-          <KhagaIcon
-            className={cn(
-              "col-start-1 row-start-1 size-8 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
-              open ? "scale-75 opacity-0" : "scale-100 opacity-100",
-            )}
-          />
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "col-start-1 row-start-1 size-5 text-white transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
-              open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
-            )}
-          />
-        </span>
+        <KhagaSun3D open={open} className="relative size-[52px]" />
         {/* "Ask Khaga" slides out to the left on hover (mouse only; never while open). */}
         {!open && (
           <span aria-hidden className={cn(
@@ -197,7 +183,7 @@ export function KhagaSupport() {
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            "inset-0 sm:inset-auto sm:right-5 sm:bottom-[84px] sm:h-[min(640px,calc(100dvh-104px))] sm:w-[380px] sm:rounded-3xl",
+            "inset-0 sm:inset-auto sm:right-5 sm:bottom-[88px] sm:h-[min(640px,calc(100dvh-108px))] sm:w-[380px] sm:rounded-3xl",
             "animate-in fade-in-0 duration-200 ease-out sm:origin-bottom-right sm:zoom-in-90 sm:slide-in-from-bottom-3 motion-reduce:animate-none",
             "sm:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] sm:ring-1 sm:ring-black/[0.06] dark:sm:ring-white/10",
           )}
