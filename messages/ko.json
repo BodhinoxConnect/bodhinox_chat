@@ -21747,6 +21747,7 @@
     "byModel": "모델별"
   },
   "KhagaSupport": {
+    "askKhaga": "Khaga에게 물어보기",
     "title": "Khaga 지원",
     "open": "Khaga 지원",
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",

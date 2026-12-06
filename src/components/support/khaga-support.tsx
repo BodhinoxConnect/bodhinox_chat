@@ -126,6 +126,27 @@ export function KhagaSupport() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
+  // Khaga's eyes follow the pointer, a few pixels at most (one frame per move; off for reduced motion).
+  useEffect(() => {
+    const el = launcherRef.current;
+    if (!el || open || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2);
+        const dy = e.clientY - (r.top + r.height / 2);
+        const d = Math.hypot(dx, dy) || 1;
+        const reach = Math.min(1, d / 160);
+        el.style.setProperty("--khaga-x", `${((dx / d) * 3 * reach).toFixed(2)}px`);
+        el.style.setProperty("--khaga-y", `${((dy / d) * 2.5 * reach).toFixed(2)}px`);
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("pointermove", onMove); };
+  }, [open]);
+
   const startAnnotating = () => { setOpen(false); setAnnotating(true); };
 
   return (
@@ -136,36 +157,42 @@ export function KhagaSupport() {
         {...{ [OWN]: "" }}
         aria-label={unread ? t("openUnread", { count: unread }) : t("open")}
         aria-expanded={open}
-        title={t("open")}
         onClick={() => (open ? close() : (setView({ kind: "home" }), setOpen(true)))}
         data-testid="khaga-launcher"
+        data-unread={unread > 0 ? "" : undefined}
         className={cn(
-          // A small dark orb in the bottom corner with a turning AI-colour ring (studio.css .khaga-orb):
-          // it rises in, its glow brightens on hover, and it becomes a close chevron while the panel is open.
+          // A small orb in the bottom corner with a slim turning AI-colour ring (studio.css .khaga-orb):
+          // frosted white in light mode, near-black in dark. It rises in, "Ask Khaga" slides out on
+          // hover, and it becomes a close chevron while the panel is open.
           "khaga-orb group fixed right-4 bottom-4 z-[51] size-12 rounded-full sm:right-5 sm:bottom-5",
-          "transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+          "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-[1.04] active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
           FOCUS,
           open && "max-sm:hidden",
           annotating && "hidden",
         )}
       >
         <span aria-hidden className="khaga-orb-glow" />
-        <span aria-hidden className="khaga-orb-ring" />
-        <span className="absolute inset-[1.5px] grid place-items-center rounded-full bg-[#161618]">
-          <KhagaIcon
-            className={cn(
-              "col-start-1 row-start-1 size-8 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
-              open ? "scale-75 opacity-0" : "scale-100 opacity-100",
-            )}
-          />
+        <span aria-hidden className="khaga-orb-core" />
+        <span className="absolute inset-0 grid place-items-center">
+          <span aria-hidden className={cn("khaga-orb-eyes col-start-1 row-start-1", open && "opacity-0")}><span /><span /></span>
           <ChevronDown
             aria-hidden
             className={cn(
-              "col-start-1 row-start-1 size-5 text-white transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none",
-              open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
+              "col-start-1 row-start-1 size-5 text-white drop-shadow-[0_1px_2px_rgb(90_20_0/0.4)] transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+              open ? "translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0",
             )}
           />
         </span>
+        {/* "Ask Khaga" slides out to the left on hover (mouse only; never while open). */}
+        {!open && (
+          <span aria-hidden className={cn(
+            "pointer-events-none absolute top-1/2 right-[calc(100%+10px)] -translate-y-1/2 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold",
+            "bg-white/90 text-foreground shadow-[0_6px_18px_-6px_rgb(0_0_0/0.25)] ring-1 ring-black/[0.06] backdrop-blur-xl dark:bg-[#1c1c1e]/95 dark:ring-white/10",
+            "translate-x-2 opacity-0 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-0 group-hover:opacity-100 pointer-coarse:hidden motion-reduce:transition-none",
+          )}>
+            {t("askKhaga")}
+          </span>
+        )}
         {!open && (unread > 0 || notes.length > 0) && (
           <span
             data-testid="khaga-unread"
@@ -173,8 +200,7 @@ export function KhagaSupport() {
               "animate-in zoom-in-0 duration-300",
               unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground")}
           >
-            {unread > 0 && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-red-500/60 [animation-iteration-count:3] motion-reduce:hidden" />}
-            <span className="relative">{unread > 0 ? unread : notes.length}</span>
+                        <span className="relative">{unread > 0 ? unread : notes.length}</span>
           </span>
         )}
       </button>
