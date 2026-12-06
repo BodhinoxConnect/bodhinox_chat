@@ -21,7 +21,7 @@ describe('notification filters', () => {
     expect(kind('template_rejected')).toEqual(['alerts']);
     expect(kind('webhook_disabled')).toEqual(['alerts']);
     expect(matchesFilter(note({ type: 'billing' }), 'all')).toBe(true);
-    expect(matchesFilter(note({ read_at: null }), 'unread')).toBe(true);
+    expect(matchesFilter(note({ read_at: undefined }), 'unread')).toBe(true);
     expect(matchesFilter(note({ read_at: new Date().toISOString() }), 'unread')).toBe(false);
   });
 });
