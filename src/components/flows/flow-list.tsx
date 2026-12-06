@@ -16,7 +16,9 @@ import {
   Split,
   Folder,
   FolderInput,
+  FolderOpen,
   FolderPlus,
+  Layers,
   MoreHorizontal,
   RotateCcw,
   FileText,
@@ -687,6 +689,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
     // ManyChat's Trash: deleted flows that were live wait here and can be restored.
     ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
   ];
+  // The folder column has its own menus on desktop; on a phone the picked folder is renamed or deleted from More.
+  const pickedFolder = foldersOn && canCreate ? folders.find((folder) => folder.id === folderFilter) : undefined;
 
   const list = (
     // Laid out like the Inbox: a slim filter bar under the app header (the header's tabs name the page),
@@ -725,6 +729,22 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                     label={value === "all" ? t("allChannels") : tChannelName(value)} />
                 ))}
               </div>
+            )}
+            {foldersOn && folders.length > 0 && (
+              <span className="shrink-0 xl:hidden">
+                <OptionSelect
+                  size="sm"
+                  aria-label={tFolders("filterLabel")}
+                  value={folderFilter}
+                  onValueChange={setFolderFilter}
+                  className={cn(FILTER_SELECT, folderFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
+                  options={[
+                    { value: "all", label: tFolders("all") },
+                    { value: "none", label: tFolders("noFolder") },
+                    ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+                  ]}
+                />
+              </span>
             )}
             <OptionSelect
               size="sm"
@@ -765,6 +785,18 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                   {action.label}
                 </DropdownMenuItem>
               ))}
+              {pickedFolder && (
+                <>
+                  <DropdownMenuItem className="xl:hidden" onClick={() => setFolderDialog({ mode: "rename", folder: pickedFolder })}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    {tFolders("rename")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="xl:hidden" variant="destructive" onClick={() => void deleteFolder(pickedFolder)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {tFolders("delete")}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -779,6 +811,19 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         </GatedButton>
       </div>
 
+      <div className="flex min-h-0 flex-1">
+      {foldersOn && !empty && (
+        <FolderColumn
+          folders={folders}
+          active={folderFilter}
+          onPick={setFolderFilter}
+          canEdit={canCreate}
+          onNew={() => setFolderDialog({ mode: "create" })}
+          onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
+          onDelete={(folder) => void deleteFolder(folder)}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
       {empty ? (
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
@@ -790,43 +835,6 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
               <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
               <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
             </div>
-          )}
-
-          {foldersOn && (
-          <div role="group" aria-label={tFolders("filterLabel")} className="border-border flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2 sm:px-5">
-            <FolderChip active={folderFilter === "all"} onClick={() => setFolderFilter("all")} label={tFolders("all")} />
-            {folders.length > 0 && (
-              <FolderChip active={folderFilter === "none"} onClick={() => setFolderFilter("none")} label={tFolders("noFolder")} />
-            )}
-            {folders.map((folder) => (
-              <span key={folder.id} className="inline-flex items-center">
-                <FolderChip
-                  active={folderFilter === folder.id}
-                  onClick={() => setFolderFilter(folder.id)}
-                  label={folder.name}
-                  count={folder.flow_count}
-                  icon
-                />
-                {canCreate && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:opacity-50" aria-label={`${tRow("actions")}: ${folder.name}`}>
-                      <MoreHorizontal className="h-3.5 w-3.5" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuItem onClick={() => setFolderDialog({ mode: "rename", folder })}>
-                        <Pencil className="h-3.5 w-3.5" />
-                        {tFolders("rename")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => void deleteFolder(folder)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {tFolders("delete")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </span>
-            ))}
-          </div>
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
@@ -887,6 +895,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
           </div>
         </>
       )}
+      </div>
+      </div>
 
       <NewAutomationDialog
         open={createOpen && canCreate}
@@ -937,6 +947,75 @@ function StatusPill({ status, label }: { status: ItemStatus; label: string }) {
     <span data-status={status} className={cn("inline-flex w-fit shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS_TONE[status])}>
       {label}
     </span>
+  );
+}
+
+/** Folders as a slim column beside the list, like ManyChat's folders and the Inbox's views (desktop). */
+function FolderColumn({ folders, active, onPick, canEdit, onNew, onRename, onDelete }: {
+  folders: FolderRow[]; active: FolderFilter; onPick: (value: FolderFilter) => void; canEdit: boolean;
+  onNew: () => void; onRename: (folder: FolderRow) => void; onDelete: (folder: FolderRow) => void;
+}) {
+  const tFolders = useTranslations("Flows.folders");
+  const tRow = useTranslations("Flows.listRow");
+  const row = (isActive: boolean) => cn(
+    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+    isActive ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+  );
+  return (
+    <nav aria-label={tFolders("filterLabel")} className="border-border slim-scroll hidden w-[212px] shrink-0 flex-col overflow-y-auto border-r px-2 py-3 xl:flex">
+      <div className="mb-1 flex items-center justify-between pl-2.5">
+        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{tFolders("filterLabel")}</span>
+        {canEdit && (
+          <button type="button" onClick={onNew} aria-label={tFolders("new")} title={tFolders("new")}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      <ul className="flex flex-col gap-0.5">
+        <li>
+          <button type="button" aria-pressed={active === "all"} onClick={() => onPick("all")} className={row(active === "all")}>
+            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{tFolders("all")}</span>
+          </button>
+        </li>
+        {folders.length > 0 && (
+          <li>
+            <button type="button" aria-pressed={active === "none"} onClick={() => onPick("none")} className={row(active === "none")}>
+              <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{tFolders("noFolder")}</span>
+            </button>
+          </li>
+        )}
+        {folders.map((folder) => (
+          <li key={folder.id} className="group/folder relative">
+            <button type="button" aria-pressed={active === folder.id} onClick={() => onPick(folder.id)} className={cn(row(active === folder.id), canEdit && "pr-8")}>
+              <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+              <span className={cn("tabular-nums text-[12px] opacity-70", canEdit && "group-hover/folder:opacity-0 group-focus-within/folder:opacity-0")}>{folder.flow_count}</span>
+            </button>
+            {canEdit && (
+              <DropdownMenu>
+                <DropdownMenuTrigger aria-label={`${tRow("actions")}: ${folder.name}`}
+                  className="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/folder:opacity-100 data-[popup-open]:opacity-100">
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onClick={() => onRename(folder)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    {tFolders("rename")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => onDelete(folder)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {tFolders("delete")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
