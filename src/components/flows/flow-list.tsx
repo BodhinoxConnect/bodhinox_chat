@@ -1008,15 +1008,15 @@ function StatusPill({ status, label }: { status: ItemStatus; label: string }) {
 }
 
 /** One of the rail's main rows: every automation, a channel (its badge), or Trash. */
-type RailEntry = { key: string; label: string; icon: LucideIcon | Channel; count?: number; selected: boolean; onPick: () => void };
+export type RailEntry = { key: string; label: string; icon: LucideIcon | Channel; count?: number; selected: boolean; onPick: () => void };
 
 /**
  * The automation rail, laid out like the Inbox's folder rail (desktop xl+): every automation, each
- * channel and Trash, then the channel's folders on one soft card. It folds to icons.
+ * channel and Trash, then the channel's folders on one soft card. It folds to icons. Keywords reuses it without folders.
  */
-function AutomationRail({ entries, folders, folderActive, onPickFolder, canEdit, onNew, onRename, onDelete }: {
-  entries: RailEntry[]; folders: FolderRow[] | null; folderActive: FolderFilter; onPickFolder: (value: FolderFilter) => void;
-  canEdit: boolean; onNew: () => void; onRename: (folder: FolderRow) => void; onDelete: (folder: FolderRow) => void;
+export function AutomationRail({ entries, folders = null, folderActive = "all", onPickFolder = () => {}, canEdit = false, onNew = () => {}, onRename = () => {}, onDelete = () => {} }: {
+  entries: RailEntry[]; folders?: FolderRow[] | null; folderActive?: FolderFilter; onPickFolder?: (value: FolderFilter) => void;
+  canEdit?: boolean; onNew?: () => void; onRename?: (folder: FolderRow) => void; onDelete?: (folder: FolderRow) => void;
 }) {
   const tFolders = useTranslations("Flows.folders");
   const tRow = useTranslations("Flows.listRow");

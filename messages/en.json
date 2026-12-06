@@ -21912,6 +21912,8 @@
     "save": "Save note"
   },
   "AutomationKeywords": {
+    "railAll": "All keywords",
+    "clashes": "Clashes",
     "title": "Keywords",
     "subtitle": "Every word that starts an automation, on both channels.",
     "new": "New keyword",

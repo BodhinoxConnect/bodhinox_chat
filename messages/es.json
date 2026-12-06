@@ -21912,6 +21912,8 @@
     "save": "Guardar nota"
   },
   "AutomationKeywords": {
+    "railAll": "Todas las palabras clave",
+    "clashes": "Conflictos",
     "title": "Palabras clave",
     "subtitle": "Cada palabra que inicia una automatización, en ambos canales.",
     "new": "Nueva palabra clave",

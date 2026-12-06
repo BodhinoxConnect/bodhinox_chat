@@ -44,9 +44,9 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Check every row's Set up / Edit target, the ⓘ tips and the section chevrons (read the handlers for rows that create things)
 
 ### Keywords (`keyword-list.tsx`)
-- [ ] Old layout (large title, boxed table, the whole page scrolls): Inbox shell with rail (All / WhatsApp / Instagram / Clashes), list search, sticky headings, soft rows, New keyword in the header
-- [ ] The clash chip and badge, and rule rows
-- [ ] New keyword dialog: Match as a tap-to-pick control; the same channel control as the other dialogs
+- [x] Old layout (large title, boxed table, the whole page scrolls): Inbox shell with rail (All / WhatsApp / Instagram / Clashes), list search, sticky headings, soft rows, New keyword in the header
+- [x] The clash chip and badge, and rule rows
+- [x] New keyword dialog: Match as a tap-to-pick control; the same channel control as the other dialogs
 
 ### Rule and sequence editors, logs (`/whatsapp/automations/:id`, sequence editor, automation logs)
 - [ ] Open, audit and restyle to match
@@ -58,7 +58,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Every step editor (message, question, actions, condition, AI, delay...) and the variable picker
 
 ## Shared pieces to build first
-- `AutomationRail`, plus the list shell (bar, sticky headings, soft rows), moved out of `flow-list.tsx` for Keywords and Basic to reuse
+- [x] `AutomationRail` exported (folders optional) and reused by Keywords; the list shell (bar, sticky headings, soft rows), moved out of `flow-list.tsx` for Keywords and Basic to reuse
 - One channel segmented control (with `ChannelGlyph`) for every dialog
 
 ## Checks for each change (memory: ui-checklist)

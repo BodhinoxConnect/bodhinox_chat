@@ -21912,6 +21912,8 @@
     "save": "메모 저장"
   },
   "AutomationKeywords": {
+    "railAll": "모든 키워드",
+    "clashes": "충돌",
     "title": "키워드",
     "subtitle": "두 채널에서 자동화를 시작하는 모든 단어입니다.",
     "new": "새 키워드",

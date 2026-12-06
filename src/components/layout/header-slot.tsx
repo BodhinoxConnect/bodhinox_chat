@@ -62,7 +62,7 @@ function subscribeActions(listener: () => void) {
 
 /** The automation lists (all automations, sequences, rules) get the actions slot. */
 export function hasHeaderActions(pathname: string): boolean {
-  return /^\/automation(\/(sequences|rules))?\/?$/.test(pathname);
+  return /^\/automation(\/(sequences|rules|keywords))?\/?$/.test(pathname);
 }
 
 /** The actions slot element; rendered by the header from lg, where the page portals into it. */
