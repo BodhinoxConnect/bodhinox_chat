@@ -4831,6 +4831,8 @@
       "needsPayments": "Conecte um provedor de pagamentos para adicionar um botão de compra."
     },
     "folders": {
+      "railCollapse": "Recolher pastas",
+      "railExpand": "Expandir pastas",
       "all": "Todas as automações",
       "new": "Nova pasta",
       "rename": "Renomear pasta",

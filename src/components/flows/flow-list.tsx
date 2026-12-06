@@ -16,6 +16,8 @@ import {
   Split,
   Folder,
   FolderInput,
+  ChevronsLeft,
+  ChevronsRight,
   FolderOpen,
   FolderPlus,
   Layers,
@@ -36,6 +38,7 @@ import { EmptyState as UiEmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
+import { RailTip } from "@/components/ui/rail-tip";
 import {
   Dialog,
   DialogContent,
@@ -957,12 +960,45 @@ function FolderColumn({ folders, active, onPick, canEdit, onNew, onRename, onDel
 }) {
   const tFolders = useTranslations("Flows.folders");
   const tRow = useTranslations("Flows.listRow");
+  const [collapsed, setCollapsed] = useFolderColumnCollapsed();
+  const toggle = "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary";
+  if (collapsed) {
+    const items = [
+      { key: "all" as FolderFilter, label: tFolders("all"), icon: Layers },
+      ...(folders.length > 0 ? [{ key: "none" as FolderFilter, label: tFolders("noFolder"), icon: FolderOpen }] : []),
+      ...folders.map((folder) => ({ key: folder.id as FolderFilter, label: `${folder.name} (${folder.flow_count})`, icon: Folder })),
+    ];
+    return (
+      // Folded: every folder stays one click away as an icon, its name in the tooltip.
+      <nav aria-label={tFolders("filterLabel")} data-folder-rail="collapsed" className="border-border hidden w-11 shrink-0 flex-col items-center border-r py-2 xl:flex">
+        <ul className="slim-scroll flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
+          {items.map((item) => (
+            <li key={item.key}>
+              <RailTip label={item.label}>
+                <button type="button" aria-pressed={active === item.key} aria-label={item.label} onClick={() => onPick(item.key)}
+                  className={cn("inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                    active === item.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                  <item.icon className="size-4" aria-hidden />
+                </button>
+              </RailTip>
+            </li>
+          ))}
+        </ul>
+        <RailTip label={tFolders("railExpand")}>
+          <button type="button" onClick={() => setCollapsed(false)} aria-label={tFolders("railExpand")} className={toggle}>
+            <ChevronsRight className="size-4" aria-hidden />
+          </button>
+        </RailTip>
+      </nav>
+    );
+  }
   const row = (isActive: boolean) => cn(
     "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
     isActive ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
   return (
-    <nav aria-label={tFolders("filterLabel")} className="border-border slim-scroll hidden w-[212px] shrink-0 flex-col overflow-y-auto border-r px-2 py-3 xl:flex">
+    <nav aria-label={tFolders("filterLabel")} data-folder-rail="" className="border-border hidden w-[212px] shrink-0 flex-col border-r xl:flex">
+      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3">
       <div className="mb-1 flex items-center justify-between pl-2.5">
         <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{tFolders("filterLabel")}</span>
         {canEdit && (
@@ -1015,8 +1051,38 @@ function FolderColumn({ folders, active, onPick, canEdit, onNew, onRename, onDel
           </li>
         ))}
       </ul>
+      </div>
+      <div className="border-border flex shrink-0 justify-end border-t px-2 py-1.5">
+        <button type="button" onClick={() => setCollapsed(true)} aria-label={tFolders("railCollapse")} title={tFolders("railCollapse")} className={toggle}>
+          <ChevronsLeft className="size-4" aria-hidden />
+        </button>
+      </div>
     </nav>
   );
+}
+
+const FOLDER_RAIL_KEY = "wacrm:automation:folder-rail-collapsed";
+
+/** The folder column's folded state, remembered in this browser; it starts open. */
+function useFolderColumnCollapsed(): [boolean, (next: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice is known only in the browser
+      setCollapsed(window.localStorage.getItem(FOLDER_RAIL_KEY) === "1");
+    } catch {
+      // Storage blocked: it stays open.
+    }
+  }, []);
+  const set = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(FOLDER_RAIL_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered; the choice still holds for this visit.
+    }
+  };
+  return [collapsed, set];
 }
 
 function FolderChip({ active, onClick, label, count, icon = false }: {

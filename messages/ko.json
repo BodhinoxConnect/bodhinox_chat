@@ -4831,6 +4831,8 @@
       "needsPayments": "구매 버튼을 추가하려면 결제 서비스를 연결하세요."
     },
     "folders": {
+      "railCollapse": "폴더 접기",
+      "railExpand": "폴더 펼치기",
       "all": "모든 자동화",
       "new": "새 폴더",
       "rename": "폴더 이름 변경",

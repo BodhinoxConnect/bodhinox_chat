@@ -4831,6 +4831,8 @@
       "needsPayments": "Connect a payment provider to add a buy button."
     },
     "folders": {
+      "railCollapse": "Collapse folders",
+      "railExpand": "Expand folders",
       "all": "All automations",
       "new": "New folder",
       "rename": "Rename folder",
