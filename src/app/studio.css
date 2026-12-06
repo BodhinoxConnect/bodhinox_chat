@@ -40,9 +40,10 @@ button:not(:disabled), a { touch-action: manipulation; }
   ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
   @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
 }
-.studio-main:has(> .studio-inbox) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
-.studio-main > .studio-inbox { flex: 1; height: auto; min-height: 0; margin: 0; }
-.studio-main > :not(.studio-inbox) { margin-inline: auto; max-width: 1440px; }
+.studio-main:has(> .studio-inbox), .studio-main:has(> .studio-fill) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+/* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
+.studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
+.studio-main > :not(.studio-inbox):not(.studio-fill) { margin-inline: auto; max-width: 1440px; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
