@@ -2835,9 +2835,9 @@
       "stepPlural": "{count} pasos",
       "noSteps": "No se registraron pasos.",
       "status": {
-        "success": "éxito",
-        "partial": "parcial",
-        "failed": "fallida"
+        "success": "Completada",
+        "partial": "Parcial",
+        "failed": "Fallida"
       },
       "back": "Atrás",
       "backAria": "Atrás"

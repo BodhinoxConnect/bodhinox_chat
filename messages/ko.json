@@ -2835,8 +2835,8 @@
       "stepPlural": "단계 {count}개",
       "noSteps": "기록된 단계가 없습니다.",
       "status": {
-        "success": "성공",
-        "partial": "부분 성공",
+        "success": "완료",
+        "partial": "일부 완료",
         "failed": "실패"
       },
       "back": "뒤로",

@@ -1,4 +1,6 @@
 'use client';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { authFetch } from '@/lib/auth/client';
 import {
   editConditionConfig,
@@ -1049,8 +1051,9 @@ export function AutomationBuilder({
         <span
           data-automation-channel={channel}
           title={tSection('locked')}
-          className="bg-muted text-muted-foreground hidden flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline"
+          className="bg-muted text-muted-foreground hidden flex-shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-1 text-xs font-medium sm:inline-flex"
         >
+          <ChannelGlyph channel={channel} />
           {tSection('runsOn', { channel: tChannels(channel) })}
         </span>
         <input
@@ -1085,7 +1088,7 @@ export function AutomationBuilder({
           <BuilderChannelContext.Provider value={channel}>
           <ResourcesProvider>
             <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="when">
-            <h2 className="text-muted-foreground mb-2 hidden w-80 text-xs font-semibold uppercase tracking-widest xl:block">{tQuick('whenColumn')}</h2>
+            <h2 className="text-foreground mb-2 hidden w-80 text-[13px] font-semibold xl:block">{tQuick('whenColumn')}</h2>
             <TriggerCard
               type={state.trigger_type}
               config={state.trigger_config}
@@ -1103,7 +1106,7 @@ export function AutomationBuilder({
             </section>
             <ArrowRight className="text-muted-foreground mt-12 hidden size-5 shrink-0 xl:block" aria-hidden />
             <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="perform">
-            <h2 className="text-muted-foreground mb-2 hidden w-80 text-xs font-semibold uppercase tracking-widest xl:block">{tQuick('performColumn')}</h2>
+            <h2 className="text-foreground mb-2 hidden w-80 text-[13px] font-semibold xl:block">{tQuick('performColumn')}</h2>
             <p className="text-muted-foreground mt-4 flex w-full max-w-[320px] items-center gap-0.5 text-sm font-medium sm:w-80 xl:mt-0">
               {tQuick('then', { count: state.steps.length })}
               {channel === 'instagram' && <InfoHint text={tSection('instagramWindowHint')} />}
@@ -1169,19 +1172,17 @@ function TriggerCard({
     // Card width: full on mobile, fixed 320px on sm+. The canvas wrapper
     // (max-w-2xl + px-4) keeps this tidy on tablet/desktop.
     <div className="z-10 w-full max-w-[320px] sm:w-80">
-      <div className="border-border bg-card rounded-xl border border-l-4 border-l-primary">
+      <div className="border-border bg-card rounded-2xl border shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
-          <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-[10px]">
-            <Zap className="h-4 w-4" />
-          </div>
+          <PanelIcon icon={Zap} tone="green" className="size-8 rounded-[10px] [&_svg]:size-4" />
           <div className="min-w-0 flex-1">
             {/* The rule's first words: "When" and what starts it, with its keywords as chips. */}
-            <div className="text-primary text-xs font-medium">
+            <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
               {tQuick('when')}
             </div>
             <TriggerSentence sentence={triggerSentence(type, config)} className="text-foreground text-sm font-medium" />
@@ -1775,10 +1776,7 @@ function StepRenderer({
     <>
       <div className={cn('z-10 flex min-w-0 flex-col', width)}>
         <div
-          className={cn(
-            'border-border bg-card rounded-xl border border-l-4',
-            meta.border
-          )}
+          className="border-border bg-card rounded-2xl border shadow-sm"
         >
           <button
             type="button"
@@ -1789,9 +1787,9 @@ function StepRenderer({
               className="text-muted-foreground h-4 w-4 flex-shrink-0"
               aria-hidden
             />
-            <div className="bg-muted text-muted-foreground flex h-8 w-8 items-center justify-center rounded-[10px]">
-              <Icon className="h-4 w-4" />
-            </div>
+            {/* Each kind keeps its colour (the old left bar's): actions blue, a condition amber, a wait grey. */}
+            <PanelIcon icon={Icon} tone={meta.border.includes('amber') ? 'amber' : meta.border === 'border-l-border' ? 'slate' : 'blue'}
+              className="size-8 rounded-[10px] [&_svg]:size-4" />
             <div className="min-w-0 flex-1">
               <div className="text-muted-foreground text-xs font-medium">
                 {isCondition

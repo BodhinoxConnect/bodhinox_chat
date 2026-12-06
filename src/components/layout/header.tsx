@@ -37,7 +37,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   // Automation lists: one bar — tabs beside the title, the list's search and New at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);
   // Every Automation tab keeps the tabs in the same place, so they don't jump between tabs.
-  const tabsLeft = !showMenuToggle && /^\/automation(\/|$)/.test(pathname);
+  // (the lists, and a rule's or sequence's own pages, which sit in the Automation section too).
+  const tabsLeft = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">

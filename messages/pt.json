@@ -2835,9 +2835,9 @@
       "stepPlural": "{count} etapas",
       "noSteps": "Nenhuma etapa registrada.",
       "status": {
-        "success": "sucesso",
-        "partial": "parcial",
-        "failed": "falhou"
+        "success": "Concluída",
+        "partial": "Parcial",
+        "failed": "Falhou"
       },
       "back": "Voltar",
       "backAria": "Voltar"
