@@ -4976,7 +4976,10 @@
         "questions": "Perguntas",
         "shop": "Loja",
         "other": "Outros"
-      }
+      },
+      "messageTile": "Mensagem do {channel}",
+      "messageTileAny": "Mensagem",
+      "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…"
     },
     "testMode": {
       "menu": "Modo de teste",

@@ -4976,7 +4976,10 @@
         "questions": "질문",
         "shop": "쇼핑",
         "other": "기타"
-      }
+      },
+      "messageTile": "{channel} 메시지",
+      "messageTileAny": "메시지",
+      "messageTileHint": "{count}가지: 텍스트, 버튼, 미디어, 질문, 상점…"
     },
     "testMode": {
       "menu": "테스트 모드",

@@ -168,7 +168,7 @@ interface NodeData extends Record<string, unknown> {
   stat?: NodeStat | null;
 }
 
-const NODE_WIDTH = 260;
+const NODE_WIDTH = 280;
 /** Room the "When…" card keeps to the left of the first step. */
 const WHEN_GAP = 340;
 // Best-effort default; actual height varies by summary length but
@@ -240,7 +240,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         } as React.CSSProperties
       }
       className={cn(
-        'flow-studio-card bg-card relative w-[260px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color]',
+        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left shadow-[0_2px_10px_-4px_rgb(0_0_0/0.12)] transition-[box-shadow,border-color]',
         selected
           ? 'border-[var(--nc)]'
           : 'border-border hover:border-[var(--nc-ring)]',
@@ -282,7 +282,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         )}
       </div>
       {body && (
-        <div className="flow-studio-message mt-3 break-words rounded-xl border border-border bg-background px-3 py-2.5 text-xs leading-relaxed text-foreground">
+        <div className="flow-studio-message mt-3 break-words rounded-2xl rounded-tl-md bg-muted px-3 py-2.5 text-xs leading-relaxed text-foreground">
           {typeof node.config.header_text === 'string' && node.config.header_text && <p className="mb-1 whitespace-pre-wrap font-semibold">{node.config.header_text}</p>}
           <p className="line-clamp-5 whitespace-pre-wrap">{body}</p>
           {typeof node.config.footer_text === 'string' && node.config.footer_text && <p className="mt-2 whitespace-pre-wrap text-[10px] text-muted-foreground">{node.config.footer_text}</p>}
@@ -298,11 +298,11 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
       {STATS_STEPS.has(node.node_type) && <NodeStatsLine stat={stat} />}
 
       {isMultiSlot && (
-        <div className="border-border mt-2.5 flex flex-col gap-1 border-t pt-2.5">
+        <div className="mt-1.5 flex flex-col gap-1" data-slot-list>
           {slots.map((slot) => (
             <div
               key={slot.id}
-              className="text-primary relative flex items-center justify-between gap-2 rounded-lg border border-border bg-primary-soft px-2 py-2 text-[11px] font-medium"
+              className="text-primary relative flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 py-2 text-[11.5px] font-medium"
             >
               <span className="truncate" title={PORT_LABELS[slot.id] ? t(PORT_LABELS[slot.id]) : slot.label}>
                 {PORT_LABELS[slot.id] ? t(PORT_LABELS[slot.id]) : slot.label}
@@ -318,7 +318,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
                 // sits flush with the right edge of the card instead
                 // of floating at vertical center. The negative offset
                 // matches the card's px-3 + the handle's own radius.
-                className="!bg-card !relative !top-auto !right-auto !h-2.5 !w-2.5 !translate-x-[14px] !transform-none !border-2"
+                className="!bg-card !absolute !top-1/2 !right-0 !h-2.5 !w-2.5 !-translate-y-1/2 !translate-x-[22px] !border-2"
               />
             </div>
           ))}
@@ -489,6 +489,9 @@ function FlowCanvasInner() {
   const foldedStartNext = foldedStart ? ((foldedStart.config as { next_node_key?: string | null }).next_node_key || null) : null;
   /** The step the When… card leads to on the canvas. */
   const firstStepId = foldedStart ? foldedStartNext : entryNodeId;
+  // ManyChat opens a flow at full size on its trigger and first step, not zoomed out to fit
+  // everything (Fit in the toolbar still shows the whole flow). Taken once, on the first render.
+  const [openOn] = useState(() => [{ id: WHEN_NODE_ID }, { id: firstStepId ?? FIRST_STEP_NODE_ID }]);
   /** Points the When… card at `target` (or nowhere): the Start step's next step, else the flow's entry. */
   const setFirstStep = useCallback((target: string | null) => {
     if (foldedStart) {
@@ -1053,7 +1056,7 @@ function FlowCanvasInner() {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.25, maxZoom: 1, minZoom: 0.6, nodes: openOn }}
           proOptions={{ hideAttribution: true }}
           onNodesChange={handleNodesChange}
           onNodeDragStop={handleNodeDragStop}
