@@ -19620,6 +19620,14 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "contacts_columns",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "contacts_columns jsonb CONSTRAINT member_preferences_contacts_columns_check CHECK (contacts_columns IS NULL OR (jsonb_typeof(contacts_columns) = 'array' AND jsonb_array_length(contacts_columns) <= 32 AND pg_column_size(contacts_columns) <= 1024))"
       }
     ],
     "push_subscriptions": [
