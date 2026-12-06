@@ -5005,7 +5005,8 @@
       },
       "messageTile": "Mensagem do {channel}",
       "messageTileAny": "Mensagem",
-      "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…"
+      "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…",
+      "insertStep": "Adicionar um passo aqui"
     },
     "testMode": {
       "menu": "Modo de teste",

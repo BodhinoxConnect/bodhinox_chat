@@ -209,3 +209,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
+
+/* Flow canvas (premium pass): the line colour and the canvas surface, light then dark. */
+.flow-studio { --flow-edge: #b9c0cc; --flow-surface: #f6f7f9; --flow-dot: #d5dae2; }
+:is(.dark, [data-mode="dark"]) .flow-studio { --flow-edge: #565e6c; --flow-surface: #0c0d10; --flow-dot: #262a31; }

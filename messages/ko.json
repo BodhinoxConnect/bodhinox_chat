@@ -5005,7 +5005,8 @@
       },
       "messageTile": "{channel} 메시지",
       "messageTileAny": "메시지",
-      "messageTileHint": "{count}가지: 텍스트, 버튼, 미디어, 질문, 상점…"
+      "messageTileHint": "{count}가지: 텍스트, 버튼, 미디어, 질문, 상점…",
+      "insertStep": "여기에 단계 추가"
     },
     "testMode": {
       "menu": "테스트 모드",

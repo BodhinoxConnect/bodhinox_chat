@@ -5005,7 +5005,8 @@
       },
       "messageTile": "{channel} message",
       "messageTileAny": "Message",
-      "messageTileHint": "{count} kinds: text, buttons, media, questions, shop…"
+      "messageTileHint": "{count} kinds: text, buttons, media, questions, shop…",
+      "insertStep": "Add a step here"
     },
     "testMode": {
       "menu": "Test mode",

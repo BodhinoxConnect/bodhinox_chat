@@ -59,7 +59,7 @@ import {
   BackgroundVariant,
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
   Handle,
   MiniMap,
   MarkerType,
@@ -91,7 +91,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useWorkspaceCapabilities } from './palette';
-import { canvasNodeDimensions } from './canvas-layout';
+import { canvasNodeDimensions, orderChildrenBySlot } from './canvas-layout';
 import {
   applyEdgeConnection,
   deriveCanvasEdges,
@@ -368,13 +368,20 @@ interface EdgeActions {
   hoveredId: string | null;
   hover: (id: string | null) => void;
   clearSlot: (source: string, sourceHandle: string) => void;
+  /** "+" on a line: pick a step to put between its two ends. */
+  insert: (source: string, sourceHandle: string, target: string, clientX: number, clientY: number) => void;
 }
+
+/** Every line: a neutral token that flips with the theme (studio.css), 2px, a small closed arrow. */
+const EDGE_STYLE = { stroke: 'var(--flow-edge)', strokeWidth: 2 };
+const EDGE_MARKER = { type: MarkerType.ArrowClosed, color: 'var(--flow-edge)', width: 14, height: 14 };
 
 const EdgeActionsContext = createContext<EdgeActions | null>(null);
 
 function DeletableEdge({
   id,
   source,
+  target,
   sourceHandleId,
   sourceX,
   sourceY,
@@ -384,51 +391,55 @@ function DeletableEdge({
   targetPosition,
   selected,
   label,
-  labelStyle,
-  labelShowBg,
-  labelBgStyle,
-  labelBgPadding,
-  labelBgBorderRadius,
   style,
   markerEnd,
   interactionWidth,
 }: EdgeProps) {
   const t = useTranslations('Flows.builder');
+  const tc = useTranslations('Flows.canvas');
   const actions = useContext(EdgeActionsContext);
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const show = !!actions && !actions.locked && !!sourceHandleId && (selected || actions.hoveredId === id);
+  // Rounded right-angle lines (as n8n and ManyChat draw them), not loose curves.
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 16, offset: 24 });
+  const hovered = !!actions && actions.hoveredId === id;
+  const show = !!actions && !actions.locked && !!sourceHandleId && (selected || hovered);
+  // A hovered or selected line takes the accent; the rest stay neutral.
+  const lit = selected || hovered;
+  const button = 'nodrag nopan pointer-events-auto flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        label={label}
-        labelX={labelX}
-        labelY={labelY}
-        labelStyle={labelStyle}
-        labelShowBg={labelShowBg}
-        labelBgStyle={labelBgStyle}
-        labelBgPadding={labelBgPadding}
-        labelBgBorderRadius={labelBgBorderRadius}
-        style={style}
+        style={lit ? { ...style, stroke: 'var(--primary)' } : style}
         markerEnd={markerEnd}
-        interactionWidth={interactionWidth}
+        interactionWidth={interactionWidth ?? 24}
       />
-      {show && (
+      {(show || (lit && label)) && (
         <EdgeLabelRenderer>
-          <button
-            type="button"
-            aria-label={t('deleteConnection')}
-            title={t('deleteConnection')}
-            onMouseEnter={() => actions.hover(id)}
-            onMouseLeave={() => actions.hover(null)}
-            onClick={() => actions.clearSlot(source, sourceHandleId)}
-            // Sits just below the slot label (when there is one) so both stay readable.
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY + (label ? 20 : 0)}px)` }}
-            className="nodrag nopan border-border bg-card text-muted-foreground hover:border-red-400 hover:text-red-400 pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+          {/* The button the line belongs to is named beside its port; hovering the line repeats it here. */}
+          <div
+            onMouseEnter={() => actions?.hover(id)}
+            onMouseLeave={() => actions?.hover(null)}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            className="nodrag nopan pointer-events-auto absolute flex items-center gap-1 rounded-full border border-border bg-card/95 p-0.5 shadow-md backdrop-blur"
+            data-edge-tools
           >
-            <X className="h-3 w-3" />
-          </button>
+            {label && <span className="max-w-[10rem] truncate px-2 text-[11px] font-medium text-foreground">{label}</span>}
+            {show && actions && (
+              <>
+                <button type="button" aria-label={tc('insertStep')} title={tc('insertStep')}
+                  onClick={(event) => actions.insert(source, sourceHandleId, target, event.clientX, event.clientY)}
+                  className={cn(button, 'hover:border-primary hover:text-primary')}>
+                  <Plus className="size-3.5" />
+                </button>
+                <button type="button" aria-label={t('deleteConnection')} title={t('deleteConnection')}
+                  onClick={() => actions.clearSlot(source, sourceHandleId)}
+                  className={cn(button, 'hover:border-red-400 hover:text-red-400')}>
+                  <X className="size-3.5" />
+                </button>
+              </>
+            )}
+          </div>
         </EdgeLabelRenderer>
       )}
     </>
@@ -559,11 +570,11 @@ function FlowCanvasInner() {
     const canvasEdges = deriveCanvasEdges(builderNodes);
 
     return shouldAutoLayout(builderNodes)
-      ? autoLayout(
+      ? orderChildrenBySlot(autoLayout(
           builderNodes.map((n) => ({ id: n.node_key, ...canvasNodeDimensions(n) })),
           canvasEdges.map((e) => ({ source: e.source, target: e.target })),
-          { direction: 'TB' }
-        )
+          { direction: 'LR', rankSep: 100, nodeSep: 70 }
+        ), builderNodes, canvasEdges)
       : null;
   }, [builderNodes]);
 
@@ -680,13 +691,9 @@ function FlowCanvasInner() {
       target: e.target,
       sourceHandle: e.sourceHandle,
       label: PORT_LABELS[e.sourceHandle] ? t(PORT_LABELS[e.sourceHandle]) : e.label,
-      // Mode-aware via CSS tokens so edge chrome flips with light/dark.
-      labelStyle: { fill: 'var(--muted-foreground)', fontSize: 11 },
-      labelBgStyle: { fill: 'var(--card)' },
-      labelBgPadding: [4, 2] as [number, number],
-      labelBgBorderRadius: 4,
-      style: { stroke: 'var(--border)', strokeWidth: 1.5 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--primary)', width: 16, height: 16 },
+      // Mode-aware via a CSS token (studio.css) so lines flip with light/dark.
+      style: EDGE_STYLE,
+      markerEnd: EDGE_MARKER,
     }));
 
     // "Then": the When… card to the first step.
@@ -698,8 +705,8 @@ function FlowCanvasInner() {
         sourceHandle: WHEN_HANDLE,
         target: firstStepId,
         deletable: !entryIsLocked,
-        style: { stroke: groupColors('start').solid, strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: groupColors('start').solid, width: 16, height: 16 },
+        style: EDGE_STYLE,
+        markerEnd: EDGE_MARKER,
       });
     }
 
@@ -707,7 +714,7 @@ function FlowCanvasInner() {
       // The dashed link to the "Choose first step" card.
       rfEdges.unshift({
         id: `${WHEN_NODE_ID}->${FIRST_STEP_NODE_ID}`, source: WHEN_NODE_ID, sourceHandle: WHEN_HANDLE, target: FIRST_STEP_NODE_ID,
-        deletable: false, selectable: false, style: { stroke: 'var(--border)', strokeWidth: 1.5, strokeDasharray: '5 5' },
+        deletable: false, selectable: false, style: { ...EDGE_STYLE, strokeDasharray: '6 6' },
       });
     }
     return rfEdges;
@@ -876,9 +883,21 @@ function FlowCanvasInner() {
     setHoverEdgesSeen(rfEdges);
     if (hoveredEdgeId && !rfEdges.some((e) => e.id === hoveredEdgeId)) setHoveredEdgeId(null);
   }
+  const insertOnEdge = useCallback((source: string, handle: string, target: string, clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (locked || !rect) return;
+    setDropPicker({
+      x: Math.max(8, Math.min(clientX - rect.left + 12, rect.width - PICKER_WIDTH - 8)),
+      y: Math.max(8, Math.min(clientY - rect.top - 24, rect.height - PICKER_HEIGHT - 8)),
+      flow: reactFlow.screenToFlowPosition({ x: clientX, y: clientY }),
+      source,
+      handle,
+      insertBefore: target,
+    });
+  }, [locked, reactFlow]);
   const edgeActions = useMemo<EdgeActions>(
-    () => ({ locked, hoveredId: hoveredEdgeId, hover: hoverEdge, clearSlot }),
-    [locked, hoveredEdgeId, hoverEdge, clearSlot]
+    () => ({ locked, hoveredId: hoveredEdgeId, hover: hoverEdge, clearSlot, insert: insertOnEdge }),
+    [locked, hoveredEdgeId, hoverEdge, clearSlot, insertOnEdge]
   );
 
   // Drop-to-create: a handle drag released on empty canvas opens a
@@ -890,6 +909,8 @@ function FlowCanvasInner() {
     flow: { x: number; y: number };
     source: string;
     handle: string;
+    /** Set when the picker came from "+" on a line: the new step leads on to this step. */
+    insertBefore?: string;
   } | null>(null);
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
@@ -954,6 +975,11 @@ function FlowCanvasInner() {
         const patch = applyEdgeConnection(sourceNode, dropPicker.handle, key);
         if (patch) updateNodeConfig(sourceNode.node_key, patch);
       }
+      // Inserted on a line: a step with one "next" leads on to the old target (one with buttons is left for the author).
+      if (dropPicker.insertBefore) {
+        const onward = applyEdgeConnection({ node_key: key, node_type: type, config: {} } as BuilderNode, 'next', dropPicker.insertBefore);
+        if (onward) updateNodeConfig(key, onward);
+      }
       setDropPicker(null);
       selectNode(key);
     },
@@ -980,7 +1006,10 @@ function FlowCanvasInner() {
   }, [viewportCenter, setState]);
   const arrange = useCallback(() => {
     const measured = new Map(reactFlow.getNodes().map(n => [n.id, n.measured]));
-    const positions = autoLayout(builderNodes.map(n => ({ id: n.node_key, ...canvasNodeDimensions(n, measured.get(n.node_key)) })), deriveCanvasEdges(builderNodes), { direction: 'LR', rankSep: 100, nodeSep: 70 });
+    const edges = deriveCanvasEdges(builderNodes);
+    const laid = autoLayout(builderNodes.map(n => ({ id: n.node_key, ...canvasNodeDimensions(n, measured.get(n.node_key)) })), edges, { direction: 'LR', rankSep: 100, nodeSep: 70 });
+    // Button 1's step on top, then button 2's: lines run straight instead of crossing.
+    const positions = orderChildrenBySlot(laid, builderNodes, edges, 70, key => measured.get(key)?.height);
     // Arrange is an edit: one undo step puts every card back.
     updateNodePositions(Object.fromEntries(positions), { record: true });
     requestAnimationFrame(() => requestAnimationFrame(() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })));
@@ -1097,12 +1126,13 @@ function FlowCanvasInner() {
           // A click on an output opens the next-step menu instead of a click-to-connect mode.
           connectOnClick={false}
         >
-          {/* Dot grid, matching the design's faint canvas backdrop. */}
+          {/* A soft surface with a faint dot grid (studio.css tokens, light and dark). */}
           <Background
             variant={BackgroundVariant.Dots}
-            gap={22}
-            size={1.4}
-            color="var(--border)"
+            gap={24}
+            size={1.5}
+            color="var(--flow-dot)"
+            bgColor="var(--flow-surface)"
           />
           {mapOpen && <MiniMap
             style={{ width: 180, height: 110 }}
