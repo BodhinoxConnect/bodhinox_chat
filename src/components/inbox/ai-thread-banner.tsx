@@ -270,7 +270,7 @@ function Banner({
             tone === "primary" ? "bg-primary/15" : "bg-background grayscale",
           )}
         >
-          <KhagaIcon character="business" className="size-4" />
+          <KhagaIcon className="size-4" />
           <span
             className={cn(
               "border-background absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2",
@@ -393,7 +393,7 @@ function KhagaChip({
       >
         <span className={cn("flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
           <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-white shadow-sm dark:bg-orange-500/15" : "bg-muted")}>
-            <KhagaIcon character="business" activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
+            <KhagaIcon activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
             <span
               aria-hidden
               className={cn(
@@ -424,7 +424,7 @@ function KhagaChip({
           <DropdownMenuLabel className="px-1.5 pt-1 pb-2 font-normal">
             <span className="flex items-center gap-2">
               <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-full ring-1", on ? "bg-amber-50 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30" : "bg-muted ring-border")}>
-                <KhagaIcon character="business" activity={activity} className={cn("size-6", !on && "opacity-70 grayscale")} />
+                <KhagaIcon activity={activity} className={cn("size-6", !on && "opacity-70 grayscale")} />
               </span>
               <span className="min-w-0">
                 <span className="text-foreground flex items-center gap-1.5 text-[13px] leading-tight font-semibold">

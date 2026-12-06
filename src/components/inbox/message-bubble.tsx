@@ -593,7 +593,7 @@ export function MessageBubble({
             {message.ai_generated && (
               <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
                 data-khaga-badge title={t('aiBadgeTitle')}>
-                <KhagaIcon character="business" className="size-3.5" />
+                <KhagaIcon className="size-3.5" />
                 {t('aiBadge')}
               </span>
             )}
@@ -647,7 +647,7 @@ export function MessageBubble({
               data-khaga-badge
               title={t('aiBadgeTitle')}
             >
-              <KhagaIcon character="business" className="size-3.5" />
+              <KhagaIcon className="size-3.5" />
               {t('aiBadge')}
             </span>
           </div>

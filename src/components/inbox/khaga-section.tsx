@@ -39,7 +39,7 @@ export function KhagaSection({
     <details data-panel-section="khaga" className="group">
       <summary className={summaryClassName}>
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30">
-          <KhagaIcon character="analyst" activity={reading?.busy ? 'thinking' : 'idle'} className="size-4" />
+          <KhagaIcon activity={reading?.busy ? 'thinking' : 'idle'} className="size-4" />
         </span>
         <h3 className="flex-1">{t('khaga')}</h3>
         {temperature && style && ScoreIcon && (

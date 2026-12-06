@@ -170,7 +170,7 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
   return (
     <details aria-label={t('title')}>
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30"><KhagaIcon character="analyst" activity={busy ? 'thinking' : 'idle'} className="size-4" /></span>
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30"><KhagaIcon activity={busy ? 'thinking' : 'idle'} className="size-4" /></span>
         <h3 className="flex-1">{t('title')}</h3>
         {enabled && onRefresh && (
           <Button size="icon-sm" variant="ghost" aria-label={t('refresh')} title={t('refresh')} disabled={busy} onClick={(event) => { event.preventDefault(); onRefresh(); }}>
