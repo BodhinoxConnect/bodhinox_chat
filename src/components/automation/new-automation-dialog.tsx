@@ -19,7 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AutomationGallery, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
-import { AiGenerateDialog } from '@/components/flows/ai-generate-dialog';
+import { AiGenerateButton, AiGoalField, useAiGenerate } from '@/components/flows/ai-generate-dialog';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
 import type { TemplateGoal } from '@/lib/flows/types';
@@ -44,11 +45,9 @@ const GUIDED: Array<{ id: string; key: 'commentLinks' | 'growFollowers' | 'story
   { id: 'story_leads', key: 'storyLeads', icon: Sparkles, trigger: 'ig_story_reply', goal: 'engage_audience' },
 ];
 
+/** The channel's badge beside its name (the Inbox's ChannelGlyph), the same in every Automation dialog and list. */
 export function ChannelDotMark({ channel }: { channel: Channel }) {
-  return (
-    <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full',
-      channel === 'instagram' ? 'bg-gradient-to-br from-amber-400 via-pink-500 to-violet-600' : 'bg-emerald-500')} />
-  );
+  return <ChannelGlyph channel={channel} />;
 }
 
 /** A segmented control (the app's pill tabs). */
@@ -100,7 +99,9 @@ export function NewAutomationDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
-      <DialogContent className={cn('max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground', onlyKind ? 'sm:max-w-md' : 'sm:max-w-5xl')}>
+      <DialogContent className={cn('bg-popover text-popover-foreground', onlyKind
+        ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
+        : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl')}>
         {open && (
           <DialogBody key={initialChannel} onlyKind={onlyKind} channels={offered.length ? offered : channels}
             initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
@@ -131,8 +132,10 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const tStarter = useTranslations('StarterAutomations');
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>(initialChannel);
-  const [mode, setMode] = useState<'gallery' | 'scratch'>(onlyKind ? 'scratch' : 'gallery');
-  const [aiOpen, setAiOpen] = useState(false);
+  const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai'>(onlyKind ? 'scratch' : 'gallery');
+  const [inDetail, setInDetail] = useState(false);
+  const ai = useAiGenerate(onAiCreated);
+  const tAi = useTranslations('AiFlowGenerator');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
   const sequenceAllowed = channel === 'whatsapp' || (sequencesOn && channel === 'instagram');
@@ -163,15 +166,15 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
 
   if (mode === 'scratch') {
     return (
-      <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
+      <form className={cn('flex flex-col gap-5', !onlyKind && 'min-h-0 flex-1')} onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
+        {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
+          className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+        </button>}
         <DialogHeader>
           <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t('scratchDesc')}</DialogDescription>
         </DialogHeader>
-        {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
-          className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
-        </button>}
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-automation-name" className="text-[13px] font-semibold text-foreground">{t('name')}</label>
           <Input id="new-automation-name" value={name} maxLength={100} autoFocus placeholder={tList('placeholderName')}
@@ -186,7 +189,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
             {channelTabs()}
           </div>
         )}
-        <DialogFooter className="sm:justify-between">
+        <DialogFooter className={cn('sm:justify-between', !onlyKind && 'mt-auto')}>
           {/* Not a flow? A blank rule or sequence, without asking everyone which kind they want. */}
           <div className={cn('flex flex-wrap items-center gap-1', onlyKind && 'hidden')}>
             <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={() => void create('rule')}>
@@ -210,29 +213,50 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     );
   }
 
+  if (mode === 'ai') {
+    return (
+      <form className="flex min-h-0 flex-1 flex-col gap-5" data-ai-view onSubmit={(event) => { event.preventDefault(); void ai.generate(); }}>
+        <button type="button" onClick={() => setMode('gallery')} disabled={ai.busy}
+          className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+        </button>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300" aria-hidden><Sparkles className="size-4" /></span>
+            {tAi('title')}
+          </DialogTitle>
+          <DialogDescription className="text-muted-foreground">{tAi('description')}</DialogDescription>
+        </DialogHeader>
+        <div className="w-full max-w-2xl"><AiGoalField goal={ai.goal} setGoal={ai.setGoal} busy={ai.busy} autoFocus /></div>
+        <DialogFooter className="mt-auto">
+          <AiGenerateButton busy={ai.busy} disabled={!ai.goal.trim()} onClick={() => void ai.generate()} />
+        </DialogFooter>
+      </form>
+    );
+  }
+
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className={cn(inDetail && 'sr-only')}>
         <DialogTitle>{tList('createTitle')}</DialogTitle>
         <DialogDescription className="text-muted-foreground">{tList('createDesc')}</DialogDescription>
       </DialogHeader>
-      {channelTabs('create-channel')}
+      {!inDetail && channelTabs('create-channel')}
       {/* ManyChat's "Save time with AI": the AI builder makes WhatsApp flows, so it is offered on WhatsApp. */}
-      {channel === 'whatsapp' && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-primary/5 to-transparent p-4 sm:flex-row sm:items-center" data-ai-banner>
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300" aria-hidden>
+      {channel === 'whatsapp' && !inDetail && (
+        <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-primary/5 to-transparent p-3 sm:p-4" data-ai-banner>
+          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 sm:inline-flex dark:text-violet-300" aria-hidden>
             <Sparkles className="size-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-sm font-semibold text-foreground">{t('aiBannerTitle')}</span>
-            <span className="text-[13px] text-muted-foreground">{t('aiBannerHint')}</span>
+            <span className="hidden text-[13px] text-muted-foreground sm:block">{t('aiBannerHint')}</span>
           </span>
-          <Button type="button" onClick={() => setAiOpen(true)} disabled={creating} className="shrink-0">
+          <Button type="button" onClick={() => setMode('ai')} disabled={creating} className="shrink-0">
             <Sparkles className="size-4" aria-hidden />{t('aiBannerAction')}
           </Button>
         </div>
       )}
-      <AiGenerateDialog open={aiOpen} onOpenChange={setAiOpen} onCreated={onAiCreated} />
       <AutomationGallery
         key={channel}
         templates={flowTemplates}
@@ -240,6 +264,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         featured={guided}
         creating={creating}
         onUse={(slug) => onUseFlowTemplate(slug, channel)}
+        onDetailChange={setInDetail}
         leading={(
           <button type="button" disabled={creating} onClick={() => setMode('scratch')}
             className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-dashed border-border bg-card p-3.5 text-left transition-[border-color,background-color,transform] duration-150 hover:border-primary hover:bg-muted/50 active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
@@ -251,9 +276,6 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
           </button>
         )}
       />
-      <DialogFooter>
-        <Button variant="ghost" onClick={onCancel} disabled={creating}>{tList('cancel')}</Button>
-      </DialogFooter>
     </>
   );
 }

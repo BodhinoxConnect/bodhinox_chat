@@ -21,8 +21,8 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Search placeholder says "Search automations" on Sequences and Rules: use each tab's own word
 - [ ] Trigger filter cuts names off ("Appointment booke…"): widen its list
 - [ ] Trash view: empty state shows a search icon and "Clear filters"; show a Trash icon and no clear button
-- (?) The status filter offers "Archived" next to the rail's Trash: drop the option from the filter on desktop
-- (?) ⋯ (More) only repeats Trash and New folder, which the rail already has: hide ⋯ when the rail shows
+- [x] The status filter offers "Archived" next to the rail's Trash: drop the option from the filter on desktop
+- [x] ⋯ (More) only repeats Trash and New folder, which the rail already has: hide ⋯ when the rail shows
 - [ ] Row menu: Rename uses a tag icon; use a pencil-line icon
 - [ ] Delete confirmation says "restore it from the Archived state": say Trash
 - [ ] Move to folder uses a dropdown inside the dialog: use a tap-to-pick list of folders
@@ -30,13 +30,13 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [ ] Phone: the More menu, the folder picker and the channel pills, checked at 320px and 375px
 
 ### New automation dialog (`new-automation-dialog.tsx`, `ai-generate-dialog.tsx`)
-- [ ] The whole dialog scrolls: keep the header and categories still and scroll only the template grid; fixed height across views
-- [ ] Categories column: make it look like the rail (soft grey pick)
-- [ ] Template details: "Back to templates" sits at the bottom; move it to the top-left as on Start from scratch
-- (?) Template details: the Cancel footer repeats ✕: drop it
-- (?) Start with AI opens a second dialog on top: make it a view inside the same dialog
-- [ ] Channel picker looks different in each dialog: one segmented control with the channel badges
-- [ ] Start from scratch, the Instagram tab, and Blank rule / Blank sequence views
+- [x] The whole dialog scrolls: keep the header and categories still and scroll only the template grid; fixed height across views
+- [x] Categories column: make it look like the rail (soft grey pick)
+- [x] Template details: "Back to templates" sits at the bottom; move it to the top-left as on Start from scratch
+- [x] Template details: the Cancel footer repeats ✕: dropped (and the gallery's own Cancel)
+- [x] Start with AI is a view inside the same dialog
+- [x] Channel picker looks different in each dialog: one segmented control with the channel badges
+- [x] Start from scratch, the Instagram tab, and Blank rule / Blank sequence views
 
 ### Basic (`automation-basics.tsx`)
 - [ ] Drop the large "Basic" title (the tab names the page), and the card-in-card boxes

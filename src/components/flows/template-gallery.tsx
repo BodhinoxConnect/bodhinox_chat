@@ -286,9 +286,13 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
   // An Instagram-only template shows Instagram Direct; anything WhatsApp can run shows WhatsApp.
   const channel: PhoneChannel = template.channels?.length && !template.channels.includes("whatsapp") ? "instagram" : "whatsapp";
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_auto]" data-template-detail={template.slug}>
+    <div className="slim-scroll grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto md:grid-cols-[minmax(0,1fr)_auto]" data-template-detail={template.slug}>
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="min-h-0 space-y-4 md:max-h-[32rem] md:overflow-y-auto md:pr-2">
+        <button type="button" onClick={onBack}
+          className="inline-flex w-fit items-center gap-1 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+          <ChevronLeft className="h-4 w-4" aria-hidden />{t("back")}
+        </button>
+        <div className="slim-scroll min-h-0 space-y-4 md:max-h-[30rem] md:overflow-y-auto md:pr-2">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Icon className="h-4 w-4 text-primary" aria-hidden />{tChannel(channel)}
           </p>
@@ -328,10 +332,6 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
         <div className="mt-auto flex flex-col gap-2">
           <Button size="lg" className="w-full" disabled={creating} onClick={onUse}>
             {t("install")}
-          </Button>
-          <Button variant="ghost" size="sm" className="self-start text-primary" onClick={onBack}>
-            <ChevronLeft className="h-4 w-4" />
-            {t("back")}
           </Button>
         </div>
       </div>
@@ -522,7 +522,7 @@ export function entryMatches(entry: GalleryEntry, filters: GalleryFilters): bool
  * always comes first in the grid. On a phone the rail folds into two dropdowns. A template with
  * gallery details opens its detail view (story and phone preview) before it is used.
  */
-export function AutomationGallery({ templates, quick, creating, onUse, leading, featured = [] }: {
+export function AutomationGallery({ templates, quick, creating, onUse, leading, featured = [], onDetailChange }: {
   templates: TemplateSummary[];
   quick: QuickCard[];
   creating: boolean;
@@ -530,6 +530,8 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
   leading: ReactNode;
   /** Guided setups shown first under Recommended (Instagram's step-by-step setups). */
   featured?: QuickCard[];
+  /** The detail view opened (true) or closed: the dialog hides its own extras meanwhile. */
+  onDetailChange?: (open: boolean) => void;
 }) {
   const t = useTranslations("Flows.gallery");
   const tStarter = useTranslations("StarterFlows.instagram5");
@@ -538,7 +540,8 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
   const tRules = useTranslations("Automations.builder.triggers");
   const searchId = useId();
   const [filters, setFilters] = useState<GalleryFilters>({ goal: "all", trigger: "all", query: "" });
-  const [detail, setDetail] = useState<TemplateSummary | null>(null);
+  const [detail, setDetailState] = useState<TemplateSummary | null>(null);
+  const setDetail = (next: TemplateSummary | null) => { setDetailState(next); onDetailChange?.(next !== null); };
   const entries = useMemo(() => galleryEntries(templates, quick), [templates, quick]);
   const visible = useMemo(() => entries.filter((entry) => entryMatches(entry, filters)), [entries, filters]);
 
@@ -563,38 +566,38 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
   const rest = visible.filter((entry) => !recommendedEntries.includes(entry));
   const railButton = (key: string, label: string, on: boolean, onClick: () => void) => (
     <button key={key} type="button" aria-pressed={on} onClick={onClick}
-      className={cn("w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-        on ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+      className={cn("flex h-8 w-full items-center truncate rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+        on ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
       {label}
     </button>
   );
 
   return (
-    <div className="flex flex-col gap-4 md:flex-row">
-      <nav aria-label={tStarter("galleryTitle")} className="hidden shrink-0 space-y-3 md:block md:w-44" data-testid="gallery-rail">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
+      <nav aria-label={tStarter("galleryTitle")} className="slim-scroll -ml-1 hidden min-h-0 shrink-0 space-y-3 overflow-y-auto pl-1 md:block md:w-48" data-testid="gallery-rail">
         {railButton("all", tStarter("allTemplates"), filters.goal === "all" && filters.trigger === "all", () => pick({}))}
         {goals.length > 0 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tStarter("byGoal")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tStarter("byGoal")}</p>
             {goals.map((goal) => railButton(`goal:${goal}`, tStarter(`goals.${goal}`), filters.goal === `goal:${goal}`, () => pick({ goal: `goal:${goal}` })))}
           </div>
         )}
         {triggers.length > 1 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tStarter("byTrigger")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tStarter("byTrigger")}</p>
             {triggers.map((type) => railButton(`trigger:${type}`, triggerLabel(type), filters.trigger === type, () => pick({ trigger: type })))}
           </div>
         )}
         {categories.length > 0 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tNew("useCases")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tNew("useCases")}</p>
             {categories.map((category) => railButton(`category:${category}`, t(`categories.${category}`), filters.goal === `category:${category}`, () => pick({ goal: `category:${category}` })))}
           </div>
         )}
       </nav>
 
-    <div className="min-w-0 flex-1 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="slim-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-1 pb-1">
+      <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-popover px-1 pb-1">
         <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor={searchId} className="sr-only">{t("searchLabel")}</label>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -603,7 +606,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
         </div>
         {goals.length + categories.length > 0 && (
           <OptionSelect size="sm" fit aria-label={tNew("goalFilter")} value={filters.goal} onValueChange={(goal) => set({ goal })}
-            className={cn("w-auto rounded-full px-3 text-[13px] md:hidden", active(filters.goal))}
+            className={cn("w-auto rounded-lg px-2.5 text-[13px] font-medium data-[size=sm]:h-8 md:hidden", active(filters.goal))}
             options={[
               { value: "all", label: tNew("anyGoal") },
               ...goals.map((goal) => ({ value: `goal:${goal}`, label: tStarter(`goals.${goal}`), group: tNew("goals") })),
@@ -612,7 +615,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
         )}
         {triggers.length > 1 && (
           <OptionSelect size="sm" fit aria-label={tNew("triggerFilter")} value={filters.trigger} onValueChange={(trigger) => set({ trigger })}
-            className={cn("w-auto rounded-full px-3 text-[13px] md:hidden", active(filters.trigger))}
+            className={cn("w-auto rounded-lg px-2.5 text-[13px] font-medium data-[size=sm]:h-8 md:hidden", active(filters.trigger))}
             options={[{ value: "all", label: tRow("anyTrigger") }, ...triggers.map((type) => ({ value: type, label: triggerLabel(type) }))]} />
         )}
       </div>
