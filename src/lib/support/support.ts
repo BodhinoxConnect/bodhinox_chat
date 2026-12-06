@@ -120,7 +120,7 @@ async function unreadCount(tx: TenantTransaction, ctx: SupportCtx): Promise<numb
   return row?.n ?? 0;
 }
 
-/** How many of the caller's own threads have an unseen reply (the count on the Khaga support button). */
+/** How many of the caller's own threads have an unseen reply (the count on Support in the sidebar). */
 export async function supportUnread(ctx: SupportCtx): Promise<number> {
   return withTenant(tenant(ctx), (tx) => unreadCount(tx, ctx));
 }

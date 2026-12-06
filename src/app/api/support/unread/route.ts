@@ -1,5 +1,5 @@
 // GET /api/support/unread - any member: { unread }, how many of their own Khaga Support threads
-//   have a reply they have not seen (the count on the Khaga support button).
+//   have a reply they have not seen (the count on Support in the sidebar).
 
 import { NextResponse } from 'next/server';
 import { NO_STORE, supportErrorResponse, supportUnread } from '@/lib/support/support';

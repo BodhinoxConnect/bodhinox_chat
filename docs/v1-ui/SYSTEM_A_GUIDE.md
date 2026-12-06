@@ -205,15 +205,17 @@ One module → `feat/v1-p2-khaga-support` (split backend/UI PRs if review is too
 - **UI:** `src/components/support/**`, `src/app/(platform)/platform/support-inbox/page.tsx`, hunks in
   `src/app/(platform)/layout.tsx`, `_components/console-shell.tsx`, `src/app/(dashboard)/dashboard-shell.tsx` (`<KhagaSupport />`),
   locales `KhagaSupport`, `Platform.supportInbox`, `Platform.nav.supportInbox`.
-- **How members open it (final UI, updated after the first P2 push):** a round Khaga button at the bottom right on desktop
-  (`SupportLauncher` in `src/components/support/support-button.tsx`): opens a 360×560 panel just above it, shows a close
-  chevron while open, a red badge for unseen replies and a blue one for unsent page notes. `launcherSpot(pathname)` raises it
-  above the composer on `/inbox*` and hides it in the full-screen flow editor; it also hides while annotating. On phones there
-  is no floating button: `SupportMenuItem` sits in the sidebar drawer (hunk in `sidebar.tsx`, `lg:hidden`) and opens the panel
-  full screen. Open/unread/notes/annotating state is shared through `src/components/support/support-store.ts`
-  (`useSyncExternalStore`). The old 3D sun launcher (`khaga-sun-3d.tsx`) and its `studio.css` keyframes are gone: do not port
-  them. Test ids: `khaga-launcher` (desktop button), `khaga-launcher-menu` (drawer item), `khaga-unread`, `khaga-panel`.
-  Locale keys: `KhagaSupport.button` added; `askKhaga`, `menuItem` removed. UI only: no backend change.
+- **How members open it (final UI, updated after the first P2 push):** **Support** is a sidebar row just below Settings
+  (`SupportLauncher` in `src/components/support/support-button.tsx`, an `<li>` in the Settings `<ul>` in `sidebar.tsx`): a small
+  Khaga icon and the label like the other rows, highlighted while the panel is open; the icon with a tooltip in the collapsed
+  rail; the same row in the phone drawer (the drawer closes and the panel opens full screen). The panel opens beside the
+  sidebar, level with the row (measured from the row and the sidebar's right edge), 360 wide; Home is only as tall as its
+  content and does not scroll (compact header row, latest conversation, Ask + Annotate in one card, Search); other views are
+  at most 520 px. Red badge = unseen replies, blue = unsent page notes. Open/unread/notes/annotating state is shared through
+  `src/components/support/support-store.ts` (`useSyncExternalStore`). There is no floating launcher: the old 3D sun
+  (`khaga-sun-3d.tsx`) and its `studio.css` keyframes are gone, do not port them. Test ids: `khaga-launcher` (the Support
+  row), `khaga-unread`, `khaga-panel`. Locale keys: `KhagaSupport.button` added; `askKhaga`, `menuItem` removed.
+  UI only: no backend change.
 - **Docs:** feature inventory row and the Khaga Support runbook section (both in the P2 branch's docs).
 - **Security review:** staff `support` permission, rate limits, no customer content in logs, Khaga answers only from help articles.
 

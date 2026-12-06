@@ -1,7 +1,7 @@
 "use client";
 
-// Khaga Support's open state, shared by the floating Support launcher and the phone menu item
-// (support-button.tsx) and the panel itself (khaga-support.tsx). annotating hides the launcher.
+// Khaga Support's open state, shared by the sidebar's Support row (support-button.tsx)
+// and the panel itself (khaga-support.tsx). annotating is set while the member pins notes.
 // The panel publishes the unread reply count and the pinned note count so the button can show a dot.
 
 import { useSyncExternalStore } from "react";
