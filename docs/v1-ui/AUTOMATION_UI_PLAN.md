@@ -114,3 +114,24 @@ Text, bubble, button and phone sizes do not change. Only how the chat inside rea
 6. Cards: an image space on top even with no image (grey with a picture icon), and the next card peeking in when there are several.
 7. The customer's own replies in the interactive Preview: WhatsApp green bubble (#005c4b) with ticks, Instagram purple; the reply box looks like the phone's message bar.
 - Built 2026-12-07: all 7 above. WhatsApp shows no avatar beside messages (a real 1:1 chat has none); Instagram one per run. Flow reply buttons on Instagram go out as quick replies (channel-send ig.quick_replies), so they show as pills under the newest question only. New: PhoneThread in flow-preview.tsx (Preview, step phone, template gallery); i18n PhoneFrame.seen, Flows.builder.preview.quickReplies. phone-preview.test.tsx updated (bubble colour #202c33), not run.
+
+## Phone size: plan, 2026-12-07 (one fixed size, never shrinks)
+
+What is there now (three phone pieces, five sizes):
+
+| Where | Piece | Size now |
+| --- | --- | --- |
+| Flow Preview (Simple builder and Canvas) | flows/phone-frame | 304 wide, up to 632 tall, **shrinks with the window** (the user's screenshot: short and squashed) |
+| Flow step phone "What the customer sees" | flows/phone-frame | 304 wide, up to 632 tall, shrinks with the window |
+| Rule builder phone | flows/phone-frame | 304 x 560 fixed |
+| Flow templates gallery | flows/phone-frame | 264 x 480 |
+| Inbox form/template pickers, interactive builder | flows/phone-frame | 248 x up to 430, shrinks with the window |
+| Quick automations wizard (Post, Comments, DM) | instagram/android-phone | 288 x 480 + frame, dark Instagram, its own status bar, header and bubbles |
+| Campaigns, templates, AI test chat, catalogue | ui/phone-frame | 270 wide themed card (not a handset) |
+
+Plan:
+1. One handset size for every flow and automation phone: **304 x 632, fixed**. It never shrinks; when the window is short, the column beside it scrolls instead (the phone keeps its shape). Preview's Restart/Close bar stays on top.
+2. The step phone, rule phone and templates gallery use the same 304 x 632 (templates gallery today 264 x 480).
+3. Quick automations wizard: draw the same handset (flows/phone-frame) so the status bar, header, bubbles, quick-reply pills, card and message bar match the flow Preview. Keep its Post / Comments / DM tabs; Post and Comments keep their own content inside the same frame. (?) Keep its dark Instagram look (Instagram's dark mode), or the light Direct look the flow Preview uses.
+4. Inbox pickers and the interactive builder keep their smaller phone (they sit inside dialogs) but stop shrinking: fixed 248 x 430. (?) Or the same 304 x 632.
+5. Campaigns / templates / AI test (ui/phone-frame) are a different, themed card on purpose; leave as is unless you want them as handsets too.
