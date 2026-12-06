@@ -5,7 +5,7 @@ import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
-import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
+import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
@@ -180,6 +180,21 @@ export async function dispatchInboundToAiReply(
     try {
       const stillOwned = async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') }
       await stillOwned()
+      if (instagramSend) {
+        // Instagram: the same window and account checks as a reply. A refusal
+        // (window closed, account gone) is a skip with its reason code.
+        let prepared: PreparedInstagramAiReply
+        try {
+          prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, AI_HOLDING_MESSAGE)
+        } catch (error) {
+          const code = instagramSend.instagramRefusalCode(error)
+          if (!code) throw error
+          console.info('[ai auto-reply] holding message skipped', { reason: code })
+          return
+        }
+        await instagramSend.sendInstagramAiReply(prepared, { beforeSend: stillOwned })
+        return
+      }
       await engineSendText({
         accountId, userId: configOwnerUserId, conversationId, contactId,
         text: AI_HOLDING_MESSAGE, aiGenerated: true, beforeSend: stillOwned,
@@ -283,7 +298,7 @@ export async function dispatchInboundToAiReply(
     // wait. A message arriving meanwhile queues its own job, and eligible()
     // drops this one then, so the newest message answers every turn since the
     // last reply. A failed enqueue answers now, as before.
-    if (args.waitForBurst && !instagram && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
+    if (args.waitForBurst && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
@@ -452,6 +467,7 @@ export async function dispatchInboundToAiReply(
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
+      channel: instagram ? 'instagram' : 'whatsapp',
     })
 
     // Personal data in customer messages is masked before it leaves for the provider.
@@ -498,9 +514,10 @@ export async function dispatchInboundToAiReply(
       threshold: autoReplyThreshold(rules?.confidence_threshold ?? 0, retrieval),
     })
     event.confidence = confidence.score
-    // Chat-ready text: one copy of a repeated answer, and WhatsApp's own
-    // formatting instead of markdown (guards below then check the final text).
-    let text = instagram ? dedupeRepeatedReply(confidence.text) : toWhatsAppText(confidence.text)
+    // Chat-ready text: one copy of a repeated answer, and the channel's own
+    // formatting instead of markdown: WhatsApp's marks, or plain text on
+    // Instagram (guards below then check the final text).
+    let text = instagram ? toInstagramText(confidence.text) : toWhatsAppText(confidence.text)
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
     // The question the agent could not answer goes to the Learnings list
@@ -609,11 +626,11 @@ export async function dispatchInboundToAiReply(
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
-    // The model failed (provider down, bad key, timeout) on a WhatsApp chat the
-    // AI owns: the customer is not left in silence. One holding message (no
-    // reply was sent or started, so it never follows an uncertain send), then
-    // the chat goes to a person.
-    if (modelFailed && !instagram) {
+    // The model failed (provider down, bad key, timeout) on a chat the AI owns
+    // (WhatsApp or Instagram): the customer is not left in silence. One holding
+    // message (no reply was sent or started, so it never follows an uncertain
+    // send), then the chat goes to a person.
+    if (modelFailed) {
       await sendHoldingMessage()
       try {
         await pauseForHuman('AI agent handed off: the AI reply failed and the customer was told the team will reply. A human should review the latest customer message.', handoffAgentId)
