@@ -123,7 +123,6 @@ export function shortAgo(at: Date, now: Date = new Date()): string {
   if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`;
   return format(at, 'd MMM');
 }
-import { formatDistanceToNow } from 'date-fns';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFormatter, useTranslations } from 'next-intl';
 import { InlineError } from '@/components/ui/inline-error';

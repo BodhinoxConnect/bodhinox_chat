@@ -4,8 +4,7 @@ import { ContactAppointmentsCard } from "@/components/appointments/contact-appoi
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, Sparkles, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { KhagaSection } from '@/components/inbox/khaga-section';
@@ -89,7 +88,6 @@ export function ContactSidebar({
   const t = useTranslations('Inbox.sidebar');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
-  const { formatDate } = useWorkspaceTime();
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();

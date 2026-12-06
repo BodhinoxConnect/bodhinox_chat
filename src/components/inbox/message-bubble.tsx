@@ -17,7 +17,6 @@ import {
   FileText,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { format } from 'date-fns';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
