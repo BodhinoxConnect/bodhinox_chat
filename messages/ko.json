@@ -3676,7 +3676,8 @@
         "storefrontFailedNext": "링크를 보낼 수 없을 때",
         "flowStatusPaused": "일시 중지됨",
         "removeButton": "버튼 삭제",
-        "audioLabel": "오디오 (AAC, M4A; MP3와 OGG는 WhatsApp 전용)"
+        "audioLabel": "오디오 (AAC, M4A; MP3와 OGG는 WhatsApp 전용)",
+        "unit_days": "일"
       },
       "categories": {
         "messaging": "메시징",

@@ -61,6 +61,8 @@ import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { navChannels } from "@/components/layout/page-search-navigation";
+import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { stackTriggers } from "./triggers/trigger-stack";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
 import { TestModeFields } from "./flow-settings";
 import { authFetch } from "@/lib/auth/client";
@@ -162,7 +164,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // ManyChat's "Convert channels": a copy of this flow on the other channel, opened in its editor.
   const { data: channelData } = useWorkspaceChannels();
   const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
-  const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel);
+  // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
+  // when the other channel has this flow's one trigger and every one of its steps.
+  const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel)
+    && stackTriggers(state).length === 1 && triggerAvailableOn(state.trigger_type, otherChannel)
+    && state.nodes.every((node) => (flowNodesFor(otherChannel) as readonly string[]).includes(node.node_type));
   const convert = async () => {
     if (!otherChannel || (dirty && !(await flush()))) return;
     setDuplicating(true);

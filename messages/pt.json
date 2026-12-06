@@ -3676,7 +3676,8 @@
         "storefrontFailedNext": "Se o link não puder ser enviado",
         "flowStatusPaused": "pausado",
         "removeButton": "Remover botão",
-        "audioLabel": "Áudio (AAC, M4A; MP3 e OGG só no WhatsApp)"
+        "audioLabel": "Áudio (AAC, M4A; MP3 e OGG só no WhatsApp)",
+        "unit_days": "dias"
       },
       "categories": {
         "messaging": "Mensagens",

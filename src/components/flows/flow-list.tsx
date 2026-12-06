@@ -59,6 +59,7 @@ import { cn } from "@/lib/utils";
 import { creatorLabel, type CreatorLabel } from "@/lib/flows/creator-label";
 import { channelPath } from "@/lib/channels/routes";
 import { effectiveTriggers } from "@/lib/flows/flow-triggers";
+import { triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isKnownTrigger } from "@/lib/automations/trigger-meta";
 import type { FlowTriggerConfig, FlowTriggerType } from "@/lib/flows/types";
 import { splitFlow } from "./split-flow";
@@ -441,9 +442,13 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   /** ManyChat's "Convert channels": a draft copy of a one-channel flow on the other channel. */
   const otherChannel = (item: AutomationItem): Channel | null =>
     item.channel === "whatsapp" ? "instagram" : item.channel === "instagram" ? "whatsapp" : null;
+  // A copy keeps the flow's trigger and drops extra triggers (the duplicate route), so only a flow
+  // with one trigger that the other channel also has can be copied there.
   const canConvert = (item: AutomationItem) => {
     const other = otherChannel(item);
-    return item.kind === "flow" && canCreate && other !== null && enabledChannels.includes(other);
+    if (item.kind !== "flow" || !item.flow || !canCreate || other === null || !enabledChannels.includes(other)) return false;
+    const triggers = effectiveTriggers(item.flow);
+    return triggers.length === 1 && triggerAvailableOn(triggers[0].trigger_type, other);
   };
 
   async function handleConvert(item: AutomationItem) {
