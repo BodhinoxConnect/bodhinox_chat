@@ -101,3 +101,15 @@ Waiting on the user's decision (each changes what users can build, not just how 
 
 - Preview panel (2026-12-07): Close/Restart are a light pill bar above the phone (title, Restart preview, close X) instead of dark squares beside it that were cut off at the right edge; the phone shrinks to fit the height.
 - Phone sizes (2026-12-07): the step phone ("What the customer sees") fits its column (no fixed 560px height, no scroll that cut the top off); message text 13.5px, buttons 13px, cards 176px so they stay inside the screen; step notes (waits, checks a condition) are small chips like Today.
+
+## The chat inside the phone: plan, 2026-12-07 (sizes stay as they are)
+
+Text, bubble, button and phone sizes do not change. Only how the chat inside reads, so it looks like a real WhatsApp or Instagram thread.
+
+1. Messages sit at the bottom, near the message bar, as in a real chat (today they start at the top and leave a white gap below).
+2. One avatar per run of business messages, beside the last one (today every message repeats it).
+3. WhatsApp: the real incoming bubble colour (#202c33) with a small tail, the time and ticks at the bottom right inside the bubble; reply buttons as rows joined under the bubble in the same colour with teal text, not grey pills.
+4. Instagram: text and its buttons as one grey card with the buttons as rows split by thin lines (how a button reply looks in Direct); quick replies as small pills above the message bar; "Seen" under the customer's last message.
+5. Step notes ("Waits, then continues", "Checks a condition") are not something the customer sees: a wait shows as the typing dots, a condition shows nothing in the chat (the step list already says it). (?) Or keep them as a small chip with an icon.
+6. Cards: an image space on top even with no image (grey with a picture icon), and the next card peeking in when there are several.
+7. The customer's own replies in the interactive Preview: WhatsApp green bubble (#005c4b) with ticks, Instagram purple; the reply box looks like the phone's message bar.
