@@ -287,3 +287,57 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | S11 | Ask question | "Variable key (stored in flow_runs.vars; alphanumeric + underscore)" and "After capturing, advance to" | 9 | [B] "Save the answer as" with an example, and "Then" (like other steps) | H |
 | S12 | Step ⋯ menu | "Set as entry" (code word) vs the "First step" pill | 9 | [B] "Make this the first step" | M |
 | S13 | `flow-message-composer.spec.ts:33` | The e2e test reads a `code` element in the step panel that the redesign no longer prints | – | [A] Update the spec (System A runs the e2e) | M |
+| C11 | Welcome menu (positions saved top to bottom) | Ports are now left/right but the saved cards stand in a column, so lines loop out to the right and back into the next card's left side | 8 | [B] Offer "Tidy up this flow?" once on a flow whose layout was never tidied, or route lines top-to-bottom for column layouts | M |
+| C12 | Preview open, no step selected (light and dark) | "+ Add step" touches Preview's close ✕ | – | [B] The same shift as with a step panel: move "+" left of the Preview, or put it in the bottom toolbar | M |
+
+### Editor header and sheets (`header.tsx`, `version-bar.tsx`, flow settings, dry run)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| E1 | Status pill while the versions load | It flashes "Live (republish to pin)" (`pill.liveUnpinned`) before "Live v1" | 9 | [B] Show "Live" while loading. Drop "republish to pin" | H |
+| E2 | Title with Saving… and the channel pill | The title cuts to "Welcome men…" (1440 dark, 320) | 7 | [B] Give the title the room first; Saving… becomes an icon under 1280 | M |
+| E3 | Simple builder: the Preview button | It swaps the "What the customer sees" phone for a second phone (Preview / Restart preview). Two phones, one place | 5 | [B] Show one phone in the Simple builder. Preview becomes "Play from start" on that phone | M |
+| E4 | Flow settings popover | The description is a one-line input, so long text scrolls sideways ("hem to shopping…"). No title and no close | 8 | [B] Use a 2-line textarea and add a header ("Flow settings" ✕) | M |
+| E5 | Flow settings at 620 tall | 508px tall from top 50, which fits only just. One more field and it overflows | 2 | [B] Keep it under 480px, or let the body scroll with the header fixed | L |
+| E6 | Dry run sheet | Square, full-height, edge to edge (the step panel is now a rounded floating sheet). There is both a contact search and a "No contact" select. Start uses a refresh icon. The empty text says "Pick a version" when one is already picked | 8 | [B] The same floating sheet as the step panel, one contact picker, a Play icon, "Start the dry run to see each step" | M |
+| E7 | ⋯ menu | "Archive" here vs "Trash" in the list rail. "Save now" when everything autosaves | 9 | [B] Say "Move to Trash". Show "Save now" only while a save failed | L |
+| E8 | Simple builder, Tag contact (dark or first load) | The summary shows the raw tag id ("Add tag 2895d8ba…") until tag names load | 9 | [B] Show a shimmer, or "Add tag", until names load | H |
+| E9 | 320 | Three header rows (title, undo row, Live + Update row) take about 170px before the form | 7 | [B] Phone: one row (back, title, ⋯). Undo, test and status go into ⋯, and Update live becomes a bottom bar | M |
+
+### Runs and logs (`/flows/:id/runs`, rule logs)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| R1 | Flow runs, an expanded run | Developer log: "node_entered", "message_sent", "reply_received" and the step keys ("shop_link", "reply_id=shop") | 9 | [B] Show the step names and plain events ("Sent Send buttons", "Customer tapped Shop new arrivals"). Step names come from the flow version | H |
+| R2 | Flow runs list | An "at: ask_order" chip (raw step key) | 9 | [B] "Waiting at Ask question" | H |
+| R3 | Flow runs vs rule logs | Two looks. Runs: big title, boxed list, grey status pills, the page scrolls, the My Automations tab is lit. Logs: soft rows with coloured pills, "Execution logs", no filters | 8 | [B] One runs page in the Inbox shell: soft rows, coloured pills, the filters from Runs, "Runs" as the word | M |
+
+### Rule and sequence editors
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| Q1 | Rule editor | A full-screen page with no app rail or header, unlike the flow editor. It saves by hand (Save button) while flows autosave | 8 | [B] The flow editor's shell (EditorSlot header). Autosave is a System A question (rules save a whole document) | M |
+| Q2 | Rule editor | "…then they get (1) ⓘ", "Send Message" (title case), and big empty space under two cards | 9 | [B] "Then", "Send message", centre the column | L |
+| Q3 | Sequence editor | A full-width amber channel bar (the flow editor now uses the small header pill) | 8 | [B] The compact `ChannelStatusBanner` in the page header | M |
+| Q4 | Sequence editor vs list | The status says "Paused" in the editor and "Stopped" on the list card | 9 | [B] One word for both ("Paused") | M |
+| Q5 | Sequence editor | "No template: skipped after 24 hours" is plain grey text on every message. A big title and a boxed table, and the whole page scrolls | 8 | [B] Make it an amber note with "Pick template". Soft rows as the lists | M |
+
+### Instagram Quick automations (`instagram/quick-automations/page.tsx`)
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| I1 | Opening any guided setup | Console MISSING_MESSAGE for `defaults.commentLinks.rewardTitle / rewardButton / thanks`. `openWizard` builds the defaults for all three setups with the opened setup's key | – | [B] Build only the opened setup's defaults (move `d()` calls inside each case) | M |
+| I2 | Page | The old look: big title, grey boxed cards, "Guided setups" tight under the subtitle, a plain "Loading..." text, square Start buttons | 8 | [B] Inbox shell: soft cards, pill buttons, skeleton | M |
+| I3 | Guided setup vs template | "Auto-DM links from comments" (guided) and "Auto-DM a link from comments" (template) sit on the same page with almost the same name | 9 | [B] Hide templates that a guided setup covers, or label the guided one "2-minute setup" | L |
+| I4 | Guided setup sheet | A full-height sheet that scrolls (a long form, acceptable). Cancel and Create sit at the bottom under the dev "issues" badge | 2 | [B] Use a sticky footer (it is sticky; only the dev badge covers it, not users) | L |
+
+### Dialogs and states
+| # | Where / state | Gap | ✓ | Fix | Sev |
+|---|---|---|---|---|---|
+| D1 | New automation at 1062×620 | The AI banner takes room, so only one row of templates shows. The category rail scrolls too, with a thick grey scrollbar | 2, 3 | [B] Shrink the AI banner to one line in short windows and give the rail the slim scrollbar | M |
+| D2 | New automation categories | "Keyword", "Keyword match", "New message received" and "First message" overlap as trigger groups | 9 | [B] Merge them into Keyword / First message / Any message | L |
+| D3 | Lists at 768 | The rail is hidden and no channel pills show (they do at 320 and from 1024), so you can't filter by channel at tablet width | 7 | [B] Show the channel pills whenever the rail is hidden | M |
+| D4 | Dark, card switches (Off) | The off track is almost invisible on the dark card | 8 | [B] A lighter off track in dark (`bg-white/15`) | L |
+
+### Re-check of the 2026-12-06 audit and earlier seed list
+All 2026-12-06 items marked [x] above still hold. These earlier seed items are still open and appear above as: S1 (\_\_none\_\_), S2 (1 hours), S10 (Terminal node), S11 (flow_runs.vars, After capturing), S12 (Set as entry), I1 (Instagram strings), C2 (picker title), C6 (4 undo steps), C9 (help "?"), S13 (e2e spec), E2 (title cut).
+
+### Totals
+65 findings: **H 9** (C1, S1, S4, S10, S11, E1, E8, R1, R2), **M 31**, **L 25**. Fixable on System B (UI only): 62. Needs System A: S4 (validator messages), S6 (path name in the message), S13 (e2e spec); Q1 rule autosave is a question for System A; the End-step removal is already listed above.
+Suggested order: (1) the H copy fixes, which are small text and helper changes (S1, S10, S11, E1, E8, R2), then C1 placement and R1 run events; (2) one picker and one runs page (C2, R3); (3) lists and editors on the Inbox shell (L1–L6, Q1–Q5, I2); (4) narrow and short (E9, D1, D3, C8); (5) polish (L).
