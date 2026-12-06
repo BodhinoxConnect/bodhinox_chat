@@ -45,6 +45,7 @@
     "test:e2e:local": "node scripts/test-db-local.cjs e2e",
     "release:requirements": "tsx scripts/release/requirement-map.ts",
     "perf:seed": "tsx scripts/perf/seed.ts",
+    "seed:demo": "tsx scripts/dev/seed-demo.ts",
     "perf:measure": "tsx scripts/perf/measure.ts",
     "test:watch": "vitest",
     "eval:ai": "vitest run src/lib/ai/evals",
