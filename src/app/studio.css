@@ -218,3 +218,13 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* Flow canvas (premium pass): the line colour and the canvas surface, light then dark. */
 .flow-studio { --flow-edge: #b9c0cc; --flow-surface: #f6f7f9; --flow-dot: #d5dae2; }
 :is(.dark, [data-mode="dark"]) .flow-studio { --flow-edge: #565e6c; --flow-surface: #0c0d10; --flow-dot: #262a31; }
+/* While dragging, a card tilts a touch and lifts with a deeper shadow. */
+.flow-studio .react-flow__node.dragging .flow-studio-card { transform: translateY(-3px) rotate(-0.8deg); box-shadow: 0 26px 50px -18px rgb(15 23 42 / 0.45); }
+/* Dragging a connection: the line is the accent, dashed; a port it can join lights up. */
+.flow-studio .react-flow__connection-path { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 6; }
+.flow-studio .react-flow__handle.connectingto.valid, .flow-studio .react-flow__handle.valid { border-color: var(--primary) !important; background: var(--primary-soft) !important; transform: scale(1.5); }
+.flow-studio .react-flow__handle.connectingto:not(.valid) { border-color: rgb(239 68 68) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .flow-studio .react-flow__node.dragging .flow-studio-card { transform: none; }
+  .flow-studio .react-flow__handle:hover { transform: none; }
+}
