@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
-  ArrowLeft, BookOpen, Check, ChevronRight, Copy, Home, MessageSquareText, MousePointerClick, Paperclip, Search, Send,
+  ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, Copy, Home, MessageSquareText, MousePointerClick, Paperclip, Search, Send,
   Trash2, UserRound, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -140,20 +140,41 @@ export function KhagaSupport() {
         onClick={() => (open ? close() : (setView({ kind: "home" }), setOpen(true)))}
         data-testid="khaga-launcher"
         className={cn(
-          "group bg-card fixed right-0 bottom-28 z-40 flex h-11 items-center gap-1.5 rounded-l-full py-1 pr-2.5 pl-1.5 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.3),0_2px_6px_-2px_rgb(0_0_0/0.12)] ring-1 ring-black/[0.06] transition-transform duration-200 dark:ring-white/10",
-          FOCUS, "translate-x-1.5 hover:translate-x-0 focus-visible:translate-x-0",
-          open && "translate-x-0 max-sm:hidden",
+          // A round launcher in the bottom corner, like a chat bubble: it pops in, lifts on hover and
+          // turns into a close chevron while the panel is open.
+          "group fixed right-4 bottom-4 z-[51] grid size-14 place-items-center rounded-full sm:right-5 sm:bottom-5",
+          "bg-[#22221F] shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45),0_3px_8px_-3px_rgb(0_0_0/0.2)] ring-1 ring-white/10",
+          "animate-in fade-in-0 zoom-in-50 duration-300 ease-out",
+          "transition-[transform,box-shadow] duration-200 ease-out hover:scale-[1.07] hover:shadow-[0_16px_40px_-8px_rgb(0_0_0/0.5),0_4px_10px_-3px_rgb(0_0_0/0.25)] active:scale-95",
+          "motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:scale-100",
+          FOCUS,
+          open && "max-sm:hidden",
           annotating && "hidden",
         )}
       >
-        <KhagaIcon className="size-8" />
-        {(unread > 0 || notes.length > 0) && (
+        <KhagaIcon
+          className={cn(
+            "col-start-1 row-start-1 size-11 transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+            "group-hover:rotate-[20deg]",
+            open ? "scale-50 rotate-90 opacity-0" : "scale-100 opacity-100",
+          )}
+        />
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "col-start-1 row-start-1 size-6 text-white transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+            open ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0",
+          )}
+        />
+        {!open && (unread > 0 || notes.length > 0) && (
           <span
             data-testid="khaga-unread"
-            className={cn("ring-card absolute -top-1 left-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2",
+            className={cn("ring-background absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ring-2",
+              "animate-in zoom-in-0 duration-300",
               unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground")}
           >
-            {unread > 0 ? unread : notes.length}
+            {unread > 0 && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-red-500/60 [animation-iteration-count:3] motion-reduce:hidden" />}
+            <span className="relative">{unread > 0 ? unread : notes.length}</span>
           </span>
         )}
       </button>
@@ -168,7 +189,8 @@ export function KhagaSupport() {
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            "inset-0 sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(640px,calc(100dvh-32px))] sm:w-[380px] sm:rounded-3xl",
+            "inset-0 sm:inset-auto sm:right-5 sm:bottom-[92px] sm:h-[min(640px,calc(100dvh-112px))] sm:w-[380px] sm:rounded-3xl",
+            "animate-in fade-in-0 duration-200 ease-out sm:origin-bottom-right sm:zoom-in-90 sm:slide-in-from-bottom-3 motion-reduce:animate-none",
             "sm:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] sm:ring-1 sm:ring-black/[0.06] dark:sm:ring-white/10",
           )}
         >
