@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { DataClient } from '@/lib/data/types'
-import { buildConversationContext } from './context'
+import { buildConversationContext, STORY_REPLY_PREFIX } from './context'
 
 /** Minimal fake matching the query chain in buildConversationContext:
  *  from().select().eq().eq().order().limit() → { data, error }. */
@@ -91,4 +91,16 @@ it('bounds individual message text and excludes unsupported media payloads', asy
   ]), 'conv-1')
   expect(out).toHaveLength(1)
   expect(out[0].content.length).toBeLessThanOrEqual(4000)
+})
+
+// Instagram Phase 2 (G5): a typed story reply is read, marked as a story reply; an emoji reaction, a share and a
+// business-side story_reply row are left out.
+it('reads a typed Instagram story reply and leaves out emoji reactions and shares', async () => {
+  const out = await buildConversationContext(fakeDb([
+    { sender_type: 'customer', content_type: 'share', content_text: null, interactive_payload: { ig: { url: 'https://cdn/x' } } },
+    { sender_type: 'customer', content_type: 'story_reply', content_text: '\u{1F60D}', interactive_payload: { ig: { story: true, reaction: true } } },
+    { sender_type: 'customer', content_type: 'story_reply', content_text: 'Is this still in stock?', interactive_payload: { ig: { story: true } } },
+    { sender_type: 'agent', content_type: 'story_reply', content_text: 'internal', interactive_payload: null },
+  ]), 'conv-1')
+  expect(out).toEqual([{ role: 'user', content: `${STORY_REPLY_PREFIX}Is this still in stock?` }])
 })

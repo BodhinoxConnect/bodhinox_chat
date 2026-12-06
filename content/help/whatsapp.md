@@ -29,5 +29,7 @@ Meta's [Cloud API documentation](https://www.postman.com/meta/whatsapp-business-
 - **Comment replies (admins).** A comment rule sends one private message to someone who comments on your posts, optionally only for chosen posts or keywords. Their reply continues in the inbox.
 - **Linking a person's Instagram and WhatsApp (admins).** Bodhinox never joins them automatically, even when names match. Contacts → open a contact → **Channel identities** → **Link**, search for the other contact, add an optional note and confirm. The Instagram conversation moves to that contact and both histories are kept; **Unlink** undoes it. A linked person counts once in monthly active contacts.
 - **Segments.** Add the condition **Instagram identity → has / has no Instagram identity**.
+- **AI on story replies.** When the AI answers on Instagram, it also answers a customer who replies to one of your stories with words. A quick emoji reaction to a story, a shared post or reel and a story mention are left for your team; AI → Activity lists them as not readable.
+- **Replying from the Instagram app.** When someone on your team replies to a customer from the Instagram app (or Meta Business Suite), Bodhinox pauses automatic replies (AI, flows and automations) in that conversation for 1 hour, so the AI does not talk over them. The chat shows **Automation paused for this chat** with the time it turns back on; choose **Resume automation** in the chat menu to switch it back on sooner. Messages sent from Bodhinox itself never cause this pause.
 
-Broadcasts, automations, AI auto-replies, away messages and chat order or appointment notices are not available on Instagram.
+Broadcasts, automations, away messages and chat order or appointment notices are not available on Instagram.
