@@ -347,12 +347,12 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const channel = instagram ? 'instagram' : 'whatsapp';
   const hint = 'm-auto px-4 text-center text-xs ' + (instagram ? 'text-black/50' : 'text-white/60');
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
-      <p className="text-muted-foreground self-start text-[11px] font-semibold">{tb('phoneTitle')}</p>
+    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+      <p className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div data-testid="step-phone" className="contents">
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-[560px]">
+          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-auto max-h-[632px] min-h-0 flex-1">
           {!node ? (
             <p className={hint}>{tb('phonePick')}</p>
           ) : messages.length === 0 ? (

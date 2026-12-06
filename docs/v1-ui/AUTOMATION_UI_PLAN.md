@@ -100,3 +100,4 @@ Waiting on the user's decision (each changes what users can build, not just how 
 - A draft "Default reply" WhatsApp flow (8bde5389…) was created by mistake during the audit on System B's local database only
 
 - Preview panel (2026-12-07): Close/Restart are a light pill bar above the phone (title, Restart preview, close X) instead of dark squares beside it that were cut off at the right edge; the phone shrinks to fit the height.
+- Phone sizes (2026-12-07): the step phone ("What the customer sees") fits its column (no fixed 560px height, no scroll that cut the top off); message text 13.5px, buttons 13px, cards 176px so they stay inside the screen; step notes (waits, checks a condition) are small chips like Today.
