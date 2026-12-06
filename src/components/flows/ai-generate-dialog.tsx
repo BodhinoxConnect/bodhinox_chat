@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Sparkles } from 'lucide-react';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -59,6 +60,7 @@ export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDi
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-lg">
         <DialogHeader>
+          <KhagaIcon character="creator" className="mb-1 size-10" />
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t('description')}</DialogDescription>
         </DialogHeader>
@@ -95,7 +97,7 @@ export function AiGenerateFlowButton({ onCreated, disabled }: { onCreated: (flow
   return (
     <>
       <Button type="button" variant="outline" onClick={() => setOpen(true)} disabled={disabled}>
-        <Sparkles className="size-4" />
+        <KhagaIcon character="creator" className="size-5" />
         {t('button')}
       </Button>
       <AiGenerateDialog open={open} onOpenChange={setOpen} onCreated={onCreated} />

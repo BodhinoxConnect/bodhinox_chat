@@ -206,16 +206,29 @@ button:not(:disabled), a { touch-action: manipulation; }
 .khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .khaga-orb-glow {
   position: absolute;
-  inset: 8px;
+  inset: -4px;
   border-radius: 9999px;
   background: radial-gradient(circle, rgb(255 170 60 / 0.9), rgb(242 138 36 / 0.45) 55%, transparent 72%);
-  filter: blur(8px);
-  opacity: 0.45;
+  filter: blur(10px);
+  opacity: 0.35;
   pointer-events: none;
   animation: khaga-breathe 4s ease-in-out infinite;
   transition: opacity 300ms ease-out, inset 300ms ease-out;
 }
-.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: 2px; opacity: 0.8; animation-play-state: paused; }
+.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -8px; opacity: 0.7; animation-play-state: paused; }
+/* The frosted disc the sun sits on: white glass with a hairline edge and a soft two-layer shadow. */
+.khaga-orb-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.98), rgb(246 244 240 / 0.96));
+  box-shadow: inset 0 1px 0 rgb(255 255 255), inset 0 0 0 1px rgb(0 0 0 / 0.06), 0 10px 28px -8px rgb(120 60 10 / 0.35), 0 2px 6px -2px rgb(0 0 0 / 0.14);
+  backdrop-filter: blur(16px);
+}
+.dark .khaga-orb-disc {
+  background: linear-gradient(180deg, rgb(52 52 56 / 0.95), rgb(30 30 33 / 0.95));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 10px 28px -8px rgb(0 0 0 / 0.6);
+}
 .khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
 .khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
 .khaga-orb:hover .khaga-sun-petals { animation-duration: 6s; }

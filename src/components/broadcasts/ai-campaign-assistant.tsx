@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronUp, Loader2, Sparkles } from 'lucide-react';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -179,7 +180,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
         aria-expanded={open}
       >
         <span className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" />
+          <KhagaIcon character="creator" className="size-5" />
           {t('title')}
         </span>
         {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}

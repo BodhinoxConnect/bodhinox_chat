@@ -234,7 +234,7 @@ function SectionLink({ section, active, unread, attention = false, compact = fal
         )}
       >
         {section.id === 'ai'
-          ? <KhagaIcon className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
+          ? <KhagaIcon character="business" className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
           : <Icon className={cn('h-[18px] w-[18px]', active && 'text-primary')} />}
         <span className="flex-1">{label}</span>
         {locked && <UpgradePill />}

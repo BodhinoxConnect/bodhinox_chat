@@ -8,6 +8,7 @@
 
 import { useId } from "react";
 import { cn } from "@/lib/utils";
+import { KhagaAccessory } from "@/components/agents/khaga-icon";
 
 const PETAL = "M24 0.5C20.6 4.6 19.4 7.4 24 11.2C28.6 7.4 27.4 4.6 24 0.5Z";
 
@@ -64,6 +65,9 @@ export function KhagaSun3D({ open = false, className }: { open?: boolean; classN
 
       {/* Glass highlight on the face. */}
       <ellipse cx="20.2" cy="17.8" rx="5.6" ry="3.4" fill={`url(#${g("shine")})`} transform="rotate(-25 20.2 17.8)" />
+
+      {/* Support Khaga wears its headset. */}
+      <KhagaAccessory character="support" />
     </svg>
   );
 }

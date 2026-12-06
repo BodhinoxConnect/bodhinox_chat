@@ -140,9 +140,10 @@ export function KhagaSupport() {
         onClick={() => (open ? close() : (setView({ kind: "home" }), setOpen(true)))}
         data-testid="khaga-launcher"
         className={cn(
-          // The Khaga sun in 3D in the bottom corner (khaga-sun-3d.tsx, studio.css .khaga-orb): it rises
-          // in, glows warmly, turns faster on hover, and its eyes become a chevron while the panel is open.
-          "khaga-orb group fixed right-3 bottom-3 z-[51] grid size-[60px] place-items-center rounded-full sm:right-4 sm:bottom-4",
+          // Support Khaga as an app icon in the bottom corner (khaga-sun-3d.tsx, studio.css .khaga-orb):
+          // the 3D sun with its headset on a frosted disc, a warm halo behind; it rises in, turns faster on
+          // hover, and its eyes become a chevron while the panel is open.
+          "khaga-orb group fixed right-3 bottom-3 z-[51] grid size-14 place-items-center rounded-full sm:right-5 sm:bottom-5",
           "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none",
           FOCUS,
           open && "max-sm:hidden",
@@ -150,7 +151,8 @@ export function KhagaSupport() {
         )}
       >
         <span aria-hidden className="khaga-orb-glow" />
-        <KhagaSun3D open={open} className="relative size-[52px]" />
+        <span aria-hidden className="khaga-orb-disc" />
+        <KhagaSun3D open={open} className="relative size-[46px]" />
         {/* "Ask Khaga" slides out to the left on hover (mouse only; never while open). */}
         {!open && (
           <span aria-hidden className={cn(
@@ -291,7 +293,7 @@ function ConversationRow({ c, onOpen }: { c: SupportConversationView; onOpen: ()
     <button type="button" onClick={onOpen} data-testid="khaga-conversation"
       className={cn("hover:bg-muted/60 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors", FOCUS)}>
       <span className="bg-muted relative grid size-10 shrink-0 place-items-center rounded-full">
-        {c.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon className="size-7" />}
+        {c.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon character="support" className="size-7" />}
         {c.unread && <span aria-label={t("unread")} className="ring-background absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -354,7 +356,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
     <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="from-primary/25 via-primary/10 to-background bg-gradient-to-b px-5 pt-5 pb-16">
         <div className="flex items-center gap-2">
-          <KhagaIcon className="size-10" />
+          <KhagaIcon character="support" className="size-10" />
           <span className="flex-1" />
           <CloseButton onClose={onClose} light />
         </div>
@@ -517,7 +519,7 @@ function MessageBubble({ m, onArticle }: { m: SupportMessageView; onArticle: (id
     <li className={cn("flex max-w-[88%] flex-col gap-1", member ? "items-end self-end" : "items-start self-start")} data-testid={`khaga-message-${m.author}`}>
       {!member && (
         <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-          {m.author === "khaga" ? <KhagaIcon className="size-4" /> : <UserRound className="size-3.5" />}
+          {m.author === "khaga" ? <KhagaIcon character="support" className="size-4" /> : <UserRound className="size-3.5" />}
           {t(`author.${m.author}`)}
         </span>
       )}
@@ -640,7 +642,7 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
           <ArrowLeft className="size-5" />
         </button>
         <span className="bg-muted grid size-9 shrink-0 place-items-center rounded-full">
-          {conversation?.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon className="size-7" />}
+          {conversation?.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon character="support" className="size-7" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold">{conversation?.subject ?? t("newConversation")}</span>
@@ -666,7 +668,7 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
           <ol className="flex flex-col gap-3" data-testid="khaga-thread">
             {id === null && (
               <li className="flex max-w-[88%] flex-col items-start gap-1 self-start">
-                <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]"><KhagaIcon className="size-4" />{t("author.khaga")}</span>
+                <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]"><KhagaIcon character="support" className="size-4" />{t("author.khaga")}</span>
                 <p className="bg-muted rounded-[20px] rounded-bl-md px-3.5 py-2 text-[14px] leading-snug">{t("intro")}</p>
               </li>
             )}
@@ -676,7 +678,7 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
                 <li className="bg-primary/70 text-primary-foreground max-w-[88%] self-end rounded-[20px] rounded-br-md px-3.5 py-2 text-[14px] leading-snug whitespace-pre-line break-words">{sending}</li>
                 {status === "bot" && (
                   <li role="status" className="text-muted-foreground flex items-center gap-2 self-start text-[12px]">
-                    <KhagaIcon className="size-5" activity="thinking" />{t("thinking")}
+                    <KhagaIcon character="support" className="size-5" activity="thinking" />{t("thinking")}
                   </li>
                 )}
               </>
@@ -911,7 +913,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
           style={{ top: card.top, left: card.left, width: card.width }}
         >
           <div className="mb-2 flex items-center gap-2">
-            <KhagaIcon className="size-5" />
+            <KhagaIcon character="support" className="size-5" />
             <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{describeElement(draft.el)}</span>
           </div>
           <textarea
@@ -940,7 +942,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
 
       {/* The annotate toolbar. */}
       <div className="fixed top-3 left-1/2 z-[95] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-neutral-900/90 py-1.5 pr-1.5 pl-2 text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)] ring-1 ring-white/10 backdrop-blur">
-        <KhagaIcon className="size-6" />
+        <KhagaIcon character="support" className="size-6" />
         <span className="min-w-0 truncate text-[13px] font-medium">
           {full ? t("full") : draft ? t("writing") : t("pickHint")}
         </span>

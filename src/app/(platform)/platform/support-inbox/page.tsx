@@ -178,7 +178,7 @@ function SupportInboxContent() {
                     {thread.messages.map((m) => (
                       <li key={m.id} className={cn('flex max-w-[85%] flex-col gap-1', m.author === 'staff' ? 'self-end items-end' : 'self-start')}>
                         <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-                          {m.author === 'khaga' && <KhagaIcon className="size-4" />}
+                          {m.author === 'khaga' && <KhagaIcon character="support" className="size-4" />}
                           {m.author === 'staff' ? (m.staffEmail ?? t('author.staff')) : t(`author.${m.author}`)} · {when(m.createdAt)}
                         </span>
                         <p className={cn('rounded-2xl px-3.5 py-2 text-[14px] leading-snug whitespace-pre-line break-words',
