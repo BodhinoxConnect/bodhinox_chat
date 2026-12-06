@@ -144,7 +144,9 @@
     "breadcrumb": "Ruta de navegación",
     "lists": "Listas",
     "tags": "Etiquetas",
-    "basic": "Básico"
+    "basic": "Básico",
+    "myAutomations": "Mis automatizaciones",
+    "keywords": "Palabras clave"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -3397,18 +3399,18 @@
       "triggerManualTitle": "Solo manual (sin activación automática)",
       "keywordsLabel": "Palabras clave",
       "keywordsPlaceholder": "soporte, ayuda, hola",
-      "entryNodeTitle": "Nodo de entrada:",
-      "entryNodePlaceholder": "Elige el primer nodo…",
+      "entryNodeTitle": "Primer paso:",
+      "entryNodePlaceholder": "Elige el primer paso…",
       "nodesTitle": "Nodos ({count})",
-      "nodesEmpty": "Agrega un nodo <strong>Inicio</strong>, luego un nodo <strong>Enviar botones</strong> y después una <strong>Transferencia</strong>: esa es la forma del menú de bienvenida del brief.",
-      "addNode": "Agregar nodo",
+      "nodesEmpty": "Agrega tu primer paso: un <strong>mensaje</strong>, una <strong>pregunta</strong> o una <strong>acción</strong>.",
+      "addNode": "Agregar paso",
       "setAsEntry": "Definir como entrada",
       "removeNode": "Quitar nodo",
       "showAdvanced": "Mostrar avanzado",
       "hideAdvanced": "Ocultar avanzado",
       "nodeKeyLabel": "Clave del nodo (identificador interno; mantenla estable para las analíticas)",
       "replyIdsHint": "Los IDs de respuesta de cada opción se muestran arriba. WhatsApp los devuelve cuando un cliente toca; normalmente no necesitas tocarlos.",
-      "badgeEntry": "Entrada",
+      "badgeEntry": "Primer paso",
       "noNodesYet": "Aún no hay nodos.",
       "deleteNode": "Eliminar nodo",
       "canvasView": "Lienzo",
@@ -4074,7 +4076,7 @@
       "opMissing": "falta",
       "modeAdd": "Agregar",
       "modeRemove": "Quitar",
-      "tagPicked": "{mode} etiqueta {tag}…",
+      "tagPicked": "{mode} etiqueta {tag}",
       "tagNone": "{mode} etiqueta (ninguna elegida)",
       "customField": "campo personalizado",
       "rulesAll": "{count, plural, one {# regla} other {# reglas}}, deben cumplirse todas",
@@ -4216,7 +4218,7 @@
       "drawerHint": "Cada publicación se conserva. Los clientes siguen en la versión con la que empezaron.",
       "viewingTitle": "Versión {version}",
       "viewingHint": "Solo lectura. Edita el borrador y publica para cambiarla.",
-      "entry": "Inicio",
+      "entry": "Primer paso",
       "liveTag": "Publicada",
       "pausedTag": "En pausa",
       "versionMeta": "Por {by} · {steps} pasos · {runs} en curso",
@@ -4692,7 +4694,9 @@
       "pickerTitle": "Iniciar esta automatización cuando…",
       "search": "Buscar disparadores",
       "edit": "Editar",
-      "triggerType": "Empieza cuando"
+      "triggerType": "Empieza cuando",
+      "chooseFirstStep": "Elige el primer paso",
+      "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción."
     },
     "conditions": {
       "question": "¿El contacto cumple {match} estas condiciones?",
@@ -4966,7 +4970,13 @@
       "summaryStatus": "Estado",
       "summaryTriggers": "Disparadores",
       "summarySteps": "Pasos",
-      "summaryHint": "Selecciona un paso del lienzo para editarlo, haz clic en la salida de un paso para añadir el siguiente o usa + para añadir un paso."
+      "summaryHint": "Selecciona un paso del lienzo para editarlo, haz clic en la salida de un paso para añadir el siguiente o usa + para añadir un paso.",
+      "contentParts": {
+        "messages": "Mensajes",
+        "questions": "Preguntas",
+        "shop": "Tienda",
+        "other": "Otros"
+      }
     },
     "testMode": {
       "menu": "Modo de prueba",
@@ -7963,7 +7973,8 @@
       },
       "kinds": {
         "quick": "Rápida",
-        "flow": "Flujo"
+        "flow": "Flujo",
+        "guided": "Guiada"
       },
       "levels": {
         "beginner": "Principiante",
@@ -8212,7 +8223,13 @@
       "searchPlaceholder": "Buscar plantillas de Instagram",
       "steps": "{count, plural, =1 {# paso} other {# pasos}}",
       "notes": "{count, plural, =1 {# nota} other {# notas}} en el lienzo explican qué editar.",
-      "more": "Más plantillas"
+      "more": "Más plantillas",
+      "kindHints": {
+        "quick": "Rápida: una respuesta con pocos ajustes. Lista en un minuto.",
+        "flow": "Flujo: varios pasos en un lienzo que puedes cambiar.",
+        "guided": "Responde unas preguntas y queda lista, con vista previa en vivo."
+      },
+      "startGuided": "Empezar"
     },
     "whatsapp5": {
       "templates": {
@@ -8422,7 +8439,7 @@
   "Validation": {
     "flows": {
       "nameRequired": "El nombre del flujo es obligatorio.",
-      "entryRequired": "Elige un nodo de entrada antes de activar.",
+      "entryRequired": "Elige un primer paso antes de activarlo.",
       "needsNode": "Un flujo necesita al menos un nodo antes de activarse.",
       "entryMissing": "El nodo de entrada \"{id}\" no existe.",
       "duplicateNodeKey": "node_key duplicado: \"{key}\".",
@@ -19796,7 +19813,12 @@
       "nameRequired": "Ponle un nombre.",
       "channel": "Canal",
       "blankRule": "Regla en blanco",
-      "blankSequence": "Secuencia en blanco"
+      "blankSequence": "Secuencia en blanco",
+      "newTitle": {
+        "rule": "Nueva regla",
+        "sequence": "Nueva secuencia"
+      },
+      "create": "Crear"
     },
     "clearKind": "Quitar filtro: {kind}",
     "statusColumn": "Estado",
@@ -19836,7 +19858,31 @@
       "goals": "Objetivos",
       "useCases": "Casos de uso",
       "triggerFilter": "Disparador"
-    }
+    },
+    "pages": {
+      "flow": {
+        "title": "Mis automatizaciones",
+        "subtitle": "Flujos para WhatsApp e Instagram. Cada uno empieza con un disparador.",
+        "new": "Nueva automatización"
+      },
+      "rule": {
+        "title": "Reglas",
+        "subtitle": "Cuando algo pasa, haz estas acciones.",
+        "new": "Nueva regla"
+      },
+      "sequence": {
+        "title": "Secuencias",
+        "subtitle": "Mensajes enviados a lo largo de días a quienes se suscriben.",
+        "new": "Nueva secuencia"
+      }
+    },
+    "trash": "Papelera",
+    "trashNote": "Automatizaciones eliminadas que estuvieron activas. Restaura una desde su menú.",
+    "leaveTrash": "Volver a todas",
+    "converted": "{name} copiada a {channel} como borrador",
+    "convertToInstagram": "Copiar a Instagram",
+    "convertToWhatsapp": "Copiar a WhatsApp",
+    "trashEmpty": "La papelera está vacía"
   },
   "Campaigns": {
     "title": "Campañas",
@@ -21669,7 +21715,11 @@
       "welcomeHint": "Saluda a alguien la primera vez que te escribe.",
       "offHours": "Respuesta fuera de horario",
       "offHoursHint": "Responde a los mensajes que llegan fuera de tu horario de atención."
-    }
+    },
+    "iceBreakersSettings": "Abrir en Ajustes › WhatsApp",
+    "instagramHome": "Inicio de Instagram",
+    "instagramHomeHint": "Tus últimos 7 días, las mejores automatizaciones y publicaciones, configuraciones guiadas y próximos pasos.",
+    "open": "Abrir"
   },
   "TimeZonePicker": {
     "search": "Buscar zonas horarias",
@@ -21830,5 +21880,53 @@
     "done": "Listo",
     "cancel": "Cancelar",
     "save": "Guardar nota"
+  },
+  "AutomationKeywords": {
+    "title": "Palabras clave",
+    "subtitle": "Cada palabra que inicia una automatización, en ambos canales.",
+    "new": "Nueva palabra clave",
+    "search": "Buscar palabras clave",
+    "allChannels": "Todos",
+    "clashFilter": "{count, plural, one {# choque} other {# choques}}",
+    "clash": "También inicia {count, plural, one {# más} other {# más}}",
+    "clashHint": "La misma palabra también inicia: {names}",
+    "noMatches": "Ninguna palabra coincide",
+    "emptyTitle": "Aún no hay palabras clave",
+    "emptyBody": "Agrega una palabra, como PRECIO, y elige qué envía.",
+    "loadError": "No se pudieron cargar las palabras clave.",
+    "columns": {
+      "keyword": "Palabra clave",
+      "match": "Coincidencia",
+      "where": "Dónde",
+      "starts": "Inicia",
+      "status": "Estado",
+      "open": "Abrir"
+    },
+    "match": {
+      "exact": "Es",
+      "contains": "Contiene",
+      "word": "Contiene la palabra completa",
+      "starts_with": "Empieza con",
+      "not_contains": "No contiene",
+      "exclude": "Excluida"
+    },
+    "place": {
+      "dm": "Mensaje",
+      "comment": "Comentario",
+      "story": "Respuesta a historia",
+      "live": "Comentario en directo"
+    },
+    "startsFlow": "{name}",
+    "startsRule": "{name} (regla)",
+    "live": "Activa",
+    "off": "Apagada",
+    "newTitle": "Nueva palabra clave",
+    "newDesc": "Crearemos una automatización que empieza cuando alguien envía esta palabra. Luego agrega la respuesta.",
+    "keywordPlaceholder": "PRECIO",
+    "keywordRequired": "Escribe una palabra.",
+    "channel": "Canal",
+    "cancel": "Cancelar",
+    "create": "Crear",
+    "createError": "No se pudo crear la palabra clave."
   }
 }

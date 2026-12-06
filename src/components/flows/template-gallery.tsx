@@ -516,17 +516,20 @@ export function entryMatches(entry: GalleryEntry, filters: GalleryFilters): bool
 }
 
 /**
- * New automation's gallery: a goal (or use case) filter, a trigger filter and
- * a search box over one grid of cards, each labelled Quick or Flow. `leading`
- * (the "Start from scratch" card) always comes first. A template with gallery
- * details opens its detail view (story and phone preview) before it is used.
+ * New automation's gallery, laid out as ManyChat's: a rail (All templates, By goal, By trigger)
+ * beside a search box, a Recommended row (the guided setups and recommended starters) and the
+ * rest of the cards, each labelled Quick or Flow. `leading` (the "Start from scratch" card)
+ * always comes first in the grid. On a phone the rail folds into two dropdowns. A template with
+ * gallery details opens its detail view (story and phone preview) before it is used.
  */
-export function AutomationGallery({ templates, quick, creating, onUse, leading }: {
+export function AutomationGallery({ templates, quick, creating, onUse, leading, featured = [] }: {
   templates: TemplateSummary[];
   quick: QuickCard[];
   creating: boolean;
   onUse: (slug: string) => void;
   leading: ReactNode;
+  /** Guided setups shown first under Recommended (Instagram's step-by-step setups). */
+  featured?: QuickCard[];
 }) {
   const t = useTranslations("Flows.gallery");
   const tStarter = useTranslations("StarterFlows.instagram5");
@@ -551,9 +554,46 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading }
     tRow.has(`triggerTypes.${type}`) ? tRow(`triggerTypes.${type}`) : tRules.has(`${type}.label`) ? tRules(`${type}.label`) : type;
   const set = (patch: Partial<GalleryFilters>) => setFilters((current) => ({ ...current, ...patch }));
   const active = (value: string) => value !== "all" && "border-transparent bg-primary/10 font-semibold text-primary";
+  // The rail picks one thing at a time (a goal, a use case or a trigger), as ManyChat's does.
+  const pick = (patch: Partial<GalleryFilters>) => setFilters((current) => ({ ...current, goal: "all", trigger: "all", ...patch }));
+  const unfiltered = filters.goal === "all" && filters.trigger === "all" && !filters.query.trim();
+  const recommendedEntries = unfiltered
+    ? visible.filter((entry) => entry.type === "template" && entry.template.meta?.recommended).slice(0, Math.max(0, 3 - featured.length))
+    : [];
+  const rest = visible.filter((entry) => !recommendedEntries.includes(entry));
+  const railButton = (key: string, label: string, on: boolean, onClick: () => void) => (
+    <button key={key} type="button" aria-pressed={on} onClick={onClick}
+      className={cn("w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+        on ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+      {label}
+    </button>
+  );
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-4 md:flex-row">
+      <nav aria-label={tStarter("galleryTitle")} className="hidden shrink-0 space-y-3 md:block md:w-44" data-testid="gallery-rail">
+        {railButton("all", tStarter("allTemplates"), filters.goal === "all" && filters.trigger === "all", () => pick({}))}
+        {goals.length > 0 && (
+          <div>
+            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tStarter("byGoal")}</p>
+            {goals.map((goal) => railButton(`goal:${goal}`, tStarter(`goals.${goal}`), filters.goal === `goal:${goal}`, () => pick({ goal: `goal:${goal}` })))}
+          </div>
+        )}
+        {triggers.length > 1 && (
+          <div>
+            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tStarter("byTrigger")}</p>
+            {triggers.map((type) => railButton(`trigger:${type}`, triggerLabel(type), filters.trigger === type, () => pick({ trigger: type })))}
+          </div>
+        )}
+        {categories.length > 0 && (
+          <div>
+            <p className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{tNew("useCases")}</p>
+            {categories.map((category) => railButton(`category:${category}`, t(`categories.${category}`), filters.goal === `category:${category}`, () => pick({ goal: `category:${category}` })))}
+          </div>
+        )}
+      </nav>
+
+    <div className="min-w-0 flex-1 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor={searchId} className="sr-only">{t("searchLabel")}</label>
@@ -563,7 +603,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading }
         </div>
         {goals.length + categories.length > 0 && (
           <OptionSelect size="sm" fit aria-label={tNew("goalFilter")} value={filters.goal} onValueChange={(goal) => set({ goal })}
-            className={cn("w-auto rounded-full px-3 text-[13px]", active(filters.goal))}
+            className={cn("w-auto rounded-full px-3 text-[13px] md:hidden", active(filters.goal))}
             options={[
               { value: "all", label: tNew("anyGoal") },
               ...goals.map((goal) => ({ value: `goal:${goal}`, label: tStarter(`goals.${goal}`), group: tNew("goals") })),
@@ -572,24 +612,45 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading }
         )}
         {triggers.length > 1 && (
           <OptionSelect size="sm" fit aria-label={tNew("triggerFilter")} value={filters.trigger} onValueChange={(trigger) => set({ trigger })}
-            className={cn("w-auto rounded-full px-3 text-[13px]", active(filters.trigger))}
+            className={cn("w-auto rounded-full px-3 text-[13px] md:hidden", active(filters.trigger))}
             options={[{ value: "all", label: tRow("anyTrigger") }, ...triggers.map((type) => ({ value: type, label: triggerLabel(type) }))]} />
         )}
       </div>
 
+      {unfiltered && featured.length + recommendedEntries.length > 0 && (
+        <section aria-label={tStarter("recommended")} className="space-y-2" data-testid="gallery-recommended">
+          <h3 className="text-[13px] font-semibold text-foreground">{tStarter("recommended")}</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((card) => (
+              <GalleryCard key={`featured:${card.id}`} creating={creating} onUse={onUse} onDetails={setDetail} guided
+                entry={{ type: "quick", key: `featured:${card.id}`, name: card.name, description: card.description, kind: "quick", trigger: card.trigger, goals: card.goals, category: null, card }} />
+            ))}
+            {recommendedEntries.map((entry) => (
+              <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {unfiltered && featured.length + recommendedEntries.length > 0 && (
+        <h3 className="text-[13px] font-semibold text-foreground">{tStarter("more")}</h3>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="automation-gallery">
         {leading}
-        {visible.map((entry) => (
+        {rest.map((entry) => (
           <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} />
         ))}
       </div>
       {visible.length === 0 && <NoResults />}
     </div>
+    </div>
   );
 }
 
-function GalleryCard({ entry, creating, onUse, onDetails }: {
+function GalleryCard({ entry, creating, onUse, onDetails, guided = false }: {
   entry: GalleryEntry; creating: boolean; onUse: (slug: string) => void; onDetails: (template: TemplateSummary) => void;
+  /** A guided setup: a few questions, then it is ready (labelled so). */
+  guided?: boolean;
 }) {
   const t = useTranslations("Flows.gallery");
   const tStarter = useTranslations("StarterFlows.instagram5");
@@ -603,10 +664,11 @@ function GalleryCard({ entry, creating, onUse, onDetails }: {
         <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
         </span>
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-          entry.kind === "quick" ? "bg-amber-500/14 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary")}>
+        <span title={guided ? tStarter("kindHints.guided") : tStarter(`kindHints.${entry.kind}`)} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+          guided ? "bg-emerald-500/14 text-emerald-700 dark:text-emerald-300"
+            : entry.kind === "quick" ? "bg-amber-500/14 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary")}>
           <KindIcon className="h-3 w-3" aria-hidden />
-          {tStarter(`kinds.${entry.kind}`)}
+          {guided ? tStarter("kinds.guided") : tStarter(`kinds.${entry.kind}`)}
         </span>
       </div>
       <span className="flex items-center gap-1.5 text-sm font-semibold text-popover-foreground">
@@ -620,9 +682,9 @@ function GalleryCard({ entry, creating, onUse, onDetails }: {
             {t("details")}
           </Button>
         ) : <span />}
-        <Button size="sm" variant="outline" disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
+        <Button size="sm" variant={guided ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
           onClick={() => (entry.type === "quick" ? entry.card.onUse() : onUse(entry.template.slug))}>
-          {t("useThis")}
+          {guided ? tStarter("startGuided") : t("useThis")}
         </Button>
       </div>
     </div>

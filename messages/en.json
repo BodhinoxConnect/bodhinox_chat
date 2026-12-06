@@ -144,7 +144,9 @@
     "breadcrumb": "Breadcrumb",
     "lists": "Lists",
     "tags": "Tags",
-    "basic": "Basic"
+    "basic": "Basic",
+    "myAutomations": "My Automations",
+    "keywords": "Keywords"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -3397,18 +3399,18 @@
       "triggerManualTitle": "Manual only (no auto-trigger)",
       "keywordsLabel": "Keywords",
       "keywordsPlaceholder": "support, help, hi",
-      "entryNodeTitle": "Entry node:",
-      "entryNodePlaceholder": "Pick the first node…",
+      "entryNodeTitle": "Starting step:",
+      "entryNodePlaceholder": "Pick the first step…",
       "nodesTitle": "Nodes ({count})",
-      "nodesEmpty": "Add a <strong>Start</strong> node, then a <strong>Send buttons</strong> node, then a <strong>Handoff</strong> — that's the welcome-menu shape from the brief.",
-      "addNode": "Add node",
+      "nodesEmpty": "Add your first step: a <strong>message</strong>, a <strong>question</strong> or an <strong>action</strong>.",
+      "addNode": "Add step",
       "setAsEntry": "Set as entry",
       "removeNode": "Remove node",
       "showAdvanced": "Show advanced",
       "hideAdvanced": "Hide advanced",
       "nodeKeyLabel": "Node key (internal identifier — keep stable for analytics)",
       "replyIdsHint": "Reply IDs for each option are shown inline above. They're returned by WhatsApp when a customer taps; you usually don't need to touch them.",
-      "badgeEntry": "Entry",
+      "badgeEntry": "First step",
       "noNodesYet": "No nodes yet.",
       "deleteNode": "Delete node",
       "canvasView": "Canvas",
@@ -4074,7 +4076,7 @@
       "opMissing": "missing",
       "modeAdd": "Add",
       "modeRemove": "Remove",
-      "tagPicked": "{mode} tag {tag}…",
+      "tagPicked": "{mode} tag {tag}",
       "tagNone": "{mode} tag (none picked)",
       "customField": "custom field",
       "rulesAll": "{count, plural, one {# rule} other {# rules}}, all must match",
@@ -4216,7 +4218,7 @@
       "drawerHint": "Each publish is kept. Customers stay on the version they started.",
       "viewingTitle": "Version {version}",
       "viewingHint": "Read only. Edit the draft and publish to change it.",
-      "entry": "Entry",
+      "entry": "First step",
       "liveTag": "Live",
       "pausedTag": "Paused",
       "versionMeta": "By {by} · {steps} steps · {runs} in progress",
@@ -4692,7 +4694,9 @@
       "pickerTitle": "Start this automation when…",
       "search": "Search triggers",
       "edit": "Edit",
-      "triggerType": "Starts when"
+      "triggerType": "Starts when",
+      "chooseFirstStep": "Choose first step",
+      "chooseFirstStepHint": "A message, a question, an AI step or an action."
     },
     "conditions": {
       "question": "Does the contact match {match} of these conditions?",
@@ -4966,7 +4970,13 @@
       "summaryStatus": "Status",
       "summaryTriggers": "Triggers",
       "summarySteps": "Steps",
-      "summaryHint": "Select a step on the canvas to edit it, click a step's output to add the next one, or use + to add a step."
+      "summaryHint": "Select a step on the canvas to edit it, click a step's output to add the next one, or use + to add a step.",
+      "contentParts": {
+        "messages": "Messages",
+        "questions": "Questions",
+        "shop": "Shop",
+        "other": "Other"
+      }
     },
     "testMode": {
       "menu": "Test mode",
@@ -7898,7 +7908,7 @@
     },
     "journey_router": {
       "name": "Journey menu",
-      "description": "A welcome menu with four journeys: Work From Home, Free Consultation, Chiropractic and Ayurvedic Products. Customers tap a choice or type its number. Replace each placeholder with a Connect flow step.",
+      "description": "A welcome menu with four journeys: Work From Home, Free Consultation, Chiropractic and Ayurvedic Products. Customers tap a choice or type its number. Point each choice at the automation for that journey.",
       "text": "Welcome! How can we help you today?\n1. Work From Home\n2. Free Consultation\n3. Chiropractic\n4. Ayurvedic Products",
       "menuButton": "Show the menu",
       "typeButton": "Type a number",
@@ -7914,7 +7924,7 @@
       "ayurvedaDescription": "Shop, orders and advice",
       "askNumber": "Please reply with 1, 2, 3 or 4.",
       "numberError": "Please reply with a number from 1 to 4.",
-      "placeholderNote": "Journey menu: the customer chose {journey}. Replace this step with a Connect flow step to your {journey} flow.",
+      "placeholderNote": "Journey menu: the customer chose {journey}. Replace this step with \"Start another automation\" and pick your {journey} automation.",
       "handoffNote": "Journey menu: the customer did not pick an option."
     },
     "work_from_home": {
@@ -7963,7 +7973,8 @@
       },
       "kinds": {
         "quick": "Quick",
-        "flow": "Flow"
+        "flow": "Flow",
+        "guided": "Guided"
       },
       "levels": {
         "beginner": "Beginner",
@@ -8212,7 +8223,13 @@
       "searchPlaceholder": "Search Instagram templates",
       "steps": "{count, plural, =1 {# step} other {# steps}}",
       "notes": "{count, plural, =1 {# note} other {# notes}} on the canvas explain what to edit.",
-      "more": "More templates"
+      "more": "More templates",
+      "kindHints": {
+        "quick": "Quick: one reply with a few settings. Ready in a minute.",
+        "flow": "Flow: several steps on a canvas you can change.",
+        "guided": "Answer a few questions and it's ready, with a live preview."
+      },
+      "startGuided": "Start"
     },
     "whatsapp5": {
       "templates": {
@@ -8422,7 +8439,7 @@
   "Validation": {
     "flows": {
       "nameRequired": "Flow name is required.",
-      "entryRequired": "Pick an entry node before activating.",
+      "entryRequired": "Choose a first step before setting it live.",
       "needsNode": "A flow needs at least one node before activation.",
       "entryMissing": "Entry node \"{id}\" doesn't exist.",
       "duplicateNodeKey": "Duplicate node_key \"{key}\".",
@@ -19796,7 +19813,12 @@
       "nameRequired": "Give it a name.",
       "channel": "Channel",
       "blankRule": "Blank rule",
-      "blankSequence": "Blank sequence"
+      "blankSequence": "Blank sequence",
+      "newTitle": {
+        "rule": "New rule",
+        "sequence": "New sequence"
+      },
+      "create": "Create"
     },
     "clearKind": "Clear filter: {kind}",
     "statusColumn": "Status",
@@ -19836,7 +19858,31 @@
       "goals": "Goals",
       "useCases": "Use cases",
       "triggerFilter": "Trigger"
-    }
+    },
+    "pages": {
+      "flow": {
+        "title": "My Automations",
+        "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger.",
+        "new": "New automation"
+      },
+      "rule": {
+        "title": "Rules",
+        "subtitle": "When something happens, do these actions.",
+        "new": "New rule"
+      },
+      "sequence": {
+        "title": "Sequences",
+        "subtitle": "Messages sent over days to people who subscribe.",
+        "new": "New sequence"
+      }
+    },
+    "trash": "Trash",
+    "trashNote": "Deleted automations that were live. Restore one from its menu.",
+    "leaveTrash": "Back to all",
+    "converted": "{name} copied to {channel} as a draft",
+    "convertToInstagram": "Copy to Instagram",
+    "convertToWhatsapp": "Copy to WhatsApp",
+    "trashEmpty": "Trash is empty"
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -21669,7 +21715,11 @@
       "welcomeHint": "Greets someone the first time they message you.",
       "offHours": "Off-hours reply",
       "offHoursHint": "Answers messages that arrive outside your working hours."
-    }
+    },
+    "iceBreakersSettings": "Open in Settings › WhatsApp",
+    "instagramHome": "Instagram home",
+    "instagramHomeHint": "Your last 7 days, top automations and posts, guided setups and next steps.",
+    "open": "Open"
   },
   "TimeZonePicker": {
     "search": "Search time zones",
@@ -21830,5 +21880,53 @@
     "done": "Done",
     "cancel": "Cancel",
     "save": "Save note"
+  },
+  "AutomationKeywords": {
+    "title": "Keywords",
+    "subtitle": "Every word that starts an automation, on both channels.",
+    "new": "New keyword",
+    "search": "Search keywords",
+    "allChannels": "All",
+    "clashFilter": "{count, plural, one {# clash} other {# clashes}}",
+    "clash": "Also starts {count, plural, one {# other} other {# others}}",
+    "clashHint": "The same word also starts: {names}",
+    "noMatches": "No keywords match",
+    "emptyTitle": "No keywords yet",
+    "emptyBody": "Add a word, like PRICE, and choose what it sends.",
+    "loadError": "Couldn't load keywords.",
+    "columns": {
+      "keyword": "Keyword",
+      "match": "Match",
+      "where": "Where",
+      "starts": "Starts",
+      "status": "Status",
+      "open": "Open"
+    },
+    "match": {
+      "exact": "Is",
+      "contains": "Contains",
+      "word": "Contains whole word",
+      "starts_with": "Begins with",
+      "not_contains": "Doesn't contain",
+      "exclude": "Excluded"
+    },
+    "place": {
+      "dm": "Message",
+      "comment": "Post comment",
+      "story": "Story reply",
+      "live": "Live comment"
+    },
+    "startsFlow": "{name}",
+    "startsRule": "{name} (rule)",
+    "live": "Live",
+    "off": "Off",
+    "newTitle": "New keyword",
+    "newDesc": "We'll make an automation that starts when someone sends this word. Then add what it replies.",
+    "keywordPlaceholder": "PRICE",
+    "keywordRequired": "Type a word.",
+    "channel": "Channel",
+    "cancel": "Cancel",
+    "create": "Create",
+    "createError": "Couldn't create the keyword."
   }
 }

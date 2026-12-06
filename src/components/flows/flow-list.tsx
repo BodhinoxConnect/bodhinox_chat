@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  ArrowLeftRight,
   Workflow,
   Plus,
   Trash2,
@@ -76,6 +77,7 @@ import {
   STATUS_FILTERS,
   triggerOptions,
   type AutomationItem,
+  type AutomationKind,
   type FlowRow,
   type ItemStatus,
   type KindTab,
@@ -155,7 +157,11 @@ async function errorText(res: Response, fallback: string): Promise<string> {
 
 const isKindTab = (value: string | null): value is KindTab => !!value && (KIND_TABS as readonly string[]).includes(value);
 
-export function FlowList({ channel }: { channel: Channel | "all" }) {
+/**
+ * `kind` makes the list one of Automation's tabs (ManyChat's layout): My Automations lists flows,
+ * Sequences and Rules their own kind. Without it the list holds every kind.
+ */
+export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: AutomationKind }) {
   const router = useRouter();
   const unified = channel === "all";
   const { data: channelData } = useWorkspaceChannels();
@@ -167,7 +173,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const [channelFilter, setChannelFilter] = useState<"all" | Channel>(
     initialFilter === "whatsapp" || initialFilter === "instagram" ? initialFilter : "all",
   );
-  const [kindTab, setKindTab] = useState<KindTab>(unified && isKindTab(initialKind) ? initialKind : "all");
+  const [kindTab, setKindTab] = useState<KindTab>(kind ?? (unified && isKindTab(initialKind) ? initialKind : "all"));
   // The channel a new automation starts on: the list's own, or the channel filter's, else the first enabled one.
   const createChannel: Channel = unified
     ? (channelFilter !== "all" && enabledChannels.includes(channelFilter) ? channelFilter : enabledChannels[0])
@@ -224,13 +230,19 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const [folderDialog, setFolderDialog] = useState<{ mode: "create" } | { mode: "rename"; folder: FolderRow } | null>(null);
   const editorPath = (id: string, section: Channel = createChannel) => channelPath(section, "flows", id);
 
-  const items = useMemo(() => automationItems(flows, rules, sequences), [flows, rules, sequences]);
+  const allItems = useMemo(() => automationItems(flows, rules, sequences), [flows, rules, sequences]);
+  // A tab holds its own kind only, so its counts, filters and empty state are about that kind.
+  const items = useMemo(() => (kind ? allItems.filter((item) => item.kind === kind) : allItems), [allItems, kind]);
+  // Folders belong to one channel: the channel's own list, or the unified list while one channel is picked.
+  const folderChannel: Channel | null = !unified ? channel : channelFilter !== "all" ? channelFilter : null;
+  const foldersOn = folderChannel !== null && (kind === undefined || kind === "flow");
   const chosenTrigger = parseTriggerFilter(triggerFilter);
   const visibleItems = useMemo(
     () => items.filter((item) => itemMatches(item, {
       kind: kindTab, status: statusFilter, trigger: chosenTrigger?.key ?? "all", folder: folderFilter, query,
       channel: chosenTrigger?.channel ?? channelFilter,
-    })),
+    // Archived flows are the Trash: they show only when the Trash (the Archived status) is picked.
+    }) && (statusFilter === "archived" || item.status !== "archived")),
     [items, kindTab, statusFilter, chosenTrigger?.key, chosenTrigger?.channel, folderFilter, query, channelFilter],
   );
   // The trigger filter's choices, grouped by channel (only the channel filter's, while one is chosen).
@@ -241,20 +253,25 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   }, [items, unified, enabledChannels, channel, channelFilter]);
   const folderName = useMemo(() => new Map(folders.map((folder) => [folder.id, folder.name])), [folders]);
   const filtered = query.trim() !== "" || statusFilter !== "all" || triggerFilter !== "all" || folderFilter !== "all"
-    || channelFilter !== "all" || kindTab !== "all";
+    || channelFilter !== "all" || (!kind && kindTab !== "all");
 
   const loadFolders = useCallback(async () => {
-    // Folders belong to one channel; the unified list shows none.
-    if (channel === "all") return;
+    // Folders belong to one channel; with every channel shown there are none.
+    if (!folderChannel) { setFolders([]); return; }
     try {
-      const res = await authFetch(`/api/flows/folders?channel=${channel}`, { cache: "no-store" });
+      const res = await authFetch(`/api/flows/folders?channel=${folderChannel}`, { cache: "no-store" });
       if (!res.ok) return;
       const json = (await res.json()) as { folders?: FolderRow[] };
       setFolders(json.folders ?? []);
     } catch {
       // Folders are an aid: the list still works without them.
     }
-  }, [channel]);
+  }, [folderChannel]);
+
+  // Picking one channel in the unified list loads that channel's folders.
+  useEffect(() => {
+    if (unified) void loadFolders();
+  }, [unified, loadFolders]);
 
   const loadRules = useCallback(async () => {
     // The unified list holds the channels' rules too; a failure leaves them out (the flows still list).
@@ -421,6 +438,35 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     }
   }
 
+  /** ManyChat's "Convert channels": a draft copy of a one-channel flow on the other channel. */
+  const otherChannel = (item: AutomationItem): Channel | null =>
+    item.channel === "whatsapp" ? "instagram" : item.channel === "instagram" ? "whatsapp" : null;
+  const canConvert = (item: AutomationItem) => {
+    const other = otherChannel(item);
+    return item.kind === "flow" && canCreate && other !== null && enabledChannels.includes(other);
+  };
+
+  async function handleConvert(item: AutomationItem) {
+    const target = otherChannel(item);
+    if (!target) return;
+    setBusyKey(item.key);
+    try {
+      const res = await authFetch(`/api/flows/${item.id}/duplicate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel_scope: target }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { flow?: FlowRow; error?: string };
+      if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateError"));
+      toast.success(tList("converted", { name: json.flow.name, channel: tChannelName(target) }));
+      router.push(editorPath(json.flow.id, target));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("duplicateError"));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function handleSplit(item: AutomationItem) {
     setBusyKey(item.key);
     try {
@@ -573,7 +619,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
       ? await authFetch("/api/flows/folders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ channel, name }),
+          body: JSON.stringify({ channel: folderChannel, name }),
         })
       : await authFetch(`/api/flows/folders/${folderDialog.folder.id}`, {
           method: "PATCH",
@@ -607,7 +653,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     setTriggerFilter("all");
     setFolderFilter("all");
     setChannelFilter("all");
-    setKindTab("all");
+    setKindTab(kind ?? "all");
   };
 
   if (loading) {
@@ -635,9 +681,13 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     <div className="min-w-0 flex-1">
       <PageHeader
         className="mb-0"
-        title={unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
-        subtitle={unified ? tList("description") : tSection(channel === "instagram" ? "instagramDescription" : "whatsappDescription")}
-        moreActions={!unified && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" }) }] : undefined}
+        title={kind ? tList(`pages.${kind}.title`) : unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
+        subtitle={kind ? tList(`pages.${kind}.subtitle`) : unified ? tList("description") : tSection(channel === "instagram" ? "instagramDescription" : "whatsappDescription")}
+        moreActions={[
+          ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
+          // ManyChat's Trash: deleted flows that were live wait here and can be restored.
+          ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
+        ]}
         primaryAction={
           <GatedButton
             canAct={canCreate}
@@ -645,7 +695,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
             onClick={() => setCreateOpen(true)}
           >
             <Plus className="h-4 w-4" />
-            {t("newFlow")}
+            {kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}
           </GatedButton>
         }
       />
@@ -670,7 +720,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
-              {kindTab !== "all" && (
+              {!kind && kindTab !== "all" && (
                 <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
                   aria-label={tList("clearKind", { kind: kindLabel(kindTab) })}
                   className="inline-flex h-8 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary">
@@ -712,7 +762,14 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
             </div>
           </div>
 
-          {!unified && (
+          {statusFilter === "archived" && (kind === undefined || kind === "flow") && (
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2.5 text-[13px] text-muted-foreground" data-testid="trash-note">
+              <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
+              <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
+            </div>
+          )}
+
+          {foldersOn && (
           <div role="group" aria-label={tFolders("filterLabel")} className="mb-3.5 flex flex-wrap items-center gap-1.5">
             <FolderChip active={folderFilter === "all"} onClick={() => setFolderFilter("all")} label={tFolders("all")} />
             {folders.length > 0 && (
@@ -752,7 +809,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
           {visibleItems.length === 0 ? (
             <UiEmptyState
               icon={Search}
-              title={unified ? tList("noMatches") : t("noMatches")}
+              title={statusFilter === "archived" && !query.trim() ? tList("trashEmpty") : unified ? tList("noMatches") : t("noMatches")}
               action={filtered ? <Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button> : undefined}
             />
           ) : (
@@ -785,7 +842,8 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
                     onSplit={item.channel === "any" ? () => void handleSplit(item) : undefined}
                     onDelete={() => setDeleting(item)}
                     onRestore={item.kind === "flow" && item.status === "archived" ? () => void handleRestore(item) : undefined}
-                    onMove={!unified && item.flow ? () => setMoving(item.flow!) : undefined}
+                    onMove={foldersOn && item.flow ? () => setMoving(item.flow!) : undefined}
+                    onConvert={canConvert(item) ? () => void handleConvert(item) : undefined}
                     onLogs={item.kind === "rule" ? () => router.push(channelPath(sectionOf(item), "automationLogs", item.id)) : undefined}
                   />
                 ))}
@@ -800,6 +858,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
         onOpenChange={setCreateOpen}
         channels={unified ? enabledChannels : [channel]}
         initialChannel={createChannel}
+        onlyKind={kind && kind !== "flow" ? kind : undefined}
         templates={templates}
         creating={creating}
         sequencesOn={instagramOn}
@@ -915,7 +974,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -934,6 +993,8 @@ function AutomationRow({
   onDelete: () => void;
   onRestore?: () => void;
   onMove?: () => void;
+  /** Copy a one-channel flow to the other channel (a draft). */
+  onConvert?: () => void;
   onLogs?: () => void;
 }) {
   const t = useTranslations("Flows.list");
@@ -1052,7 +1113,7 @@ function AutomationRow({
           <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-48">
             <DropdownMenuItem onClick={onOpen}>
               <Pencil className="h-3.5 w-3.5" />
               {t("edit")}
@@ -1079,6 +1140,12 @@ function AutomationRow({
                   <DropdownMenuItem onClick={onMove}>
                     <FolderInput className="h-3.5 w-3.5" />
                     {tFolders("moveTo")}
+                  </DropdownMenuItem>
+                )}
+                {onConvert && (
+                  <DropdownMenuItem onClick={onConvert}>
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
                   </DropdownMenuItem>
                 )}
                 {onSplit && (

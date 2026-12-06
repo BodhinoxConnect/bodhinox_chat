@@ -88,6 +88,7 @@ import { PhoneBubble } from './flow-preview';
 import { PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { useTagNames } from './forms/use-pickers';
 
 // ============================================================
 // Local state shape — mirrors the DB but the configs are typed
@@ -296,7 +297,7 @@ function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t
   const tSummary = useTranslations('Flows.summary');
   const tb = useTranslations('Flows.builder.basic');
   const label = t(`nodes.${node.node_type}.label`);
-  const summary = summarizeNode(node, tSummary);
+  const summary = summarizeNode(node, tSummary, useTagNames());
   return (
     <div className={cn('group relative', STEP_ROW, 'p-0', active && STEP_ROW_ACTIVE)} data-step={node.node_key}>
       <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined}

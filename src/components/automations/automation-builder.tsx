@@ -1037,8 +1037,8 @@ export function AutomationBuilder({
       <header className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
         <button
           type="button"
-          // Back to the one Automation list, on its Rules tab.
-          onClick={() => router.push(`/automation?kind=rule&channel=${channel}`)}
+          // Back to Automation › Rules.
+          onClick={() => router.push(`/automation/rules?channel=${channel}`)}
           className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150"
           aria-label={t('backToAutomations')}
         >

@@ -27,8 +27,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  AtSign, Ban, Clock, Hand, KeyRound, ListTree, Loader2, MessageSquareReply, MessagesSquare, ShieldOff, UserPlus, type LucideIcon,
+  AtSign, Ban, BarChart3, Clock, Hand, KeyRound, ListTree, Loader2, MessageSquareReply, MessagesSquare, ShieldOff, UserPlus, type LucideIcon,
 } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { IceBreakersCard } from '@/components/settings/ice-breakers-card';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -131,10 +133,12 @@ function WhatsAppBasics() {
   const t = useTranslations('AutomationBasics');
   const tList = useTranslations('AutomationList');
   const router = useRouter();
-  const { accountId } = useAuth();
+  const { accountId, canEditSettings } = useAuth();
   const canCreate = useCan('send-messages');
   const [items, setItems] = useState<AutomationItem[] | null>(null);
   const [iceBreakers, setIceBreakers] = useState<number | null>(null);
+  // Ice breakers are edited right here (as ManyChat does), in the same card Settings › WhatsApp uses.
+  const [iceOpen, setIceOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<WhatsAppBasic | null>(null);
@@ -232,10 +236,10 @@ function WhatsAppBasics() {
       return (
         <BasicRow key={key} {...common}>
           {iceBreakers !== null && <StatePill on={on} label={on ? t('on') : t('off')} />}
-          <Link href={channelSettingsPath('whatsapp')} aria-label={`${on ? t('edit') : t('setUp')}: ${title}`}
-            className={buttonVariants({ size: 'sm', variant: on ? 'outline' : 'default', className: ACTION })}>
+          <Button size="sm" variant={on ? 'outline' : 'default'} className={ACTION} onClick={() => setIceOpen(true)}
+            aria-label={`${on ? t('edit') : t('setUp')}: ${title}`}>
             {on ? t('edit') : t('setUp')}
-          </Link>
+          </Button>
         </BasicRow>
       );
     }
@@ -263,7 +267,27 @@ function WhatsAppBasics() {
     );
   };
 
-  return <GroupedList>{WHATSAPP_BASICS.map(row)}</GroupedList>;
+  return (
+    <>
+      <GroupedList>{WHATSAPP_BASICS.map(row)}</GroupedList>
+      <Dialog open={iceOpen} onOpenChange={(next) => {
+        setIceOpen(next);
+        // Closing re-reads the count, so the row's On / Off follows what was saved.
+        if (!next) setAttempt((n) => n + 1);
+      }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t('whatsapp.iceBreakers')}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">{t('whatsapp.iceBreakersHint')}</DialogDescription>
+          </DialogHeader>
+          {iceOpen && <IceBreakersCard canEdit={canEditSettings} />}
+          <Link href={channelSettingsPath('whatsapp')} className="text-[13px] font-medium text-primary hover:underline">
+            {t('iceBreakersSettings')}
+          </Link>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 function InstagramBasics() {
@@ -344,6 +368,12 @@ function InstagramBasics() {
           </BasicRow>
         );
       })}
+      <BasicRow icon={BarChart3} title={t('instagramHome')} hint={t('instagramHomeHint')} testId="instagram:home">
+        <Link href={channelPath('instagram', 'home')} aria-label={t('instagramHome')}
+          className={buttonVariants({ size: 'sm', variant: 'outline', className: ACTION })}>
+          {t('open')}
+        </Link>
+      </BasicRow>
       <BasicRow icon={UserPlus} title={tIg('newFollowers')} hint={tIg('newFollowersBody')} muted testId="instagram:newFollowers">
         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
           <Ban className="size-3" aria-hidden />

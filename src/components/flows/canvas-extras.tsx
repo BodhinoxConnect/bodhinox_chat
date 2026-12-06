@@ -14,9 +14,9 @@
  * Colours, icons, components and wording are Bodhinox's own.
  */
 
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { ChevronDown, Search, StickyNote, Trash2, Zap } from 'lucide-react';
+import { ChevronDown, Plus, Search, StickyNote, Trash2, Zap } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
@@ -81,6 +81,22 @@ export function menuGroupOf(type: NodeType): CanvasGroup {
 }
 
 // ------------------------------------------------------------ add-step list
+
+type ContentPart = 'messages' | 'questions' | 'shop' | 'other';
+const CONTENT_PART: Partial<Record<NodeType, ContentPart>> = {
+  collect_input: 'questions', ask_media: 'questions', ask_location: 'questions', ask_address: 'questions', send_form: 'questions',
+  send_product: 'shop', send_product_list: 'shop', send_catalog: 'shop', payment_link: 'shop', send_storefront_link: 'shop', book_appointment: 'shop',
+  connect_flow: 'other',
+};
+const CONTENT_PARTS: readonly ContentPart[] = ['messages', 'questions', 'shop', 'other'];
+
+/** Content's steps under small headings when there are enough to need them; other groups as one list. */
+export function contentParts(group: CanvasGroup, types: readonly NodeType[]): Array<{ part: ContentPart | null; types: NodeType[] }> {
+  if (group !== 'content' || types.length < 7) return [{ part: null, types: [...types] }];
+  return CONTENT_PARTS
+    .map((part) => ({ part, types: types.filter((type) => (CONTENT_PART[type] ?? 'messages') === part) }))
+    .filter((p) => p.types.length > 0);
+}
 
 /**
  * The step types the "+" menu offers, grouped: Content (the channel's
@@ -219,13 +235,27 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
               <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('start').soft, color: groupColors('start').solid }}>
                 <Zap size={tiles ? 15 : 12} />
               </span>
-              {tm('addTrigger')}
+              {/* Blocked: say why right here, not only in a tooltip, so the click never does nothing. */}
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{tm('addTrigger')}</span>
+                {!onTrigger && triggerBlockedReason && (
+                  <span className="text-[11px] font-normal leading-snug text-muted-foreground">{triggerBlockedReason}</span>
+                )}
+              </span>
             </button>
           </div>
         ))}
         {groups.map((g) => section(g.group, g.types.length + (g.group === 'extras' && showNote ? 1 : 0), (
           <div className={grid}>
-            {g.types.map((type) => {
+            {contentParts(g.group, g.types).map(({ part, types }) => (
+            <Fragment key={part ?? 'all'}>
+            {/* Content is long on WhatsApp: small headings group it (Messages, Questions, Shop, Other), steps unchanged. */}
+            {part && (
+              <p className={cn('px-1 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted-foreground', tiles && 'col-span-2')} data-content-part={part}>
+                {tc(`contentParts.${part}`)}
+              </p>
+            )}
+            {types.map((type) => {
               const blocked = paletteBlock(type, caps);
               if (blocked && tiles) {
                 // Its provider is not set up, so it could not be published: say where to set it up instead.
@@ -248,6 +278,8 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
                 </button>
               );
             })}
+            </Fragment>
+            ))}
             {g.group === 'extras' && showNote && noteButton}
           </div>
         )))}
@@ -299,6 +331,32 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
         <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} {...thenClick}
           style={{ borderColor: c.solid }} className="!bg-card !h-2.5 !w-2.5 !border-2" />
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ "Choose first step" card
+
+/** ManyChat's dashed card beside the When… card while a flow has no steps: it opens the step menu. */
+export const FIRST_STEP_NODE_ID = '__first_step__';
+
+export interface FirstStepData extends Record<string, unknown> {
+  locked: boolean;
+}
+
+export function FirstStepCard({ data }: NodeProps) {
+  const open = useContext(NextStepContext);
+  const tm = useTranslations('Flows.multiTrigger');
+  const { locked } = data as FirstStepData;
+  return (
+    <div className="relative">
+      <Handle type="target" position={Position.Left} isConnectable={false} className="!pointer-events-none !opacity-0" />
+      <button type="button" disabled={locked || !open} data-testid="first-step-card"
+        onClick={(event) => { event.stopPropagation(); open?.(WHEN_NODE_ID, WHEN_HANDLE, event.clientX, event.clientY); }}
+        className="nodrag flex w-[240px] flex-col items-start gap-1 rounded-2xl border-2 border-dashed border-border bg-card/70 px-4 py-3.5 text-left transition-colors duration-150 hover:border-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-border disabled:hover:bg-card/70">
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground"><Plus className="size-4 text-primary" aria-hidden />{tm('chooseFirstStep')}</span>
+        <span className="text-xs leading-relaxed text-muted-foreground">{tm('chooseFirstStepHint')}</span>
+      </button>
     </div>
   );
 }

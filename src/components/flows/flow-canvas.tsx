@@ -131,6 +131,9 @@ import {
   WHEN_HANDLE,
   WHEN_NODE_ID,
   WhenCard,
+  FirstStepCard,
+  FIRST_STEP_NODE_ID,
+  type FirstStepData,
   NextStepContext,
   useOutputClick,
   type OpenNextStep,
@@ -152,6 +155,7 @@ import {
 import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { useTagNames } from './forms/use-pickers';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
 interface NodeData extends Record<string, unknown> {
@@ -206,7 +210,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const c = nodeColors(node.node_type);
   const g = groupColors(groupOf(node.node_type));
   const tSummary = useTranslations('Flows.summary');
-  const summary = summarizeNode(node, tSummary);
+  const summary = summarizeNode(node, tSummary, useTagNames());
   const slots = outgoingSlots(node);
   // Start nodes are entry-only; nothing ever targets them, so they
   // don't need an incoming Handle. Every other node type accepts
@@ -349,7 +353,7 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
   return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} style={style} className={className} {...click} />;
 }
 
-const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard };
+const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstStep: FirstStepCard };
 
 // ============================================================
 // Custom edge — the default bezier plus a small × at the midpoint
@@ -478,6 +482,23 @@ function FlowCanvasInner() {
   const triggers = useMemo(() => stackTriggers(state), [state]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
+  // ManyChat has no Start node: the When… card is the start. An older flow that begins with a
+  // Start step keeps it in its saved data, but the canvas folds it into the When… card: the card's
+  // "Then" leads to the Start step's next step, and changing that arrow changes the Start step.
+  const foldedStart = builderNodes.find((n) => n.node_key === entryNodeId && n.node_type === 'start') ?? null;
+  const foldedStartNext = foldedStart ? ((foldedStart.config as { next_node_key?: string | null }).next_node_key || null) : null;
+  /** The step the When… card leads to on the canvas. */
+  const firstStepId = foldedStart ? foldedStartNext : entryNodeId;
+  /** Points the When… card at `target` (or nowhere): the Start step's next step, else the flow's entry. */
+  const setFirstStep = useCallback((target: string | null) => {
+    if (foldedStart) {
+      const handle = deriveCanvasEdges([foldedStart]).find((e) => e.source === foldedStart.node_key)?.sourceHandle ?? 'next';
+      const patch = applyEdgeConnection(foldedStart, handle, target ?? '');
+      if (patch) updateNodeConfig(foldedStart.node_key, patch);
+      return;
+    }
+    if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: target }), { key: null });
+  }, [foldedStart, entryIsLocked, setState, updateNodeConfig]);
   const statsWanted = useHasStatsSteps(builderNodes.map((n) => n.node_type));
   const stats = useNodeStats(flow.id, statsWanted);
 
@@ -551,7 +572,7 @@ function FlowCanvasInner() {
   }, [autoLayoutPositions, updateNodePositions]);
 
   const derivedRfNodes = useMemo(() => {
-    const nodes: RfNode<NodeData>[] = builderNodes.map((n) => {
+    const nodes: RfNode<NodeData>[] = builderNodes.filter((n) => n.node_key !== foldedStart?.node_key).map((n) => {
       const fallback = autoLayoutPositions?.get(n.node_key);
       return {
         id: n.node_key,
@@ -562,7 +583,7 @@ function FlowCanvasInner() {
         },
         data: {
           node: n,
-          isEntry: n.node_key === entryNodeId,
+          isEntry: n.node_key === firstStepId,
           isFlashed: n.node_key === flashKey,
           stat: stats?.[n.node_key] ?? (stats ? { waiting: 0, passed: 0 } : null),
         },
@@ -570,17 +591,22 @@ function FlowCanvasInner() {
     });
 
     return nodes;
-  }, [builderNodes, entryNodeId, flashKey, autoLayoutPositions, stats]);
+  }, [builderNodes, firstStepId, foldedStart, flashKey, autoLayoutPositions, stats]);
 
   // The "When…" card sits to the left of the first step (or of the
   // left-most step when no entry is set). It is not saved or dragged.
   const whenPosition = useMemo(() => {
+    // A folded Start step: the When… card takes its place.
+    if (foldedStart) {
+      const at = autoLayoutPositions?.get(foldedStart.node_key);
+      return { x: at?.x ?? foldedStart.position_x ?? 0, y: at?.y ?? foldedStart.position_y ?? 0 };
+    }
     const entry = derivedRfNodes.find((n) => n.id === entryNodeId);
     if (entry) return { x: entry.position.x - WHEN_GAP, y: entry.position.y };
     if (!derivedRfNodes.length) return { x: 0, y: 0 };
     const left = derivedRfNodes.reduce((a, b) => (b.position.x < a.position.x ? b : a));
     return { x: left.position.x - WHEN_GAP, y: left.position.y };
-  }, [derivedRfNodes, entryNodeId]);
+  }, [derivedRfNodes, entryNodeId, foldedStart, autoLayoutPositions]);
 
   const addTriggerBlocked = addTriggerBlock(channelScope, state.trigger_type, triggers.length - 1);
   const removeTriggerAt = useCallback((index: number) => {
@@ -616,8 +642,13 @@ function FlowCanvasInner() {
         onRemove: () => setState((s) => ({ ...s, canvas_notes: removeNote(readNotes(s.canvas_notes), note.id) }), { key: null }),
       },
     }));
-    return [when, ...derivedRfNodes, ...noteNodes] as RfNode<NodeData>[];
-  }, [whenPosition, triggers, channelScope, flow.execution_count, selectedTrigger, locked, openTrigger, removeTriggerAt, notes, derivedRfNodes, setState]);
+    // No first step yet: ManyChat's dashed "Choose first step" card, right of the When… card.
+    const firstStep: RfNode<FirstStepData>[] = !firstStepId && derivedRfNodes.length === 0 ? [{
+      id: FIRST_STEP_NODE_ID, type: 'firstStep', position: { x: whenPosition.x + WHEN_GAP, y: whenPosition.y + 40 },
+      draggable: false, deletable: false, selectable: false, data: { locked },
+    }] : [];
+    return [when, ...firstStep, ...derivedRfNodes, ...noteNodes] as RfNode<NodeData>[];
+  }, [whenPosition, triggers, channelScope, flow.execution_count, selectedTrigger, locked, openTrigger, removeTriggerAt, notes, derivedRfNodes, setState, firstStepId]);
 
   const [rfNodes, setRfNodes] = useState<RfNode<NodeData>[]>(allRfNodes);
 
@@ -631,7 +662,7 @@ function FlowCanvasInner() {
     // sourceHandle is now wired up — the FlowNodeCard renders a Handle
     // per slot whose id matches the scheme in edges.ts, so React-Flow
     // can hang the arrow off the right place on each card.
-    const rfEdges: RfEdge[] = canvasEdges.map((e) => ({
+    const rfEdges: RfEdge[] = canvasEdges.filter((e) => e.source !== foldedStart?.node_key).map((e) => ({
       id: e.id,
       type: 'deletable',
       source: e.source,
@@ -648,21 +679,28 @@ function FlowCanvasInner() {
     }));
 
     // "Then": the When… card to the first step.
-    if (entryNodeId && builderNodes.some((n) => n.node_key === entryNodeId)) {
+    if (firstStepId && builderNodes.some((n) => n.node_key === firstStepId)) {
       rfEdges.unshift({
-        id: `${WHEN_NODE_ID}->${entryNodeId}`,
+        id: `${WHEN_NODE_ID}->${firstStepId}`,
         type: 'deletable',
         source: WHEN_NODE_ID,
         sourceHandle: WHEN_HANDLE,
-        target: entryNodeId,
+        target: firstStepId,
         deletable: !entryIsLocked,
         style: { stroke: groupColors('start').solid, strokeWidth: 1.5 },
         markerEnd: { type: MarkerType.ArrowClosed, color: groupColors('start').solid, width: 16, height: 16 },
       });
     }
 
+    if (!firstStepId && builderNodes.every((n) => n.node_key === foldedStart?.node_key)) {
+      // The dashed link to the "Choose first step" card.
+      rfEdges.unshift({
+        id: `${WHEN_NODE_ID}->${FIRST_STEP_NODE_ID}`, source: WHEN_NODE_ID, sourceHandle: WHEN_HANDLE, target: FIRST_STEP_NODE_ID,
+        deletable: false, selectable: false, style: { stroke: 'var(--border)', strokeWidth: 1.5, strokeDasharray: '5 5' },
+      });
+    }
     return rfEdges;
-  }, [builderNodes, t, entryNodeId, entryIsLocked]);
+  }, [builderNodes, t, firstStepId, entryIsLocked, foldedStart]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<RfNode<NodeData>>[]) => {
@@ -731,10 +769,10 @@ function FlowCanvasInner() {
       ) {
         return;
       }
-      if (isNoteNodeId(connection.target) || connection.target === WHEN_NODE_ID) return;
+      if (isNoteNodeId(connection.target) || connection.target === WHEN_NODE_ID || connection.target === FIRST_STEP_NODE_ID) return;
       // "Then" on the When… card: the target becomes the first step.
       if (connection.source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: connection.target }), { key: null });
+        setFirstStep(connection.target);
         return;
       }
       const sourceNode = builderNodes.find(
@@ -755,7 +793,7 @@ function FlowCanvasInner() {
       );
       if (patch) updateNodeConfig(connection.source, patch);
     },
-    [locked, builderNodes, updateNodeConfig, entryIsLocked, setState]
+    [locked, builderNodes, updateNodeConfig, setFirstStep]
   );
 
   // Keyboard delete (Backspace / Delete) + drag-to-trash. React-Flow
@@ -786,7 +824,7 @@ function FlowCanvasInner() {
   const clearSlot = useCallback(
     (source: string, sourceHandle: string) => {
       if (source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: null }), { key: null });
+        setFirstStep(null);
         return;
       }
       const sourceNode = builderNodes.find((n) => n.node_key === source);
@@ -794,7 +832,7 @@ function FlowCanvasInner() {
       const patch = applyEdgeConnection(sourceNode, sourceHandle, '');
       if (patch) updateNodeConfig(source, patch);
     },
-    [builderNodes, updateNodeConfig, entryIsLocked, setState]
+    [builderNodes, updateNodeConfig, setFirstStep]
   );
 
   const handleEdgesDelete = useCallback(
@@ -900,7 +938,7 @@ function FlowCanvasInner() {
       // card's top-left at the drop point lands the arrow there.
       updateNodePosition(key, dropPicker.flow.x, dropPicker.flow.y - 24);
       if (dropPicker.source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: key }), { key: null });
+        setFirstStep(key);
       } else if (sourceNode) {
         const patch = applyEdgeConnection(sourceNode, dropPicker.handle, key);
         if (patch) updateNodeConfig(sourceNode.node_key, patch);
@@ -908,7 +946,7 @@ function FlowCanvasInner() {
       setDropPicker(null);
       selectNode(key);
     },
-    [dropPicker, builderNodes, addNode, updateNodePosition, updateNodeConfig, selectNode, entryIsLocked, setState]
+    [dropPicker, builderNodes, addNode, updateNodePosition, updateNodeConfig, selectNode, setFirstStep]
   );
 
   // ---- Stage 5 add-step menu, notes and tools ----

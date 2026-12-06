@@ -43,7 +43,7 @@ const ratio = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100
 export function automationHref(a: Pick<AutomationRunRow, 'id' | 'kind' | 'channel'>): string {
   if (a.kind === 'flow') return `/flows/${a.id}`;
   if (a.kind === 'rule') return channelPath(a.channel === 'instagram' ? 'instagram' : 'whatsapp', 'automations', a.id);
-  return a.channel === 'instagram' ? `/instagram/sequences/${a.id}` : '/automation';
+  return a.channel === 'instagram' ? `/instagram/sequences/${a.id}` : '/automation/sequences';
 }
 
 export function CampaignsTab() {

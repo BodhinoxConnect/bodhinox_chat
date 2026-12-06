@@ -70,7 +70,10 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
     <div>
       <label htmlFor={id} className={label}>{t("label")}</label>
       <Select value={value} onValueChange={(frequency) => onChange({ ...config, frequency })}>
-        <SelectTrigger id={id} className="bg-muted"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} className="bg-muted">
+          {/* The words, not the stored value (once_per_24h). */}
+          <SelectValue>{(v: string) => (v === "once_per_24h" ? t("oncePer24h") : t("everyTime"))}</SelectValue>
+        </SelectTrigger>
         <SelectContent>
           <SelectItem value="every_time">{t("everyTime")}</SelectItem>
           <SelectItem value="once_per_24h">{t("oncePer24h")}</SelectItem>

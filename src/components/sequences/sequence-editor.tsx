@@ -60,9 +60,8 @@ import { ChannelControl, ExitWhenSection, stepFromItem, WhatsAppStepSheet, type 
 
 type T = ReturnType<typeof useTranslations<'Instagram.sequences'>>;
 
-const SEQUENCES_PATH = '/instagram/sequences';
-/** WhatsApp sequences list in the Automation list (there is no WhatsApp sequences tab). */
-const AUTOMATION_PATH = '/automation';
+/** Every channel's sequences list under Automation › Sequences. */
+const AUTOMATION_PATH = '/automation/sequences';
 
 export function SequenceEditor({ id }: { id: string }) {
   const t = useTranslations('Instagram.sequences');
@@ -126,7 +125,7 @@ export function SequenceEditor({ id }: { id: string }) {
 
   const ids = sequence.items.map((item) => item.id);
   const whatsapp = sequence.channel === 'whatsapp';
-  const backPath = whatsapp ? AUTOMATION_PATH : SEQUENCES_PATH;
+  const backPath = AUTOMATION_PATH;
   const canAdd = canEdit && sequence.items.length < STAGE5_LIMITS.sequenceMessages;
   const sheetItem = stepSheet && stepSheet !== 'new' ? sequence.items.find((item) => item.id === stepSheet) ?? null : null;
   const newStepDelay: StepDelay = sequence.items.length === 0
