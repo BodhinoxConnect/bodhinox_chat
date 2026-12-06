@@ -74,7 +74,7 @@ test('a member asks Khaga, hands off to a person, and sees the team reply', asyn
   expect(actions.map((r) => r.action)).toEqual(['support.replied', 'support.resolved']);
   for (const r of actions) expect(r.detail).not.toContain(run);
 
-  // The member: an unread dot on the launcher, and the team's reply in the thread.
+  // The member: an unread count on the Khaga button, and the team's reply in the thread.
   await page.goto('/contacts');
   await settled(page);
   await expect(page.getByTestId('khaga-unread')).toBeVisible();

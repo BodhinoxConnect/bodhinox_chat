@@ -127,7 +127,7 @@ If a module is large, split it into two PRs on the same branch name pattern
   `src/app/(dashboard)/notifications/page.tsx`; `src/components/presence/presence-heartbeat.tsx`; `src/lib/presence-manual.ts`;
   `src/components/interactive/{interactive-builder,interactive-preview}.tsx`; `src/components/flows/phone-frame.tsx`;
   `src/app/(auth)/login/page.tsx`; `src/app/(dashboard)/dashboard-shell.tsx` (without `<KhagaSupport />`: that is P2).
-- **Hunks:** `src/app/studio.css` (scrollbars, tooltips, motion; not the "Khaga Support launcher" block: P2);
+- **Hunks:** `src/app/studio.css` (scrollbars, tooltips, motion; skip any "Khaga Support launcher" block: P2 removes it);
   locales `Sidebar`, `Header`, `LoginPage`, `Notifications`, `Interactive`, `GatedButton`, `Validation`.
 - **Watch:** `sections.ts` adds Contacts tabs `/contacts/lists` and `/contacts/tags` — add those two lines in P1.3, not here (no 404 tabs).
 - **Tests:** `sections.test.ts`, `page-search-navigation.test.ts`, `sidebar.test.tsx`, `header.test.tsx`, `design-kit.test.tsx`.
@@ -204,7 +204,16 @@ One module → `feat/v1-p2-khaga-support` (split backend/UI PRs if review is too
 - **Tests:** the `src/lib/support/*.test.ts` files, support rows in `cross-tenant.routes.integration.test.ts`, `e2e/khaga-support.spec.ts`.
 - **UI:** `src/components/support/**`, `src/app/(platform)/platform/support-inbox/page.tsx`, hunks in
   `src/app/(platform)/layout.tsx`, `_components/console-shell.tsx`, `src/app/(dashboard)/dashboard-shell.tsx` (`<KhagaSupport />`),
-  `studio.css` launcher block, locales `KhagaSupport`, `Platform.supportInbox`, `Platform.nav.supportInbox`.
+  locales `KhagaSupport`, `Platform.supportInbox`, `Platform.nav.supportInbox`.
+- **How members open it (final UI, updated after the first P2 push):** a round Khaga button at the bottom right on desktop
+  (`SupportLauncher` in `src/components/support/support-button.tsx`): opens a 360×560 panel just above it, shows a close
+  chevron while open, a red badge for unseen replies and a blue one for unsent page notes. `launcherSpot(pathname)` raises it
+  above the composer on `/inbox*` and hides it in the full-screen flow editor; it also hides while annotating. On phones there
+  is no floating button: `SupportMenuItem` sits in the sidebar drawer (hunk in `sidebar.tsx`, `lg:hidden`) and opens the panel
+  full screen. Open/unread/notes/annotating state is shared through `src/components/support/support-store.ts`
+  (`useSyncExternalStore`). The old 3D sun launcher (`khaga-sun-3d.tsx`) and its `studio.css` keyframes are gone: do not port
+  them. Test ids: `khaga-launcher` (desktop button), `khaga-launcher-menu` (drawer item), `khaga-unread`, `khaga-panel`.
+  Locale keys: `KhagaSupport.button` added; `askKhaga`, `menuItem` removed. UI only: no backend change.
 - **Docs:** feature inventory row and the Khaga Support runbook section (both in the P2 branch's docs).
 - **Security review:** staff `support` permission, rate limits, no customer content in logs, Khaga answers only from help articles.
 
