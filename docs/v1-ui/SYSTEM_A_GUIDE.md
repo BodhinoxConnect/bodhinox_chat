@@ -1,354 +1,267 @@
 # V1 UI change — System A runbook (for Claude on System A)
 
-You are Claude Code on **System A**. Your job: bring the V1 UI redesign into `main`, **one module at a time,
-backend first, then UI**, without losing any feature and without merge conflicts.
-Follow this file top to bottom. Keep the progress table (section 9) updated in your replies.
+You are Claude Code on **System A**. Bring the V1 redesign into `main` **phase by phase: P1, then P2, then P3**.
+In each phase you first **read the UI**, then build **everything it needs together**: database, migrations,
+backend, tests and the UI itself. A phase is finished only when all of it is merged. Then start the next phase.
 
-Repository: `UDAY368/bodhinox_chat` (GitHub is the only shared state with System B).
-Read first: `CLAUDE.md`, `AGENTS.md`, `docs/two-system-workflow.md` section 10.
-
----
-
-## 0. Where the UI comes from
-
-System B pushed three **reference branches**. They are snapshots, **never merged into main**:
-
-| Branch | Built on | Contains |
-|---|---|---|
-| `origin/V1_UI_Change_P1` | `main` at `fc82896c` | Shell + UI kit, Inbox, Contacts, Home, Campaigns/Templates, Ads/Commerce, Settings/AI, demo data, message delivery times |
-| `origin/V1_UI_Change_P2` | P1 | + Khaga Support messenger and console Support inbox (UI **and** backend) |
-| `origin/V1_UI_Change_P3` | P2 | + ManyChat-style Automation section and flow builder (frontend only) |
-
-Each is one commit on its parent, so:
-- what P1 changes vs main: `git diff origin/main origin/V1_UI_Change_P1`
-- what P2 adds: `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2`
-- what P3 adds: `git diff origin/V1_UI_Change_P2 origin/V1_UI_Change_P3`
-
-Extra notes for each module are in `docs/v1-ui/HANDOFF.md` on any of the three branches:
-`git show origin/V1_UI_Change_P3:docs/v1-ui/HANDOFF.md`
+Repository: `UDAY368/bodhinox_chat`. GitHub is the only shared state with System B.
+Read first: `CLAUDE.md`, `AGENTS.md`, `docs/two-system-workflow.md` section 10,
+and `git show origin/V1_UI_Change_P3:docs/v1-ui/HANDOFF.md`.
 
 ---
 
-## 1. Golden rules (never break these)
+## 0. The reference branches (read-only, never merged)
 
-1. **Never** merge, rebase onto, or cherry-pick a whole `V1_UI_Change_*` branch into main. Copy files and hunks only.
+| Phase | Branch | What it adds | See exactly what it adds |
+|---|---|---|---|
+| P1 | `origin/V1_UI_Change_P1` | Shell + UI kit, Inbox, Contacts, Home, Campaigns/Templates, Ads/Commerce, Settings/AI, demo data | `git diff origin/main origin/V1_UI_Change_P1` (while P1 is in progress) |
+| P2 | `origin/V1_UI_Change_P2` | Khaga Support messenger + console Support inbox | `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2` |
+| P3 | `origin/V1_UI_Change_P3` | ManyChat-style Automation section + flow builder | `git diff origin/V1_UI_Change_P2 origin/V1_UI_Change_P3` |
+
+The P2 and P3 diffs stay valid even after P1 is in main, so System B does not need to rebuild anything.
+
+---
+
+## 1. Golden rules
+
+1. **Never** merge, rebase onto or cherry-pick a whole `V1_UI_Change_*` branch. Copy files and hunks only.
 2. **Never** push to `main`, never force-push, never `--no-verify`.
 3. Every branch starts from a **fresh** `origin/main` (`git fetch origin` first).
-4. One module = its own branch(es) and PR(s). Before editing, list open PRs and check for overlapping files:
-   `gh pr list --state open --json number,title,headRefName,files`
-5. Migrations: **additive only**, timestamp **later than main's newest** migration at the time you create it.
-   Never edit a migration that is already in main.
-6. Tenancy, security, durability rules in `CLAUDE.md` always win over "make the UI work".
-   Every domain query inside `withTenant`; role from active membership; CSRF/origin checks on mutations.
-7. Shared files are **never copied whole** (main may be newer). Take only the hunks this module needs:
-   `messages/*.json`, `src/types/index.ts`, `prisma/schema.prisma`, `prisma/schema-inventory.json`,
-   `src/app/studio.css`, `src/components/ui/*`, `src/components/layout/*`, `docs/*`.
-8. Module-only files (listed per module below) may be taken whole with
-   `git checkout origin/V1_UI_Change_P1 -- <path>`, then reviewed.
-9. Before every push: `npm run typecheck`, `npm run lint`, `npm run test:all:local`, `npm run build`.
-   While building, run only the tests for files you touched.
-10. Update `docs/architecture/bodhinox-functionality.md` (feature inventory) and `docs/deployment/railway.md`
-    (runbook) in the same PR when behaviour changes.
-11. Use the UDAY368 `gh` token. Commit messages end with the Co-Authored-By line from your system reminder.
-12. **Stop and ask the user** before: merging any PR, deleting data or branches, changing a deployed
-    migration, or anything this file does not cover. Pushing a feature branch and opening a PR is allowed.
+4. Before editing, check open PRs for overlapping files: `gh pr list --state open --json number,title,headRefName,files`.
+5. Migrations: **additive only**, timestamp **later than main's newest** (`git ls-tree --name-only origin/main prisma/migrations/ | sort | tail -1`).
+   Never edit a migration already in main. The V1 branches' own migrations are re-created with a new timestamp.
+6. `CLAUDE.md` tenancy, security and durability rules always win: `withTenant` on every domain query, role from
+   active membership + live session, CSRF/origin checks on mutations, queue before acknowledging, no customer
+   content or secrets in logs, never expose tables/raw SQL/tokens to the browser.
+7. Shared files are changed **by hunks only**, never copied whole: `messages/*.json`, `src/types/index.ts`,
+   `prisma/schema.prisma`, `prisma/schema-inventory.json`, `src/app/studio.css`, `src/components/ui/*`,
+   `src/components/layout/*`, `docs/*`. Module-only files may be taken whole and then reviewed.
+8. Before every push: `npm run typecheck`, `npm run lint`, `npm run test:all:local`, `npm run build`.
+9. Every PR updates `docs/architecture/bodhinox-functionality.md` (feature inventory) and
+   `docs/deployment/railway.md` (runbook) when behaviour, data or deploy steps change.
+10. Use the UDAY368 `gh` token. Commit messages end with the Co-Authored-By line from your system reminder.
+11. **Stop and ask the user** at every STOP below, before merging any PR, deleting anything, or doing anything
+    this file does not cover. Pushing a feature branch and opening a PR is allowed.
 
 ---
 
-## 2. Standard recipe (used by every module)
+## 2. The phase loop (same for P1, P2 and P3)
 
-### 2a. Backend PR (only if the module needs backend)
+### Step 1 — Read the UI first (no code changes)
+1. Open the reference branch in a separate folder so your main checkout stays clean:
+   ```powershell
+   git fetch origin
+   git worktree add ..\v1-read origin/V1_UI_Change_P1      # P2 / P3 for later phases
+   ```
+2. In `..\v1-read`: `npm ci`, then run it against the **local** Docker test database only
+   (`node scripts/test-db-local.cjs`, demo data `scripts/dev/seed-demo.ts`). Never use production or `.env.local`
+   with plain `npm run dev`. Open every screen of the phase (section 4/5/6 lists them) in light, dark and 320px.
+3. Read the phase diff file by file (`git diff <base> <phase-branch> -- <module paths>`).
+4. Write the **gap report** `docs/v1-ui/<P1|P2|P3>-GAP.md` on a branch `docs/v1-<p>-gap-report`:
+   one row per visible feature:
+
+   | Screen | Feature | UI files | Data it shows / saves | Existing API? | Missing backend | Migration? | Tests needed | Status |
+   |---|---|---|---|---|---|---|---|---|
+
+   Mark anything that works only in the browser (localStorage), shows placeholder numbers, or calls an API
+   that does not exist. Every row must end up "done" or "won't do (user said)".
+5. **STOP:** push the gap report branch, open a PR, show the user the table and the module order (step 2), and
+   wait for approval. Ask the open decisions listed for the phase.
+
+### Step 2 — Build module by module (backend + database + tests + UI together)
+For each module of the phase, in the order of section 4/5/6, one branch and one PR:
 ```powershell
 git fetch origin
-git switch -c <backend-branch> origin/main
+git switch -c feat/v1-<p>-<module> origin/main
 ```
-1. Build what the module's **Backend** list says. The old UI must keep working (main never breaks).
-2. New migration: `prisma/migrations/<YYYYMMDDHHMMSS>_<name>/migration.sql`, timestamp later than
-   `git ls-tree --name-only origin/main prisma/migrations/ | sort | tail -1`.
-   Update `prisma/schema.prisma` and `prisma/schema-inventory.json` to match.
-3. Tests: tenancy (another account cannot read/write), durability (no double-send, queued before ack),
-   role checks, and the happy path. Add the route to `src/app/api/cross-tenant.routes.integration.test.ts` if it is a new route.
-4. Checks (rule 9), docs (rule 10), commit, `git push -u origin <backend-branch>`, open PR.
-5. Before merge: `git merge origin/main` into the branch, re-run checks. **Ask the user to merge.**
+Inside that branch, in this order:
+1. **Database:** new migration(s) with a fresh later timestamp; update `schema.prisma` and `schema-inventory.json`;
+   `npx prisma generate`. FORCE RLS and `account_id` on every new table; grants for the app/worker roles only as needed.
+2. **Backend:** `src/lib/...` logic and `src/app/api/...` routes. Inside `withTenant`, role checks, CSRF on mutations,
+   rate limits where users can spam, queue jobs before acknowledging.
+3. **Backend tests:** unit tests, `*.integration.test.ts` for database behaviour (tenancy: another account cannot read
+   or write; durability: no double-send; role: a viewer cannot mutate), and add new routes to
+   `src/app/api/cross-tenant.routes.integration.test.ts`.
+4. **UI:** take the module files from the reference branch (`git checkout origin/V1_UI_Change_<p> -- <path>`),
+   shared files by hunks (`git checkout -p ...` or by hand), the module's locale namespaces in all four
+   `messages/*.json` (valid JSON, CRLF). Replace local-only or placeholder data with the real API from 2.
+5. **UI tests:** fix the module's unit tests and e2e specs so they test the new UI (never delete coverage).
+   `npm run test:e2e:local -- <spec>` for the module's specs.
+6. **Check it running:** local dev with demo data; every gap-report row of this module works end to end;
+   light, dark, 320px.
+7. **Checks + docs:** rule 8 and rule 9; tick the module's rows in `docs/v1-ui/<P>-GAP.md` (in this PR).
+8. Push, open PR (description: what changed, migration, tests run with output, gap rows closed),
+   `git merge origin/main`, re-run checks.
+9. **STOP:** ask the user to review and merge. Start the next module only after the merge.
 
-### 2b. UI PR (after the backend PR is merged)
-```powershell
-git fetch origin
-git switch -c <ui-branch> origin/main
-git checkout origin/V1_UI_Change_P1 -- <module-only paths>      # whole files
-git diff origin/main origin/V1_UI_Change_P1 -- <shared file>     # read, then apply only needed hunks
-git checkout -p origin/V1_UI_Change_P1 -- <shared file>          # interactive hunk pick (or edit by hand)
-```
-1. Locale strings: for each namespace the module uses, copy only those keys into all four
-   `messages/en|es|ko|pt.json` (keep the files valid JSON and CRLF line endings).
-2. Wire the UI to the real API from 2a (remove any placeholder/local-only data the backend now covers).
-3. Fix the module's broken tests (listed per module) so they test the new UI, not delete coverage.
-4. Run the app on `localhost:3100` with demo data and check the module in light, dark and 320px width.
-5. Checks, docs, commit, push, PR, merge `origin/main`, re-check. **Ask the user to merge.**
+If a module is large, split it into two PRs on the same branch name pattern
+(`feat/v1-<p>-<module>-backend`, then `feat/v1-<p>-<module>-ui`): backend first, old UI must keep working.
 
-### 2c. After each merge
-- Mark the module done in section 9.
-- Tell the user: "Module N merged — ask System B to rebuild the V1 branches on the new main."
-- Confirm nothing was missed: every path in the module list now matches the branch, or differs on purpose:
-  `git diff --stat origin/main origin/V1_UI_Change_P1 -- <module paths>` (expected: empty or only intended differences).
+### Step 3 — Close the phase
+1. Every gap-report row is done (or user-approved "won't do").
+2. Nothing of the phase is left: `git diff --stat origin/main origin/V1_UI_Change_P1 -- <phase paths>` shows only
+   intended differences (main newer, or user-approved). For P2/P3 compare the phase's added paths the same way.
+3. Full run: `npm run test:all:local` and `npm run test:e2e:local` on `origin/main` after the last merge.
+4. Remove the read folder: `git worktree remove ..\v1-read`.
+5. **STOP:** report the phase as complete (tracker, section 7) and ask the user to start the next phase.
 
 ---
 
-## 3. Module order and branch names
+## 3. Branch names at a glance
 
-| # | Module | Source | Backend branch | UI branch |
-|---|---|---|---|---|
-| 1 | Shell and UI kit | P1 | — (none) | `feat/v1-m1-shell-ui-kit` |
-| 2 | Inbox | P1 | `feat/v1-m2-inbox-backend` | `feat/v1-m2-inbox-ui` |
-| 3 | Contacts and Pipelines | P1 | `feat/v1-m3-contacts-backend` (only if needed) | `feat/v1-m3-contacts-ui` |
-| 4 | Home (Dashboard) | P1 | — | `feat/v1-m4-home-ui` |
-| 5 | Campaigns and Templates | P1 | — (check) | `feat/v1-m5-campaigns-templates-ui` |
-| 6 | Ads, Forms and Commerce | P1 | — (check) | `feat/v1-m6-ads-commerce-ui` |
-| 7 | Settings, AI and channel pages | P1 | — (check) | `feat/v1-m7-settings-ai-ui` |
-| 8 | Demo data (local only) | P1 | — | `feat/v1-m8-demo-data` |
-| 9 | Khaga Support | P2 | `feat/v1-m9-khaga-support` (backend + UI together) | (same branch) |
-| 10 | Automation and Flows | P3 | `feat/v1-m10-automation-backend-<part>` (several, see 7) | `feat/v1-m10-automation-ui` |
-| 11 | Rules into Flows | — | `feat/v1-m11-rules-into-flows` | `feat/v1-m11-rules-ui` |
-
-Module 1 must land first (every other module's UI uses its kit and layout). After that, modules 2–8 can go in
-any order, one at a time. 9 and 10 come after P1 modules.
+| Phase | Gap report | Module branches (in order) |
+|---|---|---|
+| P1 | `docs/v1-p1-gap-report` | `feat/v1-p1-shell-ui-kit`, `feat/v1-p1-inbox`, `feat/v1-p1-contacts`, `feat/v1-p1-home`, `feat/v1-p1-campaigns-templates`, `feat/v1-p1-ads-commerce`, `feat/v1-p1-settings-ai`, `feat/v1-p1-demo-data` |
+| P2 | `docs/v1-p2-gap-report` | `feat/v1-p2-khaga-support` |
+| P3 | `docs/v1-p3-gap-report` | `feat/v1-p3-automation-ui-shell`, `feat/v1-p3-sequence-stats`, `feat/v1-p3-copy-channel`, `feat/v1-p3-template-trigger`, `feat/v1-p3-end-node`, `feat/v1-p3-whatsapp-logic`, `feat/v1-p3-data-collection`, `feat/v1-p3-ai-step`, `feat/v1-p3-metrics`, `feat/v1-p3-rules-into-flows` |
 
 ---
 
-## 4. Modules from P1 (`origin/V1_UI_Change_P1`)
+## 4. Phase P1 — modules (`origin/V1_UI_Change_P1`)
 
-### Module 1 — Shell and UI kit → `feat/v1-m1-shell-ui-kit`
-**Backend:** none. "Away" switch is stored per browser (`src/lib/presence-manual.ts`) — keep as is.
-**Module-only files (take whole):**
-```
-src/components/layout/account-menu.tsx
-src/components/layout/header.tsx            src/components/layout/header.test.tsx
-src/components/layout/page-search.tsx       src/components/layout/page-search-navigation.test.ts
-src/components/layout/section-tabs.tsx
-src/components/layout/sections.ts           src/components/layout/sections.test.ts
-src/components/layout/sidebar.tsx           src/components/layout/sidebar.test.tsx
-src/components/ui/info-hint.tsx  src/components/ui/phone-frame.tsx  src/components/ui/rail-tip.tsx
-src/components/ui/title-tooltips.tsx  src/components/ui/dropdown-menu.tsx  src/components/ui/select.tsx
-src/components/ui/page-header.tsx  src/components/ui/design-kit.test.tsx
-src/components/themed-toaster.tsx
-src/components/notifications/notification-meta.ts  src/components/notifications/notifications-panel.tsx
-src/app/(dashboard)/notifications/page.tsx
-src/components/presence/presence-heartbeat.tsx  src/lib/presence-manual.ts
-src/components/interactive/interactive-builder.tsx  src/components/interactive/interactive-preview.tsx
-src/components/flows/phone-frame.tsx
-src/app/(auth)/login/page.tsx
-src/app/(dashboard)/dashboard-shell.tsx
-```
-**Shared (hunks only):** `src/app/studio.css` (slim scrollbars, tooltips, motion; skip the "Khaga Support launcher"
-block — it belongs to module 9), `messages/*` namespaces `Sidebar`, `Header`, `LoginPage`, `Notifications`,
-`Interactive`, `GatedButton`, `Validation`.
-**Note:** `sections.ts` in P1 also adds Contacts tabs `/contacts/lists` and `/contacts/tags`. Those pages arrive in
-module 3: either bring those two tab lines in module 3, or land module 3's pages in the same PR. Do not ship tabs
-that lead to a 404.
-**Tests to fix:** `sections.test.ts`, `page-search-navigation.test.ts`, `sidebar.test.tsx`, `header.test.tsx`, `design-kit.test.tsx`.
+### P1.1 Shell and UI kit → `feat/v1-p1-shell-ui-kit` (land first: every other module uses it)
+- **Backend/DB:** none. "Away" switch is per browser (`src/lib/presence-manual.ts`) — decision in P1.2.
+- **Files (whole):** `src/components/layout/{account-menu,header,page-search,section-tabs,sections,sidebar}.tsx|ts` and their
+  tests; `src/components/ui/{info-hint,phone-frame,rail-tip,title-tooltips,dropdown-menu,select,page-header}.tsx`,
+  `design-kit.test.tsx`; `src/components/themed-toaster.tsx`; `src/components/notifications/{notification-meta.ts,notifications-panel.tsx}`;
+  `src/app/(dashboard)/notifications/page.tsx`; `src/components/presence/presence-heartbeat.tsx`; `src/lib/presence-manual.ts`;
+  `src/components/interactive/{interactive-builder,interactive-preview}.tsx`; `src/components/flows/phone-frame.tsx`;
+  `src/app/(auth)/login/page.tsx`; `src/app/(dashboard)/dashboard-shell.tsx` (without `<KhagaSupport />`: that is P2).
+- **Hunks:** `src/app/studio.css` (scrollbars, tooltips, motion; not the "Khaga Support launcher" block: P2);
+  locales `Sidebar`, `Header`, `LoginPage`, `Notifications`, `Interactive`, `GatedButton`, `Validation`.
+- **Watch:** `sections.ts` adds Contacts tabs `/contacts/lists` and `/contacts/tags` — add those two lines in P1.3, not here (no 404 tabs).
+- **Tests:** `sections.test.ts`, `page-search-navigation.test.ts`, `sidebar.test.tsx`, `header.test.tsx`, `design-kit.test.tsx`.
 
-### Module 2 — Inbox → `feat/v1-m2-inbox-backend`, then `feat/v1-m2-inbox-ui`
-**Backend (`feat/v1-m2-inbox-backend`):**
-1. Message delivery times. Re-create P1's migration with a **new later timestamp** (same SQL):
-   `git show origin/V1_UI_Change_P1:prisma/migrations/20270110000000_message_delivery_times/migration.sql`
-   Adds `messages.sent_at`, `delivered_at`, `read_at` (timestamptz, nullable).
-   Take the matching hunks of `prisma/schema.prisma`, `prisma/schema-inventory.json`, `src/types/index.ts`
-   (`sent_at/delivered_at/read_at` on the message type), and `src/lib/whatsapp/ingest.ts` +
-   `src/lib/whatsapp/ingest.integration.test.ts` (status webhooks write the times; never move a time backwards).
-   Add a `docs/deployment/railway.md` entry (migration, check after deploy, rollback).
-2. Ask the user (do not decide alone): should **pinned chats** (now per browser, `pinned-chats.ts`) and the **Away
-   switch** be saved per member in the database? If yes, add `conversation_pins` (account_id, user_id,
-   conversation_id, pinned_at; FORCE RLS; unique per user+conversation; limit `PIN_LIMIT`) and an API
-   under `/api/conversations/[id]/pin` with tenancy tests. If no, skip.
-3. Check that existing APIs cover: create/delete labels and tags from the rail (role check on delete), lead stage
-   change from the contact panel, assign menu, "stepped in" handling events. Add only what is missing.
+### P1.2 Inbox → `feat/v1-p1-inbox`
+- **DB + backend:**
+  1. Message delivery times: re-create
+     `git show origin/V1_UI_Change_P1:prisma/migrations/20270110000000_message_delivery_times/migration.sql`
+     with a new timestamp (`messages.sent_at`, `delivered_at`, `read_at`, timestamptz null). Hunks of
+     `schema.prisma`, `schema-inventory.json`, `src/types/index.ts`, `src/lib/whatsapp/ingest.ts` (status webhooks write
+     the times, never backwards) + `ingest.integration.test.ts`. Runbook entry.
+  2. **STOP — ask the user:** save **pinned chats** (now per browser, `pinned-chats.ts`) and the **Away switch** per member
+     in the database? If yes: `conversation_pins` (account_id, user_id, conversation_id, pinned_at; FORCE RLS; unique;
+     limit `PIN_LIMIT`) + `/api/conversations/[id]/pin`, and a member presence field + API; tenancy tests.
+  3. Verify existing APIs for: label/tag create and delete from the rail (role check on delete), lead stage from the
+     contact panel, assign menu, "stepped in" events. Add what is missing, with tests.
+- **UI (whole):** `src/components/inbox/**` (43 files; `khaga-section.tsx` is the Khaga **AI** panel, not Support),
+  `src/components/settings/inbox-settings.tsx`, `src/components/settings/inbox/{automation-pause-card,working-hours-card}.tsx`,
+  `e2e/inbox-layout.spec.ts`, `e2e/inbox-premium.spec.ts`.
+- **Hunks:** locales `Inbox`, `InboxSearch`, `inboxSettings`, `AiAssist`, `AiAssessment`, `AiFallback`; `studio.css` Khaga answer animation.
+- **Tests:** `inbox-parity.test.ts`, `search/inbox-search.test.tsx`, `short-ago.test.ts`, the two e2e specs.
 
-**UI (`feat/v1-m2-inbox-ui`) — module-only files (take whole):**
-```
-src/components/inbox/**            (all 43 changed files, incl. ai-assessment/, ai-assist/, search/, saved-filters/,
-                                    khaga-section.tsx = the Khaga AI panel, NOT Khaga Support)
-src/components/settings/inbox-settings.tsx
-src/components/settings/inbox/automation-pause-card.tsx
-src/components/settings/inbox/working-hours-card.tsx
-e2e/inbox-layout.spec.ts  e2e/inbox-premium.spec.ts
-```
-**Shared (hunks):** `messages/*` namespaces `Inbox`, `InboxSearch`, `inboxSettings`, `AiAssist`, `AiAssessment`,
-`AiFallback`; `src/app/studio.css` Khaga AI answer animation.
-**Tests to fix:** `inbox-parity.test.ts`, `search/inbox-search.test.tsx`, `short-ago.test.ts`, the two e2e specs.
+### P1.3 Contacts and Pipelines → `feat/v1-p1-contacts`
+- **DB + backend:** Lists and Tags tabs need list/tag counts and bulk actions — add any missing API with tenancy tests.
+- **UI (whole):** `src/app/(dashboard)/contacts/{page.tsx,lists/page.tsx,tags/page.tsx}`,
+  `src/components/contacts/{contact-columns.ts,instagram-facts,lead-score-cell,lists-tab,new-list-dialog}.tsx`,
+  `src/components/pipelines/deal-form.tsx`, `e2e/contacts-layout.spec.ts`.
+- **Hunks:** the two Contacts tab lines in `sections.ts`; locales `Contacts`, `Pipelines`, `Sales`.
 
-### Module 3 — Contacts and Pipelines → `feat/v1-m3-contacts-ui` (+ `feat/v1-m3-contacts-backend` if needed)
-**Backend check:** Lists tab and Tags tab need list/tag counts and bulk actions from existing APIs. If an API is
-missing, add it in the backend branch with tenancy tests.
-**Module-only files:**
-```
-src/app/(dashboard)/contacts/page.tsx  src/app/(dashboard)/contacts/lists/page.tsx  src/app/(dashboard)/contacts/tags/page.tsx
-src/components/contacts/contact-columns.ts  src/components/contacts/instagram-facts.tsx
-src/components/contacts/lead-score-cell.tsx  src/components/contacts/lists-tab.tsx  src/components/contacts/new-list-dialog.tsx
-src/components/pipelines/deal-form.tsx
-e2e/contacts-layout.spec.ts
-```
-**Shared:** `messages/*` `Contacts`, `Pipelines`, `Sales`; the two Contacts tab lines in `src/components/layout/sections.ts`.
+### P1.4 Home → `feat/v1-p1-home`
+- **DB + backend:** verify the WhatsApp health strip, checklist and template carousel read existing data; add what is missing.
+- **UI (whole):** `src/app/(dashboard)/dashboard/page.tsx`, `src/components/dashboard/**` (13 files),
+  `src/components/analytics/insights/campaigns-tab.tsx`, `src/components/appointments/contact-appointments-card.tsx`.
+- **Hunks:** locales `Dashboard`, `Analytics`, `Appointments`, `AiInsights`.
 
-### Module 4 — Home → `feat/v1-m4-home-ui`
-**Backend:** none expected (WhatsApp health strip and checklist read existing data — verify).
-**Module-only files:**
-```
-src/app/(dashboard)/dashboard/page.tsx
-src/components/dashboard/**   (13 files: activity-feed, conversations-chart, home-checklist.test, onboarding-checklist(+test),
-                               operations-panel(+test), pipeline-donut, quick-actions, response-time-chart,
-                               template-carousel, whatsapp-health-strip(+test))
-src/components/analytics/insights/campaigns-tab.tsx
-src/components/appointments/contact-appointments-card.tsx
-```
-**Shared:** `messages/*` `Dashboard`, `Analytics`, `Appointments`, `AiInsights`.
+### P1.5 Campaigns and Templates → `feat/v1-p1-campaigns-templates`
+- **DB + backend:** "write a template from the campaign wizard" must use the existing template create API (Meta
+  submission rules); `src/lib/whatsapp/template-library*.ts` changes (code only) with their tests.
+- **UI (whole):** `src/app/(dashboard)/broadcasts/{page,new/page,[id]/page}.tsx`, `src/components/broadcasts/**` (11),
+  `src/components/templates/**` (6), `e2e/campaign-schedule.spec.ts`.
+- **Hunks:** locales `Broadcasts`, `Templates`, `TemplateLibrary`, `AiCampaignAssistant`, `Marketing`.
 
-### Module 5 — Campaigns and Templates → `feat/v1-m5-campaigns-templates-ui`
-**Backend check:** "write a template from the campaign wizard" uses the existing template create API; template
-library changes are in `src/lib/whatsapp/template-library*.ts` (code-only, no migration).
-**Module-only files:**
-```
-src/app/(dashboard)/broadcasts/page.tsx  src/app/(dashboard)/broadcasts/new/page.tsx  src/app/(dashboard)/broadcasts/[id]/page.tsx
-src/components/broadcasts/**   (11 files incl. new-broadcast-menu, use-sample-contact, wizard-preview(+test))
-src/components/templates/**    (6 files incl. template-phone-preview)
-src/lib/whatsapp/template-library.ts  src/lib/whatsapp/template-library.test.ts  src/lib/whatsapp/template-library-booking.ts
-e2e/campaign-schedule.spec.ts
-```
-**Shared:** `messages/*` `Broadcasts`, `Templates`, `TemplateLibrary`, `AiCampaignAssistant`, `Marketing`.
+### P1.6 Ads, Forms and Commerce → `feat/v1-p1-ads-commerce`
+- **DB + backend:** ads referral count, lead forms panel, product message preview — verify data/API, add what is missing.
+- **UI (whole):** `src/app/(dashboard)/{ads,forms}/page.tsx`, `src/components/ads/**` (8; `ads-not-enabled.tsx` is deleted —
+  remove it and its imports), `src/components/commerce/catalog/{product-picker,send-product-dialog}.tsx`,
+  `src/components/commerce/catalogue-admin/{product-form,product-message-preview}.tsx`,
+  `src/components/commerce/orders/new-order-dialog.tsx`, `e2e/ads.spec.ts`.
+- **Hunks:** locales `Ads`, `Commerce`.
 
-### Module 6 — Ads, Forms and Commerce → `feat/v1-m6-ads-commerce-ui`
-**Backend check:** ads referral count, lead forms panel, product message preview — confirm the data exists.
-**Module-only files:**
-```
-src/app/(dashboard)/ads/page.tsx  src/app/(dashboard)/forms/page.tsx
-src/components/ads/**   (8 files; ads-not-enabled.tsx is DELETED in P1 — delete it and remove its imports)
-src/components/commerce/catalog/product-picker.tsx  src/components/commerce/catalog/send-product-dialog.tsx
-src/components/commerce/catalogue-admin/product-form.tsx  src/components/commerce/catalogue-admin/product-message-preview.tsx
-src/components/commerce/orders/new-order-dialog.tsx
-e2e/ads.spec.ts
-```
-**Shared:** `messages/*` `Ads`, `Commerce`.
+### P1.7 Settings, AI and channel pages → `feat/v1-p1-settings-ai`
+- **DB + backend:** STOP/START consent keywords card and channel shortcuts — verify existing settings APIs.
+- **UI (whole):** `src/app/(dashboard)/{settings,agents}/page.tsx`, `src/app/(dashboard)/instagram/{automations,basics,insights}/page.tsx`,
+  `src/app/(dashboard)/whatsapp/automations/page.tsx`, `src/components/settings/**` except `settings/inbox*` (P1.2),
+  `src/components/ai/agents/{agent-dialog,agent-test-panel,agents-panel}.tsx`, `agent-view.ts`, `src/components/ai/ai-views.test.ts`,
+  `src/components/agents/{khaga-icon.tsx,khaga-icon.module.css,ai-activity.test.tsx}`, `src/lib/settings/settings-index.ts`.
+- **Watch:** agent files already contain main's Instagram quick replies (PR #135) **and** the one-sentence start: keep both.
+- **Hunks:** locales `Settings`, `SettingsRedesign`, `SettingsSearch`, `Agents`, `AiStudio`, `AiAssistantSettings`, `AiQuality`, `Instagram`.
 
-### Module 7 — Settings, AI and channel pages → `feat/v1-m7-settings-ai-ui`
-**Backend check:** STOP/START consent keywords card and channel shortcuts use existing settings; verify.
-**Module-only files:**
-```
-src/app/(dashboard)/settings/page.tsx  src/app/(dashboard)/agents/page.tsx
-src/app/(dashboard)/instagram/automations/page.tsx  src/app/(dashboard)/instagram/basics/page.tsx
-src/app/(dashboard)/instagram/insights/page.tsx  src/app/(dashboard)/whatsapp/automations/page.tsx
-src/components/settings/** except settings/inbox* (module 2)   (consent-keywords-card, channel-shortcuts, settings-grid/row tests, billing/, numbers/, teams/ ...)
-src/components/ai/agents/agent-dialog.tsx  agent-test-panel.tsx  agent-view.ts  agents-panel.tsx  src/components/ai/ai-views.test.ts
-src/components/agents/khaga-icon.tsx  khaga-icon.module.css  ai-activity.test.tsx
-src/lib/settings/settings-index.ts
-```
-**Careful:** `agent-dialog.tsx`, `agent-view.ts`, `ai-views.test.ts` were merged with main's Instagram quick replies
-(PR #135). Keep **both** the one-sentence agent start and the Instagram quick replies.
-The `instagram/*` and `whatsapp/automations` pages relate to module 10 tabs — check they still route correctly
-with main's Automation tabs (P1 keeps main's tabs).
-**Shared:** `messages/*` `Settings`, `SettingsRedesign`, `SettingsSearch`, `Agents`, `AiStudio`, `AiAssistantSettings`,
-`AiQuality`, `Instagram`, `Platform` (only non-support keys).
-
-### Module 8 — Demo data → `feat/v1-m8-demo-data`
-`scripts/dev/seed-demo.ts`, `scripts/dev/demo/*.ts` (10 files). **Local development only**: must refuse to run
-against production (check the existing guard), never runs in CI or deploy. Ask the user before merging this one.
+### P1.8 Demo data → `feat/v1-p1-demo-data`
+- `scripts/dev/seed-demo.ts`, `scripts/dev/demo/*.ts` (10). Local development only: must refuse production, never run
+  in CI/deploy. **STOP:** ask the user before merging.
 
 ---
 
-## 5. Module 9 — Khaga Support (P2) → `feat/v1-m9-khaga-support`
-Everything is in `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2`:
-- New files (take whole): `src/components/support/**`, `src/lib/support/**`, `src/app/api/support/**`,
-  `src/app/api/platform/support-inbox/**`, `src/app/(platform)/platform/support-inbox/page.tsx`,
-  `src/lib/platform/support-inbox.ts`, `scripts/build-help-articles.ts`, `e2e/khaga-support.spec.ts`.
-- Hunks: `src/lib/rate-limit.ts` (`supportRead`, `supportWrite`, `khagaUser`, `khagaAccount`),
-  `src/lib/platform/db.ts` + `src/types/platform.ts` (3 error codes), `src/app/(platform)/layout.tsx`,
-  `src/app/(platform)/_components/console-shell.tsx` (Support inbox nav), `src/app/(dashboard)/dashboard-shell.tsx`
-  (mount `<KhagaSupport />`), `src/app/api/cross-tenant.routes.integration.test.ts` (support rows),
-  `prisma/schema.prisma` (`support_conversations`, `support_messages`), `messages/*` `KhagaSupport`,
-  `Platform.supportInbox`, `Platform.nav.supportInbox`, `src/app/studio.css` launcher block,
-  docs (`bodhinox-functionality.md` row, `railway.md` Khaga section).
-- **Re-create the migration with a new later timestamp** (same SQL):
-  `git show origin/V1_UI_Change_P2:prisma/migrations/20270117000000_khaga_support/migration.sql`
-- Review it as a security-sensitive feature: FORCE RLS, definer functions for console, staff permission `support`,
-  rate limits, no customer content in logs, Khaga answers only from help articles.
+## 5. Phase P2 — Khaga Support (`git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2`)
+
+One module → `feat/v1-p2-khaga-support` (split backend/UI PRs if review is too big).
+- **DB:** re-create `git show origin/V1_UI_Change_P2:prisma/migrations/20270117000000_khaga_support/migration.sql` with a new
+  timestamp (`support_conversations`, `support_messages`, FORCE RLS, console definer functions); `schema.prisma` hunks.
+- **Backend:** `src/lib/support/**`, `src/app/api/support/**`, `src/app/api/platform/support-inbox/**`, `src/lib/platform/support-inbox.ts`;
+  hunks in `src/lib/rate-limit.ts` (`supportRead`, `supportWrite`, `khagaUser`, `khagaAccount`), `src/lib/platform/db.ts`,
+  `src/types/platform.ts`; `scripts/build-help-articles.ts`.
+- **Tests:** the `src/lib/support/*.test.ts` files, support rows in `cross-tenant.routes.integration.test.ts`, `e2e/khaga-support.spec.ts`.
+- **UI:** `src/components/support/**`, `src/app/(platform)/platform/support-inbox/page.tsx`, hunks in
+  `src/app/(platform)/layout.tsx`, `_components/console-shell.tsx`, `src/app/(dashboard)/dashboard-shell.tsx` (`<KhagaSupport />`),
+  `studio.css` launcher block, locales `KhagaSupport`, `Platform.supportInbox`, `Platform.nav.supportInbox`.
+- **Docs:** feature inventory row and the Khaga Support runbook section (both in the P2 branch's docs).
+- **Security review:** staff `support` permission, rate limits, no customer content in logs, Khaga answers only from help articles.
 
 ---
 
-## 6. Module 10 — Automation and Flows UI (P3) → backend parts first, then `feat/v1-m10-automation-ui`
-UI files (all in `git diff origin/V1_UI_Change_P2 origin/V1_UI_Change_P3`):
-```
-src/app/(dashboard)/automation/page.tsx  + new basic/, keywords/, sequences/, rules/ pages
-src/components/automation/**   src/components/automations/**  (automation-list.tsx is DELETED)
-src/components/flows/**  (except phone-frame.tsx, done in module 1)
-src/components/sequences/sequence-editor.tsx
-src/components/layout/sections.ts  (Automation tabs: My Automations, Basic, Keywords, Sequences, Rules)
-e2e/automation-list.spec.ts  e2e/flows.spec.ts  e2e/flow-versions.spec.ts
-messages/*: Automations, Flows, AutomationList, AutomationBasics, AutomationKeywords, StarterFlows, AiFlowGenerator
-```
-### 7. Backend parts for module 10 (one branch and PR each, in this order)
-| Branch | What |
-|---|---|
-| `feat/v1-m10-automation-backend-sequence-stats` | Sequence list API returns `open_rate` and `ctr` per sequence |
-| `feat/v1-m10-automation-backend-copy-channel` | `/api/flows/[id]/duplicate` can target the other channel, keeps `extra_triggers`, refuses steps the target channel cannot run (lands as draft with issues) |
-| `feat/v1-m10-automation-backend-template-trigger` | Template create (`POST /api/flows` with `template_slug`) accepts a trigger override (WhatsApp default-reply ready-made) |
-| `feat/v1-m10-automation-backend-end-node` (B1) | Explicit End step; empty next step = completed |
-| `feat/v1-m10-automation-backend-wa-logic` (B2, B3) | WhatsApp logic-step proof, Smart Delay warning, more WhatsApp triggers |
-| `feat/v1-m10-automation-backend-data-collection` (B4) | Data Collection reply types and expiry |
-| `feat/v1-m10-automation-backend-ai-step` (B5) | AI step on both channels; "Start with AI chat" builder |
-| `feat/v1-m10-automation-backend-metrics` (B6) | Published-flow metrics drill-down API |
+## 6. Phase P3 — Automation (`git diff origin/V1_UI_Change_P2 origin/V1_UI_Change_P3`)
 
-You may land `feat/v1-m10-automation-ui` after the first three parts; B1–B6 UI pieces stay hidden or read-only
-until their backend merges. **Tests that the P3 UI breaks:** add-step accordion (`data-open`, `openGroup`) in
-`canvas-extras.test.ts`, New Automation footer AI button (now a banner), sentence-case trigger names
-("Keyword match"), flow preview shows sample values instead of raw `{{contact.name}}`, flow-list columns,
-the three e2e specs.
+UI files: `src/app/(dashboard)/automation/**` (+ new `basic`, `keywords`, `sequences`, `rules` pages),
+`src/components/automation/**`, `src/components/automations/**` (`automation-list.tsx` deleted), `src/components/flows/**`,
+`src/components/sequences/sequence-editor.tsx`, Automation tabs in `sections.ts`, e2e `automation-list`, `flows`, `flow-versions`;
+locales `Automations`, `Flows`, `AutomationList`, `AutomationBasics`, `AutomationKeywords`, `StarterFlows`, `AiFlowGenerator`.
+
+| Order | Branch | DB / backend / tests | UI part |
+|---|---|---|---|
+| 1 | `feat/v1-p3-automation-ui-shell` | none | Tabs, list, canvas cards, step picker, rules two columns, AI banner, preview samples. Features without backend yet stay hidden. Fix: `canvas-extras.test.ts` (no accordion), New Automation banner, sentence-case trigger names, preview sample values, flow-list columns, 3 e2e specs |
+| 2 | `feat/v1-p3-sequence-stats` | Sequence list API returns `open_rate`, `ctr` | Sequence columns |
+| 3 | `feat/v1-p3-copy-channel` | Duplicate route targets the other channel, keeps `extra_triggers`, unsupported steps → draft with issues | "Copy to Instagram/WhatsApp" |
+| 4 | `feat/v1-p3-template-trigger` | Template create accepts a trigger override | WhatsApp default-reply ready-made |
+| 5 | `feat/v1-p3-end-node` (B1) | End step; empty next step = completed | End in the step picker |
+| 6 | `feat/v1-p3-whatsapp-logic` (B2, B3) | WhatsApp logic-step proof, Smart Delay warning, more WhatsApp triggers | Those steps/triggers on WhatsApp |
+| 7 | `feat/v1-p3-data-collection` (B4) | Reply types and expiry | Data Collection editor |
+| 8 | `feat/v1-p3-ai-step` (B5) | AI step on both channels, "Start with AI chat" | AI step + chat builder |
+| 9 | `feat/v1-p3-metrics` (B6) | Metrics drill-down API | Published-flow metrics |
+| 10 | `feat/v1-p3-rules-into-flows` | **STOP — confirm with the user first.** Flow triggers `tag_removed`, `field_changed`, `conversation_assigned`, date-field (birthday/reminder, time zone, yearly); event flows run alongside an active chat run; not from bulk actions; once per 30 s per contact | Hide Rules for workspaces with none; banner "Rules are moving into Flows" for the rest. Later (separate, ask): Convert-to-flow, then retire Rules |
 
 ---
 
-## 8. Module 11 — Rules into Flows (decided direction; confirm with the user before starting)
-1. `feat/v1-m11-rules-ui`: hide the Rules tab and "New rule" for workspaces with **no** rules; workspaces with rules
-   see a banner "Rules are moving into Flows. Your rules keep working." (UI only).
-2. `feat/v1-m11-rules-into-flows`: add flow triggers `tag_removed`, `field_changed`, `conversation_assigned`,
-   date-field trigger (birthday/reminder, contact time zone, yearly repeat); event flows must run alongside an
-   active chat run; do not fire from bulk actions; same flow per contact at most once per 30 s; tests.
-3. Later: "Convert to flow" per rule (draft → check → publish flow and pause rule together → undo), then retire
-   Rules with notice. Keep `src/lib/automations` engine and tables.
+## 7. Progress tracker (show after every PR)
 
----
+| Phase | Module | Branch | PR | Migration | Tests | Merged |
+|---|---|---|---|---|---|---|
+| P1 | Gap report | docs/v1-p1-gap-report | | – | – | |
+| P1 | Shell and UI kit | feat/v1-p1-shell-ui-kit | | – | | |
+| P1 | Inbox | feat/v1-p1-inbox | | delivery times (+ pins?) | | |
+| P1 | Contacts | feat/v1-p1-contacts | | | | |
+| P1 | Home | feat/v1-p1-home | | | | |
+| P1 | Campaigns/Templates | feat/v1-p1-campaigns-templates | | | | |
+| P1 | Ads/Commerce | feat/v1-p1-ads-commerce | | | | |
+| P1 | Settings/AI | feat/v1-p1-settings-ai | | | | |
+| P1 | Demo data | feat/v1-p1-demo-data | | – | | |
+| P2 | Gap report | docs/v1-p2-gap-report | | – | – | |
+| P2 | Khaga Support | feat/v1-p2-khaga-support | | khaga_support | | |
+| P3 | Gap report | docs/v1-p3-gap-report | | – | – | |
+| P3 | (rows 1–10 of section 6) | | | | | |
 
-## 9. Progress tracker (update after every PR)
+## 8. Checklist for every PR
+- [ ] Fresh `origin/main` branch; open PRs checked for overlapping files.
+- [ ] Gap-report rows for this module all done.
+- [ ] Migration additive, later timestamp, schema + inventory updated, runbook entry.
+- [ ] Tenancy, role, durability tests added for new data and routes.
+- [ ] Module files whole, shared files by hunks; `git diff origin/main --stat` shows only this module.
+- [ ] typecheck, lint, test:all:local, build pass (output in the PR); module e2e specs pass.
+- [ ] Checked running locally (light, dark, 320px) with demo data.
+- [ ] Feature inventory updated; `git merge origin/main` right before asking to merge.
 
-| # | Module | Backend PR | UI PR | Merged | Notes |
-|---|---|---|---|---|---|
-| 1 | Shell and UI kit | n/a | | | |
-| 2 | Inbox | | | | pins/Away decision: |
-| 3 | Contacts | | | | |
-| 4 | Home | n/a | | | |
-| 5 | Campaigns/Templates | | | | |
-| 6 | Ads/Commerce | | | | |
-| 7 | Settings/AI | | | | |
-| 8 | Demo data | n/a | | | |
-| 9 | Khaga Support | (same) | | | |
-| 10 | Automation | parts: | | | |
-| 11 | Rules into Flows | | | | |
-
----
-
-## 10. Conflict and miss prevention checklist (run for every PR)
-
-- [ ] Branch created from fresh `origin/main` after `git fetch origin`.
-- [ ] Open PRs checked; no other PR touches the same files (if one does, wait or coordinate with the user).
-- [ ] Only module files taken whole; shared files changed by hunks only.
-- [ ] `git diff origin/main --stat` shows only this module's files (+ its locale keys/docs).
-- [ ] New migration timestamp later than main's newest; schema + inventory updated.
-- [ ] typecheck, lint, test:all:local, build all pass. Output pasted in the PR description.
-- [ ] Feature inventory and runbook updated.
-- [ ] `git merge origin/main` right before asking to merge; checks re-run.
-- [ ] After merge: section 9 updated; module paths compared again with the V1 branch (2c).
-- [ ] User told to ask System B to rebuild the V1 branches on the new main.
-
-## 11. If something goes wrong
-- A file differs between main and the V1 branch in ways not caused by this redesign → main is newer: keep
-  main's change and re-apply only the UI hunk.
-- Typecheck fails because a module needs another module's file → land the needed file in the earlier module's
-  PR, or include it here and say so in the PR.
-- A test in the V1 branch fails against the real backend → fix the code or test, never skip it.
-- Unsure whether something is UI-only or changes behaviour → stop and ask the user.
+## 9. If something goes wrong
+- Main changed a file the V1 branch also changed → keep main's change, re-apply only the UI hunk.
+- A module needs a file from a later module → move that file into the current PR and say so.
+- A V1 UI piece needs backend that the user has not approved → keep it hidden, note it in the gap report, ask.
+- Unsure whether something changes behaviour, data or security → stop and ask the user.
