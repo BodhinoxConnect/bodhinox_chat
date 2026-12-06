@@ -208,11 +208,11 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
 }) {
   const dark = channel === 'whatsapp';
   if (m.from === 'system') {
-    return <p className={cn('mx-auto max-w-[90%] shrink-0 rounded-lg px-2.5 py-0.5 text-center text-[10.5px] font-medium', dark ? 'bg-[#1f2c34] text-white/70' : 'bg-black/[0.05] text-black/55')}>{noteText(m, t)}</p>;
+    return <p className={cn('mx-auto max-w-[90%] text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{noteText(m, t)}</p>;
   }
   if (m.from === 'customer') {
     return (
-      <div className={cn('ml-auto max-w-[80%] shrink-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-[13.5px] leading-snug',
+      <div className={cn('ml-auto max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]',
         dark ? 'bg-[#005c4b] text-white' : 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white')}>
         {m.shared ? (
           <span className="flex items-center gap-1.5 italic">
@@ -226,7 +226,7 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
   const empty = !m.text && !m.media && !m.template && !m.cards;
   const muted = dark ? 'text-white/55' : 'text-black/60';
-  const tap = (enabled: boolean) => cn('w-full rounded-lg px-3 py-1.5 text-center text-[13px] font-medium transition-colors',
+  const tap = (enabled: boolean) => cn('w-full rounded-lg px-3 py-2 text-center text-sm font-medium transition-colors',
     dark ? 'bg-[#3b4552] text-white' : 'border border-black/10 bg-white text-[#0b62d6]',
     enabled ? (dark ? 'hover:bg-[#46515f]' : 'hover:bg-black/5') : 'cursor-default opacity-70');
   const buttons = (
@@ -246,31 +246,31 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
   );
   const hasActions = !!(m.buttons?.length || m.links?.length || m.list);
   return (
-    <div className="mr-auto flex max-w-[92%] shrink-0 items-end gap-2">
+    <div className="mr-auto flex max-w-[92%] items-end gap-2">
       <PhoneAvatar channel={channel} />
       <div className="flex min-w-0 flex-col gap-1.5">
         {m.cards ? (
           <div className="flex gap-2 overflow-x-auto pb-1">
             {m.cards.map((card, i) => (
-              <div key={i} className="w-44 max-w-full shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black">
+              <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black">
                 {card.hasImage && <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40"><ImageIcon className="h-6 w-6" /></div>}
                 <div className="px-3 py-2">
-                  <p className="break-words text-[13px] font-semibold leading-snug">{card.title || <span className="italic text-black/40">{t('emptyMessage')}</span>}</p>
-                  {card.subtitle && <p className="break-words text-[11.5px] text-black/55">{card.subtitle}</p>}
+                  <p className="break-words text-sm font-semibold">{card.title || <span className="italic text-black/40">{t('emptyMessage')}</span>}</p>
+                  {card.subtitle && <p className="break-words text-xs text-black/55">{card.subtitle}</p>}
                 </div>
                 {card.buttons.map((btn, j) => (btn.replyId ? (
                   <button key={j} type="button" disabled={!active} onClick={() => onPickRow?.(btn.replyId!)}
-                    className={cn('block w-full border-t border-black/10 px-3 py-1.5 text-center text-[13px] font-medium text-[#0b62d6]', active ? 'hover:bg-black/5' : 'opacity-70')}>
+                    className={cn('block w-full border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]', active ? 'hover:bg-black/5' : 'opacity-70')}>
                     {btn.label}
                   </button>
                 ) : (
-                  <span key={j} className="flex w-full items-center justify-center gap-1.5 border-t border-black/10 px-3 py-1.5 text-[13px] font-medium text-[#0b62d6]"><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
+                  <span key={j} className="flex w-full items-center justify-center gap-1.5 border-t border-black/10 px-3 py-1.5 text-sm font-medium text-[#0b62d6]"><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
                 )))}
               </div>
             ))}
           </div>
         ) : (
-          <div className={cn('text-[13.5px] leading-snug', dark ? 'rounded-xl rounded-tl-sm bg-[#202c33] px-3 py-2 text-white' : 'rounded-[20px] bg-[#efefef] px-3.5 py-2 text-[#111]')}>
+          <div className={cn('text-[15px] leading-snug', dark ? 'rounded-2xl bg-[#2c3541] p-3.5 text-white' : 'rounded-3xl bg-[#efefef] px-4 py-2.5 text-[#111]')}>
             {m.media && (
               <div className={cn('mb-2 flex items-center gap-2 rounded-lg px-3 py-4 text-xs', dark ? 'bg-white/10 text-white/70' : 'bg-white text-black/55')}>
                 <MediaIcon className="h-5 w-5 shrink-0" />
@@ -284,7 +284,7 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
             {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
             {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
             {/* WhatsApp draws the reply buttons inside the bubble. */}
-            {dark && hasActions && <div className="mt-2 flex flex-col gap-1">{buttons}</div>}
+            {dark && hasActions && <div className="mt-3 flex flex-col gap-1.5">{buttons}</div>}
           </div>
         )}
         {!dark && hasActions && <div className="flex flex-col gap-1.5">{buttons}</div>}
