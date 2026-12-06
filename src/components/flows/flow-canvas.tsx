@@ -532,6 +532,9 @@ function FlowCanvasInner() {
     }
   }
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // The floating summary card covers the canvas's left edge: fitting the view leaves room for it.
+  const summaryFloats = summaryOpen && selectedNodeKey === null && selectedTrigger === null;
+  const fitPadding = (base: number) => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' } : base);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickingTrigger, setPickingTrigger] = useState(false);
@@ -976,8 +979,8 @@ function FlowCanvasInner() {
     const positions = autoLayout(builderNodes.map(n => ({ id: n.node_key, ...canvasNodeDimensions(n, measured.get(n.node_key)) })), deriveCanvasEdges(builderNodes), { direction: 'LR', rankSep: 100, nodeSep: 70 });
     // Arrange is an edit: one undo step puts every card back.
     updateNodePositions(Object.fromEntries(positions), { record: true });
-    requestAnimationFrame(() => requestAnimationFrame(() => void reactFlow.fitView({ padding: 0.2, duration: 300 })));
-  }, [reactFlow, builderNodes, updateNodePositions]);
+    requestAnimationFrame(() => requestAnimationFrame(() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })));
+  }, [reactFlow, builderNodes, updateNodePositions, fitPadding]);
   const triggerBlockedReason = addTriggerBlocked === 'onlyInstagram' ? tm('onlyInstagram')
     : addTriggerBlocked ? tm(addTriggerBlocked === 'limitReached' ? 'limitReached' : 'notCombinable', { max: MAX_TRIGGERS }) : null;
   const pickTrigger = useCallback((type: FlowTriggerType) => {
@@ -1045,10 +1048,12 @@ function FlowCanvasInner() {
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
           revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} />
-      ) : summaryOpen ? (
-        <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
       ) : null}
       <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+        {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
+        {!selectedNode && !(selectedTrigger !== null && triggers[selectedTrigger]) && summaryOpen && (
+          <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
+        )}
         <NextStepContext.Provider value={locked ? null : openNextStep}>
         <EdgeActionsContext.Provider value={edgeActions}>
         <ReactFlow
@@ -1057,7 +1062,7 @@ function FlowCanvasInner() {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.25, maxZoom: 1, minZoom: 0.6, nodes: openOn }}
+          fitViewOptions={{ padding: fitPadding(0.25), maxZoom: 1, minZoom: 0.6, nodes: openOn }}
           proOptions={{ hideAttribution: true }}
           onNodesChange={handleNodesChange}
           onNodeDragStop={handleNodeDragStop}
@@ -1140,7 +1145,7 @@ function FlowCanvasInner() {
               <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
                 <ZoomOut className="size-4" />
               </button>
-              <button type="button" className={tools} onClick={() => void reactFlow.fitView({ padding: 0.2, duration: 300 })} aria-label={tc('fit')} title={tc('fit')}>
+              <button type="button" className={tools} onClick={() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })} aria-label={tc('fit')} title={tc('fit')}>
                 <Maximize className="size-4" />
               </button>
               <button type="button" className={cn(tools, mapOpen && 'border-primary text-primary')} onClick={() => setMapOpen((v) => !v)}
@@ -1201,14 +1206,14 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
   const chip = 'inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-muted px-2 text-[12px] font-medium text-foreground';
   const statusTone = { live: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400', stopped: 'bg-amber-500/15 text-amber-700 dark:text-amber-300', draft: 'bg-muted text-muted-foreground', archived: 'bg-muted text-muted-foreground' }[status];
   return (
-    <aside className={cn(SIDE_PANEL, 'w-[300px]')} aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
+    <aside className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
       <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
         <h3 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground" title={tc('summaryKicker')}>{state.name || th('namePlaceholder')}</h3>
         <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label={tc('collapsePanel')} title={tc('collapsePanel')}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+      <div className="slim-scroll flex min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3">
         <dl className="flex flex-wrap items-center gap-1.5">
           <div className={chip} title={tc('summaryChannel')}>
             <dt className="sr-only">{tc('summaryChannel')}</dt>
