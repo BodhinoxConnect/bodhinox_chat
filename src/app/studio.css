@@ -44,6 +44,9 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
 .studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
 .studio-main > :not(.studio-inbox):not(.studio-fill) { margin-inline: auto; max-width: 1440px; }
+/* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
+   keep it the page's width so it scrolls inside itself. */
+.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */

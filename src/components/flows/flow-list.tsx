@@ -1552,7 +1552,7 @@ function MoveForm({ flow, folders, onCancel, onMove }: {
               })}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
               <Button type="submit">{t("save")}</Button>
             </DialogFooter>
           </form>

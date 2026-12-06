@@ -17,17 +17,17 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 ### My Automations, Sequences, Rules (`flow-list.tsx`)
 - [x] Inbox rail: All / channels / Trash + Folders card, folds to icons (b59c902e)
 - [x] List search at the top of the list, outline pills, soft rows, channel badge on the row icon
-- [ ] Sequences column headings run together ("SUBSCRIBEROPEN RATE"): drop the uppercase headings
-- [ ] Search placeholder says "Search automations" on Sequences and Rules: use each tab's own word
-- [ ] Trigger filter cuts names off ("Appointment booke…"): widen its list
-- [ ] Trash view: empty state shows a search icon and "Clear filters"; show a Trash icon and no clear button
+- [x] Sequences column headings run together ("SUBSCRIBEROPEN RATE"): drop the uppercase headings
+- [x] Search placeholder says "Search automations" on Sequences and Rules: use each tab's own word
+- [x] Trigger filter cuts names off ("Appointment booke…"): widen its list
+- [x] Trash view: empty state shows a search icon and "Clear filters"; show a Trash icon and no clear button
 - [x] The status filter offers "Archived" next to the rail's Trash: drop the option from the filter on desktop
 - [x] ⋯ (More) only repeats Trash and New folder, which the rail already has: hide ⋯ when the rail shows
-- [ ] Row menu: Rename uses a tag icon; use a pencil-line icon
-- [ ] Delete confirmation says "restore it from the Archived state": say Trash
-- [ ] Move to folder uses a dropdown inside the dialog: use a tap-to-pick list of folders
+- [x] Row menu: Rename uses a tag icon; use a pencil-line icon
+- [x] Delete confirmation says "restore it from the Archived state": say Trash
+- [x] Move to folder uses a dropdown inside the dialog: use a tap-to-pick list of folders (ghost Cancel, as the name dialogs)
 - [x] Folder name and Rename dialogs: soft field, ghost Cancel (delete keeps the app-wide confirm)
-- [ ] Phone: the More menu, the folder picker and the channel pills, checked at 320px and 375px
+- [x] Phone: the More menu, the folder picker and the channel pills, checked at 320px and 375px (fixed: the phone tab strip was shrunk to its content in the Inbox-style pages and pushed the page sideways when a menu opened; studio.css keeps it full width)
 
 ### New automation dialog (`new-automation-dialog.tsx`, `ai-generate-dialog.tsx`)
 - [x] The whole dialog scrolls: keep the header and categories still and scroll only the template grid; fixed height across views
