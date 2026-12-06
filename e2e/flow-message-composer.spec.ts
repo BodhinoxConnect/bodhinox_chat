@@ -41,12 +41,11 @@ test('an agent writes a message with buttons in the bubble editor and sees it in
   await bubble.getByRole('button', { name: 'Add button' }).click();
   await bubble.getByRole('textbox', { name: 'Button title' }).nth(1).fill('Not interested');
 
-  // ">" holds where the button leads.
-  await bubble.getByRole('button', { name: 'Settings for "Sure!"' }).click();
-  await page.getByRole('combobox').filter({ hasText: /None/ }).last().click();
-  await page.getByRole('option', { name: followUp }).click();
-  await page.keyboard.press('Escape');
-  await expect(bubble.getByRole('button', { name: 'Settings for "Sure!"' })).toHaveAttribute('data-connected', '');
+  // "Then" under the button holds where it leads.
+  const sure = bubble.locator('[data-reply-row]').first();
+  await sure.getByRole('combobox').click();
+  await page.getByRole('option', { name: /^Send message/ }).click();
+  await expect(sure.locator('[data-connected]')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/composer-buttons.png' });
 
   // The phone shows the message with both buttons inside its bubble.

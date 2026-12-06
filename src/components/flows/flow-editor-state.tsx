@@ -484,6 +484,11 @@ export function applyNodePositions(
 
 const FlowEditorCtx = createContext<FlowEditorContextValue | null>(null);
 
+/** The editor when inside one (forms also render alone, in tests and previews). */
+export function useOptionalFlowEditor(): FlowEditorContextValue | null {
+  return useContext(FlowEditorCtx);
+}
+
 export function useFlowEditor(): FlowEditorContextValue {
   const ctx = useContext(FlowEditorCtx);
   if (!ctx) {

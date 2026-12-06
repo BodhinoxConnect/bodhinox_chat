@@ -79,6 +79,8 @@ interface NodeConfigFormProps {
   node: BuilderNode;
   allNodes: BuilderNode[];
   showAdvanced: boolean;
+  /** The Simple builder folds Timing into its "More options"; elsewhere it shows. */
+  showTiming?: boolean;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
 }
 
@@ -88,7 +90,7 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
     <>
       <NodeFields {...props} />
       {/* A private reply takes no typing delay (its form has its own reply timeout); a smart delay is the wait itself. */}
-      {props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && (
+      {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && (
         <TimingFields node={props.node} allNodes={props.allNodes} onUpdateConfig={props.onUpdateConfig} t={t} />
       )}
     </>

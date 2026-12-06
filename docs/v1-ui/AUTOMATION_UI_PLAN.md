@@ -161,3 +161,9 @@ Plan (UI only, sizes unchanged):
 Waiting on a decision:
 - (?) **One "Message" step instead of three** (Send message / Send buttons / Send list): "Add buttons" inside a message would switch it to Send buttons keeping the text, and back when the last button is removed. UI-only change in the builder state, but it changes the step type saved; needs your OK.
 - (?) **No End step at all** in the Simple builder: needs System A to relax the "needs a next step" checks in src/lib/flows/validate.ts so an empty next means "end".
+
+### Simple builder build notes (2026-12-07)
+
+- Built: four quick step tiles plus "More steps"; a "Then" row under every step, button and list row (with "New message" / "New question" made in place); one … menu per step (move, duplicate, set as first step, delete); "More options" hides timing and the step key; no Starting step bar; button paths nested in the steps list; problems in plain words, and button/row problems shown only beside the button, not repeated in the list or the canvas panel; a compact composer.
+- An empty Then row reads "Choose what happens next", not "End here": the validator still needs a next step after a message (System A's change to `src/lib/flows/validate.ts` is still open).
+- Still waiting: one Message step (send message, buttons and list merged) needs the user's OK.

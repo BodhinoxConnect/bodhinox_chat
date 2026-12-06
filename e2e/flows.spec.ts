@@ -22,7 +22,7 @@ test('an agent adds a location question with a reply timeout to a new flow', asy
   // The timeout adds its own port, and the missing target is a validation error.
   await expect(page.getByText('Timeout', { exact: true }).first()).toBeVisible();
   await page.getByText(/\d+ errors?, \d+ warnings?/).click();
-  await expect(page.getByText('Choose a node for the timeout path.')).toBeVisible();
+  await expect(page.getByText('Choose a step for the timeout path.')).toBeVisible();
 });
 
 test('an agent starts from a gallery template, previews it, duplicates it and finds the copy', async ({ page }) => {

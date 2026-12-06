@@ -68,6 +68,11 @@ export function ValidationPanel() {
  * for their own per-row issue lists without re-implementing the
  * tone / icon / accessibility logic.
  */
+/** A button or list option without a next step: its own row says so ("Choose what happens next"), so lists skip it. */
+export function shownInPlace(issue: ValidationIssue): boolean {
+  return /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(issue.field ?? "");
+}
+
 export function IssueLine({
   issue,
   onJump,
@@ -85,11 +90,6 @@ export function IssueLine({
     <>
       <CircleAlert className={cn("mt-0.5 h-3 w-3 shrink-0", iconTone)} />
       <span className="min-w-0 flex-1">
-        {issue.node_key && (
-          <code className="mr-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
-            {issue.node_key}
-          </code>
-        )}
         {issue.message}
       </span>
     </>

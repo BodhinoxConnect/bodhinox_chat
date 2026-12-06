@@ -108,7 +108,7 @@ import {
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { WINDOW_STEPS } from './forms/message-bubble';
-import { IssueLine } from './validation-panel';
+import { IssueLine, shownInPlace } from './validation-panel';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { canRouteInto, entryLocked } from './nodes/ig-node-config';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -1354,10 +1354,10 @@ function NodeInspector({
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
-          {issues.length > 0 && (
+          {issues.some((i) => !shownInPlace(i)) && (
             <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
               hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
-              {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+              {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
