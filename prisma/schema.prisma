@@ -1506,6 +1506,8 @@ model member_preferences {
   quiet_time_zone String @default("UTC")
   quiet_allow_mentions Boolean @default(true)
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// Contacts table columns the member shows (JSON array of ids); NULL = defaults.
+  contacts_columns Json? @db.JsonB
   @@id([account_id, user_id])
 }
 
