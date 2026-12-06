@@ -1,7 +1,7 @@
 // PATCH  /api/inbox/labels/:id (agents and above) — rename or recolour { name?, color? }:
 //   200 { label }; 400 invalid_name | invalid_color; 404 not in this workspace; 409 name_taken.
-// DELETE /api/inbox/labels/:id (agents and above) — removes it from every conversation:
-//   200 { ok: true }; 404 not in this workspace.
+// DELETE /api/inbox/labels/:id (owners and admins, decision D3) — removes it from every
+//   conversation: 200 { ok: true }; 403 for agents and viewers; 404 not in this workspace.
 // Another workspace's label id is a 404. CSRF/mutation origin is enforced by src/proxy.ts.
 import { NextResponse } from 'next/server';
 
@@ -28,7 +28,7 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   try {
     const { id } = await params;
-    const ctx = await requireRole('agent');
+    const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`inbox:labels:${ctx.userId}`, LABEL_WRITE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
     await deleteLabel(tenantOf(ctx), id);

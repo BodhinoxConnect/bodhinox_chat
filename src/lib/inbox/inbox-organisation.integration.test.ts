@@ -169,7 +169,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('inbox and contacts organisa
     expect(await withTenant(asAgent, (tx) => listConversationNotes(tx, accountA, theirs.conversation))).toEqual([]);
   });
 
-  it('keeps labels per workspace (20 at most, unique names) and agents-and-above only', async () => {
+  it('keeps labels per workspace (20 at most, unique names), agents-and-above only, deleted by admins only', async () => {
     const vip = await createLabel(asAgent, { name: `VIP ${seed}`, color: 'blue' });
     expect(await labelCode(createLabel(asAgent, { name: `vip ${seed}`, color: 'gray' }))).toBe('name_taken');
     await expect(createLabel(asViewer, { name: 'Viewer', color: 'gray' })).rejects.toThrow();
@@ -177,6 +177,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('inbox and contacts organisa
     expect(await listLabels(asB)).toEqual([]);
     expect(await labelCode(updateLabel(asB, vip.id, { name: 'Stolen' }))).toBe('not_found');
     expect(await labelCode(deleteLabel(asB, vip.id))).toBe('not_found');
+    // Owner decision D3: agents create, rename and apply labels, but only owners and admins delete them.
+    expect(await labelCode(deleteLabel(asAgent, vip.id))).toBe('forbidden');
+    expect(await labelCode(deleteLabel(asViewer, vip.id))).toBe('forbidden');
+    expect((await listLabels(asAdmin)).map((label) => label.id)).toContain(vip.id);
     expect(await labelCode(setConversationLabel(asB, vip.id, other.conversation, true))).toBe('not_found');
     expect(await labelCode(setConversationLabel(asAgent, vip.id, other.conversation, true))).toBe('not_found');
     // Applying is idempotent; links go with the label.

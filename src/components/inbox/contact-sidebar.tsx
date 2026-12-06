@@ -468,7 +468,7 @@ export function ContactSidebar({
                 </details>
               )}
               {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
+                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} canDelete={canEditSettings} />
               )}
               <details open>
                 <summary className={summaryClass}>

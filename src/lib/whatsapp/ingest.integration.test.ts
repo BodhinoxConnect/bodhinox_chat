@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { disconnectDatabases, getWorkerPrisma } from "@/lib/db/prisma";
 import { applyProviderStatus, ingestInboundMessage, runInboundStage, STATUS_PERSISTENCE_GRACE_MS, type IngestInboundInput } from "./ingest";
 import { NotDispatchedError, UncertainDispatchError } from "@/lib/jobs/dispatch";
+import { encrypt } from "@/lib/whatsapp/encryption";
 
 const configured=config({ path: ".env.test", quiet: true }).parsed;
 const workerUrl=process.env.TEST_WORKER_DATABASE_URL||configured?.WORKER_DATABASE_URL;
@@ -171,6 +172,57 @@ describe.skipIf(!ownerUrl||!workerUrl)("durable inbound ingestion and status gua
     expect(readJobs).toHaveLength(1);
   });
 
+  it("keeps the first time of each delivery step, even when the events arrive out of order",async()=>{
+    const input=await fixture();
+    const message=(await ingestInboundMessage(input)).messageId;
+    await owner.query("UPDATE messages SET status='sending' WHERE id=$1",[message]);
+    const at=(seconds:number)=>({id:input.metaMessageId,timestamp:String(seconds)});
+    const t0=Math.floor(Date.now()/1000)-60;
+    await applyProviderStatus(accountId,{...at(t0+20),status:"read"});
+    await applyProviderStatus(accountId,{...at(t0+10),status:"delivered"});
+    await applyProviderStatus(accountId,{...at(t0),status:"sent"});
+    await applyProviderStatus(accountId,{...at(t0+30),status:"read"});
+    await applyProviderStatus(accountId,{...at(t0+40),status:"failed",errors:[{code:1,title:"Late"}]});
+    const row=(await owner.query("SELECT status,sent_at,delivered_at,read_at FROM messages WHERE id=$1",[message])).rows[0];
+    expect(row.status).toBe("read");
+    expect([row.sent_at,row.delivered_at,row.read_at].map((d:Date)=>d.getTime()/1000)).toEqual([t0,t0+10,t0+20]);
+  });
+  it("writes delivery times once per step, only on this workspace's WhatsApp message, and never for a failure",async()=>{
+    const input=await fixture();
+    const times=(id:string)=>owner.query("SELECT sent_at,delivered_at,read_at FROM messages WHERE id=$1",[id]).then(r=>r.rows[0]);
+    const outbound=async(conversationId:string,account:string,metaId:string)=>(await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status)
+      VALUES($1,$2,'agent','text','Test outbound',$3,'sending') RETURNING id`,[account,conversationId,metaId])).rows[0].id as string;
+    const mine=await outbound(input.conversationId,accountId,input.metaMessageId);
+    // Another workspace holds a message with the same wamid.
+    const otherContact=(await owner.query("INSERT INTO contacts(account_id,user_id,phone) VALUES($1,$2,$3) RETURNING id",[otherAccountId,otherUserId,`${Date.now()}${++phoneSequence}`])).rows[0].id;
+    const otherConversation=(await owner.query("INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id",[otherAccountId,otherUserId,otherContact])).rows[0].id;
+    const theirs=await outbound(otherConversation,otherAccountId,input.metaMessageId);
+    // An Instagram message in the same workspace.
+    const ig=(await owner.query(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
+      VALUES($1,$2,'shop',$3,ARRAY['instagram_business_basic'],$4) RETURNING id`,[accountId,`93${Date.now()}`,encrypt("test-only-ig"),userId])).rows[0].id;
+    const igConversation=(await owner.query("INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id) VALUES($1,$2,$3,'instagram',$4) RETURNING id",
+      [accountId,userId,input.contactId,ig])).rows[0].id;
+    const igMessage=await outbound(igConversation,accountId,`mid.${randomUUID()}`);
+    const t0=Math.floor(Date.now()/1000)-60;
+    const event={id:input.metaMessageId,timestamp:String(t0)};
+    await applyProviderStatus(accountId,{...event,status:"sent"});
+    await applyProviderStatus(accountId,{...event,status:"delivered"});
+    // A replayed webhook with a later time changes nothing.
+    await applyProviderStatus(accountId,{id:input.metaMessageId,timestamp:String(t0+5),status:"sent"});
+    await applyProviderStatus(accountId,{id:input.metaMessageId,timestamp:String(t0+5),status:"delivered"});
+    const row=await times(mine);
+    expect([row.sent_at?.getTime(),row.delivered_at?.getTime(),row.read_at]).toEqual([t0*1000,t0*1000,null]);
+    expect(await times(theirs)).toEqual({sent_at:null,delivered_at:null,read_at:null});
+    expect(await times(igMessage)).toEqual({sent_at:null,delivered_at:null,read_at:null});
+    // A failure records its error and no delivery time.
+    const failing=await fixture();
+    const failed=await outbound(failing.conversationId,accountId,failing.metaMessageId);
+    await applyProviderStatus(accountId,{id:failing.metaMessageId,timestamp:String(t0),status:"failed",errors:[{code:131026,title:"Undeliverable"}]});
+    expect((await owner.query("SELECT status FROM messages WHERE id=$1",[failed])).rows[0].status).toBe("failed");
+    expect(await times(failed)).toEqual({sent_at:null,delivered_at:null,read_at:null});
+    // A later test expects the other workspace to hold no messages.
+    await owner.query("DELETE FROM conversations WHERE id=$1",[otherConversation]);
+  });
   it("[INB-03] statuses racing the outbound row's commit, retried as their jobs would be, end at the highest status once",async()=>{
     // Design 1.3 (P1): Meta can report delivered/read before the sender's row commits, concurrently.
     const input=await fixture();
