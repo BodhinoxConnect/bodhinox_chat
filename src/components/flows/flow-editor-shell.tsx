@@ -33,7 +33,6 @@ import { FlowBuilder, FlowVersionBar } from "./flow-builder";
 import { FlowCanvas } from "./flow-canvas";
 import { FlowEditorProvider } from "./flow-editor-state";
 import { EditorHeader } from "./header";
-import { ValidationPanel } from "./validation-panel";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -150,10 +149,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           </div>
         </div>
 
-        {/* ---- validation / activate-readiness bar ---- */}
-        <div className="flow-studio-validation shrink-0 border-t border-border px-3 py-1">
-          <ValidationPanel />
-        </div>
+        {/* No standing issues bar (as ManyChat): "Set live" opens each error in turn, and steps show their own. */}
       </div>
     </FlowEditorProvider>
   );
