@@ -134,6 +134,9 @@ describe('Instagram quick replies under AI answers', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     h.generateReply.mockRejectedValue(new Error('provider down'))
     await dispatchInboundToAiReply(ARGS)
+    // Phase 1's holding message goes out on Instagram, without the agent's buttons.
+    expect(h.prepare).toHaveBeenCalledTimes(1)
+    expect(h.prepare.mock.calls[0][2]).not.toBe('It ships tomorrow.')
     const withButtons = h.prepare.mock.calls.filter((call) => (call[3] as { quickReplies?: string[] } | undefined)?.quickReplies?.length)
     expect(withButtons).toEqual([])
     vi.mocked(console.error).mockRestore()

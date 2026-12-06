@@ -5,8 +5,9 @@
 //   worker read their own workspace, only admins write, and workspace B can
 //   neither read nor set workspace A's agent.
 // - The send: an AI answer on Instagram carries the agent's buttons in the
-//   same message, with server-made payloads; a replayed inbound.actions job
-//   sends neither the answer nor the buttons (nor the typing indicator) again.
+//   same message, with server-made payloads; a replayed inbound.actions job or
+//   burst job sends neither the answer nor the buttons (nor the typing
+//   indicator) again.
 // Meta and the AI provider are never called: fetch is stubbed and the AI runs
 // on the deterministic test transport.
 import { randomUUID } from 'node:crypto';
@@ -18,6 +19,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { createFakeTransport, setAiTransportForTests } from './providers/fake';
+import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from './auto-reply';
 import { AgentError, getAgent, listAgents, pickAgentTx, updateAgent } from './agents';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -79,6 +81,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI quick replies 
     setAiTransportForTests(null);
     if (owner) {
       await owner.query('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
+      await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
       await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[ownerAUser, memberA, ownerBUser]]);
       await owner.end();
@@ -140,8 +143,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI quick replies 
       conversationId: thread.conversation, metaMessageId: thread.mid, contentType: 'text', contentText: 'What time do you open on Saturday?',
       interactiveReplyId: null, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: true,
     };
+    // The webhook job defers the AI to its burst job (Phase 1); both are replayed.
     await processInboundActions(job);
     await processInboundActions(job);
+    const queued = (await owner.query('SELECT payload FROM jobs WHERE tenant_id=$1 AND type=$2', [accountA, AI_AUTO_REPLY_BURST_JOB])).rows
+      .map((r) => r.payload as Parameters<typeof handleAutoReplyBurstJob>[1]);
+    expect(queued).toHaveLength(1);
+    await handleAutoReplyBurstJob(accountA, queued[0]);
+    await handleAutoReplyBurstJob(accountA, queued[0]);
 
     const replies = posts.filter((p) => p.message);
     expect(replies).toHaveLength(1);
@@ -153,7 +162,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI quick replies 
     const bots = (await owner.query("SELECT content_type, ai_generated, interactive_payload FROM messages WHERE conversation_id=$1 AND sender_type='bot'",
       [thread.conversation])).rows;
     expect(bots).toEqual([{ content_type: 'text', ai_generated: true, interactive_payload: { ig: { quick_replies: true }, quick_replies: TITLES } }]);
-    expect((await owner.query("SELECT status FROM inbound_action_steps WHERE account_id=$1 AND message_id=$2 AND stage='ai_reply'",
-      [accountA, thread.message])).rows).toEqual([{ status: 'completed' }]);
+    expect((await owner.query("SELECT stage, status FROM inbound_action_steps WHERE account_id=$1 AND message_id=$2 AND stage LIKE 'ai_reply%' ORDER BY stage",
+      [accountA, thread.message])).rows).toEqual([{ stage: 'ai_reply', status: 'completed' }, { stage: 'ai_reply_burst', status: 'completed' }]);
   });
 });

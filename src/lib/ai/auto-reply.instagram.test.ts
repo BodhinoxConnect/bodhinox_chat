@@ -206,7 +206,7 @@ describe('Instagram reliability (Phase 1)', () => {
   it('cleans markdown out of the reply before it is checked and sent', async () => {
     h.generateReply.mockResolvedValue({ text: '## **Our hours**\n__Open__ every day, 9 to 9.\n\n\n\nSee you ~~soon~~!', handoff: false })
     await dispatchInboundToAiReply(ARGS)
-    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'Our hours\nOpen every day, 9 to 9.\n\nSee you soon!')
+    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'Our hours\nOpen every day, 9 to 9.\n\nSee you soon!', { quickReplies: [] })
     expect(reasons()).toEqual(['replied:answered'])
   })
 
