@@ -139,7 +139,8 @@ export function AutomationBasics() {
             <p className="hidden min-w-0 truncate text-[13px] text-muted-foreground sm:block">{t('description')}</p>
           </div>
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-2 py-2 sm:px-4 sm:py-3">
+            {/* Full width, like the chat and automation lists (no centred column with empty sides). */}
+            <div className="w-full px-2 py-2 sm:px-3">
               {channel === 'whatsapp' ? <WhatsAppBasics /> : channel === 'instagram' ? <InstagramBasics /> : null}
             </div>
           </div>
