@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIceBreakers, useQuickReplyTemplates } from "./forms/use-pickers";
+import { KEYWORD_MATCH_MODES, MatchModeChips, type KeywordMatchMode } from "./triggers/match-mode-chips";
 import { useWorkspaceCapabilities } from "./palette";
 
 type T = ReturnType<typeof useTranslations>;
@@ -61,6 +62,11 @@ function KeywordChips({ keywords, onChange, t }: { keywords: string[]; onChange:
   );
 }
 
+/** The stored match_type as a chip: anything unknown reads as "contains", as the matcher treats it. */
+export function keywordMatchMode(value: unknown): KeywordMatchMode {
+  return (KEYWORD_MATCH_MODES as readonly unknown[]).includes(value) ? (value as KeywordMatchMode) : "contains";
+}
+
 /**
  * Switching to "match meaning" keeps the keywords (they come back on the way
  * out) and stores the intent sentence; switching back restores word matching.
@@ -85,9 +91,9 @@ function KeywordModeSwitch({ config, onChange }: { config: Config; onChange: (c:
     </button>
   );
   return (
-    <div role="radiogroup" aria-label={ti("mode")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
-      {option(!meaning, ti("modeKeywords"), false)}
-      {option(meaning, ti("mode"), true)}
+    <div role="radiogroup" aria-label={ti("switchLabel")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+      {option(!meaning, ti("detectWords"), false)}
+      {option(meaning, ti("aiIntent"), true)}
     </div>
   );
 }
@@ -125,22 +131,11 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
   return (
     <div className="space-y-3 md:col-span-2">
       <KeywordModeSwitch config={config} onChange={onChange} />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <label htmlFor="trigger-match" className={label}>{t("matchTypeLabel")}</label>
-          <Select value={matchType} onValueChange={(match_type) => onChange({ ...config, match_type })}>
-            <SelectTrigger id="trigger-match" className="bg-muted"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="contains">{t("matchContains")}</SelectItem>
-              <SelectItem value="exact">{t("matchExact")}</SelectItem>
-              <SelectItem value="word">{t("matchWord")}</SelectItem>
-              <SelectItem value="starts_with">{t("matchStartsWith")}</SelectItem>
-              <SelectItem value="not_contains">{t("matchNotContains")}</SelectItem>
-              <SelectItem value="regex">{t("matchRegex")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <label className="flex items-center gap-2 self-end pb-2 text-xs">
+      <div>
+        <span className={label}>{t("matchTypeLabel")}</span>
+        <MatchModeChips modes={KEYWORD_MATCH_MODES} value={keywordMatchMode(matchType)} label={t("matchTypeLabel")}
+          onChange={(match_type) => onChange({ ...config, match_type })} ignoresCase={!config.case_sensitive} />
+        <label className="mt-1.5 flex items-center gap-2 text-xs">
           <Checkbox checked={Boolean(config.case_sensitive)} onCheckedChange={(checked) => onChange({ ...config, case_sensitive: checked })} />
           {t("caseSensitive")}
         </label>

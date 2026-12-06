@@ -13,6 +13,7 @@ import {
 } from "@/components/automations/automation-builder"
 import { channelPath } from "@/lib/channels/routes"
 import { PageLoading } from "@/components/ui/page-loading"
+import type { RuleInsights } from "@/components/automations/rule-phone-preview"
 import type { AutomationTriggerType, Channel } from "@/types"
 
 /** A row's channel; a row read without the column is WhatsApp. */
@@ -27,6 +28,7 @@ export function EditAutomation({ id, channel }: { id: string; channel: Channel }
   const router = useRouter()
   const t = useTranslations("Automations.edit")
   const [initial, setInitial] = useState<BuilderInitial | null>(null)
+  const [insights, setInsights] = useState<RuleInsights | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -53,6 +55,12 @@ export function EditAutomation({ id, channel }: { id: string; channel: Channel }
         is_active: !!body.automation.is_active,
         steps: fromServerSteps((body.steps ?? []) as ServerStepNode[]),
       })
+      // The Insights tab beside the preview: what the automation row already counts.
+      setInsights({
+        id: body.automation.id,
+        runs: typeof body.automation.execution_count === "number" ? body.automation.execution_count : 0,
+        lastRunAt: typeof body.automation.last_executed_at === "string" ? body.automation.last_executed_at : null,
+      })
     }
     load()
     return () => {
@@ -78,5 +86,5 @@ export function EditAutomation({ id, channel }: { id: string; channel: Channel }
     return <PageLoading />
   }
 
-  return <AutomationBuilder initial={initial} channel={channel} />
+  return <AutomationBuilder initial={initial} channel={channel} insights={insights} />
 }

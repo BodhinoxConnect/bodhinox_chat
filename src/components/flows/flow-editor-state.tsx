@@ -67,6 +67,8 @@ import { channelPath } from "@/lib/channels/routes";
 import type { Channel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
+import { useFlowList } from "./forms/use-pickers";
+import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
 // ============================================================
 // State shape
@@ -191,6 +193,17 @@ export interface FlowEditorContextValue {
   /** Counts requestFlash calls, so a repeat jump to the same node is still seen. */
   flashSeq: number;
   requestFlash: (key: string) => void;
+  /**
+   * "Set live" on a flow with errors: where the editor should go (the step,
+   * the trigger or the name). Each view opens it; null until the first press.
+   */
+  reveal: IssueReveal | null;
+  /**
+   * Shows the next error (a toast that explains it, and a jump to its step or
+   * trigger), cycling through the errors on each call. Resolves false when
+   * there is none, so the caller can go ahead and publish.
+   */
+  revealNextIssue: () => boolean;
 
   /**
    * The WhatsApp number the flow triggers on (null = every number).
@@ -276,12 +289,13 @@ const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[
 /**
  * The add-step menu for a scope: steps every channel it runs on offers ('any'
  * gets the overlap). The Stage 5 steps (Actions, Randomizer, Smart delay,
- * Google Sheets) join Instagram flows' menus; WhatsApp builder menus stay as
- * they were (capabilities.ts still decides per channel what can run).
+ * Google Sheets) join Instagram and WhatsApp flows' menus, as ManyChat offers
+ * them on both; capabilities.ts says both channels run them. A legacy flow on
+ * both channels keeps the older menu.
  */
 export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
-  const types = scope === "instagram" ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
+  const types = scope === "instagram" || scope === "whatsapp" ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
   return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
 }
 
@@ -555,6 +569,7 @@ export function FlowEditorProvider({
   const t = useTranslations("Flows.editorState");
   const tAuto = useTranslations("Flows.autosave");
   const tHeader = useTranslations("Flows.header");
+  const tGoLive = useTranslations("Flows.goLive");
   const confirm = useConfirm();
 
   // Authored state with undo / redo (use-history.ts). Status changes and the
@@ -654,6 +669,8 @@ export function FlowEditorProvider({
   );
 
   // ---- Validation ----
+  // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
+  const connectTargets = useFlowList();
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -668,13 +685,29 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-      ),
-    [state, channelScope, initialFlow.id],
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name) => tGoLive("connectsToWhatsapp", { name }))),
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
     [issues],
   );
+
+  // ---- Set live on a flow that is not ready: jump to each error in turn ----
+  const [reveal, setReveal] = useState<IssueReveal | null>(null);
+  const revealedRef = useRef<string | null>(null);
+  const revealNextIssue = useCallback(() => {
+    const next = nextIssueToReveal(issues, revealedRef.current);
+    if (!next) return false;
+    revealedRef.current = issueId(next.issue);
+    toast.error(next.issue.message, {
+      id: "flow-go-live",
+      description: next.total > 1 ? tGoLive("progress", { index: next.index + 1, total: next.total }) : undefined,
+    });
+    if (next.issue.node_key) requestFlash(next.issue.node_key);
+    setReveal((prev) => revealOf(next.issue, (prev?.seq ?? 0) + 1));
+    return true;
+  }, [issues, requestFlash, tGoLive]);
 
   // ---- Save (PUT) ----
   // The latest state for the save callbacks, which the autosave controller
@@ -1052,6 +1085,8 @@ export function FlowEditorProvider({
       flashKey,
       flashSeq,
       requestFlash,
+      reveal,
+      revealNextIssue,
       triggerNumber,
       setTriggerNumber,
       channelScope,
@@ -1090,6 +1125,8 @@ export function FlowEditorProvider({
       flashKey,
       flashSeq,
       requestFlash,
+      reveal,
+      revealNextIssue,
       triggerNumber,
       channelScope,
       section,

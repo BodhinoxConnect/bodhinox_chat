@@ -4,7 +4,7 @@
  * Version bar (Phase 12): what is live, whether the draft differs from it,
  * and the lifecycle actions.
  *
- * - Status pill: Draft · Live vN · Paused vN · Archived ("Live (republish to
+ * - Status pill: Draft · Testing (a draft with test numbers) · Live vN · Paused vN · Archived ("Live (republish to
  *   pin)" for an active flow that has no version yet).
  * - "Unpublished changes" when the saved draft differs from the live version.
  * - Publish / Pause / Resume / Archive. Publish sends the hash of the draft
@@ -24,7 +24,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Archive, Eye, GitBranch, History, Loader2, PauseCircle, PlayCircle, Rocket, XCircle } from 'lucide-react';
+import { Archive, Eye, GitBranch, History, Loader2, MoreHorizontal, PauseCircle, PlayCircle, Rocket, RotateCcw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -33,10 +33,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { resolveFallbackPolicy } from '@/lib/flows/fallback';
+import type { FlowChannelScope } from '@/lib/flows/types';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
-import { summarizeNode, type BuilderNode } from './shared';
-import { useFlowEditor } from './flow-editor-state';
+import { summarizeNode, type BuilderNode, type NodeType } from './shared';
+import { useFlowEditor, type BuilderState } from './flow-editor-state';
 
 interface VersionSummary {
   id: string;
@@ -60,7 +63,42 @@ interface VersionSnapshot {
   id: string;
   version: number;
   entry_node_id: string | null;
-  nodes: Array<{ node_key: string; node_type: string; config: Record<string, unknown> }>;
+  /** Sent by GET /api/flows/[id]/versions/[versionId]; Revert puts them back. */
+  trigger_type?: BuilderState['trigger_type'];
+  trigger_config?: Record<string, unknown>;
+  fallback_policy?: Record<string, unknown>;
+  nodes: Array<{ node_key: string; node_type: string; config: Record<string, unknown>; position_x?: number; position_y?: number }>;
+}
+
+/**
+ * Revert offers itself only when a live version exists and the saved draft
+ * differs from it. Instagram flows are left out: the version snapshot the
+ * API returns has no further triggers, so a revert could not restore them.
+ */
+export function canRevert(info: Pick<VersionsResponse, 'published_version' | 'has_unpublished_changes'> | null, scope: FlowChannelScope): boolean {
+  return !!info?.published_version && info.has_unpublished_changes && scope !== 'instagram';
+}
+
+/**
+ * The draft with the live version's trigger, first step, fallback and steps
+ * put back (an undoable edit; autosave saves it). Name, description, notes and
+ * test numbers are the author's and stay.
+ */
+export function revertedState(state: BuilderState, snapshot: VersionSnapshot): BuilderState {
+  return {
+    ...state,
+    trigger_type: snapshot.trigger_type ?? state.trigger_type,
+    trigger_config: snapshot.trigger_config ?? state.trigger_config,
+    entry_node_id: snapshot.entry_node_id,
+    fallback_policy: snapshot.fallback_policy ? resolveFallbackPolicy(snapshot.fallback_policy) : state.fallback_policy,
+    nodes: snapshot.nodes.map((n) => ({
+      node_key: n.node_key,
+      node_type: n.node_type as NodeType,
+      config: n.config,
+      ...(typeof n.position_x === 'number' ? { position_x: n.position_x } : {}),
+      ...(typeof n.position_y === 'number' ? { position_y: n.position_y } : {}),
+    })),
+  };
 }
 
 type Status = 'draft' | 'active' | 'paused' | 'archived';
@@ -78,16 +116,42 @@ export function totalActiveRuns(info: Pick<VersionsResponse, 'versions' | 'activ
 }
 type Confirm = { kind: 'pause' | 'archive'; cancel: boolean } | null;
 
+/**
+ * The ⋮ menu's lifecycle items: whether each shows and is enabled. Pause and
+ * Archive reload the editor, so they wait while there are unsaved edits.
+ */
+export function versionMenu({ status, dirty, busy, versionCount, revertable }: {
+  status: Status;
+  dirty: boolean;
+  busy: boolean;
+  versionCount: number;
+  revertable: boolean;
+}) {
+  return {
+    versions: { shown: true, disabled: versionCount === 0 },
+    revert: { shown: revertable, disabled: busy },
+    pause: { shown: status === 'active', disabled: busy || dirty },
+    archive: { shown: status !== 'archived', disabled: busy || dirty },
+  };
+}
+
 async function errorOf(res: Response, fallback: string): Promise<string> {
   const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
   return typeof json?.error === 'string' ? json.error : fallback;
 }
 
-export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
+export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
+  toolbarExtra?: ReactNode;
+  /** The header's items for the ⋮ menu (Save now, Duplicate, Runs), above this bar's own. */
+  menuTop?: ReactNode;
+  /** Items at the foot of the ⋮ menu (Delete). */
+  menuBottom?: ReactNode;
+}) {
   const t = useTranslations('Flows.versions');
+  const tCanvas = useTranslations('Flows.canvas');
   const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
-  const { flow, state, dirty, canActivate, publish: publishDraft } = useFlowEditor();
+  const { flow, state, setState, dirty, canActivate, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
   const [info, setInfo] = useState<VersionsResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -137,6 +201,8 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
   };
 
   const publish = async () => {
+    // Not ready: jump to the next error (its step opens, a toast says what is wrong) instead of publishing.
+    if (!canActivate && revealNextIssue()) return;
     // Publish exactly the draft this editor loaded or last saved (its hash),
     // never one re-read just now: another member's save is refused (409).
     setBusy(true);
@@ -172,6 +238,20 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
     }
   };
 
+  // Puts the live version back into the draft (one undo step brings the edits back).
+  const revert = async () => {
+    if (!live) return;
+    if (!(await askConfirm({ title: t('revertTitle', { version: live.version }), body: t('revertBody'), confirmLabel: t('revert') }))) return;
+    const res = await authFetch(`/api/flows/${flow.id}/versions/${live.id}`);
+    if (!res.ok) {
+      toast.error(t('actionFailed'));
+      return;
+    }
+    const snapshot = ((await res.json()) as { version: VersionSnapshot }).version;
+    setState((s) => revertedState(s, snapshot), { key: null });
+    toast.success(t('reverted', { version: live.version }));
+  };
+
   const view = async (versionId: string) => {
     const res = await authFetch(`/api/flows/${flow.id}/versions/${versionId}`);
     if (!res.ok) {
@@ -185,12 +265,17 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
     if (status === 'archived') return { label: t('pill.archived'), cls: 'border-border bg-muted/50 text-muted-foreground' };
     if (status === 'paused') return { label: live ? t('pill.paused', { version: live.version }) : t('pill.pausedPlain'), cls: 'border-sky-600/40 bg-sky-500/10 text-sky-300' };
     if (status === 'active') return { label: live ? t('pill.live', { version: live.version }) : t('pill.liveUnpinned'), cls: 'border-emerald-600/40 bg-emerald-500/10 text-emerald-300' };
+    // AU10: a draft with test numbers (Instagram: usernames) runs for them only.
+    const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
+    if (testers > 0) return { label: t('pill.testing'), cls: 'border-amber-600/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' };
     return { label: t('pill.draft'), cls: 'border-border bg-muted text-muted-foreground' };
   })();
 
   // publish() saves pending edits first and publishes exactly what was saved, so unsaved edits do not block it.
-  const publishBlocked = !canActivate;
+  // A flow with errors keeps the button: pressing it walks through the errors (revealNextIssue).
   const publishTitle = !canActivate ? t('fixIssues') : undefined;
+  const versionCount = info?.versions.length ?? 0;
+  const menu = versionMenu({ status, dirty, busy, versionCount, revertable: canRevert(info, channelScope) });
   // Pause and Archive reload the editor afterwards, which would drop unsaved edits.
   const lifecycleTitle = dirty ? t('saveFirst') : undefined;
 
@@ -209,27 +294,41 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        <Button variant="ghost" size="sm" onClick={() => setDrawerOpen(true)} disabled={!info?.versions.length}
-          aria-label={t('versionsButton', { count: info?.versions.length ?? 0 })} title={t('versionsButton', { count: info?.versions.length ?? 0 })}>
-          <History className="h-3.5 w-3.5" />
-          <span className="hidden @[96rem]:inline">{t('versionsButton', { count: info?.versions.length ?? 0 })}</span>
-        </Button>
-        {status === 'active' && (
-          <Button variant="outline" size="sm" disabled={busy || dirty} title={lifecycleTitle ?? t('pause')} aria-label={t('pause')} onClick={() => setConfirm({ kind: 'pause', cancel: false })}>
-            <PauseCircle className="h-3.5 w-3.5" />
-            <span className="hidden @6xl:inline">{t('pause')}</span>
-          </Button>
-        )}
-        {status !== 'archived' && (
-          <Button variant="ghost" size="sm" disabled={busy || dirty} title={lifecycleTitle ?? t('archive')} aria-label={t('archive')} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
-            <Archive className="h-3.5 w-3.5" />
-            <span className="hidden @[96rem]:inline">{t('archive')}</span>
-          </Button>
-        )}
-        <Button size="sm" disabled={busy || publishBlocked} title={publishTitle} onClick={() => void publish()}>
+        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}>
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
           {status === 'paused' ? t('resume') : live ? t('publishNew') : t('publish')}
         </Button>
+        {/* ⋮: the header's actions, then versions, revert, pause and archive, then delete. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+            <MoreHorizontal className="h-4 w-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-52">
+            {menuTop}
+            {menuTop && <DropdownMenuSeparator />}
+            <DropdownMenuItem disabled={menu.versions.disabled} onClick={() => setDrawerOpen(true)}>
+              <History className="h-4 w-4" />{t('versionsButton', { count: versionCount })}
+            </DropdownMenuItem>
+            {menu.revert.shown && (
+              <DropdownMenuItem disabled={menu.revert.disabled} onClick={() => void revert()}>
+                <RotateCcw className="h-4 w-4" />{t('revertMenu', { version: live?.version ?? 0 })}
+              </DropdownMenuItem>
+            )}
+            {menu.pause.shown && (
+              <DropdownMenuItem disabled={menu.pause.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'pause', cancel: false })}>
+                <PauseCircle className="h-4 w-4" />{t('pause')}
+              </DropdownMenuItem>
+            )}
+            {menu.archive.shown && (
+              <DropdownMenuItem disabled={menu.archive.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
+                <Archive className="h-4 w-4" />{t('archive')}
+              </DropdownMenuItem>
+            )}
+            {menuBottom && <DropdownMenuSeparator />}
+            {menuBottom}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>

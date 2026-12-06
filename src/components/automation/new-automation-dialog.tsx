@@ -1,26 +1,28 @@
 'use client';
 
 /**
- * "New automation": the gallery first (channel tabs, a "Start from scratch"
- * card, the channel's rule templates and the flow template gallery with its
- * own search and filters), then for scratch a short form: Name, Type (Flow,
- * Rule or Sequence, each with a hint) and Channel. A sequence runs on
- * WhatsApp, and on Instagram while Instagram is on (batch 7). The AI
- * flow builder stays for WhatsApp.
+ * "New automation": a gallery, not a "Flow, rule or sequence?" question.
+ * Channel tabs, then a goal filter, a trigger filter and a search box over one
+ * grid: "Start from scratch" first, then the channel's rule templates and flow
+ * templates, each card labelled Quick or Flow. Scratch asks for a name (and the
+ * channel) and makes a blank flow; a blank rule or sequence is one quiet
+ * button away for those who want one. A sequence runs on WhatsApp, and on
+ * Instagram while Instagram is on (batch 7). The AI flow builder stays for WhatsApp.
  */
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Clock, Loader2, MessageCircle, PhoneCall, Plus, Users, Workflow, Zap } from 'lucide-react';
+import { ArrowLeft, Clock, Loader2, MessageCircle, PhoneCall, Plus, Sparkles, UserPlus, Users, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { TemplateGallery, type TemplateSummary } from '@/components/flows/template-gallery';
-import { AiGenerateFlowButton } from '@/components/flows/ai-generate-dialog';
+import { AutomationGallery, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
+import { AiGenerateDialog } from '@/components/flows/ai-generate-dialog';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
+import type { TemplateGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
 import type { Channel } from '@/types';
 import type { AutomationKind } from './automation-items';
@@ -30,6 +32,17 @@ const RULE_TEMPLATES: TemplateSlug[] = ['welcome_message', 'out_of_office', 'lea
 const RULE_ICON: Record<TemplateSlug, typeof Zap> = {
   welcome_message: MessageCircle, out_of_office: Clock, lead_qualifier: Users, follow_up_reminder: PhoneCall,
 };
+/** What each rule template is for, for the gallery's goal filter. */
+const RULE_GOALS: Record<TemplateSlug, TemplateGoal[]> = {
+  welcome_message: ['engage_audience'], out_of_office: ['engage_audience'], lead_qualifier: ['drive_traffic'], follow_up_reminder: ['engage_audience'],
+};
+
+/** Instagram's guided setups (src/app/(dashboard)/instagram/quick-automations), opened with ?wizard=. */
+const GUIDED: Array<{ id: string; key: 'commentLinks' | 'growFollowers' | 'storyLeads'; icon: typeof Zap; trigger: string; goal: TemplateGoal }> = [
+  { id: 'comment_links', key: 'commentLinks', icon: MessageCircle, trigger: 'ig_comment', goal: 'drive_traffic' },
+  { id: 'grow_followers', key: 'growFollowers', icon: UserPlus, trigger: 'ig_comment', goal: 'grow_followers' },
+  { id: 'story_leads', key: 'storyLeads', icon: Sparkles, trigger: 'ig_story_reply', goal: 'engage_audience' },
+];
 
 export function ChannelDotMark({ channel }: { channel: Channel }) {
   return (
@@ -64,7 +77,7 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
 export interface NewAutomationInput { name: string; kind: AutomationKind; channel: Channel }
 
 export function NewAutomationDialog({
-  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated,
+  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onlyKind,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -79,13 +92,18 @@ export function NewAutomationDialog({
   onUseFlowTemplate: (slug: string, channel: Channel) => void;
   onCreate: (input: NewAutomationInput) => Promise<void>;
   onAiCreated: (flowId: string) => void;
+  /** The Rules or Sequences tab: name it, pick the channel, create; no template gallery. */
+  onlyKind?: 'rule' | 'sequence';
 }) {
+  // An Instagram sequence needs Instagram's sequences on.
+  const offered = onlyKind === 'sequence' && !sequencesOn ? channels.filter((c) => c === 'whatsapp') : channels;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
-      <DialogContent className="max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-5xl">
+      <DialogContent className={cn('max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground', onlyKind ? 'sm:max-w-md' : 'sm:max-w-5xl')}>
         {open && (
-          <DialogBody key={initialChannel} channels={channels} initialChannel={initialChannel} templates={templates} creating={creating}
+          <DialogBody key={initialChannel} onlyKind={onlyKind} channels={offered.length ? offered : channels}
+            initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
             sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated}
             onCancel={() => onOpenChange(false)} />
         )}
@@ -94,7 +112,8 @@ export function NewAutomationDialog({
   );
 }
 
-function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel }: {
+function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind }: {
+  onlyKind?: 'rule' | 'sequence';
   channels: Channel[];
   initialChannel: Channel;
   templates: TemplateSummary[];
@@ -106,42 +125,53 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   onCancel: () => void;
 }) {
   const t = useTranslations('AutomationList.dialog');
-  const tKinds = useTranslations('AutomationList.kinds');
   const tList = useTranslations('Flows.list');
   const tChannel = useTranslations('Inbox.channel');
+  // Read at render: the templates' own name/description are made at module load, before the browser has the messages.
+  const tStarter = useTranslations('StarterAutomations');
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>(initialChannel);
-  const [mode, setMode] = useState<'gallery' | 'scratch'>('gallery');
+  const [mode, setMode] = useState<'gallery' | 'scratch'>(onlyKind ? 'scratch' : 'gallery');
+  const [aiOpen, setAiOpen] = useState(false);
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<AutomationKind>('flow');
   const [nameError, setNameError] = useState(false);
-  const sequenceAllowed = (on: Channel) => on === 'whatsapp' || (sequencesOn && on === 'instagram');
-  const chosenKind: AutomationKind = kind === 'sequence' && !sequenceAllowed(channel) ? 'flow' : kind;
+  const sequenceAllowed = channel === 'whatsapp' || (sequencesOn && channel === 'instagram');
 
   const flowTemplates = templates.filter((tpl) => !tpl.channels || tpl.channels.includes(channel));
-  const ruleTemplates = RULE_TEMPLATES.filter((slug) => templateOnChannel(AUTOMATION_TEMPLATES[slug], channel));
-  const create = async () => {
+  const quickCards: QuickCard[] = RULE_TEMPLATES.filter((slug) => templateOnChannel(AUTOMATION_TEMPLATES[slug], channel)).map((slug) => {
+    const tpl = AUTOMATION_TEMPLATES[slug];
+    return {
+      id: slug, name: tStarter(`${slug}.name`), description: tStarter(`${slug}.description`), icon: RULE_ICON[slug], trigger: tpl.trigger_type, goals: RULE_GOALS[slug],
+      onUse: () => router.push(`${channelPath(channel, 'automationNew')}?template=${slug}`),
+    };
+  });
+  // Instagram's guided setups (a few questions, then it is ready), first under Recommended as ManyChat's Quick Automations.
+  const tQuick = useTranslations('Instagram.quickAutomations');
+  const guided: QuickCard[] = channel === 'instagram' ? GUIDED.map(({ id, key, icon, trigger, goal }) => ({
+    id, name: tQuick(`${key}.title`), description: tQuick(`${key}.description`), icon, trigger, goals: [goal],
+    onUse: () => router.push(`${channelPath('instagram', 'quickAutomations')}?wizard=${id}`),
+  })) : [];
+  const create = async (kind: AutomationKind) => {
     const trimmed = name.trim();
     if (!trimmed) { setNameError(true); return; }
-    await onCreate({ name: trimmed, kind: chosenKind, channel });
+    await onCreate({ name: trimmed, kind, channel });
   };
-  const channelTabs = (value: Channel, onChange: (next: Channel) => void, label: string, testId?: string) => channels.length > 1 && (
-    <Segmented label={label} value={value} onChange={onChange} testId={testId}
+  const channelTabs = (testId?: string) => channels.length > 1 && (
+    <Segmented label={tList('chooseChannel')} value={channel} onChange={setChannel} testId={testId}
       options={channels.map((c) => ({ value: c, label: <><ChannelDotMark channel={c} />{tChannel(c)}</> }))} />
   );
 
   if (mode === 'scratch') {
-    const createLabel = chosenKind === 'flow' ? tList('createBlank') : chosenKind === 'rule' ? t('createRule') : t('createSequence');
     return (
-      <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
         <DialogHeader>
-          <DialogTitle>{t('scratchTitle')}</DialogTitle>
+          <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t('scratchDesc')}</DialogDescription>
         </DialogHeader>
-        <button type="button" onClick={() => setMode('gallery')}
+        {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
-        </button>
+        </button>}
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-automation-name" className="text-[13px] font-semibold text-foreground">{t('name')}</label>
           <Input id="new-automation-name" value={name} maxLength={100} autoFocus placeholder={tList('placeholderName')}
@@ -150,77 +180,78 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
             className="rounded-xl border-transparent bg-muted shadow-none" />
           {nameError && <p id="new-automation-name-error" className="text-xs text-destructive">{t('nameRequired')}</p>}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-foreground" id="new-automation-type">{t('type')}</span>
-          <Segmented label={t('type')} value={chosenKind} onChange={setKind}
-            options={(['flow', 'rule', 'sequence'] as const).map((value) => {
-              const Icon = KIND_ICON[value];
-              const blocked = value === 'sequence' && !sequenceAllowed(channel);
-              return { value, disabled: blocked, title: blocked ? t('sequenceInstagramOnly') : undefined,
-                label: <><Icon className="h-[15px] w-[15px]" aria-hidden />{tKinds(value)}</> };
-            })} />
-          <p className="text-xs text-muted-foreground">{t(`hints.${chosenKind}`)}</p>
-          {!sequenceAllowed(channel) && <p className="text-xs text-muted-foreground">{t('sequenceInstagramOnly')}</p>}
-        </div>
         {channels.length > 1 && (
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-foreground">{t('channel')}</span>
-            {channelTabs(channel, setChannel, t('channel'))}
+            {channelTabs()}
           </div>
         )}
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={creating}>{tList('cancel')}</Button>
-          <Button type="submit" disabled={creating}>
-            {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-            {createLabel}
-          </Button>
+        <DialogFooter className="sm:justify-between">
+          {/* Not a flow? A blank rule or sequence, without asking everyone which kind they want. */}
+          <div className={cn('flex flex-wrap items-center gap-1', onlyKind && 'hidden')}>
+            <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={() => void create('rule')}>
+              <Zap className="h-3.5 w-3.5" aria-hidden />{t('blankRule')}
+            </Button>
+            {sequenceAllowed && (
+              <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={() => void create('sequence')}>
+                <Clock className="h-3.5 w-3.5" aria-hidden />{t('blankSequence')}
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={creating}>{tList('cancel')}</Button>
+            <Button type="submit" disabled={creating}>
+              {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+              {onlyKind ? t('create') : tList('createBlank')}
+            </Button>
+          </div>
         </DialogFooter>
       </form>
     );
   }
 
-  const card = 'flex min-w-0 flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition-[border-color,background-color,transform] duration-150 hover:border-primary hover:bg-muted/50 active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
   return (
     <>
       <DialogHeader>
         <DialogTitle>{tList('createTitle')}</DialogTitle>
         <DialogDescription className="text-muted-foreground">{tList('createDesc')}</DialogDescription>
       </DialogHeader>
-      {channelTabs(channel, setChannel, tList('chooseChannel'), 'create-channel')}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <button type="button" className={cn(card, 'border-dashed border-border bg-card')} disabled={creating}
-          onClick={() => setMode('scratch')}>
-          <span className="mb-1 inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-            <Plus className="h-4 w-4" />
+      {channelTabs('create-channel')}
+      {/* ManyChat's "Save time with AI": the AI builder makes WhatsApp flows, so it is offered on WhatsApp. */}
+      {channel === 'whatsapp' && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-primary/5 to-transparent p-4 sm:flex-row sm:items-center" data-ai-banner>
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300" aria-hidden>
+            <Sparkles className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-foreground">{t('scratch')}</span>
-          <span className="text-[13px] text-muted-foreground">{t('scratchHint')}</span>
-        </button>
-        {ruleTemplates.map((slug) => {
-          const tpl = AUTOMATION_TEMPLATES[slug];
-          const Icon = RULE_ICON[slug];
-          return (
-            <button key={slug} type="button" className={cn(card, 'border-border bg-card')} disabled={creating}
-              onClick={() => router.push(`${channelPath(channel, 'automationNew')}?template=${slug}`)}>
-              <span className="mb-1 inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-                <Icon className="h-4 w-4" />
-              </span>
-              <span className="text-sm font-semibold text-foreground">{tpl.name}</span>
-              <span className="line-clamp-2 text-[13px] text-muted-foreground">{tpl.description}</span>
-              <span className="text-xs text-muted-foreground">{t('templateKind', { kind: tKinds('rule'), channel: tChannel(channel) })}</span>
-            </button>
-          );
-        })}
-      </div>
-      {flowTemplates.length > 0 && (
-        <div className="space-y-3 border-t border-border pt-4">
-          <p className="text-[13px] font-semibold text-foreground">{t('flowTemplates')}</p>
-          <TemplateGallery key={channel} templates={flowTemplates} creating={creating} onUse={(slug) => onUseFlowTemplate(slug, channel)} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-semibold text-foreground">{t('aiBannerTitle')}</span>
+            <span className="text-[13px] text-muted-foreground">{t('aiBannerHint')}</span>
+          </span>
+          <Button type="button" onClick={() => setAiOpen(true)} disabled={creating} className="shrink-0">
+            <Sparkles className="size-4" aria-hidden />{t('aiBannerAction')}
+          </Button>
         </div>
       )}
+      <AiGenerateDialog open={aiOpen} onOpenChange={setAiOpen} onCreated={onAiCreated} />
+      <AutomationGallery
+        key={channel}
+        templates={flowTemplates}
+        quick={quickCards}
+        featured={guided}
+        creating={creating}
+        onUse={(slug) => onUseFlowTemplate(slug, channel)}
+        leading={(
+          <button type="button" disabled={creating} onClick={() => setMode('scratch')}
+            className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-dashed border-border bg-card p-3.5 text-left transition-[border-color,background-color,transform] duration-150 hover:border-primary hover:bg-muted/50 active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+            <span className="mb-1 inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
+              <Plus className="h-4 w-4" />
+            </span>
+            <span className="text-sm font-semibold text-foreground">{t('scratch')}</span>
+            <span className="text-[13px] text-muted-foreground">{t('scratchHint')}</span>
+          </button>
+        )}
+      />
       <DialogFooter>
-        {/* The AI builder makes WhatsApp flows, so it is offered only for WhatsApp. */}
-        {channel === 'whatsapp' && <AiGenerateFlowButton disabled={creating} onCreated={onAiCreated} />}
         <Button variant="ghost" onClick={onCancel} disabled={creating}>{tList('cancel')}</Button>
       </DialogFooter>
     </>

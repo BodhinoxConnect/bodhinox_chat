@@ -2,10 +2,10 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  ArrowLeftRight,
   Workflow,
   Plus,
   Trash2,
@@ -21,9 +21,10 @@ import {
   RotateCcw,
   FileText,
   Tag,
+  X,
 } from "lucide-react";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -33,7 +34,6 @@ import { EmptyState as UiEmptyState } from "@/components/ui/empty-state";
 import { GroupedList } from "@/components/ui/grouped-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -59,6 +59,7 @@ import { cn } from "@/lib/utils";
 import { creatorLabel, type CreatorLabel } from "@/lib/flows/creator-label";
 import { channelPath } from "@/lib/channels/routes";
 import { effectiveTriggers } from "@/lib/flows/flow-triggers";
+import { triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isKnownTrigger } from "@/lib/automations/trigger-meta";
 import type { FlowTriggerConfig, FlowTriggerType } from "@/lib/flows/types";
 import { splitFlow } from "./split-flow";
@@ -71,10 +72,13 @@ import {
   flowOwner,
   displayStatus as itemDisplayStatus,
   itemMatches,
-  kindCounts,
   KIND_TABS,
+  parseTriggerFilter,
+  SEQUENCE_TRIGGER,
   STATUS_FILTERS,
+  triggerOptions,
   type AutomationItem,
+  type AutomationKind,
   type FlowRow,
   type ItemStatus,
   type KindTab,
@@ -85,6 +89,7 @@ import {
 import { duplicateRule, removeItem, rename, setLive } from "@/components/automation/automation-actions";
 import { ChannelDotMark, KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
 import { RenameDialog } from "@/components/automation/rename-dialog";
+import { itemSentences, TriggerSentence } from "@/components/automation/trigger-sentence";
 import { isEventTriggerType } from "@/lib/events/types";
 import { sequenceApi, sequenceErrorKey } from "@/components/sequences/sequence-api";
 import { sequencePath } from "@/components/sequences/sequence-format";
@@ -93,9 +98,11 @@ import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/u
 
 /**
  * Automation: flows, rules and sequences in one list (`channel="all"`,
- * /automation), with All / Flows / Rules / Sequences tabs and their counts, a
- * status, channel and trigger filter and a search box. Each row shows its
- * type, what starts it, runs, click-through rate (flows) and a Live switch:
+ * /automation), with a search box, channel chips, a status filter and a
+ * trigger filter grouped by channel (a ?kind= link narrows it to one kind,
+ * shown as a chip that clears it). Each row shows what starts it as a
+ * sentence with chips, a status pill, runs, click-through rate (flows only:
+ * the API returns it for flows), when it changed and a Live switch:
  * turning it on publishes a flow, activates a rule or resumes a sequence,
  * and the server's checks refuse one with problems (the toast says how many
  * and opens it). The row menu opens, duplicates, renames, moves (flow
@@ -105,8 +112,8 @@ import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/u
  * A single channel (`whatsapp` / `instagram`) keeps the earlier per-channel
  * flows list with folders. Deleting a flow that was ever live archives it
  * (restorable); a draft or an archived flow is deleted; a rule is deleted; a
- * sequence is archived (its subscribers stop). On Instagram a rail links the
- * three automation tabs: My automations, Basics and Sequences. Open to every
+ * sequence is archived (its subscribers stop). The section's Basic tab
+ * (/automation/basic) holds the always-on replies. Open to every
  * authenticated user; the APIs enforce role, CSRF, tenancy and the channel rules.
  */
 
@@ -149,36 +156,13 @@ async function errorText(res: Response, fallback: string): Promise<string> {
   return json?.error ?? fallback;
 }
 
-/** The Instagram automation area's tabs (Stage 5): My automations, Basics, Sequences. */
-export function AutomationHubRail({ active }: { active: "flows" | "basics" | "sequences" }) {
-  const t = useTranslations("Automations.hub");
-  const tabs = [
-    { key: "flows", href: channelPath("instagram", "flows"), label: t("myAutomations") },
-    { key: "basics", href: channelPath("instagram", "basics"), label: t("basics") },
-    { key: "sequences", href: channelPath("instagram", "sequences"), label: t("sequences") },
-  ] as const;
-  return (
-    <nav aria-label={t("myAutomations")} className="flex gap-1 overflow-x-auto border-b border-border md:w-44 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:pr-3">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.key}
-          href={tab.href}
-          aria-current={active === tab.key ? "page" : undefined}
-          className={cn(
-            "whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors",
-            active === tab.key ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 const isKindTab = (value: string | null): value is KindTab => !!value && (KIND_TABS as readonly string[]).includes(value);
 
-export function FlowList({ channel }: { channel: Channel | "all" }) {
+/**
+ * `kind` makes the list one of Automation's tabs (ManyChat's layout): My Automations lists flows,
+ * Sequences and Rules their own kind. Without it the list holds every kind.
+ */
+export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: AutomationKind }) {
   const router = useRouter();
   const unified = channel === "all";
   const { data: channelData } = useWorkspaceChannels();
@@ -190,7 +174,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const [channelFilter, setChannelFilter] = useState<"all" | Channel>(
     initialFilter === "whatsapp" || initialFilter === "instagram" ? initialFilter : "all",
   );
-  const [kindTab, setKindTab] = useState<KindTab>(unified && isKindTab(initialKind) ? initialKind : "all");
+  const [kindTab, setKindTab] = useState<KindTab>(kind ?? (unified && isKindTab(initialKind) ? initialKind : "all"));
   // The channel a new automation starts on: the list's own, or the channel filter's, else the first enabled one.
   const createChannel: Channel = unified
     ? (channelFilter !== "all" && enabledChannels.includes(channelFilter) ? channelFilter : enabledChannels[0])
@@ -206,6 +190,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const tChannelName = useTranslations("Inbox.channel");
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
+  const tRules = useTranslations("Automations.builder.triggers");
   const tSeq = useTranslations("Instagram.sequences");
   const confirm = useConfirm();
   const [flows, setFlows] = useState<FlowRow[]>([]);
@@ -229,13 +214,15 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   // The flow list failed to load: show what happened and Retry, never "no flows yet".
   const [loadError, setLoadError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
-  const [createOpen, setCreateOpen] = useState(false);
+  // ?new=1 (Home's "Start from a template") opens the template gallery straight away.
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get("new") === "1");
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [memberNames, setMemberNames] = useState<Map<string, string> | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [triggerFilter, setTriggerFilter] = useState<FlowTriggerType | "all">("all");
+  // 'all', or a channel and a trigger key ('instagram:ig_comment'): the filter lists each channel's triggers.
+  const [triggerFilter, setTriggerFilter] = useState<string>("all");
   const [folderFilter, setFolderFilter] = useState<FolderFilter>("all");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AutomationItem | null>(null);
@@ -244,35 +231,48 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const [folderDialog, setFolderDialog] = useState<{ mode: "create" } | { mode: "rename"; folder: FolderRow } | null>(null);
   const editorPath = (id: string, section: Channel = createChannel) => channelPath(section, "flows", id);
 
-  const items = useMemo(() => automationItems(flows, rules, sequences), [flows, rules, sequences]);
-  const showsTriggers = kindTab === "all" || kindTab === "flow";
+  const allItems = useMemo(() => automationItems(flows, rules, sequences), [flows, rules, sequences]);
+  // A tab holds its own kind only, so its counts, filters and empty state are about that kind.
+  const items = useMemo(() => (kind ? allItems.filter((item) => item.kind === kind) : allItems), [allItems, kind]);
+  // Folders belong to one channel: the channel's own list, or the unified list while one channel is picked.
+  const folderChannel: Channel | null = !unified ? channel : channelFilter !== "all" ? channelFilter : null;
+  const foldersOn = folderChannel !== null && (kind === undefined || kind === "flow");
+  const chosenTrigger = parseTriggerFilter(triggerFilter);
   const visibleItems = useMemo(
     () => items.filter((item) => itemMatches(item, {
-      kind: kindTab, status: statusFilter, trigger: showsTriggers ? triggerFilter : "all", folder: folderFilter, query, channel: channelFilter,
-    })),
-    [items, kindTab, statusFilter, showsTriggers, triggerFilter, folderFilter, query, channelFilter],
+      kind: kindTab, status: statusFilter, trigger: chosenTrigger?.key ?? "all", folder: folderFilter, query,
+      channel: chosenTrigger?.channel ?? channelFilter,
+    // Archived flows are the Trash: they show only when the Trash (the Archived status) is picked.
+    }) && (statusFilter === "archived" || item.status !== "archived")),
+    [items, kindTab, statusFilter, chosenTrigger?.key, chosenTrigger?.channel, folderFilter, query, channelFilter],
   );
-  const counts = useMemo(() => kindCounts(items), [items]);
-  const triggerTypes = useMemo(
-    () => [...new Set(flows.flatMap((flow) => effectiveTriggers(flow).map((trigger) => trigger.trigger_type)))].sort(),
-    [flows],
-  );
+  // The trigger filter's choices, grouped by channel (only the channel filter's, while one is chosen).
+  const triggerChoices = useMemo(() => {
+    const byChannel = triggerOptions(items);
+    const channels = (unified ? enabledChannels : [channel as Channel]).filter((c) => channelFilter === "all" || c === channelFilter);
+    return channels.flatMap((c) => byChannel[c].map((key) => ({ value: `${c}:${key}`, key, channel: c })));
+  }, [items, unified, enabledChannels, channel, channelFilter]);
   const folderName = useMemo(() => new Map(folders.map((folder) => [folder.id, folder.name])), [folders]);
   const filtered = query.trim() !== "" || statusFilter !== "all" || triggerFilter !== "all" || folderFilter !== "all"
-    || channelFilter !== "all" || kindTab !== "all";
+    || channelFilter !== "all" || (!kind && kindTab !== "all");
 
   const loadFolders = useCallback(async () => {
-    // Folders belong to one channel; the unified list shows none.
-    if (channel === "all") return;
+    // Folders belong to one channel; with every channel shown there are none.
+    if (!folderChannel) { setFolders([]); return; }
     try {
-      const res = await authFetch(`/api/flows/folders?channel=${channel}`, { cache: "no-store" });
+      const res = await authFetch(`/api/flows/folders?channel=${folderChannel}`, { cache: "no-store" });
       if (!res.ok) return;
       const json = (await res.json()) as { folders?: FolderRow[] };
       setFolders(json.folders ?? []);
     } catch {
       // Folders are an aid: the list still works without them.
     }
-  }, [channel]);
+  }, [folderChannel]);
+
+  // Picking one channel in the unified list loads that channel's folders.
+  useEffect(() => {
+    if (unified) void loadFolders();
+  }, [unified, loadFolders]);
 
   const loadRules = useCallback(async () => {
     // The unified list holds the channels' rules too; a failure leaves them out (the flows still list).
@@ -439,6 +439,39 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     }
   }
 
+  /** ManyChat's "Convert channels": a draft copy of a one-channel flow on the other channel. */
+  const otherChannel = (item: AutomationItem): Channel | null =>
+    item.channel === "whatsapp" ? "instagram" : item.channel === "instagram" ? "whatsapp" : null;
+  // A copy keeps the flow's trigger and drops extra triggers (the duplicate route), so only a flow
+  // with one trigger that the other channel also has can be copied there.
+  const canConvert = (item: AutomationItem) => {
+    const other = otherChannel(item);
+    if (item.kind !== "flow" || !item.flow || !canCreate || other === null || !enabledChannels.includes(other)) return false;
+    const triggers = effectiveTriggers(item.flow);
+    return triggers.length === 1 && triggerAvailableOn(triggers[0].trigger_type, other);
+  };
+
+  async function handleConvert(item: AutomationItem) {
+    const target = otherChannel(item);
+    if (!target) return;
+    setBusyKey(item.key);
+    try {
+      const res = await authFetch(`/api/flows/${item.id}/duplicate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel_scope: target }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { flow?: FlowRow; error?: string };
+      if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateError"));
+      toast.success(tList("converted", { name: json.flow.name, channel: tChannelName(target) }));
+      router.push(editorPath(json.flow.id, target));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("duplicateError"));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function handleSplit(item: AutomationItem) {
     setBusyKey(item.key);
     try {
@@ -591,7 +624,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
       ? await authFetch("/api/flows/folders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ channel, name }),
+          body: JSON.stringify({ channel: folderChannel, name }),
         })
       : await authFetch(`/api/flows/folders/${folderDialog.folder.id}`, {
           method: "PATCH",
@@ -625,7 +658,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     setTriggerFilter("all");
     setFolderFilter("all");
     setChannelFilter("all");
-    setKindTab("all");
+    setKindTab(kind ?? "all");
   };
 
   if (loading) {
@@ -653,9 +686,13 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     <div className="min-w-0 flex-1">
       <PageHeader
         className="mb-0"
-        title={unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
-        subtitle={unified ? tList("description") : tSection(channel === "instagram" ? "instagramDescription" : "whatsappDescription")}
-        moreActions={!unified && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" }) }] : undefined}
+        title={kind ? tList(`pages.${kind}.title`) : unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
+        subtitle={kind ? tList(`pages.${kind}.subtitle`) : unified ? tList("description") : tSection(channel === "instagram" ? "instagramDescription" : "whatsappDescription")}
+        moreActions={[
+          ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
+          // ManyChat's Trash: deleted flows that were live wait here and can be restored.
+          ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
+        ]}
         primaryAction={
           <GatedButton
             canAct={canCreate}
@@ -663,7 +700,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
             onClick={() => setCreateOpen(true)}
           >
             <Plus className="h-4 w-4" />
-            {t("newFlow")}
+            {kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}
           </GatedButton>
         }
       />
@@ -675,19 +712,31 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
       ) : (
         <>
           <div className="mb-3.5 mt-6 flex flex-wrap items-center justify-between gap-3">
-            {unified ? (
-              <SegmentedControl
-                aria-label={tList("kindFilterLabel")}
-                value={kindTab}
-                onValueChange={setKindTab}
-                options={KIND_TABS.map((kind) => ({ value: kind, label: kindLabel(kind), count: counts[kind] }))}
+            <div className="relative w-full sm:w-[260px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
+                aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
+                className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none"
               />
-            ) : <span />}
+            </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
+              {!kind && kindTab !== "all" && (
+                <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
+                  aria-label={tList("clearKind", { kind: kindLabel(kindTab) })}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary">
+                  {kindLabel(kindTab)}
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              )}
               {unified && enabledChannels.length > 1 && (
                 <div role="group" aria-label={t("channelFilterLabel")} className="flex flex-wrap items-center gap-1.5" data-testid="channel-filter">
                   {(["all", ...enabledChannels] as const).map((value) => (
-                    <FolderChip key={value} active={channelFilter === value} onClick={() => setChannelFilter(value)}
+                    <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); }}
                       label={value === "all" ? t("allChannels") : tChannelName(value)} />
                   ))}
                 </div>
@@ -700,34 +749,32 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
                 className={cn(FILTER_SELECT, statusFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
                 options={STATUS_FILTERS.map((status) => ({ value: status, label: statusLabel(status) }))}
               />
-              {showsTriggers && triggerTypes.length > 0 && (
+              {triggerChoices.length > 0 && kind !== "sequence" && (
                 <OptionSelect
                   size="sm"
                   aria-label={tRow("triggerFilter")}
-                  value={triggerFilter}
-                  onValueChange={(value) => setTriggerFilter(value as FlowTriggerType | "all")}
+                  value={triggerChoices.some((choice) => choice.value === triggerFilter) ? triggerFilter : "all"}
+                  onValueChange={setTriggerFilter}
                   className={cn(FILTER_SELECT, triggerFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
                   options={[
                     { value: "all", label: tRow("anyTrigger") },
-                    ...triggerTypes.map((type) => ({ value: type, label: triggerTypeLabel(type, tRow) })),
+                    ...triggerChoices.map((choice) => ({
+                      value: choice.value, label: triggerKeyLabel(choice.key, tRow, tRules, tList), group: tChannelName(choice.channel),
+                    })),
                   ]}
                 />
               )}
-              <div className="relative w-full sm:w-[240px]">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                  aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                  className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none"
-                />
-              </div>
             </div>
           </div>
 
-          {!unified && (
+          {statusFilter === "archived" && (kind === undefined || kind === "flow") && (
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2.5 text-[13px] text-muted-foreground" data-testid="trash-note">
+              <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
+              <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
+            </div>
+          )}
+
+          {foldersOn && (
           <div role="group" aria-label={tFolders("filterLabel")} className="mb-3.5 flex flex-wrap items-center gap-1.5">
             <FolderChip active={folderFilter === "all"} onClick={() => setFolderFilter("all")} label={tFolders("all")} />
             {folders.length > 0 && (
@@ -767,17 +814,28 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
           {visibleItems.length === 0 ? (
             <UiEmptyState
               icon={Search}
-              title={unified ? tList("noMatches") : t("noMatches")}
+              title={statusFilter === "archived" && !query.trim() ? tList("trashEmpty") : unified ? tList("noMatches") : t("noMatches")}
               action={filtered ? <Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button> : undefined}
             />
           ) : (
             <GroupedList>
               <div className={cn("hidden gap-3.5 bg-muted px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid", ROW_GRID)}>
                 <span>{tRow("nameColumn")}</span>
-                <span>{tList("typeColumn")}</span>
-                <span>{tList("startsWhen")}</span>
-                <span className="text-right">{tRow("runs")}</span>
-                <span className="text-right" title={tRow("ctrHelp")}>{tRow("ctr")}</span>
+                {/* Sequences read as ManyChat's: Messages, Subscribers, Open rate, CTR. */}
+                <span>{kind === "sequence" ? tList("seqColumns.messages") : tList("startsWhen")}</span>
+                <span>{tList("statusColumn")}</span>
+                <span className="text-right">{kind === "sequence" ? tList("seqColumns.subscribers") : tRow("runs")}</span>
+                {kind === "sequence" ? (
+                  <>
+                    <span className="whitespace-nowrap text-right">{tList("seqColumns.openRate")}</span>
+                    <span className="text-right">{tRow("ctr")}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-right" title={tRow("ctrHelp")}>{tRow("ctr")}</span>
+                    <span>{tList("modifiedColumn")}</span>
+                  </>
+                )}
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
@@ -799,7 +857,8 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
                     onSplit={item.channel === "any" ? () => void handleSplit(item) : undefined}
                     onDelete={() => setDeleting(item)}
                     onRestore={item.kind === "flow" && item.status === "archived" ? () => void handleRestore(item) : undefined}
-                    onMove={!unified && item.flow ? () => setMoving(item.flow!) : undefined}
+                    onMove={foldersOn && item.flow ? () => setMoving(item.flow!) : undefined}
+                    onConvert={canConvert(item) ? () => void handleConvert(item) : undefined}
                     onLogs={item.kind === "rule" ? () => router.push(channelPath(sectionOf(item), "automationLogs", item.id)) : undefined}
                   />
                 ))}
@@ -810,10 +869,11 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
       )}
 
       <NewAutomationDialog
-        open={createOpen}
+        open={createOpen && canCreate}
         onOpenChange={setCreateOpen}
         channels={unified ? enabledChannels : [channel]}
         initialChannel={createChannel}
+        onlyKind={kind && kind !== "flow" ? kind : undefined}
         templates={templates}
         creating={creating}
         sequencesOn={instagramOn}
@@ -830,14 +890,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
     </div>
   );
 
-  return channel === "instagram" || (unified && enabledChannels.includes("instagram")) ? (
-    <div className="flex flex-col gap-6 md:flex-row">
-      <AutomationHubRail active="flows" />
-      {list}
-    </div>
-  ) : (
-    <div>{list}</div>
-  );
+  return list;
 }
 
 const FILTER_SELECT = "w-auto max-w-full rounded-full px-3 text-[13px]";
@@ -847,8 +900,25 @@ const STATUS_KEY: Record<Exclude<ItemStatus, "testing">, "live" | "stopped" | "d
   active: "live", paused: "stopped", draft: "draft", archived: "archived",
 };
 
-/** The list's columns: name, type, starts when, runs, CTR, live, menu (name, live and menu below lg). */
-const ROW_GRID = "lg:grid-cols-[minmax(0,2.1fr)_84px_minmax(0,1.6fr)_60px_56px_52px_34px]";
+/** The list's columns: name, starts when, status, runs, CTR, modified, live, menu (name, live and menu below lg). */
+const ROW_GRID = "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_80px_56px_52px_88px_52px_34px]";
+
+/** The status pill's colours: Live green, Testing blue, Stopped amber, Draft and Archived grey. */
+const STATUS_TONE: Record<ItemStatus, string> = {
+  active: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+  testing: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
+  paused: "bg-amber-500/14 text-amber-700 dark:text-amber-300",
+  draft: "bg-muted text-muted-foreground",
+  archived: "bg-muted text-muted-foreground/80",
+};
+
+function StatusPill({ status, label }: { status: ItemStatus; label: string }) {
+  return (
+    <span data-status={status} className={cn("inline-flex w-fit shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS_TONE[status])}>
+      {label}
+    </span>
+  );
+}
 
 function FolderChip({ active, onClick, label, count, icon = false }: {
   active: boolean; onClick: () => void; label: string; count?: number; icon?: boolean;
@@ -919,7 +989,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -938,6 +1008,8 @@ function AutomationRow({
   onDelete: () => void;
   onRestore?: () => void;
   onMove?: () => void;
+  /** Copy a one-channel flow to the other channel (a draft). */
+  onConvert?: () => void;
   onLogs?: () => void;
 }) {
   const t = useTranslations("Flows.list");
@@ -946,16 +1018,33 @@ function AutomationRow({
   const tSection = useTranslations("Flows.channelSection");
   const tList = useTranslations("AutomationList");
   const format = useFormatter();
-  const triggers = useStartsWhen(item);
+  // Re-render every minute so "9 hours ago" stays current; passing now also keeps next-intl quiet.
+  const now = useNow({ updateInterval: 60_000 });
+  const sentences = itemSentences(item);
   const both = item.channel === "any";
   const singleChannel: Channel | null = item.channel === "any" ? null : item.channel;
   const KindIcon = KIND_ICON[item.kind];
+  const kindLabel = tList(`kinds.${item.kind}`);
   const stateLabel = item.status === "testing" ? t("statusTesting") : tRow(`status.${STATUS_KEY[item.status]}`);
   const live = item.status === "active";
   const switchable = canSwitch(item) && canCreate;
-  const firstTrigger = triggers.length === 0 ? tRow("noTrigger") : triggers[0];
-  const moreTriggers = triggers.length > 1 ? ` ${tRow("moreTriggers", { count: triggers.length - 1 })}` : "";
   const runsLabel = item.kind === "sequence" ? tList("subscribers") : tRow("runs");
+  const modified = format.relativeTime(new Date(item.updatedAt), now);
+  const creatorName = creator
+    ? t("createdBy", { name: creator.kind === "name" ? creator.name : creator.kind === "teammate" ? t("creatorTeammate") : t("creatorUnknown") })
+    : null;
+  const startsWhen = (
+    <ul className="flex min-w-0 flex-col gap-0.5" aria-label={tList("startsWhen")}>
+      {sentences.length === 0 ? <li>{tRow("noTrigger")}</li> : (
+        <>
+          <li className="min-w-0"><TriggerSentence sentence={sentences[0]} /></li>
+          {sentences.length > 1 && (
+            <li className="text-xs">{tRow("moreTriggers", { count: sentences.length - 1 })}</li>
+          )}
+        </>
+      )}
+    </ul>
+  );
   return (
     <li
       className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 px-4 py-3 transition-colors duration-150 hover:bg-muted/50", ROW_GRID)}
@@ -963,12 +1052,15 @@ function AutomationRow({
       data-automation-row={item.key}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-          <KindIcon className="h-4 w-4" />
+        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" title={kindLabel}>
+          <KindIcon className="h-4 w-4" aria-hidden />
+          <span className="sr-only">{kindLabel}</span>
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <button type="button" onClick={onOpen} className="min-w-0 truncate rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+            {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
+            <button type="button" onClick={onOpen} title={creatorName ?? undefined}
+              className="min-w-0 truncate rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
               {item.name}
             </button>
             {both && (
@@ -981,72 +1073,52 @@ function AutomationRow({
               </span>
             )}
           </div>
-          <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
-            <span className="shrink-0 lg:hidden">{tList(`kinds.${item.kind}`)}</span>
-            <span aria-hidden className="lg:hidden">·</span>
-            <span className={cn("shrink-0", live && "font-medium text-emerald-700 dark:text-emerald-300")}>{stateLabel}</span>
-            <span aria-hidden>·</span>
-            <span className="shrink-0">{tRow("modified", { time: format.relativeTime(new Date(item.updatedAt)) })}</span>
-            {folder && (
-              <>
-                <span aria-hidden>·</span>
+          {(folder || owner) && (
+            <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
+              {folder && (
                 <span className="inline-flex shrink-0 items-center gap-1">
                   <Folder className="h-3 w-3" aria-hidden />
                   {folder}
                 </span>
-              </>
-            )}
-            {owner && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="truncate" data-flow-owner>{owner}</span>
-              </>
-            )}
-            {creator && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="truncate">
-                  {t("createdBy", {
-                    name: creator.kind === "name" ? creator.name : creator.kind === "teammate" ? t("creatorTeammate") : t("creatorUnknown"),
-                  })}
-                </span>
-              </>
-            )}
-          </p>
-          {item.description && <p className="line-clamp-1 text-xs text-muted-foreground/80">{item.description}</p>}
-          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
-            {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
-            <span className="truncate">
-              {firstTrigger}{moreTriggers}
-              {" · "}
-              {runsLabel} {format.number(item.runs)}
-            </span>
-          </p>
+              )}
+              {folder && owner && <span aria-hidden>·</span>}
+              {owner && <span className="truncate" data-flow-owner>{owner}</span>}
+            </p>
+          )}
+          {/* Below lg the columns fold into the row: status, trigger, runs and when it changed. */}
+          <div className="mt-1 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground lg:hidden">
+            {startsWhen}
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <StatusPill status={item.status} label={stateLabel} />
+              <span>{runsLabel} {format.number(item.runs)}</span>
+              <span aria-hidden>·</span>
+              <span>{tRow("modified", { time: modified })}</span>
+            </p>
+          </div>
         </div>
       </div>
-      <span className="hidden min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground lg:flex">
-        <KindIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span className="truncate">{tList(`kinds.${item.kind}`)}</span>
-      </span>
-      <div className="hidden min-w-0 items-center gap-2 text-[13px] text-muted-foreground lg:flex">
-        {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
-        <ul className="min-w-0" aria-label={tList("startsWhen")}>
-          <li className="truncate">{firstTrigger}</li>
-          {triggers.length > 1 && (
-            <li className="truncate text-xs" title={triggers.slice(1).join("\n")}>
-              {tRow("moreTriggers", { count: triggers.length - 1 })}
-            </li>
-          )}
-        </ul>
-      </div>
+      <div className="hidden min-w-0 text-[13px] text-muted-foreground lg:block">{startsWhen}</div>
+      <span className="hidden lg:flex"><StatusPill status={item.status} label={stateLabel} /></span>
       <span className="hidden text-right text-[13px] tabular-nums text-foreground lg:block" title={runsLabel}>
         <span className="sr-only">{runsLabel}: </span>
         {format.number(item.runs)}
       </span>
-      <span className="hidden text-right text-[13px] tabular-nums text-foreground lg:block" title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
+      {item.kind === "sequence" && (
+        <span className="hidden text-right text-[13px] tabular-nums text-foreground lg:block" data-sequence-open-rate>
+          <span className="sr-only">{tList("seqColumns.openRate")}: </span>
+          {item.sequence?.open_rate == null ? <span className="text-muted-foreground">{tRow("noCtr")}</span> : tRow("ctrValue", { value: item.sequence.open_rate })}
+        </span>
+      )}
+      <span className={cn("hidden text-right text-[13px] tabular-nums text-foreground lg:block")} title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
         <span className="sr-only">{tRow("ctr")}: </span>
         {item.ctr === null ? <span className="text-muted-foreground">{tRow("noCtr")}</span> : tRow("ctrValue", { value: item.ctr })}
       </span>
+      {item.kind !== "sequence" && (
+        <span className="hidden truncate text-[13px] text-muted-foreground lg:block"
+          title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>
+          {modified}
+        </span>
+      )}
       <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
         {busy ? (
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />
@@ -1064,7 +1136,7 @@ function AutomationRow({
           <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-48">
             <DropdownMenuItem onClick={onOpen}>
               <Pencil className="h-3.5 w-3.5" />
               {t("edit")}
@@ -1091,6 +1163,12 @@ function AutomationRow({
                   <DropdownMenuItem onClick={onMove}>
                     <FolderInput className="h-3.5 w-3.5" />
                     {tFolders("moveTo")}
+                  </DropdownMenuItem>
+                )}
+                {onConvert && (
+                  <DropdownMenuItem onClick={onConvert}>
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
                   </DropdownMenuItem>
                 )}
                 {onSplit && (
@@ -1254,9 +1332,12 @@ function FolderNameForm({ state, onCancel, onSave }: {
   );
 }
 
-/** A trigger type's short name for the trigger filter. */
-function triggerTypeLabel(type: FlowTriggerType, tRow: ReturnType<typeof useTranslations>): string {
-  return tRow.has(`triggerTypes.${type}`) ? tRow(`triggerTypes.${type}`) : type;
+/** A trigger key's short name for the trigger filter: a flow trigger, a rule trigger, or a sequence. */
+function triggerKeyLabel(key: string, tRow: ReturnType<typeof useTranslations>, tRules: ReturnType<typeof useTranslations>,
+  tList: ReturnType<typeof useTranslations>): string {
+  if (key === SEQUENCE_TRIGGER) return tList("kinds.sequence");
+  if (tRow.has(`triggerTypes.${key}`)) return tRow(`triggerTypes.${key}`);
+  return isKnownTrigger(key) ? tRules(`${key}.label`) : key;
 }
 
 /** One trigger in plain words, as the row and the delete dialog list it. */

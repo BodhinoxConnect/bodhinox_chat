@@ -2,11 +2,12 @@
 
 /**
  * Flow-wide settings in the editor's Settings popover: what an off-script
- * reply does, the default fallback message sent with it, the test
- * numbers a draft runs for and, when the workspace has several WhatsApp
+ * reply does, the default fallback message sent with it and, when the
+ * workspace has several WhatsApp
  * numbers, which one the flow triggers on (saved at once through
  * PUT /api/flows/[id]/number, separately from the editor's Save).
- * Instagram flows (Stage 5) take test usernames in place of test numbers.
+ * The test numbers (Instagram: usernames) a draft runs for are in
+ * TestModeFields, opened from the editor's ⋮ menu (Test mode).
  */
 
 import { useState } from "react";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { OptionSelect } from "@/components/ui/option-select";
+import { InfoHint } from "@/components/ui/info-hint";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import type { FallbackMessage, FlowRow } from "@/lib/flows/types";
 import { uploadAccountMedia } from "@/lib/storage/upload-media";
@@ -71,15 +73,10 @@ export function parseTestUsernames(raw: string): { list: string[]; invalid: stri
 }
 
 export function FlowSettings() {
-  const { state, setState, flow, triggerNumber, setTriggerNumber, channelScope } = useFlowEditor();
-  const tUsers = useTranslations("Flows.testUsernames");
+  const { state, setState, flow, triggerNumber, setTriggerNumber } = useFlowEditor();
   const tHeader = useTranslations("Flows.header");
-  const [usernames, setUsernames] = useState((state.test_usernames ?? []).join(", "));
-  const [usernameIssue, setUsernameIssue] = useState<"invalid" | "limit" | null>(null);
-  const instagram = channelScope === "instagram";
   const t = useTranslations("Flows.menuFallback");
   const tn = useTranslations("whatsappNumbers");
-  const tLive = useTranslations("Flows.liveTest");
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const [savingNumber, setSavingNumber] = useState(false);
 
@@ -92,7 +89,6 @@ export function FlowSettings() {
   const policy = state.fallback_policy as FlowRow["fallback_policy"];
   const message = (policy.fallback_message ?? { text: "" }) as FallbackMessage;
   const [uploading, setUploading] = useState(false);
-  const [numbers, setNumbers] = useState((state.test_numbers ?? []).join(", "));
 
   // Built from the latest state, so an upload finishing late keeps text typed meanwhile.
   const setMessage = (patch: Partial<FallbackMessage>) =>
@@ -113,19 +109,6 @@ export function FlowSettings() {
     } finally {
       setUploading(false);
     }
-  };
-
-  const commitNumbers = () => {
-    const list = numbers.split(/[,\n]/).map((n) => n.replace(/\D/g, "")).filter(Boolean).slice(0, 3);
-    setNumbers(list.join(", "));
-    setState((s) => ({ ...s, test_numbers: list }));
-  };
-
-  const commitUsernames = () => {
-    const { list, invalid, tooMany } = parseTestUsernames(usernames);
-    setUsernameIssue(invalid.length ? "invalid" : tooMany ? "limit" : null);
-    setUsernames(list.join(", "));
-    setState((s) => ({ ...s, test_usernames: list }));
   };
 
   return (
@@ -190,16 +173,51 @@ export function FlowSettings() {
         </div>
         <p className={help}>{t("messageHelp")}</p>
       </div>
+    </div>
+  );
+}
 
+/**
+ * Test mode (AU10): while the flow is a draft it runs only for these numbers
+ * (Instagram: usernames), with real messages; the editor's ⋮ menu opens it
+ * and the status pill then reads "Testing". Saved with the draft (autosave).
+ */
+export function TestModeFields() {
+  const { state, setState, channelScope } = useFlowEditor();
+  const tUsers = useTranslations("Flows.testUsernames");
+  const t = useTranslations("Flows.menuFallback");
+  const tLive = useTranslations("Flows.liveTest");
+  const instagram = channelScope === "instagram";
+  const [usernames, setUsernames] = useState((state.test_usernames ?? []).join(", "));
+  const [usernameIssue, setUsernameIssue] = useState<"invalid" | "limit" | null>(null);
+  const [numbers, setNumbers] = useState((state.test_numbers ?? []).join(", "));
+
+  const commitNumbers = () => {
+    const list = numbers.split(/[,\n]/).map((n) => n.replace(/\D/g, "")).filter(Boolean).slice(0, 3);
+    setNumbers(list.join(", "));
+    setState((s) => ({ ...s, test_numbers: list }));
+  };
+
+  const commitUsernames = () => {
+    const { list, invalid, tooMany } = parseTestUsernames(usernames);
+    setUsernameIssue(invalid.length ? "invalid" : tooMany ? "limit" : null);
+    setUsernames(list.join(", "));
+    setState((s) => ({ ...s, test_usernames: list }));
+  };
+
+  return (
+    <div className="space-y-4 text-sm">
       {state.status === "draft" && instagram && (
         <div>
-          <label htmlFor="test-usernames" className={label}>{tUsers("label")}</label>
+          <div className="flex items-center gap-0.5">
+            <label htmlFor="test-usernames" className="block text-xs text-muted-foreground">{tUsers("label")}</label>
+            <InfoHint text={tUsers("help")} />
+          </div>
           <Input id="test-usernames" value={usernames} placeholder={tUsers("placeholder")}
-            aria-invalid={usernameIssue ? true : undefined} aria-describedby="test-usernames-help"
+            aria-invalid={usernameIssue ? true : undefined}
             onChange={(e) => setUsernames(e.target.value)} onBlur={commitUsernames}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitUsernames(); } }}
             className="bg-muted font-mono text-xs" />
-          <p id="test-usernames-help" className={help}>{tUsers("help")}</p>
           {usernameIssue && <p className="mt-1 text-[10px] text-amber-500">{tUsers(usernameIssue)}</p>}
           {(state.test_usernames ?? []).length > 0 && (
             <Button type="button" variant="ghost" size="sm" className="mt-1 h-7 px-2 text-xs"
@@ -213,12 +231,14 @@ export function FlowSettings() {
       {state.status === "draft" && !instagram && (
         <div>
           {/* A live test: these numbers get real messages. It is not the dry run, which sends nothing. */}
-          <label htmlFor="test-numbers" className={label}>{tLive("label")}</label>
+          <div className="flex items-center gap-0.5">
+            <label htmlFor="test-numbers" className="block text-xs text-muted-foreground">{tLive("label")}</label>
+            <InfoHint text={tLive("help")} />
+          </div>
           <Input id="test-numbers" value={numbers} placeholder="919876543210, 14155550100"
             onChange={(e) => setNumbers(e.target.value)} onBlur={commitNumbers}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitNumbers(); } }}
             className="bg-muted font-mono text-xs" />
-          <p className={help}>{tLive("help")}</p>
           {(state.test_numbers ?? []).length > 0 && (
             <Button type="button" variant="ghost" size="sm" className="mt-1 h-7 px-2 text-xs"
               onClick={() => { setNumbers(""); setState((s) => ({ ...s, test_numbers: [] })); }}>

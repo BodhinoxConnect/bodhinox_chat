@@ -26,6 +26,13 @@ export interface Section {
   unread?: Channel | 'all';
 }
 
+/** Automation › Basic: each channel's always-on replies. */
+export const AUTOMATION_BASIC_PATH = '/automation/basic';
+/** Automation's other tabs, as ManyChat lays them out: every keyword, sequences, rules. */
+export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
+export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
+export const AUTOMATION_RULES_PATH = '/automation/rules';
+
 /** No section has more tabs than this: more would not fit one row of tabs. */
 export const MAX_TABS = 5;
 
@@ -61,11 +68,15 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
     },
     {
       id: 'automation', href: '/automation', labelKey: 'automation',
-      // Flows, rules and sequences share one list at /automation (All / Flows / Rules / Sequences);
-      // the per-channel rule pages keep their URLs and open from that list.
+      // ManyChat's five tabs, both channels in each: My Automations (flows), Basic (always-on
+      // replies), Keywords, Sequences and Rules. The per-channel pages keep their URLs and open
+      // under the tab they belong to; Instagram's tools open from Basic and New automation.
       tabs: [
-        { href: '/automation', labelKey: 'automation' },
-        ...(channels.includes('instagram') ? [{ href: channelPath('instagram', 'home'), labelKey: 'instagramTools' }] : []),
+        { href: '/automation', labelKey: 'myAutomations' },
+        { href: AUTOMATION_BASIC_PATH, labelKey: 'basic' },
+        { href: AUTOMATION_KEYWORDS_PATH, labelKey: 'keywords' },
+        { href: AUTOMATION_SEQUENCES_PATH, labelKey: 'sequences' },
+        { href: AUTOMATION_RULES_PATH, labelKey: 'rules' },
       ],
     },
   ];
@@ -153,14 +164,13 @@ export function sectionFor(pathname: string, sections: readonly Section[]): Sect
 export function activeTab(pathname: string, section: Section): SectionTab | null {
   const matching = section.tabs.filter((tab) => under(pathname, tab.href));
   if (matching.length) return matching.sort((a, b) => b.href.length - a.href.length)[0];
-  // Rules (the old channel-less URLs too), sequences and the Instagram automation rail open from the one Automation list.
-  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname) || /^\/(instagram\/(sequences|basics)|whatsapp\/sequences)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.href === '/automation') ?? null;
-  }
-  // Instagram tools other than its home page sit under the Instagram tools tab.
-  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/(automations|inbox)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.labelKey === 'instagramTools') ?? null;
-  }
+  const tabAt = (href: string) => section.tabs.find((tab) => tab.href === href) ?? null;
+  // Rules (the old channel-less URLs too) sit under Rules, sequences under Sequences.
+  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname)) return tabAt(AUTOMATION_RULES_PATH);
+  if (/^\/(instagram|whatsapp)\/sequences(\/|$)/.test(pathname)) return tabAt(AUTOMATION_SEQUENCES_PATH);
+  // Instagram's always-on replies are Basic; its other tools (home, comments, quick setups) My Automations.
+  if (/^\/instagram\/(basics|default-reply|conversation-starters|menu|subscription)(\/|$)/.test(pathname)) return tabAt(AUTOMATION_BASIC_PATH);
+  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/inbox(\/|$)/.test(pathname)) return tabAt('/automation');
   if (/^\/(flows|whatsapp\/flows|instagram\/flows)(\/|$)/.test(pathname)) return section.tabs.find((tab) => tab.href === '/automation') ?? null;
   return null;
 }

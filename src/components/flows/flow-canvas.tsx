@@ -79,7 +79,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  ChevronLeft, ChevronRight, CircleHelp, Hand, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  ChevronLeft, ChevronRight, CircleHelp, Clock, Hand, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -106,9 +106,12 @@ import {
 } from './shared';
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
+import { WINDOW_STEPS } from './forms/message-bubble';
+import { IssueLine } from './validation-panel';
+import type { ValidationIssue } from '@/lib/flows/validate';
 import { canRouteInto, entryLocked } from './nodes/ig-node-config';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CANVAS_NOTE_LIMITS, type FlowTriggerType } from '@/lib/flows/types';
 import {
   AddStepList,
@@ -128,6 +131,9 @@ import {
   WHEN_HANDLE,
   WHEN_NODE_ID,
   WhenCard,
+  FirstStepCard,
+  FIRST_STEP_NODE_ID,
+  type FirstStepData,
   NextStepContext,
   useOutputClick,
   type OpenNextStep,
@@ -144,10 +150,12 @@ import {
   stackTriggers,
   triggerDetail,
   TriggerPickerDialog,
+  TriggerTypeOptions,
 } from './triggers/trigger-stack';
-import { TRIGGER_TITLE_KEYS, TriggerForm } from './triggers/trigger-form';
+import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { useTagNames } from './forms/use-pickers';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
 interface NodeData extends Record<string, unknown> {
@@ -160,7 +168,7 @@ interface NodeData extends Record<string, unknown> {
   stat?: NodeStat | null;
 }
 
-const NODE_WIDTH = 260;
+const NODE_WIDTH = 280;
 /** Room the "When…" card keeps to the left of the first step. */
 const WHEN_GAP = 340;
 // Best-effort default; actual height varies by summary length but
@@ -202,7 +210,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const c = nodeColors(node.node_type);
   const g = groupColors(groupOf(node.node_type));
   const tSummary = useTranslations('Flows.summary');
-  const summary = summarizeNode(node, tSummary);
+  const summary = summarizeNode(node, tSummary, useTagNames());
   const slots = outgoingSlots(node);
   // Start nodes are entry-only; nothing ever targets them, so they
   // don't need an incoming Handle. Every other node type accepts
@@ -232,7 +240,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         } as React.CSSProperties
       }
       className={cn(
-        'flow-studio-card bg-card relative w-[260px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color]',
+        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left shadow-[0_2px_10px_-4px_rgb(0_0_0/0.12)] transition-[box-shadow,border-color]',
         selected
           ? 'border-[var(--nc)]'
           : 'border-border hover:border-[var(--nc-ring)]',
@@ -274,20 +282,27 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         )}
       </div>
       {body && (
-        <div className="flow-studio-message mt-3 break-words rounded-xl border border-border bg-background px-3 py-2.5 text-xs leading-relaxed text-foreground">
+        <div className="flow-studio-message mt-3 break-words rounded-2xl rounded-tl-md bg-muted px-3 py-2.5 text-xs leading-relaxed text-foreground">
           {typeof node.config.header_text === 'string' && node.config.header_text && <p className="mb-1 whitespace-pre-wrap font-semibold">{node.config.header_text}</p>}
           <p className="line-clamp-5 whitespace-pre-wrap">{body}</p>
           {typeof node.config.footer_text === 'string' && node.config.footer_text && <p className="mt-2 whitespace-pre-wrap text-[10px] text-muted-foreground">{node.config.footer_text}</p>}
         </div>
       )}
+      {/* WhatsApp sends a regular message only within 24 hours of the contact's last message; a template goes any time. */}
+      {channelScope === 'whatsapp' && WINDOW_STEPS.has(node.node_type) && (
+        <p className="mt-2 flex items-center gap-1 text-[10.5px] text-muted-foreground" data-send-window={node.node_type === 'send_template' ? 'outside' : 'within'}>
+          <Clock className="size-3" aria-hidden />
+          {tCanvas(node.node_type === 'send_template' ? 'cardWindowOutside' : 'cardWindowWithin')}
+        </p>
+      )}
       {STATS_STEPS.has(node.node_type) && <NodeStatsLine stat={stat} />}
 
       {isMultiSlot && (
-        <div className="border-border mt-2.5 flex flex-col gap-1 border-t pt-2.5">
+        <div className="mt-1.5 flex flex-col gap-1" data-slot-list>
           {slots.map((slot) => (
             <div
               key={slot.id}
-              className="text-primary relative flex items-center justify-between gap-2 rounded-lg border border-border bg-primary-soft px-2 py-2 text-[11px] font-medium"
+              className="text-primary relative flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 py-2 text-[11.5px] font-medium"
             >
               <span className="truncate" title={PORT_LABELS[slot.id] ? t(PORT_LABELS[slot.id]) : slot.label}>
                 {PORT_LABELS[slot.id] ? t(PORT_LABELS[slot.id]) : slot.label}
@@ -303,7 +318,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
                 // sits flush with the right edge of the card instead
                 // of floating at vertical center. The negative offset
                 // matches the card's px-3 + the handle's own radius.
-                className="!bg-card !relative !top-auto !right-auto !h-2.5 !w-2.5 !translate-x-[14px] !transform-none !border-2"
+                className="!bg-card !absolute !top-1/2 !right-0 !h-2.5 !w-2.5 !-translate-y-1/2 !translate-x-[22px] !border-2"
               />
             </div>
           ))}
@@ -338,7 +353,7 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
   return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} style={style} className={className} {...click} />;
 }
 
-const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard };
+const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstStep: FirstStepCard };
 
 // ============================================================
 // Custom edge — the default bezier plus a small × at the midpoint
@@ -456,6 +471,8 @@ function FlowCanvasInner() {
     channelScope,
     nodeTypes,
     triggerTypes,
+    reveal,
+    issues,
   } = useFlowEditor();
   const caps = useWorkspaceCapabilities();
   const reactFlow = useReactFlow();
@@ -465,6 +482,26 @@ function FlowCanvasInner() {
   const triggers = useMemo(() => stackTriggers(state), [state]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
+  // ManyChat has no Start node: the When… card is the start. An older flow that begins with a
+  // Start step keeps it in its saved data, but the canvas folds it into the When… card: the card's
+  // "Then" leads to the Start step's next step, and changing that arrow changes the Start step.
+  const foldedStart = builderNodes.find((n) => n.node_key === entryNodeId && n.node_type === 'start') ?? null;
+  const foldedStartNext = foldedStart ? ((foldedStart.config as { next_node_key?: string | null }).next_node_key || null) : null;
+  /** The step the When… card leads to on the canvas. */
+  const firstStepId = foldedStart ? foldedStartNext : entryNodeId;
+  // ManyChat opens a flow at full size on its trigger and first step, not zoomed out to fit
+  // everything (Fit in the toolbar still shows the whole flow). Taken once, on the first render.
+  const [openOn] = useState(() => [{ id: WHEN_NODE_ID }, { id: firstStepId ?? FIRST_STEP_NODE_ID }]);
+  /** Points the When… card at `target` (or nowhere): the Start step's next step, else the flow's entry. */
+  const setFirstStep = useCallback((target: string | null) => {
+    if (foldedStart) {
+      const handle = deriveCanvasEdges([foldedStart]).find((e) => e.source === foldedStart.node_key)?.sourceHandle ?? 'next';
+      const patch = applyEdgeConnection(foldedStart, handle, target ?? '');
+      if (patch) updateNodeConfig(foldedStart.node_key, patch);
+      return;
+    }
+    if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: target }), { key: null });
+  }, [foldedStart, entryIsLocked, setState, updateNodeConfig]);
   const statsWanted = useHasStatsSteps(builderNodes.map((n) => n.node_type));
   const stats = useNodeStats(flow.id, statsWanted);
 
@@ -481,6 +518,18 @@ function FlowCanvasInner() {
     setSelectedTrigger(index);
     if (index !== null) setSelectedNodeKeyRaw(null);
   }, []);
+  // "Set live" on a flow with errors: open the step (or the trigger) the error is on.
+  const [seenReveal, setSeenReveal] = useState(reveal?.seq ?? 0);
+  if (reveal && reveal.seq !== seenReveal) {
+    setSeenReveal(reveal.seq);
+    if (reveal.target === 'node' && reveal.key) {
+      setSelectedNodeKeyRaw(reveal.key);
+      setSelectedTrigger(null);
+    } else if (reveal.target === 'trigger') {
+      setSelectedTrigger(0);
+      setSelectedNodeKeyRaw(null);
+    }
+  }
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -526,7 +575,7 @@ function FlowCanvasInner() {
   }, [autoLayoutPositions, updateNodePositions]);
 
   const derivedRfNodes = useMemo(() => {
-    const nodes: RfNode<NodeData>[] = builderNodes.map((n) => {
+    const nodes: RfNode<NodeData>[] = builderNodes.filter((n) => n.node_key !== foldedStart?.node_key).map((n) => {
       const fallback = autoLayoutPositions?.get(n.node_key);
       return {
         id: n.node_key,
@@ -537,7 +586,7 @@ function FlowCanvasInner() {
         },
         data: {
           node: n,
-          isEntry: n.node_key === entryNodeId,
+          isEntry: n.node_key === firstStepId,
           isFlashed: n.node_key === flashKey,
           stat: stats?.[n.node_key] ?? (stats ? { waiting: 0, passed: 0 } : null),
         },
@@ -545,17 +594,22 @@ function FlowCanvasInner() {
     });
 
     return nodes;
-  }, [builderNodes, entryNodeId, flashKey, autoLayoutPositions, stats]);
+  }, [builderNodes, firstStepId, foldedStart, flashKey, autoLayoutPositions, stats]);
 
   // The "When…" card sits to the left of the first step (or of the
   // left-most step when no entry is set). It is not saved or dragged.
   const whenPosition = useMemo(() => {
+    // A folded Start step: the When… card takes its place.
+    if (foldedStart) {
+      const at = autoLayoutPositions?.get(foldedStart.node_key);
+      return { x: at?.x ?? foldedStart.position_x ?? 0, y: at?.y ?? foldedStart.position_y ?? 0 };
+    }
     const entry = derivedRfNodes.find((n) => n.id === entryNodeId);
     if (entry) return { x: entry.position.x - WHEN_GAP, y: entry.position.y };
     if (!derivedRfNodes.length) return { x: 0, y: 0 };
     const left = derivedRfNodes.reduce((a, b) => (b.position.x < a.position.x ? b : a));
     return { x: left.position.x - WHEN_GAP, y: left.position.y };
-  }, [derivedRfNodes, entryNodeId]);
+  }, [derivedRfNodes, entryNodeId, foldedStart, autoLayoutPositions]);
 
   const addTriggerBlocked = addTriggerBlock(channelScope, state.trigger_type, triggers.length - 1);
   const removeTriggerAt = useCallback((index: number) => {
@@ -572,6 +626,7 @@ function FlowCanvasInner() {
       data: {
         triggers,
         scope: channelScope,
+        runs: flow.execution_count,
         selected: selectedTrigger,
         locked,
         onSelect: openTrigger,
@@ -590,8 +645,13 @@ function FlowCanvasInner() {
         onRemove: () => setState((s) => ({ ...s, canvas_notes: removeNote(readNotes(s.canvas_notes), note.id) }), { key: null }),
       },
     }));
-    return [when, ...derivedRfNodes, ...noteNodes] as RfNode<NodeData>[];
-  }, [whenPosition, triggers, channelScope, selectedTrigger, locked, openTrigger, removeTriggerAt, notes, derivedRfNodes, setState]);
+    // No first step yet: ManyChat's dashed "Choose first step" card, right of the When… card.
+    const firstStep: RfNode<FirstStepData>[] = !firstStepId && derivedRfNodes.length === 0 ? [{
+      id: FIRST_STEP_NODE_ID, type: 'firstStep', position: { x: whenPosition.x + WHEN_GAP, y: whenPosition.y + 40 },
+      draggable: false, deletable: false, selectable: false, data: { locked },
+    }] : [];
+    return [when, ...firstStep, ...derivedRfNodes, ...noteNodes] as RfNode<NodeData>[];
+  }, [whenPosition, triggers, channelScope, flow.execution_count, selectedTrigger, locked, openTrigger, removeTriggerAt, notes, derivedRfNodes, setState, firstStepId]);
 
   const [rfNodes, setRfNodes] = useState<RfNode<NodeData>[]>(allRfNodes);
 
@@ -605,7 +665,7 @@ function FlowCanvasInner() {
     // sourceHandle is now wired up — the FlowNodeCard renders a Handle
     // per slot whose id matches the scheme in edges.ts, so React-Flow
     // can hang the arrow off the right place on each card.
-    const rfEdges: RfEdge[] = canvasEdges.map((e) => ({
+    const rfEdges: RfEdge[] = canvasEdges.filter((e) => e.source !== foldedStart?.node_key).map((e) => ({
       id: e.id,
       type: 'deletable',
       source: e.source,
@@ -622,21 +682,28 @@ function FlowCanvasInner() {
     }));
 
     // "Then": the When… card to the first step.
-    if (entryNodeId && builderNodes.some((n) => n.node_key === entryNodeId)) {
+    if (firstStepId && builderNodes.some((n) => n.node_key === firstStepId)) {
       rfEdges.unshift({
-        id: `${WHEN_NODE_ID}->${entryNodeId}`,
+        id: `${WHEN_NODE_ID}->${firstStepId}`,
         type: 'deletable',
         source: WHEN_NODE_ID,
         sourceHandle: WHEN_HANDLE,
-        target: entryNodeId,
+        target: firstStepId,
         deletable: !entryIsLocked,
         style: { stroke: groupColors('start').solid, strokeWidth: 1.5 },
         markerEnd: { type: MarkerType.ArrowClosed, color: groupColors('start').solid, width: 16, height: 16 },
       });
     }
 
+    if (!firstStepId && builderNodes.every((n) => n.node_key === foldedStart?.node_key)) {
+      // The dashed link to the "Choose first step" card.
+      rfEdges.unshift({
+        id: `${WHEN_NODE_ID}->${FIRST_STEP_NODE_ID}`, source: WHEN_NODE_ID, sourceHandle: WHEN_HANDLE, target: FIRST_STEP_NODE_ID,
+        deletable: false, selectable: false, style: { stroke: 'var(--border)', strokeWidth: 1.5, strokeDasharray: '5 5' },
+      });
+    }
     return rfEdges;
-  }, [builderNodes, t, entryNodeId, entryIsLocked]);
+  }, [builderNodes, t, firstStepId, entryIsLocked, foldedStart]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<RfNode<NodeData>>[]) => {
@@ -705,10 +772,10 @@ function FlowCanvasInner() {
       ) {
         return;
       }
-      if (isNoteNodeId(connection.target) || connection.target === WHEN_NODE_ID) return;
+      if (isNoteNodeId(connection.target) || connection.target === WHEN_NODE_ID || connection.target === FIRST_STEP_NODE_ID) return;
       // "Then" on the When… card: the target becomes the first step.
       if (connection.source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: connection.target }), { key: null });
+        setFirstStep(connection.target);
         return;
       }
       const sourceNode = builderNodes.find(
@@ -729,7 +796,7 @@ function FlowCanvasInner() {
       );
       if (patch) updateNodeConfig(connection.source, patch);
     },
-    [locked, builderNodes, updateNodeConfig, entryIsLocked, setState]
+    [locked, builderNodes, updateNodeConfig, setFirstStep]
   );
 
   // Keyboard delete (Backspace / Delete) + drag-to-trash. React-Flow
@@ -760,7 +827,7 @@ function FlowCanvasInner() {
   const clearSlot = useCallback(
     (source: string, sourceHandle: string) => {
       if (source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: null }), { key: null });
+        setFirstStep(null);
         return;
       }
       const sourceNode = builderNodes.find((n) => n.node_key === source);
@@ -768,7 +835,7 @@ function FlowCanvasInner() {
       const patch = applyEdgeConnection(sourceNode, sourceHandle, '');
       if (patch) updateNodeConfig(source, patch);
     },
-    [builderNodes, updateNodeConfig, entryIsLocked, setState]
+    [builderNodes, updateNodeConfig, setFirstStep]
   );
 
   const handleEdgesDelete = useCallback(
@@ -874,7 +941,7 @@ function FlowCanvasInner() {
       // card's top-left at the drop point lands the arrow there.
       updateNodePosition(key, dropPicker.flow.x, dropPicker.flow.y - 24);
       if (dropPicker.source === WHEN_NODE_ID) {
-        if (!entryIsLocked) setState((s) => ({ ...s, entry_node_id: key }), { key: null });
+        setFirstStep(key);
       } else if (sourceNode) {
         const patch = applyEdgeConnection(sourceNode, dropPicker.handle, key);
         if (patch) updateNodeConfig(sourceNode.node_key, patch);
@@ -882,7 +949,7 @@ function FlowCanvasInner() {
       setDropPicker(null);
       selectNode(key);
     },
-    [dropPicker, builderNodes, addNode, updateNodePosition, updateNodeConfig, selectNode, entryIsLocked, setState]
+    [dropPicker, builderNodes, addNode, updateNodePosition, updateNodeConfig, selectNode, setFirstStep]
   );
 
   // ---- Stage 5 add-step menu, notes and tools ----
@@ -961,6 +1028,8 @@ function FlowCanvasInner() {
       {selectedNode ? (
         <NodeInspector
           node={selectedNode}
+          issues={issues.filter((i) => i.node_key === selectedNode.node_key)}
+          revealed={reveal?.target === 'node' && reveal.key === selectedNode.node_key}
           isEntry={selectedNode.node_key === entryNodeId}
           allNodes={builderNodes}
           onClose={() => setSelectedNodeKey(null)}
@@ -972,7 +1041,8 @@ function FlowCanvasInner() {
         />
       ) : selectedTrigger !== null && triggers[selectedTrigger] ? (
         // Keyed by trigger, so opening another trigger starts on its summary, not the last one's form.
-        <TriggerInspector key={selectedTrigger} index={selectedTrigger} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
+        <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
+          revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} />
       ) : summaryOpen ? (
         <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
@@ -986,7 +1056,7 @@ function FlowCanvasInner() {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.25, maxZoom: 1, minZoom: 0.6, nodes: openOn }}
           proOptions={{ hideAttribution: true }}
           onNodesChange={handleNodesChange}
           onNodeDragStop={handleNodeDragStop}
@@ -1054,7 +1124,7 @@ function FlowCanvasInner() {
                   <Plus className="size-5" />
                 </PopoverTrigger>
                 <PopoverContent side="left" align="start" className="flex max-h-[75vh] w-[420px] max-w-[calc(100vw-5rem)] flex-col overflow-hidden p-0">
-                  <AddStepList variant="tiles" nodeTypes={nodeTypes} caps={caps} onPick={addStepAtCenter}
+                  <AddStepList variant="tiles" nodeTypes={nodeTypes} caps={caps} channel={channelScope} onPick={addStepAtCenter}
                     onTrigger={addTriggerBlocked ? undefined : () => { setAddMenuOpen(false); setPickingTrigger(true); }}
                     triggerBlockedReason={triggerBlockedReason}
                     onNote={notes.length < CANVAS_NOTE_LIMITS.notes ? addNoteAtCenter : undefined} />
@@ -1105,7 +1175,7 @@ function FlowCanvasInner() {
         {builderNodes.length === 0 && <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center p-8 text-center text-sm text-muted-foreground">{t('studioEmpty')}</div>}
       </div>
       </div>
-      <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} onPick={pickTrigger} />
+      <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} scope={channelScope} onPick={pickTrigger} />
       <CanvasHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     </div>
   );
@@ -1205,6 +1275,8 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
 function NodeInspector({
   node,
+  issues,
+  revealed,
   isEntry,
   allNodes,
   onClose,
@@ -1215,6 +1287,10 @@ function NodeInspector({
   t,
 }: {
   node: BuilderNode | null;
+  /** The validator's issues for this step (shown above its settings). */
+  issues: ValidationIssue[];
+  /** Set live sent the author here: its settings are outlined until the errors are fixed. */
+  revealed: boolean;
   isEntry: boolean;
   allNodes: BuilderNode[];
   onClose: () => void;
@@ -1229,6 +1305,8 @@ function NodeInspector({
 }) {
   if (!node) return null;
   const g = groupColors(groupOf(node.node_type));
+  const hasError = issues.some((i) => i.severity === 'error');
+  const outlined = revealed && hasError;
   return (
     <aside className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
         <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
@@ -1254,7 +1332,14 @@ function NodeInspector({
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
-          <fieldset disabled={readOnly} inert={readOnly} className="m-0 min-w-0 border-0 p-0">
+          {issues.length > 0 && (
+            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
+              hasError ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+              {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+            </div>
+          )}
+          <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
+            className={cn('m-0 min-w-0 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
               // Remount per node so per-form state (the delay unit) never carries across nodes.
               key={node.node_key}
@@ -1296,8 +1381,12 @@ function NodeInspector({
  * trigger forms). The first trigger may change type while it is the only
  * one; a further trigger (Instagram, combinable types only) can be removed.
  */
-function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly }: {
+function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, revealed = false, issues = [] }: {
   index: number;
+  /** Set live sent the author here: open the settings straight away. */
+  revealed?: boolean;
+  /** The trigger's validator issues, listed under its settings. */
+  issues?: ValidationIssue[];
   onClose: () => void;
   onRemove: (index: number) => void;
   triggerTypes: FlowTriggerType[];
@@ -1307,7 +1396,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly }: 
   const tm = useTranslations('Flows.multiTrigger');
   const { state, setState, channelScope } = useFlowEditor();
   const shareToStoryOn = useShareToStoryEnabled();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(revealed);
   const triggers = stackTriggers(state);
   const trigger = triggers[index];
   if (!trigger) return null;
@@ -1315,12 +1404,12 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly }: 
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside className={SIDE_PANEL} aria-label={t(TRIGGER_TITLE_KEYS[trigger.trigger_type])} data-testid="trigger-panel">
+    <aside className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
       <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
         <span className="flex size-9 items-center justify-center rounded-lg bg-card" style={{ color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: g.text }}>{index === 0 ? tm('primary') : tm('when')}</h3>
-          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</p>
+          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
       </div>
@@ -1329,21 +1418,28 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly }: 
           <div>
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
-              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</SelectValue></SelectTrigger>
+              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
               <SelectContent>
-                {triggerTypes.map((type) => <SelectItem key={type} value={type}>{t(TRIGGER_TITLE_KEYS[type])}</SelectItem>)}
+                <TriggerTypeOptions offered={triggerTypes} scope={channelScope} />
               </SelectContent>
             </Select>
           </div>
         )}
+        {index === 0 && issues.length > 0 && (
+          <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
+            issues.some((i) => i.severity === 'error') ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+            {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+          </div>
+        )}
         {editing ? (
-          <fieldset disabled={readOnly} inert={readOnly} className="m-0 grid min-w-0 grid-cols-1 gap-3 border-0 p-0">
+          <fieldset disabled={readOnly} inert={readOnly} data-invalid={(revealed && issues.some((i) => i.severity === 'error')) || undefined}
+            className={cn('m-0 grid min-w-0 grid-cols-1 gap-3 border-0 p-0', revealed && issues.some((i) => i.severity === 'error') && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} shareToStoryOn={shareToStoryOn}
               onChange={(config) => setState((s) => setTriggerConfig(s, index, config))} />
           </fieldset>
         ) : (
           <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs font-medium text-foreground">{t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}</p>
+            <p className="text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
             {detail && <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p>}
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)} disabled={readOnly}>
               {tm('edit')}
@@ -1378,7 +1474,7 @@ function DropStepPicker({ x, y, onPick, onClose, t }: {
   onClose: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const { nodeTypes } = useFlowEditor();
+  const { nodeTypes, channelScope } = useFlowEditor();
   const caps = useWorkspaceCapabilities();
   // Same grouped list as the "+" button. A step dropped here follows
   // another one, so the first-only private reply is never offered.
@@ -1393,7 +1489,7 @@ function DropStepPicker({ x, y, onPick, onClose, t }: {
         className="border-border bg-card absolute z-20 flex flex-col overflow-hidden rounded-xl border shadow-[0_14px_36px_-12px_rgba(0,0,0,0.45)]"
       >
         <p className="text-muted-foreground px-3 pt-2 text-[11px] font-semibold uppercase tracking-wider">{t('addStepHere')}</p>
-        <AddStepList nodeTypes={nodeTypes} caps={caps} onPick={onPick} />
+        <AddStepList nodeTypes={nodeTypes} caps={caps} channel={channelScope} onPick={onPick} />
       </div>
     </>
   );

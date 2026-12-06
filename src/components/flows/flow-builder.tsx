@@ -19,7 +19,7 @@
  * validator jump (flashKey) selects its step.
  */
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
 import {
@@ -64,7 +64,6 @@ import type { Channel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
-  groupNodeTypesByCategory,
   nodeColors,
   slugify,
   summarizeNode,
@@ -72,8 +71,9 @@ import {
   type NodeType,
 } from './shared';
 import { NodeConfigForm } from './forms/node-config-form';
-import { TRIGGER_TITLE_KEYS, TriggerForm } from './triggers/trigger-form';
-import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog } from './triggers/trigger-stack';
+import { addStepGroups } from './canvas-extras';
+import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
+import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog, TriggerTypeOptions } from './triggers/trigger-stack';
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
@@ -88,6 +88,7 @@ import { PhoneBubble } from './flow-preview';
 import { PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { useTagNames } from './forms/use-pickers';
 
 // ============================================================
 // Local state shape — mirrors the DB but the configs are typed
@@ -114,6 +115,7 @@ export function FlowBuilder() {
     triggerTypes,
     flashKey,
     flashSeq,
+    reveal,
     addNode: addNodeCtx,
     updateNode,
     updateNodeConfig,
@@ -130,6 +132,12 @@ export function FlowBuilder() {
   if (flashSeq !== seenFlash) {
     setSeenFlash(flashSeq);
     if (flashKey) setPicked(flashKey);
+  }
+  // Set live on a flow with a trigger error opens the trigger ("When…"); a step error comes through flashKey.
+  const [seenReveal, setSeenReveal] = useState(reveal?.seq ?? 0);
+  if (reveal && reveal.seq !== seenReveal) {
+    setSeenReveal(reveal.seq);
+    if (reveal.target === 'trigger') setPicked(null);
   }
   const selected = picked ? state.nodes.find((n) => n.node_key === picked) ?? null : null;
 
@@ -191,7 +199,7 @@ export function FlowBuilder() {
             <span className="bg-primary-soft text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><Zap className="h-3.5 w-3.5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{tb('when')}</span>
-              <span className="text-muted-foreground block truncate text-xs">{t(TRIGGER_TITLE_KEYS[state.trigger_type])}</span>
+              <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
             {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />}
           </button>
@@ -289,7 +297,7 @@ function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t
   const tSummary = useTranslations('Flows.summary');
   const tb = useTranslations('Flows.builder.basic');
   const label = t(`nodes.${node.node_type}.label`);
-  const summary = summarizeNode(node, tSummary);
+  const summary = summarizeNode(node, tSummary, useTagNames());
   return (
     <div className={cn('group relative', STEP_ROW, 'p-0', active && STEP_ROW_ACTIVE)} data-step={node.node_key}>
       <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined}
@@ -355,8 +363,9 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
  * with the versions drawer. `toolbarExtra` is the slot for tools that sit
  * beside those actions (the dry-run panel mounts there).
  */
-export function FlowVersionBar() {
-  return <VersionBar toolbarExtra={<DryRunPanel />} />;
+/** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
+export function FlowVersionBar({ menuTop, menuBottom }: { menuTop?: ReactNode; menuBottom?: ReactNode } = {}) {
+  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} />;
 }
 
 // ============================================================
@@ -522,14 +531,10 @@ function TriggerPanel({
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
             <SelectTrigger className="bg-muted">
-              <SelectValue>{t(TRIGGER_TITLE_KEYS[state.trigger_type])}</SelectValue>
+              <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {offered.map((trigger) => (
-                <SelectItem key={trigger} value={trigger}>
-                  {t(TRIGGER_TITLE_KEYS[trigger])}
-                </SelectItem>
-              ))}
+              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} />
             </SelectContent>
           </Select>
         </div>
@@ -578,7 +583,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
             <div className="flex items-center gap-2 px-3 py-2">
               <button type="button" className="flex-1 text-left text-xs font-medium" aria-expanded={open === index}
                 onClick={() => setOpen(open === index ? null : index)}>
-                {t(TRIGGER_TITLE_KEYS[trigger.trigger_type])}
+                {t(triggerTitleKey(trigger.trigger_type, scope))}
               </button>
               <Button type="button" variant="ghost" size="sm" aria-label={tm('removeTrigger')}
                 onClick={() => { setOpen(null); setState((s) => removeTrigger(s, index)); }}
@@ -603,7 +608,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
           {block && <span className="text-[11px] text-muted-foreground">{tm(block === 'limitReached' ? 'limitReached' : 'notCombinable', { max: MAX_TRIGGERS })}</span>}
         </div>
       )}
-      <TriggerPickerDialog open={picking} onOpenChange={setPicking} offered={triggerTypes}
+      <TriggerPickerDialog open={picking} onOpenChange={setPicking} offered={triggerTypes} scope={scope}
         onPick={(type) => { setState((s) => addExtraTrigger(s, type)); setOpen(extras.length + 1); }} />
     </div>
   );
@@ -841,6 +846,10 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
   // Steps whose provider is not set up are shown disabled with the reason,
   // as in the canvas palette; publish validation enforces the same rule.
   const caps = useWorkspaceCapabilities();
+  const tc = useTranslations('Flows.canvas');
+  const { channelScope } = useFlowEditor();
+  // The canvas menu's groups: Content (on the flow's channel), AI, Logic, Extras.
+  const groups = addStepGroups(types, caps);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -851,16 +860,16 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
         {t('addNode')}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="border-border bg-popover">
-        {groupNodeTypesByCategory(types).map((group, i) => (
+        {groups.map((group, i) => (
           // A DropdownMenuGroup (base-ui Menu.Group) is REQUIRED here:
           // DropdownMenuLabel is base-ui's Menu.GroupLabel, which throws
           // at render if it can't find a Menu.Group ancestor context. A
           // plain <div> wrapper made opening this menu crash the page.
-          <Fragment key={group.id}>
+          <Fragment key={group.group}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                {t(`categories.${group.id}`)}
+                {group.group === 'content' ? tc('groupContentOn', { channel: tc(`summaryChannels.${channelScope}`) }) : tc(`groups.${group.group}`)}
               </DropdownMenuLabel>
               {group.types.map((t_type) => {
                 const meta = NODE_META[t_type];

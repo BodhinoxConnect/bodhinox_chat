@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 
-// The Automation list: flows, rules and sequences in one list with
-// All / Flows / Rules / Sequences tabs, a Live switch that refuses an
-// automation with problems, and Rename from the row menu.
+// The Automation list: flows, rules and sequences in one list (a ?kind= link
+// narrows it to one kind), a Live switch that refuses an automation with
+// problems, and Rename from the row menu.
 
 test('a blank rule lists under Rules, renames from its menu, and a flow with problems will not go live', async ({ page }) => {
   const runId = fixtures().runId;
@@ -16,13 +16,12 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Rule ${runId}`);
-  await dialog.getByRole('radio', { name: 'Rule' }).click();
-  await dialog.getByRole('button', { name: 'Create blank rule' }).click();
+  await dialog.getByRole('button', { name: 'Blank rule' }).click();
   await expect(page).toHaveURL(/\/whatsapp\/automations\/[0-9a-f-]{36}\/edit/);
 
-  // It lists under Rules, with its type.
-  await page.goto('/automation?channel=whatsapp');
-  await page.getByRole('radio', { name: /^Rules/ }).click();
+  // It lists with the rules (the kind chip says so).
+  await page.goto('/automation?channel=whatsapp&kind=rule');
+  await expect(page.getByTestId('kind-filter')).toHaveText('Rules');
   await page.getByPlaceholder('Search automations').fill(`Rule ${runId}`);
   const row = page.locator('[data-automation-row^="rule:"]').filter({ hasText: `Rule ${runId}` });
   await expect(row).toHaveCount(1);

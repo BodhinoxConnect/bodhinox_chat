@@ -14,9 +14,9 @@
  * Colours, icons, components and wording are Bodhinox's own.
  */
 
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { ChevronDown, Search, StickyNote, Trash2, Zap } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, Plus, Search, StickyNote, Trash2, Zap } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
@@ -71,12 +71,39 @@ export function groupColors(group: CanvasGroup): { solid: string; soft: string; 
 
 export const groupOf = (type: NodeType): CanvasGroup => STEP_GROUP[type];
 
+/** The flow-control steps the add-step menu keeps under Logic; the other logic steps (tags, fields, agents, requests, end) sit under Extras. */
+const MENU_LOGIC = new Set<NodeType>(['actions', 'condition', 'randomizer', 'smart_delay']);
+
+/** Where the add-step menu lists a step (the canvas card keeps its step group's colour). */
+export function menuGroupOf(type: NodeType): CanvasGroup {
+  const group = groupOf(type);
+  return group === 'logic' && !MENU_LOGIC.has(type) ? 'extras' : group;
+}
+
 // ------------------------------------------------------------ add-step list
 
+type ContentPart = 'messages' | 'questions' | 'shop' | 'other';
+const CONTENT_PART: Partial<Record<NodeType, ContentPart>> = {
+  collect_input: 'questions', ask_media: 'questions', ask_location: 'questions', ask_address: 'questions', send_form: 'questions',
+  send_product: 'shop', send_product_list: 'shop', send_catalog: 'shop', payment_link: 'shop', send_storefront_link: 'shop', book_appointment: 'shop',
+  connect_flow: 'other',
+};
+const CONTENT_PARTS: readonly ContentPart[] = ['messages', 'questions', 'shop', 'other'];
+
+/** Content's steps under small headings when there are enough to need them; other groups as one list. */
+export function contentParts(group: CanvasGroup, types: readonly NodeType[]): Array<{ part: ContentPart | null; types: NodeType[] }> {
+  if (group !== 'content' || types.length < 7) return [{ part: null, types: [...types] }];
+  return CONTENT_PARTS
+    .map((part) => ({ part, types: types.filter((type) => (CONTENT_PART[type] ?? 'messages') === part) }))
+    .filter((p) => p.types.length > 0);
+}
+
 /**
- * The step types the "+" menu offers, grouped. The private reply is not
- * listed: on a comment flow the message step's send mode picks it. Google
- * Sheets shows only with the `sheets` capability.
+ * The step types the "+" menu offers, grouped: Content (the channel's
+ * messages, then "Start another automation"), AI, Logic (actions, condition,
+ * randomizer, smart delay) and Extras (the other steps; the menu adds notes).
+ * The private reply is not listed: on a comment flow the message step's send
+ * mode picks it. Google Sheets shows only with the `sheets` capability.
  */
 export function addStepGroups(
   nodeTypes: readonly NodeType[],
@@ -88,8 +115,8 @@ export function addStepGroups(
   const matching = opts.query
     ? filterPaletteTypes(offered.map((type) => ({ type, label: label(type), description: '' })), opts.query).map((m) => m.type)
     : offered;
-  return (['content', 'ai', 'logic'] as const)
-    .map((group) => ({ group: group as CanvasGroup, types: matching.filter((type) => groupOf(type) === group) }))
+  return (['content', 'ai', 'logic', 'extras'] as const)
+    .map((group) => ({ group: group as CanvasGroup, types: matching.filter((type) => menuGroupOf(type) === group) }))
     .filter((g) => g.types.length > 0);
 }
 
@@ -103,8 +130,10 @@ export function addStepGroups(
  * a "Set up" link there. `list` (the next-step menu) keeps one compact row
  * per step with every group open.
  */
-export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlockedReason, onNote, autoFocus = true, variant = 'list' }: {
+export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlockedReason, onNote, autoFocus = true, variant = 'list', channel }: {
   nodeTypes: readonly NodeType[];
+  /** The flow's channels: the Content heading names them. */
+  channel?: FlowChannelScope;
   caps: WorkspaceCapabilities | null;
   onPick: (type: NodeType) => void;
   onTrigger?: () => void;
@@ -117,65 +146,153 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
   const tc = useTranslations('Flows.canvas');
   const tm = useTranslations('Flows.multiTrigger');
   const [query, setQuery] = useState('');
-  const [openGroup, setOpenGroup] = useState<CanvasGroup | null>('content');
-  const baseId = useId();
+  // ManyChat's step picker: big tiles first; the message tile opens every message kind.
+  const [view, setView] = useState<'home' | 'content'>('home');
   const groups = addStepGroups(nodeTypes, caps, { query, label: (type) => t(`nodes.${type}.label`) });
   const q = query.trim().toLocaleLowerCase();
   const showTrigger = (onTrigger || triggerBlockedReason) && (!q || tm('addTrigger').toLocaleLowerCase().includes(q));
   const showNote = onNote && (!q || tc('addNote').toLocaleLowerCase().includes(q));
+  const groupTitle = (group: CanvasGroup) => group === 'content' && channel
+    ? tc('groupContentOn', { channel: tc(`summaryChannels.${channel}`) })
+    : tc(`groups.${group}`);
   const tiles = variant === 'tiles';
   const item = tiles
-    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-solid hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
+    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
     : 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
   const chip = tiles ? 28 : 22;
-  const grid = tiles ? 'grid grid-cols-2 gap-2' : undefined;
-
-  const section = (group: CanvasGroup, count: number, body: ReactNode) => {
-    if (!tiles) {
+  const grid = tiles ? 'grid grid-cols-2 gap-2' : 'flex flex-col';
+  const heading = (text: string, color?: string) => (
+    <h3 className={cn('flex items-center gap-1.5 px-1 pb-1.5 pt-3 font-semibold uppercase tracking-widest text-muted-foreground', tiles ? 'text-[10.5px]' : 'text-[10px]')}>
+      {color && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
+      {text}
+    </h3>
+  );
+  const noteButton = (
+    <button type="button" className={item} onClick={onNote}>
+      <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('extras').soft, color: groupColors('extras').solid }}>
+        <StickyNote size={tiles ? 15 : 12} />
+      </span>
+      {tc('addNote')}
+    </button>
+  );
+  const triggerButton = (
+    <button type="button" className={item} disabled={!onTrigger} title={triggerBlockedReason ?? undefined} onClick={onTrigger}>
+      <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('start').soft, color: groupColors('start').solid }}>
+        <Zap size={tiles ? 15 : 12} />
+      </span>
+      {/* Blocked: say why right here, not only in a tooltip, so the click never does nothing. */}
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate">{tm('addTrigger')}</span>
+        {!onTrigger && triggerBlockedReason && (
+          <span className="text-[11px] font-normal leading-snug text-muted-foreground">{triggerBlockedReason}</span>
+        )}
+      </span>
+    </button>
+  );
+  const stepButton = (type: NodeType) => {
+    const blocked = paletteBlock(type, caps);
+    if (blocked && tiles) {
+      // Its provider is not set up, so it could not be published: say where to set it up instead.
       return (
-        <section key={group} className="mb-1.5">
-          <h3 className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            <span className="size-2 rounded-full" style={{ background: groupColors(group).solid }} aria-hidden />
-            {tc(`groups.${group}`)}
-          </h3>
-          {body}
-        </section>
+        <div key={type} data-step-type={type} data-blocked={blocked} aria-disabled="true" title={t(`capabilityBlocked.${blocked}`)}
+          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border px-3 py-2 text-[13px] font-medium">
+          <span className="opacity-50"><NodeIconChip type={type} size={chip} iconSize={15} /></span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-muted-foreground">{t(`nodes.${type}.label`)}</span>
+            <a href={CAPABILITY_SETUP_HREF[blocked]} className="text-[11px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">{t('capabilitySetUp')}</a>
+          </span>
+        </div>
       );
     }
-    // Searching shows every group that has a match; otherwise one group is open at a time.
-    const open = q.length > 0 || openGroup === group;
-    const panelId = `${baseId}-${group}`;
     return (
-      <section key={group} className="border-border/70 border-b last:border-b-0" data-group={group} data-open={open || undefined}>
-        <h3>
-          <button type="button" aria-expanded={open} aria-controls={panelId} disabled={q.length > 0}
-            onClick={(event) => {
-              const opening = openGroup !== group;
-              setOpenGroup(opening ? group : null);
-              // Once it has unfolded, bring the opened group's tiles into view (no motion when the user asked for less).
-              const sectionEl = event.currentTarget.closest('section');
-              if (opening && sectionEl) window.setTimeout(() => sectionEl.scrollIntoView({ block: 'nearest',
-                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 300);
-            }}
-            className="group flex w-full items-center gap-2 rounded-lg px-1 py-3 text-left text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:text-foreground">
-            <span className="size-2 rounded-full transition-transform duration-300 group-hover:scale-125" style={{ background: groupColors(group).solid }} aria-hidden />
-            <span className="flex-1">{tc(`groups.${group}`)}</span>
-            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground" aria-hidden>{count}</span>
-            <ChevronDown aria-hidden className={cn('size-4 text-muted-foreground transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', !open && '-rotate-90')} />
-          </button>
-        </h3>
-        {/* Height animates through grid rows (0fr ↔ 1fr); the tiles fade and settle into place. A closed group is inert. */}
-        <div id={panelId} role="region" aria-label={tc(`groups.${group}`)} inert={!open}
-          className={cn('grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-          <div className="min-h-0 overflow-hidden">
-            <div className={cn('pb-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', open ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0')}>
-              {body}
-            </div>
-          </div>
-        </div>
-      </section>
+      <button key={type} type="button" disabled={!!blocked} data-step-type={type}
+        title={blocked ? t(`capabilityBlocked.${blocked}`) : t(`nodes.${type}.blurb`)} onClick={() => onPick(type)} className={item}>
+        <NodeIconChip type={type} size={chip} iconSize={tiles ? 15 : 12} />
+        <span className="min-w-0 truncate">{t(`nodes.${type}.label`)}</span>
+      </button>
     );
   };
+  /** A group's steps; Content's under small headings (Messages, Questions, Shop, Other) when it is long. */
+  const groupBody = (group: CanvasGroup, types: readonly NodeType[]) => (
+    <div className={grid}>
+      {contentParts(group, types).map(({ part, types: partTypes }) => (
+        <Fragment key={part ?? 'all'}>
+          {part && (
+            <p className={cn('px-1 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted-foreground', tiles && 'col-span-2')} data-content-part={part}>
+              {tc(`contentParts.${part}`)}
+            </p>
+          )}
+          {partTypes.map(stepButton)}
+        </Fragment>
+      ))}
+    </div>
+  );
+
+  const content = groups.find((g) => g.group === 'content');
+  const featured = groups.filter((g) => g.group === 'ai' || g.group === 'logic').flatMap((g) => g.types);
+  const extras = groups.find((g) => g.group === 'extras');
+  const contentColor = groupColors('content');
+  const messageLabel = channel && channel !== 'any' ? tc('messageTile', { channel: tc(`summaryChannels.${channel}`) }) : tc('messageTileAny');
+
+  let body: ReactNode;
+  if (q) {
+    // Searching: every group that has a match, as one list.
+    body = (
+      <>
+        {showTrigger && <section>{heading(tc('groups.start'), groupColors('start').solid)}<div className={grid}>{triggerButton}</div></section>}
+        {groups.map((g) => (
+          <section key={g.group} data-group={g.group}>
+            {heading(groupTitle(g.group), groupColors(g.group).solid)}
+            {groupBody(g.group, g.types)}
+          </section>
+        ))}
+        {showNote && <section>{heading(tc('groups.extras'), groupColors('extras').solid)}<div className={grid}>{noteButton}</div></section>}
+        {!groups.length && !showTrigger && !showNote && <p className="px-2 py-4 text-center text-xs text-muted-foreground">{t('studioNoResults')}</p>}
+      </>
+    );
+  } else if (view === 'content' && content) {
+    body = (
+      <section data-group="content">
+        <button type="button" onClick={() => setView('home')} data-step-back
+          className="mt-1 flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs font-semibold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+          <ChevronLeft className="size-4" aria-hidden />
+          {messageLabel}
+        </button>
+        {groupBody('content', content.types)}
+      </section>
+    );
+  } else {
+    body = (
+      <>
+        <div className={cn(grid, 'pt-2')} data-step-home>
+          {content && (
+            <button type="button" onClick={() => setView('content')} data-step-tile="content"
+              className={cn(item, tiles && 'col-span-2 min-h-[60px]')}>
+              <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: tiles ? 34 : chip, height: tiles ? 34 : chip, background: contentColor.soft, color: contentColor.solid }}>
+                <MessageSquare size={tiles ? 17 : 12} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{messageLabel}</span>
+                {tiles && <span className="truncate text-[11px] font-normal text-muted-foreground">{tc('messageTileHint', { count: content.types.length })}</span>}
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+          )}
+          {featured.map(stepButton)}
+        </div>
+        {(extras || showNote || showTrigger) && (
+          <section data-group="extras">
+            {heading(tc('groups.extras'), groupColors('extras').solid)}
+            <div className={grid}>
+              {extras?.types.map(stepButton)}
+              {showNote && noteButton}
+              {showTrigger && triggerButton}
+            </div>
+          </section>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -186,55 +303,8 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
             onChange={(event) => setQuery(event.target.value)} className="h-9 pl-8 text-xs" />
         </div>
       </div>
-      <div className={cn('min-h-0 flex-1 overflow-y-auto', tiles ? 'px-3 pb-1' : 'p-1.5')} data-testid="add-step-list" data-variant={variant}>
-        {showTrigger && section('start', 1, (
-          <div className={grid}>
-            <button type="button" className={item} disabled={!onTrigger} title={triggerBlockedReason ?? undefined} onClick={onTrigger}>
-              <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('start').soft, color: groupColors('start').solid }}>
-                <Zap size={tiles ? 15 : 12} />
-              </span>
-              {tm('addTrigger')}
-            </button>
-          </div>
-        ))}
-        {groups.map((g) => section(g.group, g.types.length, (
-          <div className={grid}>
-            {g.types.map((type) => {
-              const blocked = paletteBlock(type, caps);
-              if (blocked && tiles) {
-                // Its provider is not set up, so it could not be published: say where to set it up instead.
-                return (
-                  <div key={type} data-step-type={type} data-blocked={blocked} aria-disabled="true" title={t(`capabilityBlocked.${blocked}`)}
-                    className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-dashed border-border px-3 py-2 text-[13px] font-medium">
-                    <span className="opacity-50"><NodeIconChip type={type} size={chip} iconSize={15} /></span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-muted-foreground">{t(`nodes.${type}.label`)}</span>
-                      <a href={CAPABILITY_SETUP_HREF[blocked]} className="text-[11px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">{t('capabilitySetUp')}</a>
-                    </span>
-                  </div>
-                );
-              }
-              return (
-                <button key={type} type="button" disabled={!!blocked} data-step-type={type}
-                  title={blocked ? t(`capabilityBlocked.${blocked}`) : t(`nodes.${type}.blurb`)} onClick={() => onPick(type)} className={item}>
-                  <NodeIconChip type={type} size={chip} iconSize={tiles ? 15 : 12} />
-                  <span className="min-w-0 truncate">{t(`nodes.${type}.label`)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )))}
-        {showNote && section('extras', 1, (
-          <div className={grid}>
-            <button type="button" className={item} onClick={onNote}>
-              <span className="flex shrink-0 items-center justify-center rounded-lg" style={{ width: chip, height: chip, background: groupColors('extras').soft, color: groupColors('extras').solid }}>
-                <StickyNote size={tiles ? 15 : 12} />
-              </span>
-              {tc('addNote')}
-            </button>
-          </div>
-        ))}
-        {!groups.length && !showTrigger && !showNote && <p className="px-2 py-4 text-center text-xs text-muted-foreground">{t('studioNoResults')}</p>}
+      <div className={cn('min-h-0 flex-1 overflow-y-auto', tiles ? 'px-3 pb-3' : 'p-1.5')} data-testid="add-step-list" data-variant={variant} data-view={q ? 'search' : view}>
+        {body}
       </div>
     </div>
   );
@@ -248,6 +318,8 @@ export const WHEN_HANDLE = 'then';
 export interface WhenData extends Record<string, unknown> {
   triggers: StackTrigger[];
   scope: FlowChannelScope;
+  /** Runs the flow has started (every trigger together: runs are not counted per trigger). */
+  runs?: number;
   selected: number | null;
   locked: boolean;
   onSelect: (index: number) => void;
@@ -266,6 +338,9 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
       <div className="flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: c.soft }}>
         <Zap className="size-4" style={{ color: c.solid }} />
         <span className="text-sm font-semibold" style={{ color: c.text }}>{tm('when')}</span>
+        {typeof d.runs === 'number' && d.runs > 0 && (
+          <span className="ml-auto text-[11px] font-medium tabular-nums text-muted-foreground" data-testid="when-runs">{tm('runCount', { count: d.runs })}</span>
+        )}
       </div>
       <div className="px-3 py-3">
         <TriggerStackRows triggers={d.triggers} selected={d.selected} scope={d.scope} onSelect={d.onSelect}
@@ -276,6 +351,32 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
         <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} {...thenClick}
           style={{ borderColor: c.solid }} className="!bg-card !h-2.5 !w-2.5 !border-2" />
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ "Choose first step" card
+
+/** ManyChat's dashed card beside the When… card while a flow has no steps: it opens the step menu. */
+export const FIRST_STEP_NODE_ID = '__first_step__';
+
+export interface FirstStepData extends Record<string, unknown> {
+  locked: boolean;
+}
+
+export function FirstStepCard({ data }: NodeProps) {
+  const open = useContext(NextStepContext);
+  const tm = useTranslations('Flows.multiTrigger');
+  const { locked } = data as FirstStepData;
+  return (
+    <div className="relative">
+      <Handle type="target" position={Position.Left} isConnectable={false} className="!pointer-events-none !opacity-0" />
+      <button type="button" disabled={locked || !open} data-testid="first-step-card"
+        onClick={(event) => { event.stopPropagation(); open?.(WHEN_NODE_ID, WHEN_HANDLE, event.clientX, event.clientY); }}
+        className="nodrag flex w-[240px] flex-col items-start gap-1 rounded-2xl border-2 border-dashed border-border bg-card/70 px-4 py-3.5 text-left transition-colors duration-150 hover:border-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-border disabled:hover:bg-card/70">
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground"><Plus className="size-4 text-primary" aria-hidden />{tm('chooseFirstStep')}</span>
+        <span className="text-xs leading-relaxed text-muted-foreground">{tm('chooseFirstStepHint')}</span>
+      </button>
     </div>
   );
 }

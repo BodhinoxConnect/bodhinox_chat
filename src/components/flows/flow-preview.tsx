@@ -9,11 +9,11 @@
  * and answers on the right, grey notes for silent steps.
  *
  * Nothing here sends, saves or calls an API — it is a local walk over
- * the builder's nodes. Placeholders such as `{{vars.name}}` are shown
- * literally, as written.
+ * the builder's nodes. Common placeholders (`{{contact.name}}`, `{{vars.email}}`…) show a
+ * highlighted sample value, as ManyChat's preview does; any other placeholder is shown as written.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
 
@@ -162,6 +162,28 @@ const PHONE_CONTROL = 'flex h-11 w-11 items-center justify-center rounded-lg bg-
 const phoneChip = (dark: boolean) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
   dark ? 'border-white/20 text-white hover:bg-white/10' : 'border-black/15 text-black hover:bg-black/5');
 
+/** Sample values for the placeholders most messages use; the keys are lower-case, without spaces. */
+const SAMPLE_VALUES: Record<string, string> = {
+  'contact.name': 'Priya', 'contact.first_name': 'Priya', 'contact.last_name': 'Sharma', 'name': 'Priya',
+  'vars.name': 'Priya', 'contact.phone': '+91 98765 43210', 'vars.phone': '+91 98765 43210',
+  'contact.email': 'priya@example.com', 'vars.email': 'priya@example.com', 'vars.company': 'Acme Traders',
+};
+
+/** `text` with known placeholders swapped for highlighted sample values. */
+export function withSamples(text: string, dark: boolean): ReactNode {
+  const parts = text.split(/(\{\{\s*[\w.]+\s*\}\})/g);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) => {
+    const key = /^\{\{\s*([\w.]+)\s*\}\}$/.exec(part)?.[1]?.toLowerCase();
+    const sample = key ? SAMPLE_VALUES[key] : undefined;
+    if (!sample) return part;
+    return (
+      <span key={i} title={part} data-sample={key}
+        className={cn('rounded px-0.5', dark ? 'bg-white/15' : 'bg-[#0b62d6]/10')}>{sample}</span>
+    );
+  });
+}
+
 /**
  * One message inside the phone: the business's bubbles on the left beside its
  * avatar with their buttons inside the bubble (WhatsApp) or under it
@@ -249,11 +271,11 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
               </div>
             )}
             {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
-            {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{m.header}</p>}
+            {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, dark)}</p>}
             {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
-            {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
+            {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, dark)}</p>}
             {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
-            {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{m.footer}</p>}
+            {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
             {/* WhatsApp draws the reply buttons inside the bubble. */}
             {dark && hasActions && <div className="mt-3 flex flex-col gap-1.5">{buttons}</div>}
           </div>

@@ -142,6 +142,10 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_message',
   'send_media',
+  // ST1: the shop messages sit right after the basic ones, so Content shows them near the top.
+  'send_product',
+  'send_product_list',
+  'send_catalog',
   'collect_input',
   'ask_media',
   'ask_location',
@@ -151,9 +155,6 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_storefront_link',
   'book_appointment',
   'ai_reply',
-  'send_product',
-  'send_product_list',
-  'send_catalog',
   'condition',
   'set_tag',
   'set_attribute',
@@ -613,7 +614,9 @@ export function truncate(s: string, max = 80): string {
 
 export function summarizeNode(
   node: BuilderNode,
-  t?: (key: string, values?: Record<string, string | number>) => string
+  t?: (key: string, values?: Record<string, string | number>) => string,
+  /** Tag id → name: a tag step names its tag instead of showing the id. */
+  tagNames?: ReadonlyMap<string, string>,
 ): string | null {
   const cfg = node.config;
   switch (node.node_type) {
@@ -791,7 +794,7 @@ export function summarizeNode(
             : 'var';
       const subjectStr =
         subject === 'tag'
-          ? t ? t('hasTag', { tag: truncate(subjectKey, 24) }) : `has tag ${truncate(subjectKey, 24)}`
+          ? t ? t('hasTag', { tag: truncate(tagNames?.get(subjectKey) ?? subjectKey, 24) }) : `has tag ${truncate(tagNames?.get(subjectKey) ?? subjectKey, 24)}`
           : `${subject}.${subjectKey}`;
       const op =
         cfg.operator === 'equals'
@@ -813,11 +816,11 @@ export function summarizeNode(
     case 'set_tag': {
       const mode = cfg.mode === 'remove' ? (t ? t('modeRemove') : 'Remove') : (t ? t('modeAdd') : 'Add');
       const tagId = typeof cfg.tag_id === 'string' ? cfg.tag_id : '';
-      // No tag name available without an async lookup here; show a
-      // short prefix of the UUID so users can disambiguate between
-      // multiple set_tag nodes at a glance.
+      // The tag's name when the caller knows it; otherwise a short prefix of the id, so two tag
+      // steps can still be told apart.
+      const tagLabel = tagNames?.get(tagId) ?? `${tagId.slice(0, 8)}…`;
       return tagId
-        ? t ? t('tagPicked', { mode, tag: tagId.slice(0, 8) }) : `${mode} tag ${tagId.slice(0, 8)}…`
+        ? t ? t('tagPicked', { mode, tag: tagLabel }) : `${mode} tag ${tagLabel}`
         : t ? t('tagNone', { mode }) : `${mode} tag (none picked)`;
     }
     case 'handoff': {
