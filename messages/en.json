@@ -21968,5 +21968,9 @@
     "cancel": "Cancel",
     "create": "Create",
     "createError": "Couldn't create the keyword."
+  },
+  "PhoneFrame": {
+    "today": "Today",
+    "message": "Message"
   }
 }

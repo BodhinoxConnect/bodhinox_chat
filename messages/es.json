@@ -21968,5 +21968,9 @@
     "cancel": "Cancelar",
     "create": "Crear",
     "createError": "No se pudo crear la palabra clave."
+  },
+  "PhoneFrame": {
+    "today": "Hoy",
+    "message": "Mensaje"
   }
 }

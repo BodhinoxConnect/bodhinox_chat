@@ -21968,5 +21968,9 @@
     "cancel": "취소",
     "create": "만들기",
     "createError": "키워드를 만들지 못했습니다."
+  },
+  "PhoneFrame": {
+    "today": "오늘",
+    "message": "메시지"
   }
 }
