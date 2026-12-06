@@ -36,6 +36,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
   // Automation lists: one bar — tabs beside the title, the list's search and New at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);
+  // Every Automation tab keeps the tabs in the same place, so they don't jump between tabs.
+  const tabsLeft = !showMenuToggle && /^\/automation(\/|$)/.test(pathname);
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
@@ -51,7 +53,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           <Menu className="h-5 w-5" />
         </button>
         {crumbs.length > 0 && (
-          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', withActions && 'lg:max-xl:hidden')}>
+          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -72,11 +74,11 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </ol>
           </nav>
         )}
-        {withActions && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
+        {tabsLeft && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
-      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !withActions && <SectionTabs placement="toolbar" />}
+      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !tabsLeft && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
