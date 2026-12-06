@@ -227,7 +227,12 @@ Not built yet (from the plan):
 
 ## UI gap audit: Automation, after the canvas redesign (2026-12-07, System B, report only)
 
-How it was checked: every Automation tab, the canvas and its step panels (added to the empty Walkthrough flow, then undone), the Simple builder, dialogs, Instagram Quick automations, the rule and sequence editors, and logs and runs. Each was checked at 1440×900 light, then for breakage in dark (the real toggle), at 320, at 768–1024 and at about 620 tall. A script in the page measured sideways scroll, clipped elements, scrolling dialogs, raw keys and uppercase text. The four locale files have the same keys (diffed by script).
+How it was checked:
+- 1440×900 light: every Automation tab, the canvas, the AI, Smart delay, Randomizer, Actions, If / else and End panels (added to the empty Walkthrough flow, then undone), the Simple builder, the editor header, Flow settings, Dry run, the ⋯ menu, Runs, the rule editor, rule logs, the sequence editor, Instagram Quick automations and one guided setup, New automation and New keyword, an empty search, and Trash.
+- Dark (real toggle): the list, the Simple builder and the canvas with Preview.
+- 320×640: My Automations, Keywords, Basic and the flow editor. 768×1024: My Automations. 900×620: the canvas with Preview and a step panel. 1062×620: New automation.
+- A script in the page measured sideways scroll, clipped elements, scrolling dialogs, raw keys and uppercase text. The four locale files have the same keys (diffed by script). The focus ring was tried with the keyboard on the canvas and with the mouse on list search.
+- Not checked: the 17 WhatsApp message kinds and the Tag, Set attribute, Conversion, API request, Assign agent, Handoff, Google Sheets and Note panels; the trigger panel; an Instagram comment flow with a locked first step; Set live / Update live, Versions, AI generate, New rule, New sequence, Move to folder, delete confirm, the row ⋯ menu; Clashes; the delay Date picker and time fields (points 4 and 6); Basic's Instagram Set up / Edit targets; dark and narrow on the editors, runs and Quick automations.
 Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinished or inconsistent; **L** = polish. ✓ = checklist point (memory ui-checklist). [B] = UI-only fix (System B). [A] = needs System A (data, validator or engine).
 
 ### Lists: My Automations, Rules, Sequences (`flow-list.tsx`)
@@ -239,7 +244,8 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | L4 | Sequences card, 1440 | The stats wrap ("CTR —" drops to a second line on Post-purchase), so cards have uneven heights | 8 | [B] Keep stats on one line (`flex-nowrap`, smaller gap) or drop CTR when empty | L |
 | L5 | Default reply cards | Their summary reads "No other automation replies". Two "Default reply" cards (WA and IG) differ only by a 12px glyph | – | [B] Say "Replies when nothing else does". Name the channel in the subtitle | L |
 | L6 | 320×640 | The tab strip cuts "Se(quences)", with no fade or arrow to show it scrolls. The channel pills squeeze to "Al" beside search, the placeholder reads "Search automat", and the header title reads "My Automa…" | 7 | [B] Put search on its own row under 400px, the pills under it, and a fade on the tab strip's edge | M |
-| L7 | Demo data | "bjkbkk" (My Automations) and "dvdcxvdb" (Rules) are junk test entries in the demo workspace | 9 | Leave as is (keep demo data). The user decides whether to delete them | L |
+| L8 | List search, mouse focus | Clicking into search shows no change at all (no ring, no border change). Only keyboard focus has a ring | 1, 8 | [B] A soft focus border on the field for mouse focus too | L |
+| L9 | Trash banner | "Deleted automations that were live. Restore one from its menu." ("that were live" is wrong for drafts) | 9 | [B] "Deleted automations stay here for 30 days. Restore one from its menu." (check the real retention with System A) | L |
 
 ### Basic (`automation-basics.tsx`)
 | # | Where / state | Gap | ✓ | Fix | Sev |
@@ -253,9 +259,8 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | # | Where / state | Gap | ✓ | Fix | Sev |
 |---|---|---|---|---|---|
 | K1 | Rows | Every row has the same "T" tile, so it adds nothing | 8 | [B] Use the channel glyph or the match-type icon, or no tile | L |
-| K2 | Rail | Only All keywords and Clashes. The planned WhatsApp / Instagram filters aren't there | 8 | [B] Add the channel rows (as on the lists) | L |
 | K3 | "Starts" column | Rules are marked with a plain-text "(rule)" suffix | 8 | [B] Use a small "Rule" pill | L |
-| K4 | Loading | "+ New keyword" is greyed out until the profile loads | – | Expected (role check). Use a shimmer instead of a disabled look | L |
+| K4 | While the role loads (several seconds) | "+ New keyword" is disabled with the tooltip "Read-only — your role can't create flows", a wrong claim for an owner, and it says "flows" on the Keywords page. The rail shows only All / Clashes until the load ends | 9 | [B] While the role loads, show a shimmer and no tooltip. The tooltip names the page's own thing ("keywords") | M |
 
 ### Canvas (`flow-canvas.tsx`, `canvas-extras.tsx`)
 | # | Where / state | Gap | ✓ | Fix | Sev |
@@ -289,6 +294,8 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | S13 | `flow-message-composer.spec.ts:33` | The e2e test reads a `code` element in the step panel that the redesign no longer prints | – | [A] Update the spec (System A runs the e2e) | M |
 | C11 | Welcome menu (positions saved top to bottom) | Ports are now left/right but the saved cards stand in a column, so lines loop out to the right and back into the next card's left side | 8 | [B] Offer "Tidy up this flow?" once on a flow whose layout was never tidied, or route lines top-to-bottom for column layouts | M |
 | C12 | Preview open, no step selected (light and dark) | "+ Add step" touches Preview's close ✕ | – | [B] The same shift as with a step panel: move "+" left of the Preview, or put it in the bottom toolbar | M |
+| C13 | Keyboard: Tab on the canvas | Tab moves focus from card to card, but a focused card shows no ring at all (outline none, no shadow) | 1 | [B] `.react-flow__node:focus-visible .flow-studio-card` gets the same accent ring as a selected card | M |
+| C14 | Header channel pill at 1440 | Only "⚠ Fix it" shows, which reads like the flow's own errors. It is the WhatsApp connection (it links to Settings) | 9 | [B] Show the channel glyph in the pill and "WhatsApp" from 1280 | M |
 
 ### Editor header and sheets (`header.tsx`, `version-bar.tsx`, flow settings, dry run)
 | # | Where / state | Gap | ✓ | Fix | Sev |
@@ -300,7 +307,7 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | E5 | Flow settings at 620 tall | 508px tall from top 50, which fits only just. One more field and it overflows | 2 | [B] Keep it under 480px, or let the body scroll with the header fixed | L |
 | E6 | Dry run sheet | Square, full-height, edge to edge (the step panel is now a rounded floating sheet). There is both a contact search and a "No contact" select. Start uses a refresh icon. The empty text says "Pick a version" when one is already picked | 8 | [B] The same floating sheet as the step panel, one contact picker, a Play icon, "Start the dry run to see each step" | M |
 | E7 | ⋯ menu | "Archive" here vs "Trash" in the list rail. "Save now" when everything autosaves | 9 | [B] Say "Move to Trash". Show "Save now" only while a save failed | L |
-| E8 | Simple builder, Tag contact (dark or first load) | The summary shows the raw tag id ("Add tag 2895d8ba…") until tag names load | 9 | [B] Show a shimmer, or "Add tag", until names load | H |
+| E8 | Simple builder, Tag contact, while tag names load | The summary shows the raw tag id ("Add tag 2895d8ba…"). The fallback is in `shared.tsx:821` (`tagId.slice(0, 8)…`) | 9 | [B] Show "Add tag" with a shimmer until the names load | M |
 | E9 | 320 | Three header rows (title, undo row, Live + Update row) take about 170px before the form | 7 | [B] Phone: one row (back, title, ⋯). Undo, test and status go into ⋯, and Update live becomes a bottom bar | M |
 
 ### Runs and logs (`/flows/:id/runs`, rule logs)
@@ -325,19 +332,18 @@ Severity: **H** = broken, or wrong text in front of users; **M** = looks unfinis
 | I1 | Opening any guided setup | Console MISSING_MESSAGE for `defaults.commentLinks.rewardTitle / rewardButton / thanks`. `openWizard` builds the defaults for all three setups with the opened setup's key | – | [B] Build only the opened setup's defaults (move `d()` calls inside each case) | M |
 | I2 | Page | The old look: big title, grey boxed cards, "Guided setups" tight under the subtitle, a plain "Loading..." text, square Start buttons | 8 | [B] Inbox shell: soft cards, pill buttons, skeleton | M |
 | I3 | Guided setup vs template | "Auto-DM links from comments" (guided) and "Auto-DM a link from comments" (template) sit on the same page with almost the same name | 9 | [B] Hide templates that a guided setup covers, or label the guided one "2-minute setup" | L |
-| I4 | Guided setup sheet | A full-height sheet that scrolls (a long form, acceptable). Cancel and Create sit at the bottom under the dev "issues" badge | 2 | [B] Use a sticky footer (it is sticky; only the dev badge covers it, not users) | L |
 
 ### Dialogs and states
 | # | Where / state | Gap | ✓ | Fix | Sev |
 |---|---|---|---|---|---|
 | D1 | New automation at 1062×620 | The AI banner takes room, so only one row of templates shows. The category rail scrolls too, with a thick grey scrollbar | 2, 3 | [B] Shrink the AI banner to one line in short windows and give the rail the slim scrollbar | M |
 | D2 | New automation categories | "Keyword", "Keyword match", "New message received" and "First message" overlap as trigger groups | 9 | [B] Merge them into Keyword / First message / Any message | L |
-| D3 | Lists at 768 | The rail is hidden and no channel pills show (they do at 320 and from 1024), so you can't filter by channel at tablet width | 7 | [B] Show the channel pills whenever the rail is hidden | M |
+| D3 | Lists at 768 | The channel pills show, but "Instagram" is cut off under the list/grid switch. "Any status" and "Any trigger" don't show at all at this width | 7 | [B] Let the filter row wrap to a second line under 1024, or put the pills in a "Channel" select | M |
 | D4 | Dark, card switches (Off) | The off track is almost invisible on the dark card | 8 | [B] A lighter off track in dark (`bg-white/15`) | L |
 
 ### Re-check of the 2026-12-06 audit and earlier seed list
-All 2026-12-06 items marked [x] above still hold. These earlier seed items are still open and appear above as: S1 (\_\_none\_\_), S2 (1 hours), S10 (Terminal node), S11 (flow_runs.vars, After capturing), S12 (Set as entry), I1 (Instagram strings), C2 (picker title), C6 (4 undo steps), C9 (help "?"), S13 (e2e spec), E2 (title cut).
+The 2026-12-06 [x] items were not re-checked one by one. L3, L6, D3 and K4 touch the same areas and are new or wider gaps. These earlier seed items are still open and appear above as: S1 (\_\_none\_\_), S2 (1 hours), S10 (Terminal node), S11 (flow_runs.vars, After capturing), S12 (Set as entry), I1 (Instagram strings), C2 (picker title), C6 (4 undo steps), C9 (help "?"), S13 (e2e spec), E2 (title cut).
 
 ### Totals
-65 findings: **H 9** (C1, S1, S4, S10, S11, E1, E8, R1, R2), **M 31**, **L 25**. Fixable on System B (UI only): 62. Needs System A: S4 (validator messages), S6 (path name in the message), S13 (e2e spec); Q1 rule autosave is a question for System A; the End-step removal is already listed above.
-Suggested order: (1) the H copy fixes, which are small text and helper changes (S1, S10, S11, E1, E8, R2), then C1 placement and R1 run events; (2) one picker and one runs page (C2, R3); (3) lists and editors on the Inbox shell (L1–L6, Q1–Q5, I2); (4) narrow and short (E9, D1, D3, C8); (5) polish (L).
+66 findings: **H 8** (C1, S1, S4, S10, S11, E1, R1, R2), **M 35**, **L 23**. Fixable on System B (UI only): 63. Needs System A: S4 (validator messages), S6 (path name in the message), S13 (e2e spec). Q1 rule autosave and L9 Trash retention are questions for System A. End-step removal is already listed above.
+Suggested order: (1) the H copy fixes, which are small text and helper changes (S1, S10, S11, E1, R2, plus E8), then C1 placement and R1 run events; (2) one picker and one runs page (C2, R3); (3) lists and editors on the Inbox shell (L1–L6, Q1–Q5, I2); (4) narrow and short (E9, D1, D3, C8); (5) polish (L).
