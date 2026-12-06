@@ -387,6 +387,15 @@ const TONE_GUIDE: Record<AgentTone, string> = {
  * profile, operator instructions, reference material, conversation) and
  * excludes greetings and small talk, so it stays conservative.
  */
+/**
+ * Instagram DMs show no formatting, and a reply over 1000 bytes is withheld
+ * and handed to a person, so the model is asked for short plain text.
+ */
+export const INSTAGRAM_REPLY_RULE =
+  'This conversation is an Instagram direct message. Instagram shows no formatting: write plain text only, ' +
+  'with no markdown, no asterisks for bold, no # headings and no [label](link) links (write a link as the address itself). ' +
+  'Keep the whole reply under 900 characters.'
+
 export function buildAgentSystemPrompt(
   profile: AgentProfile | null,
   opts: {
@@ -401,15 +410,18 @@ export function buildAgentSystemPrompt(
     customerData?: string | null
     /** The plan's per-reply budget (fitKnowledge); without one, up to DEFAULT_EXCERPTS excerpts. */
     context?: ReplyContext | null
+    /** The conversation's channel: Instagram adds its plain-text, length rule. Default WhatsApp (no rule). */
+    channel?: 'whatsapp' | 'instagram'
   } = {},
 ): string {
   const mode = opts.mode ?? 'auto_reply'
   const customerData = customerDataSection(opts.customerData)
+  const channelRule = opts.channel === 'instagram' ? INSTAGRAM_REPLY_RULE : null
   if (!profile) {
     // Without a budget the legacy prompt keeps its knowledge exactly as before.
     const legacyKnowledge = opts.context ? fitKnowledge(opts.knowledge, opts.context) : opts.knowledge
     const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: legacyKnowledge })
-    return customerData ? `${legacy}\n\n${customerData}` : legacy
+    return [legacy, channelRule, customerData].filter(Boolean).join('\n\n')
   }
   const p = profile
   const business: string[] = []
@@ -428,6 +440,8 @@ export function buildAgentSystemPrompt(
 
   // Knowledge is appended below, in our own stricter framing.
   const parts = [buildSystemPrompt({ userPrompt: operator.join('\n\n') || null, mode })]
+
+  if (channelRule) parts.push(channelRule)
 
   const noAnswerRule = opts.noAnswerRule ?? p.handoff_rules.on_low_confidence
   if (mode === 'auto_reply' && noAnswerRule) {

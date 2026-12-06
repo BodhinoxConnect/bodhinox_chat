@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
   ready: vi.fn(),
   prepare: vi.fn(),
   send: vi.fn(),
+  enqueueJob: vi.fn(),
+  latestMessageId: 'mid.in-1',
   conv: null as Record<string, unknown> | null,
   rpcCalls: [] as string[],
   updates: [] as Record<string, unknown>[],
@@ -38,7 +40,14 @@ vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof
 vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./budget', () => ({ reserveAi: async () => ({}), settleAi: async () => {}, failAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
-vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: vi.fn() }))
+vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueueJob }))
+// The burst job's checkpoint and follow-ups (loaded on demand by handleAutoReplyBurstJob).
+const burst = vi.hoisted(() => ({ stages: [] as string[], applyInboundLifecycle: vi.fn(), sendAwayMessage: vi.fn() }))
+vi.mock('@/lib/whatsapp/ingest', () => ({
+  runInboundStage: async (_accountId: string, _messageId: string, stage: string, fn: () => Promise<unknown>) => { burst.stages.push(stage); return fn() },
+}))
+vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: burst.applyInboundLifecycle }))
+vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: burst.sendAwayMessage }))
 vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: vi.fn(),
@@ -59,7 +68,7 @@ vi.mock('./admin-client', () => ({
         select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain, is: () => chain, gt: () => chain,
         update: (value: Record<string, unknown>) => { h.updates.push(value); return chain },
         maybeSingle: async () => ({
-          data: table === 'messages' ? { message_id: 'mid.in-1' } : h.conv ? { ...h.conv } : null,
+          data: table === 'messages' ? { message_id: h.latestMessageId } : h.conv ? { ...h.conv } : null,
           error: null,
         }),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve),
@@ -70,7 +79,8 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { dispatchInboundToAiReply, recordUnreadableInbound } from './auto-reply'
+import { AI_AUTO_REPLY_BURST_JOB, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, recordUnreadableInbound } from './auto-reply'
+import { INSTAGRAM_REPLY_RULE } from './agent-profile'
 
 const ARGS = { accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', configOwnerUserId: 'user-1', inboundMessageId: 'mid.in-1', routingChecked: true }
 const config = (overrides: Partial<AiConfig> = {}): AiConfig => ({
@@ -84,6 +94,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.rpcCalls = []
   h.updates = []
+  h.latestMessageId = 'mid.in-1'
+  burst.stages = []
+  burst.applyInboundLifecycle.mockResolvedValue({})
+  burst.sendAwayMessage.mockResolvedValue('sent')
   h.conv = {
     channel: 'instagram', assigned_agent_id: null, bot_paused: false, ai_autoreply_disabled: false, ai_reply_count: 0,
     last_customer_message_at: new Date().toISOString(),
@@ -176,5 +190,97 @@ describe('recordUnreadableInbound on Instagram', () => {
     h.loadAiConfig.mockResolvedValue(config())
     await recordUnreadableInbound(ARGS)
     expect(reasons()).toEqual(['skipped:media_only'])
+  })
+})
+
+describe('Instagram reliability (Phase 1)', () => {
+  const failModel = () => h.generateReply.mockRejectedValueOnce(Object.assign(new Error('provider down: Where is my order 4411?'), { name: 'AiError' }))
+  const paused = () => h.updates.some((update) => update.bot_paused === true || update.ai_autoreply_disabled === true)
+
+  it('tells the model the channel: plain text, at most 900 characters', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    const [{ systemPrompt }] = h.generateReply.mock.calls[0] as [{ systemPrompt: string }]
+    expect(systemPrompt).toContain(INSTAGRAM_REPLY_RULE)
+  })
+
+  it('cleans markdown out of the reply before it is checked and sent', async () => {
+    h.generateReply.mockResolvedValue({ text: '## **Our hours**\n__Open__ every day, 9 to 9.\n\n\n\nSee you ~~soon~~!', handoff: false })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'Our hours\nOpen every day, 9 to 9.\n\nSee you soon!')
+    expect(reasons()).toEqual(['replied:answered'])
+  })
+
+  it('on a model failure sends the holding message through the Instagram sender and hands the chat to a person', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    failModel()
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.prepare).toHaveBeenCalledTimes(1)
+    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', AI_HOLDING_MESSAGE)
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.send).toHaveBeenCalledWith({ text: AI_HOLDING_MESSAGE }, expect.objectContaining({ beforeSend: expect.any(Function) }))
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(paused()).toBe(true)
+    expect(reasons()).toEqual(['error:dispatch_failed'])
+  })
+
+  it('a window or account refusal of the holding message is a skip with a reason code, and the chat still goes to a person', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    failModel()
+    h.prepare.mockRejectedValueOnce(new InstagramError('instagram_window_closed'))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.send).not.toHaveBeenCalled()
+    expect(info).toHaveBeenCalledWith('[ai auto-reply] holding message skipped', { reason: 'instagram_window_closed' })
+    expect(paused()).toBe(true)
+  })
+
+  it('sends no holding message after the reply itself was sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // Meta accepted the reply, then storing it failed: the customer has their answer.
+    h.send.mockImplementationOnce(async (_prepared: unknown, options: { onSent?: () => void }) => { options.onSent?.(); throw new Error('store failed') })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.prepare).not.toHaveBeenCalledWith('acct-1', 'conv-1', AI_HOLDING_MESSAGE)
+    expect(reasons()).toEqual(['replied:answered'])
+  })
+
+  it('waits for the rest of a burst: one job is queued and nothing is generated yet', async () => {
+    const result = await dispatchInboundToAiReply({ ...ARGS, inboundRowId: 'row-1', waitForBurst: true })
+    expect(result).toBe('deferred')
+    expect(h.enqueueJob).toHaveBeenCalledTimes(1)
+    const [type, , options] = h.enqueueJob.mock.calls[0]
+    expect(type).toBe(AI_AUTO_REPLY_BURST_JOB)
+    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: 'ai-autoreply-burst:mid.in-1' })
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('the burst job answers once; a newer message drops it with no reply and no away message', async () => {
+    const job = {
+      conversationId: '11111111-1111-4111-8111-111111111111', contactId: '22222222-2222-4222-8222-222222222222',
+      configOwnerUserId: '33333333-3333-4333-8333-333333333333', messageId: '44444444-4444-4444-8444-444444444444', inboundMessageId: 'mid.in-1',
+    }
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(burst.stages).toEqual(['ai_reply_burst'])
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+
+    vi.clearAllMocks()
+    h.latestMessageId = 'mid.newer'
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.send).not.toHaveBeenCalled()
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+    expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+  })
+
+  it('never logs customer text, the reply or the error message on the failure path', async () => {
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
+    failModel()
+    await dispatchInboundToAiReply(ARGS)
+    const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls))
+    expect(logged).not.toContain('4411')
+    expect(logged).not.toContain('provider down')
+    for (const spy of spies) spy.mockRestore()
   })
 })

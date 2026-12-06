@@ -27,3 +27,19 @@ export function toWhatsAppText(text: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
+
+/**
+ * Instagram formatting: Instagram DMs show no formatting at all, so markdown
+ * marks are removed (not converted) and links become "label: url".
+ */
+export function toInstagramText(text: string): string {
+  return dedupeRepeatedReply(text)
+    .replace(/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm, '$1')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '$1')
+    .replace(/__([^_\n]+?)__/g, '$1')
+    .replace(/~~([^~\n]+?)~~/g, '$1')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1: $2')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
