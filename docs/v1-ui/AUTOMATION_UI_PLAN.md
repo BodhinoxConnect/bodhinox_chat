@@ -167,3 +167,39 @@ Waiting on a decision:
 - Built: four quick step tiles plus "More steps"; a "Then" row under every step, button and list row (with "New message" / "New question" made in place); one … menu per step (move, duplicate, set as first step, delete); "More options" hides timing and the step key; no Starting step bar; button paths nested in the steps list; problems in plain words, and button/row problems shown only beside the button, not repeated in the list or the canvas panel; a compact composer.
 - An empty Then row reads "Choose what happens next", not "End here": the validator still needs a next step after a message (System A's change to `src/lib/flows/validate.ts` is still open).
 - Still waiting: one Message step (send message, buttons and list merged) needs the user's OK.
+
+## Canvas redesign plan: a premium SaaS canvas (2026-12-07, plan only)
+
+What I saw on "Welcome menu" (9 steps, 1440x900, light and dark):
+
+- The layout is messy. Lines cross, the When card's "Then" line loops back into the left of the next card, button lines run left to "Talk to us" and "Track my order", and the path labels ("Shop new arrivals") float in the middle of nowhere.
+- The lines are thin grey `var(--border)` at 1.5px. In dark mode they all but vanish.
+- Every card has a pastel band in its group colour (green When, pink messages, amber handoff/tag), so the canvas looks like a patchwork and not one product. "WhatsApp" is printed as small text above each step name.
+- The tools are scattered: a lock button and a "Select a step to edit it" chip top left, six round buttons down the right, and a mini-map toggle.
+- The step panel opens flush on the left and pushes the canvas; it doesn't float.
+- The full-width amber "A WhatsApp number needs attention" bar takes a whole row above the canvas.
+- Dark mode (forced through the class): the header's back arrow, title and Preview button lose contrast, and the step headers turn muddy. This needs re-checking with the real theme toggle.
+
+Look we're aiming for: ManyChat's readable cards plus the calm of n8n, Linear and Vercel. Neutral cards, one accent colour, tidy left-to-right lines, floating glass tools, and nothing that shouts. **No text, bubble or button gets smaller** (keep-ui-sizes); the card stays 280px wide.
+
+1. **Tidy layout.** Arrange left to right with each button's line leaving from its own row, in order, top to bottom, so lines don't cross or turn back. Use rounded right-angle lines (smoothstep, 16px corners) in place of loose curves. Add a "Tidy up" tool that re-runs it (with undo). The layout code (`@/lib/flows/layout`) stays; only its options and the edge type change.
+2. **Lines you can see.** 2px, neutral-300 light / neutral-600 dark, with a small arrow. Hover or selection tints the line and its two ports in the accent. Path labels become small pills that sit on the line near its start ("Shop new arrivals"), not halfway. A "+" on a hovered line inserts a step there.
+3. **One calm card.** A white (dark: neutral-900) card, a hairline border, 16px corners and a soft two-layer shadow. The header shows the step's icon in a coloured rounded chip, then the step name in normal foreground text. No pastel band: colour lives only in the icon chip and the port. The channel shows as a tiny WhatsApp/Instagram logo beside the name, not the word. "First step" becomes an accent pill, run counts ("48 runs") a quiet grey chip, and problems a red dot with a count on the card's corner (the details stay in the panel).
+4. **Ports and "next step".** 12px round ports that grow on hover. An unconnected output shows a short dashed stub ending in a "+" pill ("Next step"), as ManyChat does. Clicking it opens the step tiles from the Simple builder (message, question, wait, condition, More steps).
+5. **Canvas surface.** A soft cool-grey surface (#f7f8fa light / #0c0d10 dark) with a fainter dot grid and a very light vignette at the edges. The canvas fills the page edge to edge, with rounded inner corners only.
+6. **One floating toolbar.** One glass pill at the bottom centre: undo, redo | zoom out, zoom %, zoom in, fit | tidy up, map, lock. The primary "+ Add step" stays top right. The "Select a step to edit it" chip goes; an empty canvas gets a centred "Choose the first step" card with the tiles.
+7. **Floating step panel on the right.** A sheet 12px in from the edges with 20px corners and a shadow, sliding over the canvas (which doesn't jump). The header holds the icon chip, step name and the ⋯ menu (move, duplicate, set as first step, delete), the same as the Simple builder. The body is the same compact composer and "Then" rows, at today's widths and text sizes.
+8. **Header bar.** Title (click to rename) and a status pill (Draft / Live v1); Canvas | Simple builder | Preview as one segmented control; "Set live" or "Update live" as the one primary button; ⋯ for flow settings. The amber channel warning becomes a small amber pill in the header ("WhatsApp needs attention · Fix it") and not a full-width bar.
+9. **Dark mode pass.** Cards, lines, ports, header and toolbar get their own dark values (no washed-out pastels), and the title and back arrow are checked for contrast with the real theme toggle.
+10. **States.** A selected card gets an accent ring and lifts 2px. While dragging, the card tilts slightly with a bigger shadow, and a dragged connection shows valid targets in the accent. The flash on "jump to step" uses the accent and not amber.
+
+Files: `flow-canvas.tsx` (FlowNodeCard, DeletableEdge, edge styles at ~684-710, the panels and toolbar), `canvas-extras.tsx` (When, Note, First step cards), `header.tsx`, `studio.css` (`.flow-studio-card`), `canvas-layout.ts`. Each item changes only how things look; validation, saving and the flow data stay as they are.
+
+Motion on the canvas (lines drawing in, cards settling, the panel sliding) belongs to the product-wide animations list that comes next, so it is built once with the same timings.
+
+Open questions:
+- Step panel on the **right**, floating (ManyChat, n8n), or keep it on the left?
+- Drop the pastel header bands for icon-chip-only colour?
+- Toolbar at the bottom centre (Figma/Miro style)?
+
+Queued after this: the product-wide animations list, then a login page and "commercial" polish across the product (AiSensy / ManyChat level), planned first.
