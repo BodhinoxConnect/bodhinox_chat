@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
-import { PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-frame';
+import { PHONE_SKIN, PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-frame';
 
 /**
  * `floating`: over the canvas, left of its tools. Otherwise (the Simple
@@ -66,16 +66,16 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   const waiting = run.waiting;
 
   const phone: PhoneChannel = instagram ? 'instagram' : 'whatsapp';
-  const dark = phone === 'whatsapp';
+  const skin = PHONE_SKIN[phone];
   // Choices the customer makes outside a bubble: a branch, a simulated share or timeout, a typed answer.
   const footer = (waiting?.kind === 'branch' || (waiting && waiting.simulate.length > 0) || waiting?.kind === 'text') ? (
     <div className="flex flex-col gap-2">
       {waiting?.kind === 'branch' && (
         <>
-          <p className={cn('text-xs', dark ? 'text-white/55' : 'text-black/60')}>{t('chooseBranch')}</p>
+          <p className={cn('text-xs', skin.muted)}>{t('chooseBranch')}</p>
           <div className="flex flex-wrap gap-1.5">
             {waiting.options.map((o) => (
-              <button key={o.id} type="button" onClick={() => pick(o.id)} className={phoneChip(dark)}>{branchLabel(o.id, o.label, t)}</button>
+              <button key={o.id} type="button" onClick={() => pick(o.id)} className={phoneChip(phone)}>{branchLabel(o.id, o.label, t)}</button>
             ))}
           </div>
         </>
@@ -83,7 +83,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
       {waiting && waiting.simulate.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {waiting.simulate.map((o) => (
-            <button key={o.id} type="button" onClick={() => pick(o.id)} className={cn(phoneChip(dark), 'border-dashed')}>
+            <button key={o.id} type="button" onClick={() => pick(o.id)} className={cn(phoneChip(phone), 'border-dashed')}>
               {o.id === 'share'
                 ? t(run.nodes.find((n) => n.node_key === run.at)?.node_type === 'ask_location' ? 'simulate.shareLocation' : 'simulate.shareMedia')
                 : t(o.id === 'submit' ? 'simulate.submitForm' : o.id === 'timeout' ? 'simulate.timeout' : 'simulate.exhausted')}
@@ -101,9 +101,9 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         >
           <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('answerPlaceholder')} aria-label={t('answerPlaceholder')} autoFocus
             className={cn('h-9 min-w-0 flex-1 rounded-full px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              dark ? 'bg-[#1f2c34] text-white placeholder:text-white/45' : 'bg-black/[0.05] text-black placeholder:text-black/45')} />
+              skin.field)} />
           <button type="submit" disabled={!answer.trim()} aria-label={t('send')}
-            className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40', dark ? 'bg-[#00a884]' : 'bg-[#3797f0]')}>
+            className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40', phone === 'whatsapp' ? 'bg-[#00a884]' : 'bg-[#3797f0]')}>
             <SendHorizontal className="h-4 w-4" />
           </button>
         </form>
@@ -114,7 +114,8 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   return (
     // A handset beside the builder; on a phone it covers the editor.
     <aside
-      className={cn('absolute inset-0 z-30 flex flex-col items-center justify-center gap-2.5 bg-background/70 p-4 backdrop-blur-sm sm:justify-start sm:p-0 sm:backdrop-blur-none',
+      // The phone keeps its size; a short window scrolls this column instead.
+      className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
         floating ? 'sm:inset-auto sm:bottom-4 sm:right-20 sm:top-4 sm:bg-transparent'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
       aria-label={t('title')}
@@ -131,14 +132,13 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         </button>
       </div>
       <PhoneFrame
-        className="h-auto max-h-[632px] min-h-0 flex-1"
         channel={phone}
         title={account?.name || t('phoneBusiness')}
         subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}
         footer={footer}
         live
       >
-        {run.messages.length === 0 && <p className={cn('px-4 py-8 text-center text-xs', dark ? 'text-white/55' : 'text-black/60')}>{t('empty')}</p>}
+        {run.messages.length === 0 && <p className={cn('px-4 py-8 text-center text-xs', skin.muted)}>{t('empty')}</p>}
         <PhoneThread
           messages={run.messages}
           channel={phone}
@@ -153,7 +153,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
           }}
           onPickRow={(id) => pick(id)}
         />
-        {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{t('ended')}</p>}
+        {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', skin.muted)}>{t('ended')}</p>}
         <div ref={endRef} />
       </PhoneFrame>
     </aside>
@@ -163,8 +163,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
 /** Restart and Close in the preview's bar: small soft buttons, 44px tall on touch phones. */
 const PREVIEW_TOOL = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11';
 
-const phoneChip = (dark: boolean) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-  dark ? 'border-white/20 text-white hover:bg-white/10' : 'border-black/15 text-black hover:bg-black/5');
+const phoneChip = (channel: PhoneChannel) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors', PHONE_SKIN[channel].choice);
 
 /** Sample values for the placeholders most messages use; the keys are lower-case, without spaces. */
 const SAMPLE_VALUES: Record<string, string> = {
@@ -183,7 +182,7 @@ export function withSamples(text: string, dark: boolean): ReactNode {
     if (!sample) return part;
     return (
       <span key={i} title={part} data-sample={key}
-        className={cn('rounded px-0.5', dark ? 'bg-white/15' : 'bg-[#0b62d6]/10')}>{sample}</span>
+        className={cn('rounded px-0.5', dark ? 'bg-white/15' : 'bg-[#0b62d6]/10 dark:bg-white/15')}>{sample}</span>
     );
   });
 }
@@ -258,14 +257,15 @@ function Tail({ side, color }: { side: 'left' | 'right'; color: string }) {
 
 /** The business typing (a wait in the flow). */
 function TypingBubble({ channel, avatar, first }: { channel: PhoneChannel; avatar: boolean; first: boolean }) {
-  const dark = channel === 'whatsapp';
+  const wa = channel === 'whatsapp';
+  const skin = PHONE_SKIN[channel];
   return (
     <div className="mr-auto flex shrink-0 items-end gap-2" data-typing="">
-      {!dark && (avatar ? <PhoneAvatar channel={channel} /> : <span aria-hidden className="size-7 shrink-0" />)}
-      <div className={cn('relative flex items-center gap-1 px-4 py-3', dark ? 'rounded-lg bg-[#202c33]' : 'rounded-3xl bg-[#efefef]', dark && first && 'rounded-tl-none')}>
-        {dark && first && <Tail side="left" color="border-t-[#202c33]" />}
+      {!wa && (avatar ? <PhoneAvatar channel={channel} /> : <span aria-hidden className="size-7 shrink-0" />)}
+      <div className={cn('relative flex items-center gap-1 px-4 py-3', skin.incoming, wa ? 'rounded-lg' : 'rounded-3xl', wa && first && 'rounded-tl-none')}>
+        {wa && first && <Tail side="left" color={skin.incomingTail} />}
         {[0, 1, 2].map((i) => (
-          <span key={i} className={cn('size-2 animate-pulse rounded-full motion-reduce:animate-none', dark ? 'bg-white/50' : 'bg-black/35')} style={{ animationDelay: `${i * 180}ms` }} />
+          <span key={i} className={cn('size-2 animate-pulse rounded-full motion-reduce:animate-none', skin.dot)} style={{ animationDelay: `${i * 180}ms` }} />
         ))}
       </div>
     </div>
@@ -298,8 +298,9 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
 }) {
   const tPhone = useTranslations('PhoneFrame');
   const dark = channel === 'whatsapp';
+  const skin = PHONE_SKIN[channel];
   if (m.from === 'system') {
-    return <p className={cn('mx-auto max-w-[90%] text-center text-[11px]', dark ? 'text-white/60' : 'text-black/60')}>{noteText(m, t)}</p>;
+    return <p className={cn('mx-auto max-w-[90%] text-center text-[11px]', skin.muted)}>{noteText(m, t)}</p>;
   }
   if (m.from === 'customer') {
     const content = m.shared ? (
@@ -310,11 +311,11 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
     ) : m.text;
     if (dark) {
       return (
-        <div className={cn('relative ml-auto max-w-[80%] shrink-0 whitespace-pre-wrap break-words rounded-lg bg-[#005c4b] px-3.5 py-2 text-[15px] text-white', first && 'rounded-tr-none')}>
-          {first && <Tail side="right" color="border-t-[#005c4b]" />}
+        <div className={cn('relative ml-auto max-w-[80%] shrink-0 whitespace-pre-wrap break-words rounded-lg px-3.5 py-2 text-[15px]', skin.outgoing, first && 'rounded-tr-none')}>
+          {first && <Tail side="right" color={skin.outgoingTail} />}
           {content}
-          <span className="float-right mt-1.5 ml-2 inline-flex translate-y-1 items-center gap-0.5 text-[11px] text-white/60">
-            {PHONE_TIME}<CheckCheck aria-hidden className="size-4 text-[#53bdeb]" />
+          <span className={cn('float-right mt-1.5 ml-2 inline-flex translate-y-1 items-center gap-0.5 text-[11px]', skin.muted)}>
+            {PHONE_TIME}<CheckCheck aria-hidden className="size-4 text-[#34b7f1] dark:text-[#53bdeb]" />
           </span>
         </div>
       );
@@ -322,17 +323,17 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
     return (
       <div className="ml-auto flex max-w-[80%] shrink-0 flex-col items-end gap-0.5">
         <div className="whitespace-pre-wrap break-words rounded-3xl bg-gradient-to-br from-violet-600 to-fuchsia-500 px-3.5 py-2 text-[15px] text-white">{content}</div>
-        {seen && <span className="pr-1 text-[11px] text-black/45">{tPhone('seen')}</span>}
+        {seen && <span className={cn('pr-1 text-[11px]', skin.muted)}>{tPhone('seen')}</span>}
       </div>
     );
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
   const empty = !m.text && !m.media && !m.template && !m.cards;
-  const muted = dark ? 'text-white/55' : 'text-black/60';
+  const muted = skin.muted;
   // WhatsApp: each reply button its own row under the bubble. Instagram: rows inside the grey card.
   const row = (enabled: boolean) => cn('flex w-full items-center justify-center gap-1.5 px-3 py-2 text-center text-sm font-medium transition-colors',
-    dark ? 'rounded-lg bg-[#202c33] text-[#53bdeb]' : 'border-t border-black/10 text-[#0b62d6]',
-    enabled ? (dark ? 'hover:bg-[#2a3942]' : 'hover:bg-black/5') : 'cursor-default');
+    dark ? cn('rounded-lg', skin.incoming) : cn('border-t', skin.line), skin.action,
+    enabled ? skin.hover : 'cursor-default');
   const replies = m.buttons ?? [];
   // On Instagram the flow's reply buttons go out as quick replies: pills under the newest question.
   const pills = !dark && replies.length > 0;
@@ -361,42 +362,42 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
           {m.cards ? (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {m.cards.map((card, i) => (
-                <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black">
+                <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black dark:border-white/10 dark:bg-[#262626] dark:text-white">
                   {/* The picture's place, even before one is added. */}
-                  <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40"><ImageIcon className="h-6 w-6" /></div>
+                  <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40 dark:bg-[#363636] dark:text-white/40"><ImageIcon className="h-6 w-6" /></div>
                   <div className="px-3 py-2">
-                    <p className="break-words text-sm font-semibold">{card.title || <span className="italic text-black/40">{t('emptyMessage')}</span>}</p>
-                    {card.subtitle && <p className="break-words text-xs text-black/55">{card.subtitle}</p>}
+                    <p className="break-words text-sm font-semibold">{card.title || <span className="italic opacity-50">{t('emptyMessage')}</span>}</p>
+                    {card.subtitle && <p className={cn('break-words text-xs', skin.muted)}>{card.subtitle}</p>}
                   </div>
                   {card.buttons.map((btn, j) => (btn.replyId ? (
                     <button key={j} type="button" disabled={!active} onClick={() => onPickRow?.(btn.replyId!)}
-                      className={cn('block w-full border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]', active ? 'hover:bg-black/5' : 'cursor-default')}>
+                      className={cn('block w-full border-t px-3 py-1.5 text-center text-sm font-medium', skin.line, skin.action, active ? skin.hover : 'cursor-default')}>
                       {btn.label}
                     </button>
                   ) : (
-                    <span key={j} className="flex w-full items-center justify-center gap-1.5 border-t border-black/10 px-3 py-1.5 text-center text-sm font-medium text-[#0b62d6]"><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
+                    <span key={j} className={cn('flex w-full items-center justify-center gap-1.5 border-t px-3 py-1.5 text-center text-sm font-medium', skin.line, skin.action)}><ExternalLink className="h-3.5 w-3.5" />{btn.label}</span>
                   )))}
                 </div>
               ))}
             </div>
           ) : (
             <div className={cn('relative text-[15px] leading-snug',
-              dark ? cn('rounded-lg bg-[#202c33] p-3.5 text-white', first && 'rounded-tl-none') : 'overflow-hidden rounded-3xl bg-[#efefef] text-[#111]')}>
-              {dark && first && <Tail side="left" color="border-t-[#202c33]" />}
+              skin.incoming, dark ? cn('rounded-lg p-3.5', first && 'rounded-tl-none') : 'overflow-hidden rounded-3xl')}>
+              {dark && first && <Tail side="left" color={skin.incomingTail} />}
               <div className={dark ? undefined : 'px-4 py-2.5'}>
                 {m.media && (
-                  <div className={cn('mb-2 flex items-center gap-2 rounded-lg px-3 py-4 text-xs', dark ? 'bg-white/10 text-white/70' : 'bg-white text-black/55')}>
+                  <div className={cn('mb-2 flex items-center gap-2 rounded-lg px-3 py-4 text-xs', skin.inset)}>
                     <MediaIcon className="h-5 w-5 shrink-0" />
                     <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
                   </div>
                 )}
                 {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
-                {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, dark)}</p>}
+                {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, false)}</p>}
                 {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
-                {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, dark)}</p>}
+                {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, false)}</p>}
                 {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
-                {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, dark)}</p>}
-                {dark && <span className="float-right mt-1 ml-2 translate-y-1 text-[11px] text-white/55">{PHONE_TIME}</span>}
+                {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, false)}</p>}
+                {dark && <span className={cn('float-right mt-1 ml-2 translate-y-1 text-[11px]', skin.muted)}>{PHONE_TIME}</span>}
               </div>
               {/* Instagram: link buttons and the list button as rows inside the same grey card. */}
               {!dark && hasRows && <div className="flex flex-col">{rows}</div>}
@@ -409,17 +410,17 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
         <div className="-mr-3 flex gap-1.5 self-stretch overflow-x-auto pr-3 pl-9 [justify-content:safe_flex-end]" role="group" aria-label={t('quickReplies')}>
           {replies.map((label, i) => (
             <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)}
-              className={cn('shrink-0 rounded-full border border-[#3797f0]/40 bg-white px-3.5 py-1.5 text-sm font-medium text-[#3797f0] transition-colors', active ? 'hover:bg-[#3797f0]/5' : 'cursor-default')}>
+              className={cn('shrink-0 rounded-full border border-[#3797f0]/40 bg-white px-3.5 py-1.5 dark:bg-black text-sm font-medium text-[#3797f0] transition-colors', active ? 'hover:bg-[#3797f0]/5' : 'cursor-default')}>
               {label}
             </button>
           ))}
         </div>
       )}
       {m.list && listOpen && active && (
-        <div className={cn('overflow-hidden rounded-xl', dark ? 'bg-[#202c33]' : 'ml-9 border border-black/10 bg-white')} role="listbox" aria-label={m.list.button || t('listFallback')}>
+        <div className={cn('overflow-hidden rounded-xl', dark ? skin.incoming : cn('ml-9 border bg-white dark:bg-[#262626]', skin.line))} role="listbox" aria-label={m.list.button || t('listFallback')}>
           {m.list.rows.map((r) => (
             <button key={r.id} type="button" role="option" aria-selected={false} onClick={() => onPickRow?.(r.id)}
-              className={cn('block w-full border-b px-3 py-2 text-left last:border-b-0', dark ? 'border-white/10 hover:bg-white/5' : 'border-black/10 hover:bg-black/5')}>
+              className={cn('block w-full border-b px-3 py-2 text-left last:border-b-0', skin.line, skin.hover)}>
               <span className="block text-sm">{r.title}</span>
               {r.description && <span className={cn('block text-xs', muted)}>{r.description}</span>}
             </button>

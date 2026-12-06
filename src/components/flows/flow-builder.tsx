@@ -86,7 +86,7 @@ import { splitFlow } from './split-flow';
 import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PhoneThread } from './flow-preview';
-import { PhoneFrame } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
 import { useTagNames } from './forms/use-pickers';
@@ -345,14 +345,14 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const { account } = useAuth();
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
   const channel = instagram ? 'instagram' : 'whatsapp';
-  const hint = 'm-auto px-4 text-center text-xs ' + (instagram ? 'text-black/50' : 'text-white/60');
+  const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 border-l px-4 py-4 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
       <p className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div data-testid="step-phone" className="contents">
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-auto max-h-[632px] min-h-0 flex-1">
+          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}>
           {!node ? (
             <p className={hint}>{tb('phonePick')}</p>
           ) : messages.length === 0 ? (

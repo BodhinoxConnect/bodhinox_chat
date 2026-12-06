@@ -603,7 +603,7 @@ function CharactersLeft({ value }: { value: string }) {
 }
 
 /** A grey avatar circle, as Instagram shows a profile without a picture. */
-const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('shrink-0 rounded-full bg-neutral-600', size)} aria-hidden />;
+const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('shrink-0 rounded-full bg-gradient-to-br from-amber-400 via-pink-500 to-violet-600', size)} aria-hidden />;
 
 /** A live Android-phone preview of what the setup sends: the post, the comment thread and the DMs. */
 function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTab }: {
@@ -625,23 +625,23 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
   const bot = (text: string, key: string, button?: string) => text.trim() ? (
     <div key={key} className="flex items-end gap-1.5">
       <Avatar size="size-5" />
-      <div className="max-w-[80%] overflow-hidden rounded-2xl rounded-bl-md bg-neutral-800">
+      <div className="max-w-[80%] overflow-hidden rounded-2xl rounded-bl-md bg-[#efefef] dark:bg-[#262626]">
         <p className="whitespace-pre-wrap break-words px-3 py-2 text-[11px] leading-snug">{text}</p>
-        {button?.trim() && <p className="mx-2 mb-2 rounded-lg bg-neutral-700 py-1.5 text-center text-[11px] font-medium">{button}</p>}
+        {button?.trim() && <p className="mx-2 mb-2 rounded-lg bg-white py-1.5 dark:bg-[#363636] text-center text-[11px] font-medium">{button}</p>}
       </div>
     </div>
   ) : null;
   const me = (text: string, key: string) => text.trim() ? (
-    <p key={key} className="ml-auto max-w-[75%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-violet-600 px-3 py-2 text-[11px]">{text}</p>
+    <p key={key} className="ml-auto max-w-[75%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-violet-600 px-3 py-2 text-[11px] text-white">{text}</p>
   ) : null;
   const card = (title: string, buttons: string[], key: string) => (
     <div key={key} className="flex items-end gap-1.5">
       <Avatar size="size-5" />
-      <div className="w-[80%] overflow-hidden rounded-2xl bg-neutral-800">
-        <div className="flex h-16 items-center justify-center bg-neutral-700"><ImageIcon className="size-5 text-neutral-400" aria-hidden /></div>
+      <div className="w-[80%] overflow-hidden rounded-2xl bg-[#efefef] dark:bg-[#262626]">
+        <div className="flex h-16 items-center justify-center bg-black/[0.06] dark:bg-[#363636]"><ImageIcon className="size-5 text-black/40 dark:text-white/40" aria-hidden /></div>
         <p className="px-3 py-2 text-[11px] font-semibold">{title || t('cardPlaceholder')}</p>
         {buttons.filter((b) => b.trim()).map((b, i) => (
-          <p key={i} className="border-t border-white/10 py-1.5 text-center text-[11px] font-medium text-sky-400">{b}</p>
+          <p key={i} className="border-t border-black/10 py-1.5 text-center text-[11px] font-medium text-[#0b62d6] dark:border-white/10 dark:text-[#4aa3ff]">{b}</p>
         ))}
       </div>
     </div>
@@ -655,7 +655,7 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
       <div className="flex items-center gap-3 px-3 py-2">
         <ArrowLeft className="size-4" aria-hidden />
         <div className="leading-tight">
-          <p className="text-[10px] font-semibold uppercase text-neutral-400">{handle}</p>
+          <p className="text-[10px] font-semibold uppercase text-black/45 dark:text-white/50">{handle}</p>
           <p className="text-xs font-semibold">{t('postsHeader')}</p>
         </div>
       </div>
@@ -671,11 +671,11 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
             {chosen.isReel && <Clapperboard className="absolute top-2 right-2 size-4 drop-shadow" aria-label={t('reel')} />}
           </div>
         ) : (
-          <div className="flex aspect-square items-center justify-center bg-neutral-900 px-8 text-center text-xs text-neutral-300">{placeholder}</div>
+          <div className="flex aspect-square items-center justify-center bg-[#efefef] px-8 text-center text-xs text-black/55 dark:bg-[#121212] dark:text-white/60">{placeholder}</div>
         )}
         {chosen?.caption && <p className="line-clamp-2 px-3 py-2 text-[11px]"><span className="font-semibold">{handle}</span> {chosen.caption}</p>}
         {choices.postScope === 'specific' && choices.mediaIds.length > 1 && (
-          <p className="px-3 pb-2 text-[10px] text-neutral-400">{t('morePosts', { count: choices.mediaIds.length - 1 })}</p>
+          <p className="px-3 pb-2 text-[10px] text-black/45 dark:text-white/50">{t('morePosts', { count: choices.mediaIds.length - 1 })}</p>
         )}
       </div>
     );
@@ -686,24 +686,24 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
         <div className="flex gap-2">
           <Avatar />
           <div className="min-w-0 text-[11px]">
-            <p><span className="font-semibold">{t('follower')}</span> <span className="text-neutral-400">{t('now')}</span></p>
+            <p><span className="font-semibold">{t('follower')}</span> <span className="text-black/45 dark:text-white/50">{t('now')}</span></p>
             <p>{comment}</p>
-            <p className="mt-0.5 text-[10px] text-neutral-400">{t('reply')}</p>
+            <p className="mt-0.5 text-[10px] text-black/45 dark:text-white/50">{t('reply')}</p>
           </div>
         </div>
         {replies[0] && (
           <div className="ml-8 flex gap-2">
             <Avatar size="size-5" />
             <div className="min-w-0 text-[11px]">
-              <p><span className="font-semibold">{handle}</span> <span className="text-neutral-400">{t('now')}</span></p>
+              <p><span className="font-semibold">{handle}</span> <span className="text-black/45 dark:text-white/50">{t('now')}</span></p>
               <p className="whitespace-pre-wrap break-words">{replies[0]}</p>
             </div>
           </div>
         )}
-        {replies.length > 1 && <p className="ml-8 text-[10px] text-neutral-400">{t('repliesRotate', { count: replies.length })}</p>}
+        {replies.length > 1 && <p className="ml-8 text-[10px] text-black/45 dark:text-white/50">{t('repliesRotate', { count: replies.length })}</p>}
       </div>
     );
-    footer = <p className="mx-3 mb-2 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-neutral-500">{t('addComment')}</p>;
+    footer = <p className="mx-3 mb-2 rounded-full border border-black/15 px-3 dark:border-white/15 py-1.5 text-[11px] text-black/45 dark:text-white/45">{t('addComment')}</p>;
   } else {
     header = (
       <div className="flex items-center gap-2 px-3 py-2">
@@ -729,7 +729,7 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
       }
     }
     body = <div className="space-y-2.5 px-3 py-3">{steps}</div>;
-    footer = <p className="mx-3 mb-2 rounded-full bg-neutral-800 px-3 py-1.5 text-[11px] text-neutral-500">{t('message')}</p>;
+    footer = <p className="mx-3 mb-2 rounded-full bg-black/[0.05] px-3 dark:bg-white/10 py-1.5 text-[11px] text-black/45 dark:text-white/45">{t('message')}</p>;
   }
 
   return (
