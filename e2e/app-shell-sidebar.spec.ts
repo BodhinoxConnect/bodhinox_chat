@@ -26,6 +26,9 @@ test('one Inbox and one AI entry; the sidebar collapses and stays collapsed', as
   await shot(page, 'sidebar-collapsed');
 
   await page.reload();
+  // The collapse button is now the sidebar's last row (the account menu moved to the top bar), right where the
+  // dev server's floating indicator sits after the reload aborts the page's fetches; it is not part of the page.
+  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
   await expect(page.getByTestId('sidebar-collapse')).toHaveAttribute('aria-expanded', 'false');
   await page.getByTestId('sidebar-collapse').click();
   await expect(page.getByTestId('sidebar-collapse')).toHaveAttribute('aria-expanded', 'true');
