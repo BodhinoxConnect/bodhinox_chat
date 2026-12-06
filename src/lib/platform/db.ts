@@ -50,7 +50,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400, locked_workspace: 409,
   invalid_entitlement_override: 400, invalid_override_expiry: 400,
   provider_subscription_live: 409, paid_until_required: 400, staff_last_super_admin: 409, platform_forbidden: 403,
-  trial_not_extendable: 409,
+  trial_not_extendable: 409, unknown_conversation: 404, invalid_support_message: 400, invalid_support_status: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */

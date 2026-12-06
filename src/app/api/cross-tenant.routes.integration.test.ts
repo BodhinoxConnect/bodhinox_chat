@@ -23,7 +23,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -51,6 +51,10 @@ const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
 const rid = (resource: string) => (b: Ids) => ({ id: b.ids[resource] });
 
 export const CASES: Case[] = [
+  // Khaga Support: another workspace's support thread is not found; nothing is read, written or handed off.
+  { route: 'support/conversations/[id]', method: 'GET', params: extra('supportConversation') },
+  { route: 'support/conversations/[id]', method: 'PATCH', params: extra('supportConversation'), body: () => ({ action: 'handoff' }) },
+  { route: 'support/conversations/[id]/messages', method: 'POST', params: extra('supportConversation'), body: () => ({ message: 'p15 taken over' }) },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },
@@ -436,7 +440,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
-  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts'];
+  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'support_conversations', 'support_messages'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -514,6 +518,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     stockLocation: await one('INSERT INTO stock_locations(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 location ${tag}`, u]),
     // An uncertain send outside any job: "send again" only retires it, nothing is queued or sent.
     reviewIntent: await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [a, `${a}:p15-review:${randomUUID()}`]),
+    supportConversation: await one('INSERT INTO support_conversations(account_id,user_id,subject) VALUES($1,$2,$3)', [a, u, `p15 support ${tag}`]),
   };
 }
 
@@ -628,7 +633,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
-      ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET']];
+      ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'], ['support/conversations', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
@@ -654,7 +659,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     // Positive control: the lists really read A's rows.
     const all = bodies.join('\n');
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
-      savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId };
+      savedFilter: a.extra.savedFilter, form: a.extra.form, support: a.extra.supportConversation, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 

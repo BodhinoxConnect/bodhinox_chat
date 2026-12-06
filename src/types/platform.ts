@@ -523,5 +523,6 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
   'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
-  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable'] as const;
+  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable', 'unknown_conversation', 'invalid_support_message',
+  'invalid_support_status'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];
