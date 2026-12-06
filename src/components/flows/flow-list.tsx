@@ -16,6 +16,7 @@ import {
   Split,
   Folder,
   FolderInput,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   FolderOpen,
@@ -39,6 +40,9 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { RailTip } from "@/components/ui/rail-tip";
+import { ChannelGlyph } from "@/components/inbox/channel-glyph";
+import { PanelIcon } from "@/components/inbox/panel-icon";
+import type { LucideIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -92,7 +96,7 @@ import {
   type StatusFilter,
 } from "@/components/automation/automation-items";
 import { duplicateRule, removeItem, rename, setLive } from "@/components/automation/automation-actions";
-import { ChannelDotMark, KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
+import { KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
 import { RenameDialog } from "@/components/automation/rename-dialog";
 import { itemSentences, TriggerSentence } from "@/components/automation/trigger-sentence";
 import { isEventTriggerType } from "@/lib/events/types";
@@ -697,8 +701,27 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   ];
   // The folder column has its own menus on desktop; on a phone the picked folder is renamed or deleted from More.
   const pickedFolder = foldersOn && canCreate ? folders.find((folder) => folder.id === folderFilter) : undefined;
-  // Desktop: search and New sit at the header's right (see header-slot.tsx); the bar below keeps the filters.
+  // Desktop: New sits at the header's right like the Inbox's New message (see header-slot.tsx).
   const inHeader = headerActions ? "lg:hidden" : undefined;
+  const inTrash = statusFilter === "archived";
+  const channelCount = (value: "all" | Channel) =>
+    items.filter((item) => item.status !== "archived" && itemMatches(item, { kind: kindTab, status: "all", trigger: "all", folder: "all", query: "", channel: value })).length;
+  const pickChannel = (value: "all" | Channel) => {
+    setChannelFilter(value); setFolderFilter("all"); setTriggerFilter("all");
+    if (inTrash) setStatusFilter("all");
+  };
+  const railEntries: RailEntry[] = [
+    { key: "all", label: kind && kind !== "flow" ? pageTitle : tFolders("all"), icon: Layers, count: channelCount("all"),
+      selected: !inTrash && channelFilter === "all" && folderFilter === "all", onPick: () => pickChannel("all") },
+    ...(unified && enabledChannels.length > 1 ? enabledChannels.map((value) => ({
+      key: value, label: tChannelName(value), icon: value, count: channelCount(value),
+      selected: !inTrash && channelFilter === value && folderFilter === "all", onPick: () => pickChannel(value),
+    })) : []),
+    ...(kind === undefined || kind === "flow" ? [{
+      key: "trash", label: tList("trash"), icon: Trash2, count: items.filter((item) => item.status === "archived").length,
+      selected: inTrash, onPick: () => setStatusFilter("archived"),
+    }] : []),
+  ];
   const searchBox = (wide: string) => (
     <div className={cn("relative shrink-0", wide)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -708,7 +731,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         onChange={(e) => setQuery(e.target.value)}
         placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
         aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-        className="h-8 rounded-full border-transparent bg-muted! pl-8 text-[13px] shadow-none focus-visible:bg-card!"
+        className="border-border h-8 rounded-lg bg-muted! pl-8 text-[13px] shadow-none focus-visible:border-primary/50"
       />
     </div>
   );
@@ -717,7 +740,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       canAct={canCreate}
       gateReason={tGate("reasons.createFlows")}
       onClick={() => setCreateOpen(true)}
-      className="h-8 shrink-0 rounded-full px-3.5 text-[13px]"
+      className="h-8 shrink-0 rounded-lg px-3 text-[13px]"
     >
       <Plus className="h-4 w-4" />
       <span className={labelClass}>{kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}</span>
@@ -729,12 +752,26 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
     // then the list filling the page edge to edge and scrolling under its sticky column header.
     <div className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="automation-page">
       <h1 className="sr-only">{pageTitle}</h1>
-      <div className="border-border bg-card/70 flex shrink-0 items-center gap-2 border-b px-4 py-2 sm:px-5">
+      <div className="flex min-h-0 flex-1">
+      {!empty && (
+        <AutomationRail
+          entries={railEntries}
+          folders={foldersOn ? folders : null}
+          folderActive={folderFilter}
+          onPickFolder={(value) => { setFolderFilter(value); if (inTrash) setStatusFilter("all"); }}
+          canEdit={canCreate}
+          onNew={() => setFolderDialog({ mode: "create" })}
+          onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
+          onDelete={(folder) => void deleteFolder(folder)}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
         {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
         {!empty && (
           <>
-            {searchBox(cn("w-44 sm:w-56", inHeader))}
+            {searchBox("w-44 sm:w-60")}
             {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
             {!kind && kindTab !== "all" && (
               <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
@@ -745,7 +782,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
               </button>
             )}
             {unified && enabledChannels.length > 1 && (
-              <div role="group" aria-label={t("channelFilterLabel")} className="flex shrink-0 items-center gap-1" data-testid="channel-filter">
+              <div role="group" aria-label={t("channelFilterLabel")} className="flex shrink-0 items-center gap-1 xl:hidden" data-testid="channel-filter">
                 {(["all", ...enabledChannels] as const).map((value) => (
                   <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); }}
                     label={value === "all" ? t("allChannels") : tChannelName(value)} />
@@ -797,7 +834,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-48">
@@ -826,25 +863,11 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       </div>
       {headerActions && createPortal(
         <>
-          {!empty && searchBox("w-40 xl:w-60")}
           {newButton("sr-only xl:not-sr-only")}
         </>,
         headerActions,
       )}
 
-      <div className="flex min-h-0 flex-1">
-      {foldersOn && !empty && (
-        <FolderColumn
-          folders={folders}
-          active={folderFilter}
-          onPick={setFolderFilter}
-          canEdit={canCreate}
-          onNew={() => setFolderDialog({ mode: "create" })}
-          onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
-          onDelete={(folder) => void deleteFolder(folder)}
-        />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col">
       {empty ? (
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
@@ -867,7 +890,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
             /></div>
           ) : (
             <div>
-              <div className={cn("border-border bg-background/90 sticky top-0 z-10 hidden gap-3.5 border-b px-4 py-2 text-xs font-semibold text-muted-foreground backdrop-blur lg:grid sm:px-5", ROW_GRID)}>
+              <div className={cn("border-border bg-background/90 sticky top-0 z-10 hidden gap-3.5 border-b px-4 py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur lg:grid", ROW_GRID)}>
                 <span>{tRow("nameColumn")}</span>
                 {/* Sequences read as ManyChat's: Messages, Subscribers, Open rate, CTR. */}
                 <span>{kind === "sequence" ? tList("seqColumns.messages") : tList("startsWhen")}</span>
@@ -887,7 +910,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
-              <ul className="divide-y divide-border/60">
+              <ul className="space-y-px px-2 py-1.5">
                 {visibleItems.map((item) => (
                   <AutomationRow
                     key={item.key}
@@ -944,7 +967,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   return list;
 }
 
-const FILTER_SELECT = "w-auto max-w-full rounded-full px-3 text-[13px]";
+const FILTER_SELECT = "w-auto max-w-full rounded-lg px-2.5 text-[13px] font-medium";
 
 /** The status words: Live, Stopped (paused), Draft, Archived (Testing has its own). */
 const STATUS_KEY: Record<Exclude<ItemStatus, "testing">, "live" | "stopped" | "draft" | "archived"> = {
@@ -971,37 +994,57 @@ function StatusPill({ status, label }: { status: ItemStatus; label: string }) {
   );
 }
 
-/** Folders as a slim column beside the list, like ManyChat's folders and the Inbox's views (desktop). */
-function FolderColumn({ folders, active, onPick, canEdit, onNew, onRename, onDelete }: {
-  folders: FolderRow[]; active: FolderFilter; onPick: (value: FolderFilter) => void; canEdit: boolean;
-  onNew: () => void; onRename: (folder: FolderRow) => void; onDelete: (folder: FolderRow) => void;
+/** One of the rail's main rows: every automation, a channel (its badge), or Trash. */
+type RailEntry = { key: string; label: string; icon: LucideIcon | Channel; count?: number; selected: boolean; onPick: () => void };
+
+/**
+ * The automation rail, laid out like the Inbox's folder rail (desktop xl+): every automation, each
+ * channel and Trash, then the channel's folders on one soft card. It folds to icons.
+ */
+function AutomationRail({ entries, folders, folderActive, onPickFolder, canEdit, onNew, onRename, onDelete }: {
+  entries: RailEntry[]; folders: FolderRow[] | null; folderActive: FolderFilter; onPickFolder: (value: FolderFilter) => void;
+  canEdit: boolean; onNew: () => void; onRename: (folder: FolderRow) => void; onDelete: (folder: FolderRow) => void;
 }) {
   const tFolders = useTranslations("Flows.folders");
   const tRow = useTranslations("Flows.listRow");
   const [collapsed, setCollapsed] = useFolderColumnCollapsed();
+  const [foldersOpen, setFoldersOpen] = useState(true);
   const toggle = "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary";
+  const icon = (entry: RailEntry, tinted: boolean) => typeof entry.icon === "string"
+    ? <ChannelGlyph channel={entry.icon} className="size-4" />
+    : <entry.icon className={cn("size-4 shrink-0", !tinted && "text-muted-foreground")} aria-hidden />;
+  const named = (entry: RailEntry) => (entry.count !== undefined ? `${entry.label} (${entry.count})` : entry.label);
+  const pickedFolder = folderActive !== "all";
+
   if (collapsed) {
-    const items = [
-      { key: "all" as FolderFilter, label: tFolders("all"), icon: Layers },
-      ...(folders.length > 0 ? [{ key: "none" as FolderFilter, label: tFolders("noFolder"), icon: FolderOpen }] : []),
-      ...folders.map((folder) => ({ key: folder.id as FolderFilter, label: `${folder.name} (${folder.flow_count})`, icon: Folder })),
-    ];
+    const square = (selected: boolean) => cn(
+      "inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+      selected ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+    );
     return (
-      // Folded: every folder stays one click away as an icon, its name in the tooltip.
-      <nav aria-label={tFolders("filterLabel")} data-folder-rail="collapsed" className="border-border hidden w-11 shrink-0 flex-col items-center border-r py-2 xl:flex">
-        <ul className="slim-scroll flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
-          {items.map((item) => (
-            <li key={item.key}>
-              <RailTip label={item.label}>
-                <button type="button" aria-pressed={active === item.key} aria-label={item.label} onClick={() => onPick(item.key)}
-                  className={cn("inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-                    active === item.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-                  <item.icon className="size-4" aria-hidden />
+      // Folded: the main rows stay one click away as icons, the name in the tooltip.
+      <nav aria-label={tFolders("railLabel")} data-folder-rail="collapsed" className="border-border bg-card hidden w-11 shrink-0 flex-col items-center border-r py-2 xl:flex">
+        <ul className="flex w-full shrink-0 flex-col items-center gap-1">
+          {entries.map((entry) => (
+            <li key={entry.key}>
+              <RailTip label={named(entry)}>
+                <button type="button" aria-pressed={entry.selected} aria-label={named(entry)} onClick={entry.onPick} className={square(entry.selected)}>
+                  {icon(entry, true)}
                 </button>
               </RailTip>
             </li>
           ))}
         </ul>
+        {folders && (
+          <div className="border-border mt-2 flex w-full shrink-0 justify-center border-t pt-2">
+            <RailTip label={tFolders("filterLabel")}>
+              <button type="button" aria-label={tFolders("filterLabel")} onClick={() => { setFoldersOpen(true); setCollapsed(false); }} className={square(pickedFolder)}>
+                <Folder className="size-4" aria-hidden />
+              </button>
+            </RailTip>
+          </div>
+        )}
+        <div className="min-h-0 flex-1" />
         <RailTip label={tFolders("railExpand")}>
           <button type="button" onClick={() => setCollapsed(false)} aria-label={tFolders("railExpand")} className={toggle}>
             <ChevronsRight className="size-4" aria-hidden />
@@ -1010,65 +1053,87 @@ function FolderColumn({ folders, active, onPick, canEdit, onNew, onRename, onDel
       </nav>
     );
   }
-  const row = (isActive: boolean) => cn(
-    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-    isActive ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+
+  // Rows read like the Inbox's: a soft grey pick on the plain list, a white card pick inside the folder group.
+  const row = (selected: boolean) => cn(
+    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+    selected
+      ? "bg-muted font-semibold text-foreground [[data-rail-group]_&]:bg-card [[data-rail-group]_&]:shadow-sm"
+      : "text-foreground/85 hover:bg-muted/60 [[data-rail-group]_&]:hover:bg-card/70",
   );
   return (
-    <nav aria-label={tFolders("filterLabel")} data-folder-rail="" className="border-border hidden w-[212px] shrink-0 flex-col border-r xl:flex">
-      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3">
-      <div className="mb-1 flex items-center justify-between pl-2.5">
-        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{tFolders("filterLabel")}</span>
-        {canEdit && (
-          <button type="button" onClick={onNew} aria-label={tFolders("new")} title={tFolders("new")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-      <ul className="flex flex-col gap-0.5">
-        <li>
-          <button type="button" aria-pressed={active === "all"} onClick={() => onPick("all")} className={row(active === "all")}>
-            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{tFolders("all")}</span>
-          </button>
-        </li>
-        {folders.length > 0 && (
-          <li>
-            <button type="button" aria-pressed={active === "none"} onClick={() => onPick("none")} className={row(active === "none")}>
-              <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{tFolders("noFolder")}</span>
-            </button>
-          </li>
-        )}
-        {folders.map((folder) => (
-          <li key={folder.id} className="group/folder relative">
-            <button type="button" aria-pressed={active === folder.id} onClick={() => onPick(folder.id)} className={cn(row(active === folder.id), canEdit && "pr-8")}>
-              <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-              <span className={cn("tabular-nums text-[12px] opacity-70", canEdit && "group-hover/folder:opacity-0 group-focus-within/folder:opacity-0")}>{folder.flow_count}</span>
-            </button>
-            {canEdit && (
-              <DropdownMenu>
-                <DropdownMenuTrigger aria-label={`${tRow("actions")}: ${folder.name}`}
-                  className="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/folder:opacity-100 data-[popup-open]:opacity-100">
-                  <MoreHorizontal className="h-3.5 w-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onClick={() => onRename(folder)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                    {tFolders("rename")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onClick={() => onDelete(folder)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {tFolders("delete")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+    <nav aria-label={tFolders("railLabel")} data-folder-rail="" className="border-border bg-card hidden w-[212px] shrink-0 flex-col border-r xl:flex">
+      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-2">
+        <ul className="space-y-px">
+          {entries.map((entry) => (
+            <li key={entry.key}>
+              <button type="button" aria-pressed={entry.selected} onClick={entry.onPick} className={row(entry.selected)} data-rail-entry={entry.key}>
+                {icon(entry, false)}
+                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                {entry.count !== undefined && <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{entry.count}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {folders && (
+          <div data-rail-group="" className="bg-muted/50 mt-3 rounded-xl p-1">
+            <div className="relative">
+              <button type="button" aria-expanded={foldersOpen} onClick={() => setFoldersOpen(!foldersOpen)}
+                className={cn("hover:bg-card flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                  canEdit && "pr-8", !foldersOpen && pickedFolder ? "text-primary font-semibold" : "text-foreground/85")}>
+                <PanelIcon icon={Folder} tone="amber" />
+                <span className="min-w-0 flex-1 truncate text-left">{tFolders("filterLabel")}</span>
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{folders.length}</span>
+                <ChevronDown className={cn("text-muted-foreground size-3.5 shrink-0 transition-transform duration-150", !foldersOpen && "-rotate-90")} aria-hidden />
+              </button>
+              {canEdit && (
+                <RailTip label={tFolders("new")}>
+                  <button type="button" onClick={() => { setFoldersOpen(true); onNew(); }} aria-label={tFolders("new")}
+                    className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary">
+                    <Plus className="size-3.5" aria-hidden />
+                  </button>
+                </RailTip>
+              )}
+            </div>
+            {foldersOpen && folders.length > 0 && (
+              <ul className="space-y-px pb-1 pl-2">
+                <li>
+                  <button type="button" aria-pressed={folderActive === "none"} onClick={() => onPickFolder("none")} className={row(folderActive === "none")}>
+                    <FolderOpen className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{tFolders("noFolder")}</span>
+                  </button>
+                </li>
+                {folders.map((folder) => (
+                  <li key={folder.id} className="group/folder relative">
+                    <button type="button" aria-pressed={folderActive === folder.id} onClick={() => onPickFolder(folder.id)} className={cn(row(folderActive === folder.id), canEdit && "pr-8")}>
+                      <Folder className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                      <span className={cn("text-muted-foreground shrink-0 text-xs tabular-nums", canEdit && "group-hover/folder:invisible group-focus-within/folder:invisible")}>{folder.flow_count}</span>
+                    </button>
+                    {canEdit && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label={`${tRow("actions")}: ${folder.name}`}
+                          className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-card hover:text-foreground focus-visible:opacity-100 group-hover/folder:opacity-100 data-[popup-open]:opacity-100">
+                          <MoreHorizontal className="size-3.5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem onClick={() => onRename(folder)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            {tFolders("rename")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onClick={() => onDelete(folder)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {tFolders("delete")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
-          </li>
-        ))}
-      </ul>
+          </div>
+        )}
       </div>
       <div className="border-border flex shrink-0 justify-end border-t px-2 py-1.5">
         <button type="button" onClick={() => setCollapsed(true)} aria-label={tFolders("railCollapse")} title={tFolders("railCollapse")} className={toggle}>
@@ -1112,8 +1177,8 @@ function FolderChip({ active, onClick, label, count, icon = false }: {
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-        active ? "border-transparent bg-primary/10 font-semibold text-primary" : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+        active ? "border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15" : "border-border text-foreground hover:bg-muted",
       )}
     >
       {icon && <Folder className="h-3 w-3" aria-hidden />}
@@ -1148,12 +1213,13 @@ function EmptyState({
   );
 }
 
-/** A channel mark: the WhatsApp or Instagram dot, named for screen readers. */
+/** A channel mark: the WhatsApp or Instagram badge on the row's tile, named for screen readers. */
 function ChannelDot({ channel }: { channel: Channel }) {
   const tChannelName = useTranslations("Inbox.channel");
   return (
-    <span role="img" aria-label={tChannelName(channel)} title={tChannelName(channel)} data-flow-channel={channel} className="inline-flex">
-      <ChannelDotMark channel={channel} />
+    <span role="img" aria-label={tChannelName(channel)} title={tChannelName(channel)} data-flow-channel={channel}
+      className="ring-background absolute -right-1 -bottom-1 inline-flex rounded-full ring-2">
+      <ChannelGlyph channel={channel} className="size-4" />
     </span>
   );
 }
@@ -1230,18 +1296,19 @@ function AutomationRow({
   );
   return (
     <li
-      className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 px-4 py-3 transition-colors duration-150 hover:bg-muted/50", ROW_GRID)}
+      className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60", ROW_GRID)}
       data-flow-row={item.kind === "flow" ? item.id : undefined}
       data-automation-row={item.key}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" title={kindLabel}>
+        {/* Like an Inbox avatar: the kind in a round tile, the channel's badge at its corner. */}
+        <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" title={kindLabel}>
           <KindIcon className="h-4 w-4" aria-hidden />
           <span className="sr-only">{kindLabel}</span>
+          {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
             <button type="button" onClick={onOpen} title={creatorName ?? undefined}
               className="min-w-0 truncate rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
               {item.name}

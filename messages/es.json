@@ -4831,6 +4831,7 @@
       "needsPayments": "Conecta un proveedor de pagos para añadir un botón de compra."
     },
     "folders": {
+      "railLabel": "Vistas de automatización",
       "railCollapse": "Contraer carpetas",
       "railExpand": "Expandir carpetas",
       "all": "Todas las automatizaciones",
