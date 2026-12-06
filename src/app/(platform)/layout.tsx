@@ -17,6 +17,7 @@ import { ConsoleShell, type ConsoleNavKey } from './_components/console-shell';
 import { PlatformGate } from './_components/platform-gate';
 import { PlatformRoleProvider } from './_components/platform-role';
 import { PlatformSessionRefresh } from './_components/platform-session-refresh';
+import { PlatformStepUp } from './_components/platform-step-up';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,10 +32,15 @@ const NAV: [ConsoleNavKey, PlatformPermission][] = [
   ['tenants', 'read'],
   ['plans', 'plans'],
   ['billing', 'billing'],
+  ['aiUsage', 'ai_usage'],
+  ['aiPrices', 'ai_usage'],
   ['health', 'health'],
+  ['supportInbox', 'support'],
   ['support', 'support'],
   ['audit', 'read'],
   ['team', 'team'],
+  ['announcements', 'announcements'],
+  ['ai', 'ai_settings'],
   ['demo', 'demo'],
 ];
 
@@ -51,6 +57,8 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   return (
     <ConsoleShell allowed={allowed} email={access.admin.email} role={access.admin.role}>
       <PlatformRoleProvider role={access.admin.role}>{children}</PlatformRoleProvider>
+      {/* Asks for a code when the session's MFA confirmation ages out mid-visit, then retries the call. */}
+      <PlatformStepUp />
     </ConsoleShell>
   );
 }

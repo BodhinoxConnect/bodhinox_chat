@@ -29,10 +29,12 @@ import { recordBillingNotice, type NoticeValues } from './billing-notify';
 import { applyPlanLimits } from './downgrade';
 import { GstError, sellerStateCode } from './gst';
 import { InvoiceConfigError, issueInvoice } from './invoices';
+import { trialChargeStart, trialDaysWithPayment } from './new-workspace-plan';
 import {
   applySnapshot,
   changeTiming,
   grantsPlan,
+  periodRenewed,
   needsReconcile,
   sweepTransition,
   switchesPlanLimits,
@@ -137,6 +139,18 @@ async function planName(tx: TenantTransaction, planId: string): Promise<string> 
   return rows[0]?.name ?? planId;
 }
 
+/**
+ * When a checkout's first charge should happen because of the workspace's no-card trial (see
+ * new-workspace-plan trialChargeStart), or null. The trial's dates come only from billing_trials,
+ * through a definer that answers for the caller's own tenant scope.
+ */
+async function trialWindow(tx: TenantTransaction, accountId: string): Promise<{ startedAt: Date; endsAt: Date } | null> {
+  const rows = await tx.$queryRaw<{ started_at: Date; ends_at: Date }[]>`SELECT started_at, ends_at FROM billing_trial_window(${accountId}::uuid)`;
+  return rows[0] ? { startedAt: rows[0].started_at, endsAt: rows[0].ends_at } : null;
+}
+const trialExtensionEnd = async (tx: TenantTransaction, accountId: string, now: Date) =>
+  trialChargeStart(await trialWindow(tx, accountId), trialDaysWithPayment(), now);
+
 const isoDay = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : 'none');
 
 /**
@@ -163,18 +177,27 @@ async function pinPlanVersion(tx: TenantTransaction, accountId: string, prev: Su
  * workspace is brought within the new limits in the same transaction: what does
  * not fit is archived (the admin's saved choice, else the most recently used
  * stay), never deleted, and archived items come back when there is room.
+ * This is the one place a renewed period is recorded: recurring add-ons that ended
+ * with the old period are queued for the new one here (charged after commit by
+ * chargeAddonRenewals).
  */
 async function commitTransition(tx: TenantTransaction, accountId: string, t: Transition, now: Date): Promise<void> {
   const prev = await readSubscription(tx, accountId);
   await writeSubscription(tx, accountId, t.next);
   await pinPlanVersion(tx, accountId, prev, t.next);
   if (switchesPlanLimits(prev, t.next)) await applyPlanLimits(tx, accountId);
+  // Loaded lazily, like the sweep's: addons.ts imports reconciliation.ts.
+  if (prev && periodRenewed(prev, t.next)) await (await import('./addons')).queueAddonRenewals(tx, accountId, prev, t.next);
   if (!t.notices.length) return;
   const plan = await planName(tx, t.next.planId);
   for (const notice of t.notices) {
-    const anchor = notice === 'grace_started' || notice === 'grace_ending' ? t.next.graceEndsAt
+    const grace = notice === 'grace_started' || notice === 'grace_ending';
+    const trial = notice === 'trial_ending' || notice === 'trial_ended';
+    const anchor = grace ? t.next.graceEndsAt : trial ? t.next.trialEndsAt
       : notice === 'suspended' ? t.next.suspendedAt : (t.next.currentPeriodEnd ?? now);
-    const values: NoticeValues = { plan, date: (notice === 'grace_started' || notice === 'grace_ending' ? t.next.graceEndsAt : t.next.currentPeriodEnd)?.toISOString() ?? null };
+    const values: NoticeValues = { plan, date: (grace ? t.next.graceEndsAt : trial ? t.next.trialEndsAt : t.next.currentPeriodEnd)?.toISOString() ?? null };
+    // A no-card trial that a payment method would still extend says so.
+    if (trial && !t.next.providerSubscriptionId && await trialExtensionEnd(tx, accountId, now)) values.days = trialDaysWithPayment();
     await recordBillingNotice(tx, accountId, notice, `${notice}:${t.next.providerSubscriptionId ?? 'none'}:${isoDay(anchor)}`, values);
   }
 }
@@ -197,6 +220,12 @@ export interface SubscriptionView {
   managed: boolean;
 }
 
+/** A checkout now would start the subscription (first charge) at endsAt: the no-card trial extended to `days` days in total. */
+export interface TrialExtensionView {
+  endsAt: string;
+  days: number;
+}
+
 export interface PendingChange {
   kind: 'checkout' | 'change_plan' | 'cancel';
   status: 'pending' | 'unknown' | 'created';
@@ -207,7 +236,9 @@ export interface PendingChange {
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** The workspace's subscription (any member) and, for admins, provider calls still being confirmed. */
-export async function getBillingOverview(tx: TenantTransaction, accountId: string, isAdmin: boolean): Promise<{ subscription: SubscriptionView | null; pending: PendingChange[] }> {
+export async function getBillingOverview(tx: TenantTransaction, accountId: string, isAdmin: boolean, now: Date = new Date()): Promise<{
+  subscription: SubscriptionView | null; pending: PendingChange[]; trialExtension: TrialExtensionView | null;
+}> {
   const rows = await tx.$queryRaw<(SubDbRow & { plan_name: string })[]>`
     SELECT s.plan_id, s.status, s."interval", s.provider, s.provider_customer_id, s.provider_subscription_id, s.trial_ends_at,
       s.current_period_start, s.current_period_end, s.cancel_at_period_end, s.scheduled_plan, s.grace_ends_at, s.suspended_at, p.name AS plan_name
@@ -223,7 +254,10 @@ export async function getBillingOverview(tx: TenantTransaction, accountId: strin
     WHERE account_id=${accountId}::uuid AND (status IN ('pending','unknown')
       OR (kind='checkout' AND status='created' AND created_at > now() - interval '24 hours'))
     ORDER BY created_at DESC LIMIT 5` : [];
-  return { subscription, pending };
+  const live = !!r?.provider_subscription_id && LIVE.has(r.status);
+  const extendedEnd = live ? null : await trialExtensionEnd(tx, accountId, now);
+  const trialExtension = extendedEnd ? { endsAt: extendedEnd.toISOString(), days: trialDaysWithPayment() } : null;
+  return { subscription, pending, trialExtension };
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +297,7 @@ export async function startCheckout(
   if (!price) throw new BillingError('plan_unavailable', 400);
 
   type Pre = { reuse: Intent; profile: { legal_name: string; email: string } } | { pending: true }
-    | { intentId: string; profile: { legal_name: string; email: string; gstin: string | null }; customerId: string | null; firstSubscription: boolean };
+    | { intentId: string; profile: { legal_name: string; email: string; gstin: string | null }; customerId: string | null; firstSubscription: boolean; startAt: Date | null };
   const pre: Pre = await worker(input.accountId, async (tx) => {
     await lockAccount(tx, input.accountId);
     const current = await readSubscription(tx, input.accountId);
@@ -271,11 +305,17 @@ export async function startCheckout(
     const profiles = await tx.$queryRaw<{ legal_name: string; email: string; gstin: string | null }[]>`
       SELECT legal_name, email, gstin FROM billing_profiles WHERE account_id=${input.accountId}::uuid`;
     if (!profiles[0]) throw new BillingError('profile_required', 409);
+    // A checkout from a no-card trial starts (first charge) at the trial's start + the with-payment days.
+    const window = await trialWindow(tx, input.accountId);
+    const paymentDays = trialDaysWithPayment();
+    const startAt = trialChargeStart(window, paymentDays, now);
     const open = await tx.$queryRaw<Intent[]>`
       SELECT id, kind, status, plan, "interval", at, provider_subscription_id, provider_customer_id, short_url, created_at, provider_plan_id FROM billing_intents
       WHERE account_id=${input.accountId}::uuid AND kind='checkout' AND status IN ('pending','unknown','created') ORDER BY created_at DESC`;
     const reuse = open.find((i) => i.status === 'created' && i.plan === input.plan && i.interval === input.interval
-      && i.provider_plan_id === price.providerPlanId && i.provider_subscription_id && now.getTime() - i.created_at.getTime() < CHECKOUT_REUSE_MS);
+      && i.provider_plan_id === price.providerPlanId && i.provider_subscription_id && now.getTime() - i.created_at.getTime() < CHECKOUT_REUSE_MS
+      // Only while it would still be created the same way (a deferred first charge must not have become due).
+      && (startAt === null) === (trialChargeStart(window, paymentDays, i.created_at) === null));
     if (reuse) return { reuse, profile: profiles[0] };
     // An attempt whose answer was lost is reconciled by the sweep, never repeated.
     if (open.some((i) => i.status === 'pending' || i.status === 'unknown')) return { pending: true as const };
@@ -286,7 +326,10 @@ export async function startCheckout(
       VALUES (${input.accountId}::uuid, 'checkout', ${input.plan}, ${input.interval}, 'razorpay', ${current?.providerCustomerId ?? null},
         ${price.providerPlanId}, ${input.userId}::uuid)
       RETURNING id`;
-    return { intentId: inserted[0].id, profile: profiles[0], customerId: current?.providerCustomerId ?? null, firstSubscription: !current?.providerSubscriptionId };
+    // A workspace that already had a no-card trial (trial_ends_at on a provider-less row) gets no second one at the
+    // provider (BILLING_TRIAL_DAYS); its first charge is deferred to the with-payment trial end instead (startAt).
+    return { intentId: inserted[0].id, profile: profiles[0], customerId: current?.providerCustomerId ?? null,
+      firstSubscription: !current?.providerSubscriptionId && !current?.trialEndsAt, startAt };
   });
   if ('pending' in pre) return { state: 'pending' };
   if ('reuse' in pre)
@@ -311,7 +354,7 @@ export async function startCheckout(
   const created = await provider.createSubscription({
     planId: price.providerPlanId,
     customerId,
-    trialDays: pre.firstSubscription ? trialDays() : 0,
+    ...(pre.startAt ? { startAt: pre.startAt } : { trialDays: pre.firstSubscription ? trialDays() : 0 }),
     notes: { account_id: input.accountId, intent_id: pre.intentId, plan: input.plan, interval: input.interval },
   });
   if (created.outcome === 'rejected') {
@@ -680,6 +723,8 @@ export async function handleBillingEventJob(payload: Record<string, unknown>, pr
   }
   await markEvent(id, target.accountId, reconcile ?? null, reconcile && reconcileItem !== false ? reason ?? 'unmapped_plan' : null,
     reason === 'charge_unapplied' ? event : null);
+  // Add-on renewals this event queued (a renewed period); the sweep charges any left over.
+  await (await import('./addons')).chargeAddonRenewals(target.accountId, provider);
 }
 
 // ---------------------------------------------------------------------------
@@ -769,6 +814,8 @@ export async function runLifecycleSweep(accountId: string, provider: BillingProv
       const sub = await provider.fetchSubscription(before.providerSubscriptionId);
       if (sub.outcome === 'ok') await applyProviderState(accountId, sub.value, { now });
     }
+    // Renewals queued but not yet sent (a job that stopped after its transaction committed).
+    await (await import('./addons')).chargeAddonRenewals(accountId, provider);
   }
   await worker(accountId, async (tx) => {
     await lockAccount(tx, accountId);

@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -38,7 +39,7 @@ import {
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { NumbersList } from './numbers/numbers-list';
-import { EmbeddedSignupButton } from './numbers/embedded-signup-button';
+import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
 import { numberLabel, useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
@@ -83,6 +84,7 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
@@ -641,7 +643,7 @@ export function WhatsAppConfig() {
       <div className="grid grid-cols-1 gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
         {/* Main config form */}
         <div className="space-y-6">
-          {canEditSettings && <div className="flex justify-end"><EmbeddedSignupButton canEdit onConnected={() => void reloadNumbers()} /></div>}
+          {canEditSettings && <div className="flex justify-end"><WhatsAppConnectChooser onConnected={() => void reloadNumbers()} onAddManually={startAdding} /></div>}
           {/* Every connected number; picks which one the form below edits. */}
           {(numbers.length > 0 || adding) && (
             <NumbersList
@@ -806,7 +808,7 @@ export function WhatsAppConfig() {
                     dangerouslySetInnerHTML={{
                       __html: t('subscribedSince', {
                         date: config.registered_at
-                          ? new Date(config.registered_at).toLocaleString()
+                          ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' })
                           : t('unknownDate'),
                       }),
                     }}

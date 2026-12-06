@@ -49,15 +49,6 @@ export function isWithinTimeWindow(
   return f <= t ? mins >= f && mins < t : mins >= f || mins < t;
 }
 
-export function browserTimeZone(): string {
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return isValidTimeZone(zone) ? zone : LEGACY_CONDITION_TIMEZONE;
-  } catch {
-    return LEGACY_CONDITION_TIMEZONE;
-  }
-}
-
 export function listTimeZones(current?: string): string[] {
   const supported =
     typeof Intl.supportedValuesOf === 'function'

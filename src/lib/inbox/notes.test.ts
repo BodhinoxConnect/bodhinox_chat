@@ -45,11 +45,12 @@ function fakeTx(state: { members?: string[]; noteAuthor?: string; conversation?:
   const run = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.join('?').replace(/\s+/g, ' ');
     statements.push({ sql, values });
-    if (/FROM conversations/.test(sql)) return state.conversation === false ? [] : [{ id: CONV, contact_id: CONTACT }];
+    // The recipients query (it also checks the conversation's channel per member).
     if (/FROM account_memberships m/.test(sql)) {
       const ids = values.find(Array.isArray) as string[];
       return ids.filter((id) => members.includes(id)).map((user_id) => ({ user_id, in_app: true, email: false }));
     }
+    if (/FROM conversations/.test(sql)) return state.conversation === false ? [] : [{ id: CONV, contact_id: CONTACT }];
     if (/FROM account_memberships/.test(sql)) {
       const ids = values.find(Array.isArray) as string[];
       return ids.filter((id) => members.includes(id)).map((user_id) => ({ user_id }));

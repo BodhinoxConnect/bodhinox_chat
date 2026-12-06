@@ -2510,6 +2510,8 @@
       "toastDeleted": "Broadcast deleted",
       "resumeTitle": "Some recipients need another attempt",
       "resumeStalledTitle": "This campaign stopped part-way",
+      "heldPlanTitle": "Held: your plan does not include campaigns",
+      "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
       "resumePending": "Resume sending ({count})",
@@ -3647,7 +3649,7 @@
         "aiReplyAnsweredNext": "When answered, go to",
         "aiReplyHandoffNext": "When it hands off, go to",
         "aiReplyHandoffHelp": "The step hands off when the AI is not confident, cannot answer, the customer asks for a person, or AI is unavailable. Unanswered questions appear in the AI agent’s list.",
-        "aiReplyWindowHelp": "Replies are sent from this conversation’s number, only within 24 hours of the customer’s last message, and count towards your plan’s AI messages.",
+        "aiReplyWindowHelp": "Replies are sent from this conversation’s number, only within 24 hours of the customer’s last message, and count towards your plan’s AI credits.",
         "conversionEventName": "Event",
         "conversionValueVar": "Value from variable (optional)",
         "conversionValueVarHelp": "A number such as 499.00, sent with the currency. Set both or neither. If the variable is empty or not a number when the step runs, the event is sent without a value.",
@@ -4335,7 +4337,8 @@
       "needsMessageAccess": "Customers need “Allow access to messages” turned on in Instagram, or these triggers do not run.",
       "defaultReply": {
         "help": "Runs when a message starts no other flow and no flow is waiting for a reply.",
-        "oneOnly": "Only one default reply can be live per channel."
+        "oneOnly": "Only one default reply can be live per channel.",
+        "accountHelp": "A reply for one account is used for that account instead of the one for all accounts."
       },
       "igComment": {
         "help": "Starts when someone comments on your post.",
@@ -5042,7 +5045,25 @@
       "maskFailed": "Failed to update phone masking",
       "maskMenuOff": "Mask phone numbers",
       "maskMenuOn": "Show full phone numbers",
-      "memberActions": "More actions for {name}"
+      "memberActions": "More actions for {name}",
+      "channels": {
+        "menu": "Channels",
+        "title": "Channels for {name}",
+        "description": "Limits which chats this member can see and answer. Contacts, campaigns, flows and settings are not limited.",
+        "all": "All channels",
+        "selected": "Selected",
+        "modeLabel": "Channel access",
+        "whatsapp": "WhatsApp numbers",
+        "instagram": "Instagram accounts",
+        "noneWarning": "No channels selected: this member won't see any chats.",
+        "planLocked": "Choosing channels per member is not in your plan. Existing choices stay in place.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "savedToast": "Channels updated for {name}",
+        "saveFailed": "Couldn't update channels",
+        "badge": "{count, plural, one {# channel} other {# channels}}",
+        "badgeNone": "No channels"
+      }
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -5680,10 +5701,6 @@
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
-      "embeddingsKey": "Embeddings key",
-      "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
-      "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
-      "sameKeyText": " — can be the same key as above",
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
       "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
@@ -5705,11 +5722,6 @@
       "removeSuccess": "AI configuration removed.",
       "removeFailed": "Failed to remove.",
       "providerOpenAiCompatible": "OpenAI-compatible API",
-      "freeModels": "Free models",
-      "automaticFreeModel": "Automatic free model (OpenRouter)",
-      "loadingFreeModels": "Loading available free models…",
-      "freeModelsUnavailable": "The model list is unavailable. You can still use openrouter/free or enter a current :free model ID above.",
-      "openRouterHint": "These choices use free models. Manual model IDs may have a price. Free models have rate and daily limits and may be temporarily unavailable. Your key is encrypted in account settings, never stored in source code.",
       "baseUrl": "Base URL",
       "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
       "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
@@ -5734,7 +5746,28 @@
       "hideKey": "Hide key",
       "repliesTitle": "Replies",
       "advanced": "Advanced",
-      "advancedTitle": "Model, keys and limits"
+      "advancedTitle": "Model, keys and limits",
+      "setup": {
+        "choiceTitle": "How AI answers",
+        "managedTitle": "Bodhinox AI",
+        "managedBadge": "Included in your plan",
+        "managedBody": "Nothing to set up. Each AI reply uses your plan's AI credits.",
+        "managedCredits": "{count, plural, one {# AI credit} other {# AI credits}} a month on your plan",
+        "managedCreditsUnlimited": "Your plan has no monthly limit on AI credits",
+        "managedUnavailable": "Bodhinox AI isn't available yet. Use your own provider for now, or try again later.",
+        "managedNoPlan": "Your plan doesn't include AI replies. Upgrade your plan to use Bodhinox AI.",
+        "ownTitle": "Use my own provider",
+        "ownBody": "OpenAI, Anthropic, Gemini, OpenRouter or another provider, with your own key. Uses no AI credits; your provider bills you.",
+        "privacyManaged": "To write replies, customer messages are sent to {provider}, which processes them for Bodhinox as a sub-processor.",
+        "privacyOwn": "To write replies, customer messages are sent to the provider you choose, under your own account with them.",
+        "providerNames": {
+          "anthropic": "Anthropic",
+          "openai": "OpenAI",
+          "openai_compatible": "Bodhinox's AI provider"
+        },
+        "helpersTitle": "Helpers",
+        "helpersFooter": "Help for your team inside the inbox. The AI never sends these to customers on its own."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -5749,8 +5782,8 @@
       "reindexFailed": "Reindex failed.",
       "title": "Knowledge base",
       "description": "Add FAQs, policies, or product details. The assistant retrieves the relevant pieces when drafting and auto-replying, so it can answer instead of handing off.{searchType}",
-      "semanticSearchOn": " Semantic search is on (embeddings key set).",
-      "keywordSearchOn": " Using keyword search — add an embeddings key above for semantic search.",
+      "semanticSearchOn": " AI search is on.",
+      "keywordSearchOn": " Using keyword search for now.",
       "noDocs": "No documents yet.",
       "connectionHint": "Saved knowledge is used automatically with your selected model in Playground, Inbox drafts, and AI auto-replies. Playground shows how many excerpts were retrieved. This supplies reference information; it does not retrain the model.",
       "editDocTitle": "Title",
@@ -5873,6 +5906,13 @@
       "unlimited": "Unlimited",
       "upgradeHint": "To change your plan, contact Bodhinox support. Self-serve billing is coming soon.",
       "features": {
+        "broadcasts": "Campaigns",
+        "ai_assistant": "AI replies and AI agents",
+        "meta_ads": "Meta ads",
+        "api_access": "API keys and webhooks",
+        "advanced_reports": "Team and campaign reports",
+        "member_channel_access": "Per-member channel access",
+        "audit_log": "Audit log",
         "campaign_scheduling": "Scheduled campaigns",
         "contact_export": "Contact export",
         "api_campaigns": "API campaigns",
@@ -5892,16 +5932,27 @@
         "campaign_recipients": "Recipients per campaign",
         "active_flows": "Active flows",
         "active_automations": "Active automations",
-        "ai_messages": "AI replies this month",
+        "ai_messages": "AI credits this month",
         "monthly_active_contacts": "Active contacts this month",
         "storage_bytes": "Media storage (bytes)",
+        "knowledge_base_bytes": "AI knowledge base size",
         "whatsapp_numbers": "WhatsApp numbers",
         "appointment_staff": "Practitioners",
         "instagram_accounts": "Instagram accounts",
         "ai_tokens_monthly": "AI tokens this month",
         "contacts": "Contacts",
         "integrations": "Connected integrations",
-        "messages_monthly": "Messages sent this month"
+        "messages_monthly": "Messages sent this month",
+        "sequences": "Sequences",
+        "pipelines": "Sales pipelines",
+        "appointment_locations": "Appointment locations",
+        "custom_fields": "Custom contact fields",
+        "whatsapp_forms": "WhatsApp forms",
+        "products": "Catalogue products",
+        "ai_agents": "AI agents",
+        "knowledge_sources": "AI knowledge sources",
+        "knowledge_file_bytes": "Largest knowledge file",
+        "ai_context_tokens": "AI context per reply (tokens)"
       },
       "loadFailed": "Could not load your plan",
       "retry": "Retry",
@@ -5913,19 +5964,22 @@
         "how": {
           "hard": "When a limit is reached, new additions stop. Everything you already have keeps working.",
           "inbound": "Customers who message you are always added as contacts, even past the contacts limit. Only contacts you add, import or create through the API count against it.",
-          "monthly": "Monthly limits reset on the 1st of each month (India time). AI add-on packs raise the AI reply limit.",
+          "monthly": "Monthly limits reset on the 1st of each month (India time). An AI reply uses 1 AI credit; a helper action (a summary, suggestion, draft or translation) uses a quarter of a credit. Past the plan's credits, AI packs are used, oldest first; unused pack credits carry over until they expire 90 days after purchase.",
           "warnings": "Owners and admins are notified when a limit reaches 80% and 100%. The monthly message and active-contact limits stop new campaigns and scheduled sends; replies to customers are never blocked.",
           "expiry": "If your plan expires or is cancelled, extra lists, segments, flows and automations are archived, never deleted."
         }
       },
       "upgradeHintBilling": "Choose or change your plan under Billing below.",
+      "adjusted": "Adjusted by Bodhinox for this workspace",
       "policies": {
         "hard": "New additions stop at the limit",
         "hard_inbound_exempt": "Manual and imported additions stop at the limit; customers who write in are always added",
         "hard_addon": "Stops at the limit; add-on packs raise it",
         "hard_per_campaign": "Checked for each campaign",
         "hard_campaign": "Stops new campaigns at the limit; replies to customers are never blocked",
-        "soft": "For information only; never blocks"
+        "soft": "For information only; never blocks",
+        "hard_per_file": "Checked for each file; a larger file is refused",
+        "per_reply": "How much knowledge and conversation one AI reply reads; never blocks"
       }
     },
     "iceBreakers": {
@@ -5959,7 +6013,6 @@
       "defaultNumber": "Default number"
     },
     "embeddedSignup": {
-      "button": "Connect with Facebook",
       "connected": "{name} is connected.",
       "failed": "Could not connect the number. Try again.",
       "cancelled": "Facebook signup was cancelled.",
@@ -6315,19 +6368,27 @@
     },
     "addOns": {
       "title": "Add-ons",
-      "description": "Add more AI messages, team seats or WhatsApp numbers on top of your plan. Charged on your next invoice, plus GST.",
+      "description": "Add more AI credits, team seats, WhatsApp numbers, Instagram accounts, practitioners or media storage on top of your plan. Charged on your next invoice, plus GST.",
       "notConfigured": "Add-ons are not available yet.",
       "loadFailed": "Could not load add-ons",
       "retry": "Retry",
       "kinds": {
-        "ai_messages": "{count, plural, one {# AI message} other {# AI messages}}",
+        "ai_messages": "{count, plural, one {# AI credit} other {# AI credits}}",
         "extra_seats": "{count, plural, one {# team seat} other {# team seats}}",
-        "extra_numbers": "{count, plural, one {# WhatsApp number} other {# WhatsApp numbers}}"
+        "extra_numbers": "{count, plural, one {# WhatsApp number} other {# WhatsApp numbers}}",
+        "extra_instagram_accounts": "{count, plural, one {# Instagram account} other {# Instagram accounts}}",
+        "extra_staff": "{count, plural, one {# practitioner} other {# practitioners}}",
+        "extra_storage": "{size} of media storage"
       },
       "perPack": "{price} per pack + GST",
+      "perMonth": "{price} per month + GST",
+      "perQuarter": "{price} per quarter + GST",
+      "perYear": "{price} per year + GST",
+      "validDays": "valid {days} days",
+      "creditsLeft": "{count, plural, one {# credit left} other {# credits left}}",
       "packs": "Packs",
       "buy": "Buy for {price}",
-      "coverage": "AI messages last until the end of this month (India time); seats and numbers until the end of your billing period. Add-ons do not renew on their own.",
+      "coverage": "AI credit packs are valid for 90 days from purchase and do not renew; they are used after your plan's monthly credits, oldest first. Everything else renews with your plan until you cancel it; the first charge covers the rest of the current billing period at the full period price.",
       "empty": "No add-ons yet.",
       "status": {
         "pending": "Confirming",
@@ -6335,9 +6396,13 @@
         "cancelled": "Cancelled",
         "failed": "Declined"
       },
-      "until": "Until {date}",
+      "renewsOn": "Renews on {date}",
+      "endsOn": "Ends on {date}",
       "cancel": "Stop",
       "cancelConfirm": "Stop this add-on now? The charge already added to your next invoice is not refunded.",
+      "cancelRenewal": "Cancel",
+      "cancelRenewalConfirm": "Cancel this add-on? It stays active until {date} and is then not renewed. Charges already on your invoice are not refunded.",
+      "renewalCancelled": "Add-on cancelled. It stays active until the end of the period.",
       "cancelled": "Add-on cancelled",
       "cancelFailed": "Could not stop the add-on",
       "purchased": "Add-on active",
@@ -6619,7 +6684,7 @@
         "instagram_token_invalid": "Instagram did not accept the sign-in; try again.",
         "meta_error": "Instagram returned an error; try again later.",
         "save_failed": "The connection could not be saved; try again.",
-        "instagram_permission_missing": "No Instagram account was shared, or the messaging permission was not granted. Connect again and share an account."
+        "instagram_permission_missing": "No Instagram account was shared, or messaging access was not allowed. Check that the account is a Business or Creator account and that you picked the business portfolio that owns it, then connect again."
       },
       "notifications": {
         "activeTitle": "{name} is connected again",
@@ -6629,7 +6694,21 @@
         "permission_missingTitle": "{name}: Instagram permission missing",
         "permission_missingBody": "Reconnect the account in Settings → Instagram and grant the messaging permission."
       },
-      "connectFacebookPage": "Connect with Facebook Page",
+      "chooser": {
+        "title": "Connect Instagram",
+        "description": "How is your Instagram set up?",
+        "pageTitle": "Linked to a Facebook Page",
+        "pageHelp": "You'll log in with Facebook and pick your Page and your Instagram account.",
+        "recommended": "Recommended",
+        "instagramTitle": "Instagram only",
+        "instagramHelp": "Use this if your Instagram has no Facebook Page. You'll log in with your Instagram username and password.",
+        "notSure": "Not sure? In Instagram, open Edit profile. If you see Page with a name next to it, choose Linked to a Facebook Page.",
+        "professional": "Your account must be a Business or Creator account (Instagram → Settings → Account type and tools). Personal accounts can't connect."
+      },
+      "testDm": "No messages yet. Send a DM to {handle} from another account to test.",
+      "pageCheck": "If DMs don't arrive, reconnect with your Facebook Page.",
+      "pageCheckMessages": "If DMs don't arrive, turn on Allow access to messages in Instagram (Settings → Messages and story replies → Message controls).",
+      "reconnectWithPage": "Reconnect with Facebook Page",
       "kindUnified": "Connected with Meta business login",
       "unified": {
         "selectTitle": "Choose an Instagram account",
@@ -6902,6 +6981,24 @@
       "disconnected": "Disconnected.",
       "disconnectFailed": "Could not disconnect.",
       "adminOnly": "Only admins can change courier connections."
+    },
+    "openRouterPicker": {
+      "title": "OpenRouter models",
+      "hint": "Prices are US dollars per million tokens, input / output, from OpenRouter. Free models may be slow or fail at busy times. Not listed? Type its ID in the model box.",
+      "loading": "Loading OpenRouter models…",
+      "unavailable": "The model list is unavailable right now. You can use the automatic free model or type a model ID; it is checked with a test call when you save.",
+      "search": "Search models",
+      "freeOnly": "Free only",
+      "free": "Free",
+      "automaticFree": "Automatic free model",
+      "mayBeSlow": "May be slow or fail",
+      "price": "{input} in · {output} out per 1M",
+      "context": "{tokens} tokens context",
+      "copyId": "Copy model ID {id}",
+      "copied": "Model ID copied.",
+      "copyFailed": "Could not copy the model ID.",
+      "noMatches": "No models match.",
+      "showing": "Showing {shown} of {total}. Search to narrow the list."
     }
   },
   "SignupPage": {
@@ -7045,7 +7142,14 @@
     "seeAll": "See all notifications",
     "filters": "Filter notifications",
     "nothingHere": "Nothing here",
-    "filter": {"all":"All","unread":"Unread","chats":"Chats","bookings":"Bookings","payments":"Payments","alerts":"Alerts"},
+    "filter": {
+      "all": "All",
+      "unread": "Unread",
+      "chats": "Chats",
+      "bookings": "Bookings",
+      "payments": "Payments",
+      "alerts": "Alerts"
+    },
     "title": "Notifications",
     "description": "Conversations other teammates assign to you show up here.",
     "markAllRead": "Mark all as read",
@@ -7108,24 +7212,6 @@
       "noReply": "Couldn't get a reply.",
       "unreachable": "Couldn't reach the agent."
     },
-    "usage": {
-      "title": "Token usage",
-      "description": "Tokens spent on your provider key by drafts and the auto-reply bot. Counts only — no message content is stored here.",
-      "window": "Last {days} days",
-      "period": "Period",
-      "loadFailed": "Failed to load usage",
-      "empty": "No AI usage in the last {days} days yet.",
-      "emptyHint": "This fills in as the assistant drafts and auto-replies.",
-      "totalTokens": "Total tokens",
-      "llmCalls": "LLM calls",
-      "autoReply": "Auto-reply",
-      "drafts": "Drafts",
-      "tokens": "Tokens",
-      "tokensPerDay": "Tokens per day",
-      "byModel": "By model",
-      "modelCalls": "{tokens} tok · {count, plural, =1 {# call} other {# calls}}",
-      "assistant": "Assistant"
-    },
     "studioEyebrow": "07 / Your intelligent workspace",
     "studioTitle": "Meet KHAGA.",
     "studioDescription": "Thoughtful replies. Your knowledge. A human touch.",
@@ -7179,14 +7265,18 @@
         "rate_limited": "Too many AI replies at once",
         "rate_limited_retry": "Too many AI replies at once; it will try again in a minute",
         "media_only": "Photo, voice note or location the AI cannot read",
-        "plan_ai_limit": "Plan's AI messages used up",
+        "plan_ai_limit": "Plan's AI credits used up",
         "slot_lost": "Another reply took the last slot",
         "claim_failed": "Could not reserve a reply slot",
         "stale": "Conversation changed before sending",
         "dispatch_failed": "Something went wrong",
         "no_agent": "No agent is on for this channel at this hour",
         "no_knowledge": "Nothing in knowledge matched",
-        "workspace_ai_cap": "Monthly AI token cap reached"
+        "workspace_ai_cap": "Monthly AI token cap reached",
+        "plan_feature": "Plan does not include AI replies",
+        "ai_off": "AI is switched off",
+        "channel_off": "AI replies are off for this channel",
+        "not_configured": "AI is not set up yet (no model or key)"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -8876,7 +8966,7 @@
         "unknown_pack": "That add-on is not available.",
         "invalid_packs": "Choose between 1 and 100 packs.",
         "needs_subscription": "Add-ons need an active paid subscription. Choose a plan first.",
-        "not_cancellable": "Only an active add-on can be stopped.",
+        "not_cancellable": "This add-on cannot be cancelled: it is not active, or it already ends with its period.",
         "notConfigured": "Billing is not set up yet, so add-ons cannot be bought.",
         "rejected": "The payment provider declined this purchase. Nothing was charged.",
         "limit_unlimited": "This pack raises a limit your plan does not cap, so there is nothing to buy.",
@@ -9036,8 +9126,6 @@
       "storedKeyReenter": "Stored API key could not be decrypted — re-enter your key.",
       "apiKeyRequired": "api_key is required",
       "validateWithProviderFailed": "Could not validate the API key with the provider.",
-      "embeddingsKeyError": "Embeddings key: {message}",
-      "validateEmbeddingsFailed": "Could not validate the embeddings key.",
       "saveConfigFailed": "Failed to save AI configuration",
       "deleteConfigFailed": "Failed to delete AI configuration",
       "conversationIdRequired": "conversation_id is required",
@@ -9057,16 +9145,17 @@
         "updateDocFailed": "Failed to update document",
         "indexingFailed": "indexing failed",
         "updatedIndexFailed": "Updated, but semantic indexing failed ({message}). Lexical search still works; use Reindex to retry.",
-        "updatedKeywordOnly": "Updated with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).",
+        "updatedKeywordOnly": "Updated with keyword search only: the workspace's old embeddings key could not be read.",
         "deleteDocFailed": "Failed to delete document",
         "loadDocsFailed": "Failed to load documents",
-        "reindexKeyCorrupt": "Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in Settings → AI Assistant). Nothing was reindexed.",
+        "reindexKeyCorrupt": "The workspace's old embeddings key could not be read, so nothing was reindexed. Keyword search still works.",
         "reindexPartial": "Reindexed {reindexed}, then hit an error: {message}",
         "loadKbFailed": "Failed to load knowledge base",
         "titleContentRequired": "title and content are required",
         "saveDocFailed": "Failed to save document",
         "savedIndexFailed": "Saved, but semantic indexing failed ({message}). Lexical search still works; use Reindex to retry.",
-        "savedKeywordOnly": "Saved with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key)."
+        "savedKeywordOnly": "Saved with keyword search only: the workspace's old embeddings key could not be read.",
+        "reindexUnavailable": "AI search is not available right now, so nothing was reindexed. Keyword search still works."
       },
       "aiDisabled": "AI is turned off on this deployment. Ask your operator to turn it back on.",
       "activityQueryInvalid": "Invalid activity filter.",
@@ -9495,6 +9584,33 @@
     }
   },
   "Plan": {
+    "lockedTitle": "{feature} is not in your plan",
+    "lockedBody": "Upgrade your plan to use it. Nothing you already have is deleted.",
+    "lockedCta": "See plans",
+    "lockedIncludedIn": "Included in {plan} and above.",
+    "lockedNoticeBody": "What you already have stays here and keeps working. Upgrade to add more.",
+    "lockedAskAdmin": "Ask your workspace owner or admin to upgrade.",
+    "unlimited": "Unlimited",
+    "included": "Included",
+    "notIncluded": "Not included",
+    "compareTitle": "Compare plans",
+    "compareFeature": "Feature",
+    "groups": {
+      "messaging": "Messaging",
+      "channels": "Channels",
+      "ai": "AI",
+      "sell": "Sell and grow",
+      "data": "Data and team",
+      "developers": "Developers"
+    },
+    "headline": {
+      "seats": "Team members",
+      "whatsapp_numbers": "WhatsApp numbers",
+      "instagram_accounts": "Instagram accounts",
+      "contacts": "Contacts",
+      "ai_messages": "AI credits a month",
+      "storage_bytes": "Storage"
+    },
     "upgrade": "Upgrade",
     "upgradeHint": "Not included in your plan. See Settings → Plan & usage."
   },
@@ -10172,6 +10288,22 @@
     },
     "defaultBadge": "Default",
     "unnamedNumber": "Number {phoneNumberId}",
+    "chooser": {
+      "title": "Connect WhatsApp",
+      "description": "Which number do you want to use?",
+      "signup": {
+        "title": "A number not on WhatsApp yet",
+        "help": "Connect with Facebook. Have a phone ready that can get an SMS or a call."
+      },
+      "businessApp": {
+        "title": "A number on the WhatsApp Business app",
+        "help": "Not supported yet. Use another number for now."
+      },
+      "manual": {
+        "title": "I already have API details",
+        "help": "Enter your Phone Number ID and access token yourself."
+      }
+    },
     "settings": {
       "title": "Connected numbers",
       "description": "Every WhatsApp number this workspace sends and receives on. The default number is used whenever nothing else picks one.",
@@ -11177,7 +11309,7 @@
           },
           "write": "Write draft",
           "close": "Close",
-          "privacy": "This uses one AI message from your plan. The draft is never saved on its own.",
+          "privacy": "This uses a quarter of an AI credit from your plan. The draft is never saved on its own.",
           "draftLabel": "Draft (edit before using)",
           "use": "Use this draft",
           "discard": "Discard",
@@ -11328,6 +11460,7 @@
           "not_allowed": "The person who started this import is no longer an admin, so nothing more was applied.",
           "import_failed": "The import stopped after several attempts. Rows already applied stay; upload the file again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
+          "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
           "csv_empty": "The file has no product rows.",
           "csv_missing_sku_column": "The file needs a \"sku\" column.",
           "csv_unterminated_quote": "A quoted cell is never closed."
@@ -11433,6 +11566,7 @@
           "not_allowed": "The person who started this import is no longer an admin, so nothing more was applied.",
           "import_failed": "The import stopped after several attempts. Products already imported stay; start it again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
+          "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
           "product_limit": "Stopped at 5,000 products, the most one import reads."
         }
       },
@@ -12724,7 +12858,7 @@
       "collectionHint": "A collection replaces the category when both are set.",
       "noCollection": "No collection",
       "unpublished": "not published",
-      "endsAtHint": "Shown in your time zone. The offer hides itself when it ends.",
+      "endsAtHint": "In the workspace time zone. The offer hides itself when it ends.",
       "useTemplate": "Use template",
       "templateInUse": "In use",
       "samples": {
@@ -13595,6 +13729,10 @@
     "appointment_no_show": {
       "label": "No-shows",
       "description": "A customer did not come to a confirmed appointment."
+    },
+    "usage_limit": {
+      "label": "Plan limits",
+      "description": "Your workspace reaches 80% or 100% of a plan limit."
     }
   },
   "Weekdays": {
@@ -13727,11 +13865,13 @@
       },
       "interval": {
         "month": "monthly",
-        "year": "yearly"
+        "year": "yearly",
+        "quarter": "quarterly"
       },
       "renewsOn": "Renews {interval} on {date}.",
       "endsOn": "Ends on {date}.",
       "trialBanner": "Your trial ends on {date}. The first payment is taken then.",
+      "trialPaidBanner": "Free trial until {date}, then {plan} at {price}.",
       "pastDueBanner": "A payment failed. The provider is retrying; you can also pay now.",
       "graceBanner": "Payment is overdue. Pay by {date} or automatic sending will be suspended.",
       "suspendedBanner": "This workspace is suspended: campaigns, flows, automations and AI replies are paused. Pay now to resume.",
@@ -13751,11 +13891,13 @@
       "intervalLabel": "Billing period",
       "interval": {
         "month": "Monthly",
-        "year": "Yearly"
+        "year": "Yearly",
+        "quarter": "Quarterly"
       },
       "per": {
         "month": "month",
-        "year": "year"
+        "year": "year",
+        "quarter": "quarter"
       },
       "gstNote": "Includes GST where applicable",
       "current": "Current plan",
@@ -13765,10 +13907,12 @@
       "changeHint": "Upgrades apply now, with the difference charged pro rata. Downgrades apply at the end of the current period.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
-      }
+      },
+      "save": "Save {percent}%"
     },
     "profile": {
       "title": "Billing details",
@@ -13843,6 +13987,20 @@
       "usage_reached": {
         "title": "Plan limit reached",
         "body": "This workspace has reached {number} on the {plan} plan. New additions are paused until you upgrade or free some up."
+      },
+      "trial_ending": {
+        "title": "Your {plan} trial ends on {date}",
+        "body": "Choose a plan in Settings → Plan & usage before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working.",
+        "bodyExtend": "Add a payment method in Settings → Plan & usage to extend your free trial to {days} days, or choose a plan before {date} to keep campaigns, flows, automations and AI replies running. Inbound messages always keep working."
+      },
+      "trial_ended": {
+        "title": "Your {plan} trial has ended",
+        "body": "Choose a plan in Settings → Plan & usage to keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working.",
+        "bodyExtend": "Add a payment method in Settings → Plan & usage to extend your free trial to {days} days and keep campaigns, flows, automations and AI replies running. Your data is safe and inbound messages keep working."
+      },
+      "addon_renewal_failed": {
+        "title": "An add-on could not be renewed",
+        "body": "One of your add-ons could not be renewed for the new billing period. Nothing you already use is removed, but new additions beyond your plan are paused until you buy it again in Settings → Plan & usage."
       }
     },
     "downgrade": {
@@ -13864,6 +14022,14 @@
       "ends": "If the subscription ends or stays unpaid, the workspace moves to the Free plan. Nothing is deleted: saved segments, lists, flows and automations beyond the Free limits are archived and come back when you subscribe again.",
       "inbound": "Incoming messages, opt-outs and payment notifications keep working on every plan.",
       "terms": "Your plan's features and limits stay as they were when you subscribed, including at renewal. Changes to a plan reach you only when you change plan or we notify you of a move."
+    },
+    "trial": {
+      "daysLeft": "{plan} trial: {days, plural, one {# day} other {# days}} left.",
+      "ended": "Your {plan} trial has ended. Choose a plan to keep campaigns, flows, automations and AI replies running.",
+      "paused": "Your {plan} trial has ended. Sending is paused until you choose a plan.",
+      "choose": "Choose a plan",
+      "extend": "Add a payment method to extend your free trial to {days} days.",
+      "addPaymentMethod": "Add payment method"
     }
   },
   "AiAgentFoundation": {
@@ -13916,7 +14082,7 @@
     "description": "Describe what the chatbot should do. We build a draft flow you can review and edit before activating it.",
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
-    "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses one AI message.",
+    "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
     "generate": "Generate draft",
     "generating": "Generating…",
     "cancel": "Cancel",
@@ -13951,7 +14117,6 @@
   "AiKnowledgeSources": {
     "title": "Knowledge sources",
     "description": "Teach the AI agent from your website, sitemap, documents or typed notes. Pages are fetched in the background and refreshed when you re-crawl.",
-    "noEmbeddingsKey": "Add an embeddings key in AI settings first. Sources are saved, but they can't be indexed until a key is set.",
     "addLabel": "Add a knowledge source",
     "modes": {
       "website": "Website",
@@ -13971,7 +14136,7 @@
     "hints": {
       "website": "We follow links on the same site, respect robots.txt and stop at the page limit.",
       "sitemap": "We read only the pages listed in the sitemap (and any sitemaps it links to).",
-      "file": "PDF, DOCX, TXT or Markdown, up to 10 MB and 300 pages."
+      "file": "PDF, DOCX, TXT or Markdown, up to 300 pages. Your plan sets the largest file size."
     },
     "add": "Add source",
     "upload": "Upload",
@@ -14005,9 +14170,10 @@
       "failed": "Failed",
       "disabled": "Disabled"
     },
+    "upgradeForStorage": "Upgrade for more space",
     "reasons": {
-      "embeddings_key_missing": "No embeddings key is set. Add one in AI settings, then re-crawl.",
-      "embeddings_key_corrupt": "The saved embeddings key can't be read. Enter it again in AI settings, then re-crawl.",
+      "embeddings_key_missing": "Indexed before AI search was ready. Sync again to use AI search.",
+      "embeddings_key_corrupt": "Indexed before AI search was ready. Sync again to use AI search.",
       "invalid_url": "The address isn't a valid web address.",
       "blocked": "This address isn't reachable from the public internet.",
       "robots_disallowed": "The site's robots.txt doesn't allow crawling, or it couldn't be read.",
@@ -14017,7 +14183,8 @@
       "embedding_partial": "Some pages couldn't be indexed. They'll be retried on the next re-crawl.",
       "unknown": "Indexing failed.",
       "crawl_failed": "The last run kept failing and was stopped. Re-crawl to try again.",
-      "crawl_partial": "Some pages couldn't be reached this time, so no pages were removed. Re-crawl later to refresh them."
+      "crawl_partial": "Some pages couldn't be reached this time, so no pages were removed. Re-crawl later to refresh them.",
+      "storage_limit": "Stopped: the knowledge base storage limit was reached. Pages already saved are kept."
     },
     "errors": {
       "forbidden": "Only admins can manage knowledge sources.",
@@ -14027,7 +14194,7 @@
       "busy": "This source is already being indexed.",
       "limit_reached": "You've reached the limit of knowledge sources for this workspace.",
       "file_unsupported_type": "Upload a PDF, DOCX, TXT or Markdown file.",
-      "file_too_large": "Files can be up to 10 MB and 300 pages.",
+      "file_too_large": "Files can be up to 50 MB and 300 pages.",
       "file_too_many_pages": "PDFs can have up to 300 pages.",
       "file_unreadable": "This file couldn't be read. It may be damaged or password-protected.",
       "file_empty": "No text was found in this file. Scanned documents aren't supported yet."
@@ -14096,8 +14263,6 @@
       "keywordsPlaceholder": "refund, manager, complaint",
       "lowConfidence": "Hand off when the agent isn't sure",
       "lowConfidenceHint": "Questions it can't answer go to a person and appear in Learnings.",
-      "threshold": "Confidence needed to reply: {value}%",
-      "thresholdHint": "At 50% the agent's own judgement decides. Higher values also need a close match in the knowledge base and hand off more often. When nothing in the knowledge base matches, only the agent's own judgement decides.",
       "maxTurns": "Hand off after this many AI replies",
       "maxTurnsHint": "0 means no limit.",
       "noKnowledge": "Hand off when nothing in knowledge matches",
@@ -14468,7 +14633,8 @@
         "paused": {
           "manual": "Paused",
           "creator_lost_access": "Paused: its creator is no longer an admin. Create a new schedule.",
-          "no_recipients": "Paused: no recipients left"
+          "no_recipients": "Paused: no recipients left",
+          "plan": "Paused: your plan no longer includes advanced reports. Upgrade, then resume it."
         },
         "pause": "Pause",
         "resume": "Resume",
@@ -16161,6 +16327,7 @@
       "zoomHostHelp": "Online meetings for a practitioner are hosted by this user in your connected Zoom account. Leave it blank to use the Zoom user who connected the workspace."
     },
     "locations": {
+      "limitReachedGeneric": "Your plan's location limit is reached. Upgrade or archive a location first.",
       "title": "Locations",
       "add": "Add location",
       "name": "Name",
@@ -17200,7 +17367,7 @@
       "move": "Move subscribers to version {version}",
       "moved": "Moved {moved}; extras archived in {archived}; {failed} need a follow-up.",
       "errors": {
-        "invalid_plan_terms": "Check the limits: each must be empty or a whole number.",
+        "invalid_plan_terms": "Check the limits: each must be empty or a whole number (GB and MB may have decimals).",
         "plan_locked": "Enterprise limits stay unlimited and its features stay on.",
         "unknown_plan": "This plan no longer exists.",
         "invalid_request": "The request was not valid. Preview again.",
@@ -17218,7 +17385,8 @@
         "interval": "Interval",
         "intervals": {
           "month": "Monthly",
-          "year": "Yearly"
+          "year": "Yearly",
+          "quarter": "Quarterly"
         },
         "amount": "Amount",
         "amountInr": "Amount in ₹ (GST included)",
@@ -17237,7 +17405,11 @@
         },
         "addTitle": "Add or replace a price"
       },
-      "plansHeading": "Plans"
+      "plansHeading": "Plans",
+      "publishedArchiveQueued": "Version {version} published. Extra items will be archived in the background.",
+      "movedArchiveQueued": "Moved {moved}. Extra items will be archived in the background.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "Unit for {name}"
     },
     "billing": {
       "title": "Billing reconciliation",
@@ -17265,7 +17437,7 @@
       "noWorkspace": "No workspace",
       "openedAt": "Opened {when}",
       "resolvedBy": "Resolved by {email} on {when}",
-      "note": "Resolution note",
+      "note": "Note",
       "resolve": "Mark resolved",
       "resolved": "Marked resolved.",
       "refetch": "Re-fetch from provider",
@@ -17276,9 +17448,14 @@
         "no_provider_subscription": "This workspace has no provider subscription to fetch.",
         "billing_not_configured": "Billing keys are not set on this deployment.",
         "invalid_request": "The request was not valid.",
-        "failed": "Something went wrong. Try again."
+        "failed": "Something went wrong. Try again.",
+        "reason_required": "Write a note of at least 10 characters to re-fetch."
       },
-      "opened": "Opened"
+      "opened": "Opened",
+      "moreFailed": "Could not load more items.",
+      "loadingMore": "Loading…",
+      "refetchNeedsNote": "{count, plural, one {To re-fetch, write # more character in the note.} other {To re-fetch, write # more characters in the note.}}",
+      "refetchNote": "The note is recorded with a re-fetch or a resolution."
     },
     "title": "Platform administration",
     "navLabel": "Platform sections",
@@ -17286,13 +17463,18 @@
     "nav": {
       "overview": "Overview",
       "tenants": "Subscribers",
+      "supportInbox": "Support inbox",
       "plans": "Plans & prices",
       "billing": "Billing reconciliation",
       "health": "Integration health",
       "support": "Support access",
       "audit": "Platform audit",
       "team": "Team",
-      "demo": "Demo"
+      "demo": "Demo",
+      "announcements": "Announcements",
+      "ai": "AI keys",
+      "aiUsage": "AI usage and cost",
+      "aiPrices": "AI prices"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -17324,7 +17506,9 @@
       "stepUpBody": "Enter a code from your authenticator app, or a recovery code, to continue to platform administration.",
       "codeLabel": "Verification code",
       "confirm": "Continue",
-      "invalidCode": "That code did not work. Try a new one."
+      "invalidCode": "That code did not work. Try a new one.",
+      "stepUpMidVisit": "For your security, confirm it's you again. Enter a code from your authenticator app or a recovery code; what you were doing stays as it was.",
+      "cancel": "Cancel"
     },
     "tenants": {
       "title": "Subscribers",
@@ -17368,7 +17552,9 @@
       "until": "until {date}",
       "trialUntil": "trial ends {date}",
       "deleting": "Deleting",
-      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished."
+      "deletedNotice": "The workspace is being deleted. It leaves this list once the removal has finished.",
+      "channelCounts": "{whatsapp} WhatsApp · {instagram} Instagram",
+      "loadMoreFailed": "Could not load more workspaces."
     },
     "tenant": {
       "loading": "Loading workspace…",
@@ -17461,7 +17647,7 @@
         "cancel": "Cancel",
         "confirm": "Delete permanently",
         "deleting": "Deleting…",
-        "previewFailed": "Could not load what will be deleted. Reload the page to try again.",
+        "previewFailed": "Could not load what will be deleted.",
         "ordered": "Deletion ordered by {email} on {when}. The workspace is being removed.",
         "refused": {
           "demo": "The demo workspace cannot be deleted. Reset it from the Demo page instead.",
@@ -17483,8 +17669,10 @@
           "rate_limited": "Too many attempts. Wait a few minutes and try again.",
           "platform_forbidden": "Your role cannot delete workspaces.",
           "locked_workspace": "This workspace is protected from deletion."
-        }
-      }
+        },
+        "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
+      },
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}"
     },
     "states": {
       "paid": "Paid",
@@ -17492,9 +17680,10 @@
       "past_due": "Past due or in grace",
       "billing_suspended": "Suspended for non-payment",
       "cancelled": "Cancelled",
-      "free": "Free or no subscription",
+      "free": "Free",
       "admin_suspended": "Suspended by support",
-      "closing": "Closing"
+      "closing": "Closing",
+      "legacy": "No subscription (unlimited)"
     },
     "subscription": {
       "title": "Subscription",
@@ -17514,7 +17703,6 @@
       "plusYear": "+1 year",
       "recordPayment": "Record an offline payment",
       "paymentHelp": "Recording a payment makes the subscription active until the paid-until date.",
-      "amount": "Amount in minor units (paise, cents)",
       "currency": "Currency",
       "paidOn": "Paid on",
       "reference": "Reference (optional)",
@@ -17539,7 +17727,8 @@
         "unknown_plan": "That plan does not exist.",
         "invalid_subscription_status": "That status cannot be set.",
         "invalid_subscription_dates": "Dates you change must be in the future, and a trial needs an end date.",
-        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date."
+        "invalid_payment": "A payment needs an amount, a currency, a date within the last year and a future paid-until date.",
+        "paid_until_required": "An active subscription on this plan needs a paid-until date."
       },
       "interval": "Billing interval",
       "groupPlan": "Plan and status",
@@ -17548,7 +17737,20 @@
       "statusFromPayment": "Recording a payment sets the status to Active.",
       "reasonHint": "Recorded in both audit trails.",
       "noSubscription": "No subscription",
-      "legacyUnlimited": "Legacy workspace: no finite limits"
+      "legacyUnlimited": "Legacy workspace: no finite limits",
+      "amountMain": "Amount",
+      "amountHint": "In rupees (or the currency's main unit), for example 4999 or 4999.50.",
+      "amountReads": "Records {amount}.",
+      "intervals": {
+        "month": "Monthly",
+        "quarter": "Quarterly",
+        "year": "Yearly"
+      },
+      "plansFailed": "Could not load the plans.",
+      "providerAck": "This workspace has a live Razorpay subscription. Changing it here does not change Razorpay.",
+      "savedArchiveQueued": "Subscription updated. Extra items will be archived in the background.",
+      "savedArchived": "{count, plural, one {Subscription updated. # item was archived to fit the new plan.} other {Subscription updated. # items were archived to fit the new plan.}}",
+      "savedArchiveFailed": "Subscription updated, but archiving items over the new limits failed. New additions over a limit are still refused."
     },
     "support": {
       "title": "Support access",
@@ -17626,7 +17828,7 @@
       },
       "failed": {
         "title": "Failed jobs (last 7 days)",
-        "hint": "Requeue a job once its cause is fixed. A job whose send outcome is uncertain must be reconciled instead.",
+        "hint": "Requeue a job once its cause is fixed, or dismiss it once you have looked at it. A job whose send outcome is uncertain must be reconciled instead.",
         "attempts": "Attempts",
         "failedAt": "Failed",
         "reason": "Reason",
@@ -17639,9 +17841,22 @@
           "not_failed": "That job is no longer failed.",
           "needs_reconciliation": "Its send outcome is uncertain: reconcile it instead of re-running it.",
           "failed": "Could not requeue the job."
-        }
+        },
+        "dismiss": "Dismiss",
+        "dismissed": "Dismissed. The job is kept and can still be requeued.",
+        "dismissedBy": "Dismissed by {email}",
+        "showDismissed": "Show dismissed",
+        "dismissFailed": "Could not dismiss the job."
       },
-      "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week."
+      "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week.",
+      "headline": {
+        "ok": "Everything is working",
+        "attention": "{count, plural, one {# thing needs a look} other {# things need a look}}",
+        "okHint": "No connection problems and no failed jobs waiting this week.",
+        "attentionHint": "Workspaces with connection problems, and failed jobs nobody has dismissed yet."
+      },
+      "showDetails": "Show technical details",
+      "jobArea": "{area} task"
     },
     "audit": {
       "title": "Platform audit",
@@ -17674,7 +17889,8 @@
           "seeded": "Demo data added"
         },
         "job": {
-          "requeue": "Job requeued"
+          "requeue": "Job requeued",
+          "dismissed": "Failed job dismissed"
         },
         "lifecycle": {
           "admin_suspended": "Workspace suspended",
@@ -17697,9 +17913,47 @@
         },
         "support": {
           "requested": "Support access requested",
-          "viewed": "Diagnostics viewed"
+          "viewed": "Diagnostics viewed",
+          "approved": "Support access approved",
+          "denied": "Support access denied",
+          "revoked": "Support access revoked"
+        },
+        "entitlements": {
+          "admin_changed": "Plan overrides changed"
+        },
+        "workspace": {
+          "deletion_requested": "Workspace deletion requested",
+          "deletion_ordered": "Workspace deletion ordered",
+          "purge": "Workspace data erased"
+        },
+        "analytics": {
+          "rate_cards_updated": "Message price list updated"
+        },
+        "ai_settings": {
+          "changed": "AI keys or model changed"
+        },
+        "ai_price": {
+          "changed": "AI price changed"
+        },
+        "ai_cost_alert": {
+          "changed": "AI cost alert changed"
+        },
+        "ai_usage": {
+          "exported": "AI usage exported"
+        },
+        "announcement": {
+          "created": "Announcement published",
+          "ended": "Announcement ended"
+        },
+        "note": {
+          "added": "Note added",
+          "deleted": "Note deleted"
+        },
+        "tenants": {
+          "exported": "Subscribers exported"
         }
-      }
+      },
+      "deletedWorkspace": "Deleted workspace"
     },
     "forbidden": "Your role does not include this page.",
     "roles": {
@@ -17740,7 +17994,7 @@
       "save": "Save",
       "roleHelp": {
         "super_admin": "Everything, including the team.",
-        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation.",
+        "billing": "Subscribers and audit, subscription changes, plans and prices, billing reconciliation, AI usage and cost (read only).",
         "support": "Subscribers and audit, suspend and reactivate, integration health, support access."
       },
       "errors": {
@@ -17788,11 +18042,15 @@
         "failed": "That did not work. Try again.",
         "demo_exists": "A demo workspace already exists.",
         "demo_owner_invalid": "Your account cannot own the demo workspace. Check that your email is verified.",
-        "no_demo": "There is no demo workspace to reset."
+        "no_demo": "There is no demo workspace to reset.",
+        "reason_required": "Write a reason of at least 10 characters."
       },
       "ready": "Ready",
       "openDetail": "Open workspace details",
-      "countsTitle": "Sample data"
+      "countsTitle": "Sample data",
+      "reason": "Reason (kept in the audit log)",
+      "reasonMore": "{count, plural, one {# more character needed.} other {# more characters needed.}}",
+      "reasonHelp": "Recorded with this action."
     },
     "audited": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
     "consoleLabel": "Platform",
@@ -17813,7 +18071,721 @@
       "free": "Free",
       "admin_suspended": "Suspended",
       "closing": "Closing",
-      "none": "No subscription"
+      "legacy": "No subscription"
+    },
+    "owners": {
+      "description": "Every owner and their workspaces, newest first. Open a workspace to see its plan, channels, usage and controls.",
+      "viewLabel": "View",
+      "viewOwners": "By owner",
+      "viewWorkspaces": "All workspaces",
+      "searchPlaceholder": "Owner name or email, workspace name or link name",
+      "filtersNote": "State and plan filters are in All workspaces.",
+      "loadFailed": "Could not load owners.",
+      "empty": "No owners match.",
+      "listLabel": "Workspace owners",
+      "shown": "{count, plural, one {# owner shown} other {# owners shown}}",
+      "loadMore": "Load more",
+      "noName": "No name",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "workspaces": "{count, plural, one {# workspace} other {# workspaces}}",
+      "main": "Main",
+      "additional": "Additional",
+      "demo": "Demo",
+      "membersLabel": "Members",
+      "openWorkspace": "Open {name}",
+      "back": "Subscribers",
+      "notFound": "That owner does not exist.",
+      "pageLoadFailed": "Could not load the owner.",
+      "ownerOf": "Owner of {count, plural, one {# workspace} other {# workspaces}}",
+      "workspacesTitle": "Workspaces",
+      "noWorkspaces": "No workspaces.",
+      "summary": "Owner",
+      "email": "Email",
+      "signedUp": "Signed up",
+      "mfa": "Two-step sign-in",
+      "mfaYes": "Enrolled",
+      "mfaNo": "Not enrolled",
+      "userId": "User id",
+      "trialTitle": "Free trial",
+      "trialStarted": "Started",
+      "trialEnds": "Ends",
+      "trialWorkspace": "Workspace",
+      "noTrial": "No trial used",
+      "legend": "Each workspace shows:"
+    },
+    "workspace": {
+      "tabsLabel": "Workspace sections",
+      "tabs": {
+        "overview": "Overview",
+        "plan": "Plan and features",
+        "channels": "Channels",
+        "usage": "Usage",
+        "team": "Team",
+        "controls": "Controls"
+      },
+      "privacy": "The console shows counts and channel details only, never messages, contacts, orders or tokens.",
+      "billingTitle": "Billing",
+      "paymentMethod": "Payment method on file",
+      "yes": "Yes",
+      "no": "No",
+      "paymentHint": "The last state the payment provider reported, not a live check.",
+      "trial": "Free trial",
+      "noTrial": "No trial",
+      "ownerLink": "Open owner {name}",
+      "loadFailed": "Could not load the plan and features.",
+      "overrideTitle": "Admin override",
+      "planIs": "Plan:",
+      "setBy": "Set by {email}",
+      "ends": "ends",
+      "noExpiry": "no end date",
+      "noOverride": "No override. The workspace follows its plan.",
+      "readOnly": "Only a super admin can change features and limits.",
+      "featuresTitle": "Features",
+      "featuresHelp": "Follow plan uses the plan's setting. Always on and Always off apply to this workspace only. Turning a feature off never deletes data.",
+      "limitsTitle": "Limits",
+      "limitsHelp": "Add-ons add to a finite limit. Used is the current count where one is kept. Lowering a limit archives extra items; nothing is deleted.",
+      "invalidNumber": "Enter a whole number of 0 or more (GB and MB may have decimals).",
+      "changeCount": "{count, plural, one {# change} other {# changes}}",
+      "removeAll": "Remove all overrides",
+      "discard": "Discard changes",
+      "review": "Save changes",
+      "archiveFailed": "Saved, but archiving items over the new limits failed. New additions over a limit are still refused.",
+      "saved": "Saved.",
+      "archived": "{count, plural, =0 {Saved. Nothing needed archiving.} one {Saved. # item was archived to fit the new limits.} other {Saved. # items were archived to fit the new limits.}}",
+      "on": "On",
+      "off": "Off",
+      "setByAdmin": "Set by admin",
+      "changed": "Changed",
+      "planValue": "Plan: {value}",
+      "overrideFor": "Override for {name}",
+      "effective": "Now",
+      "limitColumns": {
+        "limit": "Limit",
+        "plan": "Plan",
+        "addon": "Add-on",
+        "used": "Used",
+        "effective": "Now",
+        "override": "Override"
+      },
+      "overrideNone": "Plan",
+      "overrideUnlimited": "Unlimited",
+      "overrideNumber": "Number",
+      "valueFor": "Value for {name}",
+      "unitFor": "Unit for {name}",
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the values and the reason.",
+        "reason_required": "Give a reason of 3 to 500 characters.",
+        "invalid_entitlement_override": "One of the features or limits is not valid.",
+        "invalid_override_expiry": "Choose an end date in the future.",
+        "platform_forbidden": "Your role cannot change features and limits.",
+        "not_found": "That workspace does not exist."
+      },
+      "dialogTitle": "Save feature and limit changes",
+      "dialogHelp": "They apply right away and are recorded in both audit trails with your reason.",
+      "dialogRemoveTitle": "Remove all overrides",
+      "dialogRemoveHelp": "The workspace goes back to its plan's features and limits. Extra items over a lower limit are archived; nothing is deleted.",
+      "dialogReason": "Reason (3 to 500 characters)",
+      "dialogEnds": "End date (optional)",
+      "dialogEndsHint": "Leave empty to keep the override until someone removes it.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "remove": "Remove overrides",
+      "channels": {
+        "loadFailed": "Could not load the channels.",
+        "flagsTitle": "Channels switched on",
+        "names": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "enabled": "On",
+        "disabled": "Off",
+        "appDefault": {
+          "whatsapp": "Not changed: on for every workspace",
+          "instagram": "Not changed: on once an account is connected"
+        },
+        "since": "since",
+        "whatsappTitle": "WhatsApp numbers",
+        "noNumbers": "No WhatsApp numbers connected.",
+        "wa": {
+          "name": "Name",
+          "status": "Status",
+          "phoneNumberId": "Phone number id",
+          "wabaId": "WABA id",
+          "quality": "Quality",
+          "tier": "Messaging tier",
+          "nameStatus": "Name status",
+          "connected": "Connected",
+          "healthChecked": "Last health check",
+          "healthError": "Health error",
+          "metaEvent": "Meta account event",
+          "default": "Default"
+        },
+        "instagramTitle": "Instagram accounts",
+        "noInstagram": "No Instagram accounts connected.",
+        "ig": {
+          "username": "Account",
+          "status": "Status",
+          "kind": "Connection",
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "tokenExpires": "Token expires",
+          "lastWebhook": "Last webhook",
+          "lastError": "Last error code"
+        }
+      },
+      "usage": {
+        "metersFailed": "Could not load the limits.",
+        "metersTitle": "Limits",
+        "metersHelp": "Used against the effective limit: plan, add-ons and any admin override.",
+        "noMeters": "No counted limits.",
+        "usedUnlimited": "{used} · Unlimited",
+        "activityTitle": "Activity",
+        "range": "{from} to {to}",
+        "period": "Period",
+        "days": "{count} days",
+        "activityFailed": "Could not load the activity.",
+        "messagesIn": "Messages in",
+        "messagesOut": "Messages out",
+        "conversationsOpened": "Conversations opened",
+        "conversationsResolved": "Conversations resolved",
+        "aiReplies": "AI replies",
+        "aiHandoffs": "AI handoffs",
+        "paidOrders": "Paid orders",
+        "bookings": "Bookings",
+        "byChannel": "{channel}: {in} in, {out} out",
+        "channels": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "activityEmpty": "No messages in this period.",
+        "chartLabel": "Messages in and out per day",
+        "day": "Day"
+      },
+      "team": {
+        "loadFailed": "Could not load the team.",
+        "empty": "No members.",
+        "label": "Members",
+        "columns": {
+          "member": "Member",
+          "role": "Role",
+          "joined": "Joined",
+          "lastSignIn": "Last sign-in",
+          "channels": "Channels"
+        },
+        "roles": {
+          "owner": "Owner",
+          "admin": "Admin",
+          "agent": "Agent",
+          "viewer": "Viewer"
+        },
+        "never": "Never",
+        "someChannels": "Some channels",
+        "allChannels": "All channels"
+      },
+      "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
+      "ended": "ended",
+      "editEndDate": "Edit end date",
+      "dialogExpiryTitle": "Change the end date",
+      "dialogExpiryHelp": "The features and limits set by Bodhinox stay as they are. Only the end date changes.",
+      "plusMonth": "+1 month",
+      "plusYear": "+1 year",
+      "archiveQueued": "Saved. Extra items will be archived in the background.",
+      "followPlan": "Follow plan ({value, select, on {on} other {off}})",
+      "alwaysOn": "Always on",
+      "alwaysOff": "Always off"
+    },
+    "compare": {
+      "title": "Compare plans",
+      "description": "Every plan's live terms side by side. Edit a plan below.",
+      "item": "Feature or limit",
+      "included": "Included",
+      "notIncluded": "Not included",
+      "limits": "Limits"
+    },
+    "roleCannot": "Your role cannot do this.",
+    "forbiddenHelp": "Ask a super admin if you need it. Everything your role can see is in the menu.",
+    "forbiddenBack": "Go to Overview",
+    "detailYes": "Yes",
+    "detailNo": "No",
+    "enums": {
+      "status": {
+        "active": "Active",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "token_invalid": "Sign-in expired",
+        "permission_missing": "Permission missing",
+        "revoked": "Access removed",
+        "error": "Error",
+        "failed": "Failed",
+        "pending": "Waiting",
+        "running": "Running",
+        "expired": "Expired",
+        "paused": "Paused",
+        "queued": "Waiting"
+      },
+      "quality": {
+        "GREEN": "High",
+        "YELLOW": "Medium",
+        "RED": "Low",
+        "UNKNOWN": "Not rated yet"
+      },
+      "tier": {
+        "TIER_250": "250 customers a day",
+        "TIER_1K": "1,000 customers a day",
+        "TIER_2K": "2,000 customers a day",
+        "TIER_10K": "10,000 customers a day",
+        "TIER_100K": "100,000 customers a day",
+        "TIER_UNLIMITED": "Unlimited"
+      },
+      "nameStatus": {
+        "APPROVED": "Approved",
+        "AVAILABLE_WITHOUT_REVIEW": "Usable, review pending",
+        "PENDING_REVIEW": "In review",
+        "DECLINED": "Declined",
+        "EXPIRED": "Expired",
+        "NONE": "Not submitted"
+      },
+      "connection": {
+        "instagram_login": "Instagram login",
+        "facebook_page": "Through a Facebook Page",
+        "unified": "Instagram and Facebook login"
+      },
+      "healthError": {
+        "token": "Meta no longer accepts the sign-in",
+        "unavailable": "Meta could not be reached"
+      }
+    },
+    "announcements": {
+      "title": "Announcements",
+      "intro": "A short notice at the top of the app for every workspace, or only for some plans. Publishing and ending one are recorded in the platform audit.",
+      "loadFailed": "Could not load the announcements.",
+      "empty": "No announcements yet",
+      "emptyBody": "Write one on the right. It shows at the top of the app between the times you choose.",
+      "columns": {
+        "announcement": "Announcement",
+        "audience": "Who sees it",
+        "when": "When",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "window": "{start} to {end}",
+      "allPlans": "Every plan",
+      "somePlans": "Some plans",
+      "statuses": {
+        "active": "Showing",
+        "scheduled": "Scheduled",
+        "ended": "Ended"
+      },
+      "endNow": "End now",
+      "newTitle": "New announcement",
+      "newHelp": "Keep it short and in plain words. People see it above every page until it ends.",
+      "fields": {
+        "title": "Title",
+        "body": "Message (optional)",
+        "link": "Link (optional)",
+        "audience": "Who sees it",
+        "startsAt": "Starts",
+        "endsAt": "Ends",
+        "dismissible": "People can close it",
+        "reason": "Reason"
+      },
+      "left": "{count, plural, one {# character left} other {# characters left}}",
+      "plainText": "Plain text only: formatting and links inside the message are shown as typed.",
+      "linkHelp": "Must start with https://. It opens in a new tab.",
+      "datesHelp": "The end must be later than the start and in the future.",
+      "dismissibleHelp": "Each person can hide it for themselves. Turn this off for notices everyone must keep seeing.",
+      "reasonHelp": "Write at least 10 characters. The reason is kept in the platform audit.",
+      "publish": "Publish announcement",
+      "published": "Announcement published.",
+      "ended": "Announcement ended.",
+      "endTitle": "End this announcement now?",
+      "endBody": "It stops showing in every workspace straight away. This cannot be undone, but you can publish it again.",
+      "cancel": "Cancel",
+      "errors": {
+        "invalid": "Check the title, message, link and dates, then try again.",
+        "invalid_announcement": "Check the title, message, link and dates, then try again.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "unknown_plan": "One of the chosen plans no longer exists. Choose the plans again.",
+        "unknown_announcement": "That announcement no longer exists.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "ai": {
+      "title": "AI keys and models",
+      "intro": "The platform's own AI provider, model and key, used when a workspace runs on Bodhinox AI. A key is never shown again after it is saved. Every change needs a reason and is recorded in the platform audit.",
+      "loadFailed": "Could not load the AI settings.",
+      "kinds": {
+        "chat": {
+          "title": "Chat model",
+          "help": "Writes replies and helper text."
+        },
+        "embedding": {
+          "title": "Embedding model",
+          "help": "Reads the knowledge base for search. It must return 1536 numbers per text."
+        }
+      },
+      "status": {
+        "active": "On",
+        "disabled": "Off"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "OpenAI-compatible (for example OpenRouter)"
+      },
+      "fields": {
+        "provider": "Provider",
+        "model": "Model",
+        "baseUrl": "Endpoint",
+        "newKey": "New key",
+        "keepPrevious": "Keep the old key working for",
+        "on": "On",
+        "reason": "Reason"
+      },
+      "keySet": "Key set, ends in …{hint}",
+      "keyNone": "No key set",
+      "keyEnv": "No key saved here; the server's environment key is used",
+      "previousKey": "Old key ending in …{hint} works until",
+      "lastChanged": "Last changed by {email},",
+      "keepKey": "Leave empty to keep the current key",
+      "keyHelp": "Saved encrypted. Only the last 4 characters are shown after saving.",
+      "keyNeededHelp": "A new provider or endpoint needs a new key; the saved key is never sent to a different endpoint.",
+      "baseUrlHelp": "The provider's API address, ending before /chat/completions.",
+      "keepHelp": "Calls already using the old key keep working while the new one takes over.",
+      "keep": {
+        "0": "Stop it now",
+        "1": "1 hour",
+        "24": "24 hours",
+        "72": "3 days",
+        "168": "7 days"
+      },
+      "onHelp": "Off: the platform has no key of this kind and the server's environment key is not used either.",
+      "reasonHelp": "Write a reason of at least 10 characters.",
+      "test": "Test",
+      "testing": "Testing…",
+      "testOk": "The test call worked.",
+      "save": "Save",
+      "saving": "Testing and saving…",
+      "saved": "Saved after a successful test call.",
+      "unchanged": "Nothing changed.",
+      "errors": {
+        "invalid": "Check the fields and try again.",
+        "invalid_ai_settings": "Check the fields and try again.",
+        "ai_key_required": "Enter a key: there is no saved key for this provider and endpoint.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "rate_limited": "Too many tries. Wait a minute.",
+        "ai_test_invalid_key": "The provider refused this key.",
+        "ai_test_rate_limited": "The provider is limiting requests. Try again shortly.",
+        "ai_test_timeout": "The provider took too long to answer.",
+        "ai_test_network": "The provider could not be reached.",
+        "ai_test_blocked_url": "This endpoint is not reachable from the server.",
+        "ai_test_invalid_base_url": "The endpoint is not a valid https address.",
+        "ai_test_embedding_dimensions": "This model does not return 1536 numbers per text, so the knowledge base cannot use it.",
+        "ai_test_ai_disabled": "AI is turned off on this deployment (AI_ENABLED).",
+        "ai_test_provider_error": "The provider returned an error. Check the model name.",
+        "ai_test_failed": "The test call failed. Nothing was saved.",
+        "failed": "Something went wrong. Try again.",
+        "reindex_confirmation_required": "Type the model name to confirm the re-index."
+      },
+      "reindexTitle": "This re-indexes {count, plural, one {# workspace} other {# workspaces}}.",
+      "reindexHelp": "Their knowledge is embedded again with {model}, a few documents at a time. Until a workspace is done, its search uses keywords.",
+      "failures": {
+        "title": "Bodhinox AI failures",
+        "help": "Chat replies on the platform chat key that failed in the last 7 days (key refused, out of credit, provider down). Those chats went to a person. Reason codes only, no customer content.",
+        "none": "None",
+        "count": "{count, plural, one {# row} other {# rows}}",
+        "reason": "{code} · {count, plural, one {# failure} other {# failures}}",
+        "last": "Last"
+      },
+      "reindexConfirm": "Type {model} to confirm",
+      "reindexQueued": "Saved. Re-indexing {count, plural, one {# workspace} other {# workspaces}} has started."
+    },
+    "aiUsage": {
+      "title": "AI usage and cost",
+      "intro": "What AI cost the platform, by workspace, model and day. Days follow India time. Workspaces never see these amounts.",
+      "rangeLabel": "Period",
+      "ranges": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "month": "This month"
+      },
+      "loadFailed": "Could not load AI usage.",
+      "emptyTitle": "No AI use in this period",
+      "emptyBody": "Costs appear here once workspaces use AI replies, helpers or the knowledge base.",
+      "none": "Nothing in this period.",
+      "totals": {
+        "cost": "Cost",
+        "calls": "AI calls",
+        "tokens": "Tokens",
+        "credits": "AI credits used",
+        "perCredit": "{amount} per credit",
+        "range": "{from} to {to}"
+      },
+      "unpriced": "{calls} calls had no price when they were made, so the cost shown is lower than the real cost.",
+      "unpricedLink": "Add the missing prices",
+      "unpricedRow": "Some calls had no price",
+      "rowFacts": "{calls} calls · {tokens} tokens",
+      "creditsShort": "{credits} credits",
+      "priceMissing": "Price missing",
+      "kind": {
+        "title": "Chat and embeddings",
+        "chat": "Chat (replies and helpers)",
+        "embedding": "Embeddings (knowledge base)"
+      },
+      "keySource": {
+        "title": "Whose key paid",
+        "platform": "Bodhinox key",
+        "workspace": "Workspaces' own keys",
+        "unknown": "Not recorded (older calls)"
+      },
+      "workspaces": {
+        "title": "By workspace",
+        "help": "Cost per credit is the cost divided by the AI credits the workspace used."
+      },
+      "models": {
+        "title": "By model"
+      },
+      "days": {
+        "title": "By day"
+      },
+      "columns": {
+        "workspace": "Workspace",
+        "plan": "Plan",
+        "credits": "Credits",
+        "tokens": "Tokens",
+        "cost": "Cost",
+        "perCredit": "Cost per credit",
+        "model": "Model",
+        "kind": "Kind",
+        "calls": "Calls",
+        "day": "Day"
+      },
+      "csv": "Download CSV",
+      "csvBusy": "Preparing…",
+      "csvFailed": "Could not download the file. Try again.",
+      "csvRateLimited": "Too many downloads. Try again in a few minutes.",
+      "alert": {
+        "title": "Daily cost alert",
+        "help": "Lists workspaces whose AI cost on one day went above the amount you set.",
+        "loadFailed": "Could not load the cost alert.",
+        "threshold": "Above {amount} a day",
+        "off": "Off",
+        "offHelp": "No amount is set, so no workspace is listed.",
+        "noneAbove": "No workspace went above the amount in this period.",
+        "lastChanged": "Last changed by {email}",
+        "window": "Period",
+        "lastDays": "{days, plural, one {Today} other {Last # days}}",
+        "amount": "Amount per workspace per day (US dollars)",
+        "amountHelp": "For example 25 for $25.",
+        "reason": "Reason",
+        "reasonHelp": "Write a reason of at least 10 characters.",
+        "save": "Save",
+        "saving": "Saving…",
+        "turnOff": "Turn off",
+        "saved": "Saved.",
+        "unchanged": "Nothing changed.",
+        "errors": {
+          "failed": "That did not work. Try again.",
+          "invalid": "Enter an amount above zero and a reason.",
+          "invalid_ai_cost_alert": "Enter an amount above zero.",
+          "reason_required": "Write a reason of at least 10 characters.",
+          "rate_limited": "Too many changes. Try again shortly."
+        }
+      }
+    },
+    "aiPrices": {
+      "title": "AI prices",
+      "intro": "What each AI model costs, in US dollars per million tokens. A new price applies to calls from now on; calls already made keep the cost they were recorded with.",
+      "loadFailed": "Could not load AI prices.",
+      "kinds": {
+        "chat": "Chat",
+        "embedding": "Embeddings"
+      },
+      "sources": {
+        "manual": "Set by hand",
+        "openrouter": "From OpenRouter"
+      },
+      "missing": {
+        "title": "Price missing",
+        "help": "These models were used in the last 30 days without a price, so their cost was not recorded. Set a price so new calls are counted.",
+        "calls": "{calls} calls"
+      },
+      "setPrice": "Set price",
+      "table": {
+        "title": "Prices in effect",
+        "help": "Per million tokens."
+      },
+      "columns": {
+        "model": "Model",
+        "kind": "Kind",
+        "input": "Input",
+        "output": "Output",
+        "since": "Since"
+      },
+      "edit": "Edit",
+      "editor": {
+        "title": "Set a price",
+        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on."
+      },
+      "fields": {
+        "provider": "Provider",
+        "model": "Model",
+        "kind": "Kind",
+        "input": "Input price (US dollars per million tokens)",
+        "output": "Output price (US dollars per million tokens)",
+        "priceHelp": "Up to 6 decimals, for example 0.15. Embeddings have no output price: enter 0.",
+        "reason": "Reason"
+      },
+      "reasonHelp": "Write a reason of at least 10 characters.",
+      "save": "Save price",
+      "saving": "Saving…",
+      "saved": "Price saved.",
+      "unchanged": "That is already the price.",
+      "errors": {
+        "failed": "That did not work. Try again.",
+        "invalid": "Check the provider, model, prices and reason.",
+        "invalid_ai_price": "Check the provider, model and prices.",
+        "reason_required": "Write a reason of at least 10 characters.",
+        "rate_limited": "Too many changes. Try again shortly."
+      }
+    },
+    "nearLimits": {
+      "title": "Near a limit",
+      "description": "Workspaces using 80% or more of a plan limit. A good moment to suggest an upgrade.",
+      "empty": "No workspace is near a limit right now.",
+      "loadFailed": "Could not load the workspaces near a limit.",
+      "usedOf": "{used} of {cap}"
+    },
+    "overviewInsights": {
+      "demoNotCounted": "The demo workspace is not counted in these numbers.",
+      "revenue": {
+        "title": "Subscription revenue",
+        "hint": "What workspaces pay Bodhinox. Their own sales to their customers are never included.",
+        "mrr": "Monthly recurring revenue",
+        "fromPaid": "{count, plural, =0 {No paid subscriptions yet} one {From # paid subscription} other {From # paid subscriptions}}",
+        "unpriced": "{count, plural, one {# paid subscription has no price set, so it is not counted.} other {# paid subscriptions have no price set, so they are not counted.}}",
+        "setPrices": "Set prices to see revenue.",
+        "openPlans": "Open Plans",
+        "newPaid": "New paid, last 30 days",
+        "upgrades": "Upgrades, last 30 days",
+        "downgrades": "Downgrades, last 30 days",
+        "cancellations": "Cancellations, last 30 days",
+        "loadFailed": "Could not load revenue."
+      }
+    },
+    "trialExtension": {
+      "title": "Extend trial",
+      "ends": "The trial ends {date}.",
+      "help": "Give this workspace more days to try Bodhinox. The new end date applies at once and is recorded in both audit trails.",
+      "daysLabel": "Extra days",
+      "plus7": "+7 days",
+      "plus14": "+14 days",
+      "reason": "Reason (at least 10 characters)",
+      "confirm": "Extend by {days} days",
+      "newEnd": "New end date: {date}",
+      "saved": "Trial extended to {date}.",
+      "errors": {
+        "invalid": "Check the reason and try again.",
+        "reason_required": "Give a reason of at least 10 characters.",
+        "invalid_duration": "Choose 7 or 14 days.",
+        "trial_not_extendable": "This workspace is not on a trial that can be extended here.",
+        "stale_version": "The trial end changed since this page loaded. Reload the page and try again.",
+        "unknown_account": "That workspace does not exist.",
+        "failed": "Could not extend the trial. Try again."
+      }
+    },
+    "notes": {
+      "title": "Private notes",
+      "help": "Only Bodhinox staff see these notes. The workspace never does.",
+      "label": "New note",
+      "privacy": "Write about the account only. Never paste messages, contact details or other customer content.",
+      "count": "{count} / {max}",
+      "add": "Add note",
+      "empty": "No notes yet.",
+      "delete": "Delete",
+      "deleteLabel": "Delete your note from {date}",
+      "loadFailed": "Could not load notes.",
+      "errors": {
+        "invalid": "Write a note of up to 2,000 characters.",
+        "not_found": "That note no longer exists, or someone else wrote it.",
+        "unknown_account": "That workspace does not exist.",
+        "failed": "Could not save the change. Try again."
+      }
+    },
+    "planSummary": {
+      "plain": "{plan} plan, as published.",
+      "withChanges": "{plan} plan, plus {changes} by Bodhinox.",
+      "withChangesUntil": "{plan} plan, plus {changes} by Bodhinox, until {date}.",
+      "unlocked": "{count, plural, one {# feature unlocked} other {# features unlocked}}",
+      "locked": "{count, plural, one {# feature turned off} other {# features turned off}}",
+      "raised": "{count, plural, one {# limit raised} other {# limits raised}}",
+      "lowered": "{count, plural, one {# limit lowered} other {# limits lowered}}"
+    },
+    "tenantExport": {
+      "button": "Export CSV",
+      "busy": "Exporting…",
+      "failed": "Could not export. Try again.",
+      "rateLimited": "Too many exports. Try again in a few minutes.",
+      "truncated": "The file has the newest 10,000 workspaces. Narrow the filters to export the rest."
+    },
+    "supportInbox": {
+      "title": "Support inbox",
+      "description": "Questions members handed to a person from Khaga Support. Replies appear in their messenger.",
+      "filterLabel": "Show",
+      "filters": {
+        "waiting": "Waiting",
+        "open": "Open",
+        "resolved": "Resolved",
+        "all": "All"
+      },
+      "loadFailed": "Could not load the support inbox.",
+      "empty": "Nothing here",
+      "emptyBody": "Conversations members hand to a person appear here.",
+      "listLabel": "Support conversations",
+      "unread": "Unread",
+      "status": {
+        "bot": "With Khaga",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "unknownMember": "Former member",
+      "lastAuthor": {
+        "member": "member wrote last",
+        "khaga": "Khaga answered last",
+        "staff": "team replied last"
+      },
+      "threadLabel": "Conversation",
+      "pick": "Choose a conversation to read it.",
+      "loading": "Loading…",
+      "reopen": "Reopen",
+      "resolve": "Mark resolved",
+      "author": {
+        "member": "Member",
+        "khaga": "Khaga",
+        "staff": "Team"
+      },
+      "notice": {
+        "no_answer": "Khaga: not in the help.",
+        "unavailable": "Khaga: could not answer (AI unavailable or limited).",
+        "handed_off": "Member asked for a person."
+      },
+      "annotations": "Page notes",
+      "replyLabel": "Reply",
+      "replyPlaceholder": "Write a reply the member will see…",
+      "send": "Send reply",
+      "sent": "Reply sent.",
+      "resolvedDone": "Marked resolved.",
+      "reopenedDone": "Reopened.",
+      "errors": {
+        "invalid": "Check the reply and try again.",
+        "unknown_conversation": "This conversation no longer exists.",
+        "invalid_support_message": "A reply needs 1 to 4,000 characters.",
+        "invalid_support_status": "That status is not allowed.",
+        "failed": "Something went wrong. Try again."
+      }
     }
   },
   "Marketing": {
@@ -17861,6 +18833,7 @@
       }
     },
     "pricing": {
+      "compareTitle": "Compare plans",
       "title": "Pricing",
       "subtitle": "Simple plans for teams of every size.",
       "perMonth": "per month",
@@ -17870,7 +18843,9 @@
       "contactTitle": "Contact us",
       "contactBody": "Online plans are not available yet. Create an account to get started, and contact us about a plan for your business.",
       "contactCta": "Create an account",
-      "limitsNote": "Read <link>how plans and limits work</link>."
+      "limitsNote": "Read <link>how plans and limits work</link>.",
+      "quarterly": "or {price} per quarter",
+      "save": "Save {percent}%"
     },
     "help": {
       "title": "Help",
@@ -18027,7 +19002,10 @@
       "inactive": "Off",
       "saved": "Default reply updated.",
       "saveFailed": "Couldn’t save the default reply. Try again.",
-      "adminOnly": "Only admins can change the default reply."
+      "adminOnly": "Only admins can change the default reply.",
+      "forAccount": "Reply for",
+      "allAccounts": "All accounts (used when an account has none)",
+      "usesFallback": "This account uses the reply for all accounts."
     },
     "quickAutomations": {
       "title": "Quick automations",
@@ -19362,7 +20340,8 @@
       "setup": "Setup",
       "learnings": "Learnings",
       "usage": "Usage",
-      "activity": "Activity"
+      "activity": "Activity",
+      "channels": "Channels"
     },
     "common": {
       "cancel": "Cancel",
@@ -19413,7 +20392,7 @@
       "handled": "conversations handled",
       "solved": "solved without a person",
       "newLabel": "New",
-      "noChats": "no chats yet",
+      "noChats": "no chats yet",
       "test": "Test agent",
       "edit": "Edit",
       "more": "More for {name}",
@@ -19439,6 +20418,8 @@
         "loadFailed": "The agents could not be loaded."
       },
       "errors": {
+        "not_configured": "Add a model in Setup first.",
+        "account_disconnected": "This number or account is disconnected. Reconnect it first.",
         "forbidden": "Only admins can change agents.",
         "invalid_input": "Check the agent's details and try again.",
         "not_found": "This agent no longer exists.",
@@ -19446,7 +20427,8 @@
         "limit_reached": "A workspace can have up to 20 agents.",
         "default_agent": "The default agent cannot be deleted. Turn it off instead."
       },
-      "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page."
+      "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
+      "count": "{channel} {on} of {total}"
     },
     "editor": {
       "newTitle": "New agent",
@@ -19510,11 +20492,6 @@
       "from": "From: {source}",
       "typing": "The agent is typing",
       "handoverReply": "I will bring in a teammate who can help with this. They will reply here shortly.",
-      "handoff": {
-        "keyword": "Handed to a person: the customer used a handover word",
-        "turns": "Handed to a person after the reply limit",
-        "unsure": "Handed to a person: the agent was unsure"
-      },
       "starters": {
         "sales1": "What does the annual plan cost?",
         "sales2": "Can I get a demo?",
@@ -19640,7 +20617,7 @@
         "namePlaceholder": "Help centre",
         "nameHint": "Optional. We use the site name if you leave this empty.",
         "file": "Choose a file",
-        "fileHint": "PDF, Word, text or Markdown, up to 10 MB",
+        "fileHint": "PDF, Word, text or Markdown. Your plan sets the largest file size.",
         "question": "Question",
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
@@ -19654,7 +20631,7 @@
           "pageLimit": "Enter a number of pages from 1 to 500.",
           "file": "Choose a file to upload.",
           "fileType": "Use a PDF, Word, text or Markdown file.",
-          "fileSize": "This file is larger than 10 MB.",
+          "fileSize": "This file is larger than 50 MB.",
           "question": "Write the question.",
           "answer": "Write the answer.",
           "title": "Give the text a title.",
@@ -19668,7 +20645,10 @@
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
         "close": "Close"
-      }
+      },
+      "moreActions": "More actions",
+      "reindexAll": "Reindex all",
+      "reindexStarted": "Reindexing started. Sources update in the list as they finish."
     },
     "features": {
       "title": "Assistant features",
@@ -19886,7 +20866,65 @@
       "replaced": "Reply translated. Check it, then send.",
       "failed": "The translation did not work. Try again."
     },
-    "activityLog": "Activity log"
+    "activityLog": "Activity log",
+    "where": {
+      "title": "Where the AI answers",
+      "intro": "Turn the AI on or off for each WhatsApp number and Instagram account, and choose the agent that answers there.",
+      "agentTitle": "Where this agent answers",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "No WhatsApp number connected.",
+      "noInstagram": "No Instagram account connected.",
+      "connect": "Connect",
+      "instagramPlan": "Instagram is not in your plan.",
+      "seePlans": "See plans",
+      "defaultNote": "New numbers and accounts you connect later are answered by default.",
+      "agentDefaultNote": "New numbers and accounts you connect later are answered by this agent.",
+      "pickAgent": "Agent that answers on {name}",
+      "toggle": "AI answers on {name}",
+      "needsPage": "Instagram may need its linked Facebook Page to deliver messages here.",
+      "needsPageLink": "Open Channels settings",
+      "openSetup": "Open Setup",
+      "saved": "Saved.",
+      "failed": "Could not save. Try again.",
+      "loadFailed": "Could not load where the AI answers.",
+      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
+      "blocked": {
+        "read_only": "Only admins can change where the AI answers.",
+        "not_set_up": "Not set up: add a model in Setup first.",
+        "plan": "Your plan does not include AI replies.",
+        "paused": "AI is paused for the whole workspace."
+      },
+      "state": {
+        "on": "AI answers here with {agent}",
+        "onMore": "AI answers here with {agent}, and {count} more by hours",
+        "off": "Off: messages go to your team",
+        "noAgent": "On, but its agent is switched off in Agents",
+        "notSetUp": "Not set up: add a model in Setup",
+        "plan": "Your plan does not include AI replies",
+        "paused": "Paused: the AI is off for the whole workspace",
+        "instagramPlan": "Instagram is not in your plan",
+        "disconnected": "Disconnected. Reconnect to use.",
+        "agentOn": "This agent answers here",
+        "agentOnButOff": "Chosen, but this agent is switched off",
+        "agentOff": "This agent does not answer here",
+        "agentOffElse": "{agent} answers here"
+      }
+    },
+    "master": {
+      "line": "AI answers customers: {state}",
+      "on": "On",
+      "off": "Off",
+      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
+      "hintOff": "Paused: messages go to your team.",
+      "notSetUp": "Not set up: add a model in Setup.",
+      "plan": "Your plan does not include AI replies.",
+      "openSetup": "Open Setup",
+      "toastOn": "The AI is answering customers.",
+      "toastOff": "The AI is paused.",
+      "failed": "Could not change the AI switch. Try again."
+    },
+    "setupHelpers": "Helpers"
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -19911,7 +20949,7 @@
       "adminsOnly": "Only admins and owners can change these settings.",
       "name": "Workspace name",
       "nameHint": "Your team sees this name",
-      "timezoneHint": "Used for working hours and reports",
+      "timezoneHint": "Every date and time in this workspace uses it: inbox, appointments, campaigns, automations and reports",
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",
@@ -20570,7 +21608,9 @@
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
       "reply-target": "Reply-time target",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "ai-channels": "Where the AI answers",
+      "ai-activity": "AI activity"
     }
   },
   "Workspaces": {
@@ -20630,5 +21670,164 @@
       "offHours": "Off-hours reply",
       "offHoursHint": "Answers messages that arrive outside your working hours."
     }
+  },
+  "TimeZonePicker": {
+    "search": "Search time zones",
+    "results": "Time zones",
+    "empty": "No time zone matches",
+    "now": "Local time now: {time}",
+    "inZone": "Times are in workspace time ({zone})"
+  },
+  "AiConfidence": {
+    "label": "When should the AI answer?",
+    "choices": {
+      "answer_more": "Answer more",
+      "balanced": "Balanced",
+      "only_when_sure": "Only when sure"
+    },
+    "hints": {
+      "answer_more": "Answers whenever it found something useful. Fewest handovers.",
+      "balanced": "Answers when the reply is fairly well supported by your knowledge.",
+      "only_when_sure": "Answers only when your knowledge clearly supports the reply. More chats go to a person."
+    },
+    "outcome": {
+      "wouldSend": "Would send",
+      "lowScore": "Would hand to a person: answer not well supported by your knowledge",
+      "keyword": "Would hand to a person: the customer used a handover word",
+      "turns": "Would hand to a person: the AI reply limit was reached",
+      "noKnowledge": "Would hand to a person: nothing in your knowledge matched",
+      "noAnswer": "Would hand to a person: the AI did not know the answer",
+      "modelAsked": "Would hand to a person: the AI asked for a person",
+      "empty": "Would hand to a person: the AI wrote an empty reply",
+      "unsure": "Would hand to a person: the AI was unsure"
+    }
+  },
+  "AnnouncementBanner": {
+    "label": "Announcement from Bodhinox",
+    "learnMore": "Learn more",
+    "newTab": "(opens in a new tab)",
+    "dismiss": "Dismiss announcement"
+  },
+  "AiUsage": {
+    "title": "Usage this month",
+    "description": "AI credits and tokens your workspace used this month.",
+    "period": "This month so far. Resets {date}.",
+    "download": "Download CSV",
+    "loadFailed": "Couldn't load AI usage.",
+    "key": {
+      "platform": "Bodhinox AI (included in your plan)",
+      "workspace": "Your own provider key (no credits used)",
+      "none": "AI isn't set up yet"
+    },
+    "keyHint": {
+      "platform": "Replies are written on Bodhinox's AI account.",
+      "workspace": "Replies are written on your own provider account. Your provider bills you for them.",
+      "none": "Set up AI in Setup to start answering customers."
+    },
+    "credits": "AI credits",
+    "tokens": "AI tokens",
+    "ofLimit": "of {limit}",
+    "unlimited": "no limit",
+    "creditsPlan": "{plan} credits a month in your plan.",
+    "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
+    "tokensHint": "Knowledge indexing does not count toward your tokens.",
+    "empty": "No AI usage this month yet.",
+    "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",
+    "byFeature": "By feature",
+    "byFeatureHint": "Knowledge indexing is included in your plan and uses no credits.",
+    "features": {
+      "replies": "Replies to customers",
+      "helpers": "Helpers for your team",
+      "knowledge": "Knowledge indexing and search"
+    },
+    "callsTokens": "{tokens} tokens · {count, plural, =1 {# call} other {# calls}}",
+    "byDay": "By day",
+    "chartTokens": "AI tokens",
+    "chartKnowledge": "Knowledge indexing",
+    "byModel": "By model"
+  },
+  "KhagaSupport": {
+    "title": "Khaga Support",
+    "open": "Khaga Support",
+    "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
+    "close": "Close",
+    "tabsLabel": "Khaga Support",
+    "tabs": {
+      "home": "Home",
+      "messages": "Messages"
+    },
+    "status": {
+      "withKhaga": "Khaga",
+      "withTeam": "With the team",
+      "resolved": "Resolved"
+    },
+    "unread": "New reply",
+    "notice": {
+      "no_answer": "I could not find this in the Bodhinox help. Tap “Talk to a person” and the team will help.",
+      "unavailable": "I cannot answer right now. These help articles may help, or tap “Talk to a person”.",
+      "handed_off": "I have passed this to the Bodhinox team. They reply here, usually within one business day."
+    },
+    "greeting": "Hi {name} 👋",
+    "greetingAnonymous": "Hi there 👋",
+    "headline": "How can we help?",
+    "recent": "Recent message",
+    "ask": "Ask a question",
+    "askHint": "Khaga AI answers first, and the team can help",
+    "searchLabel": "Search for help",
+    "searchPlaceholder": "Search for help",
+    "searchFailed": "Search is not working right now. Try again.",
+    "searchEmpty": "No help articles match. Try other words, or ask a question.",
+    "annotate": "Annotate this page",
+    "annotateHint": "Click anything on the page to pin a note to it.",
+    "notes": "{count, plural, one {# note} other {# notes}}",
+    "clearAll": "Clear all",
+    "thisPage": "This page",
+    "remove": "Remove note",
+    "copy": "Copy report",
+    "copied": "Copied",
+    "copyFailed": "Could not copy the report.",
+    "sendNotes": "Send to support",
+    "reportHeading": "Khaga Support report",
+    "loadFailed": "Could not load. Check your connection.",
+    "retry": "Try again",
+    "loading": "Loading…",
+    "noMessages": "No messages yet",
+    "noMessagesHint": "Questions you ask Khaga and the team appear here.",
+    "author": {
+      "member": "You",
+      "khaga": "Khaga",
+      "staff": "Bodhinox team"
+    },
+    "attachedNotes": "{count, plural, one {# page note attached} other {# page notes attached}}",
+    "articles": "Help articles",
+    "back": "Back",
+    "newConversation": "New question",
+    "teamReplies": "The Bodhinox team replies here",
+    "khagaReplies": "Khaga AI answers from the Bodhinox help",
+    "resolve": "Mark resolved",
+    "intro": "Hi, I am Khaga. Ask me anything about using Bodhinox. If I cannot help, the team can.",
+    "thinking": "Khaga is looking in the help…",
+    "handoff": "Talk to a person",
+    "resolvedHint": "Resolved. Write again to reopen it.",
+    "sendFailed": "Your message was not sent. Send it again.",
+    "actionFailed": "That did not work. Try again.",
+    "attachNotes": "{count, plural, one {Attach my # page note} other {Attach my # page notes}}",
+    "placeholderKhaga": "Ask Khaga a question…",
+    "placeholderTeam": "Write to the team…",
+    "messageLabel": "Message",
+    "send": "Send",
+    "teammateThread": "A teammate started this conversation. Only they can reply.",
+    "help": "Help",
+    "stillNeedHelp": "Still need help? Ask a question",
+    "removeHint": "Click to remove",
+    "removeNumbered": "Remove note {number}",
+    "notePlaceholder": "What is wrong here?",
+    "noteLabel": "Note",
+    "writing": "Write what is wrong",
+    "pickHint": "Click anything to add a note",
+    "full": "You have the most notes allowed. Send or clear them first.",
+    "done": "Done",
+    "cancel": "Cancel",
+    "save": "Save note"
   }
 }

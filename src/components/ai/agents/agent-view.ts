@@ -77,15 +77,18 @@ export function formFrom(agent: AgentView | null): AgentForm {
 
 /**
  * Validates the editor and builds the request body. The default agent's
- * instructions may be empty (the workspace profile keeps its own).
+ * instructions may be empty (the workspace profile keeps its own). `channels:
+ * false` (editing): the body leaves channels alone; "Where this agent answers"
+ * keeps them.
  */
-export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[] }):
+export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean }):
   { ok: true; body: Record<string, unknown> } | { ok: false; errors: AgentFormErrors } {
   const errors: AgentFormErrors = {}
   const name = form.name.replace(/\s+/g, ' ').trim()
   if (!name || name.length > 60 || opts.takenNames.some((n) => n.toLowerCase() === name.toLowerCase())) errors.name = true
   if (!opts.isDefault && !form.instructions.trim()) errors.goal = true
-  if (!form.channels.length) errors.channels = true
+  const withChannels = opts.channels !== false
+  if (withChannels && !form.channels.length) errors.channels = true
   const turns = Number(form.maxTurns)
   if (!/^\d+$/.test(form.maxTurns.trim()) || !Number.isInteger(turns) || turns < 0 || turns > 50) errors.maxTurns = true
   if (form.mode !== 'always' && (!/^\d\d:\d\d$/.test(form.from) || !/^\d\d:\d\d$/.test(form.to) || form.from >= form.to)) errors.hours = true
@@ -97,7 +100,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
       role: form.role,
       instructions: form.instructions.trim() || null,
       tone: form.tone,
-      channels: AGENT_CHANNELS.filter((c) => form.channels.includes(c)),
+      ...(withChannels ? { channels: AGENT_CHANNELS.filter((c) => form.channels.includes(c)) } : {}),
       hours: form.mode === 'always' ? { mode: 'always' } : { mode: form.mode, from: form.from, to: form.to },
       handoff_rules: {
         keywords: form.keywords.split(',').map((k) => k.trim()).filter(Boolean).slice(0, 50),

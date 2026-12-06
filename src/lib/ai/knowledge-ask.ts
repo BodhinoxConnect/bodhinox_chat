@@ -13,7 +13,7 @@ import type { DataClient } from '@/lib/data/types'
 import { withTenant } from '@/lib/db/tenant'
 import { loadEmbeddingsKey } from './config'
 import { retrievalScore } from './confidence'
-import { retrieveKnowledgeScored, type ScoredKnowledgeChunk } from './knowledge'
+import { retrievalOf, retrieveKnowledgeScored, type ScoredKnowledgeChunk } from './knowledge'
 import { parseQaDocument } from './knowledge-sources'
 
 export const ASK_MAX_CHARS = 200
@@ -33,10 +33,7 @@ export interface AskMatch {
 
 /** A chunk's own 0..1 score, from the same scale assessConfidence uses. */
 export function chunkScore(chunk: Pick<ScoredKnowledgeChunk, 'distance' | 'rank'>): number {
-  return retrievalScore({
-    semanticDistances: typeof chunk.distance === 'number' ? [chunk.distance] : [],
-    lexicalRanks: typeof chunk.rank === 'number' ? [chunk.rank] : [],
-  })
+  return retrievalScore(retrievalOf([chunk]))
 }
 
 /** The question in a request body: trimmed, 1..ASK_MAX_CHARS characters, or null. */

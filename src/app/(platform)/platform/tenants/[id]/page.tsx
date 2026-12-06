@@ -1,13 +1,16 @@
 'use client';
 
-// Console: one workspace. Subscription (with manual change), lifecycle, members by role, stored
-// usage and support grants; suspend / reactivate / block manual replies
-// (reason required, both audit trails, tenant notified); ask the workspace for
-// diagnostics access. No customer content is shown or reachable from here.
+// Console: one workspace, in tabs kept in the URL (?tab=). Overview: subscription (with manual
+// change and one-click trial extension), owner, members by role, payment method and trial, and private staff notes. Plan and features: the plan, admin
+// overrides and the effective result (plan-tab.tsx). Channels, Usage and Team load their own data
+// (channels-tab.tsx, usage-tab.tsx, team-tab.tsx). Controls: suspend / reactivate / block manual
+// replies (reason required, both audit trails, tenant notified), ask the workspace for diagnostics
+// access, delete. No customer content is shown or reachable from here.
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, ChevronLeft, ScrollText } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Building2, ChevronLeft, ChevronRight, Lock, ScrollText } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -15,14 +18,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
-import { errorCode, platformApi, PlatformApiError } from '../../../_components/platform-api';
+import { platformApi, PlatformApiError, useErrorText } from '../../../_components/platform-api';
+import { cn } from '@/lib/utils';
 import { usePlatformCan } from '../../../_components/platform-role';
 import {
-  CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, Facts, grantTone, Initials, keyLabel, lifecycleTone,
-  StatusMessage, StatusPill,
+  CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, Facts, grantTone, Initials, lifecycleTone,
+  NoticeMessage, StatusPill, Tag, type Notice,
 } from '../../../_components/console-ui';
+import { parseTab, WORKSPACE_TABS, type WorkspaceTab } from '../../../_components/console-model';
+import { ChannelsTab } from './channels-tab';
 import { DeleteWorkspaceCard } from './delete-workspace-card';
+import { NotesCard } from './notes-card';
+import { PlanTab } from './plan-tab';
 import { SubscriptionCard } from './subscription-card';
+import { TeamTab } from './team-tab';
+import { canExtendTrial, TrialExtension } from './trial-extension';
+import { UsageTab } from './usage-tab';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
 /** Admin-suspended, or a closing workspace an admin holds (the suspend fields set). */
@@ -30,7 +41,15 @@ const held = (tenant: PlatformTenantDetail) => tenant.lifecycle.status === 'admi
   || (tenant.lifecycle.status === 'closing' && tenant.lifecycle.suspend_reason !== null);
 
 const SUPPORT_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'invalid_duration', 'support_request_open'] as const;
+const REASON_MIN = 10;
 
+/** Under a reason field until it is long enough: how many characters are still needed. */
+function ReasonHint({ id, value }: { id: string; value: string }) {
+  const t = useTranslations('Platform.tenant');
+  const missing = REASON_MIN - value.trim().length;
+  if (missing <= 0) return null;
+  return <p id={id} className="text-footnote text-muted-foreground">{t('reasonMore', { count: missing })}</p>;
+}
 
 function BackLink() {
   const t = useTranslations('Platform.tenant');
@@ -42,13 +61,46 @@ function BackLink() {
   );
 }
 
+/** The tabs as links (each its own URL), in the look of the app's section tabs. */
+function WorkspaceTabs({ id, current, tabs }: { id: string; current: WorkspaceTab; tabs: readonly WorkspaceTab[] }) {
+  const t = useTranslations('Platform.workspace');
+  return (
+    <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+      <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+        {tabs.map((tab) => (
+          <li key={tab}>
+            <Link href={tab === 'overview' ? `/platform/tenants/${id}` : `/platform/tenants/${id}?tab=${tab}`} replace scroll={false}
+              aria-current={tab === current ? 'page' : undefined}
+              className={cn('flex h-8 items-center rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11',
+                tab === current ? 'bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]' : 'text-muted-foreground hover:text-foreground')}>
+              {t(`tabs.${tab}`)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export default function PlatformTenantPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense>
+      <TenantPage params={params} />
+    </Suspense>
+  );
+}
+
+function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const t = useTranslations('Platform.tenant');
+  const tw = useTranslations('Platform.workspace');
+  const to = useTranslations('Platform.owners');
+  const search = useSearchParams();
   const format = useFormatter();
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Notice>(null);
+  const errorText = useErrorText();
   const [busy, setBusy] = useState(false);
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [blockManual, setBlockManual] = useState(false);
@@ -58,6 +110,17 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
   const canLifecycle = usePlatformCan('lifecycle');
   const canSupport = usePlatformCan('support');
   const canDelete = usePlatformCan('delete_workspace');
+  const canEntitlements = usePlatformCan('entitlements');
+  // The Controls tab only for a role that can use one of its controls.
+  const tabs = WORKSPACE_TABS.filter((x) => x !== 'controls' || canLifecycle || canSupport || canDelete);
+  const requested = parseTab(search.get('tab'));
+  const tab = tabs.includes(requested) ? requested : 'overview';
+  // An action's message belongs to the tab it was taken on.
+  const [messageTab, setMessageTab] = useState(tab);
+  if (messageTab !== tab) {
+    setMessageTab(tab);
+    setMessage(null);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -82,10 +145,10 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
         body: { accountId: id, status, blockManual, reason: lifecycleReason.trim() },
       });
       setLifecycleReason('');
-      setMessage(t('lifecycleSaved'));
+      setMessage({ text: t('lifecycleSaved') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, LIFECYCLE_ERRORS)}`));
+      setMessage({ text: errorText(error, LIFECYCLE_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -100,10 +163,10 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
         body: { accountId: id, status: held(tenant) ? 'admin_suspended' : 'active', blockManual, reason: lifecycleReason.trim() },
       });
       setLifecycleReason('');
-      setMessage(t('lifecycleSaved'));
+      setMessage({ text: t('lifecycleSaved') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, LIFECYCLE_ERRORS)}`));
+      setMessage({ text: errorText(error, LIFECYCLE_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -116,10 +179,10 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
     try {
       await platformApi('/api/platform/support', { body: { accountId: id, reason: supportReason.trim(), minutes: Number(supportMinutes) } });
       setSupportReason('');
-      setMessage(t('supportRequested'));
+      setMessage({ text: t('supportRequested') });
       await load();
     } catch (error) {
-      setMessage(t(`errors.${errorCode(error, SUPPORT_ERRORS)}`));
+      setMessage({ text: errorText(error, SUPPORT_ERRORS, (code) => t(`errors.${code}`)), error: true });
     } finally {
       setBusy(false);
     }
@@ -152,10 +215,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
 
   const closing = tenant.lifecycle.status === 'closing';
   const isHeld = held(tenant);
-  const reasonOk = lifecycleReason.trim().length >= 10;
+  const reasonOk = lifecycleReason.trim().length >= REASON_MIN;
   const members = Object.entries(tenant.members);
   const memberTotal = members.reduce((sum, [, n]) => sum + n, 0);
-  const usage = Object.entries(tenant.usage);
   return (
     <div className="flex flex-col gap-6">
       <BackLink />
@@ -167,6 +229,8 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
               ? <StatusPill tone="red">{t('deleting')}</StatusPill>
               : <StatusPill tone={lifecycleTone(tenant.lifecycle.status)}>{t(`lifecycle.${tenant.lifecycle.status}`)}</StatusPill>}
             {tenant.lifecycle.block_manual && <StatusPill tone="red">{t('manualBlocked')}</StatusPill>}
+            <Tag tone={tenant.is_main ? 'primary' : 'neutral'}>{to(tenant.is_main ? 'main' : 'additional')}</Tag>
+            {tenant.is_demo && <Tag>{to('demo')}</Tag>}
             {tenant.slug && <span>/w/{tenant.slug}</span>}
           </span>
         )}
@@ -177,25 +241,77 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
           </Link>
         )}
       />
-      {message && <StatusMessage>{message}</StatusMessage>}
+      <WorkspaceTabs id={id} current={tab} tabs={tabs} />
+      <p className="text-footnote text-muted-foreground -mt-3 flex items-center gap-1.5">
+        <Lock className="size-3.5 shrink-0" aria-hidden />
+        {tw('privacy')}
+      </p>
+      <NoticeMessage notice={message} />
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage(saved); await load(); }} />
+      {tab === 'plan' && <PlanTab accountId={tenant.account_id} canEdit={canEntitlements} />}
+      {tab === 'channels' && <ChannelsTab accountId={tenant.account_id} />}
+      {tab === 'usage' && <UsageTab accountId={tenant.account_id} stored={tenant.usage} />}
+      {tab === 'team' && <TeamTab accountId={tenant.account_id} />}
 
-          <ConsoleSection title={t('usage')}>
-            {usage.length === 0 ? <p className="text-callout text-muted-foreground">{t('noUsage')}</p> : (
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {usage.map(([metric, value]) => (
-                  <div key={metric} className="bg-card-2 rounded-control px-3 py-2.5">
-                    <dt className="text-footnote text-muted-foreground truncate" title={metric}>{keyLabel(metric)}</dt>
-                    <dd className="text-foreground mt-0.5 text-lg font-semibold tabular-nums">{format.number(Number(value))}</dd>
-                  </div>
-                ))}
-              </dl>
+      {tab === 'overview' && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <SubscriptionCard tenant={tenant} canChange={canSubscriptions} onSaved={async (saved) => { setMessage({ text: saved }); await load(); }} />
+            {canSubscriptions && canExtendTrial(tenant) && (
+              <TrialExtension tenant={tenant} onSaved={async (saved) => { setMessage({ text: saved }); await load(); }} />
             )}
-          </ConsoleSection>
+            <ConsoleSection title={tw('billingTitle')} testId="workspace-billing">
+              <Facts items={[
+                [tw('paymentMethod'), (
+                  <span key="p" className="flex flex-col gap-0.5">
+                    <span>{tenant.payment_method_on_file ? tw('yes') : tw('no')}</span>
+                    <span className="text-footnote text-muted-foreground">{tw('paymentHint')}</span>
+                  </span>
+                )],
+                [tw('trial'), tenant.trial ? (
+                  <span key="t" className="tabular-nums">
+                    <ConsoleDate value={tenant.trial.started_at} /> – <ConsoleDate value={tenant.trial.ends_at} />
+                  </span>
+                ) : tw('noTrial')],
+              ]} />
+            </ConsoleSection>
+            <NotesCard accountId={tenant.account_id} />
+          </div>
 
+          {/* First on a phone (right after the header), the right-hand column from 1024px. */}
+          <aside className="order-first flex min-w-0 flex-col gap-4 lg:order-none" aria-label={t('summary')}>
+            <ConsoleSection title={t('owner')} testId="workspace-owner">
+              <Link href={`/platform/owners/${tenant.owner_user_id}`} aria-label={tw('ownerLink', { name: tenant.owner_name ?? tenant.owner_email ?? '-' })}
+                className="hover:bg-card-2 focus-visible:outline-ring -mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-1.5 focus-visible:outline-2">
+                <Initials name={tenant.owner_name} email={tenant.owner_email} className="size-10 text-sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="text-callout text-foreground block truncate font-medium">{tenant.owner_name ?? '-'}</span>
+                  <span className="text-footnote text-muted-foreground block break-all">{tenant.owner_email ?? '-'}</span>
+                </span>
+                <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+              </Link>
+            </ConsoleSection>
+            <ConsoleSection title={t('summary')}>
+              <Facts columns={1} items={[
+                tenant.slug ? [t('linkName'), `/w/${tenant.slug}`] : null,
+                [t('created'), <ConsoleDate key="c" value={tenant.created_at} />],
+                [t('members'), members.length === 0 ? '0' : (
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium tabular-nums">{format.number(memberTotal)}</span>
+                    <span className="text-footnote text-muted-foreground">{members.map(([role, n]) => t('memberRole', { role: t.has(`roles.${role}`) ? t(`roles.${role}`) : role, count: n })).join(' · ')}</span>
+                  </span>
+                )],
+                [t('openReconciliation'), <span key="r" className="tabular-nums">{tenant.open_reconciliation_items}</span>],
+                tenant.lifecycle.purge_after ? [t('purgeAfter'), <ConsoleDate key="p" value={tenant.lifecycle.purge_after} time />] : null,
+                [t('workspaceId'), <span key="i" className="text-footnote font-mono break-all">{tenant.account_id}</span>],
+              ]} />
+            </ConsoleSection>
+          </aside>
+        </div>
+      )}
+
+      {tab === 'controls' && (
+        <div className="flex min-w-0 flex-col gap-4">
           {canLifecycle && (
             <ConsoleSection title={t('lifecycleTitle')} description={t('lifecycleHelp')}>
               <div className="flex flex-col gap-4">
@@ -207,7 +323,9 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
                 {closing && !tenant.deletion_order && <p className="text-callout rounded-control border border-amber-500/30 bg-amber-500/8 px-3 py-2.5">{t('closingNote')}</p>}
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="lifecycle-reason">{t('reason')}</Label>
-                  <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} onChange={(e) => setLifecycleReason(e.target.value)} />
+                  <Textarea id="lifecycle-reason" maxLength={1000} value={lifecycleReason} aria-describedby="lifecycle-reason-hint"
+                    onChange={(e) => setLifecycleReason(e.target.value)} />
+                  <ReasonHint id="lifecycle-reason-hint" value={lifecycleReason} />
                 </div>
                 <label className="flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8">
                   <Checkbox checked={blockManual} onCheckedChange={(v) => setBlockManual(v === true)} />
@@ -247,48 +365,24 @@ export default function PlatformTenantPage({ params }: { params: Promise<{ id: s
                 <form onSubmit={requestSupport} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="support-reason">{t('reason')}</Label>
-                    <Textarea id="support-reason" required minLength={10} maxLength={1000} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} />
+                    <Textarea id="support-reason" required minLength={REASON_MIN} maxLength={1000} value={supportReason} aria-describedby="support-reason-hint"
+                      onChange={(e) => setSupportReason(e.target.value)} />
+                    <ReasonHint id="support-reason-hint" value={supportReason} />
                   </div>
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex w-48 flex-col gap-1.5">
                       <Label htmlFor="support-minutes">{t('minutes')}</Label>
                       <Input id="support-minutes" type="number" min={15} max={1440} step={15} value={supportMinutes} onChange={(e) => setSupportMinutes(e.target.value)} />
                     </div>
-                    <Button type="submit" variant="outline" disabled={busy || supportReason.trim().length < 10}>{t('requestSupport')}</Button>
+                    <Button type="submit" variant="outline" disabled={busy || supportReason.trim().length < REASON_MIN}>{t('requestSupport')}</Button>
                   </div>
                 </form>
               </div>
             </ConsoleSection>
           )}
+          {canDelete && <DeleteWorkspaceCard tenant={tenant} />}
         </div>
-
-        {/* First on a phone (right after the header), the right-hand column from 1024px. */}
-        <aside className="order-first flex min-w-0 flex-col gap-4 lg:order-none" aria-label={t('summary')}>
-          <ConsoleSection title={t('owner')}>
-            <div className="flex min-w-0 items-center gap-3">
-              <Initials email={tenant.owner_email} className="size-10 text-sm" />
-              <span className="text-callout text-foreground min-w-0 break-all">{tenant.owner_email ?? '-'}</span>
-            </div>
-          </ConsoleSection>
-          <ConsoleSection title={t('summary')}>
-            <Facts columns={1} items={[
-              tenant.slug ? [t('linkName'), `/w/${tenant.slug}`] : null,
-              [t('created'), <ConsoleDate key="c" value={tenant.created_at} />],
-              [t('members'), members.length === 0 ? '0' : (
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium tabular-nums">{format.number(memberTotal)}</span>
-                  <span className="text-footnote text-muted-foreground">{members.map(([role, n]) => t('memberRole', { role: t.has(`roles.${role}`) ? t(`roles.${role}`) : role, count: n })).join(' · ')}</span>
-                </span>
-              )],
-              [t('openReconciliation'), <span key="r" className="tabular-nums">{tenant.open_reconciliation_items}</span>],
-              tenant.lifecycle.purge_after ? [t('purgeAfter'), <ConsoleDate key="p" value={tenant.lifecycle.purge_after} time />] : null,
-              [t('workspaceId'), <span key="i" className="text-footnote font-mono break-all">{tenant.account_id}</span>],
-            ]} />
-          </ConsoleSection>
-        </aside>
-      </div>
-
-      {canDelete && <DeleteWorkspaceCard tenant={tenant} />}
+      )}
     </div>
   );
 }

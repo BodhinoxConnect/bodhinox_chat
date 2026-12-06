@@ -60,13 +60,17 @@ export interface ConversionCount {
 }
 
 export async function conversionCounts(tx: TenantTransaction, accountId: string, range: Pick<AnalyticsRange, 'from' | 'to'>,
-  channel?: Channel): Promise<ConversionCount[]> {
+  channel?: Channel, instagramAccountId: string | null = null): Promise<ConversionCount[]> {
   const byChannel = channel ? Prisma.sql`AND l.channel=${channel}` : Prisma.empty;
+  // One Instagram account (Insights filter): the run's conversation is on it.
+  const byAccount = instagramAccountId ? Prisma.sql`AND EXISTS (SELECT 1 FROM flow_runs r
+      JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
+      WHERE r.account_id=l.account_id AND r.id=l.flow_run_id AND c.instagram_account_id=${instagramAccountId}::uuid)` : Prisma.empty;
   return tx.$queryRaw<ConversionCount[]>(Prisma.sql`
     SELECT t.id::text, t.name, (t.archived_at IS NOT NULL) AS archived, count(l.id)::int AS count
     FROM conversion_event_types t
     LEFT JOIN conversion_event_log l ON l.account_id=t.account_id AND l.event_type_id=t.id
-      AND l.occurred_at >= ${range.from.toISOString()}::timestamptz AND l.occurred_at < ${range.to.toISOString()}::timestamptz ${byChannel}
+      AND l.occurred_at >= ${range.from.toISOString()}::timestamptz AND l.occurred_at < ${range.to.toISOString()}::timestamptz ${byChannel} ${byAccount}
     WHERE t.account_id=${accountId}::uuid
     GROUP BY t.id, t.name, t.archived_at
     HAVING count(l.id) > 0 OR t.archived_at IS NULL

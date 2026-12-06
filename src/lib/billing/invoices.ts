@@ -22,6 +22,8 @@ import { computeGst, GST_RATE_BPS, sellerStateCode, type GstBreakdown } from './
 import { nextInvoiceNumber } from './invoice-number';
 import type { BillingInterval } from './provider';
 
+const INTERVAL_LABEL: Record<BillingInterval, string> = { month: 'monthly', quarter: 'quarterly', year: 'yearly' };
+
 /** SAC for online information / SaaS services. */
 export const SAC_CODE = '998314';
 
@@ -109,7 +111,7 @@ export async function issueInvoice(tx: TenantTransaction, input: IssueInvoiceInp
   const address = p ? { legal_name: p.legal_name, address_line1: p.address_line1, address_line2: p.address_line2, city: p.city,
     state_code: p.state_code, postal_code: p.postal_code, country: p.country, email: p.email } : {};
   const lines = [{
-    description: `${input.planName} plan${input.interval ? ` (${input.interval === 'year' ? 'yearly' : 'monthly'})` : ''}`,
+    description: `${input.planName} plan${input.interval ? ` (${INTERVAL_LABEL[input.interval]})` : ''}`,
     sac: SAC_CODE,
     quantity: 1,
     amount_minor: subtotal,

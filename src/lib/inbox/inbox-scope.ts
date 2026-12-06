@@ -125,7 +125,43 @@ export function visibilityRestricted(role: string | null | undefined): boolean {
  */
 export function conversationVisibleSql(alias: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner') NOT IN ('agent','viewer')
+  return `(${agentVisibilitySql(alias)} AND ${channelAccessSql(alias)})`;
+}
+
+// ---------------------------------------------------------------- per-channel team access
+//
+// An admin can limit an agent or viewer to some WhatsApp numbers and Instagram
+// accounts (member_channel_scopes / member_channel_grants, migration
+// 20261220000000_member_channel_access). A member with no scope row has every
+// channel; a scope row with no grants (its channels were removed) has none.
+// Owners, admins and the worker are never limited. A conversation without a
+// channel id (legacy rows) is visible only to unlimited members. The same rule
+// is the SQL function member_channel_allows, which the assignment trigger uses.
+
+const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
+const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
+
+/**
+ * SQL boolean: the member `userSql` (role `roleSql`) may work on the channel of
+ * the conversation row aliased `alias`. Pure text over trusted identifiers.
+ */
+export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias) || !SQL_EXPR.test(userSql)) throw new Error('Invalid SQL alias');
+  return `(${roleSql} NOT IN ('agent','viewer')
+    OR NOT EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id = ${alias}.account_id AND mcs.user_id = ${userSql})
+    OR EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
+      AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
+               ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END))`;
+}
+
+/** SQL boolean: the member of the current tenant transaction may work on the channel of row `alias`. */
+export function channelAccessSql(alias: string): string {
+  return memberChannelAllowsSql(alias, 'app_user_id()', SESSION_ROLE_SQL);
+}
+
+/** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
+function agentVisibilitySql(alias: string): string {
+  return `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
     OR ${alias}.assigned_agent_id = app_user_id()
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis

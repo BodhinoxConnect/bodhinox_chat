@@ -737,6 +737,8 @@ model ai_configs {
   instagram_ai_comments_enabled Boolean @default(false)
   instagram_ai_comments_auto_approve Boolean @default(false)
   instagram_ai_comments_daily_cap Int @default(50)
+  /// 20270115000000: 'own' (the workspace's provider and key) or 'managed' (Bodhinox AI, the platform chat settings).
+  key_mode String @default("own")
   @@unique([account_id, id])
 }
 
@@ -764,6 +766,7 @@ model ai_knowledge_chunks {
   content String
   fts Unsupported("tsvector")  @default(dbgenerated())
   embedding Unsupported("vector(1536)")?
+  embedding_model String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
 }
@@ -779,9 +782,31 @@ model ai_usage_log {
   completion_tokens Int  @default(0)
   total_tokens Int  @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  // 20270107000000_ai_usage_cost: whose key paid, and what the call cost (platform-only; the app role cannot read these).
+  key_source String?
+  cost_micro_usd BigInt?
+  input_price BigInt?
+  output_price BigInt?
+  source_key String?
+  log_seq Int? @db.SmallInt
   @@unique([account_id, id])
   // 20261111101000_ai_usage_log_created_index (built CONCURRENTLY by the SQL).
   @@index([created_at], map: "ai_usage_log_created_idx")
+  // 20270107000200_ai_usage_log_source_index: partial unique (WHERE source_key IS NOT NULL), built CONCURRENTLY by the SQL.
+}
+
+/// 20270107000000_ai_usage_cost: AI list prices, micro-USD per million tokens. Platform-only (worker reads).
+model platform_ai_model_prices {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  provider String
+  model String
+  kind String
+  input_micro_usd_per_mtok BigInt
+  output_micro_usd_per_mtok BigInt
+  effective_from DateTime @db.Timestamptz(6)
+  source String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([provider, model, kind, effective_from])
 }
 
 model quick_replies {
@@ -1405,7 +1430,8 @@ model conversation_notes {
 
 model workspace_inbox_settings {
   account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
-  timezone String  @default("UTC")
+  /// The workspace time zone for every module (Settings > Workspace). 20261216000000: default Asia/Kolkata (was UTC).
+  timezone String  @default("Asia/Kolkata")
   working_hours Json @db.JsonB @default("{}")
   away_message_enabled Boolean  @default(false)
   away_message String?
@@ -1607,7 +1633,7 @@ model add_ons {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
-  quantity Int
+  quantity BigInt
   status String @default("active")
   provider_addon_id String?
   starts_at DateTime @db.Timestamptz(6) @default(now())
@@ -3282,6 +3308,31 @@ model platform_staff {
   removed_at DateTime? @db.Timestamptz(6)
 }
 
+/// 20270101000000_platform_console_insights: private staff notes about a workspace (staff text, never
+/// copied customer content); FORCE RLS, no role grants; read and written only through crm_platform_notes,
+/// crm_platform_note_add and crm_platform_note_delete (author only). account_id references accounts
+/// (ON DELETE CASCADE).
+model platform_workspace_notes {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  author_email String
+  body String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "platform_workspace_notes_account_idx")
+}
+
+/// 20270101000000_platform_console_insights: one row per acknowledged failure of a failed job (the job's
+/// updated_at when it failed); the job itself is never changed. FORCE RLS, no role grants; written only
+/// through crm_platform_dismiss_job.
+model platform_job_dismissals {
+  job_id String @db.Uuid
+  job_failed_at DateTime @db.Timestamptz(6)
+  dismissed_by_email String
+  reason String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([job_id, job_failed_at])
+}
+
 /// Phase 14 (20261112100200_usage_ledger): one row per metered source event.
 model usage_events {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
@@ -3654,6 +3705,24 @@ model ai_agents {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, position, created_at], map: "ai_agents_order_idx")
+}
+
+/// 20270114000000_ai_agent_account_bindings: whether one agent answers on one WhatsApp number or Instagram account.
+/// No row = the default (the agent answers there when it has the channel). Composite FKs, partial unique indexes,
+/// the target check and forced RLS are owned by the SQL.
+model ai_agent_account_bindings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  agent_id String @db.Uuid
+  /// 'whatsapp' | 'instagram'
+  channel String
+  whatsapp_config_id String? @db.Uuid
+  instagram_account_id String? @db.Uuid
+  enabled Boolean
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
 }
 
 /// 20261123009000_ai_reply_ratings: one helpful / not helpful rating per member per AI reply.
@@ -4670,4 +4739,44 @@ model analytics_daily_ai_usage {
   completion_tokens BigInt @default(0)
   rolled_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, day, provider, model])
+}
+
+/// Khaga Support (20270117000000): a member's support thread. Khaga answers while 'bot'; staff after hand-off (console definers only).
+model support_conversations {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  subject String
+  /// 'bot' | 'open' | 'resolved'
+  status String @default("bot")
+  handed_off_at DateTime? @db.Timestamptz(6)
+  /// 'member' | 'khaga' | 'staff'
+  last_author String @default("member")
+  last_message_at DateTime @default(now()) @db.Timestamptz(6)
+  member_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  staff_seen_at DateTime? @db.Timestamptz(6)
+  resolved_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, user_id, last_message_at(sort: Desc)], map: "support_conversations_member_idx")
+}
+
+/// A Khaga Support message: the member's (user_id), Khaga's or staff's (staff_email, never shown to members).
+model support_messages {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  /// 'member' | 'khaga' | 'staff'
+  author String
+  user_id String? @db.Uuid
+  staff_email String?
+  body String
+  annotations Json?
+  article_ids String[]
+  /// Khaga fixed replies: 'no_answer' | 'unavailable' | 'handed_off'
+  notice String?
+  client_ref String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, conversation_id, created_at], map: "support_messages_thread_idx")
 }

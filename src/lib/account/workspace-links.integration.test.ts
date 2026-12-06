@@ -63,7 +63,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('workspace link 
 
   beforeEach(() => {
     Object.assign(process.env, { SMTP_URL: 'smtp://links.integration.invalid', AUTH_EMAIL_FROM: 'integration@example.invalid', APP_URL: 'https://links.integration.test' });
-    delete process.env.NEW_WORKSPACE_PLAN;
+    for (const name of ['NEW_WORKSPACE_PLAN', 'NEW_WORKSPACE_TRIAL_PLAN', 'NEW_WORKSPACE_TRIAL_DAYS']) delete process.env[name];
     mail.send.mockClear();
   });
 

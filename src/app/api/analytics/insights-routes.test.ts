@@ -1,6 +1,11 @@
 // The analytics redesign's read routes: trends, attention, team and automations.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const h = vi.hoisted(() => ({ role: 'viewer', calls: [] as { fn: string; args: unknown[] }[], member: true as boolean }));
 
 vi.mock('@/lib/auth/session', () => ({

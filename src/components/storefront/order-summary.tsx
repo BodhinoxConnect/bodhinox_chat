@@ -12,11 +12,17 @@ import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format/money';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import type { StorefrontOrderView } from './api';
 import { BuyerReturns } from './buyer-returns';
 
 const PAID = new Set(['paid', 'partially_shipped', 'dispatched', 'fulfilled']);
 const CLOSED = new Set(['expired', 'cancelled']);
+
+/** The payment hold's end as a short time in the shop's workspace zone (an older answer without one reads as India time). */
+export function holdTime(iso: string, locale: string, timeZone: string | undefined): string {
+  return new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: timeZone || DEFAULT_TIME_ZONE }).format(new Date(iso));
+}
 
 export function money(minor: number | null, currency: string, locale: string): string {
   if (minor === null) return '';
@@ -56,7 +62,7 @@ export function OrderSummary({ order, locale, token, onOrder }: { order: Storefr
         )}
         {order.status === 'awaiting_payment' && order.reservationExpiresAt && (
           <p className="text-xs text-muted-foreground">
-            {t('holdUntil', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(order.reservationExpiresAt)) })}
+            {t('holdUntil', { time: holdTime(order.reservationExpiresAt, locale, order.timeZone) })}
           </p>
         )}
         {order.status === 'payment_review' && <p className="text-sm text-muted-foreground">{t('paymentReview')}</p>}

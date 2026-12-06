@@ -3,6 +3,7 @@
 //          resume, or change delivery. Resuming a schedule paused because its
 //          creator lost admin access is refused (409) while that is still true.
 //   DELETE removes it (runs it produced are kept until they expire).
+// On a plan without advanced_reports only pausing ({ paused: true } alone) and DELETE are allowed.
 // 404 unknown or another workspace's schedule.
 
 import { NextResponse } from 'next/server';
@@ -13,6 +14,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { deleteSchedule, updateSchedule } from '@/lib/analytics/report-schedules';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { scheduleErrorResponse } from '../errors';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -30,6 +32,9 @@ export async function PATCH(request: Request, { params }: Context) {
     if (limited) return limited;
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const pauseOnly = !!body && typeof body === 'object' && !Array.isArray(body)
+      && Object.keys(body).length === 1 && body.paused === true;
+    if (!pauseOnly) await requirePlanFeature(session, 'advanced_reports');
     try {
       if (!body || typeof body !== 'object' || Array.isArray(body)) return scheduleErrorResponse('invalid');
       const schedule = await updateSchedule(session, id, {

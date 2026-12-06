@@ -5,7 +5,8 @@
 // emit anything, so no existing workspace is notified.
 //
 // Metered keys (AI messages, AI tokens) are checked when usage settles; count
-// keys emit the 100% notice when a gate refuses. Notices carry the limit name
+// keys emit the 80% notice when a gate allows an addition that reaches it, and
+// the 100% notice when a gate refuses. Notices carry the limit name
 // and numbers only. usage_notices is written by the worker role only.
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -15,7 +16,7 @@ import { recordBillingNotice } from './billing-notify';
 import { getEntitlements } from './entitlements';
 import { USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
 import type { BillingNotice } from './lifecycle';
-import { usagePeriod } from './usage';
+import { aiCreditLimitQuarters, aiCreditState, usagePeriod } from './usage';
 
 export type NoticeThreshold = (typeof USAGE_NOTICE_THRESHOLDS)[number];
 
@@ -37,8 +38,10 @@ const noticeFor = (threshold: NoticeThreshold): BillingNotice => (threshold >= 1
  */
 export async function recordUsageNotices(tx: TenantTransaction, accountId: string, input: {
   key: LimitKey; used: number; limit: number | null; planName: string; at?: Date;
+  /** Record only these thresholds (a count gate that allowed an addition records 80% only). */
+  only?: readonly NoticeThreshold[];
 }): Promise<NoticeThreshold[]> {
-  const reached = reachedThresholds(input.used, input.limit);
+  const reached = reachedThresholds(input.used, input.limit).filter((t) => !input.only || input.only.includes(t));
   if (!reached.length || input.limit === null) return [];
   const period = usagePeriod(input.at);
   const label = getT('Settings.plan.limits')(input.key);
@@ -60,6 +63,21 @@ export async function recordUsageNotices(tx: TenantTransaction, accountId: strin
 }
 
 /**
+ * A count gate let an addition through: when usage now reaches 80% (but not 100%: that notice
+ * stays with a refusal) of the finite limit, records the 80% notice once per limit and IST month,
+ * in its own worker transaction. Below 80% nothing is queried. Never throws.
+ */
+export async function notifyLimitWarning(accountId: string, key: LimitKey, use: { used: number; limit: number; planName: string }): Promise<void> {
+  // A small limit (1 number, 3 seats) has no meaningful 80% mark: connecting the first item would warn at once.
+  if (use.limit < 5 || !reachedThresholds(use.used, use.limit).includes(80)) return;
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => recordUsageNotices(tx, accountId, { ...use, key, only: [80] }), getWorkerPrisma());
+  } catch (error) {
+    console.error('[billing] usage notice failed', { key, error: error instanceof Error ? error.name : 'unknown' });
+  }
+}
+
+/**
  * A gate refused `key`: records the 100% notice in its own worker transaction
  * (the refused one rolls back). Never throws: a refusal must reach the member
  * whatever happens to the notice.
@@ -68,8 +86,10 @@ export async function notifyLimitRefused(accountId: string, key: LimitKey): Prom
   try {
     await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const e = await getEntitlements(tx, accountId);
-      const limit = e.limits[key];
+      let limit = e.limits[key];
       if (limit === null) return;
+      // AI credits: the plan's credits plus unspent pack credits (in whole credits).
+      if (key === 'ai_messages') limit = Math.floor(aiCreditLimitQuarters(limit, await aiCreditState(tx, accountId)) / 4);
       await recordUsageNotices(tx, accountId, { key, used: limit, limit, planName: e.planName });
     }, getWorkerPrisma());
   } catch (error) {

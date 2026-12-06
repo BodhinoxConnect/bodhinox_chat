@@ -18,6 +18,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AtSign, Bookmark, Check, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
@@ -71,12 +73,6 @@ const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'token_invalid', 'manage_not_enabled',
   'not_connected', 'rate_limited', 'meta_error']);
 
-const localInput = (ms: number) => {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
 export interface CreateAdDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -89,6 +85,7 @@ export interface CreateAdDialogProps {
 
 export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
+  const { formatWith, timeZone } = useWorkspaceTime();
   const [section, setSection] = useState<string[]>(['goal']);
   const [moreOpen, setMoreOpen] = useState(false);
   const tp = useTranslations('Ads.preview');
@@ -97,7 +94,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [account, setAccount] = useState<string>('');
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('');
-  const [start, setStart] = useState(() => localInput(Date.now()));
+  const [start, setStart] = useState(() => toZonedInput(new Date(), timeZone));
   const [end, setEnd] = useState('');
   const [countries, setCountries] = useState<string[]>(['IN']);
   const [countryInput, setCountryInput] = useState('');
@@ -366,9 +363,15 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setCountryInput('');
   };
 
+  // The schedule fields are wall-clock times in the workspace zone.
+  const startAt = fromZonedInput(start, timeZone);
+  const endAt = end ? fromZonedInput(end, timeZone) : null;
+  const when = (at: Date) => formatWith(at, { dateStyle: 'medium', timeStyle: 'short' });
+
   const stepValid = [
     !!account,
-    !!name.trim() && budgetMinor !== null && countries.length > 0 && ageMin <= ageMax && (!end || Date.parse(end) > Date.parse(start) + 86_400_000)
+    !!name.trim() && budgetMinor !== null && countries.length > 0 && ageMin <= ageMax && startAt !== null
+      && (!end || (endAt !== null && endAt.getTime() > startAt.getTime() + 86_400_000))
       && (!bidCap.trim() || (bidCapMinor !== null && bidCapMinor <= budgetMinor)),
     !!primaryText.trim() && (kind !== 'website' || /^https:\/\/\S+$/.test(linkUrl.trim())) && (kind !== 'lead_form' || !!leadFormId)
       && (format === 'image' ? !!image : format === 'video' ? !!video && !!image
@@ -378,7 +381,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   const submit = async (publish: boolean) => {
     const cover = format === 'carousel' ? cards[0]?.image : image;
-    if (budgetMinor === null || !cover) return;
+    if (budgetMinor === null || !cover || !startAt) return;
     setBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/drafts', {
@@ -386,7 +389,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           action: 'create', adAccountId: account, kind, name: name.trim(), dailyBudgetMinor: budgetMinor,
-          startTime: new Date(start).toISOString(), endTime: end ? new Date(end).toISOString() : null,
+          startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
           countries, ageMin, ageMax, genders: gender === 'all' ? [] : [Number(gender)],
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? leadFormId : null,
@@ -850,7 +853,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               [t('dailyBudgetPlain'), `${budget} ${currency ?? ''}`],
               ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`]] : []),
               ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-']] : []),
-              [t('schedule'), `${new Date(start).toLocaleString()}${end ? ` – ${new Date(end).toLocaleString()}` : ` · ${t('noEnd')}`}`],
+              [t('schedule'), `${startAt ? when(startAt) : ''}${endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}`],
               [t('audience'), `${countries.join(', ')} · ${ageMin}–${ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
               [t('format.title'), format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image')],
               [t('placements.title'), placements.length ? placements.map((p) => t(`placements.${p}`)).join(', ') : t('placements.automatic')],

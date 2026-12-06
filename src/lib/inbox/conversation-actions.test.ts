@@ -14,22 +14,22 @@ const row = (over: Partial<Parameters<typeof conversationCsv>[0][number]> = {}) 
 
 describe('conversationCsv', () => {
   it('writes a header and one quoted row per message', () => {
-    const csv = conversationCsv([row(), row({ sender_type: 'agent', sender_name: 'Asha', content_text: 'Hi "there"' })], { mask: false, truncated: false });
+    const csv = conversationCsv([row(), row({ sender_type: 'agent', sender_name: 'Asha', content_text: 'Hi "there"' })], { mask: false, truncated: false, timeZone: 'Asia/Kolkata' });
     const lines = csv.trim().split('\r\n');
     expect(lines[0]).toBe('"Time","From","Sender","Type","Text","Attachment","Status"');
-    expect(lines[1]).toBe('"2026-11-13T10:00:00.000Z","Customer","","text","Hello","","read"');
+    expect(lines[1]).toBe('"2026-11-13T15:30:00+05:30","Customer","","text","Hello","","read"');
     expect(lines[2]).toContain('"Team","Asha"');
     expect(lines[2]).toContain('"Hi ""there"""');
   });
 
   it('neutralises spreadsheet formulas and marks attachments', () => {
-    const csv = conversationCsv([row({ content_text: '=SUM(A1)', media_url: 'https://x/y.png' })], { mask: false, truncated: false });
+    const csv = conversationCsv([row({ content_text: '=SUM(A1)', media_url: 'https://x/y.png' })], { mask: false, truncated: false, timeZone: 'Asia/Kolkata' });
     expect(csv).toContain(`"'=SUM(A1)"`);
     expect(csv).toContain('"yes"');
   });
 
   it('masks phone numbers for a masked member and notes a cut-off export', () => {
-    const csv = conversationCsv([row({ content_text: 'Call +91 98765 43210' })], { mask: true, truncated: true });
+    const csv = conversationCsv([row({ content_text: 'Call +91 98765 43210' })], { mask: true, truncated: true, timeZone: 'Asia/Kolkata' });
     expect(csv).not.toContain('98765 43210');
     expect(csv).toContain(String(EXPORT_MESSAGE_LIMIT));
   });

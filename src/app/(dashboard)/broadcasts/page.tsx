@@ -16,6 +16,7 @@ import {
 } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -63,6 +64,7 @@ export default function BroadcastsPage() {
   const tc = useTranslations('Campaigns');
   // The page is named after its own tab (Broadcasts), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
+  const { timeZone } = useWorkspaceTime();
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const tn = useTranslations('whatsappNumbers');
@@ -322,7 +324,7 @@ export default function BroadcastsPage() {
                       <span className="truncate">
                         {instagram ? tc('textMessage') : broadcast.template_name}
                         {' · '}
-                        {broadcastWhen(broadcast, tc)}
+                        {broadcastWhen(broadcast, tc, timeZone)}
                         {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                       </span>
                     </span>

@@ -6,6 +6,8 @@
 
 import { authFetch } from "@/lib/auth/client";
 import type { OrderSource, OrderStatus } from "@/lib/commerce/order-format";
+import { addDays } from "@/lib/analytics/range";
+import { dayInZone, startOfDayInZone } from "@/lib/time/workspace-time";
 import type { OrderListItem } from "./order-api";
 
 export type PaymentFilter = "paid" | "waiting" | "refunded" | "partly_refunded" | "cod";
@@ -137,23 +139,30 @@ export type DatePreset = "any" | "today" | "d7" | "d30" | "month" | "custom";
 export const DATE_PRESETS: readonly DatePreset[] = ["any", "today", "d7", "d30", "month", "custom"];
 
 /**
- * The from/to instants (ISO, inclusive) for a preset in the browser's own time zone. Custom days are
- * YYYY-MM-DD from a date input: the whole of each day counts.
+ * The from/to instants (ISO, inclusive) for a preset in the workspace time zone. Custom days are
+ * YYYY-MM-DD from a date input: the whole of each workspace day counts.
  */
-export function dateRangeFor(preset: DatePreset, custom: { from: string; to: string }, now = new Date()): { from: string | null; to: string | null } {
-  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const daysAgo = (n: number) => startOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
-  const day = (value: string, end: boolean): Date | null => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!m) return null;
-    return end ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999) : new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+export function dateRangeFor(preset: DatePreset, custom: { from: string; to: string }, timeZone: string, now = new Date()): { from: string | null; to: string | null } {
+  const today = dayInZone(now, timeZone);
+  const startOf = (day: string): string | null => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    try {
+      return startOfDayInZone(day, timeZone).toISOString();
+    } catch {
+      return null;
+    }
+  };
+  // The last millisecond of a day: just before the next day's local midnight.
+  const endOf = (day: string): string | null => {
+    const next = /^\d{4}-\d{2}-\d{2}$/.test(day) ? startOf(addDays(day, 1)) : null;
+    return next ? new Date(Date.parse(next) - 1).toISOString() : null;
   };
   switch (preset) {
-    case "today": return { from: daysAgo(0).toISOString(), to: null };
-    case "d7": return { from: daysAgo(6).toISOString(), to: null };
-    case "d30": return { from: daysAgo(29).toISOString(), to: null };
-    case "month": return { from: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(), to: null };
-    case "custom": return { from: day(custom.from, false)?.toISOString() ?? null, to: day(custom.to, true)?.toISOString() ?? null };
+    case "today": return { from: startOf(today), to: null };
+    case "d7": return { from: startOf(addDays(today, -6)), to: null };
+    case "d30": return { from: startOf(addDays(today, -29)), to: null };
+    case "month": return { from: startOf(`${today.slice(0, 8)}01`), to: null };
+    case "custom": return { from: startOf(custom.from), to: endOf(custom.to) };
     default: return { from: null, to: null };
   }
 }

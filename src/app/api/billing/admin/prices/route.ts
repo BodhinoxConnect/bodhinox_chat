@@ -2,7 +2,7 @@
 // PLATFORM_ADMIN_EMAILS, with a verified MFA factor and a recent MFA check:
 // requirePlatformAdmin). Every change is recorded in the platform audit trail.
 // Body is one price
-//   { plan, interval: 'month'|'year', amount_minor, provider_plan_id, active? }
+//   { plan, interval: 'month'|'quarter'|'year', amount_minor, provider_plan_id, active? }
 // or { source: 'env' } to load every price from BILLING_PLAN_PRICES.
 // Origin/CSRF is checked here as well as in the proxy (a platform-wide write).
 

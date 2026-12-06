@@ -11,6 +11,10 @@
 //                 state (conversation starters, menu, default reply, a ref link,
 //                 AI comment replies, a lead-capture automation)
 //
+// `instagramAccountId` (the page's account filter) narrows the last 7 days to
+// one Instagram account; the defaults and next moves stay workspace-wide.
+// Another workspace's account id matches nothing (account-filter.ts).
+//
 // Every member may read it. Runs as the app role inside withTenant (FORCE RLS)
 // and names account_id in every query. Counts, flow names and Instagram media
 // ids only: no message text, contact, username or token leaves these queries.
@@ -18,6 +22,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { channelPath } from '@/lib/channels/routes';
 import { clickThroughRate, flowLinkStats } from '@/lib/flows/link-tracking';
+import { accountFilterSql } from './account-filter';
 
 export const HOME_WINDOW_DAYS = 7;
 /** Seconds of a person's time one automated message is estimated to save. */
@@ -88,41 +93,43 @@ const filledJson = (column: Prisma.Sql) => Prisma.sql`CASE jsonb_typeof(${column
 const IG_SCOPE = Prisma.sql`f.channel_scope IN ('instagram','any')`;
 
 export async function instagramHomeSummaryTx(tx: TenantTransaction, accountId: string,
-  now: Date = new Date()): Promise<InstagramHomeSummary> {
+  now: Date = new Date(), instagramAccountId: string | null = null): Promise<InstagramHomeSummary> {
   const since = new Date(now.getTime() - HOME_WINDOW_DAYS * 86_400_000);
   const after = since.toISOString();
+  const onConversation = accountFilterSql(Prisma.sql`c.instagram_account_id`, instagramAccountId);
+  const onComment = accountFilterSql(Prisma.sql`e.instagram_account_id`, instagramAccountId);
 
   const topFlows = await tx.$queryRaw<Array<{ id: string; name: string; runs: number }>>(Prisma.sql`
     SELECT r.flow_id::text AS id, f.name, count(*)::int AS runs
     FROM flow_runs r
     JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
     JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
-    WHERE r.account_id=${accountId}::uuid AND r.started_at >= ${after}::timestamptz AND c.channel='instagram'
+    WHERE r.account_id=${accountId}::uuid AND r.started_at >= ${after}::timestamptz AND c.channel='instagram' ${onConversation}
     GROUP BY r.flow_id, f.name ORDER BY runs DESC, f.name LIMIT ${TOP_LIMIT}`);
   const stats = await flowLinkStats(tx, accountId, topFlows.map((flow) => flow.id), since);
 
   const topPosts = await tx.$queryRaw<Array<{ id: string; comments: number; leads: number }>>(Prisma.sql`
     SELECT e.media_id AS id, count(*)::int AS comments, count(e.lead_captured_at)::int AS leads
     FROM instagram_comment_events e
-    WHERE e.account_id=${accountId}::uuid AND e.received_at >= ${after}::timestamptz AND e.media_id IS NOT NULL
+    WHERE e.account_id=${accountId}::uuid AND e.received_at >= ${after}::timestamptz AND e.media_id IS NOT NULL ${onComment}
     GROUP BY e.media_id ORDER BY comments DESC, e.media_id LIMIT ${TOP_LIMIT}`);
 
   const [{ leads }] = await tx.$queryRaw<{ leads: number }[]>(Prisma.sql`
     SELECT count(*)::int AS leads FROM instagram_comment_events e
-    WHERE e.account_id=${accountId}::uuid AND e.lead_captured_at >= ${after}::timestamptz`);
+    WHERE e.account_id=${accountId}::uuid AND e.lead_captured_at >= ${after}::timestamptz ${onComment}`);
   const [topLeadFlow] = await tx.$queryRaw<Array<{ id: string; name: string; leads: number }>>(Prisma.sql`
     SELECT r.flow_id::text AS id, f.name, count(*)::int AS leads
     FROM instagram_comment_events e
     JOIN flow_runs r ON r.account_id=e.account_id AND r.id=e.flow_run_id
     JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
-    WHERE e.account_id=${accountId}::uuid AND e.lead_captured_at >= ${after}::timestamptz
+    WHERE e.account_id=${accountId}::uuid AND e.lead_captured_at >= ${after}::timestamptz ${onComment}
     GROUP BY r.flow_id, f.name ORDER BY leads DESC, f.name LIMIT 1`);
 
   const [{ messages }] = await tx.$queryRaw<{ messages: number }[]>(Prisma.sql`
     SELECT count(*)::int AS messages FROM messages m
     JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
     WHERE m.account_id=${accountId}::uuid AND c.channel='instagram' AND m.sender_type='bot'
-      AND m.status IN ('sent','delivered','read') AND m.created_at >= ${after}::timestamptz`);
+      AND m.status IN ('sent','delivered','read') AND m.created_at >= ${after}::timestamptz ${onConversation}`);
 
   const [state] = await tx.$queryRaw<Array<{
     default_reply: boolean; starters: boolean; menu: boolean; story_mentions: number; story_mention_flow: string | null;
@@ -182,6 +189,7 @@ export async function instagramHomeSummaryTx(tx: TenantTransaction, accountId: s
   };
 }
 
-export function instagramHomeSummary(context: TenantContext, now?: Date): Promise<InstagramHomeSummary> {
-  return withTenant(context, (tx) => instagramHomeSummaryTx(tx, context.accountId, now));
+export function instagramHomeSummary(context: TenantContext, now?: Date,
+  instagramAccountId: string | null = null): Promise<InstagramHomeSummary> {
+  return withTenant(context, (tx) => instagramHomeSummaryTx(tx, context.accountId, now, instagramAccountId));
 }

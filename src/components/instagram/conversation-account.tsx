@@ -103,3 +103,27 @@ export function InstagramAccountSelect({ accounts, value, onChange, emptyLabel, 
     </Select>
   );
 }
+
+/**
+ * The account a page filter (Instagram › Home, Insights, Default reply)
+ * applies: the chosen one while the workspace has two or more accounts and the
+ * choice is still one of them; otherwise null (every account).
+ */
+export function effectiveAccountFilter(accounts: Pick<InstagramAccountOption, 'id'>[], chosen: string | null): string | null {
+  return accounts.length >= 2 && chosen && accounts.some((a) => a.id === chosen) ? chosen : null;
+}
+
+/** "All accounts" or one account, for a page filter; nothing with one account or fewer. */
+export function InstagramAccountFilter({ accounts, value, onChange, className }: {
+  accounts: InstagramAccountOption[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+  className?: string;
+}) {
+  const t = useTranslations('Instagram.accountPicker');
+  if (accounts.length < 2) return null;
+  return (
+    <InstagramAccountSelect accounts={accounts} value={effectiveAccountFilter(accounts, value)} onChange={onChange}
+      emptyLabel={t('allAccounts')} className={cn('sm:w-56', className)} />
+  );
+}

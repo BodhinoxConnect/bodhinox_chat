@@ -6,6 +6,9 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { addDays } from "@/lib/analytics/range";
+import { dayInZone, fromZonedInput, toZonedInput, wallTimeToUtc } from "@/lib/time/workspace-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,22 +34,20 @@ import {
 /** Fired when the member's snoozes change, so the inbox list can hide or show the conversation. */
 export const SNOOZES_CHANGED_EVENT = "inbox:snoozes-changed";
 
-/** A datetime-local value (the browser's own zone) for a date. */
-export function toLocalInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+/** A datetime-local value for a date, in the workspace time zone. */
+export function toLocalInput(date: Date, timeZone: string): string {
+  return toZonedInput(date, timeZone);
 }
 
 export type ReminderPreset = "oneHour" | "threeHours" | "tomorrow" | "nextWeek";
 
-/** The time a preset means from `now`; "tomorrow morning" and "next week" are 09:00 local. */
-export function presetTime(preset: ReminderPreset, now: Date = new Date()): Date {
-  const at = new Date(now);
+/** The time a preset means from `now`; "tomorrow morning" and "next week" are 09:00 workspace time. */
+export function presetTime(preset: ReminderPreset, timeZone: string, now: Date = new Date()): Date {
   if (preset === "oneHour") return new Date(now.getTime() + 60 * 60_000);
   if (preset === "threeHours") return new Date(now.getTime() + 3 * 60 * 60_000);
-  at.setDate(at.getDate() + (preset === "tomorrow" ? 1 : 7));
-  at.setHours(9, 0, 0, 0);
-  return at;
+  const day = addDays(dayInZone(now, timeZone), preset === "tomorrow" ? 1 : 7);
+  // 09:00 exists in every zone's day; the 10:00 fallback is defensive.
+  return wallTimeToUtc(day, "09:00", timeZone) ?? wallTimeToUtc(day, "10:00", timeZone) ?? new Date(now.getTime() + 24 * 3_600_000);
 }
 
 /** A server error code as the key under Inbox.reminders.errors / Inbox.scheduled.errors. */
@@ -85,6 +86,8 @@ interface FollowUpsOptions {
 export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false }: FollowUpsOptions) {
   const t = useTranslations("Inbox.reminders");
   const ts = useTranslations("Inbox.scheduled");
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const format = useFormatter();
   const [reminders, setReminders] = useState<ConversationReminder[]>([]);
   const [scheduled, setScheduled] = useState<ScheduledReply[]>([]);
@@ -141,8 +144,8 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   };
 
   const saveSchedule = async () => {
-    const at = new Date(when);
-    if (!when || Number.isNaN(at.getTime())) return;
+    const at = fromZonedInput(when, timeZone);
+    if (!at) return;
     const ok = await send("/api/inbox/scheduled-replies", "POST", {
       conversation_id: conversationId, content: draftText, send_at: at.toISOString(),
     }, SCHEDULED_ERRORS, "scheduled");
@@ -162,7 +165,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     if (await send(`/api/inbox/scheduled-replies/${id}`, "PATCH", body, SCHEDULED_ERRORS, "scheduled")) await load();
   };
 
-  const openSchedule = () => { setWhen(toLocalInput(presetTime("oneHour"))); setScheduleOpen(true); };
+  const openSchedule = () => { setWhen(toLocalInput(presetTime("oneHour", timeZone), timeZone)); setScheduleOpen(true); };
 
   const visibleReminders = hideReminders ? [] : reminders.filter((r) => r.status === "pending" || r.status === "fired");
   const hasItems = visibleReminders.length > 0 || scheduled.length > 0;
@@ -249,6 +252,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
             <label className="block text-xs font-medium">
               {ts("sendAt")}
               <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
+              <span className="text-muted-foreground mt-1 block font-normal">{tZone("inZone", { zone: zoneShort })}</span>
             </label>
             <p className="text-muted-foreground text-xs">{channel === "instagram" ? ts("hintInstagram") : ts("hintWhatsapp")}</p>
           </div>
@@ -278,6 +282,8 @@ interface ReminderDialogProps {
 export function ReminderDialog({ conversationId, open, onOpenChange, reminder = null }: ReminderDialogProps) {
   const t = useTranslations("Inbox.reminders");
   const format = useFormatter();
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -290,15 +296,15 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   if (openKey !== openedFor) {
     setOpenedFor(openKey);
     if (openKey) {
-      setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour")));
+      setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour", timeZone), timeZone));
       setNote(reminder?.note ?? "");
       setPicker(null);
     }
   }
 
   const save = async (kind: ConversationReminderKind) => {
-    const at = new Date(when);
-    if (!when || Number.isNaN(at.getTime()) || busy) return;
+    const at = fromZonedInput(when, timeZone);
+    if (!at || busy) return;
     setBusy(true);
     try {
       const res = reminder
@@ -327,16 +333,16 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   };
 
   // The chosen time in words ("Sat, Dec 6 · 9:00 AM"), and each preset's own time under its name.
-  const picked = when ? new Date(when) : null;
+  const picked = when ? fromZonedInput(when, timeZone) : null;
   const pickedLabel = picked && !Number.isNaN(picked.getTime())
-    ? format.dateTime(picked, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    ? format.dateTime(picked, { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
     : null;
-  const pickedDay = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { weekday: "short", month: "short", day: "numeric", year: picked.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—";
+  const pickedDay = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { timeZone, weekday: "short", month: "short", day: "numeric", year: picked.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—";
   const pickerButton = (open: boolean) => cn(
     "inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm tabular-nums ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
     open ? "bg-primary/8 text-primary ring-primary/40" : "bg-muted/70 hover:bg-muted ring-transparent"
   );
-  const pickedTime = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { hour: "numeric", minute: "2-digit" }) : "—";
+  const pickedTime = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { timeZone, hour: "numeric", minute: "2-digit" }) : "—";
   const field = "bg-muted/70 focus-visible:bg-card mt-1.5 rounded-xl border-transparent shadow-none";
 
   return (
@@ -355,14 +361,14 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
           {/* Quick picks as tiles: the name, then the time it means; the one in use is highlighted. */}
           <div role="group" aria-label={t("remindAt")} className="grid grid-cols-2 gap-2">
             {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => {
-              const at = presetTime(p);
-              const on = when === toLocalInput(at);
+              const at = presetTime(p, timeZone);
+              const on = when === toLocalInput(at, timeZone);
               return (
                 <button
                   key={p}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setWhen(toLocalInput(at))}
+                  onClick={() => setWhen(toLocalInput(at, timeZone))}
                   className={cn(
                     "rounded-xl px-3 py-1.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
                     on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
@@ -370,7 +376,7 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
                 >
                   <span className={cn("block text-[13px] font-semibold", on && "text-primary")}>{t(`presets.${p}`)}</span>
                   <span className="text-muted-foreground block text-[11px] tabular-nums">
-                    {format.dateTime(at, p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                    {format.dateTime(at, { timeZone, ...(p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
                   </span>
                 </button>
               );
@@ -395,14 +401,15 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
             </div>
             {/* The calendar opens right here in the dialog, under the date and time. */}
             {picker === "date" && (
-              <MonthCalendar className="mt-1.5" value={when.slice(0, 10)} min={toLocalInput(new Date()).slice(0, 10)}
+              <MonthCalendar className="mt-1.5" value={when.slice(0, 10)} min={toLocalInput(new Date(), timeZone).slice(0, 10)}
                 onChange={(day) => setWhen(`${day}T${when.slice(11, 16) || "09:00"}`)} />
             )}
             {/* The time wheels open right here in the dialog, under the date and time. */}
             {picker === "time" && (
               <TimeWheels className="mt-1.5" value={when.slice(11, 16)}
-                onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date()).slice(0, 10)}T${time}`)} />
+                onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date(), timeZone).slice(0, 10)}T${time}`)} />
             )}
+            <p className="text-muted-foreground mt-1 text-[11px]">{tZone("inZone", { zone: zoneShort })}</p>
           </div>
           <label className="block text-[12px] font-semibold">
             {t("note")}

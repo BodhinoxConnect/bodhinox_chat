@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { createStaff, listStaff } from '@/lib/appointments/config';
-import { appointmentErrorResponse, configCollection, inTenant, json, staffCaller } from '../_lib/http';
+import { appointmentErrorResponse, configCollection, inTenantOpen, json, staffCaller } from '../_lib/http';
 
 // Only POST is taken from the factory; its list never runs (GET below is role-aware).
 const handlers = configCollection({ key: 'staff', list: (tx, accountId) => listStaff(tx, accountId, { withHost: false }), create: createStaff });
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   try {
     const caller = await staffCaller(request, { min: 'viewer' });
     const withHost = hasMinRole(caller.role, 'agent');
-    const staff = await inTenant(caller, (tx) => listStaff(tx, caller.accountId, { withHost }));
+    const staff = await inTenantOpen(caller, (tx) => listStaff(tx, caller.accountId, { withHost }));
     return json({ staff });
   } catch (error) {
     return appointmentErrorResponse(error);

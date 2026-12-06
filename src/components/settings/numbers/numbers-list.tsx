@@ -9,6 +9,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Check, Loader2, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
@@ -41,6 +42,7 @@ interface NumbersListProps {
 
 export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, onAdd, onChanged }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -181,7 +183,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                     {t(`settings.metaIssue.${n.account_issue.event}`)}
                     {n.account_issue.detail ? ` ${t('settings.metaIssue.detail', { detail: n.account_issue.detail })}` : ''}
                     {n.account_issue.until
-                      ? ` ${t('settings.metaIssue.until', { date: new Date(n.account_issue.until).toLocaleString() })}`
+                      ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
                       : ''}
                   </p>
                 )}

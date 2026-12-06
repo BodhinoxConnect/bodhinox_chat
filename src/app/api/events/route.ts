@@ -21,12 +21,13 @@ import {
   WAKE_MIN_GAP_MS,
 } from '@/lib/realtime/stream-limits';
 /**
- * Conversation, message and note events of a conversation hidden from the
- * member by agent visibility are left out (src/lib/inbox/inbox-scope.ts);
+ * Conversation, message, reaction and note events of a conversation hidden from
+ * the member by agent visibility or per-channel team access are left out
+ * (src/lib/inbox/inbox-scope.ts);
  * every other event passes. A conversation event names the conversation by
  * `id`, the others by `conversation_id`.
  */
-const conversationEventVisible = Prisma.raw(`(split_part(event_type,'.',1) NOT IN ('conversations','messages','conversation_notes')
+const conversationEventVisible = Prisma.raw(`(split_part(event_type,'.',1) NOT IN ('conversations','messages','conversation_notes','message_reactions')
   OR ${conversationIdVisibleSql(`(CASE WHEN split_part(event_type,'.',1) = 'conversations'
       THEN COALESCE(payload->'new'->>'id', payload->'old'->>'id')
       ELSE COALESCE(payload->'new'->>'conversation_id', payload->'old'->>'conversation_id') END)::uuid`)})`);

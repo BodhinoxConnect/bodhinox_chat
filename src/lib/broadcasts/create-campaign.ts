@@ -279,6 +279,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const existing=await existingCampaign(tx,scope.accountId,input.clientRequestId);
     if(existing)return existing;
     await requireSendingAllowed(tx,scope.accountId);
+    await requireFeature(tx, scope.accountId, 'broadcasts');
     const templates=await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${scope.accountId}::uuid AND id=${input.templateId}::uuid FOR SHARE`;
     if(!templates[0])throw new AuthError('Template unavailable',404,'not_found');
     const template=assertMessageTemplate(templates[0],'campaign creation');

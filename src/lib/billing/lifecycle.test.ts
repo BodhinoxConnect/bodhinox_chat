@@ -4,6 +4,7 @@ import {
   changeTiming,
   GRACE_DAYS,
   needsReconcile,
+  periodRenewed,
   sweepTransition,
   switchesPlanLimits,
   type ProviderSnapshot,
@@ -113,6 +114,19 @@ describe('sweep and reconcile', () => {
     expect(t.next).toMatchObject({ status: 'grace', graceEndsAt: at(18 + GRACE_DAYS) });
   });
 
+  it('warns before and at the end of a no-card trial, then walks it to grace and suspension without a payment notice', () => {
+    const trial: SubscriptionRow = { planId: 'pro', status: 'trialing', interval: null, provider: null, providerCustomerId: null, providerSubscriptionId: null,
+      trialEndsAt: at(14), currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, scheduledPlan: null, graceEndsAt: null, suspendedAt: null };
+    expect(sweepTransition(trial, at(10))).toBeNull();
+    expect(sweepTransition(trial, at(11.5))).toEqual({ next: trial, notices: ['trial_ending'] });
+    expect(sweepTransition(trial, at(14))).toEqual({ next: trial, notices: ['trial_ended'] });
+    const grace = sweepTransition(trial, at(17))!;
+    expect(grace).toEqual({ next: { ...trial, status: 'grace', graceEndsAt: at(17 + GRACE_DAYS) }, notices: [] });
+    expect(sweepTransition(grace.next, at(17 + GRACE_DAYS))).toMatchObject({ next: { status: 'suspended' }, notices: ['suspended'] });
+    // A provider trial (mandate authorised) has no such notices: its first charge is the provider's.
+    expect(sweepTransition({ ...trial, providerSubscriptionId: 'sub_A' }, at(12))).toBeNull();
+  });
+
   it('runs a paid-until set by a platform admin out into grace, then suspension, like an unpaid renewal', () => {
     const manual: SubscriptionRow = { planId: 'pro', status: 'active', interval: null, provider: null, providerCustomerId: null, providerSubscriptionId: null,
       trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd: at(30), cancelAtPeriodEnd: false, scheduledPlan: null, graceEndsAt: null, suspendedAt: null };
@@ -169,13 +183,22 @@ describe('sweep and reconcile', () => {
 });
 
 describe('changeTiming', () => {
-  const r = (plan: string, sort: number, interval: 'month' | 'year' = 'month') => ({ plan, sort, interval });
+  const r = (plan: string, sort: number, interval: 'month' | 'quarter' | 'year' = 'month') => ({ plan, sort, interval });
   it('upgrades now and downgrades at period end', () => {
     expect(changeTiming(r('basic', 1), r('pro', 2))).toBe('now');
     expect(changeTiming(r('pro', 2), r('basic', 1))).toBe('period_end');
     expect(changeTiming(r('pro', 2), r('pro', 2, 'year'))).toBe('now');
     expect(changeTiming(r('pro', 2, 'year'), r('pro', 2))).toBe('period_end');
     expect(changeTiming(r('pro', 2), r('pro', 2))).toBeNull();
+  });
+
+  it('orders intervals month < quarter < year: a longer one is an upgrade now, a shorter one waits', () => {
+    expect(changeTiming(r('pro', 2), r('pro', 2, 'quarter'))).toBe('now');
+    expect(changeTiming(r('pro', 2, 'quarter'), r('pro', 2, 'year'))).toBe('now');
+    expect(changeTiming(r('pro', 2, 'year'), r('pro', 2, 'quarter'))).toBe('period_end');
+    expect(changeTiming(r('pro', 2, 'quarter'), r('pro', 2))).toBe('period_end');
+    expect(changeTiming(r('pro', 2, 'year'), r('scale', 3))).toBe('now');
+    expect(changeTiming(r('pro', 2, 'quarter'), r('basic', 1, 'year'))).toBe('period_end');
   });
 });
 
@@ -196,5 +219,27 @@ describe('switchesPlanLimits', () => {
     expect(switchesPlanLimits(row({ status: 'grace' }), row({ status: 'suspended' }))).toBe(false);
     expect(switchesPlanLimits(row({ status: 'suspended' }), row({ status: 'cancelled' }))).toBe(true);
     expect(switchesPlanLimits(null, row({ planId: 'basic' }))).toBe(false);
+  });
+});
+
+describe('periodRenewed', () => {
+  const row = (over: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
+    ...run([{ status: 'active', planId: 'pro' }]).row, ...over,
+  });
+  it('is a renewal when the same subscription moves its period end forward and keeps a plan', () => {
+    expect(periodRenewed(row(), row({ currentPeriodStart: at(30), currentPeriodEnd: at(60) }))).toBe(true);
+    expect(periodRenewed(row({ status: 'past_due' }), row({ currentPeriodEnd: at(60) }))).toBe(true);
+    // An upgrade on the same subscription that moves the end keeps its add-ons.
+    expect(periodRenewed(row(), row({ planId: 'max', currentPeriodEnd: at(365) }))).toBe(true);
+  });
+  it('is not a renewal for a replay, another subscription, a suspension, a cancellation, a downgrade or Free', () => {
+    expect(periodRenewed(row(), row())).toBe(false);
+    expect(periodRenewed(null, row({ currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ providerSubscriptionId: 'sub_B', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row({ status: 'suspended' }), row({ currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ status: 'suspended', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ status: 'cancelled', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row({ scheduledPlan: 'basic' }), row({ planId: 'basic', currentPeriodEnd: at(60) }))).toBe(false);
+    expect(periodRenewed(row(), row({ planId: 'free', currentPeriodEnd: at(60) }))).toBe(false);
   });
 });

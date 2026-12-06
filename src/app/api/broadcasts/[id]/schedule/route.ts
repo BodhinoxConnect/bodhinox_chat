@@ -19,6 +19,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await requirePermission(tenantOf(ctx), 'campaigns.send');
     const { id } = await params;
     if (!UUID.test(id)) return notFound();
+    // Cancelling stays allowed on any plan. Starting needs campaigns and moving also needs scheduled
+    // campaigns; both are checked inside the update's own transaction (lib/broadcasts/schedule).
     const body = (await request.json().catch(() => null)) as { scheduledAt?: unknown; sendNow?: unknown } | null;
     if (body?.sendNow === true) await startScheduledNow(tenantOf(ctx), id);
     else await rescheduleBroadcast(tenantOf(ctx), id, body?.scheduledAt);

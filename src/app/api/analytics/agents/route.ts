@@ -8,5 +8,5 @@ import { agentLeaderboard } from '@/lib/analytics/queries';
 export async function GET(request: Request) {
   return analyticsReport(request, 'viewer', async ({ tx, accountId, range }) => ({
     agents: await agentLeaderboard(tx, accountId, range),
-  }));
+  }), 'advanced_reports');
 }

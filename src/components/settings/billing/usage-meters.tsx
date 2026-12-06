@@ -2,29 +2,21 @@
 
 // Plan limits and how much of each is used, with what happens at each limit
 // (LIMIT_POLICY) and a short "How limits work" note. Monthly meters (AI
-// messages and tokens, active contacts, messages sent) reset at the start of
-// each month, India time; storage is shown in KB/MB/GB. Display only: the
+// credits and tokens, active contacts, messages sent) reset at the start of
+// each month, India time; storage and the knowledge base are shown in KB/MB/GB; AI credits
+// (plan credits plus unspent AI packs) with one decimal at most. Display only: the
 // server enforces every limit.
 
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
+import { BYTE_LIMITS, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
 import type { PlanView } from '@/lib/billing/client';
+import { splitBytes } from '@/lib/format/bytes';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
 
-const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 const HOW_ITEMS = ['hard', 'inbound', 'monthly', 'warnings', 'expiry'] as const;
 
-/** 1536 -> { value: 1.5, unit: 'KB' } (binary units, as plans define storage). */
-export function splitBytes(bytes: number): { value: number; unit: (typeof UNITS)[number] } {
-  let value = Math.max(0, bytes);
-  let i = 0;
-  while (value >= 1024 && i < UNITS.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  return { value: i === 0 ? value : Math.round(value * 10) / 10, unit: UNITS[i] };
-}
+export { splitBytes };
 
 /** Percent of a limit used, 0–100 (0 when unlimited or unknown). */
 export function usedPercent(used: number | undefined, limit: number | null): number {
@@ -38,7 +30,7 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
   const tIg = useTranslations('Billing.instagram');
   const format = useFormatter();
   const amount = (key: LimitKey, n: number) => {
-    if (key !== 'storage_bytes') return format.number(n);
+    if (!BYTE_LIMITS.includes(key)) return format.number(n, { maximumFractionDigits: 1 });
     const { value, unit } = splitBytes(n);
     return `${format.number(value)} ${unit}`;
   };
@@ -70,6 +62,9 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
               )}
               {limit !== null && used !== undefined && pct >= 100 && (
                 <p className="text-xs text-red-600 dark:text-red-400">{t('meters.reached')}</p>
+              )}
+              {plan.overridden?.limits.includes(key) && (
+                <p className="text-xs text-muted-foreground" data-testid={`adjusted-${key}`}>{t('adjusted')}</p>
               )}
               {key === 'monthly_active_contacts' && (
                 <p className="text-xs text-muted-foreground">{tIg('activeContactsNote')}</p>

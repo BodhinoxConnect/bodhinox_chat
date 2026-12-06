@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_TONES, agentProfileInputSchema, emptyAgentProfile } from '@/lib/ai/agent-profile'
-import { MIN_CONFIDENCE_THRESHOLD, WIZARD_TONES, draftToInput, fullDraftInput, parseKeywords, profileToDraft } from './wizard-state'
-import { assessConfidence } from '@/lib/ai/confidence'
+import { WIZARD_TONES, draftToInput, fullDraftInput, parseKeywords, profileToDraft } from './wizard-state'
+import { CONFIDENCE_CHOICES, confidenceChoiceFor, confidenceChoiceValue } from '@/lib/ai/confidence-choices'
 
 describe('setup wizard state', () => {
   it('keeps the client tone list in sync with the server', () => {
@@ -40,23 +40,34 @@ describe('setup wizard state', () => {
     const draft = { ...profileToDraft(emptyAgentProfile()), max_turns_before_handoff: 999, confidence_threshold: Number.NaN }
     const { handoff_rules } = draftToInput(draft, 'handoff') as { handoff_rules: { max_turns_before_handoff: number; confidence_threshold: number } }
     expect(handoff_rules.max_turns_before_handoff).toBe(50)
-    expect(handoff_rules.confidence_threshold).toBe(0.5)
+    expect(handoff_rules.confidence_threshold).toBe(0.35)
     expect(agentProfileInputSchema.safeParse({ handoff_rules }).success).toBe(true)
   })
 
-  it('keeps the confidence slider in the 50-100% range where it changes behaviour (audit 30)', () => {
-    // The default 0.35 behaves exactly like 0.5: an answered reply never scores below 0.5.
-    expect(profileToDraft(emptyAgentProfile()).confidence_threshold).toBe(MIN_CONFIDENCE_THRESHOLD)
-    expect(assessConfidence({ reply: 'Hi!', retrieval: null, threshold: 0.35 }).confident)
-      .toBe(assessConfidence({ reply: 'Hi!', retrieval: null, threshold: MIN_CONFIDENCE_THRESHOLD }).confident)
+  it('keeps a saved 0.35 as it is: no forced minimum raises it on save', () => {
     const draft = profileToDraft(emptyAgentProfile())
+    expect(draft.confidence_threshold).toBe(0.35)
     const at = (value: number) => (draftToInput({ ...draft, confidence_threshold: value }, 'handoff') as { handoff_rules: { confidence_threshold: number } }).handoff_rules.confidence_threshold
-    expect(at(0.1)).toBe(0.5)
+    expect(at(0.35)).toBe(0.35)
+    // An older saved value is not rewritten until the user picks a choice.
     expect(at(0.8)).toBe(0.8)
+    expect(at(-1)).toBe(0)
     expect(at(4)).toBe(1)
-    // Every value above 0.5 changes the outcome for some knowledge-base match strength.
-    const weakMatch = { semanticDistances: [0.6] } // similarity 0.4 -> retrieval 0.5 -> score 0.75
-    expect(assessConfidence({ reply: 'Yes.', retrieval: weakMatch, threshold: 0.7 }).confident).toBe(true)
-    expect(assessConfidence({ reply: 'Yes.', retrieval: weakMatch, threshold: 0.8 }).confident).toBe(false)
+  })
+
+  it('maps three choices to thresholds and saved thresholds to the nearest choice', () => {
+    expect(CONFIDENCE_CHOICES.map((c) => [c.key, confidenceChoiceValue(c.key)])).toEqual([
+      ['answer_more', 0.35], ['balanced', 0.5], ['only_when_sure', 0.65],
+    ])
+    for (const c of CONFIDENCE_CHOICES) expect(confidenceChoiceFor(confidenceChoiceValue(c.key))).toBe(c.key)
+    expect(confidenceChoiceFor(0)).toBe('answer_more')
+    expect(confidenceChoiceFor(0.42)).toBe('answer_more')
+    expect(confidenceChoiceFor(0.425)).toBe('answer_more')
+    expect(confidenceChoiceFor(0.45)).toBe('balanced')
+    expect(confidenceChoiceFor(0.55)).toBe('balanced')
+    expect(confidenceChoiceFor(0.6)).toBe('only_when_sure')
+    expect(confidenceChoiceFor(0.9)).toBe('only_when_sure')
+    expect(confidenceChoiceFor(1)).toBe('only_when_sure')
+    expect(confidenceChoiceFor(Number.NaN)).toBe('answer_more')
   })
 })

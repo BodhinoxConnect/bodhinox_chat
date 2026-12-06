@@ -4,12 +4,12 @@
 
 The current **Agents** page configures an **account-level AI assistant**, not a gallery of independent named bots.
 
-1. Open **Agents → Setup**. Choose OpenAI, Anthropic, or OpenAI-compatible; enter the model and API key (plus base URL for a compatible provider). Set a clear system prompt and, if using knowledge search, its embedding credential and knowledge documents.
+1. Open **Agents → Setup**. **Bodhinox AI (included in your plan)** is chosen by default and needs no key; it uses your plan's AI credits. To use your own provider instead, choose **Use my own provider** and pick OpenAI, Anthropic, Gemini, OpenRouter or another OpenAI-compatible service, then enter the model and API key; replies on your own key use no AI credits. Set a clear system prompt and, if using knowledge search, its embedding credential and knowledge documents.
 2. Use **Test** to check the provider credentials, then **Save**. Open **Playground** and ask a sample customer question, for example `What is your annual plan?` Verify the draft against your approved business facts.
 3. Start with human-reviewed drafts. Only then enable the **Active** and **Automatic replies** options if desired, set a per-conversation reply maximum, and choose a human handoff teammate/queue. Keep the worker and WhatsApp connection healthy. **Usage** is visible to owner/admin.
 4. Example: add a knowledge document describing Basic and Enterprise plans. Asha asks `What is included in Enterprise?`; the AI may draft an answer for an agent to review. Automatic sending is a separate switch and should be enabled only after real test conversations and clear escalation rules.
 
-No AI vendor credentials are preconfigured. The model can only answer accurately from material you provide and approve.
+Bodhinox AI needs no credentials from you; your own provider's key is stored encrypted and never shown again. The model can only answer accurately from material you provide and approve.
 
 ## AI business assistant
 

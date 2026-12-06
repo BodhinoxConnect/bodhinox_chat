@@ -52,9 +52,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('metered limits on PostgreSQ
     await disconnectDatabases();
   });
 
-  it('seeds the new limits unlimited on every plan until real values are set', async () => {
-    const { rows } = await owner.query(`SELECT id, limits->'ai_messages' AS ai, limits->'monthly_active_contacts' AS mac,
-      limits->'storage_bytes' AS storage, limits->'whatsapp_numbers' AS numbers FROM plans WHERE id IN ('free','basic','pro') ORDER BY id`);
+  it('seeded the new limits unlimited on version 1 of every plan (later versions set real values)', async () => {
+    const { rows } = await owner.query(`SELECT plan_id AS id, limits->'ai_messages' AS ai, limits->'monthly_active_contacts' AS mac,
+      limits->'storage_bytes' AS storage, limits->'whatsapp_numbers' AS numbers FROM plan_versions
+      WHERE plan_id IN ('free','basic','pro') AND version=1 ORDER BY plan_id`);
     expect(rows).toEqual(['basic', 'free', 'pro'].map((id) => ({ id, ai: null, mac: null, storage: null, numbers: null })));
   });
 

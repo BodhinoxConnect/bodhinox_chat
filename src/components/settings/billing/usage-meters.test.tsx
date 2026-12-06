@@ -7,10 +7,10 @@ import { LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
 import type { PlanView } from '@/lib/billing/client';
 import { UsageMeters } from './usage-meters';
 
-const plan = (limits: Partial<Record<LimitKey, number | null>>, usage: Record<string, number>): PlanView => ({
+const plan = (limits: Partial<Record<LimitKey, number | null>>, usage: Record<string, number>, overridden: LimitKey[] = []): PlanView => ({
   planId: 'basic', planName: 'Basic', features: {} as PlanView['features'],
   limits: Object.fromEntries(LIMITS.map((k) => [k, limits[k] ?? null])) as PlanView['limits'],
-  usage,
+  usage, overridden: { features: [], limits: overridden },
 });
 
 const render = (view: PlanView) => renderToStaticMarkup(
@@ -36,5 +36,13 @@ describe('UsageMeters', () => {
     const html = render(plan({}, { contacts: 50_000 }));
     expect(html).not.toContain('data-testid="policy-');
     expect(html).toContain('Settings.plan.unlimited');
+  });
+
+  it('marks only the limits a platform admin adjusted for this workspace', () => {
+    const html = render(plan({ contacts: 5000, segments: 2 }, { contacts: 10 }, ['contacts']));
+    expect(html).toContain('data-testid="adjusted-contacts"');
+    expect(html).toContain('Settings.plan.adjusted');
+    expect(html).not.toContain('data-testid="adjusted-segments"');
+    expect(render(plan({ contacts: 5000 }, {}))).not.toContain('Settings.plan.adjusted');
   });
 });

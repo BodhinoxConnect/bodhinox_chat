@@ -100,12 +100,12 @@ describe('POST /api/whatsapp/templates/ai-draft', () => {
     expect((await res.json()).code).toBe('toneInvalid')
   })
 
-  it('refuses with the plan error when the monthly AI messages are used up', async () => {
-    mocks.reserveAi.mockRejectedValueOnce(new FakeAuthError('The Free plan allows up to 100 AI replies this month. Upgrade for more.', 402))
+  it('refuses with the plan error when the monthly AI credits are used up', async () => {
+    mocks.reserveAi.mockRejectedValueOnce(new FakeAuthError('The Free plan allows up to 100 AI credits this month. Upgrade for more.', 402))
     const res = await post(BRIEF)
     expect(res.status).toBe(402)
     expect((await res.json()).error).toMatch(/Upgrade/)
-    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { message: true, tokens: 20_000 })
+    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { site: 'writer', tokens: 20_000 })
     expect(mocks.generateReply).not.toHaveBeenCalled()
     expect(mocks.settleAi).not.toHaveBeenCalled()
   })

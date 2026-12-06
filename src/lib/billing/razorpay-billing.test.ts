@@ -40,6 +40,17 @@ describe('RazorpayBilling calls', () => {
     expect(body.start_at).toBeGreaterThan(Date.now() / 1000 + 13 * 86_400);
   });
 
+  it('sends an explicit start_at, which wins over trialDays, and refuses one in the past', async () => {
+    const startAt = new Date(Date.now() + 5 * 86_400_000);
+    const { rp, fetchMock } = provider(json(200, { ...sub, status: 'created' }));
+    await rp.createSubscription({ planId: 'plan_P1', customerId: 'cust_C1', trialDays: 14, startAt, notes: { intent_id: 'i1' } });
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.start_at).toBe(Math.floor(startAt.getTime() / 1000));
+    const past = provider(json(200, sub));
+    expect((await past.rp.createSubscription({ planId: 'plan_P1', customerId: 'cust_C1', startAt: new Date(Date.now() - 1000), notes: { intent_id: 'i1' } })).outcome).toBe('rejected');
+    expect(past.fetchMock).not.toHaveBeenCalled();
+  });
+
   it('reports timeouts, network errors and 5xx as unknown, never retrying', async () => {
     for (const failure of [new DOMException('t', 'TimeoutError'), new TypeError('network'), json(502, {})]) {
       const { rp, fetchMock } = provider(failure);

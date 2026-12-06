@@ -194,11 +194,19 @@ class Compiler {
     columnFor(resource, 'account_id');
     const tenant = `${alias}."account_id" = ${this.parameter(this.context.accountId, { name: 'account_id', type: 'UUID' })}`;
     // Stage 5 agent visibility (src/lib/inbox/inbox-scope.ts): an agent or viewer
-    // under 'assigned_or_team' reads and changes only the conversations (and their
+    // under 'assigned_or_team', or limited to some channels (per-channel team access),
+    // reads and changes only the conversations (and their reactions and
     // messages) they may see. Other roles get exactly the query they always had.
     if (visibilityRestricted(this.context.role)) {
       if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
-      if (resource.table === 'messages') return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+      if (resource.table === 'messages' || resource.table === 'message_reactions')
+        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+      // A flow run's variables and its events' payloads quote the conversation.
+      if (resource.table === 'flow_runs')
+        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+      if (resource.table === 'flow_run_events')
+        return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
+          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
     return tenant;
   }
@@ -451,7 +459,7 @@ export function compileMutation(
     }));
     const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
     keys.forEach((key) => columnFor(resource, key));
-    statement = `INSERT INTO ${identifier(resource.table)} (${keys.map(identifier).join(',')}) VALUES ${rows.map((row) => `(${keys.map((key) => (Object.hasOwn(row, key) ? c.parameter(row[key], columnFor(resource, key)) : 'DEFAULT')).join(',')})`).join(',')}`;
+    statement = `INSERT INTO ${identifier(resource.table)} AS t (${keys.map(identifier).join(',')}) VALUES ${rows.map((row) => `(${keys.map((key) => (Object.hasOwn(row, key) ? c.parameter(row[key], columnFor(resource, key)) : 'DEFAULT')).join(',')})`).join(',')}`;
     if (spec.operation === 'upsert') {
       const conflict = (spec.onConflict ?? 'id')
         .split(',')
@@ -469,7 +477,9 @@ export function compileMutation(
       const updates = keys.filter(
         (key) => !conflict.includes(key) && key !== 'account_id' && key !== 'id'
       );
-      statement += ` ON CONFLICT (${conflict.map(identifier).join(',')}) ${spec.ignoreDuplicates || !updates.length ? 'DO NOTHING' : `DO UPDATE SET ${updates.map((key) => `${identifier(key)} = EXCLUDED.${identifier(key)}`).join(',')}`}`;
+      // The existing row is updated (and returned) only when the caller could update it directly:
+      // the same scope as UPDATE (tenant, agent visibility, per-channel access); otherwise nothing.
+      statement += ` ON CONFLICT (${conflict.map(identifier).join(',')}) ${spec.ignoreDuplicates || !updates.length ? 'DO NOTHING' : `DO UPDATE SET ${updates.map((key) => `${identifier(key)} = EXCLUDED.${identifier(key)}`).join(',')} WHERE ${c.scope(resource, 't')}`}`;
     }
     statement += ' RETURNING *';
   }

@@ -39,6 +39,10 @@ vi.mock('@/lib/billing/entitlements', () => {
       if (feature === 'retargeting' && h.retargetingOff) throw new PlanLimitError('Retargeting is not on your plan');
     },
     requireWithinLimit: async () => {},
+    // The per-occurrence campaign checks read the plan once (every feature on, no limits here).
+    getEntitlements: async () => ({ features: new Proxy({}, { get: () => true }), limits: new Proxy({}, { get: () => null }) }),
+    assertFeature: () => {},
+    assertWithinLimit: () => null,
   };
 });
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));

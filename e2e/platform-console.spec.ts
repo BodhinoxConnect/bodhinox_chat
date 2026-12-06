@@ -124,11 +124,11 @@ test('a platform admin uses every console page', async ({ page }) => {
   await visit('/platform', 'Overview');
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('overview-total')).toBeVisible();
-  await expect(page.getByTestId('overview-plans')).toContainText('Pro');
+  await expect(page.getByTestId('overview-plans')).toContainText('Growth');
   await shoot(page, 'overview', [...WIDE, ...PHONE]);
   await shoot(page, 'overview', [WIDE[0], ...PHONE], true);
 
-  await visit('/platform/tenants', 'Subscribers');
+  await visit('/platform/tenants?view=workspaces', 'Subscribers');
   await expect(nav.getByRole('link', { name: 'Subscribers' })).toHaveAttribute('aria-current', 'page');
   const paidRow = page.getByTestId('platform-tenant-row').filter({ hasText: paid.name });
   await expect(paidRow).toContainText('Paid');
@@ -187,13 +187,16 @@ test('a platform admin uses every console page', async ({ page }) => {
   if (await create.isVisible()) {
     await shoot(page, 'demo-empty', [WIDE[0]]);
     // The test database has no demo workspace yet: create one (its seed job stays queued; no worker runs here).
+    // Creating needs a reason of 10+ characters for the audit log.
+    await expect(create).toBeDisabled();
+    await page.getByLabel('Reason (kept in the audit log)').fill('e2e: demo for the sales team');
     await create.click();
     createdDemo = true;
   }
   await expect(page.getByTestId('platform-demo')).toBeVisible();
   await shoot(page, 'demo', WIDE);
   // The Subscribers list tags the demo workspace.
-  await visit('/platform/tenants', 'Subscribers');
+  await visit('/platform/tenants?view=workspaces', 'Subscribers');
   await expect(page.getByTestId('platform-tenant-row').filter({ hasText: 'Demo' }).first()).toBeVisible();
 
   // Below 1024px the same navigation opens from the menu button.
@@ -223,13 +226,13 @@ test('a super admin deletes a workspace behind the warning dialog', async ({ pag
     [admin.owner.id, [createHash('sha256').update(RECOVERY_CODE).digest('hex')]]));
 
   // The admin's own current workspace cannot be deleted.
-  await page.goto(`/platform/tenants/${admin.accountId}`);
+  await page.goto(`/platform/tenants/${admin.accountId}?tab=controls`);
   await settled(page);
   const ownZone = page.getByTestId('danger-zone');
   await expect(ownZone).toContainText('You are signed in to this workspace');
   await expect(ownZone.getByRole('button', { name: 'Delete workspace' })).toBeDisabled();
 
-  await page.goto(`/platform/tenants/${doomed.accountId}`);
+  await page.goto(`/platform/tenants/${doomed.accountId}?tab=controls`);
   await settled(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(doomed.name);
   const zone = page.getByTestId('danger-zone');
@@ -259,10 +262,10 @@ test('a super admin deletes a workspace behind the warning dialog', async ({ pag
   await settled(page);
   await expect(page.getByRole('status').filter({ hasText: 'The workspace is being deleted' })).toBeVisible();
   // No worker runs here: until it does, the workspace reads "Deleting" and offers no second delete.
-  await page.goto(`/platform/tenants?search=${encodeURIComponent(doomed.name)}`);
+  await page.goto(`/platform/tenants?view=workspaces&search=${encodeURIComponent(doomed.name)}`);
   await settled(page);
   await expect(page.getByTestId('platform-tenant-row').filter({ hasText: doomed.name })).toContainText('Deleting');
-  await page.goto(`/platform/tenants/${doomed.accountId}`);
+  await page.goto(`/platform/tenants/${doomed.accountId}?tab=controls`);
   await settled(page);
   await expect(page.getByTestId('danger-zone')).toContainText('Deletion ordered by');
   await expect(page.getByTestId('danger-zone').getByRole('button', { name: 'Delete workspace' })).toHaveCount(0);

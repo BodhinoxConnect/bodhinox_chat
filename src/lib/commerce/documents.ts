@@ -545,12 +545,12 @@ export interface DocumentLabels {
  * Printable HTML (served with CSP default-src 'none'; inline styles only).
  * Every value is escaped; amounts are formatted from integer minor units.
  */
-export function renderCommerceDocumentHtml(doc: CommerceDocument, labels: DocumentLabels, locale = 'en'): string {
+export function renderCommerceDocumentHtml(doc: CommerceDocument, labels: DocumentLabels, locale = 'en', timeZone = 'UTC'): string {
   const m = (minor: number) => escapeHtml(formatMoney(minor, doc.currency, { locale }));
   const business = doc.buyer.gstin !== null;
   const invoice = doc.kind === 'tax_invoice';
   const title = doc.kind === 'credit_note' ? labels.creditNote : invoice || doc.seller.gstin ? labels.taxInvoice : labels.receipt;
-  const issued = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(doc.issued_at));
+  const issued = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(doc.issued_at));
   const addressLines = doc.address
     ? ['name', 'line1', 'line2', 'city', 'state', 'postal_code', 'country'].map((k) => doc.address![k]).filter(Boolean)
     : [];

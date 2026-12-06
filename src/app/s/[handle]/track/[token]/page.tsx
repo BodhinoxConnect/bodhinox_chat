@@ -4,6 +4,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { getShop } from '@/components/shop-public/load';
 import { OrderTracking } from '@/components/shop-public/order-tracking';
 import { loadOrderTracking } from '@/lib/commerce/order-tracking';
 
@@ -19,5 +20,8 @@ export default async function ShopTrackPage({ params }: Props) {
   const { handle, token } = await params;
   const view = await loadOrderTracking(handle, token);
   if (!view) notFound();
-  return <OrderTracking view={view} locale={await getLocale()} />;
+  // loadOrderTracking matched the token to this handle's workspace, so the handle's shop zone is the order's own.
+  const shop = await getShop(handle);
+  if (!shop) notFound();
+  return <OrderTracking view={view} locale={await getLocale()} timeZone={shop.timeZone} />;
 }

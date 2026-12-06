@@ -2,9 +2,14 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { DashboardOperations } from './operations-types';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { firstRepliesSql } from '@/lib/analytics/first-reply';
 
-/** SQL aggregates keep large tenants off browser row caps and scope every join. */
+/**
+ * SQL aggregates keep large tenants off browser row caps and scope every join.
+ * The waiting queue, unassigned count and failed messages list only conversations
+ * the member may see (agent visibility, per-channel team access).
+ */
 export async function loadDashboardOperations(context: TenantContext, days = 7): Promise<DashboardOperations> {
   if (![7, 30, 90].includes(days)) throw new RangeError('Unsupported overview range');
   return withTenant(context, async tx => {
@@ -32,7 +37,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
           ORDER BY i.created_at DESC, i.arrival_sequence DESC LIMIT 1
         ) s ON true
         LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.account_id=c.account_id
-        WHERE c.account_id=${context.accountId}::uuid AND c.status <> 'closed'
+        WHERE c.account_id=${context.accountId}::uuid AND c.status <> 'closed' AND ${conversationVisible('c')}
       ), ${firstRepliesSql(context.accountId, Prisma.sql`now() - (${days} * interval '1 day')`, Prisma.sql`now()`)},
       period_replies AS (
         SELECT m.sender_id, m.sender_type FROM messages m
@@ -44,7 +49,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
           left(coalesce(m.content_text,m.template_name,'Message'),160) AS preview,m.created_at
         FROM messages m JOIN conversations c ON c.id=m.conversation_id AND c.account_id=m.account_id
         LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.account_id=c.account_id
-        WHERE m.account_id=${context.accountId}::uuid AND m.status='failed'
+        WHERE m.account_id=${context.accountId}::uuid AND m.status='failed' AND ${conversationVisible('c')}
           AND m.sender_type IN ('agent','bot') AND m.created_at >= now()-(${days} * interval '1 day')
       ), team AS (
         SELECT p.user_id AS id,p.full_name AS name,
@@ -68,7 +73,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
         'attention',json_build_object(
           'waiting',(SELECT count(*) FROM queue_state WHERE waiting),
           'overTarget',(SELECT count(*) FROM queue_state WHERE waiting AND inbound_at < now()-((SELECT reply_target_minutes FROM settings)*interval '1 minute')),
-          'unassigned',(SELECT count(*) FROM conversations WHERE account_id=${context.accountId}::uuid AND status='open' AND assigned_agent_id IS NULL),
+          'unassigned',(SELECT count(*) FROM conversations uc WHERE uc.account_id=${context.accountId}::uuid AND uc.status='open' AND uc.assigned_agent_id IS NULL AND ${conversationVisible('uc')}),
           'expiring',(SELECT count(*) FROM queue_state WHERE waiting AND closes_at>now() AND closes_at<=now()+interval '2 hours'),
           'failed',(SELECT count(*) FROM failures)),
         'queue',coalesce((SELECT json_agg(q) FROM (SELECT id,name,inbound_at AS "waitingSince",closes_at AS "closesAt",assigned_agent_id IS NOT NULL AS assigned,coalesce(handed_off,false) AS "handedOff" FROM queue_state WHERE waiting ORDER BY inbound_at LIMIT 20) q),'[]'::json),

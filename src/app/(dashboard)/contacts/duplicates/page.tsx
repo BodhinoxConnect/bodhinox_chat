@@ -8,7 +8,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AtSign, ChevronLeft, MessageCircle, UsersRound } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,12 +25,12 @@ type Load = 'loading' | 'ready' | 'error';
 
 function ContactSubtitle({ contact }: { contact: DuplicateContact }) {
   const t = useTranslations('Contacts.duplicates');
-  const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const parts = [
     contact.phone,
     contact.email,
     t('conversations', { count: contact.conversations }),
-    contact.created_at ? t('added', { date: new Date(contact.created_at).toLocaleDateString(locale, { dateStyle: 'medium' }) }) : null,
+    contact.created_at ? t('added', { date: formatWith(contact.created_at, { dateStyle: 'medium' }) }) : null,
   ].filter(Boolean);
   return <span className="tabular-nums">{parts.join(' · ')}</span>;
 }

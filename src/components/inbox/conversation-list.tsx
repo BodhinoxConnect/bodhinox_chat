@@ -123,6 +123,8 @@ export function shortAgo(at: Date, now: Date = new Date()): string {
   if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`;
   return format(at, 'd MMM');
 }
+import { formatDistanceToNow } from 'date-fns';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFormatter, useTranslations } from 'next-intl';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -2488,10 +2490,8 @@ export function SlaBadge({
 }) {
   const breached = sla.kind === 'breached';
   const duration = compactDuration(breached ? sla.msOver : sla.msLeft);
-  const due = new Date(sla.dueAt).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const { formatWith } = useWorkspaceTime();
+  const due = formatWith(sla.dueAt, { hour: '2-digit', minute: '2-digit' });
   return (
     <span
       data-sla={sla.kind}

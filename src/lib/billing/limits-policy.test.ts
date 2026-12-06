@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
-const h = vi.hoisted(() => ({ notify: vi.fn() }));
-vi.mock('./usage-notices', () => ({ notifyLimitRefused: h.notify }));
+const h = vi.hoisted(() => ({ notify: vi.fn(), warn: vi.fn() }));
+vi.mock('./usage-notices', () => ({ notifyLimitRefused: h.notify, notifyLimitWarning: h.warn }));
 
 import { PlanLimitError } from './entitlements';
 import { LIMIT_POLICY, LIMITS } from './entitlements-catalogue';
-import { gateLimit, gateWithinLimit, requireCampaignSendRoom, requireContactRoom, requireIntegrationRoom, requireSeatRoom, requireStorageRoom,
-  requireWhatsAppNumberRoom } from './limits';
+import { aiContextTokens, gateLimit, gateWithinLimit, knowledgeFileLimit, requireCampaignSendRoom, requireContactRoom, requireIntegrationRoom,
+  requireItemRoom, requireKnowledgeSourceRoom, requireSeatRoom, requireStorageRoom, requireWhatsAppNumberRoom } from './limits';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
@@ -17,8 +17,9 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 function fakeTx(limits: Record<string, unknown>, count = 0) {
   const statements: string[] = [];
   const tx = {
-    $queryRaw: vi.fn(async (sql: TemplateStringsArray) => {
-      const text = sql.join('?');
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray | { strings: readonly string[] }) => {
+      // A tagged template, or a Prisma.sql fragment (countItems).
+      const text = ('strings' in sql ? sql.strings : sql).join('?');
       statements.push(text);
       if (text.includes('FROM plans')) return [{ id: 'basic', name: 'Basic', features: {}, limits, version_id: null, version: null, addons: {} }];
       return [{ n: count }];
@@ -37,20 +38,25 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-beforeEach(() => h.notify.mockReset().mockResolvedValue(undefined));
+beforeEach(() => {
+  h.notify.mockReset().mockResolvedValue(undefined);
+  h.warn.mockReset().mockResolvedValue(undefined);
+});
 
 describe('LIMIT_POLICY coverage', () => {
   it('every limit that is not soft is enforced by a gate somewhere in the server code', () => {
-    const gates = /(requireRoomFor|requireWithinLimit|gateLimit|gateWithinLimit|limitMessage)\([^;]*?'([a-z_]+)'/g;
+    const gates = /(requireRoomFor|requireWithinLimit|gateLimit|gateWithinLimit|limitMessage|requireItemRoom)\([^;]*?'([a-z_]+)'/g;
     const gated = new Set<string>();
     for (const file of sourceFiles(join(process.cwd(), 'src'))) {
       for (const match of readFileSync(file, 'utf8').matchAll(gates)) gated.add(match[2]);
     }
-    const missing = LIMITS.filter((key) => LIMIT_POLICY[key] !== 'soft' && !gated.has(key));
+    // A per-reply limit never refuses: it is read by aiContextTokens for the prompt builder instead.
+    const missing = LIMITS.filter((key) => LIMIT_POLICY[key] !== 'soft' && LIMIT_POLICY[key] !== 'per_reply' && !gated.has(key));
     expect(missing).toEqual([]);
+    expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'per_reply')).toEqual(['ai_context_tokens']);
     // No limit is display-only any more: the monthly message and active-contact limits gate campaign sends.
     expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'soft')).toEqual([]);
-  });
+  }, 30_000); // reads every source file: slow when the whole suite runs in parallel
 });
 
 describe('count gates', () => {
@@ -78,6 +84,58 @@ describe('count gates', () => {
     await expect(requireIntegrationRoom(tx, ACCOUNT)).rejects.toThrow(/connected integrations/);
   });
 
+  it('per-item limits count only kept items of this workspace and refuse the next one past the limit', async () => {
+    const free = fakeTx({});
+    await requireItemRoom(free.tx, ACCOUNT, 'products', 50);
+    expect(free.statements.some((s) => s.includes('pg_advisory_xact_lock'))).toBe(false);
+    const { tx, statements } = fakeTx({ sequences: 2, products: 100, ai_agents: 1 }, 2);
+    await expect(requireItemRoom(tx, ACCOUNT, 'sequences')).rejects.toThrow(/allows up to 2 sequences/);
+    expect(statements.find((s) => s.includes('FROM sequences'))).toContain("status<>'archived'");
+    expect(h.notify).toHaveBeenLastCalledWith(ACCOUNT, 'sequences');
+    await requireItemRoom(tx, ACCOUNT, 'products', 98);
+    expect(statements.find((s) => s.includes('FROM shop_products'))).toContain("status<>'archived'");
+    await expect(requireItemRoom(tx, ACCOUNT, 'ai_agents')).rejects.toThrow(/AI agents/);
+    expect(statements.filter((s) => /FROM (sequences|shop_products|ai_agents)/.test(s)).every((s) => s.includes('account_id=?::uuid'))).toBe(true);
+  });
+
+  it('knowledge sources: lock, count the added sources (never the learned-answers one), refuse past the plan', async () => {
+    const free = fakeTx({});
+    await requireKnowledgeSourceRoom(free.tx, ACCOUNT);
+    expect(free.statements.some((s) => s.includes('pg_advisory_xact_lock'))).toBe(false);
+    const { tx, statements } = fakeTx({ knowledge_sources: 20 }, 20);
+    await expect(requireKnowledgeSourceRoom(tx, ACCOUNT)).rejects.toThrow(/allows up to 20 knowledge sources/);
+    const counted = statements.find((s) => s.includes('FROM ai_knowledge_sources'));
+    expect(counted).toContain("kind<>'learning'");
+    expect(counted).toContain('account_id=?::uuid');
+    expect(statements.findIndex((s) => s.includes('pg_advisory_xact_lock'))).toBeLessThan(statements.indexOf(counted as string));
+    expect(h.notify).toHaveBeenLastCalledWith(ACCOUNT, 'knowledge_sources');
+    await requireKnowledgeSourceRoom(fakeTx({ knowledge_sources: 20 }, 19).tx, ACCOUNT);
+  });
+
+  it('knowledge file size: the plan sets it with an upgrade message; the ceiling holds on an unlimited plan', async () => {
+    const withAi = (limits: Record<string, unknown>) => {
+      const fake = fakeTx(limits);
+      (fake.tx.$queryRaw as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 'basic', name: 'Starter', features: { ai_assistant: true }, limits,
+        version_id: null, version: null, addons: {} }]);
+      return fake.tx;
+    };
+    const basic = await knowledgeFileLimit(withAi({ knowledge_file_bytes: 5 * 1024 * 1024 }), ACCOUNT);
+    expect(basic.maxBytes).toBe(5 * 1024 * 1024);
+    expect(basic.refusal).toBeInstanceOf(PlanLimitError);
+    expect(basic.refusal?.message).toBe('The Starter plan allows knowledge files up to 5 MB. Upgrade for larger files.');
+    expect(await knowledgeFileLimit(withAi({}), ACCOUNT)).toEqual({ maxBytes: 50 * 1024 * 1024, refusal: null });
+    expect((await knowledgeFileLimit(withAi({ knowledge_file_bytes: 10 ** 12 }), ACCOUNT)).maxBytes).toBe(50 * 1024 * 1024);
+    // Without the AI feature, the feature refusal comes first (not a "0 MB" message).
+    await expect(knowledgeFileLimit(fakeTx({ knowledge_file_bytes: 0 }).tx, ACCOUNT)).rejects.toThrow(/AI replies and AI agents are not included/);
+  });
+
+  it('context budget: the plan value within the ceiling, never negative', async () => {
+    expect(await aiContextTokens(fakeTx({ ai_context_tokens: 4000 }).tx, ACCOUNT)).toBe(4000);
+    expect(await aiContextTokens(fakeTx({}).tx, ACCOUNT)).toBe(32_000);
+    expect(await aiContextTokens(fakeTx({ ai_context_tokens: 10 ** 9 }).tx, ACCOUNT)).toBe(32_000);
+    expect(await aiContextTokens(fakeTx({ ai_context_tokens: 0 }).tx, ACCOUNT)).toBe(0);
+  });
+
   it('passes other errors through without a notice', async () => {
     const { tx } = fakeTx({ lists: 1 });
     await expect(gateLimit(tx, ACCOUNT, 'lists', async () => { throw new Error('db'); })).rejects.toThrow('db');
@@ -99,10 +157,18 @@ describe('refusal notices on every count gate (Phase 14 review F4)', () => {
     expect(h.notify).toHaveBeenLastCalledWith(ACCOUNT, 'storage_bytes');
   });
 
-  it('records nothing when the gate passes', async () => {
+  it('records no refusal when the gate passes, and hands the usage it already counted to the 80% notice', async () => {
     const { tx } = fakeTx({ active_flows: 5 });
     await gateWithinLimit(tx, ACCOUNT, 'active_flows', 3);
     expect(h.notify).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenLastCalledWith(ACCOUNT, 'active_flows', { used: 3, limit: 5, planName: 'Basic' });
+    const counted = fakeTx({ sequences: 10 }, 7);
+    await requireItemRoom(counted.tx, ACCOUNT, 'sequences');
+    expect(h.warn).toHaveBeenLastCalledWith(ACCOUNT, 'sequences', { used: 8, limit: 10, planName: 'Basic' });
+    expect(counted.statements.filter((s) => s.includes('FROM sequences'))).toHaveLength(1);
+    h.warn.mockClear();
+    await gateWithinLimit(fakeTx({}).tx, ACCOUNT, 'active_flows', 3);
+    expect(h.warn).not.toHaveBeenCalled();
   });
 
   it('lists, segments, staff and Instagram go through the notifying gate, not bare requireRoomFor', () => {

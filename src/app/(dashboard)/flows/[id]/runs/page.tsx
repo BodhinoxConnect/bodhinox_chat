@@ -14,7 +14,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { flowRunDuration } from '@/lib/flows/run-duration';
 
 import { useTranslations } from "next-intl";
@@ -243,6 +243,7 @@ function RunCard({
   detailHref: string;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const { formatWith } = useWorkspaceTime();
   const meta = STATUS_META[run.status] ?? STATUS_META.failed;
   const StatusIcon = meta.icon;
   const contactLabel =
@@ -279,7 +280,7 @@ function RunCard({
             )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-            <span>{t("started", { time: format(new Date(run.started_at), "PP p") })}</span>
+            <span>{t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}</span>
             {run.reprompt_count > 0 && (
               <span>· {t("reprompts", { count: run.reprompt_count })}</span>
             )}

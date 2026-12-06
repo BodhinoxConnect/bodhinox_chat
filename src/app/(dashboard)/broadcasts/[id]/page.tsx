@@ -38,6 +38,7 @@ import {
 } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
@@ -46,6 +47,7 @@ import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-
 import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
+import { planAllows, usePlan } from '@/lib/billing/client';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -95,7 +97,9 @@ export default function BroadcastDetailPage() {
   const tc = useTranslations('Campaigns');
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
+  const { formatDate } = useWorkspaceTime();
   const canSend = useCan('send-messages');
+  const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
   const canReconcile = useCan('edit-settings');
   // "Send from" only matters when the workspace has more than one number.
@@ -358,6 +362,9 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isPaused = broadcast.status === 'paused';
+  // The worker holds a campaign the plan no longer covers (broadcastDispatchable): say so instead of "stalled".
+  const heldForPlan = !planAllows(plan, 'broadcasts')
+    && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
   return (
     <div className="space-y-6">
@@ -408,7 +415,7 @@ export default function BroadcastDetailPage() {
                   );
                 })()}
                 <span>
-                  {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
+                  {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
             </div>
@@ -431,11 +438,18 @@ export default function BroadcastDetailPage() {
       </div>
       {actions.dialogs}
 
+      {heldForPlan && (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+          <p className="font-medium text-foreground">{t('heldPlanTitle')}</p>
+          <p className="mt-0.5 text-muted-foreground">{t('heldPlanHint')}</p>
+        </div>
+      )}
+
       {/* Scheduled: when it will start, with reschedule and cancel. */}
       {broadcast.status === 'scheduled' && broadcast.scheduled_at && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
           <p className="text-sm font-medium text-foreground">
-            {t('scheduledFor', { when: new Date(broadcast.scheduled_at).toLocaleString() })}
+            {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
             <input
@@ -464,7 +478,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {!notStarted && !isPaused && (pendingCount > 0 || retryableCount > 0) && (
+      {!notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
@@ -739,19 +753,13 @@ export default function BroadcastDetailPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.sent_at
-                          ? new Date(recipient.sent_at).toLocaleString()
-                          : '-'}
+                        {recipient.sent_at ? formatDate(recipient.sent_at) : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.delivered_at
-                          ? new Date(recipient.delivered_at).toLocaleString()
-                          : '-'}
+                        {recipient.delivered_at ? formatDate(recipient.delivered_at) : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.read_at
-                          ? new Date(recipient.read_at).toLocaleString()
-                          : '-'}
+                        {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
                         {recipient.error_message ?? '-'}

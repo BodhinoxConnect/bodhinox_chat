@@ -80,6 +80,24 @@ describe('chooseAgent', () => {
     expect(chooseAgent([agent('a', { enabled: false })], 'whatsapp', 600, null)).toBeNull()
     expect(chooseAgent([], 'whatsapp', 600, null)).toBeNull()
   })
+  it('honours per-account bindings: an off row excludes, an explicit choice beats the default', () => {
+    const list = [agent('def'), agent('sales'), agent('night', { hours: { mode: 'during', from: '18:00', to: '23:00' } })]
+    // No rows for the account: exactly the old rule.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map())?.id).toBe('def')
+    // Switched off for this account: the next agent answers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['def', false]]))?.id).toBe('sales')
+    // Chosen for this account: wins over the default agent that is earlier in the list.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['sales', true]]))?.id).toBe('sales')
+    // ...and over the agent that already answered, which covers the account only by default.
+    expect(chooseAgent(list, 'whatsapp', 600, 'def', new Map([['sales', true]]))?.id).toBe('sales')
+    // Hours still apply to a chosen agent: outside them the default covers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['night', true]]))?.id).toBe('def')
+    expect(chooseAgent(list, 'whatsapp', 19 * 60, null, new Map([['night', true]]))?.id).toBe('night')
+    // Every agent switched off for the account: nobody answers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['def', false], ['sales', false], ['night', false]]))).toBeNull()
+    // A chosen agent that is off on the Agents tab never answers.
+    expect(chooseAgent([agent('a'), agent('b', { enabled: false })], 'whatsapp', 600, null, new Map([['b', true]]))?.id).toBe('a')
+  })
 })
 
 describe('agentProfileFor', () => {

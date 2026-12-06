@@ -7,7 +7,9 @@ import type { TenantTransaction } from '@/lib/db/tenant';
  * transaction (app role as an agent+, or the worker), so the notification
  * commits or rolls back with the change that caused it.
  *
- * Recipients who are not members of the account are dropped. Without a stored
+ * Recipients who are not members of the account are dropped, and so, for a
+ * notification about a conversation, are members whose channel list (per-channel
+ * team access) does not include its channel. Without a stored
  * preference a member gets in-app notifications and no email. With a dedupe
  * key, a repeated call is a no-op per recipient (unique per account, user and
  * key), for both the in-app row and the email entry.
@@ -28,10 +30,12 @@ export const NOTIFICATION_EVENTS = [
   'appointment_no_show',
   'automation_notice',
   'webhook_disabled',
+  // A workspace reached 80% or 100% of a finite plan limit (src/lib/billing/usage-alerts.ts).
+  'usage_limit',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
-/** notifications.type for each event; number quality reuses the health alert type. */
+/** notifications.type for each event; number quality reuses the health alert type, usage alerts the billing type. */
 export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   assigned_message: 'assigned_message',
   mention: 'mention',
@@ -45,6 +49,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   appointment_no_show: 'appointment_no_show',
   automation_notice: 'automation_notice',
   webhook_disabled: 'webhook_disabled',
+  usage_limit: 'billing',
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
@@ -119,6 +124,10 @@ export async function createNotification(
     LEFT JOIN notification_preferences p
       ON p.account_id=m.account_id AND p.user_id=m.user_id AND p.event=${input.event}
     WHERE m.account_id=${input.accountId}::uuid AND m.user_id = ANY(${userIds}::uuid[])
+      -- About a conversation: only members who may see its channel (per-channel team access).
+      AND (${conversationId}::uuid IS NULL OR EXISTS (SELECT 1 FROM conversations c
+        WHERE c.account_id=m.account_id AND c.id=${conversationId}::uuid
+          AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
     ORDER BY m.user_id`;
 
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];

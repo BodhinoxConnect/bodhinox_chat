@@ -1,11 +1,12 @@
 import { databaseAdmin } from './admin-client'
-import { loadAiConfig } from './config'
+import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
+import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { loadCustomerContext } from './customer-context'
 import { generateReply } from './generate'
 import { dedupeRepeatedReply, toWhatsAppText } from './whatsapp-format'
-import { buildAgentSystemPrompt, loadAgentProfileTx, matchHandoffKeyword, type AgentProfile } from './agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
@@ -16,9 +17,9 @@ import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from '
 import { promptCharsOf, usageLog } from './usage'
 import { AiWorkspaceCapError, chatTokenEstimate, failAi, releaseAi, reserveAi, settleAi, type AiReservation } from './budget'
 import { latestUserMessage, recentCustomerText } from './query'
-import { recordReplyEvent, type ReplyEventInput } from './reply-events'
+import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply-events'
 import type { ConfidenceReason } from './confidence'
-import type { ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
+import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { getSessionWindow } from '@/lib/inbox/session'
 import {
   conversationNumberDisconnected,
@@ -31,6 +32,7 @@ import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
+import { planIncludes } from '@/lib/billing/feature-gate'
 import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
@@ -88,8 +90,9 @@ export const AI_REPLY_DEFERRED = 'deferred'
  * runner's contract: it owns its try/catch and NEVER throws — a failing
  * or slow LLM call must not affect the webhook's 200 to Meta.
  *
- * Eligibility gates (any → silent no-op):
- *   - AI off / auto-reply disabled for the account
+ * Eligibility gates (any → no reply):
+ *   - AI off / auto-reply disabled for the account (a 'skipped' activity row
+ *     ai_off, channel_off or not_configured, at most once a day per thread)
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
  *   - the per-conversation reply cap is reached
@@ -191,7 +194,23 @@ export async function dispatchInboundToAiReply(
     const config = await loadAiConfig(db, accountId)
     handoffAgentId = config?.handoffAgentId
     // Each channel has its own switch (checked below, from the conversation row).
-    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) { await unavailable(); return }
+    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) {
+      // The activity log says why the AI stayed quiet (once a day per thread), for a thread it would own.
+      const reason: DailySkipReason | null = config ? 'channel_off' : await aiUnavailableReason(db, accountId)
+      const conv = reason ? await eligible() : null
+      await unavailable()
+      if (conv && reason) await recordDailySkip({ accountId, conversationId, contactId, reason })
+      return
+    }
+    // A plan without AI replies is treated like AI switched off: the message is already stored and routed.
+    if (!(await planIncludes(accountId, 'ai_assistant'))) {
+      console.info('[ai auto-reply] skipped', { reason: 'plan_feature' })
+      const conv = await eligible()
+      await unavailable()
+      // The AI activity log says why, for a thread the agent would otherwise have answered.
+      if (conv && autoReplyOn(config, conv.channel)) await record('skipped', 'plan_feature')
+      return
+    }
 
     // Deterministic, user-configured responders win over the LLM — the
     // caller already excludes messages a Flow consumed. Message-level
@@ -217,7 +236,11 @@ export async function dispatchInboundToAiReply(
     const conv = await eligible()
     if (!conv) return
     instagram = conv.channel === 'instagram'
-    if (!autoReplyOn(config, conv.channel)) { await unavailable(); return }
+    if (!autoReplyOn(config, conv.channel)) {
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
+      return
+    }
     gatePassed = true
     // The thread's number was disconnected: replies are refused, never sent from
     // another number. Stand down quietly (no handoff, no LLM call); the reason
@@ -241,6 +264,18 @@ export async function dispatchInboundToAiReply(
         return
       }
     }
+    // Exactly one agent answers: the conversation's previous agent when it is
+    // still on for this channel, hour and the conversation's number or Instagram
+    // account, else the first eligible agent (one chosen for that account first).
+    // Not best-effort: a failed read throws (an agent that is off never answers).
+    const pick = await pickAgent(accountId, instagram ? 'instagram' : 'whatsapp', conversationId)
+    if (pick.kind === 'none' && pick.accountOff) {
+      // The AI is switched off for this number or Instagram account (AI → Channels):
+      // the same once-a-day channel_off row as a switched-off channel, before any wait.
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
+      return
+    }
     observedCustomerTimestamp = conv.last_customer_message_at
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) { await unavailable(); await record('skipped', 'reply_cap'); return }
     // Customers type in fragments ("hi", "i want", "to know about..."). Answer
@@ -256,11 +291,7 @@ export async function dispatchInboundToAiReply(
     // The workspace's agent profile (setup wizard). Missing or unreadable
     // means the defaults: no keywords, no turn limit.
     const profile = await loadProfile(accountId)
-    // Exactly one agent answers: the conversation's previous agent when it is
-    // still on for this channel and hour, else the first eligible agent in
-    // list order. Agents exist but none is on now: a person answers. Not
-    // best-effort: a failed read throws (an agent that is off never answers).
-    const pick = await pickAgent(accountId, instagram ? 'instagram' : 'whatsapp', conversationId)
+    // Agents exist but none is on now (pick, read before the gate below): a person answers.
     if (pick.kind === 'none') {
       console.info('[ai auto-reply] skipped', { reason: 'no_agent' })
       await unavailable()
@@ -326,21 +357,24 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // The plan's monthly AI messages and tokens, and the workspace's own
-    // monthly token cap (when it pauses the AI), held for this inbound message
-    // (one meter per message, however often it is replayed): when used up, the
-    // provider is not called and the inbound waits for a human. The token hold
-    // is the conversation plus the output cap; it settles to the actual usage.
+    // The plan's monthly AI credits (one per reply, then AI packs) and tokens,
+    // and the workspace's own monthly token cap (when it pauses the AI), held
+    // for this inbound message (one meter per message, however often it is
+    // replayed): when used up, the provider is not called and the chat is
+    // handed to the team (always for the plan: "the AI pauses and hands chats
+    // to your team until you top up"). The token hold is the conversation plus
+    // the output cap; it settles to the actual usage.
     let reservation: AiReservation
     try {
       reservation = await reserveAi(accountId, inboundMessageId ? `inbound:${inboundMessageId}` : newRequestKey(),
-        { message: true, tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true }, getWorkerPrisma())
+        { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true, keySource: config.keySource }, getWorkerPrisma())
     } catch (error) {
       if (!(error instanceof PlanLimitError)) throw error
       const workspaceCap = error instanceof AiWorkspaceCapError
       const reason = workspaceCap ? 'workspace_ai_cap' : 'plan_ai_limit'
       console.info('[ai auto-reply] skipped', { reason })
-      await unavailable(workspaceCap ? WORKSPACE_CAP_SUMMARY : undefined)
+      if (workspaceCap) await unavailable(WORKSPACE_CAP_SUMMARY)
+      else await pauseForHuman(PLAN_CREDITS_SUMMARY)
       await record('skipped', reason)
       return
     }
@@ -379,17 +413,16 @@ export async function dispatchInboundToAiReply(
     // split over two messages ("Do you deliver to Pune?", "and how much?")
     // still finds its page. Turns already answered are left out: their
     // matches would lift the confidence score of an unrelated new question.
-    const { chunks, retrieval, citations } = await retrieveKnowledgeScored(
+    const scored = await retrieveKnowledgeScored(
       db,
       accountId,
       config,
       recent,
-      5,
+      KNOWLEDGE_REPLY_CANDIDATES,
       'customer',
     )
-    const knowledge = chunks.map((c) => c.content)
     // "Hand off when nothing in knowledge matched": no model call, so the hold is released.
-    if (noKnowledgeHandoff(rules, chunks.length)) {
+    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
       await releaseAi(reservation)
       await noteUnanswered(accountId, question, conversationId, contactId)
       await handOff()
@@ -407,9 +440,15 @@ export async function dispatchInboundToAiReply(
     const promptProfile = agentProfile && goalText
       ? { ...agentProfile, instructions: [agentProfile.instructions?.trim() || config.systemPrompt?.trim() || '', goalText].filter(Boolean).join('\n\n') }
       : agentProfile
+    // The plan's per-reply budget (ai_context_tokens): the conversation first, then as much knowledge as fits.
+    const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
+    const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
+    // Sources and confidence evidence cover only the excerpts the prompt quotes.
+    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
+      context,
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
@@ -767,7 +806,8 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
 }
 
 /** The internal note staff see when the workspace's monthly AI token cap stopped a reply. */
-export const WORKSPACE_CAP_SUMMARY = "AI agent handed off: this workspace's monthly AI token cap is reached. A human should review the latest customer message."
+export const PLAN_CREDITS_SUMMARY = "AI agent handed off: the plan's AI credits are used up. A human should review the latest customer message."
+export const WORKSPACE_CAP_SUMMARY ="AI agent handed off: this workspace's monthly AI token cap is reached. A human should review the latest customer message."
 
 /** The activity-log reason for a handoff decided by assessConfidence. */
 const CONFIDENCE_HANDOFF_REASON: Record<ConfidenceReason, ReplyEventReason> = {

@@ -8,7 +8,7 @@
  * (PUT /api/inbox/settings).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import type { WorkspaceInboxSettings } from "@/lib/inbox/inbox-settings";
 import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS } from "@/types";
 import {
@@ -30,6 +31,7 @@ import {
 } from "@/lib/inbox/working-hours";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
+import { TimeZonePicker } from "../time-zone-picker";
 
 const MAX_AWAY = 1024;
 const DEFAULT_RANGE: TimeRange = { start: "09:00", end: "18:00" };
@@ -50,14 +52,6 @@ export function workingHoursBody(settings: WorkspaceInboxSettings): Omit<Workspa
   return body as Omit<WorkspaceInboxSettings, (typeof INBOX_BEHAVIOUR_KEYS)[number]>;
 }
 
-function timeZones(): string[] {
-  try {
-    return (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
-  } catch {
-    return [];
-  }
-}
-
 export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.workingHours");
   const tDay = useTranslations("Weekdays");
@@ -71,7 +65,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const zones = useMemo(timeZones, []);
+  const { setTimeZone: followTimeZone } = useWorkspaceTime();
   const editable = canEdit && !loadFailed && !saving;
 
   useEffect(() => {
@@ -110,6 +104,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : t("saveFailed"));
       setSettings(json.settings);
+      followTimeZone(json.settings.timezone);
       setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
       setSla(fromLimit(json.settings.sla_first_response_minutes));
       toast.success(t("saved"));
@@ -135,18 +130,13 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     <div className="space-y-6" data-testid="working-hours">
       <SettingsGroup title={t("title")} footer={t("description")}>
         <SettingsRow label={t("timezone")} htmlFor="inbox-timezone">
-          <Input
+          {/* The workspace time zone (one value, also in Settings > Workspace). */}
+          <TimeZonePicker
             id="inbox-timezone"
-            list="inbox-timezones"
             value={settings.timezone}
-            maxLength={64}
             disabled={!editable}
-            onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-            className="bg-muted sm:max-w-xs"
+            onChange={(timezone) => setSettings({ ...settings, timezone })}
           />
-          <datalist id="inbox-timezones">
-            {zones.map((zone) => <option key={zone} value={zone} />)}
-          </datalist>
         </SettingsRow>
       </SettingsGroup>
 

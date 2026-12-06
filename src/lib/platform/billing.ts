@@ -53,11 +53,12 @@ export async function resolveReconciliation(admin: PlatformAdmin, id: string, ra
   if (!(await platformReconciliationResolve(id, admin.email, note))) throw new AuthError('Not found', 404, 'not_found');
 }
 
-/** Body { accountId, reason? }: queues the lifecycle sweep for that workspace. */
+/** Body { accountId, reason (10..500, recorded in the audit row) }: queues the lifecycle sweep for that workspace. */
 export async function refetchFromProvider(admin: PlatformAdmin, raw: unknown): Promise<void> {
   if (!billingConfigured()) throw new AuthError('billing_not_configured', 503, 'billing_not_configured');
   if (!isObject(raw) || typeof raw.accountId !== 'string' || !UUID.test(raw.accountId)) throw invalid();
-  const reason = typeof raw.reason === 'string' && raw.reason.trim() ? raw.reason.trim().slice(0, 500) : null;
+  const reason = typeof raw.reason === 'string' ? raw.reason.trim() : '';
+  if (reason.length < 10 || reason.length > 500) throw new AuthError('reason_required', 400, 'reason_required');
   if (!(await platformBillingRefetch(raw.accountId, admin.email, reason)))
     throw new AuthError('no_provider_subscription', 404, 'no_provider_subscription');
 }

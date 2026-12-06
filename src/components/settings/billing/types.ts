@@ -1,8 +1,9 @@
 // Browser shapes of the /api/billing/* responses.
 
 import type { SubscriptionStatus } from '@/lib/billing/entitlements-catalogue';
+import { formatDate } from '@/lib/format/date';
 
-export type Interval = 'month' | 'year';
+export type Interval = 'month' | 'quarter' | 'year';
 
 export interface SubscriptionView {
   plan: string;
@@ -30,6 +31,8 @@ export interface BillingOverview {
   can_manage: boolean;
   subscription: SubscriptionView | null;
   pending: PendingChange[];
+  /** Adding a payment method now extends the no-card trial to `days` days in total, ending at endsAt. */
+  trialExtension: { endsAt: string; days: number } | null;
 }
 
 export interface PlanPrice {
@@ -62,6 +65,7 @@ export interface InvoiceRow {
   status: 'issued' | 'paid' | 'void';
 }
 
-export function formatDay(iso: string | null, locale?: string): string {
-  return iso ? new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+/** A billing date as "12 Nov 2026" in the workspace time zone. */
+export function formatDay(iso: string | null, locale: string | undefined, timeZone: string): string {
+  return iso ? formatDate(iso, { style: 'day', locale, timeZone }) : '';
 }

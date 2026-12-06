@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 1 December 2026*
+*Last updated: 5 December 2026*
 
 This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
@@ -58,13 +58,13 @@ We do not sell personal data. We do not use workspace data to advertise to anyon
 
 ## 4. AI processing
 
-AI features are optional and controlled by the workspace. When they are on, the parts of a conversation, contact record and knowledge base needed for a task (for example the recent messages of one conversation) are sent to the AI provider the workspace chose: Google Gemini through our key, or a provider such as OpenAI, Anthropic or OpenRouter through the workspace's own key. The provider returns a suggested reply, summary or classification. The workspace decides whether AI replies are sent automatically or reviewed by an agent first, and can hand any conversation to a person. Each provider processes this data under its own terms; when a workspace uses its own key, it is the workspace's agreement with that provider that applies.
+AI features are optional and controlled by the workspace. When they are on, the parts of a conversation, contact record and knowledge base needed for a task (for example the recent messages of one conversation) are sent to an AI provider. By default this is Bodhinox AI, which runs on Anthropic (Claude) through our key, with Anthropic acting as our sub-processor. A workspace can instead choose Google Gemini through our key, or a provider such as OpenAI, Anthropic or OpenRouter through its own key. The provider returns a suggested reply, summary or classification. The workspace decides whether AI replies are sent automatically or reviewed by an agent first, and can hand any conversation to a person. Each provider processes this data under its own terms; when a workspace uses its own key, it is the workspace's agreement with that provider that applies.
 
 ## 5. Who can see your data
 
 - **Members of the workspace,** according to the role the workspace gives them. A workspace can hide customers' phone numbers from some members.
 - **Our staff,** only to keep the service running, to investigate a problem the workspace reports, or when the law requires. Support access to a workspace is limited, time-bound and recorded.
-- **Service providers (processors)** that run parts of the service for us, under contracts that limit their use of the data to that purpose: Railway (hosting and database), Meta (WhatsApp and Instagram), Google (Gemini AI when a workspace turns AI on, see section 4; Google sign-in), Razorpay (payments), and our email delivery and file storage providers.
+- **Service providers (processors)** that run parts of the service for us, under contracts that limit their use of the data to that purpose: Railway (hosting and database), Meta (WhatsApp and Instagram), Anthropic (Bodhinox AI, the default AI replies and helpers, see section 4), Google (Gemini AI when a workspace chooses it, see section 4; Google sign-in), Razorpay (payments), and our email delivery and file storage providers.
 - **Services the workspace connects** (Meta, Razorpay, Shiprocket, Shopify, WooCommerce, Zoom, AI providers): messages and orders go to them because the workspace asked us to send them there. Each processes the data under its own policy.
 - **Authorities,** when Indian law requires it, or to protect the rights, property or safety of our users, the public or us.
 - **A buyer or successor** if the business is reorganised or sold, under this policy.

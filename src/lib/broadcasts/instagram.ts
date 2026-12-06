@@ -27,7 +27,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { requireWithinLimit } from '@/lib/billing/entitlements';
+import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import {
@@ -142,6 +142,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
   return withTenant(scope, async (tx) => {
     await assertMember(tx, scope);
     await requireSendingAllowed(tx, scope.accountId);
+    await requireFeature(tx, scope.accountId, 'broadcasts');
     const { from, where, order } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
     const { csvContacts: _csv, ...audienceFilter } = input.audience;
     void _csv;

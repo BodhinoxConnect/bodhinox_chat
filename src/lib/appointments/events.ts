@@ -56,13 +56,20 @@ export async function retireSupersededReminders(
       AND payload->>'appointmentId'=${appointmentId} AND (payload->>'version')::int < ${version}`;
 }
 
-/** The practitioner's linked member if still in the workspace, else owners and admins. */
-async function recipients(tx: TenantTransaction, accountId: string, row: AppointmentRow): Promise<string[]> {
+/**
+ * The practitioner's linked member if still in the workspace, else owners and admins. A booking
+ * made in a chat the linked member may not see (per-channel team access) goes to the owners and
+ * admins instead, so its time and service never reach a member limited away from that channel.
+ */
+export async function staffNotificationRecipients(tx: TenantTransaction, accountId: string,
+  row: Pick<AppointmentRow, 'staff_id' | 'conversation_id'>): Promise<string[]> {
   if (row.staff_id) {
     const [linked] = await tx.$queryRaw<{ user_id: string }[]>`
       SELECT m.user_id::text AS user_id FROM appointment_staff s
       JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=s.user_id
-      WHERE s.account_id=${accountId}::uuid AND s.id=${row.staff_id}::uuid`;
+      WHERE s.account_id=${accountId}::uuid AND s.id=${row.staff_id}::uuid
+        AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=s.account_id AND c.id=${row.conversation_id ?? null}::uuid
+          AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
     if (linked) return [linked.user_id];
   }
   const admins = await tx.$queryRaw<{ user_id: string }[]>`
@@ -104,7 +111,7 @@ async function notifyStaff(
       // Fixed text plus the member-chosen service name; never customer content.
       await createNotification(tx, {
         accountId,
-        userIds: await recipients(tx, accountId, row),
+        userIds: await staffNotificationRecipients(tx, accountId, row),
         event,
         title: getT('AppointmentNotices')(STAFF_TITLE[event]!, {
           service: row.service_name, time: formatAppointmentTime(row.start_at, row.timezone),

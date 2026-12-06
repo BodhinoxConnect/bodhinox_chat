@@ -7,8 +7,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiConfig } from './types'
 import { InstagramError } from '@/lib/instagram/errors'
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
+  aiUnavailableReason: vi.fn(async (): Promise<string | null> => null),
+  recordDailySkip: vi.fn<(input: { reason: string }) => Promise<boolean>>(async () => true),
   generateReply: vi.fn(),
   engineSendText: vi.fn(),
   conversationNumberDisconnected: vi.fn(),
@@ -22,13 +29,13 @@ const h = vi.hoisted(() => ({
   updates: [] as Record<string, unknown>[],
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: h.aiUnavailableReason }))
 vi.mock('./context', () => ({ buildConversationContext: async () => [{ role: 'user', content: 'Where is my order 4411?' }] }))
 vi.mock('./knowledge', () => ({ retrieveKnowledgeScored: async () => ({ chunks: [], retrieval: null }) }))
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 // No ai_agents rows: the legacy single agent answers (auto-reply-agent.test.ts covers agent selection).
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
-vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent }))
+vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./budget', () => ({ reserveAi: async () => ({}), settleAi: async () => {}, failAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: vi.fn() }))

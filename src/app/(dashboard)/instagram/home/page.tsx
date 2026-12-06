@@ -9,6 +9,7 @@
 //   Next moves       the suggestions after the first setup, ticked from real state
 // Numbers come from GET /api/instagram/home (any member). The Instagram
 // section layout explains a channel that is off or not available.
+// With two or more Instagram accounts an account filter narrows the last 7 days.
 // Apple's way (b7): one large title, grouped lists, placeholders while the
 // numbers load and a failed load with Retry.
 
@@ -17,6 +18,8 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { ArrowRight, Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
 import { NextMovesList } from '@/components/dashboard/onboarding-checklist';
+import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -55,13 +58,17 @@ export default function InstagramHomePage() {
   const [summary, setSummary] = useState<InstagramHomeSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const accounts = useInstagramAccounts();
+  const [chosenAccount, setChosenAccount] = useState<string | null>(null);
+  const filter = effectiveAccountFilter(accounts, chosenAccount);
 
   useEffect(() => {
     if (!accountId) return;
     let live = true;
     void (async () => {
       try {
-        const res = await authFetch('/api/instagram/home', { cache: 'no-store' });
+        const query = filter ? `?account=${encodeURIComponent(filter)}` : '';
+        const res = await authFetch(`/api/instagram/home${query}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(String(res.status));
         const json = (await res.json()) as { summary: InstagramHomeSummary };
         if (live) setSummary(json.summary);
@@ -72,7 +79,7 @@ export default function InstagramHomePage() {
     return () => {
       live = false;
     };
-  }, [accountId, attempt]);
+  }, [accountId, attempt, filter]);
 
   const days = summary?.lastDays;
   const empty = !!days && days.topFlows.length === 0 && days.topPosts.length === 0 && days.automatedMessages === 0 && days.leads === 0;
@@ -80,7 +87,9 @@ export default function InstagramHomePage() {
 
   return (
     <div className="space-y-8" data-testid="instagram-home">
-      <PageHeader className="mb-0" title={t('title')} subtitle={t('description')} />
+      <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
+        {accounts.length >= 2 && <InstagramAccountFilter accounts={accounts} value={filter} onChange={setChosenAccount} />}
+      </PageHeader>
 
       <section className="space-y-3" aria-labelledby="ig-home-start">
         <h2 id="ig-home-start" className="text-sm font-semibold text-foreground">{t('startHere')}</h2>

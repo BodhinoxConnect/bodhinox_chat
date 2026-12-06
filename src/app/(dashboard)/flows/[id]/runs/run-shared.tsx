@@ -1,7 +1,7 @@
 "use client";
 
 // Shared by the run history and run detail pages.
-import { format } from "date-fns";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import {
   CircleAlert,
   CircleCheck,
@@ -114,10 +114,11 @@ const EVENT_COLOR: Record<string, string> = {
 
 export function EventLine({ ev }: { ev: EventRow }) {
   const cls = EVENT_COLOR[ev.event_type] ?? "text-muted-foreground";
+  const { formatWith } = useWorkspaceTime();
   return (
     <div className="flex items-start gap-2 rounded-md px-2 py-1 text-xs">
       <span className="w-32 shrink-0 text-[10px] text-muted-foreground">
-        {format(new Date(ev.created_at), "HH:mm:ss")}
+        {formatWith(ev.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })}
       </span>
       <span className={cn("w-32 shrink-0 font-mono text-[10px]", cls)}>
         {ev.event_type}

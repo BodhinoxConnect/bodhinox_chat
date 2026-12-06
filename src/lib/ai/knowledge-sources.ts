@@ -21,8 +21,17 @@
 // did, nothing is deleted and the source reports 'crawl_partial'. A file,
 // text or learned source is re-indexed in id order with the same slices.
 // A run that keeps failing is marked 'crawl_failed' on its last attempt.
-// Without an embeddings key nothing is fetched and the source is marked
-// failed with a reason code. Fetched text, titles and URLs are never logged.
+// Pages are embedded with the platform's embedding settings (or, while the
+// platform has none, the workspace's own key); without either they are still
+// indexed, for keyword search. Fetched text, titles and URLs are never logged.
+//
+// Knowledge base size: each page that grows the stored text is checked against
+// the plan's knowledge_base_bytes (requireKnowledgeRoom) in the transaction that
+// stores it, and the source's byte_size follows in that transaction, so two
+// crawls cannot both pass the limit. A refused page ends the run: the pages
+// already stored are kept (none are removed as unseen), the source reports
+// 'storage_limit' and the usage notice is sent. A later re-crawl, after an
+// upgrade or after freeing space, carries on from there.
 //
 // Access (Phase 13): each source says who may see it (min_role: 'agent' =
 // agents and above, 'admin' = admins only) and whether it may ground
@@ -46,13 +55,17 @@ import { createAdminClient } from '@/lib/data/admin'
 import type { DataClient } from '@/lib/data/types'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
-import { loadEmbeddingsKey } from './config'
+import { assertFeature, getEntitlements, PlanLimitError, requireFeature } from '@/lib/billing/entitlements'
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
+import { countKnowledgeSources, requireKnowledgeRoom, requireKnowledgeSourceRoom } from '@/lib/billing/limits'
+import { loadEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
   type CrawlDeps, type CrawlFetcher, type CrawlState, type PageOutcome } from './crawler'
 import { ingestDocument } from './knowledge'
 
 export const AI_CRAWL_JOB = 'ai.crawl_source'
-export const MAX_SOURCES_PER_ACCOUNT = 50
+/** Sources on any plan, an unlimited one included; the plan's knowledge_sources is usually lower. */
+export const MAX_SOURCES_PER_ACCOUNT = LIMIT_CEILINGS.knowledge_sources
 export const DEFAULT_PAGE_LIMIT = 50
 export const MAX_PAGE_LIMIT = 500
 export const TEXT_SOURCE_MAX_CHARS = 100_000
@@ -75,6 +88,7 @@ export type SourceStatus = 'queued' | 'crawling' | 'ready' | 'failed' | 'disable
 export type SourceErrorCode =
   | 'embeddings_key_missing' | 'embeddings_key_corrupt' | 'invalid_url' | 'blocked' | 'robots_disallowed'
   | 'robots_unreachable' | 'no_pages' | 'embedding_failed' | 'embedding_partial' | 'crawl_failed' | 'crawl_partial'
+  | 'storage_limit'
 
 export type SourceMinRole = 'agent' | 'admin'
 
@@ -274,24 +288,38 @@ export async function getSource(ctx: TenantContext, id: string): Promise<{ sourc
   })
 }
 
-async function assertRoom(tx: TenantTransaction, accountId: string): Promise<void> {
-  const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid AND kind <> 'learning'`
-  if (n >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
+/** UTF-8 bytes of stored knowledge text (what byte_size counts for everything but an uploaded file). */
+export const textBytes = (text: string): number => Buffer.byteLength(text, 'utf8')
+
+/**
+ * The fixed source ceiling (every plan, unlimited ones included), the plan's knowledge_sources, then its
+ * knowledge base size (knowledge_base_bytes) for `addedBytes` more, in the transaction that inserts.
+ * The count runs under the knowledge_sources lock the plan gate takes, held to the end of the
+ * transaction, so parallel adds cannot pass either limit. A website or sitemap adds its pages' text as
+ * it is crawled, so it is checked for one byte: refused only once the knowledge base is full.
+ */
+async function assertRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
+  const plan = await getEntitlements(tx, accountId)
+  assertFeature(plan, 'ai_assistant')
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:knowledge_sources`}))`
+  if (await countKnowledgeSources(tx, accountId) >= MAX_SOURCES_PER_ACCOUNT) throw new KnowledgeSourceError('limit_reached')
+  await requireKnowledgeSourceRoom(tx, accountId, plan)
+  await requireKnowledgeRoom(tx, accountId, addedBytes)
 }
 
 /** Adds a website, sitemap or text source and queues its first run (admin). */
 export async function createSource(ctx: TenantContext, input: SourceInput): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
+  const text = input.kind === 'text' ? input.content : input.kind === 'qa' ? qaDocument(input.question, input.answer) : null
   return withTenant(ctx, async (tx) => {
-    await assertRoom(tx, ctx.accountId)
+    await assertRoom(tx, ctx.accountId, text === null ? 1 : textBytes(text))
     const runId = randomUUID()
     let row: SourceRow
     const access = resolveAccess(input)
     if (input.kind === 'text') {
-      row = await insertSourceWithDocument(tx, ctx, 'text', input.title, input.content, runId, access)
+      row = await insertSourceWithDocument(tx, ctx, 'text', input.title, input.content, runId, textBytes(input.content), access)
     } else if (input.kind === 'qa') {
-      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, qaDocument(input.question, input.answer), runId, access, true)
+      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, text as string, runId, textBytes(text as string), access, true)
     } else {
       const name = input.title ?? new URL(input.url).hostname
       row = (await tx.$queryRawUnsafe<SourceRow[]>(
@@ -307,26 +335,30 @@ export async function createSource(ctx: TenantContext, input: SourceInput): Prom
   })
 }
 
-/** Adds an uploaded file's extracted text as a source and queues its indexing (admin). */
-export async function createFileSource(ctx: TenantContext, input: { title: string; text: string }): Promise<KnowledgeSource> {
+/**
+ * Adds an uploaded file's extracted text as a source and queues its indexing (admin). `bytes` is the
+ * uploaded file's size, what the knowledge base size counts for it (default: the text's size).
+ */
+export async function createFileSource(ctx: TenantContext, input: { title: string; text: string; bytes?: number }): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
   const name = input.title.replace(/\s+/g, ' ').trim().slice(0, SOURCE_TITLE_MAX)
   if (!name || !input.text.trim()) throw new KnowledgeSourceError('invalid_input')
+  const bytes = input.bytes !== undefined && Number.isSafeInteger(input.bytes) && input.bytes > 0 ? input.bytes : textBytes(input.text)
   return withTenant(ctx, async (tx) => {
-    await assertRoom(tx, ctx.accountId)
+    await assertRoom(tx, ctx.accountId, bytes)
     const runId = randomUUID()
-    const row = await insertSourceWithDocument(tx, ctx, 'file', name, input.text, runId)
+    const row = await insertSourceWithDocument(tx, ctx, 'file', name, input.text, runId, bytes)
     await queueCrawlJob(tx, ctx.accountId, { sourceId: row.id, runId })
     return toSource(row)
   })
 }
 
 async function insertSourceWithDocument(tx: TenantTransaction, ctx: TenantContext, kind: 'text' | 'file', name: string, content: string,
-  runId: string, access: SourceAccess = resolveAccess({}), qa = false): Promise<SourceRow> {
+  runId: string, byteSize: number, access: SourceAccess = resolveAccess({}), qa = false): Promise<SourceRow> {
   const row = (await tx.$queryRawUnsafe<SourceRow[]>(
-    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa)
-     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8) RETURNING ${SOURCE_COLUMNS}`,
-    ctx.accountId, kind, name.slice(0, SOURCE_TITLE_MAX), ctx.userId ?? null, runId, access.min_role, access.customer_facing, qa,
+    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa, byte_size)
+     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8, $9) RETURNING ${SOURCE_COLUMNS}`,
+    ctx.accountId, kind, name.slice(0, SOURCE_TITLE_MAX), ctx.userId ?? null, runId, access.min_role, access.customer_facing, qa, byteSize,
   ))[0]
   // content_hash is set only once the document is indexed.
   await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
@@ -392,9 +424,15 @@ export async function updateSourceContent(ctx: TenantContext, id: string, input:
     if (!current) throw new KnowledgeSourceError('not_found')
     const isQa = 'question' in input
     if (current.kind !== 'text' || current.qa !== isQa) throw new KnowledgeSourceError('invalid_input')
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const name = (isQa ? input.question : input.title).slice(0, SOURCE_TITLE_MAX)
     const text = isQa ? qaDocument(input.question, input.answer) : input.content
-    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name} WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
+    // Only growth is checked: a shorter text always saves, and the source is kept either way.
+    const bytes = textBytes(text)
+    const [old] = await tx.$queryRaw<{ bytes: bigint }[]>`SELECT byte_size AS bytes FROM ai_knowledge_sources
+      WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
+    await requireKnowledgeRoom(tx, ctx.accountId, bytes - Number(old?.bytes ?? 0))
+    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name}, byte_size=${bytes} WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
     // One document per text source: replace it (chunks cascade), then re-index from it.
     await tx.$executeRaw`DELETE FROM ai_knowledge_documents WHERE account_id=${ctx.accountId}::uuid AND source_id=${id}::uuid`
     await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
@@ -413,6 +451,35 @@ export async function deleteSource(ctx: TenantContext, id: string): Promise<bool
     DELETE FROM ai_knowledge_sources WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`) > 0)
 }
 
+/**
+ * Locks the source of a document, if it has one, before the document itself: the order the crawler
+ * uses (source, then the knowledge base size lock, then the page), so the two cannot deadlock.
+ */
+export async function lockDocumentSource(tx: TenantTransaction, accountId: string, documentId: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM ai_knowledge_sources WHERE account_id=${accountId}::uuid
+    AND id=(SELECT source_id FROM ai_knowledge_documents WHERE account_id=${accountId}::uuid AND id=${documentId}::uuid) FOR UPDATE`
+}
+
+/**
+ * Deletes one knowledge document; its chunks cascade (admin). The space is freed at once: its source's
+ * byte_size drops by the document's text in the same transaction, which is what the next run would
+ * count anyway (a file keeps its upload size until the file source itself is deleted).
+ */
+export async function deleteDocument(ctx: TenantContext, id: string): Promise<boolean> {
+  assertRole(ctx, 'admin')
+  if (!UUID.test(id)) return false
+  return withTenant(ctx, async (tx) => {
+    await lockDocumentSource(tx, ctx.accountId, id)
+    const [doc] = await tx.$queryRaw<{ bytes: number; source_id: string | null }[]>`
+      DELETE FROM ai_knowledge_documents WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid
+      RETURNING octet_length(content)::int AS bytes, source_id::text`
+    if (!doc) return false
+    if (doc.source_id) await tx.$executeRaw`UPDATE ai_knowledge_sources SET byte_size=GREATEST(0, byte_size - ${doc.bytes}::bigint)
+      WHERE account_id=${ctx.accountId}::uuid AND id=${doc.source_id}::uuid AND kind <> 'file'`
+    return true
+  })
+}
+
 /** Re-crawls a website or sitemap, or re-indexes a file, text or learned source (admin). */
 export async function recrawlSource(ctx: TenantContext, id: string, now: number = Date.now()): Promise<KnowledgeSource> {
   assertRole(ctx, 'admin')
@@ -420,6 +487,7 @@ export async function recrawlSource(ctx: TenantContext, id: string, now: number 
   return withTenant(ctx, async (tx) => {
     const current = await selectSource(tx, ctx.accountId, id, true)
     if (!current) throw new KnowledgeSourceError('not_found')
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const running = current.status === 'queued' || current.status === 'crawling'
     if (running && now - current.updated_at.getTime() < STALE_RUN_MS) throw new KnowledgeSourceError('busy')
     return toSource(await startRun(tx, ctx.accountId, id))
@@ -446,6 +514,7 @@ async function startRun(tx: TenantTransaction, accountId: string, id: string): P
 export async function queueReindexAllSources(ctx: TenantContext, now: number = Date.now()): Promise<number> {
   assertRole(ctx, 'admin')
   return withTenant(ctx, async (tx) => {
+    await requireFeature(tx, ctx.accountId, 'ai_assistant')
     const ids = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text FROM ai_knowledge_sources WHERE account_id=${ctx.accountId}::uuid
         AND (status NOT IN ('queued','crawling') OR updated_at < ${new Date(now - STALE_RUN_MS)})
@@ -460,7 +529,8 @@ export async function queueReindexAllSources(ctx: TenantContext, now: number = D
 interface JobDeps extends CrawlDeps {
   prisma?: Parameters<typeof withTenant>[2]
   db?: DataClient
-  embeddingsKey?: { key: string | null; corrupt: boolean }
+  /** The embedding runtime (null: keyword-only); undefined resolves it. */
+  embedding?: EmbeddingRuntime | null
   ingest?: typeof ingestDocument
   budgetMs?: number
 }
@@ -492,11 +562,19 @@ interface Run {
   source: SourceRow; db: DataClient; ingest: typeof ingestDocument; tenant: Tenant; deps: JobDeps
 }
 
-/** Locks the source row (shared) for the rest of the transaction and checks this run still owns it. */
-async function assertCurrent(tx: TenantTransaction, run: Run): Promise<void> {
-  const rows = await tx.$queryRaw<{ ok: number }[]>`
-    SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
-      AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR SHARE`
+/**
+ * Locks the source row for the rest of the transaction and checks this run still owns it: shared,
+ * or exclusive to store a page (pages of one run then take turns, and the source is locked before
+ * the knowledge base size lock and the page, the order the document routes use too).
+ */
+async function assertCurrent(tx: TenantTransaction, run: Run, exclusive = false): Promise<void> {
+  const rows = exclusive
+    ? await tx.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
+        AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR UPDATE`
+    : await tx.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM ai_knowledge_sources WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
+        AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling') FOR SHARE`
   if (rows.length === 0) throw new SupersededRunError()
 }
 
@@ -504,6 +582,8 @@ async function setStatus(run: Run, status: SourceStatus, error: SourceErrorCode 
   const write = (t: TenantTransaction) => t.$executeRaw`
     UPDATE ai_knowledge_sources SET status=${status}, error=${error},
       pages_indexed=(SELECT count(*)::int FROM ai_knowledge_documents WHERE account_id=${run.accountId}::uuid AND source_id=${run.sourceId}::uuid),
+      byte_size=CASE WHEN kind IN ('website','sitemap','learning') THEN (SELECT COALESCE(sum(octet_length(content)), 0)
+        FROM ai_knowledge_documents WHERE account_id=${run.accountId}::uuid AND source_id=${run.sourceId}::uuid) ELSE byte_size END,
       last_crawled_at=CASE WHEN ${finished} THEN now() ELSE last_crawled_at END
     WHERE account_id=${run.accountId}::uuid AND id=${run.sourceId}::uuid
       AND current_run_id=${run.runId}::uuid AND status IN ('queued','crawling')`
@@ -561,11 +641,7 @@ export async function handleCrawlSourceJob(accountId: string, payload: Record<st
   }
   try {
     if (!Number.isInteger(step) || (step as number) < 0) throw new InvalidRunStateError()
-    const { key, corrupt } = deps.embeddingsKey ?? await loadEmbeddingsKey(run.db, accountId)
-    if (!key) {
-      await setStatus(run, 'failed', corrupt ? 'embeddings_key_corrupt' : 'embeddings_key_missing', true)
-      return
-    }
+    const key = deps.embedding !== undefined ? deps.embedding : (await loadEmbeddingRuntime(run.db, accountId)).runtime
     if (source.kind === 'website' || source.kind === 'sitemap') await crawlWebsite(run, payload, key)
     else await reindexStoredDocuments(run, payload, key)
   } catch (err) {
@@ -590,7 +666,7 @@ function parseFetchFailures(value: unknown): FetchFailures | null {
   return { pages: f.pages, structural: f.structural }
 }
 
-async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: string): Promise<void> {
+async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: EmbeddingRuntime | null): Promise<void> {
   const { accountId, sourceId, runId, source, deps, tenant } = run
   let state: CrawlState
   let startedAt: string
@@ -624,23 +700,38 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
     return res
   }
 
+  let storageFull = false
   const onPage = async (page: { url: string; title: string; text: string; hash: string }): Promise<PageOutcome> => {
     const doc = await tenant(async (tx) => {
-      await assertCurrent(tx, run)
-      const existing = (await tx.$queryRaw<{ id: string; content_hash: string | null }[]>`
-        SELECT id::text, content_hash FROM ai_knowledge_documents
+      await assertCurrent(tx, run, true)
+      const existing = (await tx.$queryRaw<{ id: string; content_hash: string | null; bytes: number }[]>`
+        SELECT id::text, content_hash, octet_length(content)::int AS bytes FROM ai_knowledge_documents
         WHERE account_id=${accountId}::uuid AND source_id=${sourceId}::uuid AND source_url=${page.url}`)[0]
       if (existing?.content_hash === page.hash) {
         await tx.$executeRaw`UPDATE ai_knowledge_documents SET fetched_at=now() WHERE account_id=${accountId}::uuid AND id=${existing.id}::uuid`
         return null
       }
-      return (await tx.$queryRaw<{ id: string }[]>`
+      // Only growth is checked, so a page that shrinks or stays the same size is always stored.
+      const growth = textBytes(page.text) - (existing?.bytes ?? 0)
+      try {
+        await requireKnowledgeRoom(tx, accountId, growth)
+      } catch (err) {
+        if (!(err instanceof PlanLimitError)) throw err
+        storageFull = true
+        return 'full' as const
+      }
+      const row = (await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, source_url, content_hash, fetched_at)
         VALUES (${accountId}::uuid, ${source.created_by ?? null}::uuid, ${page.title}, ${page.text}, ${sourceId}::uuid, ${page.url}, NULL, now())
         ON CONFLICT (account_id, source_id, source_url) DO UPDATE
           SET title=EXCLUDED.title, content=EXCLUDED.content, content_hash=NULL, fetched_at=now(), updated_at=now()
         RETURNING id::text`)[0]
+      // The size the next page is checked against; setStatus recounts it from the pages when the run ends.
+      await tx.$executeRaw`UPDATE ai_knowledge_sources SET byte_size=GREATEST(0, byte_size + ${growth}::bigint)
+        WHERE account_id=${accountId}::uuid AND id=${sourceId}::uuid`
+      return row
     })
+    if (doc === 'full') return 'skipped'
     if (!doc) return 'unchanged'
     return indexDocument(run, doc.id, page.text, page.hash, key)
   }
@@ -649,10 +740,16 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
     pageLimit: source.page_limit,
     budgetMs: deps.budgetMs ?? SLICE_BUDGET_MS,
     onPage,
+    stop: () => storageFull,
     fetcher, sleep: deps.sleep, now: deps.now, delayMs: deps.delayMs,
   })
   const carry: FetchFailures = { pages: [...failedPages], structural: failures.structural }
 
+  if (storageFull) {
+    // The knowledge base is full: keep every page (stored now or before) and end the run.
+    await setStatus(run, state.kept === 0 ? 'failed' : 'ready', 'storage_limit', true)
+    return
+  }
   if (!done) {
     await continueRun(run, { sourceId, runId, step: run.step + 1, startedAt, state, failures: carry }, state.kept)
     return
@@ -683,9 +780,9 @@ async function crawlWebsite(run: Run, payload: Record<string, unknown>, key: str
 }
 
 /** Chunks and embeds one document; its hash is recorded only on success, so a failed embed is retried next run. */
-async function indexDocument(run: Run, documentId: string, text: string, hash: string, key: string): Promise<PageOutcome> {
+async function indexDocument(run: Run, documentId: string, text: string, hash: string, key: EmbeddingRuntime | null): Promise<PageOutcome> {
   try {
-    await run.ingest(run.db, run.accountId, { embeddingsApiKey: key }, documentId, text)
+    await run.ingest(run.db, run.accountId, { embedding: key }, documentId, text)
   } catch (err) {
     console.error('[ai crawl] indexing a page failed:', err instanceof Error ? err.name : 'unknown')
     return 'embed_failed'
@@ -703,7 +800,7 @@ function parseReindexProgress(value: unknown): ReindexProgress | null {
 }
 
 /** Re-indexes every stored document of a file, text or learned source, in id order, in time-boxed slices. */
-async function reindexStoredDocuments(run: Run, payload: Record<string, unknown>, key: string): Promise<void> {
+async function reindexStoredDocuments(run: Run, payload: Record<string, unknown>, key: EmbeddingRuntime | null): Promise<void> {
   const { accountId, sourceId, runId, deps, tenant } = run
   let progress: ReindexProgress
   if (payload.reindex !== undefined) {

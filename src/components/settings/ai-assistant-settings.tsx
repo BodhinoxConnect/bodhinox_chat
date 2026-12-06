@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { ArrowDown, ArrowUp, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -215,6 +216,7 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
 export function AiAssistantSettings() {
   const t = useTranslations('AiAssistantSettings');
   const ts = useTranslations('AiSettings');
+  const { formatWith } = useWorkspaceTime();
   const [view, setView] = useState<AiSettingsView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -292,7 +294,7 @@ export function AiAssistantSettings() {
             </span>
           )}
           {view?.settings.updated_at && (
-            <span className="mt-2 block">{t('updatedAt', { date: new Date(view.settings.updated_at).toLocaleString() })}</span>
+            <span className="mt-2 block">{t('updatedAt', { date: formatWith(view.settings.updated_at, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
           )}
         </>}
       >

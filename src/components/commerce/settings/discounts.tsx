@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { formatMoney } from "@/lib/format/money";
+import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, minorText, percentToBps, toMinor, useErrorText } from "./settings-fields";
 import { storeApi, type AutoDiscountView, type CouponView } from "./settings-api";
@@ -25,10 +27,11 @@ type CouponDraft = { code: string; kind: "percent" | "fixed"; value: string; min
   maxRedemptions: string; perContact: string };
 const blankCoupon: CouponDraft = { code: "", kind: "percent", value: "", min: "", maxDiscount: "", startsAt: "", endsAt: "", maxRedemptions: "", perContact: "" };
 const optInt = (v: string) => (v.trim() ? Number(v) : null);
-const optDate = (v: string) => (v ? new Date(v).toISOString() : null);
 
 export function Coupons({ currency, canEdit }: { currency: string; canEdit: boolean }) {
   const t = useTranslations("Commerce.settings");
+  // Start and end times are typed in the workspace time zone and stored as UTC instants.
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const errorText = useErrorText();
   const [coupons, setCoupons] = useState<CouponView[]>([]);
   const [draft, setDraft] = useState<CouponDraft | null>(null);
@@ -48,10 +51,12 @@ export function Coupons({ currency, canEdit }: { currency: string; canEdit: bool
     const value = draft.kind === "percent" ? percentToBps(draft.value) : toMinor(draft.value, currency);
     const input = {
       code: draft.code.trim().toUpperCase(), kind: draft.kind, value, min_subtotal_minor: toMinor(draft.min, currency) ?? 0,
-      max_discount_minor: toMinor(draft.maxDiscount, currency), starts_at: optDate(draft.startsAt), ends_at: optDate(draft.endsAt),
+      max_discount_minor: toMinor(draft.maxDiscount, currency),
+      starts_at: zonedInputToIso(draft.startsAt, timeZone), ends_at: zonedInputToIso(draft.endsAt, timeZone),
       max_redemptions: optInt(draft.maxRedemptions), per_contact_limit: optInt(draft.perContact), active: true,
     };
-    if ([value, input.min_subtotal_minor, input.max_discount_minor].some((v) => v === null ? false : Number.isNaN(v)) || value === null)
+    if ([value, input.min_subtotal_minor, input.max_discount_minor].some((v) => v === null ? false : Number.isNaN(v)) || value === null
+      || input.starts_at === undefined || input.ends_at === undefined)
       return setError(t("errors.invalid"));
     setBusy(true);
     setError(null);
@@ -113,8 +118,8 @@ export function Coupons({ currency, canEdit }: { currency: string; canEdit: bool
             <Field id="cp-maxd" label={t("maxDiscount", { currency })}><Input id="cp-maxd" inputMode="decimal" value={draft.maxDiscount} onChange={(e) => setDraft({ ...draft, maxDiscount: e.target.value })} /></Field>
             <Field id="cp-maxr" label={t("maxRedemptions")}><Input id="cp-maxr" type="number" min={1} value={draft.maxRedemptions} onChange={(e) => setDraft({ ...draft, maxRedemptions: e.target.value })} /></Field>
             <Field id="cp-per" label={t("perContactLimit")}><Input id="cp-per" type="number" min={1} value={draft.perContact} onChange={(e) => setDraft({ ...draft, perContact: e.target.value })} /></Field>
-            <Field id="cp-start" label={t("startsAt")}><Input id="cp-start" type="datetime-local" value={draft.startsAt} onChange={(e) => setDraft({ ...draft, startsAt: e.target.value })} /></Field>
-            <Field id="cp-end" label={t("endsAt")}><Input id="cp-end" type="datetime-local" value={draft.endsAt} onChange={(e) => setDraft({ ...draft, endsAt: e.target.value })} /></Field>
+            <Field id="cp-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="cp-start" type="datetime-local" value={draft.startsAt} onChange={(e) => setDraft({ ...draft, startsAt: e.target.value })} /></Field>
+            <Field id="cp-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="cp-end" type="datetime-local" value={draft.endsAt} onChange={(e) => setDraft({ ...draft, endsAt: e.target.value })} /></Field>
             {error && <p className="text-sm text-destructive sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-2 sm:col-span-2">
               <Button size="sm" onClick={create} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />} {t("save")}</Button>
@@ -140,28 +145,26 @@ const blankAuto: AutoDraft = {
   id: null, version: 1, name: "", kind: "percent_off_over", min: "", amount: "", percent: "", buy: "2", get: "1", products: [], active: true,
   startsAt: "", endsAt: "",
 };
-/** An ISO time as the local value a datetime-local input takes. */
-function localInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
 
-/** The API body for a draft, or null when a field is not valid. Each kind sends only its own fields. */
-export function autoDiscountBody(draft: AutoDraft, currency: string): Record<string, unknown> | null {
+/**
+ * The API body for a draft, or null when a field is not valid. Each kind sends only its own fields. Start and end are read in
+ * the workspace time zone.
+ */
+export function autoDiscountBody(draft: AutoDraft, currency: string, timeZone: string): Record<string, unknown> | null {
   const min = toMinor(draft.min, currency) ?? 0;
   const amount = toMinor(draft.amount, currency), percent = percentToBps(draft.percent);
   const wantsAmount = draft.kind === "amount_off_over" || (draft.kind === "prepaid" && amount !== null);
   const wantsPercent = draft.kind === "percent_off_over" || (draft.kind === "prepaid" && !wantsAmount);
   const buy = Number(draft.buy), get = Number(draft.get);
-  if (!draft.name.trim() || Number.isNaN(min)) return null;
+  const startsAt = zonedInputToIso(draft.startsAt, timeZone), endsAt = zonedInputToIso(draft.endsAt, timeZone);
+  if (!draft.name.trim() || Number.isNaN(min) || startsAt === undefined || endsAt === undefined) return null;
   if (wantsAmount && (amount === null || Number.isNaN(amount) || amount < 1)) return null;
   if (wantsPercent && (percent === null || Number.isNaN(percent) || percent < 1)) return null;
   if (draft.kind === "prepaid" && amount !== null && percent !== null) return null;
   if (draft.kind === "buy_x_get_y" && ![buy, get].every((n) => Number.isInteger(n) && n >= 1 && n <= 20)) return null;
   return {
     name: draft.name.trim(), kind: draft.kind, min_subtotal_minor: min, active: draft.active,
-    starts_at: optDate(draft.startsAt), ends_at: optDate(draft.endsAt),
+    starts_at: startsAt, ends_at: endsAt,
     ...(wantsAmount ? { amount_minor: amount } : {}), ...(wantsPercent ? { percent_bps: percent } : {}),
     ...(draft.kind === "buy_x_get_y" ? { buy_qty: buy, get_qty: get, product_ids: draft.products } : {}),
   };
@@ -169,6 +172,7 @@ export function autoDiscountBody(draft: AutoDraft, currency: string): Record<str
 
 export function AutoDiscounts({ currency, canEdit }: { currency: string; canEdit: boolean }) {
   const t = useTranslations("Commerce.settings");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const errorText = useErrorText();
   const [rules, setRules] = useState<AutoDiscountView[]>([]);
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
@@ -190,7 +194,7 @@ export function AutoDiscounts({ currency, canEdit }: { currency: string; canEdit
 
   async function save() {
     if (!draft) return;
-    const input = autoDiscountBody(draft, currency);
+    const input = autoDiscountBody(draft, currency, timeZone);
     if (!input) return setError(t("errors.invalid"));
     setBusy(true);
     setError(null);
@@ -247,7 +251,7 @@ export function AutoDiscounts({ currency, canEdit }: { currency: string; canEdit
                     <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({
                       id: r.id, version: r.version, name: r.name, kind: r.kind, min: r.min_subtotal_minor ? minorText(r.min_subtotal_minor, currency) : "",
                       amount: minorText(r.amount_minor, currency), percent: bpsToPercent(r.percent_bps), buy: String(r.buy_qty ?? 2), get: String(r.get_qty ?? 1),
-                      products: r.product_ids, active: r.active, startsAt: localInput(r.starts_at), endsAt: localInput(r.ends_at),
+                      products: r.product_ids, active: r.active, startsAt: isoToZonedInput(r.starts_at, timeZone), endsAt: isoToZonedInput(r.ends_at, timeZone),
                     }); }}>{t("edit")}</Button>
                     <Button size="icon" variant="ghost" aria-label={t("delete")} onClick={() => remove(r.id)}><Trash2 className="size-4" aria-hidden /></Button>
                   </>
@@ -290,8 +294,8 @@ export function AutoDiscounts({ currency, canEdit }: { currency: string; canEdit
               </>
             )}
             <Field id="ad-min" label={t("minSubtotal", { currency })}><Input id="ad-min" inputMode="decimal" value={draft.min} onChange={(e) => set({ min: e.target.value })} /></Field>
-            <Field id="ad-start" label={t("startsAt")}><Input id="ad-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
-            <Field id="ad-end" label={t("endsAt")}><Input id="ad-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
+            <Field id="ad-start" label={`${t("startsAt")} (${zoneShort})`}><Input id="ad-start" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} /></Field>
+            <Field id="ad-end" label={`${t("endsAt")} (${zoneShort})`}><Input id="ad-end" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} /></Field>
             {draft.kind === "buy_x_get_y" && (
               <fieldset className="space-y-1 sm:col-span-2">
                 <legend className="text-sm font-medium">{t("autoProducts")}</legend>

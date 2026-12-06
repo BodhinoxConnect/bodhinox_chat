@@ -11,6 +11,7 @@
  * created; stock is set to the file's number, so a second pass changes nothing. Row contents are
  * never logged, and errors carry the row, the column and a code only.
  */
+import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
@@ -170,6 +171,8 @@ async function attempt(tx: TenantTransaction, work: () => Promise<void>): Promis
     return null;
   } catch (error) {
     await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
+    // The plan's products limit stops the import (the batch rolls back), as a refused contacts import does.
+    if (error instanceof PlanLimitError) throw error;
     if (error instanceof CatalogueError) return { field: error.field ?? 'row', code: error.code };
     // Never log the error text: it can quote a value from the file.
     console.error('[product-import] a row failed unexpectedly', { name: (error as Error)?.name });
@@ -412,6 +415,8 @@ export async function handleProductImportJob(accountId: string, payload: Record<
   } catch (error) {
     // A file the parser refuses will never apply; anything else is retried until the attempts run out.
     if (error instanceof CsvError) return void (await finishImport(accountId, id, 'failed', `csv_${error.code}`));
+    // The plan's products limit: chunks already applied stay; retrying cannot help until the plan allows more.
+    if (error instanceof PlanLimitError) return void (await finishImport(accountId, id, 'failed', 'plan_limit'));
     if (attempt_.attempts >= attempt_.maxAttempts) await finishImport(accountId, id, 'failed', 'import_failed');
     throw error;
   }

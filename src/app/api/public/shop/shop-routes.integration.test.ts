@@ -127,6 +127,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('public storefront routes on
     expect(after).toEqual(before);
   });
 
+  it('keeps a placed order readable on a plan without the storefront, while browsing and new carts stay the plain 404', async () => {
+    await db.query("UPDATE account_subscriptions SET plan_id='free', plan_version_id=NULL WHERE account_id=ANY($1::uuid[])", [[account, other]]);
+    try {
+      const page = await view(req('GET'), params(token));
+      expect(page.status).toBe(200);
+      expect((await page.json()).order).toMatchObject({ status: 'awaiting_payment' });
+      const res = await status(new Request(`${ORIGIN}/api/public/shop/${token}/status`), params(token));
+      expect(res.status).toBe(200);
+      expect((await res.json()).order).toMatchObject({ status: 'awaiting_payment' });
+      // A session with no order is browsing: refused like an unknown token.
+      expect((await view(req('GET'), params(otherToken))).status).toBe(404);
+      expect((await putCart(req('PUT', { expectedVersion: 1, lines: [] }), params(otherToken))).status).toBe(404);
+      expect((await products(new Request(`${ORIGIN}/api/public/shop/x/products`), params(otherToken))).status).toBe(404);
+    } finally {
+      await db.query("UPDATE account_subscriptions SET plan_id='basic', plan_version_id=NULL WHERE account_id=ANY($1::uuid[])", [[account, other]]);
+    }
+  });
+
   // ------------------------------------------------------------------ audit 19: a paged, searchable catalogue
   it('pages, searches and filters the catalogue of the token’s own workspace only', async () => {
     const herbs = randomUUID();

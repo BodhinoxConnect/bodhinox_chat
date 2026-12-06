@@ -23,7 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { browserTimeZone, listTimeZones } from "@/lib/automations/time-of-day";
+import { listTimeZones } from "@/lib/automations/time-of-day";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { conditionRules } from "@/lib/flows/conditions";
 import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelScope, FlowSaveTo } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
@@ -376,6 +377,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
   scope?: FlowChannelScope;
 }) {
   const tc = useTranslations("Flows.conditions");
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = node.config as unknown as ConditionNodeConfig;
   const rules = conditionRules(cfg);
   const tags = useUserTags();
@@ -391,7 +393,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
       operator: undefined,
       value: undefined,
       value2: undefined,
-      ...(clock && !cfg.timezone ? { timezone: browserTimeZone() } : {}),
+      // A new clock test reads the workspace time zone (saved on the node, so it can be changed).
+      ...(clock && !cfg.timezone ? { timezone: workspaceZone } : {}),
       ...extra,
     });
   };

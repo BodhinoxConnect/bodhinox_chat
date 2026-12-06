@@ -122,7 +122,7 @@ describe('AI assistant boundaries', () => {
     const adapters = [...reached.entries()].filter(([id]) => /^@\/lib\/ai\/providers\/(?!fake$)/.test(id))
       .filter(([, from]) => !/^@\/lib\/ai\/(?:generate|embeddings)$/.test(from));
     expect(adapters).toEqual([]);
-    const fetching = files.filter((f) => !/[\\/](?:generate|embeddings|openrouter|crawler|validate)\.ts$/.test(f)
+    const fetching = files.filter((f) => !/[\\/](?:generate|embeddings|openrouter|openrouter-catalogue|crawler|validate)\.ts$/.test(f)
       && !/[\\/]components[\\/]/.test(f) && !/[\\/]providers[\\/]/.test(f))
       .filter((f) => /(?<![\w.])fetch\s*\(/.test(readFileSync(f, 'utf8')))
       .map(moduleId);

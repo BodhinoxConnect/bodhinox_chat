@@ -13,6 +13,7 @@ import { generateAnthropic } from './providers/anthropic'
 import { generateGemini } from './providers/gemini'
 import { assertProviderCallAllowed } from './gate'
 import { testTransport } from './providers/fake'
+import { recordPlatformChatFailure } from './platform-alert'
 
 export { setAiTransportForTests } from './providers/fake'
 
@@ -37,6 +38,28 @@ export interface GenerateArgs {
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
   assertProviderCallAllowed()
+  if (args.config.keyMode !== 'managed') return generateOnce(args)
+  // Bodhinox AI (the platform chat key): a refused key is retried once on the replaced key while its
+  // rotation window is open; any failure is recorded for the platform console (reason code only) and
+  // thrown, so the caller hands the chat to a person. Never another model or the workspace's key.
+  try {
+    return await generateOnce(args)
+  } catch (error) {
+    const previous = args.config.previousApiKey
+    if (previous && error instanceof AiError && error.code === 'invalid_key') {
+      try {
+        return await generateOnce({ ...args, config: { ...args.config, apiKey: previous } })
+      } catch (retryError) {
+        await recordPlatformChatFailure(args.config.accountId ?? null, retryError)
+        throw retryError
+      }
+    }
+    await recordPlatformChatFailure(args.config.accountId ?? null, error)
+    throw error
+  }
+}
+
+async function generateOnce(args: GenerateArgs): Promise<GenerateResult> {
   const { config, systemPrompt, messages, maxOutputTokens } = args
   const timeoutMs = args.timeoutMs && args.timeoutMs > 0 ? Math.min(args.timeoutMs, aiRequestTimeoutMs()) : aiRequestTimeoutMs()
   const fake = testTransport()

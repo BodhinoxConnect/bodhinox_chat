@@ -5,9 +5,9 @@
 // decision path as the live auto-reply (POST /api/ai/playground with the
 // agent's id): its instructions, tone and handoff rules, the knowledge base
 // and the confidence check. Nothing is sent to customers. A handover is shown
-// as an event and locks the chat until "Start again"; each answer names the
-// knowledge it came from, with the model and timing details underneath. The
-// chat sits in the shared phone preview, as the customer would see it.
+// as an event in words ("Would send" or why a person would take over) and
+// a handover locks the chat until "Start again"; each answer names the
+// knowledge it came from, with the model and timing details underneath.
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -24,15 +24,25 @@ interface Turn {
   text: string;
   sources?: string[];
   details?: string;
+  /** An event that is not a handover (e.g. "Would send"). */
+  tone?: 'ok';
 }
 
-export function handoffKey(reason: unknown): 'keyword' | 'turns' | 'unsure' {
-  return reason === 'handoff_keyword' ? 'keyword' : reason === 'max_turns' ? 'turns' : 'unsure';
+const OUTCOME_KEYS = {
+  handoff_keyword: 'keyword', max_turns: 'turns', low_score: 'lowScore', no_knowledge: 'noKnowledge',
+  no_answer: 'noAnswer', handoff: 'modelAsked', empty: 'empty',
+} as const;
+export type HandoffOutcome = (typeof OUTCOME_KEYS)[keyof typeof OUTCOME_KEYS] | 'unsure';
+
+/** The playground's handoff reason as the key of its plain-words outcome (AiConfidence.outcome). */
+export function handoffKey(reason: unknown): HandoffOutcome {
+  return typeof reason === 'string' && Object.hasOwn(OUTCOME_KEYS, reason) ? OUTCOME_KEYS[reason as keyof typeof OUTCOME_KEYS] : 'unsure';
 }
 
 export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: () => void }) {
   const t = useTranslations('AiStudio.test');
   const tp = useTranslations('Agents.playground');
+  const to = useTranslations('AiConfidence.outcome');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -84,10 +94,12 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
       const next: Turn[] = [...history];
       if (data.handoff) {
         next.push({ kind: 'ai', text: t('handoverReply'), details });
-        next.push({ kind: 'event', text: t(`handoff.${handoffKey(data.reason)}`) });
+        next.push({ kind: 'event', text: to(handoffKey(data.reason)) });
         setHanded(true);
       } else {
         next.push({ kind: 'ai', text: typeof data.reply === 'string' ? data.reply : '', sources: Array.isArray(data.sources) ? data.sources : [], details });
+        // The outcome in words: what the live agent would do with this answer.
+        next.push({ kind: 'event', text: to('wouldSend'), tone: 'ok' });
       }
       setTurns(next);
     } catch {
@@ -152,7 +164,8 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
             </p>
           )}
           {turns.map((m, i) => m.kind === 'event' ? (
-            <p key={i} className="my-2 self-center rounded-full bg-amber-500/10 px-3 py-1 text-center text-xs font-medium text-amber-800 dark:text-amber-200">{m.text}</p>
+            <p key={i} className={cn('my-2 self-center rounded-full px-3 py-1 text-center text-xs font-medium',
+              m.tone === 'ok' ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200' : 'bg-amber-500/10 text-amber-800 dark:text-amber-200')}>{m.text}</p>
           ) : (
             <div key={i} className={cn('flex max-w-[86%] flex-col', m.kind === 'me' ? 'mt-2 self-end items-end' : 'self-start items-start')}>
               <p className={cn('rounded-2xl px-3 py-1.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-sm',

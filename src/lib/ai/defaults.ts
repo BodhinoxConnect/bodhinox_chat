@@ -49,6 +49,13 @@ export const HANDOFF_SENTINEL = '[[HANDOFF]]'
  *  bounds token spend on the caller's own key. */
 export const MAX_OUTPUT_TOKENS = 1024
 
+/**
+ * Knowledge excerpts the reply paths retrieve (hybrid search, best first). The prompt builder
+ * (fitKnowledge in agent-profile.ts) quotes them while they fit the plan's context budget;
+ * this is the hard upper bound per reply.
+ */
+export const KNOWLEDGE_REPLY_CANDIDATES = 12
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_CONTEXT_MESSAGE_LIMIT = 20
 

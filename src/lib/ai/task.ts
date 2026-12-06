@@ -179,8 +179,8 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     let reservation: AiReservation;
     try {
       reservation = await reserveAi(args.accountId, args.sourceKey ?? `task:${randomUUID()}`, {
-        message: args.feature === 'suggest', tokens: maxTokensFor(args.feature, systemPrompt + delimited.text),
-        workspaceCap: true,
+        site: 'assistant_task', tokens: maxTokensFor(args.feature, systemPrompt + delimited.text),
+        workspaceCap: true, keySource: config.keySource,
       }, prisma);
     } catch (error) {
       if (error instanceof AuthError && error.status === 402) return fail('quota');

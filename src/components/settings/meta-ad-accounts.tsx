@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
@@ -23,6 +24,7 @@ const accountLabel = (a: AvailableAdAccount) => `${a.name ?? a.adAccountId}${a.c
 
 export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Ads.accounts');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const [accounts, setAccounts] = useState<LinkedAdAccount[] | null>(null);
   const [available, setAvailable] = useState<AvailableAdAccount[] | null>(null);
@@ -104,7 +106,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
           title={<span className="font-medium">{a.name ?? a.adAccountId}</span>}
           subtitle={<>
             {a.adAccountId}{a.currency ? ` · ${a.currency}` : ''}
-            {a.lastErrorCode ? ` · ${t('syncError', { code: a.lastErrorCode })}` : a.insightsSyncedAt ? ` · ${t('synced', { time: new Date(a.insightsSyncedAt).toLocaleString() })}` : ''}
+            {a.lastErrorCode ? ` · ${t('syncError', { code: a.lastErrorCode })}` : a.insightsSyncedAt ? ` · ${t('synced', { time: formatWith(a.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}` : ''}
           </>}
           trailing={a.isPrimary
             ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t('primary')}</span>

@@ -91,7 +91,6 @@ import {
   MESSAGE_ID_ATTRIBUTE,
   useJumpToMessage,
 } from './search/use-jump-to-message';
-import { format, isToday, isYesterday } from 'date-fns';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { shortTimeLeft } from './session-rail';
 import { instagramWindowBanner } from '@/lib/instagram/window';
@@ -103,7 +102,11 @@ function windowTimeLeft(ms: number): string {
   return shortTimeLeft(ms);
 }
 import { useSessionClock } from '@/hooks/use-session-clock';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { addDays } from '@/lib/analytics/range';
+import { formatDate } from '@/lib/format/date';
+import { dayInZone } from '@/lib/time/workspace-time';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import {
   DropdownMenu,
@@ -202,14 +205,19 @@ interface MessageThreadProps {
   folders?: InboxFolders;
 }
 
-function formatDateSeparator(
+/** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
+export function formatDateSeparator(
   dateStr: string,
-  t: ReturnType<typeof useTranslations>
+  t: (key: 'today' | 'yesterday') => string,
+  timeZone: string,
+  locale: string,
+  now: Date = new Date()
 ): string {
-  const date = new Date(dateStr);
-  if (isToday(date)) return t('today');
-  if (isYesterday(date)) return t('yesterday');
-  return format(date, 'MMMM d, yyyy');
+  const day = dayInZone(new Date(dateStr), timeZone);
+  const today = dayInZone(now, timeZone);
+  if (day === today) return t('today');
+  if (day === addDays(today, -1)) return t('yesterday');
+  return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
 /** A message, an internal note, or a system event (assigned, resolved, reopened) shown among the messages. */
@@ -288,12 +296,13 @@ export function steppedInMessages(
 /** Remembered per browser: whether the thread hides its system event lines. */
 const HIDE_SYSTEM_KEY = 'inbox.hideSystemEvents';
 
-function groupTimelineByDate(items: TimelineItem[]) {
+/** Timeline items grouped by their day in the workspace time zone. */
+export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
   const groups: { date: string; items: TimelineItem[] }[] = [];
   let currentDate = '';
 
   for (const item of items) {
-    const day = format(new Date(item.at), 'yyyy-MM-dd');
+    const day = dayInZone(new Date(item.at), timeZone);
     if (day !== currentDate) {
       currentDate = day;
       groups.push({ date: item.at, items: [item] });
@@ -332,6 +341,8 @@ export function MessageThread({
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
+  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
@@ -1476,7 +1487,8 @@ export function MessageThread({
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents)
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents),
+    workspaceZone
   );
   const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
   const toggleLabel = async (labelId: string, on: boolean) => {
@@ -2020,7 +2032,7 @@ export function MessageThread({
                 {/* Date separator */}
                 <div className="mt-2 mb-3 flex items-center justify-center">
                   <span className="studio-date text-muted-foreground text-xs font-medium">
-                    {formatDateSeparator(group.date, t)}
+                    {formatDateSeparator(group.date, t, workspaceZone, locale)}
                   </span>
                 </div>
                 {/* Messages */}

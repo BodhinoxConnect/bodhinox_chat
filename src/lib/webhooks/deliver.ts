@@ -1,4 +1,5 @@
 import { enqueueJob } from '@/lib/jobs/queue';
+import { planIncludes } from '@/lib/billing/feature-gate';
 // ============================================================
 // Outbound webhook delivery.
 //
@@ -104,6 +105,8 @@ export async function dispatchWebhookEvent(
     .contains('events', [event]);
 
   if (error || !subscribed || subscribed.length === 0) return;
+  // A plan without API access queues no deliveries (the endpoints are kept).
+  if (!(await planIncludes(accountId, 'api_access'))) return;
 
   const channel = await eventChannel(db, accountId, event, data, options.channel);
   const rows = (subscribed as (EndpointRow & { channels?: unknown })[])

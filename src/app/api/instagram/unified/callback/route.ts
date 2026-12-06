@@ -16,7 +16,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { unifiedLoginConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import {
-  completeUnifiedLogin, UNIFIED_COOKIE_PATH, UNIFIED_PICK_COOKIE, UNIFIED_SETTINGS_PATH, UNIFIED_STATE_COOKIE, UNIFIED_TTL_MS,
+  completeUnifiedLogin, logUnified, UNIFIED_COOKIE_PATH, UNIFIED_PICK_COOKIE, UNIFIED_SETTINGS_PATH, UNIFIED_STATE_COOKIE, UNIFIED_TTL_MS,
   type UnifiedLoginOutcome,
 } from '@/lib/instagram/unified-login';
 import { actorOf, CALLBACK_ERROR_CODES, type CallbackErrorCode } from '../../_lib/route';
@@ -42,6 +42,11 @@ function back(outcome: UnifiedLoginOutcome | { code: CallbackErrorCode }): NextR
   return response;
 }
 
+/** Meta's error words (e.g. access_denied, user_denied) only: letters, digits and underscores, at most 40. */
+function safeWord(value: string | null): string | null {
+  return value && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : value ? 'other' : null;
+}
+
 function codeOf(error: unknown): CallbackErrorCode {
   if (error instanceof PlanLimitError) return 'feature_unavailable';
   if (error instanceof InstagramError && (CALLBACK_ERROR_CODES as readonly string[]).includes(error.code))
@@ -55,12 +60,19 @@ export async function GET(request: Request) {
   try {
     session = await requireSession(request);
   } catch {
+    logUnified('callback_failed', { code: 'signed_out' });
     return back({ code: 'signed_out' });
   }
-  if (!hasMinRole(session.role, 'admin')) return back({ code: 'forbidden' });
+  if (!hasMinRole(session.role, 'admin')) {
+    logUnified('callback_failed', { code: 'forbidden' });
+    return back({ code: 'forbidden' });
+  }
   const params = new URL(request.url).searchParams;
-  // The admin declined on Meta's consent page.
-  if (params.get('error')) return back({ code: 'denied' });
+  // The admin declined on Meta's consent page (Meta's fixed reason words only, cut short).
+  if (params.get('error')) {
+    logUnified('callback_failed', { code: 'denied', metaError: safeWord(params.get('error')), metaReason: safeWord(params.get('error_reason')) });
+    return back({ code: 'denied' });
+  }
   try {
     return back(await completeUnifiedLogin(actorOf(session), {
       state: params.get('state'),
@@ -70,6 +82,8 @@ export async function GET(request: Request) {
   } catch (error) {
     const code = codeOf(error);
     if (code === 'save_failed') console.error('[instagram] unified login failed', error instanceof Error ? error.name : 'unknown');
+    // Meta failures are logged with their step where they happen; this line covers the checks before Meta.
+    else if (code === 'state_mismatch' || code === 'invalid_request' || code === 'feature_unavailable') logUnified('callback_failed', { code });
     return back({ code });
   }
 }

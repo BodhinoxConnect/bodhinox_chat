@@ -7,11 +7,13 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { requirePlanFeature } from '@/lib/billing/feature-gate'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { db, accountId, userId, role } = await requireRole('agent')
     await requirePermission({ accountId, userId, role }, 'campaigns.send')
+    await requirePlanFeature({ accountId, userId, role }, 'broadcasts')
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'

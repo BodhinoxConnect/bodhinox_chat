@@ -2,7 +2,8 @@
 // instagram.webhook loads its receipt and, per entry:
 //   1. resolves entry.id to the workspace holding that professional account
 //      (crm_resolve_instagram_account; unknown -> dropped, counted, no ids logged)
-//      and checks the plan still includes Instagram;
+//      and reads whether the plan includes Instagram (without it inbound is still
+//      stored and routed; comment replies, automation and AI are skipped);
 //   2. stores customer messages and postbacks through the shared inbound ingest
 //      (ingestInboundMessage, with no WhatsApp-only inputs), and echoes of sends
 //      made in the Instagram app as agent messages (never opening the window);
@@ -283,7 +284,8 @@ export function matchCommentRule(rules: readonly CommentRule[], comment: { media
 // ---------------------------------------------------------------- job
 
 interface Owner { accountId: string; instagramAccountId: string }
-interface AccountState { scopes: string[]; auditUserId: string | null }
+/** `automate`: the plan includes Instagram. Without it inbound is still stored and routed, but no comment reply is queued. */
+interface AccountState { scopes: string[]; auditUserId: string | null; automate: boolean }
 
 async function markReceipt(receiptId: string, status: string): Promise<void> {
   await getWorkerPrisma().$executeRaw`UPDATE webhook_receipts SET status=${status}
@@ -305,7 +307,6 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
   const body = obj(rows[0].payload);
   const entries = body?.object === 'instagram' && Array.isArray(body.entry) ? body.entry.slice(0, MAX_ITEMS) : [];
   let unknownAccounts = 0;
-  let planDropped = 0;
   const unsupported = new Map<string, { owner: Owner; count: number }>();
   for (const rawEntry of entries) {
     assertLease();
@@ -319,8 +320,7 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
     }
     const outcome = await withJobScope({ accountId: owner.accountId, role: 'owner' },
       () => processEntry(owner, accountIgId, entry, assertLease));
-    if (outcome === 'plan') planDropped++;
-    else if (outcome.unsupported) {
+    if (outcome.unsupported) {
       const seen = unsupported.get(owner.instagramAccountId);
       if (seen) seen.count += outcome.unsupported;
       else unsupported.set(owner.instagramAccountId, { owner, count: outcome.unsupported });
@@ -328,7 +328,6 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
   }
   // Counts only: no Instagram ids or content are logged.
   if (unknownAccounts) console.warn('[instagram] webhook entries for unconnected accounts dropped', { count: unknownAccounts });
-  if (planDropped) console.warn('[instagram] webhook entries dropped: plan does not include Instagram', { count: planDropped });
   assertLease();
   if (!unsupported.size) {
     await markReceipt(receiptId, 'processed');
@@ -361,19 +360,19 @@ const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 async function processEntry(owner: Owner, accountIgId: string, entry: Record<string, unknown>,
-  assertLease: () => void): Promise<{ unsupported: number } | 'plan'> {
-  const state = await tenant(owner.accountId, async (tx): Promise<AccountState | null> => {
-    const entitlements = await getEntitlements(tx, owner.accountId);
-    if (!entitlements.features.instagram) return null;
+  assertLease: () => void): Promise<{ unsupported: number }> {
+  const state = await tenant(owner.accountId, async (tx): Promise<AccountState> => {
+    // A plan without Instagram never drops inbound: messages and comments are stored and routed;
+    // inbound.actions and recordComment skip automation, AI and outbound replies.
+    const automate = (await getEntitlements(tx, owner.accountId)).features.instagram === true;
     const [row] = await tx.$queryRaw<{ scopes: string[] | null; connected_by_user_id: string | null; owner_user_id: string | null }[]>`
       SELECT a.scopes, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
       FROM instagram_accounts a JOIN accounts acc ON acc.id=a.account_id
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null };
+    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate };
   });
-  if (!state) return 'plan';
   if (!state.auditUserId) throw new Error('Instagram audit user could not be resolved');
   let unsupported = 0;
   const now = new Date();
@@ -400,7 +399,7 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     }
     // The account's own comments (replies made in the Instagram app) never trigger a private reply.
     if (comment.fromIgsid === accountIgId) continue;
-    await recordComment(owner, comment);
+    await recordComment(owner, comment, state.automate);
   }
   return { unsupported };
 }
@@ -695,7 +694,7 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * post gets no rule DM for a later comment there. The sender lock serialises
  * two comments by the same person, so only one of them is their first on a post.
  */
-async function recordComment(owner: Owner, comment: ParsedComment): Promise<void> {
+async function recordComment(owner: Owner, comment: ParsedComment, automate = true): Promise<void> {
   await tenant(owner.accountId, async (tx) => {
     if (comment.fromIgsid) await lockInstagramSender(tx, owner.instagramAccountId, comment.fromIgsid);
     const [event] = await tx.$queryRaw<{ id: string }[]>`
@@ -710,13 +709,14 @@ async function recordComment(owner: Owner, comment: ParsedComment): Promise<void
     if (known) await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${known}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     const person = known ?? comment.fromIgsid;
-    // Legacy comment rules are for posts: a Live comment never matches one.
-    const rules = comment.live ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
+    // Legacy comment rules are for posts: a Live comment never matches one. A plan without
+    // Instagram stores the comment and queues no private reply (no rule, no flow).
+    const rules = comment.live || !automate ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND active
       ORDER BY created_at, id LIMIT 200`;
     // A comment without a sender id cannot get a private reply.
     const noFlows: CommentFlowOffer = { choices: [], ruleSkipped: false };
-    const offer = !comment.fromIgsid ? noFlows
+    const offer = !comment.fromIgsid || !automate ? noFlows
       : comment.live ? await liveCommentFlowChoices(tx, owner, comment, event.id, person!)
         : await commentFlowChoices(tx, owner, comment, event.id, person!);
     // A flow already answered this person on this post: the rule never adds a second DM.

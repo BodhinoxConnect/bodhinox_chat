@@ -85,6 +85,10 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
+  // What an AI call cost is platform-only (ai_usage_log; the app role cannot read these columns either).
+  'cost_micro_usd',
+  'input_price',
+  'output_price',
 ]);
 const settings = new Set([
   'tags',
@@ -142,6 +146,9 @@ const browserReadOnly = new Set([
   // credits agents, AI replies and response times from sender_id, sender_type,
   // ai_generated and status, so browsers may read but never forge them.
   'messages',
+  // Knowledge documents count toward the plan's knowledge base size (knowledge_base_bytes): they are
+  // written only by the knowledge routes, which check it in the writing transaction.
+  'ai_knowledge_documents',
 ]);
 const immutable = new Set([
   'arrival_sequence',

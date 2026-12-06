@@ -10,6 +10,7 @@
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/permissions';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { parseCartLines, previewCartTx } from './public-shop';
 import { assertStoreOpenTx, issueSessionTx, linkMessageText, OPEN_WINDOW_MS, seededUuid, sendStorefrontText, STAFF_LINK_MESSAGE_MAX, STOREFRONT_TTL } from './storefront';
 import { isUuid, StoreError } from './store-settings';
@@ -62,12 +63,15 @@ export async function createQuote(ctx: TenantContext & { userId: string }, input
     if (!contact) throw new StoreError('contact_not_found');
     if (contact.blocked_at) throw new StoreError('contact_blocked');
     // The customer window is checked here, before any session exists (the send checks it again).
+    // Only conversations this member may see and answer (agent visibility and per-channel access).
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; last_customer_at: Date | null }[]>`
       SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id,
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${ctx.accountId}::uuid AND c.contact_id=${input.contactId}::uuid AND c.channel='whatsapp'
+        AND ${conversationVisible('c')}
       ORDER BY last_customer_at DESC NULLS LAST, c.created_at DESC LIMIT 1`;
-    if (!conversation?.last_customer_at || Date.now() - conversation.last_customer_at.getTime() >= OPEN_WINDOW_MS) throw new StoreError('outside_window');
+    if (!conversation) throw new StoreError('number_unavailable');
+    if (!conversation.last_customer_at || Date.now() - conversation.last_customer_at.getTime() >= OPEN_WINDOW_MS) throw new StoreError('outside_window');
     await assertStoreOpenTx(tx, ctx.accountId, 'shop');
     const preview = await previewCartTx(tx, ctx.accountId, input.lines);
     if (preview.removed.length) throw new StoreError('variant_unavailable', { variantId: preview.removed[0] });

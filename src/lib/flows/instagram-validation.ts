@@ -144,6 +144,8 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
   } else if (triggerType === "default_reply") {
     if (config.frequency !== undefined && !FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
+    if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
+      at("instagram_account_id", tTriggers("igComment.badAccount"));
   }
   return issues;
 }

@@ -8,10 +8,16 @@
 
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'gemini'
 
+/** Whose key a call runs on: Bodhinox's (managed AI, or Gemini's server key) or the workspace's own. */
+export type AiKeySource = 'platform' | 'workspace'
+/** ai_configs.key_mode: the workspace's own provider and key, or Bodhinox AI (the platform chat settings). */
+export type AiKeyMode = 'own' | 'managed'
+
 /**
  * Account AI setup, decrypted and ready to use. Produced by
- * `loadAiConfig` — `apiKey` comes from the server environment for Gemini
- * or from the encrypted per-account key for other providers.
+ * `resolveAiRuntime` (./runtime; `loadAiConfig` delegates to it): for
+ * key_mode 'own' the workspace's provider, model and key (Gemini: the
+ * server environment's key); for 'managed' the platform chat settings.
  */
 export interface AiConfig {
   provider: AiProvider
@@ -19,6 +25,14 @@ export interface AiConfig {
   /** Base URL for OpenAI-compatible providers; null for native providers. */
   baseUrl: string | null
   apiKey: string
+  /** Whose key `apiKey` is (usage log key_source; 'workspace' calls cost no AI credits). Absent: as 'workspace' unless Gemini. */
+  keySource?: AiKeySource
+  /** 'managed': Bodhinox AI on the platform chat key (a failure alerts the platform console). Absent: 'own'. */
+  keyMode?: AiKeyMode
+  /** The workspace this runtime was resolved for (set by resolveAiRuntime; the platform alert names it). */
+  accountId?: string
+  /** Managed only: the platform's replaced chat key while its rotation window is open, tried once when the current key is refused. */
+  previousApiKey?: string | null
   systemPrompt: string | null
   isActive: boolean
   /** The WhatsApp inbox auto-reply switch (ai_configs.auto_reply_enabled). */
@@ -96,8 +110,8 @@ export class AiError extends Error {
 export const AI_ASSIST_FEATURES = ['summary', 'suggest', 'assess', 'insights', 'label', 'translate'] as const
 export type AiAssistFeature = (typeof AI_ASSIST_FEATURES)[number]
 
-/** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). */
-export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate'] as const
+/** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). 'embedding' is knowledge indexing and search: platform cost only, never credits or the workspace's AI tokens. */
+export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'embedding'] as const
 export type AiUsageMode = (typeof AI_USAGE_MODES)[number]
 
 /** Why an assistant task produced no model output (each has an AiFallback.<reason> message). */

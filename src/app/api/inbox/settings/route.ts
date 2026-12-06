@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { getT } from '@/lib/i18n/translate';
 import {
   InboxSettingsError,
@@ -42,7 +43,10 @@ export async function PUT(request: Request) {
     const limit = await checkRateLimit(`inboxSettings:${ctx.userId}`, RATE_LIMITS.send);
     if (!limit.success) return rateLimitResponse(limit);
     const settings = parseInboxSettingsInput(await request.json().catch(() => null));
-    return NextResponse.json({ settings: await saveInboxSettings(tenantOf(ctx), settings) }, { headers });
+    const saved = await saveInboxSettings(tenantOf(ctx), settings);
+    // The public shop shows its dates in the workspace time zone: drop its cached pages.
+    revalidateShop(ctx.accountId);
+    return NextResponse.json({ settings: saved }, { headers });
   } catch (error) {
     if (error instanceof InboxSettingsError)
       return NextResponse.json({ error: t(error.code), code: error.code }, { status: 400 });

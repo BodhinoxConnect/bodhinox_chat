@@ -15,6 +15,7 @@
 // only from the provider's reported state, never from a request we made.
 
 import type { SubscriptionStatus } from './entitlements-catalogue';
+import { INTERVAL_MONTHS } from './intervals';
 import type { BillingInterval } from './provider';
 
 export const GRACE_DAYS = 7;
@@ -25,6 +26,8 @@ export const GRACE_WARNING_MS = 2 * DAY_MS;
 export const TRIAL_CHARGE_ALLOWANCE_MS = 3 * DAY_MS;
 /** A renewal not reported this long after the period ended is fetched from the provider. */
 export const RENEWAL_ALLOWANCE_MS = DAY_MS;
+/** A provider-less (no-card) trial warns admins this long before it ends. */
+export const TRIAL_WARNING_MS = 3 * DAY_MS;
 
 export interface SubscriptionRow {
   planId: string;
@@ -58,7 +61,7 @@ export interface ProviderSnapshot {
 }
 
 export const BILLING_NOTICES = ['activated', 'payment_failed', 'grace_started', 'grace_ending', 'suspended', 'recovered', 'cancelled', 'invoice_issued',
-  'checkout_superseded', 'usage_warning', 'usage_reached'] as const;
+  'checkout_superseded', 'usage_warning', 'usage_reached', 'trial_ending', 'trial_ended', 'addon_renewal_failed'] as const;
 export type BillingNotice = (typeof BILLING_NOTICES)[number];
 
 export interface Transition {
@@ -140,6 +143,20 @@ export function applySnapshot(current: SubscriptionRow | null, snap: ProviderSna
 }
 
 /**
+ * Whether a transition renews the billing period, so recurring add-ons ending with the old period
+ * get one row for the new one (lib/billing/addons queueAddonRenewals): the same provider subscription
+ * moves its period end forward, from a status that kept the plan (not suspended) to active or
+ * trialing. A scheduled downgrade taking effect, or a move to 'free', renews no add-on.
+ */
+export function periodRenewed(prev: SubscriptionRow | null, next: SubscriptionRow): boolean {
+  if (!prev?.providerSubscriptionId || prev.providerSubscriptionId !== next.providerSubscriptionId) return false;
+  if (!prev.currentPeriodEnd || !next.currentPeriodEnd || next.currentPeriodEnd.getTime() <= prev.currentPeriodEnd.getTime()) return false;
+  if (!grantsPlan(prev.status) || !(next.status === 'active' || next.status === 'trialing')) return false;
+  if (next.planId === 'free' || (prev.scheduledPlan !== null && next.planId === prev.scheduledPlan && next.planId !== prev.planId)) return false;
+  return true;
+}
+
+/**
  * The plan whose limits saved segments, lists, flows and automations must fit
  * (archived beyond, restored within), or null when nothing is archived or
  * restored: no subscription (unrestricted) or a suspension (temporary; paying
@@ -177,8 +194,17 @@ export function sweepTransition(current: SubscriptionRow, now: Date): Transition
     if (current.graceEndsAt.getTime() - now.getTime() <= GRACE_WARNING_MS) return { next: current, notices: ['grace_ending'] };
     return null;
   }
+  // A no-card trial already sent 'trial_ended'; "payment overdue" would be wrong for it.
   if (current.status === 'trialing' && current.trialEndsAt && current.trialEndsAt.getTime() + TRIAL_CHARGE_ALLOWANCE_MS <= now.getTime())
-    return { next: { ...current, status: 'grace', graceEndsAt: new Date(now.getTime() + GRACE_DAYS * DAY_MS) }, notices: ['grace_started'] };
+    return { next: { ...current, status: 'grace', graceEndsAt: new Date(now.getTime() + GRACE_DAYS * DAY_MS) },
+      notices: current.providerSubscriptionId ? ['grace_started'] : [] };
+  // A no-card trial (no provider subscription): one notice before it ends and one when it ends,
+  // each deduplicated on the trial's end date by commitTransition.
+  if (current.status === 'trialing' && current.trialEndsAt && !current.providerSubscriptionId) {
+    const left = current.trialEndsAt.getTime() - now.getTime();
+    if (left <= 0) return { next: current, notices: ['trial_ended'] };
+    if (left <= TRIAL_WARNING_MS) return { next: current, notices: ['trial_ending'] };
+  }
   return null;
 }
 
@@ -201,12 +227,13 @@ export interface PlanRank {
 
 /**
  * When a plan change takes effect: an upgrade (a higher plan, or the same plan
- * billed yearly) now, prorated by the provider; anything else at the end of
- * the current period, so a paid term is never cut short.
+ * billed over a longer interval: month < quarter < year) now, prorated by the
+ * provider; anything else at the end of the current period, so a paid term is
+ * never cut short.
  */
 export function changeTiming(from: PlanRank, to: PlanRank): 'now' | 'period_end' | null {
   if (from.plan === to.plan && from.interval === to.interval) return null;
   if (to.sort > from.sort) return 'now';
-  if (to.sort === from.sort && from.interval === 'month' && to.interval === 'year') return 'now';
+  if (to.sort === from.sort && INTERVAL_MONTHS[to.interval] > INTERVAL_MONTHS[from.interval]) return 'now';
   return 'period_end';
 }

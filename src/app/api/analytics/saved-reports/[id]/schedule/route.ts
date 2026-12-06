@@ -35,7 +35,8 @@ export async function PUT(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    const { session, limited } = await adminSession(request, true);
+    // Removing a schedule stays allowed when the plan no longer includes advanced reports.
+    const { session, limited } = await adminSession(request, true, { plan: false });
     if (limited) return limited;
     const { id } = await params;
     try {

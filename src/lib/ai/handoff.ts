@@ -85,14 +85,24 @@ export async function pauseConversationForStaff(db: DataClient, args: {
   }
   if (args.handoffAgentId) update.assigned_agent_id = args.handoffAgentId
   try {
-    let query = db.from('conversations').update(update)
-      .eq('id', args.conversationId).eq('account_id', args.accountId).eq('contact_id', args.contactId)
-      .is('assigned_agent_id', null).eq('bot_paused', false).eq('ai_autoreply_disabled', false)
-    if (args.observedCustomerAt !== undefined) {
-      query = query.eq('last_customer_message_at', args.observedCustomerAt)
-        .gt('last_customer_message_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    const run = (row: Record<string, unknown>) => {
+      let query = db.from('conversations').update(row)
+        .eq('id', args.conversationId).eq('account_id', args.accountId).eq('contact_id', args.contactId)
+        .is('assigned_agent_id', null).eq('bot_paused', false).eq('ai_autoreply_disabled', false)
+      if (args.observedCustomerAt !== undefined) {
+        query = query.eq('last_customer_message_at', args.observedCustomerAt)
+          .gt('last_customer_message_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      }
+      return query
     }
-    const { error } = await query
+    let { error } = await run(update)
+    // The handoff agent cannot take this chat (removed from the workspace, or limited to other
+    // channels: the assignee trigger refuses it). Still stop the AI and bot; routing assigns later.
+    if (error && update.assigned_agent_id) {
+      logAiEvent({ feature: 'handoff', reason: 'assignee_unavailable', accountId: args.accountId })
+      delete update.assigned_agent_id
+      ;({ error } = await run(update))
+    }
     if (error) logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId: args.accountId })
   } catch (error) {
     logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId: args.accountId, error })

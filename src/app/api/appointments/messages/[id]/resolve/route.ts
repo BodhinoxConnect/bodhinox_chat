@@ -4,7 +4,7 @@
 export const runtime = 'nodejs';
 
 import { resolveMessage } from '@/lib/appointments/listing';
-import { appointmentErrorResponse, inTenant, json, mutationLimit, staffCaller } from '../../../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, json, mutationLimit, staffCaller } from '../../../_lib/http';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -14,7 +14,7 @@ export async function POST(request: Request, context: Context) {
     const caller = await staffCaller(request, { min: 'admin', mutation: true, permission: 'appointments.manage' });
     const limited = await mutationLimit(caller);
     if (limited) return limited;
-    const message = await inTenant(caller, (tx) => resolveMessage(tx, caller.accountId, caller.userId, id));
+    const message = await inTenantOpen(caller, (tx) => resolveMessage(tx, caller.accountId, caller.userId, id));
     return json({ message });
   } catch (error) {
     return appointmentErrorResponse(error);

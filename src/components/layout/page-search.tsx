@@ -23,7 +23,10 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { filterPages, type NavPage } from './page-search-navigation';
+import { featureForPath } from './sections';
 
 /** Shortest term the server is asked about (GET /api/search returns nothing below it). */
 export const SERVER_SEARCH_MIN_LENGTH = 2;
@@ -89,6 +92,11 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 /** `hideTrigger`: the page has its own search box (the inbox); Cmd/Ctrl+K still opens this one. */
 export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = {}) {
   const t = useTranslations('PageSearch');
+  const plan = usePlan();
+  const locked = (href: string) => {
+    const feature = featureForPath(href);
+    return feature !== null && !planAllows(plan, feature);
+  };
   const nav = useTranslations('Sidebar');
   const format = useFormatter();
   const pathname = usePathname();
@@ -196,6 +204,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean } = 
                     <span className="min-w-0 flex-1 truncate font-medium">
                       {nav(page.labelKey)}
                       {page.group !== 'workspace' && <span className="text-muted-foreground font-normal"> · {groupLabel(page.group)}</span>}
+                      {locked(page.href) && <span className="ml-2"><UpgradePill /></span>}
                     </span>
                     <ArrowUpRight className={rowArrow} />
                   </Link>

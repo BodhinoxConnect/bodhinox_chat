@@ -6,7 +6,10 @@
  * set. The popup returns a one-time code (FB.login) and, through a
  * WA_EMBEDDED_SIGNUP window message from facebook.com (Embedded Signup v5),
  * the WABA and phone number the admin picked; both go to /api/whatsapp/embedded-signup, which
- * exchanges the code server side. Mount it next to "Add number manually".
+ * exchanges the code server side. It has no button of its own: the WhatsApp
+ * connect chooser starts it through `openRef` from its first choice, and
+ * mounts it outside the chooser's dialog so the popup's answer and the PIN
+ * shown once are never lost when the dialog closes.
  *
  * Before the popup the admin may enter the number's existing two-step PIN
  * (optional); without it the server sets a fresh one and shows it once. When
@@ -15,7 +18,7 @@
  * The PIN is never logged and is cleared from state after each request.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -116,9 +119,12 @@ export function signupOutcome(ok: boolean, json: SignupResponse, fallback: strin
 export function EmbeddedSignupButton({
   canEdit,
   onConnected,
+  openRef,
 }: {
   canEdit: boolean;
   onConnected?: (number: EmbeddedSignupConnected) => void;
+  /** Holds the start action (null while busy, unconfigured or read-only). */
+  openRef: MutableRefObject<(() => void) | null>;
 }) {
   const t = useTranslations("Settings.embeddedSignup");
   const config = embeddedSignupPublicConfig();
@@ -216,14 +222,21 @@ export function EmbeddedSignupButton({
     return () => window.removeEventListener("message", onMessage);
   }, [submit, t]);
 
-  if (!config) return null;
-
-  const openPinPrompt = () => {
+  const appId = config?.appId ?? null;
+  const openPinPrompt = useCallback(() => {
+    if (!appId) return;
     setExistingPin("");
     setAskPin(true);
     // Warm the SDK so the popup opens straight from the Continue click.
-    void loadSdk(config.appId).catch(() => undefined);
-  };
+    void loadSdk(appId).catch(() => undefined);
+  }, [appId]);
+
+  useEffect(() => {
+    openRef.current = appId && canEdit && !busy ? openPinPrompt : null;
+    return () => { openRef.current = null; };
+  }, [openRef, appId, canEdit, busy, openPinPrompt]);
+
+  if (!config) return null;
 
   const start = async () => {
     const givenPin = PIN_RE.test(existingPin) ? existingPin : null;
@@ -274,10 +287,6 @@ export function EmbeddedSignupButton({
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={openPinPrompt} disabled={!canEdit || busy}>
-        {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-        {t("button")}
-      </Button>
       <Dialog open={askPin} onOpenChange={(open) => { if (!open) { setAskPin(false); setExistingPin(""); } }}>
         <DialogContent>
           <DialogHeader>

@@ -15,9 +15,9 @@
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
 export const BULK_JOB_TYPES = [
-  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl slice, a report or export build,
+  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
-  'broadcast.dispatch', 'ai.crawl_source', 'ai.insight_run', 'analytics.report', 'workspace.export',
+  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export',
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
@@ -27,6 +27,8 @@ export const BULK_JOB_TYPES = [
   'commerce.back_in_stock', 'commerce.price_drop', 'shop.email_send',
   // The nightly per-workspace analytics_daily rollup.
   'analytics.rollup',
+  // The downgrade archive for one workspace whose plan terms changed (queued by 20261229000000_plan_feature_locks).
+  'billing.enforce_plan_limits',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;
@@ -43,7 +45,7 @@ export const TIMER_JOB_TYPES = [
   'shop.referral_reward',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
-  'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'meta.ad_rules',
+  'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
   'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
 ] as const;

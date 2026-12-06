@@ -10,7 +10,8 @@
 //   admin+. Agents and viewers see name + avatar + role + joined
 //   date only. This mirrors the design decision from the planning
 //   phase: "agent/viewer sees names only". Admins also get each
-//   member's mask_phone_numbers flag.
+//   member's mask_phone_numbers flag and channel list (`channels`,
+//   null = every channel; per-channel team access).
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -20,6 +21,7 @@ import { canManageMembers, isAccountRole } from "@/lib/auth/roles";
 import type { AccountMember } from "@/types";
 import { getT } from "@/lib/i18n/translate";
 import { withTenant } from "@/lib/db/tenant";
+import { listMemberChannels } from "@/lib/inbox/channel-access";
 
 const t = getT("Api");
 
@@ -54,15 +56,18 @@ export async function GET() {
 
     const canSeeEmails = canManageMembers(ctx.role);
     // Admins manage per-member phone masking; others never see the flags.
-    const masked = canSeeEmails
-      ? new Set(
-          (
-            await withTenant(ctx, (tx) => tx.$queryRaw<{ user_id: string }[]>`
+    // Admins also see each member's channel list (per-channel team access).
+    const adminView = canSeeEmails
+      ? await withTenant(ctx, async (tx) => ({
+          masked: new Set(
+            (await tx.$queryRaw<{ user_id: string }[]>`
               SELECT user_id::text AS user_id FROM account_memberships
-              WHERE account_id=${ctx.accountId}::uuid AND mask_phone_numbers`)
-          ).map((row) => row.user_id),
-        )
+              WHERE account_id=${ctx.accountId}::uuid AND mask_phone_numbers`).map((row) => row.user_id),
+          ),
+          channels: await listMemberChannels(tx, ctx.accountId),
+        }))
       : null;
+    const masked = adminView?.masked ?? null;
 
     const members: AccountMember[] = (data as ProfileRow[]).flatMap((row) => {
       // Defensive: the DB enum should never let an unknown role
@@ -78,6 +83,7 @@ export async function GET() {
           role: row.account_role,
           joined_at: row.created_at,
           ...(masked ? { mask_phone_numbers: masked.has(row.user_id) } : {}),
+          ...(adminView ? { channels: adminView.channels.get(row.user_id.toLowerCase()) ?? null } : {}),
         },
       ];
     });

@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   ArrowLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, ShieldCheck, Upload, CircleDot, CalendarDays,
@@ -75,6 +76,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const tp = useTranslations('Contacts.page');
   const td = useTranslations('Contacts.detailView');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const router = useRouter();
   const searchParams = useSearchParams();
   const db = createClient();
@@ -482,8 +484,8 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]">{displayName}</h1>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale) }),
-                lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, t) }) : null].filter(Boolean).join(' · ')}
+              {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale, timeZone) }),
+                lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, timeZone, t) }) : null].filter(Boolean).join(' · ')}
             </p>
             {(contact.opted_out_at || contact.blocked_at) && (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -644,7 +646,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                   <p className="text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{note.note_text}</p>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <small className="text-xs text-muted-foreground">
-                      {[memberName(members, note.user_id), formatWhen(note.created_at, locale, t)].filter(Boolean).join(' · ')}
+                      {[memberName(members, note.user_id), formatWhen(note.created_at, locale, timeZone, t)].filter(Boolean).join(' · ')}
                     </small>
                     {canEdit && (
                       <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-destructive" aria-label={td('deleteNote')} onClick={() => setNoteToDelete(note.id)}>
@@ -671,7 +673,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                     </span>
                     <div className="min-w-0">
                       <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">{describeEvent(event)}</p>
-                      <small className="text-xs text-muted-foreground">{formatWhen(event.at, locale, t)}</small>
+                      <small className="text-xs text-muted-foreground">{formatWhen(event.at, locale, timeZone, t)}</small>
                     </div>
                   </li>
                 ))}
@@ -735,7 +737,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                   <small className="block text-xs text-muted-foreground">
                     {!hasWhatsApp ? t('profile.consent.notConnected')
                       : contact.opted_out_at ? t('profile.consent.optedOut')
-                        : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale) })
+                        : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale, timeZone) })
                           : t('profile.consent.noRecord')}
                   </small>
                 </div>
@@ -783,7 +785,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <span className="shrink-0">
-                            {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, t) : null].filter(Boolean).join(' · ')}
+                            {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
                           </span>
                           {c.channel === 'instagram'
                             ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
@@ -821,7 +823,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                     <Link href={`/commerce/orders/${o.id}`} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{t('profile.orderName', { ref: orderRef(o) })}</strong>
-                        <small className="block text-xs text-muted-foreground">{formatDay(o.created_at, locale)} · {o.status}</small>
+                        <small className="block text-xs text-muted-foreground">{formatDay(o.created_at, locale, timeZone)} · {o.status}</small>
                       </span>
                       <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{formatMoney(o.total_minor, o.currency, { locale })}</b>
                     </Link>

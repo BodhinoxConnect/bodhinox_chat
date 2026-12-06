@@ -26,6 +26,8 @@ import { metaAdsConfig, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
 import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 
 export const PAGE_WEBHOOK_JOB = 'meta.page_webhook';
 export const LEADGEN_FETCH_JOB = 'meta.leadgen_fetch';
@@ -550,9 +552,10 @@ export async function exportLeadsCsv(ctx: TenantContext & { userId: string }, fi
     const keys = [...new Set(leads.flatMap((lead) => lead.answers.map((a) => a.name)))];
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'meta_leads.export',${filter.formId ?? null},${JSON.stringify({ rows: leads.length })}::jsonb)`;
+    const tz = await workspaceTimezone(tx, ctx.accountId);
     const header = ['Received at', 'Lead created at', 'Lead ID', 'Form', 'Form ID', 'Ad', 'Ad ID', 'Campaign', 'Status', 'Contact', ...keys];
     const lines = leads.map((lead) => [
-      lead.receivedAt, lead.leadCreatedAt, lead.leadgenId, lead.formName, lead.formId, lead.adName, lead.adId, lead.campaignName,
+      toZonedIso(lead.receivedAt, tz), toZonedIso(lead.leadCreatedAt, tz), lead.leadgenId, lead.formName, lead.formId, lead.adName, lead.adId, lead.campaignName,
       lead.status, lead.contactName, ...keys.map((key) => lead.answers.find((a) => a.name === key)?.values.join('; ') ?? ''),
     ].map(csvCell).join(','));
     return { csv: `﻿${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`, rows: leads.length };

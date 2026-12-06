@@ -28,6 +28,7 @@ import { Archive, Eye, GitBranch, History, Loader2, MoreHorizontal, PauseCircle,
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -148,6 +149,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
 }) {
   const t = useTranslations('Flows.versions');
   const tCanvas = useTranslations('Flows.canvas');
+  const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
   const { flow, state, setState, dirty, canActivate, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
   const [info, setInfo] = useState<VersionsResponse | null>(null);
@@ -404,7 +406,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
                           {status === 'paused' ? t('pausedTag') : t('liveTag')}
                         </span>
                       )}
-                      <span className="ml-auto text-xs text-muted-foreground">{new Date(v.published_at).toLocaleString()}</span>
+                      <span className="ml-auto text-xs text-muted-foreground">{formatDate(v.published_at)}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t('versionMeta', { by: v.published_by_name ?? '—', steps: v.node_count, runs: v.active_runs })}

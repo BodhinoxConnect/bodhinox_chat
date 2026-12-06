@@ -2510,6 +2510,8 @@
       "toastDeleted": "브로드캐스트가 삭제되었습니다",
       "resumeTitle": "일부 수신자는 다시 시도해야 합니다",
       "resumeStalledTitle": "이 캠페인이 중간에 중단되었습니다",
+      "heldPlanTitle": "보류됨: 현재 요금제에 캠페인이 포함되지 않습니다",
+      "heldPlanHint": "더 이상 발송되지 않습니다. 요금제를 업그레이드한 후 이 캠페인을 재개하여 나머지를 발송하세요.",
       "resumeHint": "{count}명의 수신자에게 발송이 실패했습니다. 재시도하면 서버에서 다시 발송합니다.",
       "resumeStalledHint": "{count}명에게 아직 발송되지 않았습니다. 캠페인을 실행하던 브라우저 탭이 완료 전에 닫혔습니다. 이어서 발송하면 서버에서 나머지를 처리합니다.",
       "resumePending": "이어서 발송 ({count})",
@@ -3647,7 +3649,7 @@
         "aiReplyAnsweredNext": "답변하면 이동할 단계",
         "aiReplyHandoffNext": "상담원에게 넘기면 이동할 단계",
         "aiReplyHandoffHelp": "AI의 신뢰도가 낮거나, 답할 수 없거나, 고객이 상담원을 요청하거나, AI를 사용할 수 없으면 상담원에게 넘깁니다. 답하지 못한 질문은 AI 에이전트 목록에 표시됩니다.",
-        "aiReplyWindowHelp": "답변은 이 대화의 번호로, 고객의 마지막 메시지 후 24시간 이내에만 보내지며 요금제의 AI 메시지 수에 포함됩니다.",
+        "aiReplyWindowHelp": "답변은 이 대화의 번호로, 고객의 마지막 메시지 후 24시간 이내에만 보내지며 요금제의 AI 크레딧에 포함됩니다.",
         "conversionEventName": "이벤트",
         "conversionValueVar": "변수의 값(선택)",
         "conversionValueVarHelp": "499.00과 같은 숫자이며 통화와 함께 보냅니다. 둘 다 설정하거나 둘 다 비워 두세요. 단계가 실행될 때 변수가 비어 있거나 숫자가 아니면 값 없이 이벤트를 보냅니다.",
@@ -4335,7 +4337,8 @@
       "needsMessageAccess": "고객이 Instagram에서 “메시지 액세스 허용”을 켜야 이 트리거가 실행됩니다.",
       "defaultReply": {
         "help": "메시지가 다른 플로우를 시작하지 않고 답장을 기다리는 플로우도 없을 때 실행됩니다.",
-        "oneOnly": "채널마다 기본 답장은 하나만 활성화할 수 있습니다."
+        "oneOnly": "채널마다 기본 답장은 하나만 활성화할 수 있습니다.",
+        "accountHelp": "특정 계정용 답장은 그 계정에서 모든 계정용 답장 대신 사용됩니다."
       },
       "igComment": {
         "help": "누군가 게시물에 댓글을 남기면 시작됩니다.",
@@ -5042,7 +5045,25 @@
       "maskFailed": "전화번호 가리기 설정을 업데이트하지 못했습니다",
       "maskMenuOff": "전화번호 가리기",
       "maskMenuOn": "전체 전화번호 표시",
-      "memberActions": "{name}에 대한 추가 작업"
+      "memberActions": "{name}에 대한 추가 작업",
+      "channels": {
+        "menu": "채널",
+        "title": "{name}의 채널",
+        "description": "이 멤버가 보고 답장할 수 있는 채팅을 제한합니다. 연락처, 캠페인, 플로우, 설정은 제한되지 않습니다.",
+        "all": "모든 채널",
+        "selected": "선택한 채널",
+        "modeLabel": "채널 접근",
+        "whatsapp": "WhatsApp 번호",
+        "instagram": "Instagram 계정",
+        "noneWarning": "선택한 채널이 없습니다: 이 멤버는 어떤 채팅도 볼 수 없습니다.",
+        "planLocked": "멤버별 채널 선택은 현재 요금제에 포함되어 있지 않습니다. 기존 선택은 그대로 유지됩니다.",
+        "save": "저장",
+        "cancel": "취소",
+        "savedToast": "{name}의 채널을 업데이트했습니다",
+        "saveFailed": "채널을 업데이트하지 못했습니다",
+        "badge": "{count, plural, other {채널 #개}}",
+        "badgeNone": "채널 없음"
+      }
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -5680,10 +5701,6 @@
       "testSuccess": "키가 정상 작동합니다 — 공급자가 응답했습니다.",
       "testRejected": "공급자가 요청을 거부했습니다.",
       "testNetworkError": "공급자에 연결할 수 없습니다.",
-      "embeddingsKey": "임베딩 키",
-      "optionalSemanticSearch": "(선택 — 의미 기반 지식베이스 검색을 활성화합니다)",
-      "embeddingsHint": "지식베이스를 임베딩하는 데만 사용되는 OpenAI 키입니다(text-embedding-3-small){sameKeyText}. 비워두면 키워드 검색을 사용합니다. 비우면 의미 기반 검색이 꺼집니다.",
-      "sameKeyText": " — 위와 동일한 키를 사용할 수 있습니다",
       "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요 — 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
       "businessContext": "비즈니스 맥락 & 지침",
       "promptPlaceholder": "예: 저희는 커피 장비 매장 Acme입니다. 따뜻하고 간결하게 응대해주세요. 가격이나 배송일은 절대 언급하지 말고 사람에게 인계하세요.",
@@ -5705,11 +5722,6 @@
       "removeSuccess": "AI 설정이 제거되었습니다.",
       "removeFailed": "제거하지 못했습니다.",
       "providerOpenAiCompatible": "OpenAI 호환 API",
-      "freeModels": "무료 모델",
-      "automaticFreeModel": "자동 무료 모델 (OpenRouter)",
-      "loadingFreeModels": "무료 모델을 불러오는 중…",
-      "freeModelsUnavailable": "목록을 불러올 수 없습니다. openrouter/free 또는 현재 :free 모델 ID를 입력하세요.",
-      "openRouterHint": "이 선택 항목은 무료 모델을 사용합니다. 직접 입력한 모델은 유료일 수 있습니다. 무료 모델은 사용량 제한이 있으며 일시적으로 사용할 수 없을 수 있습니다. 키는 계정 설정에 암호화되어 저장되며 소스 코드에 저장되지 않습니다.",
       "baseUrl": "기본 URL",
       "baseUrlHint": "OpenAI 호환 API의 기본 URL입니다. 예: https://api.groq.com/openai/v1. /chat/completions 경로는 직접 입력하지 않는 경우 자동으로 추가됩니다.",
       "missingBaseUrl": "OpenAI 호환 API의 기본 URL을 입력하세요.",
@@ -5734,7 +5746,28 @@
       "hideKey": "키 숨기기",
       "repliesTitle": "답장",
       "advanced": "고급",
-      "advancedTitle": "모델, 키 및 한도"
+      "advancedTitle": "모델, 키 및 한도",
+      "setup": {
+        "choiceTitle": "AI 응답 방식",
+        "managedTitle": "Bodhinox AI",
+        "managedBadge": "요금제에 포함",
+        "managedBody": "설정할 것이 없습니다. AI 답변마다 요금제의 AI 크레딧을 사용합니다.",
+        "managedCredits": "요금제에 매월 AI 크레딧 {count}개",
+        "managedCreditsUnlimited": "요금제에 월간 AI 크레딧 한도가 없습니다",
+        "managedUnavailable": "Bodhinox AI를 아직 사용할 수 없습니다. 지금은 직접 제공업체를 사용하거나 나중에 다시 시도하세요.",
+        "managedNoPlan": "요금제에 AI 답변이 포함되어 있지 않습니다. Bodhinox AI를 사용하려면 요금제를 업그레이드하세요.",
+        "ownTitle": "내 제공업체 사용",
+        "ownBody": "OpenAI, Anthropic, Gemini, OpenRouter 또는 다른 제공업체를 내 키로 사용합니다. AI 크레딧을 쓰지 않으며 제공업체가 비용을 청구합니다.",
+        "privacyManaged": "답변을 작성하기 위해 고객 메시지가 {provider}(으)로 전송되며, {provider}은(는) Bodhinox의 하위 처리자로서 이를 처리합니다.",
+        "privacyOwn": "답변을 작성하기 위해 고객 메시지가 선택한 제공업체의 내 계정으로 전송됩니다.",
+        "providerNames": {
+          "anthropic": "Anthropic",
+          "openai": "OpenAI",
+          "openai_compatible": "Bodhinox의 AI 제공업체"
+        },
+        "helpersTitle": "도우미",
+        "helpersFooter": "받은편지함에서 팀을 돕는 기능입니다. AI가 이 내용을 고객에게 스스로 보내지 않습니다."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -5749,8 +5782,8 @@
       "reindexFailed": "재색인에 실패했습니다.",
       "title": "지식베이스",
       "description": "FAQ, 정책, 제품 정보를 추가하세요. 어시스턴트가 초안 작성과 자동 응답 시 관련된 부분을 검색해 인계 대신 직접 답변할 수 있습니다.{searchType}",
-      "semanticSearchOn": " 의미 기반 검색이 켜져 있습니다 (임베딩 키 설정됨).",
-      "keywordSearchOn": " 키워드 검색을 사용 중입니다 — 의미 기반 검색을 사용하려면 위에서 임베딩 키를 추가하세요.",
+      "semanticSearchOn": " AI 검색이 켜져 있습니다.",
+      "keywordSearchOn": " 지금은 키워드 검색을 사용합니다.",
       "noDocs": "아직 문서가 없습니다.",
       "connectionHint": "저장된 지식은 Playground, 받은 편지함 초안 및 AI 자동 응답에서 선택한 모델과 함께 사용됩니다. Playground에는 검색된 발췌 수가 표시됩니다. 모델을 재학습하지 않고 참고 정보를 제공합니다.",
       "editDocTitle": "제목",
@@ -5873,6 +5906,13 @@
       "unlimited": "무제한",
       "upgradeHint": "요금제를 변경하려면 Bodhinox 지원팀에 문의하세요. 셀프 결제는 곧 제공됩니다.",
       "features": {
+        "broadcasts": "캠페인",
+        "ai_assistant": "AI 답장 및 AI 에이전트",
+        "meta_ads": "Meta 광고",
+        "api_access": "API 키 및 웹훅",
+        "advanced_reports": "팀 및 캠페인 보고서",
+        "member_channel_access": "멤버별 채널 접근",
+        "audit_log": "감사 로그",
         "campaign_scheduling": "예약 캠페인",
         "contact_export": "연락처 내보내기",
         "api_campaigns": "API 캠페인",
@@ -5892,16 +5932,27 @@
         "campaign_recipients": "캠페인당 수신자",
         "active_flows": "활성 플로우",
         "active_automations": "활성 자동화",
-        "ai_messages": "이번 달 AI 답변",
+        "ai_messages": "이번 달 AI 크레딧",
         "monthly_active_contacts": "이번 달 활성 연락처",
         "storage_bytes": "미디어 저장 공간(바이트)",
+        "knowledge_base_bytes": "AI 지식 베이스 크기",
         "whatsapp_numbers": "WhatsApp 번호",
         "appointment_staff": "담당자",
         "instagram_accounts": "Instagram 계정",
         "ai_tokens_monthly": "이번 달 AI 토큰",
         "contacts": "연락처",
         "integrations": "연결된 통합",
-        "messages_monthly": "이번 달 보낸 메시지"
+        "messages_monthly": "이번 달 보낸 메시지",
+        "sequences": "시퀀스",
+        "pipelines": "영업 파이프라인",
+        "appointment_locations": "예약 장소",
+        "custom_fields": "맞춤 연락처 필드",
+        "whatsapp_forms": "WhatsApp 양식",
+        "products": "카탈로그 상품",
+        "ai_agents": "AI 에이전트",
+        "knowledge_sources": "AI 지식 소스",
+        "knowledge_file_bytes": "지식 파일 최대 크기",
+        "ai_context_tokens": "답변당 AI 컨텍스트(토큰)"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",
@@ -5913,19 +5964,22 @@
         "how": {
           "hard": "한도에 도달하면 새 항목을 추가할 수 없습니다. 이미 있는 항목은 모두 계속 작동합니다.",
           "inbound": "메시지를 보낸 고객은 연락처 한도를 넘더라도 항상 연락처로 추가됩니다. 직접 추가하거나 가져오거나 API로 만든 연락처만 한도에 포함됩니다.",
-          "monthly": "월간 한도는 매월 1일(인도 시간)에 초기화됩니다. AI 추가 팩을 구매하면 AI 답변 한도가 늘어납니다.",
+          "monthly": "월간 한도는 매월 1일(인도 시간)에 초기화됩니다. AI 답변은 AI 크레딧 1개를, 도우미 작업(요약, 제안, 초안, 번역)은 크레딧 1/4개를 사용합니다. 요금제 크레딧을 모두 쓰면 오래된 AI 팩부터 사용되며, 남은 팩 크레딧은 구매 후 90일이 지나 만료될 때까지 이월됩니다.",
           "warnings": "한도가 80%와 100%에 도달하면 소유자와 관리자에게 알림이 전송됩니다. 월간 메시지 및 활성 연락처 한도에 도달하면 새 캠페인과 예약 발송이 중지되며, 고객에게 보내는 답장은 막지 않습니다.",
           "expiry": "플랜이 만료되거나 취소되면 초과한 목록, 세그먼트, 플로우, 자동화는 삭제되지 않고 보관됩니다."
         }
       },
       "upgradeHintBilling": "아래 결제에서 플랜을 선택하거나 변경하세요.",
+      "adjusted": "Bodhinox가 이 워크스페이스에 맞게 조정함",
       "policies": {
         "hard": "한도에 도달하면 새로 추가할 수 없습니다",
         "hard_inbound_exempt": "수동 추가와 가져오기는 한도에서 멈추며, 먼저 메시지를 보낸 고객은 항상 추가됩니다",
         "hard_addon": "한도에서 멈추며, 추가 팩으로 늘릴 수 있습니다",
         "hard_per_campaign": "캠페인마다 확인합니다",
         "hard_campaign": "한도에 도달하면 새 캠페인을 중지하며, 고객 답장은 막지 않습니다",
-        "soft": "참고용이며 차단하지 않습니다"
+        "soft": "참고용이며 차단하지 않습니다",
+        "hard_per_file": "파일마다 확인하며 더 큰 파일은 거부됩니다",
+        "per_reply": "AI 답변 하나가 읽는 지식과 대화의 양이며, 차단하지 않습니다"
       }
     },
     "iceBreakers": {
@@ -5959,7 +6013,6 @@
       "defaultNumber": "기본 번호"
     },
     "embeddedSignup": {
-      "button": "Facebook으로 연결",
       "connected": "{name} 번호가 연결되었습니다.",
       "failed": "번호를 연결하지 못했습니다. 다시 시도하세요.",
       "cancelled": "Facebook 가입이 취소되었습니다.",
@@ -6315,19 +6368,27 @@
     },
     "addOns": {
       "title": "추가 기능",
-      "description": "요금제에 AI 메시지, 팀 좌석 또는 WhatsApp 번호를 추가하세요. 다음 청구서에 GST와 함께 청구됩니다.",
+      "description": "요금제에 AI 크레딧, 팀 좌석, WhatsApp 번호, Instagram 계정, 담당자 또는 미디어 저장 공간을 추가하세요. 다음 청구서에 GST와 함께 청구됩니다.",
       "notConfigured": "추가 기능은 아직 사용할 수 없습니다.",
       "loadFailed": "추가 기능을 불러오지 못했습니다",
       "retry": "다시 시도",
       "kinds": {
-        "ai_messages": "AI 메시지 {count, number}개",
+        "ai_messages": "AI 크레딧 {count, number}개",
         "extra_seats": "팀 좌석 {count, number}개",
-        "extra_numbers": "WhatsApp 번호 {count, number}개"
+        "extra_numbers": "WhatsApp 번호 {count, number}개",
+        "extra_instagram_accounts": "Instagram 계정 {count, number}개",
+        "extra_staff": "담당자 {count, number}명",
+        "extra_storage": "미디어 저장 공간 {size}"
       },
       "perPack": "팩당 {price} + GST",
+      "perMonth": "월 {price} + GST",
+      "perQuarter": "분기 {price} + GST",
+      "perYear": "연 {price} + GST",
+      "validDays": "{days}일간 유효",
+      "creditsLeft": "남은 크레딧 {count, number}개",
       "packs": "팩",
       "buy": "{price}에 구매",
-      "coverage": "AI 메시지는 이번 달 말(인도 시간)까지, 좌석과 번호는 결제 기간이 끝날 때까지 유효합니다. 추가 기능은 자동으로 갱신되지 않습니다.",
+      "coverage": "AI 크레딧 팩은 구매일로부터 90일간 유효하며 갱신되지 않습니다. 요금제의 월간 크레딧 다음에 오래된 팩부터 사용됩니다. 나머지는 취소할 때까지 요금제와 함께 갱신됩니다. 첫 요금은 현재 결제 기간의 남은 기간을 전체 기간 가격으로 청구합니다.",
       "empty": "아직 추가 기능이 없습니다.",
       "status": {
         "pending": "확인 중",
@@ -6335,9 +6396,13 @@
         "cancelled": "취소됨",
         "failed": "거절됨"
       },
-      "until": "{date}까지",
+      "renewsOn": "{date}에 갱신",
+      "endsOn": "{date}에 종료",
       "cancel": "중지",
       "cancelConfirm": "지금 이 추가 기능을 중지할까요? 다음 청구서에 이미 추가된 요금은 환불되지 않습니다.",
+      "cancelRenewal": "취소",
+      "cancelRenewalConfirm": "이 추가 기능을 취소할까요? {date}까지 활성 상태로 유지되고 이후 갱신되지 않습니다. 청구서에 이미 포함된 요금은 환불되지 않습니다.",
+      "renewalCancelled": "추가 기능이 취소되었습니다. 기간이 끝날 때까지 활성 상태로 유지됩니다.",
       "cancelled": "추가 기능이 취소되었습니다",
       "cancelFailed": "추가 기능을 중지하지 못했습니다",
       "purchased": "추가 기능이 활성화되었습니다",
@@ -6619,7 +6684,7 @@
         "instagram_token_invalid": "Instagram이 로그인을 받아들이지 않았습니다. 다시 시도하세요.",
         "meta_error": "Instagram에서 오류가 발생했습니다. 나중에 다시 시도하세요.",
         "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
-        "instagram_permission_missing": "공유된 Instagram 계정이 없거나 메시지 권한이 허용되지 않았습니다. 다시 연결하고 계정을 공유하세요."
+        "instagram_permission_missing": "공유된 Instagram 계정이 없거나 메시지 접근이 허용되지 않았습니다. 계정이 비즈니스 또는 크리에이터 계정인지, 그 계정을 소유한 비즈니스 포트폴리오를 골랐는지 확인한 뒤 다시 연결하세요."
       },
       "notifications": {
         "activeTitle": "{name} 계정이 다시 연결되었습니다",
@@ -6629,7 +6694,21 @@
         "permission_missingTitle": "{name}: Instagram 권한 없음",
         "permission_missingBody": "설정 → Instagram에서 계정을 다시 연결하고 메시지 권한을 허용하세요."
       },
-      "connectFacebookPage": "Facebook 페이지로 연결",
+      "chooser": {
+        "title": "Instagram 연결",
+        "description": "Instagram이 어떻게 설정되어 있나요?",
+        "pageTitle": "Facebook 페이지에 연결됨",
+        "pageHelp": "Facebook으로 로그인한 뒤 페이지와 Instagram 계정을 고릅니다.",
+        "recommended": "권장",
+        "instagramTitle": "Instagram만 사용",
+        "instagramHelp": "Instagram에 Facebook 페이지가 없다면 이 방법을 쓰세요. Instagram 사용자 이름과 비밀번호로 로그인합니다.",
+        "notSure": "잘 모르겠나요? Instagram에서 프로필 편집을 여세요. 페이지 옆에 이름이 보이면 Facebook 페이지에 연결됨을 고르세요.",
+        "professional": "비즈니스 또는 크리에이터 계정이어야 합니다(Instagram → 설정 → 계정 유형 및 도구). 개인 계정은 연결할 수 없습니다."
+      },
+      "testDm": "아직 메시지가 없습니다. 다른 계정에서 {handle}에 DM을 보내 테스트하세요.",
+      "pageCheck": "DM이 오지 않으면 Facebook 페이지로 다시 연결하세요.",
+      "pageCheckMessages": "DM이 오지 않으면 Instagram에서 메시지 접근 허용을 켜세요(설정 → 메시지 및 스토리 답장 → 메시지 제어).",
+      "reconnectWithPage": "Facebook 페이지로 다시 연결",
       "kindUnified": "Meta 비즈니스 로그인으로 연결됨",
       "unified": {
         "selectTitle": "Instagram 계정 선택",
@@ -6902,6 +6981,24 @@
       "disconnected": "연결을 해제했습니다.",
       "disconnectFailed": "연결을 해제하지 못했습니다.",
       "adminOnly": "관리자만 택배사 연결을 변경할 수 있습니다."
+    },
+    "openRouterPicker": {
+      "title": "OpenRouter 모델",
+      "hint": "가격은 OpenRouter 기준 100만 토큰당 미국 달러(입력 / 출력)입니다. 무료 모델은 사용량이 많을 때 느리거나 실패할 수 있습니다. 목록에 없나요? 모델 칸에 ID를 입력하세요.",
+      "loading": "OpenRouter 모델을 불러오는 중…",
+      "unavailable": "지금은 모델 목록을 사용할 수 없습니다. 자동 무료 모델을 쓰거나 모델 ID를 입력하세요. 저장할 때 테스트 호출로 확인합니다.",
+      "search": "모델 검색",
+      "freeOnly": "무료만",
+      "free": "무료",
+      "automaticFree": "자동 무료 모델",
+      "mayBeSlow": "느리거나 실패할 수 있음",
+      "price": "100만당 입력 {input} · 출력 {output}",
+      "context": "컨텍스트 {tokens} 토큰",
+      "copyId": "모델 ID {id} 복사",
+      "copied": "모델 ID를 복사했습니다.",
+      "copyFailed": "모델 ID를 복사하지 못했습니다.",
+      "noMatches": "일치하는 모델이 없습니다.",
+      "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
     }
   },
   "SignupPage": {
@@ -7045,7 +7142,14 @@
     "seeAll": "모든 알림 보기",
     "filters": "알림 필터",
     "nothingHere": "표시할 항목이 없습니다",
-    "filter": {"all":"전체","unread":"읽지 않음","chats":"채팅","bookings":"예약","payments":"결제","alerts":"알림"},
+    "filter": {
+      "all": "전체",
+      "unread": "읽지 않음",
+      "chats": "채팅",
+      "bookings": "예약",
+      "payments": "결제",
+      "alerts": "알림"
+    },
     "title": "알림",
     "description": "다른 팀원이 나에게 배정한 대화가 여기에 표시됩니다.",
     "markAllRead": "모두 읽음으로 표시",
@@ -7108,24 +7212,6 @@
       "noReply": "답변을 받을 수 없습니다.",
       "unreachable": "에이전트에 연결할 수 없습니다."
     },
-    "usage": {
-      "title": "토큰 사용량",
-      "description": "초안 작성과 자동 응답 봇이 내 제공자 키로 사용한 토큰입니다. 개수만 기록되며 메시지 내용은 저장되지 않습니다.",
-      "window": "최근 {days}일",
-      "period": "기간",
-      "loadFailed": "사용량을 불러오지 못했습니다",
-      "empty": "최근 {days}일 동안 AI 사용량이 없습니다.",
-      "emptyHint": "어시스턴트가 초안을 작성하고 자동 응답하면 채워집니다.",
-      "totalTokens": "총 토큰",
-      "llmCalls": "LLM 호출",
-      "autoReply": "자동 응답",
-      "drafts": "초안",
-      "tokens": "토큰",
-      "tokensPerDay": "일별 토큰",
-      "byModel": "모델별",
-      "modelCalls": "{tokens} 토큰 · 호출 {count}회",
-      "assistant": "어시스턴트"
-    },
     "studioEyebrow": "07 / 지능형 워크스페이스",
     "studioTitle": "KHAGA를 만나보세요.",
     "studioDescription": "세심한 답변. 나의 지식. 사람의 온기.",
@@ -7179,14 +7265,18 @@
         "rate_limited": "동시에 너무 많은 AI 응답",
         "rate_limited_retry": "동시에 너무 많은 AI 응답, 1분 후 다시 시도합니다",
         "media_only": "AI가 읽을 수 없는 사진, 음성 메시지 또는 위치",
-        "plan_ai_limit": "요금제의 AI 메시지 소진",
+        "plan_ai_limit": "요금제의 AI 크레딧 소진",
         "slot_lost": "다른 응답이 마지막 슬롯을 사용함",
         "claim_failed": "응답 슬롯을 예약하지 못함",
         "stale": "전송 전에 대화가 변경됨",
         "dispatch_failed": "문제가 발생함",
         "no_agent": "이 채널과 시간에 켜진 에이전트가 없습니다",
         "no_knowledge": "지식에서 맞는 내용을 찾지 못함",
-        "workspace_ai_cap": "월간 AI 토큰 한도 도달"
+        "workspace_ai_cap": "월간 AI 토큰 한도 도달",
+        "plan_feature": "요금제에 AI 답장이 포함되지 않음",
+        "ai_off": "AI가 꺼져 있음",
+        "channel_off": "이 채널에서 AI 답장이 꺼져 있음",
+        "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -8876,7 +8966,7 @@
         "unknown_pack": "해당 추가 기능을 사용할 수 없습니다.",
         "invalid_packs": "1~100개 팩 중에서 선택하세요.",
         "needs_subscription": "추가 기능을 사용하려면 활성 유료 구독이 필요합니다. 먼저 요금제를 선택하세요.",
-        "not_cancellable": "활성 상태인 추가 기능만 중지할 수 있습니다.",
+        "not_cancellable": "이 추가 기능은 취소할 수 없습니다. 활성 상태가 아니거나 이미 기간이 끝나면 종료됩니다.",
         "notConfigured": "결제가 아직 설정되지 않아 추가 기능을 구매할 수 없습니다.",
         "rejected": "결제 제공업체가 이 구매를 거절했습니다. 청구된 금액은 없습니다.",
         "limit_unlimited": "이 팩은 현재 요금제에 제한이 없는 항목을 늘리는 것이므로 구매할 필요가 없습니다.",
@@ -9036,8 +9126,6 @@
       "storedKeyReenter": "저장된 API 키를 복호화할 수 없습니다 — 키를 다시 입력하세요.",
       "apiKeyRequired": "API 키는 필수입니다",
       "validateWithProviderFailed": "제공자에서 API 키를 확인할 수 없습니다.",
-      "embeddingsKeyError": "임베딩 키: {message}",
-      "validateEmbeddingsFailed": "임베딩 키를 확인할 수 없습니다.",
       "saveConfigFailed": "AI 설정을 저장하지 못했습니다",
       "deleteConfigFailed": "AI 설정을 삭제하지 못했습니다",
       "conversationIdRequired": "conversation_id는 필수입니다",
@@ -9057,16 +9145,17 @@
         "updateDocFailed": "문서를 업데이트하지 못했습니다",
         "indexingFailed": "색인 실패",
         "updatedIndexFailed": "업데이트되었지만 의미 기반 색인에 실패했습니다({message}). 키워드 검색은 계속 작동합니다. 재색인을 사용해 다시 시도하세요.",
-        "updatedKeywordOnly": "키워드 검색만으로 업데이트되었습니다 — 임베딩 키를 복호화할 수 없습니다(ENCRYPTION_KEY를 확인한 후 키를 다시 입력하세요).",
+        "updatedKeywordOnly": "키워드 검색으로만 업데이트했습니다: 워크스페이스의 이전 임베딩 키를 읽을 수 없습니다.",
         "deleteDocFailed": "문서를 삭제하지 못했습니다",
         "loadDocsFailed": "문서 목록을 불러오지 못했습니다",
-        "reindexKeyCorrupt": "임베딩 키를 복호화할 수 없습니다(ENCRYPTION_KEY를 확인한 후 설정 → AI 어시스턴트에서 키를 다시 입력하세요). 재색인된 항목이 없습니다.",
+        "reindexKeyCorrupt": "워크스페이스의 이전 임베딩 키를 읽을 수 없어 다시 색인하지 않았습니다. 키워드 검색은 계속 작동합니다.",
         "reindexPartial": "{reindexed}개를 재색인한 후 오류가 발생했습니다: {message}",
         "loadKbFailed": "지식베이스를 불러오지 못했습니다",
         "titleContentRequired": "제목과 내용은 필수입니다",
         "saveDocFailed": "문서를 저장하지 못했습니다",
         "savedIndexFailed": "저장되었지만 의미 기반 색인에 실패했습니다({message}). 키워드 검색은 계속 작동합니다. 재색인을 사용해 다시 시도하세요.",
-        "savedKeywordOnly": "키워드 검색만으로 저장되었습니다 — 임베딩 키를 복호화할 수 없습니다(ENCRYPTION_KEY를 확인한 후 키를 다시 입력하세요)."
+        "savedKeywordOnly": "키워드 검색으로만 저장했습니다: 워크스페이스의 이전 임베딩 키를 읽을 수 없습니다.",
+        "reindexUnavailable": "지금은 AI 검색을 사용할 수 없어 다시 색인하지 않았습니다. 키워드 검색은 계속 작동합니다."
       },
       "aiDisabled": "이 배포에서 AI가 꺼져 있습니다. 운영자에게 다시 켜 달라고 요청하세요.",
       "activityQueryInvalid": "활동 필터가 올바르지 않습니다.",
@@ -9495,6 +9584,33 @@
     }
   },
   "Plan": {
+    "lockedTitle": "{feature}은(는) 현재 요금제에 포함되어 있지 않습니다",
+    "lockedBody": "사용하려면 요금제를 업그레이드하세요. 이미 있는 항목은 삭제되지 않습니다.",
+    "lockedCta": "요금제 보기",
+    "lockedIncludedIn": "{plan} 이상 요금제에 포함됩니다.",
+    "lockedNoticeBody": "이미 있는 항목은 그대로 유지되고 계속 작동합니다. 더 추가하려면 업그레이드하세요.",
+    "lockedAskAdmin": "워크스페이스 소유자나 관리자에게 업그레이드를 요청하세요.",
+    "unlimited": "무제한",
+    "included": "포함",
+    "notIncluded": "미포함",
+    "compareTitle": "요금제 비교",
+    "compareFeature": "기능",
+    "groups": {
+      "messaging": "메시징",
+      "channels": "채널",
+      "ai": "AI",
+      "sell": "판매 및 성장",
+      "data": "데이터 및 팀",
+      "developers": "개발자"
+    },
+    "headline": {
+      "seats": "팀원",
+      "whatsapp_numbers": "WhatsApp 번호",
+      "instagram_accounts": "Instagram 계정",
+      "contacts": "연락처",
+      "ai_messages": "월 AI 크레딧",
+      "storage_bytes": "저장 공간"
+    },
     "upgrade": "업그레이드",
     "upgradeHint": "현재 요금제에 포함되어 있지 않습니다. 설정 → 요금제 및 사용량을 확인하세요."
   },
@@ -10172,6 +10288,22 @@
     },
     "defaultBadge": "기본",
     "unnamedNumber": "번호 {phoneNumberId}",
+    "chooser": {
+      "title": "WhatsApp 연결",
+      "description": "어떤 번호를 사용할까요?",
+      "signup": {
+        "title": "아직 WhatsApp에 없는 번호",
+        "help": "Facebook으로 연결합니다. SMS나 전화를 받을 수 있는 휴대폰을 준비하세요."
+      },
+      "businessApp": {
+        "title": "WhatsApp Business 앱에서 쓰는 번호",
+        "help": "아직 지원되지 않습니다. 지금은 다른 번호를 사용하세요."
+      },
+      "manual": {
+        "title": "API 정보가 이미 있어요",
+        "help": "전화번호 ID와 액세스 토큰을 직접 입력합니다."
+      }
+    },
     "settings": {
       "title": "연결된 번호",
       "description": "이 워크스페이스가 메시지를 보내고 받는 모든 WhatsApp 번호입니다. 다른 번호를 지정하지 않으면 기본 번호를 사용합니다.",
@@ -11177,7 +11309,7 @@
           },
           "write": "초안 작성",
           "close": "닫기",
-          "privacy": "요금제의 AI 메시지 1건을 사용합니다. 초안은 자동으로 저장되지 않습니다.",
+          "privacy": "요금제의 AI 크레딧 1/4개를 사용합니다. 초안은 자동으로 저장되지 않습니다.",
           "draftLabel": "초안(사용 전에 수정하세요)",
           "use": "이 초안 사용",
           "discard": "버리기",
@@ -11328,6 +11460,7 @@
           "not_allowed": "이 가져오기를 시작한 사람이 더 이상 관리자가 아니어서 더 이상 적용하지 않았습니다.",
           "import_failed": "여러 번 시도한 후 가져오기가 중단되었습니다. 이미 적용된 행은 유지됩니다. 파일을 다시 올려 마무리하세요.",
           "queue_failed": "가져오기를 대기열에 넣지 못했습니다. 다시 시도해 주세요.",
+          "plan_limit": "요금제의 상품 한도에 도달해 멈췄습니다. 이미 가져온 상품은 유지됩니다. 요금제를 업그레이드하거나 상품을 보관한 뒤 나머지를 가져오세요.",
           "csv_empty": "파일에 상품 행이 없습니다.",
           "csv_missing_sku_column": "\"sku\" 열이 필요합니다.",
           "csv_unterminated_quote": "따옴표로 시작한 셀이 닫히지 않았습니다."
@@ -11433,6 +11566,7 @@
           "not_allowed": "이 가져오기를 시작한 사람이 더 이상 관리자가 아니어서 더 이상 적용되지 않았습니다.",
           "import_failed": "여러 번 시도한 뒤 가져오기가 중단되었습니다. 이미 가져온 상품은 유지됩니다. 다시 시작해 마무리하세요.",
           "queue_failed": "가져오기를 대기열에 넣지 못했습니다. 다시 시도하세요.",
+          "plan_limit": "요금제의 상품 한도에 도달해 멈췄습니다. 이미 가져온 상품은 유지됩니다. 요금제를 업그레이드하거나 상품을 보관한 뒤 나머지를 가져오세요.",
           "product_limit": "가져오기 한 번에 읽을 수 있는 최대인 5,000개에서 멈췄습니다."
         }
       },
@@ -12724,7 +12858,7 @@
       "collectionHint": "카테고리와 컬렉션을 둘 다 지정하면 컬렉션이 우선합니다.",
       "noCollection": "컬렉션 없음",
       "unpublished": "미게시",
-      "endsAtHint": "Shown in your time zone. The offer hides itself when it ends.",
+      "endsAtHint": "In the workspace time zone. The offer hides itself when it ends.",
       "useTemplate": "Use template",
       "templateInUse": "In use",
       "samples": {
@@ -13595,6 +13729,10 @@
     "appointment_no_show": {
       "label": "No-shows",
       "description": "A customer did not come to a confirmed appointment."
+    },
+    "usage_limit": {
+      "label": "요금제 한도",
+      "description": "워크스페이스가 요금제 한도의 80% 또는 100%에 도달했습니다."
     }
   },
   "Weekdays": {
@@ -13727,11 +13865,13 @@
       },
       "interval": {
         "month": "매월",
-        "year": "매년"
+        "year": "매년",
+        "quarter": "분기마다"
       },
       "renewsOn": "{date}에 {interval} 갱신됩니다.",
       "endsOn": "{date}에 종료됩니다.",
       "trialBanner": "체험 기간은 {date}에 끝나며 그때 첫 결제가 진행됩니다.",
+      "trialPaidBanner": "{date}까지 무료 체험, 이후 {plan} {price}.",
       "pastDueBanner": "결제에 실패했습니다. 결제 대행사가 재시도 중이며 지금 직접 결제할 수도 있습니다.",
       "graceBanner": "결제가 연체되었습니다. {date}까지 결제하지 않으면 자동 발송이 정지됩니다.",
       "suspendedBanner": "이 워크스페이스는 정지되었습니다. 캠페인, 플로우, 자동화, AI 응답이 일시 중지되었습니다. 지금 결제하면 재개됩니다.",
@@ -13751,11 +13891,13 @@
       "intervalLabel": "결제 주기",
       "interval": {
         "month": "월간",
-        "year": "연간"
+        "year": "연간",
+        "quarter": "분기"
       },
       "per": {
         "month": "월",
-        "year": "년"
+        "year": "년",
+        "quarter": "분기"
       },
       "gstNote": "해당하는 경우 GST 포함",
       "current": "현재 플랜",
@@ -13765,10 +13907,12 @@
       "changeHint": "업그레이드는 즉시 적용되며 차액이 일할 계산되어 청구됩니다. 다운그레이드는 현재 기간이 끝날 때 적용됩니다.",
       "names": {
         "free": "Free",
-        "basic": "Basic",
-        "pro": "Pro",
+        "basic": "Starter",
+        "pro": "Growth",
+        "scale": "Scale",
         "enterprise": "Enterprise"
-      }
+      },
+      "save": "{percent}% 절약"
     },
     "profile": {
       "title": "결제 정보",
@@ -13843,6 +13987,20 @@
       "usage_reached": {
         "title": "플랜 한도 도달",
         "body": "이 워크스페이스는 {plan} 플랜에서 {number}에 도달했습니다. 업그레이드하거나 공간을 확보할 때까지 새 항목 추가가 중지됩니다."
+      },
+      "trial_ending": {
+        "title": "{plan} 체험이 {date}에 끝납니다",
+        "body": "{date} 전에 설정 → 플랜 및 사용량에서 플랜을 선택하면 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 수신 메시지는 항상 계속 작동합니다.",
+        "bodyExtend": "설정 → 플랜 및 사용량에서 결제 수단을 추가하면 무료 체험이 {days}일로 연장됩니다. 또는 {date} 전에 플랜을 선택하면 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 수신 메시지는 항상 계속 작동합니다."
+      },
+      "trial_ended": {
+        "title": "{plan} 체험이 끝났습니다",
+        "body": "설정 → 플랜 및 사용량에서 플랜을 선택하면 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 데이터는 안전하며 수신 메시지는 계속 작동합니다.",
+        "bodyExtend": "설정 → 플랜 및 사용량에서 결제 수단을 추가하면 무료 체험이 {days}일로 연장되고 캠페인, 플로우, 자동화, AI 답장이 계속 실행됩니다. 데이터는 안전하며 수신 메시지는 계속 작동합니다."
+      },
+      "addon_renewal_failed": {
+        "title": "추가 기능을 갱신하지 못했습니다",
+        "body": "추가 기능 중 하나를 새 결제 기간으로 갱신하지 못했습니다. 이미 사용 중인 항목은 삭제되지 않지만, 설정 → 요금제 및 사용량에서 다시 구매할 때까지 요금제를 초과하는 새 항목 추가는 일시 중지됩니다."
       }
     },
     "downgrade": {
@@ -13864,6 +14022,14 @@
       "ends": "구독이 종료되거나 결제되지 않으면 워크스페이스는 Free 플랜으로 전환됩니다. 아무것도 삭제되지 않습니다. Free 한도를 넘는 저장된 세그먼트, 목록, 플로우, 자동화는 보관되며 다시 구독하면 복원됩니다.",
       "inbound": "수신 메시지, 수신 거부, 결제 알림은 모든 플랜에서 계속 작동합니다.",
       "terms": "플랜의 기능과 한도는 갱신 시에도 구독했을 때와 동일하게 유지됩니다. 플랜 변경 사항은 플랜을 바꾸거나 이전 안내를 받은 경우에만 적용됩니다."
+    },
+    "trial": {
+      "daysLeft": "{plan} 체험: {days}일 남음.",
+      "ended": "{plan} 체험이 끝났습니다. 캠페인, 플로우, 자동화, AI 답장을 계속 실행하려면 플랜을 선택하세요.",
+      "paused": "{plan} 체험이 끝났습니다. 플랜을 선택할 때까지 발송이 일시 중지됩니다.",
+      "choose": "플랜 선택",
+      "extend": "결제 수단을 추가하면 무료 체험이 {days}일로 연장됩니다.",
+      "addPaymentMethod": "결제 수단 추가"
     }
   },
   "AiAgentFoundation": {
@@ -13916,7 +14082,7 @@
     "description": "챗봇이 할 일을 설명해 주세요. 활성화하기 전에 검토하고 수정할 수 있는 초안 플로우를 만들어 드립니다.",
     "goalLabel": "목표",
     "goalPlaceholder": "예: 안녕이라고 말하는 고객에게 인사하고, 주문 조회와 상담원 연결 중 무엇을 원하는지 물은 뒤 주문 번호를 받습니다.",
-    "draftNote": "플로우는 초안으로 저장되며 자동으로 활성화되지 않습니다. 시도할 때마다 AI 메시지 1개가 사용됩니다.",
+    "draftNote": "플로우는 초안으로 저장되며 자동으로 활성화되지 않습니다. 시도할 때마다 AI 크레딧 1/4개가 사용됩니다.",
     "generate": "초안 생성",
     "generating": "생성 중…",
     "cancel": "취소",
@@ -13951,7 +14117,6 @@
   "AiKnowledgeSources": {
     "title": "지식 소스",
     "description": "웹사이트, 사이트맵, 문서 또는 직접 작성한 메모로 AI 에이전트를 학습시키세요. 페이지는 백그라운드에서 가져오며 다시 크롤링하면 새로 고쳐집니다.",
-    "noEmbeddingsKey": "먼저 AI 설정에서 임베딩 키를 추가하세요. 소스는 저장되지만 키가 설정되기 전까지는 색인할 수 없습니다.",
     "addLabel": "지식 소스 추가",
     "modes": {
       "website": "웹사이트",
@@ -13971,7 +14136,7 @@
     "hints": {
       "website": "같은 사이트의 링크만 따라가고, robots.txt를 준수하며, 페이지 한도에 도달하면 멈춥니다.",
       "sitemap": "사이트맵(및 연결된 사이트맵)에 나열된 페이지만 읽습니다.",
-      "file": "PDF, DOCX, TXT 또는 Markdown, 최대 10MB 및 300페이지."
+      "file": "PDF, DOCX, TXT 또는 Markdown, 최대 300페이지. 최대 파일 크기는 요금제에 따라 다릅니다."
     },
     "add": "소스 추가",
     "upload": "업로드",
@@ -14005,9 +14170,10 @@
       "failed": "실패",
       "disabled": "사용 안 함"
     },
+    "upgradeForStorage": "업그레이드하여 공간 늘리기",
     "reasons": {
-      "embeddings_key_missing": "임베딩 키가 설정되지 않았습니다. AI 설정에서 키를 추가한 뒤 다시 크롤링하세요.",
-      "embeddings_key_corrupt": "저장된 임베딩 키를 읽을 수 없습니다. AI 설정에서 다시 입력한 뒤 다시 크롤링하세요.",
+      "embeddings_key_missing": "AI 검색이 준비되기 전에 색인되었습니다. 다시 동기화하면 AI 검색을 사용합니다.",
+      "embeddings_key_corrupt": "AI 검색이 준비되기 전에 색인되었습니다. 다시 동기화하면 AI 검색을 사용합니다.",
       "invalid_url": "올바른 웹 주소가 아닙니다.",
       "blocked": "이 주소는 공용 인터넷에서 접근할 수 없습니다.",
       "robots_disallowed": "사이트의 robots.txt가 크롤링을 허용하지 않거나 읽을 수 없습니다.",
@@ -14017,7 +14183,8 @@
       "embedding_partial": "일부 페이지를 색인하지 못했습니다. 다음 크롤링 때 다시 시도합니다.",
       "unknown": "색인에 실패했습니다.",
       "crawl_failed": "마지막 실행이 계속 실패해 중단되었습니다. 다시 크롤링해 재시도하세요.",
-      "crawl_partial": "이번에는 일부 페이지에 접근하지 못해 어떤 페이지도 삭제하지 않았습니다. 나중에 다시 크롤링해 새로 고치세요."
+      "crawl_partial": "이번에는 일부 페이지에 접근하지 못해 어떤 페이지도 삭제하지 않았습니다. 나중에 다시 크롤링해 새로 고치세요.",
+      "storage_limit": "중지됨: 지식 베이스 저장 한도에 도달했습니다. 이미 저장된 페이지는 유지됩니다."
     },
     "errors": {
       "forbidden": "관리자만 지식 소스를 관리할 수 있습니다.",
@@ -14027,7 +14194,7 @@
       "busy": "이 소스는 이미 색인 중입니다.",
       "limit_reached": "이 워크스페이스의 지식 소스 한도에 도달했습니다.",
       "file_unsupported_type": "PDF, DOCX, TXT 또는 Markdown 파일을 업로드하세요.",
-      "file_too_large": "파일은 최대 10MB, 300페이지까지 가능합니다.",
+      "file_too_large": "파일은 최대 50MB, 300페이지까지 가능합니다.",
       "file_too_many_pages": "PDF는 최대 300페이지까지 가능합니다.",
       "file_unreadable": "이 파일을 읽을 수 없습니다. 손상되었거나 암호로 보호되어 있을 수 있습니다.",
       "file_empty": "이 파일에서 텍스트를 찾지 못했습니다. 스캔한 문서는 아직 지원하지 않습니다."
@@ -14096,8 +14263,6 @@
       "keywordsPlaceholder": "환불, 매니저, 불만",
       "lowConfidence": "에이전트가 확신하지 못하면 상담원에게 연결",
       "lowConfidenceHint": "답하지 못한 질문은 사람에게 넘어가고 학습 탭에 표시됩니다.",
-      "threshold": "답변에 필요한 신뢰도: {value}%",
-      "thresholdHint": "50%에서는 에이전트 자체 판단으로 결정합니다. 값이 높을수록 지식 베이스에서 가까운 일치 항목도 필요하며 더 자주 상담원에게 연결합니다. 지식 베이스에 일치하는 항목이 없으면 에이전트 자체 판단으로만 결정합니다.",
       "maxTurns": "AI 답변이 이 횟수에 도달하면 상담원에게 연결",
       "maxTurnsHint": "0은 제한 없음을 뜻합니다.",
       "noKnowledge": "지식에 맞는 내용이 없으면 인계",
@@ -14468,7 +14633,8 @@
         "paused": {
           "manual": "일시 중지됨",
           "creator_lost_access": "일시 중지됨: 만든 사람이 더 이상 관리자가 아닙니다. 새 예약을 만드세요.",
-          "no_recipients": "일시 중지됨: 남은 받는 사람이 없습니다"
+          "no_recipients": "일시 중지됨: 남은 받는 사람이 없습니다",
+          "plan": "일시 중지됨: 현재 요금제에 고급 보고서가 더 이상 포함되지 않습니다. 업그레이드한 후 다시 시작하세요."
         },
         "pause": "일시 중지",
         "resume": "재개",
@@ -16161,6 +16327,7 @@
       "zoomHostHelp": "담당자의 온라인 회의는 연결된 Zoom 계정의 이 사용자가 호스트합니다. 비워 두면 워크스페이스를 연결한 Zoom 사용자가 호스트합니다."
     },
     "locations": {
+      "limitReachedGeneric": "요금제의 장소 한도에 도달했습니다. 업그레이드하거나 먼저 장소를 보관하세요.",
       "title": "장소",
       "add": "장소 추가",
       "name": "이름",
@@ -17200,7 +17367,7 @@
       "move": "구독자를 버전 {version}(으)로 이전",
       "moved": "{moved}개 이전, {archived}개에서 초과 항목 보관, {failed}개 후속 조치 필요.",
       "errors": {
-        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비어 있거나 정수여야 합니다.",
+        "invalid_plan_terms": "한도를 확인하세요. 각 한도는 비워 두거나 정수여야 합니다(GB와 MB는 소수 가능).",
         "plan_locked": "Enterprise 한도는 무제한이며 기능은 계속 켜져 있어야 합니다.",
         "unknown_plan": "이 플랜은 더 이상 존재하지 않습니다.",
         "invalid_request": "요청이 올바르지 않습니다. 다시 미리 보기하세요.",
@@ -17218,7 +17385,8 @@
         "interval": "주기",
         "intervals": {
           "month": "월간",
-          "year": "연간"
+          "year": "연간",
+          "quarter": "분기"
         },
         "amount": "금액",
         "amountInr": "금액(₹, GST 포함)",
@@ -17237,7 +17405,11 @@
         },
         "addTitle": "가격 추가 또는 교체"
       },
-      "plansHeading": "요금제"
+      "plansHeading": "요금제",
+      "publishedArchiveQueued": "버전 {version}을(를) 게시했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "movedArchiveQueued": "{moved}개를 옮겼습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "limitIs": "{limit}: {value}",
+      "unitFor": "{name} 단위"
     },
     "billing": {
       "title": "결제 대사",
@@ -17265,7 +17437,7 @@
       "noWorkspace": "워크스페이스 없음",
       "openedAt": "{when} 열림",
       "resolvedBy": "{email}님이 {when}에 해결",
-      "note": "해결 메모",
+      "note": "메모",
       "resolve": "해결로 표시",
       "resolved": "해결로 표시했습니다.",
       "refetch": "공급자에서 다시 조회",
@@ -17276,9 +17448,14 @@
         "no_provider_subscription": "이 워크스페이스에는 조회할 공급자 구독이 없습니다.",
         "billing_not_configured": "이 배포에는 결제 키가 설정되지 않았습니다.",
         "invalid_request": "요청이 올바르지 않습니다.",
-        "failed": "문제가 발생했습니다. 다시 시도하세요."
+        "failed": "문제가 발생했습니다. 다시 시도하세요.",
+        "reason_required": "다시 가져오려면 메모를 10자 이상 입력하세요."
       },
-      "opened": "열림"
+      "opened": "열림",
+      "moreFailed": "항목을 더 불러오지 못했습니다.",
+      "loadingMore": "불러오는 중…",
+      "refetchNeedsNote": "다시 가져오려면 메모를 {count}자 더 입력하세요.",
+      "refetchNote": "메모는 다시 가져오기 또는 해결과 함께 기록됩니다."
     },
     "title": "플랫폼 관리",
     "navLabel": "플랫폼 섹션",
@@ -17286,13 +17463,18 @@
     "nav": {
       "overview": "개요",
       "tenants": "구독자",
+      "supportInbox": "지원 받은편지함",
       "plans": "요금제 및 가격",
       "billing": "결제 대사",
       "health": "연동 상태",
       "support": "지원팀 접근",
       "audit": "플랫폼 감사",
       "team": "팀",
-      "demo": "데모"
+      "demo": "데모",
+      "announcements": "공지",
+      "ai": "AI 키",
+      "aiUsage": "AI 사용량과 비용",
+      "aiPrices": "AI 가격"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -17324,7 +17506,9 @@
       "stepUpBody": "계속하려면 인증 앱의 코드 또는 복구 코드를 입력하세요.",
       "codeLabel": "인증 코드",
       "confirm": "계속",
-      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요."
+      "invalidCode": "코드가 맞지 않습니다. 새 코드를 입력하세요.",
+      "stepUpMidVisit": "보안을 위해 본인 확인을 다시 해 주세요. 인증 앱의 코드나 복구 코드를 입력하세요. 하던 작업은 그대로 유지됩니다.",
+      "cancel": "취소"
     },
     "tenants": {
       "title": "구독자",
@@ -17368,7 +17552,9 @@
       "until": "{date}까지",
       "trialUntil": "체험 종료 {date}",
       "deleting": "삭제 중",
-      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다."
+      "deletedNotice": "워크스페이스를 삭제하고 있습니다. 삭제가 끝나면 이 목록에서 사라집니다.",
+      "channelCounts": "WhatsApp {whatsapp} · Instagram {instagram}",
+      "loadMoreFailed": "워크스페이스를 더 불러오지 못했습니다."
     },
     "tenant": {
       "loading": "워크스페이스를 불러오는 중…",
@@ -17461,7 +17647,7 @@
         "cancel": "취소",
         "confirm": "영구 삭제",
         "deleting": "삭제 중…",
-        "previewFailed": "삭제될 항목을 불러오지 못했습니다. 페이지를 새로고침해 다시 시도하세요.",
+        "previewFailed": "삭제될 항목을 불러오지 못했습니다.",
         "ordered": "{email}님이 {when}에 삭제를 지시했습니다. 워크스페이스를 삭제하고 있습니다.",
         "refused": {
           "demo": "데모 워크스페이스는 삭제할 수 없습니다. 대신 데모 페이지에서 초기화하세요.",
@@ -17483,8 +17669,10 @@
           "rate_limited": "시도가 너무 많습니다. 몇 분 후 다시 시도하세요.",
           "platform_forbidden": "현재 역할로는 워크스페이스를 삭제할 수 없습니다.",
           "locked_workspace": "이 워크스페이스는 삭제할 수 없도록 보호되어 있습니다."
-        }
-      }
+        },
+        "reasonMore": "{count}자 더 입력해 주세요."
+      },
+      "reasonMore": "{count}자 더 입력해 주세요."
     },
     "states": {
       "paid": "유료",
@@ -17492,9 +17680,10 @@
       "past_due": "연체 또는 유예 중",
       "billing_suspended": "미납으로 정지",
       "cancelled": "취소됨",
-      "free": "무료 또는 구독 없음",
+      "free": "무료",
       "admin_suspended": "지원팀이 정지함",
-      "closing": "종료 중"
+      "closing": "종료 중",
+      "legacy": "구독 없음(무제한)"
     },
     "subscription": {
       "title": "구독",
@@ -17514,7 +17703,6 @@
       "plusYear": "+1년",
       "recordPayment": "오프라인 결제 기록",
       "paymentHelp": "결제를 기록하면 결제 만료일까지 구독이 활성 상태가 됩니다.",
-      "amount": "최소 단위 금액 (파이사, 센트)",
       "currency": "통화",
       "paidOn": "결제일",
       "reference": "참조 (선택)",
@@ -17539,7 +17727,8 @@
         "unknown_plan": "해당 플랜이 없습니다.",
         "invalid_subscription_status": "그 상태로는 설정할 수 없습니다.",
         "invalid_subscription_dates": "변경하는 날짜는 미래여야 하며, 체험에는 종료일이 필요합니다.",
-        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다."
+        "invalid_payment": "결제에는 금액, 통화, 최근 1년 안의 날짜, 미래의 결제 만료일이 필요합니다.",
+        "paid_until_required": "이 요금제의 활성 구독에는 결제 만료일이 필요합니다."
       },
       "interval": "결제 주기",
       "groupPlan": "요금제와 상태",
@@ -17548,7 +17737,20 @@
       "statusFromPayment": "결제를 기록하면 상태가 활성으로 바뀝니다.",
       "reasonHint": "두 감사 기록에 모두 기록됩니다.",
       "noSubscription": "구독 없음",
-      "legacyUnlimited": "기존 워크스페이스: 한도 없음"
+      "legacyUnlimited": "기존 워크스페이스: 한도 없음",
+      "amountMain": "금액",
+      "amountHint": "루피(또는 해당 통화의 기본 단위)로 입력하세요. 예: 4999 또는 4999.50",
+      "amountReads": "{amount}(으)로 기록됩니다.",
+      "intervals": {
+        "month": "월간",
+        "quarter": "분기",
+        "year": "연간"
+      },
+      "plansFailed": "요금제를 불러오지 못했습니다.",
+      "providerAck": "이 워크스페이스는 Razorpay 구독이 활성 상태입니다. 여기서 변경해도 Razorpay는 바뀌지 않습니다.",
+      "savedArchiveQueued": "구독을 업데이트했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "savedArchived": "구독을 업데이트했습니다. 새 요금제에 맞추기 위해 항목 {count}개를 보관 처리했습니다.",
+      "savedArchiveFailed": "구독을 업데이트했지만 새 한도를 넘는 항목을 보관 처리하지 못했습니다. 한도를 넘는 새 추가는 계속 거부됩니다."
     },
     "support": {
       "title": "지원팀 접근",
@@ -17626,7 +17828,7 @@
       },
       "failed": {
         "title": "실패한 작업(최근 7일)",
-        "hint": "원인을 해결한 뒤 작업을 다시 대기열에 넣으세요. 발송 결과가 불확실한 작업은 대신 대조 확인해야 합니다.",
+        "hint": "원인을 해결한 뒤 작업을 다시 대기열에 넣거나, 확인을 마쳤으면 닫으세요. 발송 결과가 불확실한 작업은 대신 대조 확인해야 합니다.",
         "attempts": "시도 횟수",
         "failedAt": "실패 시각",
         "reason": "사유",
@@ -17639,9 +17841,22 @@
           "not_failed": "해당 작업은 더 이상 실패 상태가 아닙니다.",
           "needs_reconciliation": "발송 결과가 불확실합니다. 다시 실행하지 말고 대조 확인하세요.",
           "failed": "작업을 다시 대기열에 넣지 못했습니다."
-        }
+        },
+        "dismiss": "닫기",
+        "dismissed": "닫았습니다. 작업은 그대로 남아 있어 다시 대기열에 넣을 수 있습니다.",
+        "dismissedBy": "{email}님이 닫음",
+        "showDismissed": "닫은 항목 보기",
+        "dismissFailed": "작업을 닫지 못했습니다."
       },
-      "intro": "확인이 필요한 연결, 실행을 기다리는 백그라운드 작업, 이번 주에 실패한 작업입니다."
+      "intro": "확인이 필요한 연결, 실행을 기다리는 백그라운드 작업, 이번 주에 실패한 작업입니다.",
+      "headline": {
+        "ok": "모두 정상입니다",
+        "attention": "{count, plural, other {확인할 항목 #개}}",
+        "okHint": "이번 주에 연결 문제와 대기 중인 실패 작업이 없습니다.",
+        "attentionHint": "연결 문제가 있는 워크스페이스와 아직 아무도 닫지 않은 실패 작업입니다."
+      },
+      "showDetails": "기술 정보 보기",
+      "jobArea": "{area} 작업"
     },
     "audit": {
       "title": "플랫폼 감사",
@@ -17674,7 +17889,8 @@
           "seeded": "데모 데이터 추가됨"
         },
         "job": {
-          "requeue": "작업 다시 대기열에 추가됨"
+          "requeue": "작업 다시 대기열에 추가됨",
+          "dismissed": "실패한 작업 닫음"
         },
         "lifecycle": {
           "admin_suspended": "워크스페이스 정지됨",
@@ -17697,9 +17913,47 @@
         },
         "support": {
           "requested": "지원 접근 요청됨",
-          "viewed": "진단 정보 조회됨"
+          "viewed": "진단 정보 조회됨",
+          "approved": "지원 접근 승인",
+          "denied": "지원 접근 거부",
+          "revoked": "지원 접근 해제"
+        },
+        "entitlements": {
+          "admin_changed": "요금제 예외 설정 변경"
+        },
+        "workspace": {
+          "deletion_requested": "워크스페이스 삭제 요청",
+          "deletion_ordered": "워크스페이스 삭제 지시",
+          "purge": "워크스페이스 데이터 삭제됨"
+        },
+        "analytics": {
+          "rate_cards_updated": "메시지 가격표 업데이트"
+        },
+        "ai_settings": {
+          "changed": "AI 키 또는 모델 변경됨"
+        },
+        "ai_price": {
+          "changed": "AI 가격 변경"
+        },
+        "ai_cost_alert": {
+          "changed": "AI 비용 알림 변경"
+        },
+        "ai_usage": {
+          "exported": "AI 사용량 내보냄"
+        },
+        "announcement": {
+          "created": "공지 게시됨",
+          "ended": "공지 종료됨"
+        },
+        "note": {
+          "added": "메모 추가됨",
+          "deleted": "메모 삭제됨"
+        },
+        "tenants": {
+          "exported": "구독자 내보냄"
         }
-      }
+      },
+      "deletedWorkspace": "삭제된 워크스페이스"
     },
     "forbidden": "내 역할로는 이 페이지를 사용할 수 없습니다.",
     "roles": {
@@ -17740,7 +17994,7 @@
       "save": "저장",
       "roleHelp": {
         "super_admin": "팀 관리를 포함한 모든 권한.",
-        "billing": "구독자와 감사 기록, 구독 변경, 요금제와 가격, 결제 대사.",
+        "billing": "구독자와 감사 기록, 구독 변경, 요금제와 가격, 결제 대사, AI 사용량과 비용(읽기 전용).",
         "support": "구독자와 감사 기록, 정지와 재활성화, 연동 상태, 지원 접근."
       },
       "errors": {
@@ -17788,11 +18042,15 @@
         "failed": "실패했습니다. 다시 시도하세요.",
         "demo_exists": "데모 워크스페이스가 이미 있습니다.",
         "demo_owner_invalid": "내 계정은 데모 워크스페이스의 소유자가 될 수 없습니다. 이메일이 인증되었는지 확인하세요.",
-        "no_demo": "초기화할 데모 워크스페이스가 없습니다."
+        "no_demo": "초기화할 데모 워크스페이스가 없습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요."
       },
       "ready": "준비됨",
       "openDetail": "워크스페이스 세부 정보 열기",
-      "countsTitle": "샘플 데이터"
+      "countsTitle": "샘플 데이터",
+      "reason": "사유(감사 로그에 기록됨)",
+      "reasonMore": "{count}자 더 입력해 주세요.",
+      "reasonHelp": "이 작업과 함께 기록됩니다."
     },
     "audited": "여기서 하는 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
     "consoleLabel": "플랫폼",
@@ -17813,7 +18071,721 @@
       "free": "무료",
       "admin_suspended": "정지됨",
       "closing": "종료 중",
-      "none": "구독 없음"
+      "legacy": "구독 없음"
+    },
+    "owners": {
+      "description": "모든 소유자와 워크스페이스를 최신순으로 표시합니다. 워크스페이스를 열어 요금제, 채널, 사용량과 관리 항목을 확인하세요.",
+      "viewLabel": "보기",
+      "viewOwners": "소유자별",
+      "viewWorkspaces": "모든 워크스페이스",
+      "searchPlaceholder": "소유자 이름 또는 이메일, 워크스페이스 이름 또는 링크 이름",
+      "filtersNote": "상태와 요금제 필터는 모든 워크스페이스 보기에 있습니다.",
+      "loadFailed": "소유자를 불러오지 못했습니다.",
+      "empty": "일치하는 소유자가 없습니다.",
+      "listLabel": "워크스페이스 소유자",
+      "shown": "{count, plural, other {소유자 #명 표시}}",
+      "loadMore": "더 보기",
+      "noName": "이름 없음",
+      "lastSignIn": "마지막 로그인",
+      "never": "없음",
+      "workspaces": "{count, plural, other {워크스페이스 #개}}",
+      "main": "기본",
+      "additional": "추가",
+      "demo": "데모",
+      "membersLabel": "멤버",
+      "openWorkspace": "{name} 열기",
+      "back": "구독자",
+      "notFound": "해당 소유자가 없습니다.",
+      "pageLoadFailed": "소유자를 불러오지 못했습니다.",
+      "ownerOf": "{count, plural, other {워크스페이스 #개의 소유자}}",
+      "workspacesTitle": "워크스페이스",
+      "noWorkspaces": "워크스페이스가 없습니다.",
+      "summary": "소유자",
+      "email": "이메일",
+      "signedUp": "가입일",
+      "mfa": "2단계 로그인",
+      "mfaYes": "등록됨",
+      "mfaNo": "등록 안 됨",
+      "userId": "사용자 ID",
+      "trialTitle": "무료 체험",
+      "trialStarted": "시작",
+      "trialEnds": "종료",
+      "trialWorkspace": "워크스페이스",
+      "noTrial": "체험을 사용하지 않음",
+      "legend": "각 워크스페이스 표시 항목:"
+    },
+    "workspace": {
+      "tabsLabel": "워크스페이스 섹션",
+      "tabs": {
+        "overview": "개요",
+        "plan": "요금제와 기능",
+        "channels": "채널",
+        "usage": "사용량",
+        "team": "팀",
+        "controls": "관리"
+      },
+      "privacy": "콘솔에는 숫자와 채널 정보만 표시되며 메시지, 연락처, 주문, 토큰은 표시되지 않습니다.",
+      "billingTitle": "결제",
+      "paymentMethod": "등록된 결제 수단",
+      "yes": "예",
+      "no": "아니요",
+      "paymentHint": "결제 제공업체가 마지막으로 알려준 상태이며 실시간 확인이 아닙니다.",
+      "trial": "무료 체험",
+      "noTrial": "체험 없음",
+      "ownerLink": "소유자 {name} 열기",
+      "loadFailed": "요금제와 기능을 불러오지 못했습니다.",
+      "overrideTitle": "관리자 조정",
+      "planIs": "요금제:",
+      "setBy": "설정: {email}",
+      "ends": "종료",
+      "noExpiry": "종료일 없음",
+      "noOverride": "조정 없음. 워크스페이스는 요금제를 따릅니다.",
+      "readOnly": "기능과 한도는 최고 관리자만 변경할 수 있습니다.",
+      "featuresTitle": "기능",
+      "featuresHelp": "요금제 따름은 요금제의 설정을 사용합니다. 항상 켜짐과 항상 꺼짐은 이 워크스페이스에만 적용됩니다. 기능을 꺼도 데이터는 삭제되지 않습니다.",
+      "limitsTitle": "한도",
+      "limitsHelp": "추가 상품은 유한한 한도에 더해집니다. 사용량은 저장된 현재 수치입니다. 한도를 낮추면 초과 항목이 보관되며 삭제되지 않습니다.",
+      "invalidNumber": "0 이상의 정수를 입력하세요(GB와 MB는 소수 가능).",
+      "changeCount": "{count, plural, other {변경 #개}}",
+      "removeAll": "모든 조정 제거",
+      "discard": "변경 취소",
+      "review": "변경 저장",
+      "archiveFailed": "저장했지만 새 한도를 넘는 항목을 보관하지 못했습니다. 한도를 넘는 새 추가는 계속 거부됩니다.",
+      "saved": "저장했습니다.",
+      "archived": "{count, plural, =0 {저장했습니다. 보관할 항목이 없었습니다.} other {저장했습니다. 새 한도에 맞추기 위해 항목 #개를 보관했습니다.}}",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "setByAdmin": "관리자 설정",
+      "changed": "변경됨",
+      "planValue": "요금제: {value}",
+      "overrideFor": "{name} 조정",
+      "effective": "현재",
+      "limitColumns": {
+        "limit": "한도",
+        "plan": "요금제",
+        "addon": "추가 상품",
+        "used": "사용량",
+        "effective": "현재",
+        "override": "조정"
+      },
+      "overrideNone": "요금제",
+      "overrideUnlimited": "무제한",
+      "overrideNumber": "숫자",
+      "valueFor": "{name} 값",
+      "unitFor": "{name} 단위",
+      "errors": {
+        "failed": "실패했습니다. 다시 시도하세요.",
+        "invalid": "값과 사유를 확인하세요.",
+        "reason_required": "3~500자의 사유를 입력하세요.",
+        "invalid_entitlement_override": "기능 또는 한도 중 하나가 올바르지 않습니다.",
+        "invalid_override_expiry": "미래의 종료일을 선택하세요.",
+        "platform_forbidden": "현재 역할로는 기능과 한도를 변경할 수 없습니다.",
+        "not_found": "해당 워크스페이스가 없습니다."
+      },
+      "dialogTitle": "기능과 한도 변경 저장",
+      "dialogHelp": "즉시 적용되며 사유와 함께 두 감사 기록에 남습니다.",
+      "dialogRemoveTitle": "모든 조정 제거",
+      "dialogRemoveHelp": "워크스페이스가 요금제의 기능과 한도로 돌아갑니다. 낮아진 한도를 넘는 항목은 보관되며 삭제되지 않습니다.",
+      "dialogReason": "사유(3~500자)",
+      "dialogEnds": "종료일(선택)",
+      "dialogEndsHint": "비워 두면 누군가 제거할 때까지 조정이 유지됩니다.",
+      "cancel": "취소",
+      "save": "저장",
+      "remove": "조정 제거",
+      "channels": {
+        "loadFailed": "채널을 불러오지 못했습니다.",
+        "flagsTitle": "켜진 채널",
+        "names": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "enabled": "켜짐",
+        "disabled": "꺼짐",
+        "appDefault": {
+          "whatsapp": "변경 안 함: 모든 워크스페이스에서 켜짐",
+          "instagram": "변경 안 함: 계정을 연결하면 켜짐"
+        },
+        "since": "시작",
+        "whatsappTitle": "WhatsApp 번호",
+        "noNumbers": "연결된 WhatsApp 번호가 없습니다.",
+        "wa": {
+          "name": "이름",
+          "status": "상태",
+          "phoneNumberId": "전화번호 ID",
+          "wabaId": "WABA ID",
+          "quality": "품질",
+          "tier": "메시지 등급",
+          "nameStatus": "이름 상태",
+          "connected": "연결됨",
+          "healthChecked": "마지막 상태 확인",
+          "healthError": "상태 오류",
+          "metaEvent": "Meta 계정 이벤트",
+          "default": "기본"
+        },
+        "instagramTitle": "Instagram 계정",
+        "noInstagram": "연결된 Instagram 계정이 없습니다.",
+        "ig": {
+          "username": "계정",
+          "status": "상태",
+          "kind": "연결 방식",
+          "connected": "연결됨",
+          "disconnected": "연결 해제됨",
+          "tokenExpires": "토큰 만료",
+          "lastWebhook": "마지막 웹훅",
+          "lastError": "마지막 오류 코드"
+        }
+      },
+      "usage": {
+        "metersFailed": "한도를 불러오지 못했습니다.",
+        "metersTitle": "한도",
+        "metersHelp": "적용 한도 대비 사용량: 요금제, 추가 상품, 관리자 조정 포함.",
+        "noMeters": "집계되는 한도가 없습니다.",
+        "usedUnlimited": "{used} · 무제한",
+        "activityTitle": "활동",
+        "range": "{from} ~ {to}",
+        "period": "기간",
+        "days": "{count}일",
+        "activityFailed": "활동을 불러오지 못했습니다.",
+        "messagesIn": "받은 메시지",
+        "messagesOut": "보낸 메시지",
+        "conversationsOpened": "열린 대화",
+        "conversationsResolved": "해결된 대화",
+        "aiReplies": "AI 답장",
+        "aiHandoffs": "AI 인계",
+        "paidOrders": "결제된 주문",
+        "bookings": "예약",
+        "byChannel": "{channel}: 받음 {in}, 보냄 {out}",
+        "channels": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "activityEmpty": "이 기간에 메시지가 없습니다.",
+        "chartLabel": "일별 받은 메시지와 보낸 메시지",
+        "day": "날짜"
+      },
+      "team": {
+        "loadFailed": "팀을 불러오지 못했습니다.",
+        "empty": "멤버가 없습니다.",
+        "label": "멤버",
+        "columns": {
+          "member": "멤버",
+          "role": "역할",
+          "joined": "참여일",
+          "lastSignIn": "마지막 로그인",
+          "channels": "채널"
+        },
+        "roles": {
+          "owner": "소유자",
+          "admin": "관리자",
+          "agent": "상담원",
+          "viewer": "뷰어"
+        },
+        "never": "없음",
+        "someChannels": "일부 채널",
+        "allChannels": "모든 채널"
+      },
+      "expiredEnded": "이전 설정은 {date}에 종료되었습니다. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다. 새로 설정하려면 아래에서 기능이나 한도를 선택하세요.",
+      "ended": "종료됨",
+      "editEndDate": "종료일 수정",
+      "dialogExpiryTitle": "종료일 변경",
+      "dialogExpiryHelp": "Bodhinox가 설정한 기능과 한도는 그대로 유지됩니다. 종료일만 바뀝니다.",
+      "plusMonth": "+1개월",
+      "plusYear": "+1년",
+      "archiveQueued": "저장했습니다. 초과 항목은 백그라운드에서 보관 처리됩니다.",
+      "followPlan": "요금제 따름 ({value, select, on {켜짐} other {꺼짐}})",
+      "alwaysOn": "항상 켜짐",
+      "alwaysOff": "항상 꺼짐"
+    },
+    "compare": {
+      "title": "요금제 비교",
+      "description": "모든 요금제의 현재 조건을 나란히 보여 줍니다. 아래에서 요금제를 수정하세요.",
+      "item": "기능 또는 한도",
+      "included": "포함",
+      "notIncluded": "미포함",
+      "limits": "한도"
+    },
+    "roleCannot": "현재 역할로는 이 작업을 할 수 없습니다.",
+    "forbiddenHelp": "필요하면 슈퍼 관리자에게 요청하세요. 내 역할로 볼 수 있는 항목은 모두 메뉴에 있습니다.",
+    "forbiddenBack": "개요로 이동",
+    "detailYes": "예",
+    "detailNo": "아니요",
+    "enums": {
+      "status": {
+        "active": "활성",
+        "connected": "연결됨",
+        "disconnected": "연결 끊김",
+        "token_invalid": "로그인 만료",
+        "permission_missing": "권한 없음",
+        "revoked": "접근 해제됨",
+        "error": "오류",
+        "failed": "실패",
+        "pending": "대기 중",
+        "running": "진행 중",
+        "expired": "만료됨",
+        "paused": "일시 중지됨",
+        "queued": "대기 중"
+      },
+      "quality": {
+        "GREEN": "높음",
+        "YELLOW": "보통",
+        "RED": "낮음",
+        "UNKNOWN": "아직 평가 없음"
+      },
+      "tier": {
+        "TIER_250": "하루 250명 고객",
+        "TIER_1K": "하루 1,000명 고객",
+        "TIER_2K": "하루 2,000명 고객",
+        "TIER_10K": "하루 10,000명 고객",
+        "TIER_100K": "하루 100,000명 고객",
+        "TIER_UNLIMITED": "무제한"
+      },
+      "nameStatus": {
+        "APPROVED": "승인됨",
+        "AVAILABLE_WITHOUT_REVIEW": "사용 가능, 검토 대기",
+        "PENDING_REVIEW": "검토 중",
+        "DECLINED": "거절됨",
+        "EXPIRED": "만료됨",
+        "NONE": "제출 안 함"
+      },
+      "connection": {
+        "instagram_login": "Instagram 로그인",
+        "facebook_page": "Facebook 페이지 경유",
+        "unified": "Instagram 및 Facebook 로그인"
+      },
+      "healthError": {
+        "token": "Meta가 더 이상 로그인을 허용하지 않음",
+        "unavailable": "Meta에 연결할 수 없음"
+      }
+    },
+    "announcements": {
+      "title": "공지",
+      "intro": "모든 워크스페이스 또는 일부 요금제에만 앱 상단에 짧은 공지를 보여줍니다. 게시와 종료는 플랫폼 감사에 기록됩니다.",
+      "loadFailed": "공지를 불러오지 못했습니다.",
+      "empty": "아직 공지가 없습니다",
+      "emptyBody": "오른쪽에서 작성하세요. 선택한 시간 동안 앱 상단에 표시됩니다.",
+      "columns": {
+        "announcement": "공지",
+        "audience": "대상",
+        "when": "기간",
+        "status": "상태",
+        "actions": "작업"
+      },
+      "window": "{start} ~ {end}",
+      "allPlans": "모든 요금제",
+      "somePlans": "일부 요금제",
+      "statuses": {
+        "active": "표시 중",
+        "scheduled": "예약됨",
+        "ended": "종료됨"
+      },
+      "endNow": "지금 종료",
+      "newTitle": "새 공지",
+      "newHelp": "짧고 쉬운 말로 쓰세요. 종료될 때까지 모든 페이지 위에 표시됩니다.",
+      "fields": {
+        "title": "제목",
+        "body": "메시지(선택)",
+        "link": "링크(선택)",
+        "audience": "대상",
+        "startsAt": "시작",
+        "endsAt": "종료",
+        "dismissible": "닫기 허용",
+        "reason": "사유"
+      },
+      "left": "{count}자 남음",
+      "plainText": "일반 텍스트만 가능합니다. 메시지 안의 서식과 링크는 입력한 그대로 표시됩니다.",
+      "linkHelp": "https://로 시작해야 합니다. 새 탭에서 열립니다.",
+      "datesHelp": "종료 시간은 시작 시간보다 늦고 미래여야 합니다.",
+      "dismissibleHelp": "각 사람이 자신에게서 숨길 수 있습니다. 모두가 계속 봐야 하는 공지라면 끄세요.",
+      "reasonHelp": "10자 이상 입력하세요. 사유는 플랫폼 감사에 보관됩니다.",
+      "publish": "공지 게시",
+      "published": "공지를 게시했습니다.",
+      "ended": "공지를 종료했습니다.",
+      "endTitle": "이 공지를 지금 종료할까요?",
+      "endBody": "모든 워크스페이스에서 즉시 표시되지 않습니다. 되돌릴 수 없지만 다시 게시할 수 있습니다.",
+      "cancel": "취소",
+      "errors": {
+        "invalid": "제목, 메시지, 링크와 날짜를 확인한 뒤 다시 시도하세요.",
+        "invalid_announcement": "제목, 메시지, 링크와 날짜를 확인한 뒤 다시 시도하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "unknown_plan": "선택한 요금제 중 하나가 더 이상 없습니다. 요금제를 다시 선택하세요.",
+        "unknown_announcement": "해당 공지가 더 이상 없습니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
+    "ai": {
+      "title": "AI 키와 모델",
+      "intro": "워크스페이스가 Bodhinox AI로 실행될 때 쓰는 플랫폼 자체의 AI 공급자, 모델, 키입니다. 키는 저장한 뒤 다시 표시되지 않습니다. 모든 변경에는 사유가 필요하며 플랫폼 감사 기록에 남습니다.",
+      "loadFailed": "AI 설정을 불러오지 못했습니다.",
+      "kinds": {
+        "chat": {
+          "title": "채팅 모델",
+          "help": "답장과 도우미 문구를 작성합니다."
+        },
+        "embedding": {
+          "title": "임베딩 모델",
+          "help": "검색을 위해 지식 베이스를 읽습니다. 텍스트마다 1536개의 숫자를 반환해야 합니다."
+        }
+      },
+      "status": {
+        "active": "켜짐",
+        "disabled": "꺼짐"
+      },
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic",
+        "openai_compatible": "OpenAI 호환 (예: OpenRouter)"
+      },
+      "fields": {
+        "provider": "공급자",
+        "model": "모델",
+        "baseUrl": "엔드포인트",
+        "newKey": "새 키",
+        "keepPrevious": "이전 키 유지 기간",
+        "on": "켜기",
+        "reason": "사유"
+      },
+      "keySet": "키 설정됨, 끝자리 …{hint}",
+      "keyNone": "설정된 키 없음",
+      "keyEnv": "여기에 저장된 키가 없어 서버 환경 키를 사용합니다",
+      "previousKey": "끝자리 …{hint}인 이전 키 사용 가능 기한:",
+      "lastChanged": "마지막 변경: {email},",
+      "keepKey": "현재 키를 유지하려면 비워 두세요",
+      "keyHelp": "암호화되어 저장됩니다. 저장 후에는 마지막 4자만 표시됩니다.",
+      "keyNeededHelp": "공급자나 엔드포인트를 바꾸면 새 키가 필요합니다. 저장된 키는 다른 엔드포인트로 보내지지 않습니다.",
+      "baseUrlHelp": "공급자의 API 주소이며 /chat/completions 앞까지입니다.",
+      "keepHelp": "새 키로 바뀌는 동안 이전 키를 쓰는 호출도 계속 작동합니다.",
+      "keep": {
+        "0": "지금 중지",
+        "1": "1시간",
+        "24": "24시간",
+        "72": "3일",
+        "168": "7일"
+      },
+      "onHelp": "꺼짐: 플랫폼에 이 종류의 키가 없으며 서버 환경 키도 사용하지 않습니다.",
+      "reasonHelp": "사유를 10자 이상 입력하세요.",
+      "test": "테스트",
+      "testing": "테스트 중…",
+      "testOk": "테스트 호출이 성공했습니다.",
+      "save": "저장",
+      "saving": "테스트 후 저장 중…",
+      "saved": "테스트 호출 성공 후 저장했습니다.",
+      "unchanged": "변경된 내용이 없습니다.",
+      "errors": {
+        "invalid": "입력 내용을 확인하고 다시 시도하세요.",
+        "invalid_ai_settings": "입력 내용을 확인하고 다시 시도하세요.",
+        "ai_key_required": "키를 입력하세요. 이 공급자와 엔드포인트에 저장된 키가 없습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "rate_limited": "시도가 너무 많습니다. 1분 후 다시 시도하세요.",
+        "ai_test_invalid_key": "공급자가 이 키를 거부했습니다.",
+        "ai_test_rate_limited": "공급자가 요청을 제한하고 있습니다. 잠시 후 다시 시도하세요.",
+        "ai_test_timeout": "공급자 응답이 너무 오래 걸렸습니다.",
+        "ai_test_network": "공급자에 연결할 수 없습니다.",
+        "ai_test_blocked_url": "서버에서 이 엔드포인트에 연결할 수 없습니다.",
+        "ai_test_invalid_base_url": "엔드포인트가 올바른 https 주소가 아닙니다.",
+        "ai_test_embedding_dimensions": "이 모델은 텍스트마다 1536개의 숫자를 반환하지 않아 지식 베이스에서 사용할 수 없습니다.",
+        "ai_test_ai_disabled": "이 배포에서 AI가 꺼져 있습니다 (AI_ENABLED).",
+        "ai_test_provider_error": "공급자가 오류를 반환했습니다. 모델 이름을 확인하세요.",
+        "ai_test_failed": "테스트 호출이 실패했습니다. 아무것도 저장되지 않았습니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요.",
+        "reindex_confirmation_required": "다시 색인을 확인하려면 모델 이름을 입력하세요."
+      },
+      "reindexTitle": "워크스페이스 {count}개를 다시 색인합니다.",
+      "reindexHelp": "해당 지식을 {model}(으)로 몇 개 문서씩 다시 임베딩합니다. 끝날 때까지 그 워크스페이스의 검색은 키워드를 사용합니다.",
+      "failures": {
+        "title": "Bodhinox AI 실패",
+        "help": "지난 7일 동안 플랫폼 채팅 키로 실패한 답변입니다(키 거부, 잔액 부족, 제공업체 장애). 해당 대화는 담당자에게 넘어갔습니다. 사유 코드만 표시하며 고객 내용은 없습니다.",
+        "none": "없음",
+        "count": "{count}행",
+        "reason": "{code} · 실패 {count}회",
+        "last": "마지막"
+      },
+      "reindexConfirm": "확인하려면 {model}을(를) 입력하세요",
+      "reindexQueued": "저장했습니다. 워크스페이스 {count}개의 다시 색인을 시작했습니다."
+    },
+    "aiUsage": {
+      "title": "AI 사용량과 비용",
+      "intro": "AI가 플랫폼에 든 비용을 워크스페이스, 모델, 날짜별로 보여줍니다. 날짜는 인도 시간 기준입니다. 워크스페이스에는 이 금액이 보이지 않습니다.",
+      "rangeLabel": "기간",
+      "ranges": {
+        "7": "7일",
+        "30": "30일",
+        "90": "90일",
+        "month": "이번 달"
+      },
+      "loadFailed": "AI 사용량을 불러오지 못했습니다.",
+      "emptyTitle": "이 기간에 AI 사용이 없습니다",
+      "emptyBody": "워크스페이스가 AI 답장, 도우미 또는 지식 베이스를 사용하면 비용이 여기에 표시됩니다.",
+      "none": "이 기간에는 없습니다.",
+      "totals": {
+        "cost": "비용",
+        "calls": "AI 호출",
+        "tokens": "토큰",
+        "credits": "사용한 AI 크레딧",
+        "perCredit": "크레딧당 {amount}",
+        "range": "{from}부터 {to}까지"
+      },
+      "unpriced": "{calls}건의 호출은 당시 가격이 없어서, 표시된 비용이 실제보다 적습니다.",
+      "unpricedLink": "빠진 가격 추가",
+      "unpricedRow": "일부 호출에 가격이 없었습니다",
+      "rowFacts": "호출 {calls}건 · 토큰 {tokens}개",
+      "creditsShort": "크레딧 {credits}",
+      "priceMissing": "가격 없음",
+      "kind": {
+        "title": "채팅과 임베딩",
+        "chat": "채팅(답장과 도우미)",
+        "embedding": "임베딩(지식 베이스)"
+      },
+      "keySource": {
+        "title": "결제한 키",
+        "platform": "Bodhinox 키",
+        "workspace": "워크스페이스 자체 키",
+        "unknown": "기록 없음(이전 호출)"
+      },
+      "workspaces": {
+        "title": "워크스페이스별",
+        "help": "크레딧당 비용은 비용을 워크스페이스가 사용한 AI 크레딧으로 나눈 값입니다."
+      },
+      "models": {
+        "title": "모델별"
+      },
+      "days": {
+        "title": "날짜별"
+      },
+      "columns": {
+        "workspace": "워크스페이스",
+        "plan": "요금제",
+        "credits": "크레딧",
+        "tokens": "토큰",
+        "cost": "비용",
+        "perCredit": "크레딧당 비용",
+        "model": "모델",
+        "kind": "종류",
+        "calls": "호출",
+        "day": "날짜"
+      },
+      "csv": "CSV 다운로드",
+      "csvBusy": "준비 중…",
+      "csvFailed": "파일을 다운로드하지 못했습니다. 다시 시도하세요.",
+      "csvRateLimited": "다운로드가 너무 많습니다. 몇 분 후 다시 시도하세요.",
+      "alert": {
+        "title": "일일 비용 알림",
+        "help": "하루 AI 비용이 설정한 금액을 넘은 워크스페이스를 보여줍니다.",
+        "loadFailed": "비용 알림을 불러오지 못했습니다.",
+        "threshold": "하루 {amount} 초과",
+        "off": "꺼짐",
+        "offHelp": "설정된 금액이 없어 표시되는 워크스페이스가 없습니다.",
+        "noneAbove": "이 기간에 금액을 넘은 워크스페이스가 없습니다.",
+        "lastChanged": "마지막 변경: {email}",
+        "window": "기간",
+        "lastDays": "{days, plural, one {오늘} other {최근 #일}}",
+        "amount": "워크스페이스당 하루 금액(미국 달러)",
+        "amountHelp": "예: 25달러는 25",
+        "reason": "사유",
+        "reasonHelp": "사유를 10자 이상 입력하세요.",
+        "save": "저장",
+        "saving": "저장 중…",
+        "turnOff": "끄기",
+        "saved": "저장했습니다.",
+        "unchanged": "변경된 내용이 없습니다.",
+        "errors": {
+          "failed": "실패했습니다. 다시 시도하세요.",
+          "invalid": "0보다 큰 금액과 사유를 입력하세요.",
+          "invalid_ai_cost_alert": "0보다 큰 금액을 입력하세요.",
+          "reason_required": "사유를 10자 이상 입력하세요.",
+          "rate_limited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요."
+        }
+      }
+    },
+    "aiPrices": {
+      "title": "AI 가격",
+      "intro": "각 AI 모델의 비용을 토큰 100만 개당 미국 달러로 보여줍니다. 새 가격은 지금부터의 호출에 적용되며, 이미 한 호출은 기록된 비용을 유지합니다.",
+      "loadFailed": "AI 가격을 불러오지 못했습니다.",
+      "kinds": {
+        "chat": "채팅",
+        "embedding": "임베딩"
+      },
+      "sources": {
+        "manual": "직접 설정",
+        "openrouter": "OpenRouter에서"
+      },
+      "missing": {
+        "title": "가격 없음",
+        "help": "이 모델들은 최근 30일 동안 가격 없이 사용되어 비용이 기록되지 않았습니다. 새 호출이 집계되도록 가격을 설정하세요.",
+        "calls": "호출 {calls}건"
+      },
+      "setPrice": "가격 설정",
+      "table": {
+        "title": "적용 중인 가격",
+        "help": "토큰 100만 개당."
+      },
+      "columns": {
+        "model": "모델",
+        "kind": "종류",
+        "input": "입력",
+        "output": "출력",
+        "since": "적용 시작"
+      },
+      "edit": "편집",
+      "editor": {
+        "title": "가격 설정",
+        "help": "사용량에 표시된 그대로 제공업체와 모델 이름을 입력하세요. 가격은 지금부터 적용됩니다."
+      },
+      "fields": {
+        "provider": "제공업체",
+        "model": "모델",
+        "kind": "종류",
+        "input": "입력 가격(토큰 100만 개당 미국 달러)",
+        "output": "출력 가격(토큰 100만 개당 미국 달러)",
+        "priceHelp": "소수점 6자리까지, 예: 0.15. 임베딩은 출력 가격이 없으니 0을 입력하세요.",
+        "reason": "사유"
+      },
+      "reasonHelp": "사유를 10자 이상 입력하세요.",
+      "save": "가격 저장",
+      "saving": "저장 중…",
+      "saved": "가격을 저장했습니다.",
+      "unchanged": "이미 그 가격입니다.",
+      "errors": {
+        "failed": "실패했습니다. 다시 시도하세요.",
+        "invalid": "제공업체, 모델, 가격, 사유를 확인하세요.",
+        "invalid_ai_price": "제공업체, 모델, 가격을 확인하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "rate_limited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요."
+      }
+    },
+    "nearLimits": {
+      "title": "한도에 가까움",
+      "description": "요금제 한도의 80% 이상을 사용 중인 워크스페이스입니다. 업그레이드를 제안하기 좋은 때입니다.",
+      "empty": "지금 한도에 가까운 워크스페이스가 없습니다.",
+      "loadFailed": "한도에 가까운 워크스페이스를 불러오지 못했습니다.",
+      "usedOf": "{used} / {cap}"
+    },
+    "overviewInsights": {
+      "demoNotCounted": "데모 워크스페이스는 이 수치에 포함되지 않습니다.",
+      "revenue": {
+        "title": "구독 매출",
+        "hint": "워크스페이스가 Bodhinox에 내는 금액입니다. 워크스페이스가 고객에게 판매한 금액은 포함되지 않습니다.",
+        "mrr": "월간 반복 매출",
+        "fromPaid": "{count, plural, =0 {아직 유료 구독이 없습니다} other {유료 구독 #건 기준}}",
+        "unpriced": "{count, plural, other {유료 구독 #건에 가격이 설정되지 않아 포함되지 않았습니다.}}",
+        "setPrices": "가격을 설정하면 매출을 볼 수 있습니다.",
+        "openPlans": "요금제 열기",
+        "newPaid": "신규 유료, 최근 30일",
+        "upgrades": "업그레이드, 최근 30일",
+        "downgrades": "다운그레이드, 최근 30일",
+        "cancellations": "취소, 최근 30일",
+        "loadFailed": "매출을 불러오지 못했습니다."
+      }
+    },
+    "trialExtension": {
+      "title": "체험 기간 연장",
+      "ends": "체험이 {date}에 끝납니다.",
+      "help": "이 워크스페이스에 Bodhinox를 체험할 날짜를 더 줍니다. 새 종료일은 바로 적용되며 두 감사 기록에 모두 남습니다.",
+      "daysLabel": "추가 일수",
+      "plus7": "+7일",
+      "plus14": "+14일",
+      "reason": "사유(10자 이상)",
+      "confirm": "{days}일 연장",
+      "newEnd": "새 종료일: {date}",
+      "saved": "체험이 {date}까지 연장되었습니다.",
+      "errors": {
+        "invalid": "사유를 확인하고 다시 시도하세요.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "invalid_duration": "7일 또는 14일을 선택하세요.",
+        "trial_not_extendable": "이 워크스페이스에는 여기서 연장할 수 있는 체험이 없습니다.",
+        "stale_version": "이 페이지를 연 뒤 체험 종료일이 바뀌었습니다. 페이지를 새로 고친 뒤 다시 시도하세요.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "failed": "체험을 연장하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "notes": {
+      "title": "비공개 메모",
+      "help": "Bodhinox 직원만 이 메모를 봅니다. 워크스페이스에는 보이지 않습니다.",
+      "label": "새 메모",
+      "privacy": "계정에 관한 내용만 쓰세요. 메시지, 연락처 정보나 다른 고객 콘텐츠는 붙여 넣지 마세요.",
+      "count": "{count} / {max}",
+      "add": "메모 추가",
+      "empty": "아직 메모가 없습니다.",
+      "delete": "삭제",
+      "deleteLabel": "{date}에 쓴 내 메모 삭제",
+      "loadFailed": "메모를 불러오지 못했습니다.",
+      "errors": {
+        "invalid": "메모는 2,000자까지 쓸 수 있습니다.",
+        "not_found": "해당 메모가 더 이상 없거나 다른 사람이 쓴 메모입니다.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "failed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "planSummary": {
+      "plain": "{plan} 요금제, 게시된 그대로입니다.",
+      "withChanges": "{plan} 요금제, Bodhinox가 {changes}.",
+      "withChangesUntil": "{plan} 요금제, Bodhinox가 {date}까지 {changes}.",
+      "unlocked": "{count, plural, other {기능 #개 사용 설정}}",
+      "locked": "{count, plural, other {기능 #개 사용 중지}}",
+      "raised": "{count, plural, other {한도 #개 상향}}",
+      "lowered": "{count, plural, other {한도 #개 하향}}"
+    },
+    "tenantExport": {
+      "button": "CSV 내보내기",
+      "busy": "내보내는 중…",
+      "failed": "내보내지 못했습니다. 다시 시도하세요.",
+      "rateLimited": "내보내기가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
+      "truncated": "파일에는 최신 워크스페이스 10,000개가 들어 있습니다. 나머지는 필터를 좁혀 내보내세요."
+    },
+    "supportInbox": {
+      "title": "지원 받은편지함",
+      "description": "회원이 Khaga 지원에서 상담원에게 넘긴 질문입니다. 답변은 회원의 메신저에 표시됩니다.",
+      "filterLabel": "표시",
+      "filters": {
+        "waiting": "대기 중",
+        "open": "진행 중",
+        "resolved": "해결됨",
+        "all": "전체"
+      },
+      "loadFailed": "지원 받은편지함을 불러올 수 없습니다.",
+      "empty": "항목이 없습니다",
+      "emptyBody": "회원이 상담원에게 넘긴 대화가 여기에 표시됩니다.",
+      "listLabel": "지원 대화",
+      "unread": "읽지 않음",
+      "status": {
+        "bot": "Khaga 응대 중",
+        "open": "진행 중",
+        "resolved": "해결됨"
+      },
+      "unknownMember": "이전 회원",
+      "lastAuthor": {
+        "member": "회원이 마지막으로 작성",
+        "khaga": "Khaga가 마지막으로 답변",
+        "staff": "팀이 마지막으로 답변"
+      },
+      "threadLabel": "대화",
+      "pick": "읽을 대화를 선택하세요.",
+      "loading": "불러오는 중…",
+      "reopen": "다시 열기",
+      "resolve": "해결됨으로 표시",
+      "author": {
+        "member": "회원",
+        "khaga": "Khaga",
+        "staff": "팀"
+      },
+      "notice": {
+        "no_answer": "Khaga: 도움말에 없음.",
+        "unavailable": "Khaga: 답변하지 못함(AI 사용 불가 또는 한도 도달).",
+        "handed_off": "회원이 상담원을 요청했습니다."
+      },
+      "annotations": "페이지 메모",
+      "replyLabel": "답변",
+      "replyPlaceholder": "회원에게 보일 답변을 작성하세요…",
+      "send": "답변 보내기",
+      "sent": "답변을 보냈습니다.",
+      "resolvedDone": "해결됨으로 표시했습니다.",
+      "reopenedDone": "다시 열었습니다.",
+      "errors": {
+        "invalid": "답변을 확인하고 다시 시도하세요.",
+        "unknown_conversation": "이 대화는 더 이상 없습니다.",
+        "invalid_support_message": "답변은 1~4,000자여야 합니다.",
+        "invalid_support_status": "허용되지 않는 상태입니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     }
   },
   "Marketing": {
@@ -17861,6 +18833,7 @@
       }
     },
     "pricing": {
+      "compareTitle": "요금제 비교",
       "title": "요금",
       "subtitle": "모든 규모의 팀을 위한 간단한 요금제.",
       "perMonth": "월",
@@ -17870,7 +18843,9 @@
       "contactTitle": "문의하기",
       "contactBody": "온라인 요금제는 아직 제공되지 않습니다. 계정을 만들어 시작하고 비즈니스에 맞는 요금제를 문의하세요.",
       "contactCta": "계정 만들기",
-      "limitsNote": "<link>요금제와 한도 작동 방식</link>을 읽어 보세요."
+      "limitsNote": "<link>요금제와 한도 작동 방식</link>을 읽어 보세요.",
+      "quarterly": "또는 분기 {price}",
+      "save": "{percent}% 절약"
     },
     "help": {
       "title": "도움말",
@@ -18027,7 +19002,10 @@
       "inactive": "꺼짐",
       "saved": "기본 답장을 업데이트했습니다.",
       "saveFailed": "기본 답장을 저장하지 못했습니다. 다시 시도하세요.",
-      "adminOnly": "관리자만 기본 답장을 변경할 수 있습니다."
+      "adminOnly": "관리자만 기본 답장을 변경할 수 있습니다.",
+      "forAccount": "답장 대상",
+      "allAccounts": "모든 계정 (자체 답장이 없는 계정에 사용)",
+      "usesFallback": "이 계정은 모든 계정용 답장을 사용합니다."
     },
     "quickAutomations": {
       "title": "빠른 자동화",
@@ -19362,7 +20340,8 @@
       "setup": "설정",
       "learnings": "학습",
       "usage": "사용량",
-      "activity": "활동"
+      "activity": "활동",
+      "channels": "채널"
     },
     "common": {
       "cancel": "취소",
@@ -19413,7 +20392,7 @@
       "handled": "처리한 대화",
       "solved": "사람 없이 해결",
       "newLabel": "신규",
-      "noChats": "아직 대화 없음",
+      "noChats": "아직 대화 없음",
       "test": "에이전트 테스트",
       "edit": "편집",
       "more": "{name} 더 보기",
@@ -19439,6 +20418,8 @@
         "loadFailed": "에이전트를 불러오지 못했습니다."
       },
       "errors": {
+        "not_configured": "먼저 설정에서 모델을 추가하세요.",
+        "account_disconnected": "이 번호 또는 계정은 연결이 끊겼습니다. 먼저 다시 연결하세요.",
         "forbidden": "관리자만 에이전트를 변경할 수 있습니다.",
         "invalid_input": "에이전트 정보를 확인하고 다시 시도하세요.",
         "not_found": "이 에이전트는 더 이상 없습니다.",
@@ -19446,7 +20427,8 @@
         "limit_reached": "워크스페이스에는 에이전트를 최대 20개까지 둘 수 있습니다.",
         "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요."
       },
-      "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다."
+      "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다.",
+      "count": "{channel} {total}개 중 {on}개"
     },
     "editor": {
       "newTitle": "새 에이전트",
@@ -19510,11 +20492,6 @@
       "from": "출처: {source}",
       "typing": "에이전트가 입력 중입니다",
       "handoverReply": "도와드릴 수 있는 팀원을 연결해 드릴게요. 곧 여기에서 답변드립니다.",
-      "handoff": {
-        "keyword": "사람에게 인계됨: 고객이 인계 단어를 사용했습니다",
-        "turns": "답장 한도에 도달해 사람에게 인계됨",
-        "unsure": "사람에게 인계됨: 에이전트가 확신하지 못했습니다"
-      },
       "starters": {
         "sales1": "연간 요금제는 얼마인가요?",
         "sales2": "데모를 받을 수 있나요?",
@@ -19640,7 +20617,7 @@
         "namePlaceholder": "고객센터",
         "nameHint": "선택 사항입니다. 비워 두면 사이트 이름을 사용합니다.",
         "file": "파일 선택",
-        "fileHint": "PDF, Word, 텍스트 또는 Markdown, 최대 10MB",
+        "fileHint": "PDF, Word, 텍스트 또는 Markdown. 최대 파일 크기는 요금제에 따라 다릅니다.",
         "question": "질문",
         "questionPlaceholder": "일요일에도 배송하나요?",
         "answer": "답변",
@@ -19654,7 +20631,7 @@
           "pageLimit": "1에서 500 사이의 페이지 수를 입력하세요.",
           "file": "업로드할 파일을 선택하세요.",
           "fileType": "PDF, Word, 텍스트 또는 Markdown 파일을 사용하세요.",
-          "fileSize": "이 파일은 10MB보다 큽니다.",
+          "fileSize": "이 파일은 50MB보다 큽니다.",
           "question": "질문을 입력하세요.",
           "answer": "답변을 입력하세요.",
           "title": "텍스트 제목을 입력하세요.",
@@ -19668,7 +20645,10 @@
         "pages": "{count, plural, other {#페이지}}",
         "noPreview": "이 소스는 텍스트 미리보기가 없습니다. 동기화되면 검색에 사용됩니다.",
         "close": "닫기"
-      }
+      },
+      "moreActions": "더 보기",
+      "reindexAll": "모두 다시 색인",
+      "reindexStarted": "다시 색인을 시작했습니다. 완료되는 대로 목록의 소스가 업데이트됩니다."
     },
     "features": {
       "title": "어시스턴트 기능",
@@ -19886,7 +20866,65 @@
       "replaced": "답장을 번역했습니다. 확인한 뒤 보내세요.",
       "failed": "번역하지 못했습니다. 다시 시도하세요."
     },
-    "activityLog": "활동 기록"
+    "activityLog": "활동 기록",
+    "where": {
+      "title": "AI가 답변하는 곳",
+      "intro": "WhatsApp 번호와 Instagram 계정마다 AI를 켜거나 끄고, 그곳에서 답변할 에이전트를 고르세요.",
+      "agentTitle": "이 에이전트가 답변하는 곳",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "연결된 WhatsApp 번호가 없습니다.",
+      "noInstagram": "연결된 Instagram 계정이 없습니다.",
+      "connect": "연결",
+      "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다.",
+      "seePlans": "요금제 보기",
+      "defaultNote": "나중에 연결하는 번호와 계정은 기본적으로 답변됩니다.",
+      "agentDefaultNote": "나중에 연결하는 번호와 계정은 이 에이전트가 답변합니다.",
+      "pickAgent": "{name}에서 답변하는 에이전트",
+      "toggle": "{name}에서 AI 답변",
+      "needsPage": "여기서 메시지를 받으려면 Instagram에 연결된 Facebook 페이지가 필요할 수 있습니다.",
+      "needsPageLink": "채널 설정 열기",
+      "openSetup": "설정 열기",
+      "saved": "저장했습니다.",
+      "failed": "저장하지 못했습니다. 다시 시도하세요.",
+      "loadFailed": "AI가 답변하는 곳을 불러오지 못했습니다.",
+      "newAgentHint": "에이전트를 만든 뒤 답변할 번호와 계정을 정확히 고르세요.",
+      "blocked": {
+        "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
+        "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
+        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
+        "paused": "워크스페이스 전체에서 AI가 일시 중지되었습니다."
+      },
+      "state": {
+        "on": "{agent}이(가) 여기서 AI로 답변합니다",
+        "onMore": "{agent}이(가) 여기서 답변하며, 시간대별로 {count}개 더 있습니다",
+        "off": "꺼짐: 메시지는 팀에게 갑니다",
+        "noAgent": "켜져 있지만 에이전트가 에이전트 탭에서 꺼져 있습니다",
+        "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요",
+        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다",
+        "paused": "일시 중지: 워크스페이스 전체에서 AI가 꺼져 있습니다",
+        "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다",
+        "disconnected": "연결 끊김. 다시 연결해야 사용할 수 있습니다.",
+        "agentOn": "이 에이전트가 여기서 답변합니다",
+        "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
+        "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
+        "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+      }
+    },
+    "master": {
+      "line": "고객에게 AI 답변: {state}",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "hintOn": "채널 탭에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
+      "hintOff": "일시 중지: 메시지는 팀에게 갑니다.",
+      "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요.",
+      "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
+      "openSetup": "설정 열기",
+      "toastOn": "AI가 고객에게 답변하고 있습니다.",
+      "toastOff": "AI가 일시 중지되었습니다.",
+      "failed": "AI 스위치를 바꾸지 못했습니다. 다시 시도하세요."
+    },
+    "setupHelpers": "도우미"
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -19911,7 +20949,7 @@
       "adminsOnly": "관리자와 소유자만 이 설정을 변경할 수 있습니다.",
       "name": "워크스페이스 이름",
       "nameHint": "팀원에게 표시되는 이름",
-      "timezoneHint": "근무 시간과 보고서에 사용됩니다",
+      "timezoneHint": "이 워크스페이스의 모든 날짜와 시간에 사용됩니다: 받은편지함, 예약, 캠페인, 자동화, 보고서",
       "language": "기본 언어",
       "languageHint": "직접 언어를 고르지 않은 멤버에게 적용",
       "languageUnset": "설정 안 함 (앱 기본값)",
@@ -20570,7 +21608,9 @@
       "booking-settings": "예약 설정",
       "needs-review": "검토 필요",
       "reply-target": "응답 시간 목표",
-      "consent-keywords": "수신 거부 키워드"
+      "consent-keywords": "수신 거부 키워드",
+      "ai-channels": "AI가 답변하는 곳",
+      "ai-activity": "AI 활동"
     }
   },
   "Workspaces": {
@@ -20630,5 +21670,164 @@
       "offHours": "영업시간 외 응답",
       "offHoursHint": "영업시간 외에 도착한 메시지에 응답합니다."
     }
+  },
+  "TimeZonePicker": {
+    "search": "시간대 검색",
+    "results": "시간대",
+    "empty": "일치하는 시간대가 없습니다",
+    "now": "현재 현지 시간: {time}",
+    "inZone": "시간은 워크스페이스 시간({zone}) 기준입니다"
+  },
+  "AiConfidence": {
+    "label": "AI는 언제 답해야 하나요?",
+    "choices": {
+      "answer_more": "더 많이 답하기",
+      "balanced": "균형",
+      "only_when_sure": "확실할 때만"
+    },
+    "hints": {
+      "answer_more": "쓸 만한 내용을 찾으면 답합니다. 상담원 전환이 가장 적습니다.",
+      "balanced": "지식이 답변을 어느 정도 뒷받침할 때 답합니다.",
+      "only_when_sure": "지식이 답변을 분명히 뒷받침할 때만 답합니다. 더 많은 채팅이 사람에게 넘어갑니다."
+    },
+    "outcome": {
+      "wouldSend": "고객에게 보냄",
+      "lowScore": "사람에게 넘김: 답변이 지식으로 충분히 뒷받침되지 않음",
+      "keyword": "사람에게 넘김: 고객이 전환 단어를 사용함",
+      "turns": "사람에게 넘김: AI 답장 한도에 도달함",
+      "noKnowledge": "사람에게 넘김: 지식에서 맞는 내용이 없음",
+      "noAnswer": "사람에게 넘김: AI가 답을 알지 못함",
+      "modelAsked": "사람에게 넘김: AI가 사람을 요청함",
+      "empty": "사람에게 넘김: AI가 빈 답장을 작성함",
+      "unsure": "사람에게 넘김: AI가 확신하지 못함"
+    }
+  },
+  "AnnouncementBanner": {
+    "label": "Bodhinox 공지",
+    "learnMore": "자세히 보기",
+    "newTab": "(새 탭에서 열림)",
+    "dismiss": "공지 닫기"
+  },
+  "AiUsage": {
+    "title": "이번 달 사용량",
+    "description": "이번 달 워크스페이스에서 사용한 AI 크레딧과 토큰입니다.",
+    "period": "이번 달 현재까지. {date}에 초기화됩니다.",
+    "download": "CSV 다운로드",
+    "loadFailed": "AI 사용량을 불러오지 못했습니다.",
+    "key": {
+      "platform": "Bodhinox AI (요금제에 포함)",
+      "workspace": "내 제공업체 키 (크레딧 사용 안 함)",
+      "none": "AI가 아직 설정되지 않았습니다"
+    },
+    "keyHint": {
+      "platform": "답장은 Bodhinox의 AI 계정으로 작성됩니다.",
+      "workspace": "답장은 내 제공업체 계정으로 작성되며, 비용은 제공업체가 청구합니다.",
+      "none": "고객에게 답하려면 설정에서 AI를 설정하세요."
+    },
+    "credits": "AI 크레딧",
+    "tokens": "AI 토큰",
+    "ofLimit": "/ {limit}",
+    "unlimited": "제한 없음",
+    "creditsPlan": "요금제에 매월 {plan} 크레딧이 포함됩니다.",
+    "creditsPlanPacks": "요금제에 매월 {plan} 크레딧, 크레딧 팩에서 {packs} 크레딧이 추가됩니다.",
+    "tokensHint": "지식 색인은 토큰에 포함되지 않습니다.",
+    "empty": "이번 달 AI 사용 내역이 아직 없습니다.",
+    "emptyHint": "AI가 답장하고, 팀을 돕고, 지식을 색인하면 여기에 표시됩니다.",
+    "byFeature": "기능별",
+    "byFeatureHint": "지식 색인은 요금제에 포함되며 크레딧을 사용하지 않습니다.",
+    "features": {
+      "replies": "고객 답장",
+      "helpers": "팀 도우미",
+      "knowledge": "지식 색인 및 검색"
+    },
+    "callsTokens": "토큰 {tokens}개 · {count, plural, other {#회 호출}}",
+    "byDay": "일별",
+    "chartTokens": "AI 토큰",
+    "chartKnowledge": "지식 색인",
+    "byModel": "모델별"
+  },
+  "KhagaSupport": {
+    "title": "Khaga 지원",
+    "open": "Khaga 지원",
+    "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
+    "close": "닫기",
+    "tabsLabel": "Khaga 지원",
+    "tabs": {
+      "home": "홈",
+      "messages": "메시지"
+    },
+    "status": {
+      "withKhaga": "Khaga",
+      "withTeam": "팀이 확인 중",
+      "resolved": "해결됨"
+    },
+    "unread": "새 답변",
+    "notice": {
+      "no_answer": "Bodhinox 도움말에서 찾지 못했어요. “상담원과 대화”를 누르면 팀이 도와드려요.",
+      "unavailable": "지금은 답변할 수 없어요. 아래 도움말을 참고하거나 “상담원과 대화”를 누르세요.",
+      "handed_off": "이 대화를 Bodhinox 팀에 전달했어요. 팀이 보통 영업일 기준 하루 안에 여기로 답변해요."
+    },
+    "greeting": "안녕하세요, {name}님 👋",
+    "greetingAnonymous": "안녕하세요 👋",
+    "headline": "무엇을 도와드릴까요?",
+    "recent": "최근 메시지",
+    "ask": "질문하기",
+    "askHint": "Khaga AI가 먼저 답하고, 팀도 도와드려요",
+    "searchLabel": "도움말 검색",
+    "searchPlaceholder": "도움말 검색",
+    "searchFailed": "지금은 검색할 수 없습니다. 다시 시도하세요.",
+    "searchEmpty": "일치하는 도움말이 없습니다. 다른 단어로 찾거나 질문하세요.",
+    "annotate": "이 페이지에 메모하기",
+    "annotateHint": "페이지에서 아무 곳이나 클릭해 메모를 붙이세요.",
+    "notes": "{count, plural, other {메모 #개}}",
+    "clearAll": "모두 지우기",
+    "thisPage": "이 페이지",
+    "remove": "메모 삭제",
+    "copy": "보고서 복사",
+    "copied": "복사됨",
+    "copyFailed": "보고서를 복사할 수 없습니다.",
+    "sendNotes": "지원팀에 보내기",
+    "reportHeading": "Khaga 지원 보고서",
+    "loadFailed": "불러올 수 없습니다. 연결을 확인하세요.",
+    "retry": "다시 시도",
+    "loading": "불러오는 중…",
+    "noMessages": "아직 메시지가 없습니다",
+    "noMessagesHint": "Khaga와 팀에게 한 질문이 여기에 표시됩니다.",
+    "author": {
+      "member": "나",
+      "khaga": "Khaga",
+      "staff": "Bodhinox 팀"
+    },
+    "attachedNotes": "{count, plural, other {페이지 메모 #개 첨부됨}}",
+    "articles": "도움말",
+    "back": "뒤로",
+    "newConversation": "새 질문",
+    "teamReplies": "Bodhinox 팀이 여기에 답변합니다",
+    "khagaReplies": "Khaga AI가 Bodhinox 도움말로 답변합니다",
+    "resolve": "해결됨으로 표시",
+    "intro": "안녕하세요, Khaga예요. Bodhinox 사용법을 무엇이든 물어보세요. 제가 못 도우면 팀이 도와드려요.",
+    "thinking": "Khaga가 도움말을 찾는 중…",
+    "handoff": "상담원과 대화",
+    "resolvedHint": "해결되었습니다. 다시 쓰면 대화가 다시 열립니다.",
+    "sendFailed": "메시지가 전송되지 않았습니다. 다시 보내세요.",
+    "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
+    "attachNotes": "{count, plural, other {페이지 메모 #개 첨부}}",
+    "placeholderKhaga": "Khaga에게 질문하기…",
+    "placeholderTeam": "팀에게 메시지 쓰기…",
+    "messageLabel": "메시지",
+    "send": "보내기",
+    "teammateThread": "팀원이 시작한 대화입니다. 시작한 사람만 답할 수 있습니다.",
+    "help": "도움말",
+    "stillNeedHelp": "도움이 더 필요하신가요? 질문하기",
+    "removeHint": "클릭하여 삭제",
+    "removeNumbered": "메모 {number} 삭제",
+    "notePlaceholder": "여기서 무엇이 문제인가요?",
+    "noteLabel": "메모",
+    "writing": "무엇이 문제인지 적어 주세요",
+    "pickHint": "아무 곳이나 클릭해 메모 추가",
+    "full": "메모가 최대 개수입니다. 먼저 보내거나 지우세요.",
+    "done": "완료",
+    "cancel": "취소",
+    "save": "메모 저장"
   }
 }

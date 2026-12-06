@@ -24,6 +24,26 @@ process.env.SMTP_URL = `smtp://127.0.0.1:${process.env.E2E_SMTP_PORT || '3125'}`
 process.env.AUTH_EMAIL_FROM = 'e2e@example.invalid';
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
+// Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real
+// provider: the platform chat settings come from these variables (the test database has no
+// console row). The key is a test-only placeholder the stub ignores.
+const aiPort = Number(process.env.E2E_AI_PORT || 3126);
+process.env.PLATFORM_AI_CHAT_PROVIDER = 'openai_compatible';
+process.env.PLATFORM_AI_CHAT_BASE_URL = `http://127.0.0.1:${aiPort}/v1`;
+process.env.PLATFORM_AI_CHAT_MODEL = 'e2e-managed-model';
+process.env.PLATFORM_AI_CHAT_KEY = 'e2e-only-platform-chat-key';
+process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS = '127.0.0.1';
+require('node:http').createServer((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    const ok = req.method === 'POST' && req.url === '/v1/chat/completions';
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json' });
+    res.end(ok ? JSON.stringify({
+      choices: [{ message: { role: 'assistant', content: 'Hello from Bodhinox AI (e2e stub).' } }],
+      usage: { prompt_tokens: 40, completion_tokens: 8, total_tokens: 48 },
+    }) : '{}');
+  });
+}).listen(aiPort, '127.0.0.1');
 for (const key of ['DATABASE_URL', 'AUTH_DATABASE_URL', 'WORKER_DATABASE_URL']) {
   const name = (() => { try { return new URL(process.env[key]).pathname; } catch { return ''; } })();
   if (!/test/i.test(name)) {

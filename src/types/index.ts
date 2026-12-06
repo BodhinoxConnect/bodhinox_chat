@@ -77,6 +77,11 @@ export interface AccountMember {
   joined_at: string;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
+  /**
+   * Present for admins only: the member's channel list (per-channel team access),
+   * or null for every channel. Empty lists mean no channels.
+   */
+  channels?: { whatsapp: string[]; instagram: string[] } | null;
 }
 
 export interface Contact {
@@ -630,6 +635,8 @@ export interface MessageTemplate {
   lto?: LimitedTimeOffer;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
+  /** The WABA the template was submitted to or synced from; null for a local draft or a template from before multi-number. */
+  waba_id?: string | null;
   rejection_reason?: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED';
   submission_error?: string;

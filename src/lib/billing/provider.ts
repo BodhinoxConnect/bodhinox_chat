@@ -12,7 +12,7 @@
 import type { SubscriptionStatus } from './entitlements-catalogue';
 
 export type BillingProviderName = 'razorpay';
-export type BillingInterval = 'month' | 'year';
+export type BillingInterval = 'month' | 'quarter' | 'year';
 
 export type ProviderRejectReason = 'auth' | 'invalid_request' | 'not_found' | 'rate_limited' | 'conflict';
 export type ProviderResult<T> =
@@ -67,6 +67,8 @@ export interface CreateSubscriptionArgs {
   customerId: string;
   /** Delays the first charge by this many days (the mandate is still authorised now). */
   trialDays?: number;
+  /** The first charge at this moment (must be in the future). Wins over trialDays. */
+  startAt?: Date;
   /** Billing cycles before the subscription completes (Razorpay requires one). Default 120. */
   totalCount?: number;
   /** Must include a unique intent id (e.g. { account_id, intent_id }) so an unknown outcome can be found with findSubscription. */

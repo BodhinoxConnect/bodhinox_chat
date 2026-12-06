@@ -164,7 +164,7 @@ export function SegmentsTab() {
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();
       }
       case 'created_at':
-        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00`, locale)}`;
+        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'opted_out':
       case 'blocked':
         return `${fieldLabel}: ${c.value ? ts('yes') : ts('no')}`;
@@ -186,7 +186,7 @@ export function SegmentsTab() {
       case 'shop_spend':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.value.toLocaleString(locale)}`;
       case 'shop_order_date':
-        return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00`, locale)}`;
+        return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'shop_bought':
         return `${ts(`ops.${c.op}`)} ${c.productId ? ts('shopProductOne') : ts('shopCategoryOne')}`;
       case 'instagram_subscription':

@@ -7,7 +7,8 @@
  *   public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
- *   (`default_reply`): how often per person;
+ *   (`default_reply`): how often per person; on Instagram the default reply
+ *   can be one account's own (2+ accounts);
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
  * Every list is capped as the author types (ig-trigger-config.ts).
@@ -81,13 +82,23 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
 
 const MessageAccessNote = () => <p className={help}>{useTranslations("Flows.triggers")("needsMessageAccess")}</p>;
 
-export function DefaultReplyTriggerFields({ config, onChange }: Props) {
+export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props & { instagram: boolean }) {
   const t = useTranslations("Flows.triggers.defaultReply");
+  const accounts = useInstagramAccounts();
+  const showAccount = instagram && (accounts.length > 1 || typeof config.instagram_account_id === "string");
   return (
     <div className="space-y-3 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
-      <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+      {showAccount ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
+          <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+        </div>
+      ) : (
+        <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+      )}
       <p className={help}>{t("oneOnly")}</p>
+      {showAccount && <p className={help}>{t("accountHelp")}</p>}
     </div>
   );
 }

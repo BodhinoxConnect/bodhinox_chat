@@ -14,7 +14,8 @@ import { cn } from '@/lib/utils';
 import type { PlatformAuditRow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import {
-  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, Initials, keyLabel, TableSkeleton, Td, Th, Tr,
+  ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleTable, DetailsRow, Initials, keyLabel, TableSkeleton, Td, Th, Tr, useDetailValue,
+  widestHide, type DetailItem,
 } from '../../_components/console-ui';
 
 export default function PlatformAuditPage() {
@@ -25,12 +26,12 @@ export default function PlatformAuditPage() {
   );
 }
 
-/** A row's detail as label/value pairs (nested objects flattened, arrays joined). */
-function detailPairs(detail: Record<string, unknown>): [string, string][] {
-  const flat = (prefix: string, value: unknown): [string, string][] =>
+/** A row's detail as key/value pairs (nested objects flattened; values formatted by useDetailValue). */
+function detailPairs(detail: Record<string, unknown>): [string, unknown][] {
+  const flat = (prefix: string, value: unknown): [string, unknown][] =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
       ? Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => flat(prefix ? `${prefix}.${k}` : k, v))
-      : [[prefix, Array.isArray(value) ? value.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : String(value)]];
+      : [[prefix, value]];
   return flat('', detail ?? {});
 }
 
@@ -63,13 +64,14 @@ function AuditTrail() {
   }, [load]);
 
   const actionLabel = (action: string) => (t.has(`actions.${action}`) ? t(`actions.${action}`) : keyLabel(action));
+  const detailValue = useDetailValue();
 
   return (
     <div className="flex flex-col gap-6">
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={false}>
         {accountId && (
           <Link href="/platform/audit" className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-9 gap-1.5' })}>
-            <span>{t('filteredTo', { id: accountId.slice(0, 8) })}</span>
+            <span>{t('filteredTo', { id: rows?.find((r) => r.accountName)?.accountName ?? accountId.slice(0, 8) })}</span>
             <X className="size-3.5" aria-hidden />
             <span className="sr-only">{t('showAll')}</span>
           </Link>
@@ -94,9 +96,17 @@ function AuditTrail() {
             {rows.map((row) => {
               const open = expanded === row.id;
               const pairs = detailPairs(row.detail);
+              const workspace = row.targetAccountId ? (
+                <Link href={`/platform/tenants/${row.targetAccountId}`} title={row.targetAccountId}
+                  className={cn('text-foreground hover:underline', row.accountName ? 'line-clamp-1 max-w-[14rem]' : 'font-mono text-xs')}>
+                  {row.accountName ?? row.targetAccountId.slice(0, 8)}
+                </Link>
+              ) : <span className="text-muted-foreground">-</span>;
+              // Narrow tables hide the workspace column; show it under the row instead (the open detail already has it).
+              const details: DetailItem[] = open || !row.targetAccountId ? [] : [[t('columns.workspace'), workspace, '4xl']];
               return (
                 <Fragment key={row.id}>
-                  <Tr onOpen={() => setExpanded(open ? null : row.id)} className={open ? 'bg-card-2/60' : undefined}>
+                  <Tr onOpen={() => setExpanded(open ? null : row.id)} className={open ? 'bg-card-2/60' : undefined} joined={widestHide(details)}>
                     <Td className="max-w-[20rem]">
                       <div className="text-foreground truncate font-medium" title={row.action}>{actionLabel(row.action)}</div>
                       <div className="text-muted-foreground truncate text-xs @2xl:hidden">{row.adminEmail}</div>
@@ -107,13 +117,7 @@ function AuditTrail() {
                         <span className="truncate" title={row.adminEmail}>{row.adminEmail}</span>
                       </span>
                     </Td>
-                    <Td hide="4xl">
-                      {row.targetAccountId ? (
-                        <Link href={`/platform/tenants/${row.targetAccountId}`} className="text-foreground font-mono text-xs hover:underline" title={row.targetAccountId}>
-                          {row.targetAccountId.slice(0, 8)}
-                        </Link>
-                      ) : <span className="text-muted-foreground">-</span>}
-                    </Td>
+                    <Td hide="4xl">{workspace}</Td>
                     <Td hide="5xl" className="text-muted-foreground max-w-[22rem]"><span className="line-clamp-1" title={row.reason ?? undefined}>{row.reason ?? '-'}</span></Td>
                     <Td className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={row.createdAt} time /></Td>
                     <Td className="w-12 pl-0">
@@ -123,6 +127,7 @@ function AuditTrail() {
                       </Button>
                     </Td>
                   </Tr>
+                  <DetailsRow colSpan={6} items={details} />
                   {open && (
                     <tr>
                       <td colSpan={6} className="bg-card-2/60 border-border border-b px-5 py-4">
@@ -130,14 +135,21 @@ function AuditTrail() {
                           <div className="min-w-0"><dt className="text-footnote text-muted-foreground">{t('columns.admin')}</dt><dd className="break-all">{row.adminEmail}</dd></div>
                           <div className="min-w-0">
                             <dt className="text-footnote text-muted-foreground">{t('columns.workspace')}</dt>
-                            <dd className="font-mono text-xs break-all">{row.targetAccountId ?? '-'}</dd>
+                            <dd className="break-all">
+                              {row.targetAccountId ? (
+                                <Link href={`/platform/tenants/${row.targetAccountId}`} className="text-foreground hover:underline">
+                                  {row.accountName ?? t('deletedWorkspace')}
+                                  <span className="text-muted-foreground block font-mono text-xs">{row.targetAccountId}</span>
+                                </Link>
+                              ) : '-'}
+                            </dd>
                           </div>
                           {row.targetRef && <div className="min-w-0"><dt className="text-footnote text-muted-foreground">{t('target')}</dt><dd className="font-mono text-xs break-all">{row.targetRef}</dd></div>}
                           <div className="min-w-0 sm:col-span-2 lg:col-span-3"><dt className="text-footnote text-muted-foreground">{t('columns.reason')}</dt><dd className="break-words">{row.reason ?? '-'}</dd></div>
                           {pairs.map(([k, v]) => (
                             <div key={k} className="min-w-0">
                               <dt className="text-footnote text-muted-foreground" title={k}>{keyLabel(k)}</dt>
-                              <dd className="font-mono text-xs break-all">{v}</dd>
+                              <dd className="break-words">{detailValue(k, v)}</dd>
                             </div>
                           ))}
                         </dl>

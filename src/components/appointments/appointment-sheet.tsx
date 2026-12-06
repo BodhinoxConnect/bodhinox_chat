@@ -29,7 +29,7 @@ import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import { SlotSelector } from './slot-selector';
 import {
-  apiRequest, dueAtFromDay, formatDateTime, formatTime, useFailureText, type Abilities, type AppointmentConfig, type ApiFailure,
+  apiRequest, canBook, dueAtFromDay, formatDateTime, formatTime, useFailureText, type Abilities, type AppointmentConfig, type ApiFailure,
 } from './shared';
 
 export interface AppointmentDetailDto {
@@ -303,7 +303,7 @@ export function AppointmentSheet({
 
               {abilities.manage && a.status === 'confirmed' && mode === 'view' && (
                 <div className="flex flex-wrap gap-2">
-                  {!started && <Button type="button" size="sm" variant="outline" onClick={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}>{t('sheet.reschedule')}</Button>}
+                  {!started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}>{t('sheet.reschedule')}</Button>}
                   <Button type="button" size="sm" variant="outline" onClick={() => setMode('cancel')}>{t('sheet.cancel')}</Button>
                   {started && (<>
                     <Button type="button" size="sm" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'completed', expected_version: a.version, note: note || null })}>{t('sheet.markCompleted')}</Button>

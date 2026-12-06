@@ -86,6 +86,8 @@ export interface TemplateEditorDialogProps {
   draftId: string | null;
   /** Refetch the list; resolves to the fresh rows. */
   onRefresh: () => Promise<MessageTemplate[]>;
+  /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
+  whatsappConfigId?: string | null;
 }
 
 /**
@@ -102,6 +104,7 @@ export function TemplateEditorDialog({
   editingId,
   draftId: initialDraftId,
   onRefresh,
+  whatsappConfigId = null,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -253,7 +256,11 @@ export function TemplateEditorDialog({
       const res = await authFetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, ...(!isEdit && draftId ? { id: draftId } : {}) }),
+        body: JSON.stringify({
+          ...payload,
+          ...(!isEdit && draftId ? { id: draftId } : {}),
+          ...(!isEdit && whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

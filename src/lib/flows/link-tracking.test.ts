@@ -5,14 +5,25 @@
 // link-tracking.integration.test.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ dryRun: false, writes: 0 }));
+// The transaction is faked: `stored` is the token row an insert (or an earlier attempt) leaves behind.
+const h = vi.hoisted(() => ({ dryRun: false, writes: 0, inserts: 0, tracking: true, stored: [] as { token: string }[] }));
 vi.mock('@/lib/runtime/dry-run-guard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/runtime/dry-run-guard')>()),
   isDryRun: () => h.dryRun,
 }));
 vi.mock('@/lib/db/tenant', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/db/tenant')>()),
-  withTenant: async () => { h.writes++; return [{ token: 'a'.repeat(32) }]; },
+  withTenant: async (_scope: unknown, work: (tx: unknown) => unknown) => {
+    h.writes++;
+    return work({
+      $executeRaw: async () => { h.inserts++; h.stored = [{ token: 'a'.repeat(32) }]; return 1; },
+      $queryRaw: async () => h.stored,
+    });
+  },
+}));
+vi.mock('@/lib/billing/entitlements', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/billing/entitlements')>()),
+  getEntitlements: async () => ({ features: { click_tracking: h.tracking } }),
 }));
 vi.mock('@/lib/db/prisma', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/db/prisma')>()),
@@ -29,7 +40,7 @@ const run: TrackedLinkRun = {
   conversation_id: null,
 };
 
-afterEach(() => { h.dryRun = false; h.writes = 0; vi.unstubAllEnvs(); });
+afterEach(() => { h.dryRun = false; h.writes = 0; h.inserts = 0; h.tracking = true; h.stored = []; vi.unstubAllEnvs(); });
 
 describe('clickThroughRate', () => {
   it('is runs with a click over runs sent a tracked link, as a whole percent', () => {
@@ -84,6 +95,20 @@ describe('trackedUrl', () => {
     expect(await trackedUrl(run, '', 'button:0', 'https://shop.example/')).toBe('https://shop.example/');
     expect(await trackedUrl(run, 'card', 'x'.repeat(201), 'https://shop.example/')).toBe('https://shop.example/');
     expect(h.writes).toBe(0);
+  });
+
+  it('sends the original link untracked, creating no token, when the plan lacks click tracking', async () => {
+    h.tracking = false;
+    expect(await trackedUrl(run, 'card', 'button:0', 'https://shop.example/')).toBe('https://shop.example/');
+    expect(h.inserts).toBe(0);
+  });
+
+  it('reuses an earlier attempt\'s token on a retry after the plan lost click tracking, so the message is the same', async () => {
+    vi.stubEnv('APP_URL', 'https://app.example.test');
+    h.tracking = false;
+    h.stored = [{ token: 'b'.repeat(32) }];
+    expect(await trackedUrl(run, 'card', 'button:0', 'https://shop.example/')).toMatch(/\/r\/b{32}$/);
+    expect(h.inserts).toBe(0);
   });
 });
 

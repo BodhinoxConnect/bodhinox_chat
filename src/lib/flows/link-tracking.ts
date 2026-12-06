@@ -20,6 +20,7 @@
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { appOrigin } from '@/lib/broadcasts/tracking';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markCommentFunnelStepTx } from '@/lib/instagram/comment-funnel';
@@ -58,19 +59,23 @@ const validKey = (value: string) => typeof value === 'string' && value.length >=
  * The URL to send for a button. Returns the tracked `/r/<token>` link, reusing
  * the token of an earlier attempt of the same run, step and slot. Returns `url`
  * unchanged (untracked) for a destination that is not a valid http(s) URL, for
- * malformed run fields, and inside a flow dry run (which may not write).
+ * malformed run fields, inside a flow dry run (which may not write), and when
+ * the plan lacks click_tracking (the button still opens the page; only an
+ * earlier attempt's token is reused, so a retry sends the same message).
  */
 export async function trackedUrl(run: TrackedLinkRun, nodeKey: string, slot: string, url: string): Promise<string> {
   if (isDryRun() || !validFlowLinkUrl(url) || !validKey(nodeKey) || !validKey(slot)) return url;
   if (!UUID.test(run.account_id) || !UUID.test(run.id) || !UUID.test(run.flow_id)) return url;
   const token = randomBytes(16).toString('hex');
   const rows = await withTenant({ accountId: run.account_id, role: 'owner' }, async (tx) => {
+    const existing = () => tx.$queryRaw<{ token: string }[]>`SELECT token FROM flow_tracked_links
+      WHERE account_id=${run.account_id}::uuid AND flow_run_id=${run.id}::uuid AND node_key=${nodeKey} AND slot=${slot}`;
+    if (!(await getEntitlements(tx, run.account_id)).features.click_tracking) return existing();
     await tx.$executeRaw`INSERT INTO flow_tracked_links(account_id,token,flow_id,flow_run_id,node_key,slot,contact_id,conversation_id,url)
       VALUES(${run.account_id}::uuid,${token},${run.flow_id}::uuid,${run.id}::uuid,${nodeKey},${slot},
         ${run.contact_id ?? null}::uuid,${run.conversation_id ?? null}::uuid,${url})
       ON CONFLICT (account_id, flow_run_id, node_key, slot) DO NOTHING`;
-    return tx.$queryRaw<{ token: string }[]>`SELECT token FROM flow_tracked_links
-      WHERE account_id=${run.account_id}::uuid AND flow_run_id=${run.id}::uuid AND node_key=${nodeKey} AND slot=${slot}`;
+    return existing();
   }, getWorkerPrisma());
   const stored = rows[0]?.token?.trim();
   return stored && FLOW_LINK_TOKEN.test(stored) ? flowLinkUrl(stored) : url;

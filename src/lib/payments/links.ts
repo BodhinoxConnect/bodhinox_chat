@@ -27,6 +27,7 @@ import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
@@ -562,7 +563,8 @@ export async function queueWebhookTx(tx: TenantTransaction, accountId: string, e
   const endpoints = await tx.$queryRaw<{ id: string }[]>`
     SELECT id::text AS id FROM webhook_endpoints
     WHERE account_id=${accountId}::uuid AND is_active AND events @> ARRAY[${event}]::text[]`;
-  if (!endpoints.length) return;
+  // A plan without API access queues no deliveries (the endpoints are kept).
+  if (!endpoints.length || !(await getEntitlements(tx, accountId)).features.api_access) return;
   const payload = JSON.stringify({ id: randomUUID(), event, occurred_at: new Date().toISOString(), account_id: accountId, data });
   for (const endpoint of endpoints) {
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
@@ -641,7 +643,8 @@ export async function queuePurchase(tx: TenantTransaction, accountId: string, ro
 
 /**
  * In-app alert for a paid link: the agent who created it and the agent the
- * conversation is assigned to; with neither, the owners and admins. One per
+ * conversation is assigned to, each only while they may see that conversation's
+ * channel (per-channel team access); with neither, the owners and admins. One per
  * recipient per link (dedupe key). The amount only, never customer content.
  */
 export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<void> {
@@ -651,7 +654,10 @@ export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<v
     WHERE m.account_id=${row.account_id}::uuid AND m.role IN ('owner','admin','agent') AND (
       m.user_id=${row.created_by}::uuid
       OR m.user_id=(SELECT assigned_agent_id FROM conversations WHERE account_id=${row.account_id}::uuid AND id=${row.conversation_id}::uuid)
-    )`;
+    )
+    -- Per-channel team access: never a member limited away from the link's conversation.
+    AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=m.account_id AND c.id=${row.conversation_id}::uuid
+      AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');

@@ -179,8 +179,11 @@ export class RazorpayBilling implements BillingProvider {
   createSubscription(args: CreateSubscriptionArgs): Promise<ProviderResult<BillingSubscription>> {
     const totalCount = args.totalCount ?? 120;
     const trialDays = args.trialDays ?? 0;
+    const startAt = args.startAt ? Math.floor(args.startAt.getTime() / 1000) : null;
+    const nowSec = Date.now() / 1000;
     if (!PLAN_ID.test(args.planId) || !CUSTOMER_ID.test(args.customerId) || !validNotes(args.notes) || !Object.keys(args.notes).length
-      || !Number.isInteger(totalCount) || totalCount < 1 || totalCount > 1200 || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365)
+      || !Number.isInteger(totalCount) || totalCount < 1 || totalCount > 1200 || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365
+      || (startAt !== null && (!Number.isFinite(startAt) || startAt <= nowSec || startAt > nowSec + 365 * 86_400)))
       return Promise.resolve(this.invalid());
     return this.run(async () => toSubscription(await this.call('/subscriptions', {
       method: 'POST',
@@ -191,7 +194,7 @@ export class RazorpayBilling implements BillingProvider {
         quantity: 1,
         // We send our own emails; Razorpay's stay off.
         customer_notify: 0,
-        ...(trialDays > 0 ? { start_at: Math.floor(Date.now() / 1000) + trialDays * 86_400 } : {}),
+        ...(startAt !== null ? { start_at: startAt } : trialDays > 0 ? { start_at: Math.floor(Date.now() / 1000) + trialDays * 86_400 } : {}),
         notes: args.notes,
       },
     })));

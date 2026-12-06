@@ -1059,10 +1059,13 @@ export interface IgStoryMentionTriggerConfig {
 /**
  * Runs when an inbound message started no other flow and no run is waiting
  * (the channel's default reply). One per channel section; `frequency` limits
- * it per contact.
+ * it per contact. On Instagram, `instagram_account_id` makes it that account's
+ * own default reply; one without it is the workspace-wide reply, used for an
+ * account that has no own (triggers.ts defaultReplyForAccount).
  */
 export interface DefaultReplyTriggerConfig {
   frequency: TriggerFrequency;
+  instagram_account_id?: string;
 }
 
 // ------------------------------------------------------------ Automation-list triggers

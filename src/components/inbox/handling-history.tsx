@@ -9,8 +9,9 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, CheckCircle2, History, RotateCcw, UserMinus, UserPlus } from "lucide-react";
 import { PanelIcon } from '@/components/inbox/panel-icon';
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
 import type { HandlingEvent } from "@/lib/inbox/handling-history";
 import { cn } from "@/lib/utils";
@@ -52,7 +53,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
   className?: string;
 }) {
   const t = useTranslations("Inbox.history");
-  const format = useFormatter();
+  const { formatWith } = useWorkspaceTime();
   // Keyed by the conversation it was read for, so switching chats never shows the previous chat's history.
   const [loaded, setLoaded] = useState<{ conversationId: string; events: HandlingEvent[] | null } | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -111,7 +112,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
                   <div className="min-w-0 pt-px">
                     <p className="text-foreground text-[12.5px] leading-[18px] font-medium break-words">{handlingSentence(event, t)}</p>
                     <time dateTime={event.at} className="text-muted-foreground text-[11px] tabular-nums">
-                      {format.dateTime(at, today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                      {formatWith(event.at, today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                     </time>
                   </div>
                 </li>

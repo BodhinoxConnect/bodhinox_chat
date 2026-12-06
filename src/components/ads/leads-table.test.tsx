@@ -70,11 +70,11 @@ describe('leadSummary (phone rows)', () => {
   };
 
   it('lists the form, the ad and the answers after the time', () => {
-    const text = leadSummary(base, (k) => k);
+    const text = leadSummary(base, (k) => k, () => 'WHEN');
     expect(text).toContain('Spring form · 42 · a@example.com · Pune, Mumbai');
   });
 
   it('says why a lead has no answers yet', () => {
-    expect(leadSummary({ ...base, status: 'pending', answers: [] }, (k) => k)).toContain('leads.status.pending');
+    expect(leadSummary({ ...base, status: 'pending', answers: [] }, (k) => k, () => 'WHEN')).toContain('leads.status.pending');
   });
 });

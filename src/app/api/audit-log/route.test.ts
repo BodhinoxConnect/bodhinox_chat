@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const h = vi.hoisted(() => ({ role: 'admin', rows: [] as unknown[], calls: 0 }));
@@ -57,4 +62,15 @@ it('pages newest first and strips free text from metadata', async () => {
 
 it('rejects a malformed query', async () => {
   expect((await GET(new Request('http://x/api/audit-log?actor=me'))).status).toBe(400);
+});
+
+it('answers 402 plan_limit when the plan has no audit log, before reading', async () => {
+  const { requirePlanFeature } = await import('@/lib/billing/feature-gate');
+  const { PlanLimitError } = await import('@/lib/billing/entitlements');
+  vi.mocked(requirePlanFeature).mockRejectedValueOnce(new PlanLimitError('Audit log are not included in the Free plan. Upgrade to use them.'));
+  h.rows = [row(1)];
+  const res = await GET(new Request('http://x/api/audit-log'));
+  expect(res.status).toBe(402);
+  expect(vi.mocked(requirePlanFeature)).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: ACCOUNT }), 'audit_log');
+  expect(h.calls).toBe(0);
 });

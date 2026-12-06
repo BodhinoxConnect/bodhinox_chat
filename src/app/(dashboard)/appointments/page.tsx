@@ -19,7 +19,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { UpgradeBadge } from '@/components/ui/upgrade-badge';
+import { FeatureLocked } from '@/components/billing/feature-locked';
 import { AppointmentSheet } from '@/components/appointments/appointment-sheet';
 import { BookingPagesPanel } from '@/components/appointments/booking-pages-panel';
 import { ExceptionsPanel } from '@/components/appointments/exceptions-panel';
@@ -36,6 +36,7 @@ import {
   type AppointmentScreenTab, type ScheduleViewName,
 } from '@/components/appointments/shared';
 import { useAuth } from '@/hooks/use-auth';
+import { planAllows, usePlan } from '@/lib/billing/client';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -63,7 +64,11 @@ function AppointmentsContent() {
   const router = useRouter();
   const pathname = usePathname();
   const { accountRole } = useAuth();
-  const abilities = abilitiesFor(accountRole);
+  // On a plan without appointments (the shell shows the notice above): existing bookings stay
+  // viewable, cancellable and closable; new bookings, reschedules and configuration are hidden.
+  const locked = !planAllows(usePlan(), 'appointments');
+  const roleAbilities = abilitiesFor(accountRole);
+  const abilities = locked ? { ...roleAbilities, settings: false, book: false } : roleAbilities;
   const { config, reload } = useAppointmentConfig();
   const [refreshKey, setRefreshKey] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -113,7 +118,7 @@ function AppointmentsContent() {
       <PageHeader
         title={t('title')}
         subtitle={t('description')}
-        primaryAction={config.state === 'ready' && abilities.manage
+        primaryAction={config.state === 'ready' && abilities.manage && !locked
           ? <Button type="button" onClick={newBooking}>{t('screen.newBooking')}</Button>
           : undefined}
         moreActions={config.state === 'ready' ? [
@@ -124,11 +129,8 @@ function AppointmentsContent() {
 
       {config.state === 'loading' && <PageLoading />}
       {config.state === 'failed' && <InlineError message={t('loadFailed')} onRetry={() => void reload()} />}
-      {config.state === 'unavailable' && (
-        <div className="flex flex-wrap items-center gap-2 rounded-group border border-separator bg-grouped-surface p-6 text-sm text-muted-foreground">
-          {t('upgrade')} <UpgradeBadge />
-        </div>
-      )}
+      {/* The server refused the configuration reads (402) before the plan was known here. */}
+      {config.state === 'unavailable' && !locked && <FeatureLocked feature="appointments" />}
 
       {config.state === 'ready' && (
         <>

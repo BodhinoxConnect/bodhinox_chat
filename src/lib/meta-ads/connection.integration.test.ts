@@ -132,7 +132,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta ad connection on Postg
     await owner.query(`INSERT INTO ad_referrals(account_id,contact_id,wa_message_id,source_id,source_type,ctwa_clid)
       VALUES($1,$2,$3,$4,'ad','clid')`, [accountB, contact, `wamid.${seed}`, `84${seed}`]);
     await handleInsightsSyncJob(accountB, {});
-    const { since, until } = insightsWindow();
+    // Chats are counted on workspace-timezone days; ending the range a day after the UTC date keeps today's chat
+    // inside it when the two dates differ (00:00-05:30 IST).
+    const { since } = insightsWindow();
+    const until = insightsWindow(Date.now() + 86_400_000).until;
     const ads = await listAdsWithInsights({ ...asB, role: 'viewer' }, { level: 'ad', from: since, to: until });
     expect(ads.rows).toEqual([expect.objectContaining({ id: `84${seed}`, spend: 12.5, conversationsStarted: 3, conversationsInBodhinox: 1 })]);
     expect(ads.insightsSyncedAt).not.toBeNull();

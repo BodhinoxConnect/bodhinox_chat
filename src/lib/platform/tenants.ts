@@ -4,7 +4,7 @@
 // counts, the newest member sign-in and the stored usage counters of the
 // current month. No customer content.
 
-import { platformDeletionOrders, platformTenant, platformTenants } from './db';
+import { platformDeletionOrders, platformTenant, platformTenants, type KeysetCursor } from './db';
 import { TENANT_STATE_FILTERS, type PlatformTenantDetail, type PlatformTenantRow, type TenantStateFilter } from '@/types/platform';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,18 +12,32 @@ const PLAN_ID = /^[a-z][a-z0-9_]{0,31}$/;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
 export interface PageQuery {
-  cursor: Date | null;
+  cursor: KeysetCursor | null;
   limit: number;
 }
 
-/** cursor = an ISO timestamp from the previous page's nextCursor; limit 1..100 (default 50). Null when malformed. */
+// `<created_at at microsecond precision>|<row id>`; an older client's bare ISO time (no id) still reads.
+const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z)(?:\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/i;
+
+/** The next page's cursor (opaque to the console): the last row's position, or null after a short page. */
+export const nextCursor = (rows: { cursorAt: string }[], ids: string[], limit: number): string | null =>
+  rows.length === limit && rows.length > 0 ? `${rows[rows.length - 1].cursorAt}|${ids[ids.length - 1]}` : null;
+
+/** A row without its paging position (the cursor is only ever sent as nextCursor). */
+export function withoutCursor<T extends { cursorAt: string }>(row: T): Omit<T, 'cursorAt'> {
+  const rest: Partial<T> = { ...row };
+  delete rest.cursorAt;
+  return rest as Omit<T, 'cursorAt'>;
+}
+
+/** cursor = the previous page's nextCursor; limit 1..100 (default 50). Null when malformed. */
 export function parsePageQuery(params: URLSearchParams): PageQuery | null {
   const rawCursor = params.get('cursor');
-  let cursor: Date | null = null;
+  let cursor: KeysetCursor | null = null;
   if (rawCursor) {
-    if (rawCursor.length > 40) return null;
-    cursor = new Date(rawCursor);
-    if (Number.isNaN(cursor.getTime())) return null;
+    const match = CURSOR.exec(rawCursor);
+    if (!match || Number.isNaN(new Date(match[1]).getTime())) return null;
+    cursor = { at: match[1], id: match[2]?.toLowerCase() ?? null };
   }
   const rawLimit = params.get('limit');
   const limit = rawLimit === null ? 50 : Number(rawLimit);
@@ -63,8 +77,9 @@ export async function listTenants(input: { search: string | null } & PageQuery &
   const closing = rows.filter((row) => row.lifecycleStatus === 'closing').map((row) => row.accountId);
   const ordered = await platformDeletionOrders(closing);
   return {
-    tenants: rows.map((row) => ({ ...row, purgeDue: isPurgeDue(row.lifecycleStatus, row.purgeAfter, now), deletionOrdered: ordered.has(row.accountId) })),
-    nextCursor: rows.length === input.limit ? rows[rows.length - 1].createdAt : null,
+    tenants: rows.map(withoutCursor).map((row) => ({ ...row, purgeDue: isPurgeDue(row.lifecycleStatus, row.purgeAfter, now),
+      deletionOrdered: ordered.has(row.accountId) })),
+    nextCursor: nextCursor(rows, rows.map((row) => row.accountId), input.limit),
   };
 }
 

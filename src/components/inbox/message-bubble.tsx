@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageReactions } from './message-reactions';
@@ -509,7 +510,8 @@ export function MessageBubble({
 
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
-  const time = format(new Date(message.created_at), 'HH:mm');
+  const { formatWith } = useWorkspaceTime();
+  const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const failure = isAgent ? failureReason(message) : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date

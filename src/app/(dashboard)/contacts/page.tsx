@@ -101,6 +101,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { ContactSort } from '@/lib/contacts/bulk';
 
@@ -164,6 +165,7 @@ function ContactsPeople() {
   const tGate = useTranslations('GatedButton');
   const tDup = useTranslations('Contacts.duplicates');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const router = useRouter();
   const searchParams = useSearchParams();
   const db = createClient();
@@ -1433,7 +1435,7 @@ function ContactsPeople() {
                     {contact.city || <span aria-hidden>—</span>}
                   </TableCell>}
                   {show('lastSeen') && <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
-                    {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, tr) : <span aria-hidden>—</span>}
+                    {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, timeZone, tr) : <span aria-hidden>—</span>}
                   </TableCell>}
                   {show('email') && (
                     <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
@@ -1447,7 +1449,7 @@ function ContactsPeople() {
                   )}
                   {show('created') && (
                     <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
-                      {formatDay(contact.created_at, locale)}
+                      {formatDay(contact.created_at, locale, timeZone)}
                     </TableCell>
                   )}
                   <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>

@@ -17,6 +17,7 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { AnalyticsInputError } from '@/lib/analytics/queries';
 import type { AnalyticsRange } from '@/lib/analytics/range';
+import { accountFilterSql } from './account-filter';
 
 export interface CommentFunnelCounts {
   comments: number;
@@ -54,11 +55,12 @@ export function parseFunnelBy(value: string | null): CommentFunnelBy {
   throw new AnalyticsInputError('Invalid grouping');
 }
 
-/** Comments received in `range`, grouped by post or by the flow that handled them (busiest first). */
+/** Comments received in `range` (on one Instagram account when given), grouped by post or by the flow that handled them (busiest first). */
 export async function commentFunnel(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
-  by: CommentFunnelBy): Promise<CommentFunnel> {
+  by: CommentFunnelBy, instagramAccountId: string | null = null): Promise<CommentFunnel> {
   const inRange = Prisma.sql`e.account_id=${accountId}::uuid
-    AND e.received_at >= ${range.from.toISOString()}::timestamptz AND e.received_at < ${range.to.toISOString()}::timestamptz`;
+    AND e.received_at >= ${range.from.toISOString()}::timestamptz AND e.received_at < ${range.to.toISOString()}::timestamptz
+    ${accountFilterSql(Prisma.sql`e.instagram_account_id`, instagramAccountId)}`;
   const [totals] = await tx.$queryRaw<CommentFunnelCounts[]>(Prisma.sql`
     SELECT ${counts} FROM instagram_comment_events e WHERE ${inRange}`);
   const rows = by === 'flow'

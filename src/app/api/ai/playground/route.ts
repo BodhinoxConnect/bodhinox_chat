@@ -3,8 +3,9 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
+import { KNOWLEDGE_REPLY_CANDIDATES } from '@/lib/ai/defaults'
 import { generateReply } from '@/lib/ai/generate'
-import { buildAgentSystemPrompt, loadAgentProfile, matchHandoffKeyword, type AgentProfile } from '@/lib/ai/agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from '@/lib/ai/agent-profile'
 import { agentProfileFor, getAgent, isAgentId } from '@/lib/ai/agents'
 import { assessConfidence, noKnowledgeHandoff } from '@/lib/ai/confidence'
 import { autoReplyThreshold } from '@/lib/ai/auto-reply'
@@ -129,27 +130,32 @@ export async function POST(request: Request) {
 
     const retrievalStartedAt = performance.now()
     // The playground previews the customer agent, so it retrieves what customers may be shown.
-    const { chunks, retrieval, citations } = await retrieveKnowledgeScored(db, accountId, config, question, 5, 'customer')
-    const knowledge = chunks.map((c) => c.content)
+    const scored = await retrieveKnowledgeScored(db, accountId, config, question, KNOWLEDGE_REPLY_CANDIDATES, 'customer')
     const retrievalMs = Math.round(performance.now() - retrievalStartedAt)
     // "Hand off when nothing in knowledge matched", before any model call, as in auto-reply.
-    if (noKnowledgeHandoff(rules, knowledge.length)) {
+    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
       return NextResponse.json({
         reply: '', handoff: true, reason: 'no_knowledge', score: 0, sources: [],
         diagnostics: diagnostics({ knowledgeMatches: 0, retrievalMs, generationMs: 0 }),
       })
     }
+    // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
+    const contextTokens = await loadReplyContextTokens({ accountId, userId, role })
+    const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
+    // Sources and confidence evidence cover only the excerpts the prompt quotes.
+    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
     const systemPrompt = buildAgentSystemPrompt(profile, {
       mode: 'auto_reply',
       knowledge,
       legacyPrompt: config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
+      context,
     })
 
     const generationStartedAt = performance.now()
     // One AI message per test turn, held before the call and settled once.
     const promptChars = promptCharsOf(systemPrompt, messages)
-    const reservation = await reserveAi(accountId, newRequestKey(), { message: true, tokens: chatTokenEstimate(systemPrompt, messages) })
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'playground', tokens: chatTokenEstimate(systemPrompt, messages), keySource: config.keySource })
     let generated: Awaited<ReturnType<typeof generateReply>>
     try {
       generated = await generateReply({ config, systemPrompt, messages })
@@ -178,7 +184,7 @@ export async function POST(request: Request) {
       // The documents the answer was grounded in (titles only), as the live log keeps them.
       sources: handingOff ? [] : [...new Set((citations ?? []).map((c) => c.title?.trim()).filter((v): v is string => !!v))].slice(0, 3),
       diagnostics: diagnostics({
-        knowledgeMatches: knowledge.length,
+        knowledgeMatches: scored.chunks.length,
         retrievalMs,
         generationMs: Math.round(performance.now() - generationStartedAt),
       }),
