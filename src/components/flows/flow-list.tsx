@@ -23,6 +23,8 @@ import {
   FolderOpen,
   FolderPlus,
   Layers,
+  LayoutGrid,
+  List as ListIcon,
   MoreHorizontal,
   RotateCcw,
   FileText,
@@ -231,6 +233,15 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [memberNames, setMemberNames] = useState<Map<string, string> | null>(null);
   const [query, setQuery] = useState("");
+  // List (rows with columns) or grid (cards); read after mount so the server and first render agree.
+  const [view, setView] = useState<ListView>("list");
+  useEffect(() => {
+    if (window.localStorage.getItem(VIEW_KEY) === "grid") setView("grid");
+  }, []);
+  const pickView = (next: ListView) => {
+    setView(next);
+    window.localStorage.setItem(VIEW_KEY, next);
+  };
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   // 'all', or a channel and a trigger key ('instagram:ig_comment'): the filter lists each channel's triggers.
   const [triggerFilter, setTriggerFilter] = useState<string>("all");
@@ -838,6 +849,18 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
           </>
         )}
         </div>
+        {!empty && (
+          <div role="radiogroup" aria-label={tList("viewLabel")} className="hidden shrink-0 gap-0.5 rounded-lg bg-muted p-[3px] sm:inline-flex" data-testid="view-toggle">
+            {([["list", ListIcon, tList("listView")], ["grid", LayoutGrid, tList("gridView")]] as const).map(([value, Icon, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label}
+                onClick={() => pickView(value)}
+                className={cn("inline-flex size-[26px] items-center justify-center rounded-md transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                  view === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                <Icon className="size-3.5" aria-hidden />
+              </button>
+            ))}
+          </div>
+        )}
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}
@@ -897,7 +920,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
             /></div>
           ) : (
             <div>
-              <div className={cn("border-border bg-background/90 sticky top-0 z-10 hidden gap-3.5 border-b px-4 py-2 text-xs font-medium text-muted-foreground backdrop-blur lg:grid", kind === "sequence" ? SEQ_ROW_GRID : ROW_GRID)}>
+              {/* The column headings belong to the list; the grid's cards label their own figures. */}
+              <div className={cn("border-border bg-background/90 sticky top-0 z-10 hidden gap-3.5 border-b px-4 py-2 text-xs font-medium text-muted-foreground backdrop-blur", view === "list" && "lg:grid", kind === "sequence" ? SEQ_ROW_GRID : ROW_GRID)}>
                 <span>{tRow("nameColumn")}</span>
                 {/* Sequences read as ManyChat's: Messages, Subscribers, Open rate, CTR. */}
                 <span>{kind === "sequence" ? tList("seqColumns.messages") : tList("startsWhen")}</span>
@@ -917,7 +941,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
-              <ul className="space-y-px px-2 py-1.5">
+              <ul className={view === "grid" ? "grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-3 2xl:grid-cols-4" : "space-y-px px-2 py-1.5"}>
                 {visibleItems.map((item) => (
                   <AutomationRow
                     key={item.key}
@@ -929,6 +953,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                     busy={busyKey === item.key}
                     showChannel={unified}
                     grid={kind === "sequence" ? SEQ_ROW_GRID : ROW_GRID}
+                    view={view}
                     onOpen={() => openItem(item)}
                     onToggleLive={(on) => void toggleLive(item, on)}
                     onRename={() => setRenaming(item)}
@@ -1157,6 +1182,9 @@ export function AutomationRail({ entries, folders = null, folderActive = "all", 
 }
 
 const FOLDER_RAIL_KEY = "wacrm:automation:folder-rail-collapsed";
+/** List or grid: the automation list's layout, remembered on this device. */
+const VIEW_KEY = "wacrm:automation:view";
+type ListView = "list" | "grid";
 
 /** The folder column's folded state, remembered in this browser; it starts open. */
 function useFolderColumnCollapsed(): [boolean, (next: boolean) => void] {
@@ -1250,7 +1278,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, grid, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -1263,6 +1291,8 @@ function AutomationRow({
   showChannel: boolean;
   /** The list's column widths, the same as its headings. */
   grid: string;
+  /** A row of columns, or a card in the grid. */
+  view?: ListView;
   onOpen: () => void;
   onToggleLive: (on: boolean) => void;
   onRename: () => void;
@@ -1308,6 +1338,163 @@ function AutomationRow({
       )}
     </ul>
   );
+  const liveSwitch = (
+        <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />
+          ) : (
+            <Switch
+              checked={live}
+              disabled={!switchable}
+              onCheckedChange={(on) => onToggleLive(!!on)}
+              aria-label={tList("liveLabel", { name: item.name })}
+            />
+          )}
+        </span>
+  );
+  const menu = (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem onClick={onOpen}>
+                <Pencil className="h-3.5 w-3.5" />
+                {t("edit")}
+              </DropdownMenuItem>
+              {onLogs && (
+                <DropdownMenuItem onClick={onLogs}>
+                  <FileText className="h-3.5 w-3.5" />
+                  {tList("logs")}
+                </DropdownMenuItem>
+              )}
+              {canCreate && (
+                <>
+                  {onDuplicate && (
+                    <DropdownMenuItem onClick={onDuplicate}>
+                      <Copy className="h-3.5 w-3.5" />
+                      {t("duplicate")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={onRename}>
+                    <PenLine className="h-3.5 w-3.5" />
+                    {tList("rename.action")}
+                  </DropdownMenuItem>
+                  {onMove && (
+                    <DropdownMenuItem onClick={onMove}>
+                      <FolderInput className="h-3.5 w-3.5" />
+                      {tFolders("moveTo")}
+                    </DropdownMenuItem>
+                  )}
+                  {onConvert && (
+                    <DropdownMenuItem onClick={onConvert}>
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
+                    </DropdownMenuItem>
+                  )}
+                  {onSplit && (
+                    <DropdownMenuItem onClick={onSplit}>
+                      <Split className="h-3.5 w-3.5" />
+                      {tSection("split")}
+                    </DropdownMenuItem>
+                  )}
+                  {onRestore && (
+                    <DropdownMenuItem onClick={onRestore}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {tRow("restore")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {t("delete")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+  );
+  const avatar = (
+    // Like an Inbox avatar: the kind in a round tile, the channel's badge at its corner.
+    <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" title={kindLabel}>
+      <KindIcon className="h-4 w-4" aria-hidden />
+      <span className="sr-only">{kindLabel}</span>
+      {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
+    </span>
+  );
+  const nameButton = (
+    <button type="button" onClick={onOpen} title={creatorName ?? undefined}
+      className={cn("min-w-0 rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary", view === "grid" ? "line-clamp-2" : "truncate")}>
+      {item.name}
+    </button>
+  );
+  const bothChip = both && (
+    <span
+      title={tSection("bothChannelsHelp")}
+      data-flow-channel="any"
+      className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+    >
+      {tSection("bothChannels")}
+    </span>
+  );
+  const ctrText = item.ctr === null ? tRow("noCtr") : tRow("ctrValue", { value: item.ctr });
+
+  if (view === "grid") {
+    // A card: avatar, name and menu on top, what starts it, then status, figures and the switch at the foot.
+    return (
+      <li
+        className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-shadow duration-150 hover:shadow-md"
+        data-flow-row={item.kind === "flow" ? item.id : undefined}
+        data-automation-row={item.key}
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          {avatar}
+          <div className="min-w-0 flex-1">
+            {nameButton}
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+              {bothChip}
+              {folder && (
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <Folder className="h-3 w-3 shrink-0" aria-hidden />
+                  <span className="truncate">{folder}</span>
+                </span>
+              )}
+              {owner && <span className="truncate" data-flow-owner>{owner}</span>}
+              {(folder || owner) && <span aria-hidden>·</span>}
+              <span title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>{tRow("modified", { time: modified })}</span>
+            </p>
+          </div>
+          <span className="-mt-1 -mr-1.5 shrink-0">{menu}</span>
+        </div>
+        <div className="min-h-9 rounded-xl bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">{startsWhen}</div>
+        <div className="mt-auto flex min-w-0 items-center gap-3">
+          <StatusPill status={item.status} label={stateLabel} />
+          <dl className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <div className="flex items-baseline gap-1">
+              <dt>{runsLabel}</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{format.number(item.runs)}</dd>
+            </div>
+            {item.kind === "sequence" && (
+              <div className="flex items-baseline gap-1" data-sequence-open-rate>
+                <dt className="whitespace-nowrap">{tList("seqColumns.openRate")}</dt>
+                <dd className="font-semibold tabular-nums text-foreground">
+                  {item.sequence?.open_rate == null ? tRow("noCtr") : tRow("ctrValue", { value: item.sequence.open_rate })}
+                </dd>
+              </div>
+            )}
+            <div className="flex items-baseline gap-1" title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
+              <dt>{tRow("ctr")}</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{ctrText}</dd>
+            </div>
+          </dl>
+          {liveSwitch}
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li
       className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60", grid)}
@@ -1315,27 +1502,11 @@ function AutomationRow({
       data-automation-row={item.key}
     >
       <div className="flex min-w-0 items-center gap-3">
-        {/* Like an Inbox avatar: the kind in a round tile, the channel's badge at its corner. */}
-        <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" title={kindLabel}>
-          <KindIcon className="h-4 w-4" aria-hidden />
-          <span className="sr-only">{kindLabel}</span>
-          {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
-        </span>
+        {avatar}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <button type="button" onClick={onOpen} title={creatorName ?? undefined}
-              className="min-w-0 truncate rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
-              {item.name}
-            </button>
-            {both && (
-              <span
-                title={tSection("bothChannelsHelp")}
-                data-flow-channel="any"
-                className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              >
-                {tSection("bothChannels")}
-              </span>
-            )}
+            {nameButton}
+            {bothChip}
           </div>
           {(folder || owner) && (
             <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
@@ -1383,80 +1554,8 @@ function AutomationRow({
           {modified}
         </span>
       )}
-      <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />
-        ) : (
-          <Switch
-            checked={live}
-            disabled={!switchable}
-            onCheckedChange={(on) => onToggleLive(!!on)}
-            aria-label={tList("liveLabel", { name: item.name })}
-          />
-        )}
-      </span>
-      <div className="flex justify-end">
-        <DropdownMenu>
-          <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onClick={onOpen}>
-              <Pencil className="h-3.5 w-3.5" />
-              {t("edit")}
-            </DropdownMenuItem>
-            {onLogs && (
-              <DropdownMenuItem onClick={onLogs}>
-                <FileText className="h-3.5 w-3.5" />
-                {tList("logs")}
-              </DropdownMenuItem>
-            )}
-            {canCreate && (
-              <>
-                {onDuplicate && (
-                  <DropdownMenuItem onClick={onDuplicate}>
-                    <Copy className="h-3.5 w-3.5" />
-                    {t("duplicate")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={onRename}>
-                  <PenLine className="h-3.5 w-3.5" />
-                  {tList("rename.action")}
-                </DropdownMenuItem>
-                {onMove && (
-                  <DropdownMenuItem onClick={onMove}>
-                    <FolderInput className="h-3.5 w-3.5" />
-                    {tFolders("moveTo")}
-                  </DropdownMenuItem>
-                )}
-                {onConvert && (
-                  <DropdownMenuItem onClick={onConvert}>
-                    <ArrowLeftRight className="h-3.5 w-3.5" />
-                    {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
-                  </DropdownMenuItem>
-                )}
-                {onSplit && (
-                  <DropdownMenuItem onClick={onSplit}>
-                    <Split className="h-3.5 w-3.5" />
-                    {tSection("split")}
-                  </DropdownMenuItem>
-                )}
-                {onRestore && (
-                  <DropdownMenuItem onClick={onRestore}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {tRow("restore")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {t("delete")}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      {liveSwitch}
+      {menu}
     </li>
   );
 }

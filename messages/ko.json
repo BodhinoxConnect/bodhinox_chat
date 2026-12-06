@@ -19905,7 +19905,10 @@
       "messages": "메시지",
       "subscribers": "구독자",
       "openRate": "열람률"
-    }
+    },
+    "viewLabel": "레이아웃",
+    "listView": "목록 보기",
+    "gridView": "격자 보기"
   },
   "Campaigns": {
     "title": "캠페인",

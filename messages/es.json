@@ -19905,7 +19905,10 @@
       "messages": "Mensajes",
       "subscribers": "Suscriptores",
       "openRate": "Tasa de apertura"
-    }
+    },
+    "viewLabel": "Diseño",
+    "listView": "Vista de lista",
+    "gridView": "Vista de cuadrícula"
   },
   "Campaigns": {
     "title": "Campañas",

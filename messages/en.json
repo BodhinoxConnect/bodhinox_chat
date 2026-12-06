@@ -19905,7 +19905,10 @@
       "messages": "Messages",
       "subscribers": "Subscribers",
       "openRate": "Open rate"
-    }
+    },
+    "viewLabel": "Layout",
+    "listView": "List view",
+    "gridView": "Grid view"
   },
   "Campaigns": {
     "title": "Campaigns",
