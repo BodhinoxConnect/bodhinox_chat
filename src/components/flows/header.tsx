@@ -60,6 +60,7 @@ import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { ChannelStatusBanner } from "@/components/channels/channel-gate";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { stackTriggers } from "./triggers/trigger-stack";
@@ -279,6 +280,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             </span>
           </span>
         )}
+        {/* The channel needs setting up or attention: a small amber pill here, not a full-width bar over the canvas. */}
+        {section && channelData?.channels?.[section] && <ChannelStatusBanner state={channelData.channels[section]} compact />}
       </div>
 
       {/* ---- right: undo · redo · preview · view · settings · pill · dry run · Set live · ⋮ ---- */}
@@ -299,13 +302,13 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </Button>
         )}
         {view && onViewChange && (
-          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-full bg-muted p-0.5">
             {(["canvas", "list"] as const).map((v) => {
               const label = v === "canvas" ? tCanvas("canvasBuilder") : tCanvas("simpleBuilder");
               return (
                 <button key={v} type="button" onClick={() => onViewChange(v)} aria-pressed={view === v}
                   aria-label={label} title={label}
-                  className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                  className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
                     view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                   {v === "canvas" ? <GitFork className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />}
                   <span className="hidden @5xl:inline">{label}</span>

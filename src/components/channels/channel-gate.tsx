@@ -105,8 +105,11 @@ export function ChannelOffState({ state, onRetry }: { state: WorkspaceChannel; o
   );
 }
 
-/** The slim banner for an enabled channel that is not connected yet or needs attention; nothing otherwise. */
-export function ChannelStatusBanner({ state }: { state: WorkspaceChannel }) {
+/**
+ * The slim banner for an enabled channel that is not connected yet or needs attention; nothing otherwise.
+ * `compact`: a small amber pill for a toolbar (the flow editor's header), the full sentence as its tooltip.
+ */
+export function ChannelStatusBanner({ state, compact = false }: { state: WorkspaceChannel; compact?: boolean }) {
   const t = useTranslations('ChannelGate');
   const canEdit = useCan('edit-settings');
   if (state.state !== 'setup' && state.state !== 'attention') return null;
@@ -116,6 +119,25 @@ export function ChannelStatusBanner({ state }: { state: WorkspaceChannel }) {
     ? t(instagram ? 'setupInstagram' : 'setupWhatsapp')
     : t(instagram ? 'attentionInstagram' : 'attentionWhatsapp');
   const Icon = setup ? PlugZap : AlertTriangle;
+  if (compact) {
+    const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
+    return (
+      <span data-channel-banner={state.state} title={message}
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-amber-500/12 pr-1 pl-2.5 text-xs font-medium text-amber-700 dark:bg-amber-400/12 dark:text-amber-300">
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        <span className="sr-only">{message}</span>
+        <span aria-hidden className="hidden truncate @7xl:inline">{short}</span>
+        {canEdit ? (
+          <Link href={channelSettingsPath(state.channel)}
+            className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 transition-colors hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-200">
+            {setup ? t('connect') : t('fix')}
+          </Link>
+        ) : (
+          <span className="shrink-0 px-1.5">{t('askAdmin')}</span>
+        )}
+      </span>
+    );
+  }
   return (
     <div
       data-channel-banner={state.state}

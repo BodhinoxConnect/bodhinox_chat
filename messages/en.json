@@ -18990,7 +18990,11 @@
     "attentionWhatsapp": "A WhatsApp number needs attention. Messages may not be sent or received.",
     "attentionInstagram": "Your Instagram account needs reconnecting. Messages may not be sent or received.",
     "connect": "Connect",
-    "fix": "Fix it"
+    "fix": "Fix it",
+    "attentionShortWhatsapp": "WhatsApp needs attention",
+    "attentionShortInstagram": "Instagram needs attention",
+    "setupShortWhatsapp": "WhatsApp not connected",
+    "setupShortInstagram": "Instagram not connected"
   },
   "Instagram": {
     "accountPicker": {
