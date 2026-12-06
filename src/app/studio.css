@@ -201,7 +201,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 }
 
 /* Khaga Support launcher: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
-   behind it. The petals turn slowly and faster on hover; the eyes blink, and look around on hover;
+   behind it. The petals turn slowly; the eyes blink, and look around on hover;
    it rises in once. Motion stops for reduced-motion users. */
 .khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .khaga-orb-glow {
@@ -217,8 +217,9 @@ button:not(:disabled), a { touch-action: manipulation; }
 }
 .khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -4px; opacity: 0.75; animation-play-state: paused; }
 /* Support Khaga floats and tilts in perspective over a ground shadow that shrinks as it rises. */
-.khaga-sun { transform-origin: 50% 50%; animation: khaga-float 4.5s ease-in-out infinite; }
-.khaga-orb:hover .khaga-sun { animation-duration: 2.2s; }
+/* One slow 6s cycle shared by the float, ground shadow and petal breath, so they move together.
+   Hover never changes a duration (that makes the motion jump); it grows the glow and the eyes look. */
+.khaga-sun { transform-origin: 50% 50%; animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .khaga-orb-shadow {
   position: absolute;
   left: 50%;
@@ -230,23 +231,21 @@ button:not(:disabled), a { touch-action: manipulation; }
   background: radial-gradient(closest-side, rgb(110 50 5 / 0.45), transparent);
   filter: blur(1.5px);
   pointer-events: none;
-  animation: khaga-shadow 4.5s ease-in-out infinite;
+  animation: khaga-shadow 6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
-.khaga-orb:hover .khaga-orb-shadow { animation-duration: 2.2s; }
-.khaga-sun-pulse { transform-origin: 24px 24px; animation: khaga-pulse 3s ease-in-out infinite; }
-.khaga-sun-sweep { animation: khaga-sweep 5.5s ease-in-out infinite; }
-.khaga-sun-led { animation: khaga-led 1.8s ease-in-out infinite; }
+.khaga-sun-pulse { transform-origin: 24px 24px; animation: khaga-pulse 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-sun-sweep { animation: khaga-sweep 9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.khaga-sun-led { animation: khaga-led 2.8s ease-in-out infinite; }
 @keyframes khaga-float {
-  0%, 100% { transform: perspective(220px) translateY(0) rotateX(8deg) rotateY(-12deg); }
-  50% { transform: perspective(220px) translateY(-4px) rotateX(-6deg) rotateY(12deg); }
+  0%, 100% { transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-7deg); }
+  50% { transform: perspective(260px) translateY(-3px) rotateX(-4deg) rotateY(7deg); }
 }
-@keyframes khaga-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.8; } 50% { transform: scaleX(0.7); opacity: 0.4; } }
-@keyframes khaga-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-@keyframes khaga-sweep { 0%, 55% { transform: translateX(-22px); } 80%, 100% { transform: translateX(22px); } }
-@keyframes khaga-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes khaga-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.75; } 50% { transform: scaleX(0.78); opacity: 0.45; } }
+@keyframes khaga-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes khaga-sweep { 0%, 70% { transform: translateX(-22px); } 90%, 100% { transform: translateX(22px); } }
+@keyframes khaga-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
 .khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
-.khaga-orb:hover .khaga-sun-petals { animation-duration: 6s; }
 .khaga-sun-eyes { transform-origin: 24px 24px; animation: khaga-blink 5s ease-in-out infinite; transition: opacity 200ms ease-out; }
 .khaga-orb:hover .khaga-sun-eyes { animation: khaga-look 1.6s ease-in-out infinite; }
 .khaga-sun-chevron { transition: opacity 200ms ease-out, transform 250ms ease-out; }

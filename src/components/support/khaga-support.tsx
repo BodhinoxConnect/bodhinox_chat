@@ -142,7 +142,7 @@ export function KhagaSupport() {
         className={cn(
           // Support Khaga in the bottom corner (khaga-sun-3d.tsx, studio.css .khaga-orb): the 3D sun with
           // its headset floats and tilts over a soft ground shadow, with a warm halo behind; it rises in,
-          // turns faster on hover, and its eyes become a chevron while the panel is open.
+          // glows brighter on hover, and its eyes become a chevron while the panel is open.
           "khaga-orb group fixed right-3 bottom-3 z-[51] grid size-14 place-items-center rounded-full sm:right-5 sm:bottom-5",
           "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none",
           FOCUS,

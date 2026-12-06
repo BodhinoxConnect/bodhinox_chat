@@ -2,7 +2,7 @@
 
 // The Khaga sun drawn in 3D for the support launcher: the same mark as KhagaIcon (eight petals,
 // cream ring, dark face, two eyes) with light from the top-left. Each petal is shaded, the ring
-// and face are domed, and a glass highlight sits on top. The petals turn slowly (faster on hover),
+// and face are domed, and a glass highlight sits on top. The petals turn slowly,
 // the eyes blink and look around on hover, and while the panel is open the eyes become a chevron.
 // The whole sun floats and tilts in perspective, the petals breathe, a light sweeps across the
 // face and the mic light glows.
