@@ -44,9 +44,11 @@ let igA = '', igB = '', contactA = '', contactB = '', convA = '', convB = '';
 let sends: string[] = [];
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const fetchMock = vi.fn(async (url: string | URL | Request) => {
+const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
   const href = String(url instanceof Request ? url.url : url);
   if (!/graph\.(instagram|facebook)\.com/.test(href)) throw new Error('network disabled in this test');
+  // The "typing..." sender action (Phase 3) is not a message: only sends are counted.
+  if (typeof init?.body === 'string' && init.body.includes('"sender_action"')) return json(200, { recipient_id: `96${seed}` });
   const mid = `mid.out-${randomUUID()}`;
   sends.push(mid);
   return json(200, { recipient_id: `96${seed}`, message_id: mid });

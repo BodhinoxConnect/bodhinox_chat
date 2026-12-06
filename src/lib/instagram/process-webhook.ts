@@ -53,6 +53,7 @@ import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
+import { isAiQuickReplyPayload } from './postback-payloads';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -161,6 +162,11 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
   }
   const quick = obj(message.quick_reply);
   const quickPayload = str(quick?.payload, MAX_REPLY_ID);
+  // A tap on an AI agent's quick reply is the customer's answer in words: stored and routed as
+  // the button's typed text (flows, automations and the AI see text, never an interactive id).
+  if (quickPayload && text && isAiQuickReplyPayload(quickPayload))
+    return [{ messageId: baseMid, contentType: 'text', text, mediaUrl: null, interactiveReplyId: null,
+      ig: withExtra({ quick_reply: true, ai_quick_reply: true }) }];
   if (quickPayload)
     return [{ messageId: baseMid, contentType: 'interactive', text, mediaUrl: null, interactiveReplyId: quickPayload,
       ig: withExtra({ quick_reply: true }) }];

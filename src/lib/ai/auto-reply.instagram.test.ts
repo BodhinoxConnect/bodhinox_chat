@@ -113,7 +113,7 @@ describe('the Instagram auto-reply', () => {
   it('answers through the Instagram sender, never the WhatsApp one, with no typing indicator', async () => {
     await dispatchInboundToAiReply(ARGS)
     expect(h.ready).toHaveBeenCalledWith('acct-1', 'conv-1')
-    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'It ships tomorrow.')
+    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'It ships tomorrow.', { quickReplies: [] })
     expect(h.send).toHaveBeenCalledWith({ text: 'It ships tomorrow.' }, expect.objectContaining({ beforeSend: expect.any(Function) }))
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.conversationNumberDisconnected).not.toHaveBeenCalled()
@@ -206,7 +206,7 @@ describe('Instagram reliability (Phase 1)', () => {
   it('cleans markdown out of the reply before it is checked and sent', async () => {
     h.generateReply.mockResolvedValue({ text: '## **Our hours**\n__Open__ every day, 9 to 9.\n\n\n\nSee you ~~soon~~!', handoff: false })
     await dispatchInboundToAiReply(ARGS)
-    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'Our hours\nOpen every day, 9 to 9.\n\nSee you soon!')
+    expect(h.prepare).toHaveBeenCalledWith('acct-1', 'conv-1', 'Our hours\nOpen every day, 9 to 9.\n\nSee you soon!', { quickReplies: [] })
     expect(reasons()).toEqual(['replied:answered'])
   })
 

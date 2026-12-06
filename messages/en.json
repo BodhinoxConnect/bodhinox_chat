@@ -20122,7 +20122,14 @@
       },
       "overnightHint": "The start must be before the end. For overnight cover (for example 22:00 to 06:00), choose \"Only outside these hours\" and enter 06:00 to 22:00.",
       "noKnowledge": "When knowledge has no answer",
-      "noKnowledgeHint": "Hands over instead of replying without your knowledge."
+      "noKnowledgeHint": "Hands over instead of replying without your knowledge.",
+      "igQuickReplies": {
+        "legend": "Quick replies on Instagram",
+        "hint": "Up to 3 buttons under each AI answer on Instagram. When a customer taps one, the AI reads it as their message.",
+        "label": "Button {n}",
+        "placeholder": "For example, See prices",
+        "error": "Each button needs its own text of 20 characters or fewer."
+      }
     },
     "test": {
       "panelLabel": "Test {name}",

@@ -20122,7 +20122,14 @@
       },
       "overnightHint": "O início deve ser antes do fim. Para cobrir a noite (por exemplo, das 22:00 às 06:00), escolha \"Somente fora deste horário\" e informe das 06:00 às 22:00.",
       "noKnowledge": "Quando o conhecimento não tem resposta",
-      "noKnowledgeHint": "Transfere a conversa em vez de responder sem o seu conhecimento."
+      "noKnowledgeHint": "Transfere a conversa em vez de responder sem o seu conhecimento.",
+      "igQuickReplies": {
+        "legend": "Respostas rápidas no Instagram",
+        "hint": "Até 3 botões abaixo de cada resposta da IA no Instagram. Quando um cliente toca em um, a IA lê como a mensagem dele.",
+        "label": "Botão {n}",
+        "placeholder": "Por exemplo, Ver preços",
+        "error": "Cada botão precisa de um texto próprio com até 20 caracteres."
+      }
     },
     "test": {
       "panelLabel": "Testar {name}",

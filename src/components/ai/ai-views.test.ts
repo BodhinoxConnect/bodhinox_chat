@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterAgents, formFrom, formToBody, solvedPct, type AgentView } from './agents/agent-view'
+import { filterAgents, formFrom, formToBody, quickRepliesFrom, solvedPct, type AgentView } from './agents/agent-view'
 import { parseLimit, usedPct } from './features/features-view'
 import { applyVote, type QualityView } from './quality/quality-view'
 import { filterSources, kindKey, sourceGroup, syncProgress } from './knowledge/source-view'
@@ -50,6 +50,16 @@ describe('agents tab', () => {
     const result = formToBody({ ...formFrom(null), name: 'sales', channels: [], maxTurns: '-1', mode: 'outside', from: '18:00', to: '09:00' },
       { isDefault: false, takenNames: ['Sales'] })
     expect(result).toEqual({ ok: false, errors: { name: true, goal: true, channels: true, maxTurns: true, hours: true } })
+  })
+
+  it('saves the filled Instagram quick replies and refuses long or repeated ones', () => {
+    const form = formFrom(view({ channels: ['instagram'], instagram_quick_replies: ['Prices'] }))
+    expect(form.quickReplies).toEqual(['Prices', '', ''])
+    const result = formToBody({ ...form, quickReplies: [' Prices ', '', 'Book  a visit'] }, { isDefault: false, takenNames: [] })
+    expect(result.ok && result.body.instagram_quick_replies).toEqual(['Prices', 'Book a visit'])
+    expect(quickRepliesFrom(['x'.repeat(21), '', ''])).toBeNull()
+    expect(quickRepliesFrom(['Prices', 'prices', ''])).toBeNull()
+    expect(formToBody({ ...form, quickReplies: ['A', 'a', ''] }, { isDefault: false, takenNames: [] })).toEqual({ ok: false, errors: { quickReplies: true } })
   })
 
   it('lets the default agent keep empty instructions', () => {

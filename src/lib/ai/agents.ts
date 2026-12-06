@@ -42,6 +42,10 @@ export type HoursMode = (typeof HOURS_MODES)[number]
 export const MAX_AGENTS = 20
 export const AGENT_NAME_MAX = 60
 export const AGENT_INSTRUCTIONS_MAX = 4000
+/** Operator-written Instagram quick replies under an agent's answers (the database CHECK holds the count). */
+export const AGENT_QUICK_REPLIES_MAX = 3
+/** Meta's quick-reply title limit (graph-limits quickReplyTitleChars), in code points. */
+export const AGENT_QUICK_REPLY_TITLE_MAX = 20
 /** Window of the per-agent numbers on the agent cards. */
 export const AGENT_STATS_DAYS = 30
 /** The default agent's name when it is first created. */
@@ -63,6 +67,8 @@ export interface AiAgent {
   channels: AgentChannel[]
   hours: AgentHours
   handoff_rules: HandoffRules
+  /** Up to 3 button titles sent under this agent's Instagram answers; [] for none. Never written by the model. */
+  instagram_quick_replies: string[]
   enabled: boolean
   is_default: boolean
   position: number
@@ -88,7 +94,7 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     id: LEGACY_AGENT_ID, name: DEFAULT_AGENT_NAME, role: 'general',
     instructions: profile?.instructions ?? null, tone: profile?.tone ?? null,
     handoff_rules: profile?.handoff_rules ?? { ...DEFAULT_HANDOFF_RULES },
-    channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null },
+    channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
     enabled: true, is_default: true, position: 0, created_at: at, updated_at: at, synthetic: true,
   }
 }
@@ -133,6 +139,13 @@ const hoursSchema = z.object({
   return { mode: h.mode, from: h.from, to: h.to }
 })
 
+const quickReplyTitle = z.string().transform((v) => v.normalize('NFC').replace(/\s+/g, ' ').trim())
+  .pipe(z.string().min(1).refine((v) => [...v].length <= AGENT_QUICK_REPLY_TITLE_MAX))
+
+/** Trimmed, non-empty, at most 20 characters each, at most 3, no two the same (ignoring case). */
+export const quickRepliesSchema = z.array(quickReplyTitle).max(AGENT_QUICK_REPLIES_MAX)
+  .refine((list) => new Set(list.map((t) => t.toLowerCase())).size === list.length)
+
 export const agentInputSchema = z.object({
   name: z.string().transform((v) => v.normalize('NFC').replace(/\s+/g, ' ').trim())
     .pipe(z.string().min(1).max(AGENT_NAME_MAX)),
@@ -143,6 +156,7 @@ export const agentInputSchema = z.object({
   channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(2).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
   hours: hoursSchema,
   handoff_rules: handoffRulesSchema,
+  instagram_quick_replies: quickRepliesSchema,
   enabled: z.boolean(),
 }).partial().strict()
 
@@ -216,11 +230,13 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 // ------------------------------------------------------------ rows
 
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
-  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, enabled, is_default, position, created_at, updated_at`
+  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, enabled, is_default, position, created_at, updated_at`
 
 export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
   hours_mode: string; hours_from: string | null; hours_to: string | null; handoff_rules: unknown
+  /** Absent on rows read before the column existed (tests, old fixtures): no quick replies. */
+  instagram_quick_replies?: unknown
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
@@ -241,9 +257,16 @@ export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
     ...fromProfile,
     channels: AGENT_CHANNELS.filter((c) => (r.channels ?? []).includes(c)),
     hours: mode === 'always' ? { mode, from: null, to: null } : { mode, from: r.hours_from, to: r.hours_to },
+    instagram_quick_replies: parseQuickReplies(r.instagram_quick_replies),
     enabled: r.enabled, is_default: r.is_default, position: r.position,
     created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
   }
+}
+
+/** A stored list read defensively: anything that no longer passes the input rules reads as none. */
+export function parseQuickReplies(value: unknown): string[] {
+  const parsed = quickRepliesSchema.safeParse(value)
+  return parsed.success ? parsed.data : []
 }
 
 export async function selectAgents(tx: TenantTransaction, accountId: string): Promise<AgentRow[]> {
@@ -362,12 +385,12 @@ export async function createAgent(ctx: TenantContext, input: AgentInput): Promis
       const rules = parseHandoffRules(input.handoff_rules ?? {})
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
-           handoff_rules, enabled, is_default, position, created_by)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid)
+           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
         input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
-        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null,
+        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []),
       )
       await audit(tx, ctx, 'ai.agent_created', rows[0].id, { role: rows[0].role, channels: rows[0].channels, enabled: rows[0].enabled })
       return toAgent(rows[0], null)
@@ -417,13 +440,15 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
            hours_from=CASE WHEN $10::text IS NULL THEN hours_from ELSE $11::time END,
            hours_to=CASE WHEN $10::text IS NULL THEN hours_to ELSE $12::time END,
            handoff_rules=COALESCE($13::jsonb, handoff_rules),
-           enabled=COALESCE($14, enabled)
+           enabled=COALESCE($14, enabled),
+           instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies)
          WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
         own && input.tone !== undefined, input.tone ?? null,
         input.channels ?? null, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
         rules ? JSON.stringify(rules) : null, input.enabled ?? null,
+        input.instagram_quick_replies ? JSON.stringify(input.instagram_quick_replies) : null,
       )
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
@@ -495,7 +520,7 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
   const a = source.agent
   return createAgent(ctx, {
     name: source.name, role: a.role, instructions: a.instructions, tone: a.tone, channels: a.channels,
-    hours: a.hours, handoff_rules: a.handoff_rules, enabled: false,
+    hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies, enabled: false,
   })
 }
 

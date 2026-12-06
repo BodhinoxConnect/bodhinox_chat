@@ -3694,6 +3694,8 @@ model ai_agents {
   hours_from DateTime? @db.Time(6)
   hours_to DateTime? @db.Time(6)
   handoff_rules Json @db.JsonB @default("{}")
+  /// 20270118000000: up to 3 operator-written Instagram quick-reply titles (count CHECK owned by the SQL).
+  instagram_quick_replies Json @db.JsonB @default("[]")
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)
