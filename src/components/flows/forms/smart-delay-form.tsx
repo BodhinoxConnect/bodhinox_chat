@@ -164,7 +164,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
         </div>
       )}
 
-      <div className="space-y-2 rounded-md border border-border p-3">
+      <div className="space-y-2 rounded-xl border border-border/70 p-3">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={id("window")} className="text-xs text-foreground">{t("sendWindow")}</label>
           <Switch id={id("window")} checked={!!sendWindow}
@@ -213,7 +213,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
       </div>
 
       {instagram && mayOutlastWindow(cfg) && (
-        <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>
+        <p role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>
       )}
       <NextNodeRow value={typeof cfg.next_node_key === "string" ? cfg.next_node_key : ""} allNodes={allNodes} currentKey={node.node_key}
         onChange={(v) => onUpdateConfig({ next_node_key: v })} label={tf("thenAdvanceTo")} />

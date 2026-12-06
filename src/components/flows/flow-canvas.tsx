@@ -1190,7 +1190,7 @@ function FlowCanvasInner() {
 // on the LEFT, with a header in the step group's colour.
 // ============================================================
 
-const SIDE_PANEL = 'flex w-[380px] max-w-[85vw] shrink-0 min-h-0 flex-col border-r border-border bg-card';
+const SIDE_PANEL = 'soft-fields flex w-[380px] max-w-[85vw] shrink-0 min-h-0 flex-col border-r border-border bg-card';
 
 /** With nothing selected: the automation's name, channel, status, counts and description. */
 function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => void; steps: number; triggers: number }) {
@@ -1342,8 +1342,8 @@ function NodeInspector({
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
           {issues.length > 0 && (
-            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
-              hasError ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+              hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
               {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
@@ -1435,8 +1435,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
           </div>
         )}
         {index === 0 && issues.length > 0 && (
-          <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
-            issues.some((i) => i.severity === 'error') ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+          <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+            issues.some((i) => i.severity === 'error') ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
             {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
           </div>
         )}

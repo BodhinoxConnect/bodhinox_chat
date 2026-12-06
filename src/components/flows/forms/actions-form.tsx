@@ -116,7 +116,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
     <div className="space-y-2">
       <ol className="space-y-2">
         {actions.map((action, i) => (
-          <li key={i} className="rounded-md border border-border bg-muted/30 p-2.5">
+          <li key={i} className="rounded-xl border border-border/70 bg-muted/30 p-2.5">
             <div className="mb-2 flex items-center gap-1">
               <span className="flex-1 text-xs font-medium text-foreground">{i + 1}. {t(`types.${action.type}`)}</span>
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t("moveUp")} disabled={i === 0} onClick={() => onChange(moveItem(actions, i, -1))}>

@@ -109,7 +109,7 @@ export function CommerceStepForm({ node, allNodes, onUpdateConfig, t }: { node: 
       {footer}
       <p className={help}>{tc("listLimits", { products: L.maxProducts, sections: L.maxSections, count: total })}</p>
       {sections.map((section, index) => (
-        <div key={index} className="space-y-2 rounded-md border border-border p-2">
+        <div key={index} className="space-y-2 rounded-xl border border-border/70 p-2">
           <div className="flex items-end gap-2">
             <div className="flex-1">
               <TextField id={id(`section-${index}`)} labelText={tc("sectionTitle", { max: L.sectionTitle })} value={section.title}

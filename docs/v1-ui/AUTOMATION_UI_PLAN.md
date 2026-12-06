@@ -58,7 +58,7 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - [x] Left panel: grey boxed stat tiles became one soft card of rows (coloured tile, label, value; channel glyph, status pill); soft description field
 - [x] Flow settings popover (soft fields, outline 8px upload buttons), dry run sheet (soft fields; light-mode colours for notes and issues), Test mode, + add step (soft tiles and search, plain group heading), issues bar (soft tinted card, turning chevron), Simple builder (soft grey pick, channel chip with glyph, rounded step cards, plain headings). Preview (phone mock-up), ⋯ and the Draft chip were checked and kept
 - [x] Uppercase labels dropped across the builder, step forms, trigger picker and variable picker (entry badges are soft pills)
-- [ ] Every step editor (message, question, actions, condition, AI, delay...) and the variable picker
+- [x] Every step editor and the variable picker: soft grey fields through one scoped rule (.soft-fields in studio.css on the side panel, the Simple builder column and the form popovers; invalid fields keep the red edge, focus keeps the blue edge); issue and warning notes as soft tinted cards; Timing as a soft disclosure; form groups rounded-xl with a lighter edge. Checked: Send buttons, Ask question, Tag contact, Handoff, the trigger editor, light and dark
 
 ## Shared pieces to build first
 - [x] `AutomationRail` exported (folders optional) and reused by Keywords; the list shell (bar, sticky headings, soft rows), moved out of `flow-list.tsx` for Keywords and Basic to reuse
@@ -70,6 +70,8 @@ Status key: [x] done · [ ] to do · (?) waiting on the user's decision.
 - A second full sweep from a fresh reload at the end
 
 ## For System A
+- Tag contact shows the tag's id instead of its name when the tag lookup misses (seen on Welcome menu, tag_lead), and its Action select reads "add" in lowercase: not a style change, left for a functional fix
+- Step and trigger editors carry a  class (studio.css); tests matching  classes on builder labels will need updating (labels are plain case now)
 - The builder bar renders inside `[data-header-editor]` from 1024px (portal); `header.test.tsx` may need the editor slot
 - New automation dialog: the gallery and details views lost their Cancel footer (✕ closes); Start with AI is now an inline view (`[data-ai-view]`, goal field `#ai-flow-goal`) instead of a second dialog, and the dialog will not close while AI is drafting; `template-gallery.test.tsx` covers AutomationGallery (Back moved to the top of the details view)
 - Tests that may need new selectors: Basic shows one channel at a time (rail / pills) instead of the accordion, and its rows are `li[data-basic]`; the `channel-filter` chips are hidden from 1280px (the rail has the channels); Trash moved to the rail; the folder chips became the rail; `header.test.tsx` covers where the tabs sit

@@ -159,11 +159,11 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
         title={t("insert")}
         // Keep the text field's selection: the click must not move focus first.
         onMouseDown={(e) => e.preventDefault()}
-        className={triggerClassName ?? "inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"}
+        className={triggerClassName ?? "inline-flex h-6 items-center gap-1 rounded-lg border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"}
       >
         <Braces className="size-3" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="soft-fields w-72 rounded-2xl">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-2.5 size-3.5 text-muted-foreground" />
           <Input autoFocus aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-7 text-xs" />

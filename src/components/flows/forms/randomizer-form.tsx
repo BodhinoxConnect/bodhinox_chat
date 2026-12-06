@@ -78,7 +78,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
       </div>
       <div className="space-y-2">
         {paths.map((path, i) => (
-          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-md border border-border p-2">
+          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
             <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={t("weight")}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}

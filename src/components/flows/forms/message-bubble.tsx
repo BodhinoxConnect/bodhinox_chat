@@ -95,7 +95,7 @@ export function ReplyRow({ title, onTitle, titleLabel, maxLength, next, onNext, 
             target ? "text-primary" : "text-primary/45")}>
           <ChevronRight className="h-4 w-4" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3">
+        <PopoverContent align="end" className="soft-fields flex w-72 flex-col gap-3 rounded-2xl p-3">
           <div>
             <label htmlFor={nextId} className="mb-1 block text-xs font-medium">{tc("whenPressed")}</label>
             <NodeKeySelect id={nextId} value={next || null} nodes={allNodes} excludeKey={currentKey} onChange={(key) => onNext(key ?? "")} />

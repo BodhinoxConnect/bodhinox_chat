@@ -46,6 +46,10 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-main > :not(.studio-inbox):not(.studio-fill) { margin-inline: auto; max-width: 1440px; }
 /* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
    keep it the page's width so it scrolls inside itself. */
+/* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { border-radius: .75rem; background-color: var(--muted); box-shadow: none; }
+/* The edge stays hidden until focus, so the focused field keeps its blue edge (the app's one focus ring). */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]):not([aria-invalid=true]):not(:focus-visible) { border-color: transparent; }
 .studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }

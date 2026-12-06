@@ -150,7 +150,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
                   <div className="px-2 pt-0.5 pb-3 pl-14">
                     <p className="mb-2 text-xs text-muted-foreground sm:hidden">{formatRelative(log.created_at, tRelative, timeZone)}</p>
                     {log.error_message && (
-                      <p className="mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                      <p className="mb-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
                         {log.error_message}
                       </p>
                     )}

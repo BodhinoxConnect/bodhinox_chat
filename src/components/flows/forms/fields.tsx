@@ -153,7 +153,7 @@ function EmojiPicker({ label, onInsert }: { label: string; onInsert: (emoji: str
       >
         <Smile className="size-4" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-2">
+      <PopoverContent align="end" className="soft-fields w-64 rounded-2xl p-2">
         <div className="grid grid-cols-8 gap-0.5" role="group" aria-label={label}>
           {COMPOSER_EMOJI.map((emoji) => (
             <button key={emoji} type="button" onClick={() => onInsert(emoji)} aria-label={emoji}

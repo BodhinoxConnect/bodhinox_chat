@@ -217,7 +217,7 @@ export function FlowBuilder() {
       </nav>
 
       {/* Middle: the selected trigger's or step's settings. */}
-      <div ref={editorRef} className="min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
+      <div ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
         <div className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
