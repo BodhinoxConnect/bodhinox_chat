@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 
-// The sidebar has one Inbox entry and one AI entry, and collapses to its icon
+// The sidebar has one Inbox entry and one AI entry (Khaga AI), and collapses to its icon
 // rail on desktop; the choice is remembered in this browser.
 
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -15,7 +15,7 @@ test('one Inbox and one AI entry; the sidebar collapses and stays collapsed', as
   await page.goto('/dashboard');
   const nav = page.getByRole('navigation').first();
   await expect(nav.getByRole('link', { name: 'Inbox', exact: true })).toHaveCount(1);
-  await expect(nav.getByRole('link', { name: 'AI', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Khaga AI', exact: true })).toBeVisible();
   await shot(page, 'sidebar-expanded');
 
   const sidebar = page.locator('aside.studio-sidebar');

@@ -30,7 +30,8 @@ describe('Header', () => {
     expect(html).toContain('<nav aria-label="Sidebar.breadcrumb"');
     expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*>Sidebar.sales<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/commerce\/orders"[^>]*>Sidebar.orders<\/a>/);
-    expect(html).not.toContain('aria-current');
+    // A record page has no current crumb; the only aria-current is the toolbar's active tab.
+    expect(html).not.toContain('<span aria-current');
     expect(html).toContain('material-chrome');
     expect(html).not.toContain('studio-header-center');
   });
@@ -38,7 +39,15 @@ describe('Header', () => {
   it('marks the current page as the last crumb, which phones show alone', () => {
     const html = render('/commerce/reviews');
     expect(html).toMatch(/<li class="[^"]*hidden sm:flex[^"]*">.*Sidebar.store/);
-    expect(html).toMatch(/<li class="min-w-0 items-center gap-1.5 flex">(?:(?!<li).)*<span aria-current="page"[^>]*>Sidebar.reviews<\/span>/);
+    // Desktop hides it: the toolbar tabs name the open tab there.
+    expect(html).toMatch(/<li class="min-w-0 items-center gap-1.5 flex lg:hidden">(?:(?!<li).)*<span aria-current="page"[^>]*>Sidebar.reviews<\/span>/);
+  });
+
+  it('puts the section tabs in the toolbar, for desktop only', () => {
+    const html = render('/commerce/reviews');
+    expect(html).toMatch(/<nav aria-label="Sidebar.store" data-testid="section-tabs" class="[^"]*hidden min-w-0 lg:block">/);
+    expect(html).toMatch(/<a aria-current="page"[^>]*href="\/commerce\/reviews">Sidebar.reviews<\/a>/);
+    expect(render('/dashboard')).not.toContain('section-tabs');
   });
 
   it('gives inbox routes, and only them, the desktop slot for the open-windows strip', () => {

@@ -19,6 +19,7 @@
     "passwordLabel": "Password",
     "forgotPassword": "Forgot password?",
     "passwordPlaceholder": "Enter your password",
+    "mfaCodeLabel": "Authenticator or recovery code",
     "signingIn": "Signing in...",
     "signIn": "Sign in",
     "noAccount": "Don't have an account?",
@@ -48,6 +49,11 @@
     "continueTo": "Sign in to continue to <b>{slug}</b>"
   },
   "Sidebar": {
+    "availability": {
+      "available": "Available",
+      "away": "Away",
+      "awayHint": "New chats aren't assigned to you"
+    },
     "campaigns": "Campaigns",
     "sales": "Sales",
     "overview": "Overview",
@@ -65,7 +71,7 @@
     "broadcasts": "Broadcasts",
     "automations": "Automations",
     "flows": "Flows",
-    "aiAgents": "AI Agents",
+    "aiAgents": "Khaga AI",
     "settings": "Settings",
     "beta": "Beta",
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
@@ -115,7 +121,7 @@
     "sequences": "Sequences",
     "subscription": "Subscription",
     "automation": "Automation",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "collapseSidebar": "Collapse",
     "expandSidebar": "Expand",
     "analyticsConversations": "Conversations",
@@ -156,7 +162,7 @@
     "menuSignOut": "Sign out",
     "workspace": "Workspace",
     "flows": "Flows",
-    "aiAgents": "AI Agents",
+    "aiAgents": "Khaga AI",
     "forms": "Forms",
     "analytics": "Analytics",
     "orders": "Orders",
@@ -178,7 +184,7 @@
     "sequences": "Sequences",
     "subscription": "Subscription",
     "automation": "Automation",
-    "ai": "AI",
+    "ai": "Khaga AI",
     "catalogue": "Catalogue",
     "onlineStore": "Online store",
     "reviews": "Reviews",
@@ -6917,6 +6923,19 @@
     "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
   },
   "Notifications": {
+    "unreadCount": "{count} unread",
+    "expand": "Open the Notifications page",
+    "seeAll": "See all notifications",
+    "filters": "Filter notifications",
+    "nothingHere": "Nothing here",
+    "filter": {
+      "all": "All",
+      "unread": "Unread",
+      "chats": "Chats",
+      "bookings": "Bookings",
+      "payments": "Payments",
+      "alerts": "Alerts"
+    },
     "title": "Notifications",
     "description": "Conversations other teammates assign to you show up here.",
     "markAllRead": "Mark all as read",
@@ -6926,6 +6945,12 @@
     "emptyTitle": "No notifications yet",
     "emptyDesc": "You'll see an alert here when someone assigns you a conversation.",
     "unread": "Unread",
+    "all": "All",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "earlier": "Earlier",
+    "caughtUp": "You're all caught up",
+    "caughtUpDesc": "No unread notifications.",
     "descriptionAll": "Assignments, mentions, overdue replies, campaign results and WhatsApp alerts show up here.",
     "emptyDescAll": "You'll see an alert here when a conversation is assigned to you, a teammate mentions you, or something in your workspace needs attention.",
     "types": {
@@ -7063,6 +7088,12 @@
     "tabFeatures": "Assistant features"
   },
   "Interactive": {
+    "headerShort": "Header",
+    "footerShort": "Footer",
+    "optional": "Optional",
+    "moreOptions": "Header, footer and media",
+    "phoneBusiness": "Your business",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "Reply buttons",
     "list": "List",
     "body": "Body",
@@ -7144,7 +7175,7 @@
       "deleteContacts": "delete contacts",
       "createFlows": "create flows",
       "createPipelines": "create pipelines",
-      "createDeals": "create deals",
+      "createDeals": "create leads",
       "sendMessages": "send messages",
       "manageForms": "manage WhatsApp forms",
       "manageCatalogs": "manage catalogues"
@@ -8177,7 +8208,7 @@
   "Validation": {
     "flows": {
       "nameRequired": "Flow name is required.",
-      "entryRequired": "Pick an entry node before activating.",
+      "entryRequired": "Choose a first step before setting it live.",
       "needsNode": "A flow needs at least one node before activation.",
       "entryMissing": "Entry node \"{id}\" doesn't exist.",
       "duplicateNodeKey": "Duplicate node_key \"{key}\".",
@@ -8388,7 +8419,7 @@
       "segmentUnavailable": "The chosen segment is not available in this workspace.",
       "stage5Pending": "This trigger or step is not available yet. Choose another one to turn the automation on.",
       "eventFilterInvalid": "Choose a valid filter or leave it on Any",
-      "dealStatusInvalid": "Choose won, lost or keep the deal open",
+      "dealStatusInvalid": "Choose won, lost or keep the lead open",
       "webhookMethodInvalid": "Choose GET, POST, PUT, PATCH or DELETE",
       "webhookMappingsInvalid": "Each kept value needs a reply field and a variable name (letters, digits, _), at most {max}"
     },

@@ -19,6 +19,7 @@
     "passwordLabel": "Contraseña",
     "forgotPassword": "¿Olvidaste tu contraseña?",
     "passwordPlaceholder": "Ingresa tu contraseña",
+    "mfaCodeLabel": "Código del autenticador o de recuperación",
     "signingIn": "Iniciando sesión...",
     "signIn": "Iniciar sesión",
     "noAccount": "¿No tienes una cuenta?",
@@ -48,6 +49,11 @@
     "continueTo": "Inicia sesión para continuar a <b>{slug}</b>"
   },
   "Sidebar": {
+    "availability": {
+      "available": "Disponible",
+      "away": "Ausente",
+      "awayHint": "No se te asignan chats nuevos"
+    },
     "campaigns": "Campañas",
     "sales": "Ventas",
     "overview": "Resumen",
@@ -65,7 +71,7 @@
     "broadcasts": "Difusiones",
     "automations": "Automatizaciones",
     "flows": "Flujos",
-    "aiAgents": "Agentes de IA",
+    "aiAgents": "Khaga AI",
     "settings": "Configuración",
     "beta": "Beta",
     "unreadConversations": "{count} {count, plural, =1 {conversación sin leer} other {conversaciones sin leer}}",
@@ -115,7 +121,7 @@
     "sequences": "Secuencias",
     "subscription": "Suscripción",
     "automation": "Automatización",
-    "ai": "IA",
+    "ai": "Khaga AI",
     "collapseSidebar": "Contraer",
     "expandSidebar": "Expandir",
     "analyticsConversations": "Conversaciones",
@@ -156,7 +162,7 @@
     "menuSignOut": "Cerrar sesión",
     "workspace": "Espacio de trabajo",
     "flows": "Flujos",
-    "aiAgents": "Agentes de IA",
+    "aiAgents": "Khaga AI",
     "forms": "Formularios",
     "analytics": "Analíticas",
     "orders": "Pedidos",
@@ -178,7 +184,7 @@
     "sequences": "Secuencias",
     "subscription": "Suscripción",
     "automation": "Automatización",
-    "ai": "IA",
+    "ai": "Khaga AI",
     "catalogue": "Catálogo",
     "onlineStore": "Tienda en línea",
     "reviews": "Reseñas",
@@ -6917,6 +6923,19 @@
     "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo."
   },
   "Notifications": {
+    "unreadCount": "{count} sin leer",
+    "expand": "Abrir la página de notificaciones",
+    "seeAll": "Ver todas las notificaciones",
+    "filters": "Filtrar notificaciones",
+    "nothingHere": "No hay nada aquí",
+    "filter": {
+      "all": "Todas",
+      "unread": "No leídas",
+      "chats": "Chats",
+      "bookings": "Reservas",
+      "payments": "Pagos",
+      "alerts": "Alertas"
+    },
     "title": "Notificaciones",
     "description": "Las conversaciones que otros compañeros te asignan aparecen aquí.",
     "markAllRead": "Marcar todas como leídas",
@@ -6926,6 +6945,12 @@
     "emptyTitle": "Aún no hay notificaciones",
     "emptyDesc": "Verás una alerta aquí cuando alguien te asigne una conversación.",
     "unread": "Sin leer",
+    "all": "Todas",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "earlier": "Anteriores",
+    "caughtUp": "Estás al día",
+    "caughtUpDesc": "No hay notificaciones sin leer.",
     "descriptionAll": "Aquí aparecen las asignaciones, menciones, respuestas atrasadas, resultados de campañas y alertas de WhatsApp.",
     "emptyDescAll": "Verás una alerta aquí cuando se te asigne una conversación, un compañero te mencione o algo en tu espacio de trabajo necesite atención.",
     "types": {
@@ -7063,6 +7088,12 @@
     "tabFeatures": "Funciones del asistente"
   },
   "Interactive": {
+    "headerShort": "Encabezado",
+    "footerShort": "Pie",
+    "optional": "Opcional",
+    "moreOptions": "Encabezado, pie y multimedia",
+    "phoneBusiness": "Tu negocio",
+    "phoneSubtitle": "WhatsApp Business",
     "replyButtons": "Botones de respuesta",
     "list": "Lista",
     "body": "Cuerpo",
@@ -7144,7 +7175,7 @@
       "deleteContacts": "eliminar contactos",
       "createFlows": "crear flujos",
       "createPipelines": "crear pipelines",
-      "createDeals": "crear negocios",
+      "createDeals": "crear leads",
       "sendMessages": "enviar mensajes",
       "manageForms": "gestionar formularios de WhatsApp",
       "manageCatalogs": "gestionar catálogos"
@@ -8177,7 +8208,7 @@
   "Validation": {
     "flows": {
       "nameRequired": "El nombre del flujo es obligatorio.",
-      "entryRequired": "Elige un nodo de entrada antes de activar.",
+      "entryRequired": "Elige un primer paso antes de activarlo.",
       "needsNode": "Un flujo necesita al menos un nodo antes de activarse.",
       "entryMissing": "El nodo de entrada \"{id}\" no existe.",
       "duplicateNodeKey": "node_key duplicado: \"{key}\".",
@@ -8388,7 +8419,7 @@
       "segmentUnavailable": "El segmento elegido no está disponible en este espacio de trabajo.",
       "stage5Pending": "Este disparador o paso aún no está disponible. Elige otro para activar la automatización.",
       "eventFilterInvalid": "Elige un filtro válido o déjalo en Cualquiera",
-      "dealStatusInvalid": "Elige ganado, perdido o dejar el trato abierto",
+      "dealStatusInvalid": "Elige ganado, perdido o dejar el lead abierto",
       "webhookMethodInvalid": "Elige GET, POST, PUT, PATCH o DELETE",
       "webhookMappingsInvalid": "Cada valor guardado necesita un campo de la respuesta y un nombre de variable (letras, dígitos, _), máximo {max}"
     },

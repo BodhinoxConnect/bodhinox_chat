@@ -56,7 +56,9 @@ function LoginPageInner() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // The code field appears only once the server says this account has two-step sign-in.
   const [mfaCode, setMfaCode] = useState('');
+  const [needsMfa, setNeedsMfa] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -75,7 +77,10 @@ function LoginPageInner() {
     });
 
     if (error) {
-      setError(error.message);
+      // First attempt without a code: reveal the field instead of showing an error.
+      const askForCode = error.code === 'mfa_required' && !needsMfa;
+      if (error.code === 'mfa_required') setNeedsMfa(true);
+      setError(askForCode ? null : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
       return;
@@ -169,17 +174,22 @@ function LoginPageInner() {
               />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="mfaCode">
-                Authenticator or recovery code (if enabled)
-              </Label>
-              <Input
-                id="mfaCode"
-                autoComplete="one-time-code"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-              />
-            </div>
+            {needsMfa && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="mfaCode" className="text-muted-foreground">
+                  {t('mfaCodeLabel')}
+                </Label>
+                <Input
+                  id="mfaCode"
+                  autoFocus
+                  autoComplete="one-time-code"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  required
+                  className="border-border bg-muted text-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                />
+              </div>
+            )}
             <Button
               type="submit"
               disabled={loading}

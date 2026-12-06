@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 export type PhoneChannel = 'whatsapp' | 'instagram';
 
-export function PhoneFrame({ channel, title, subtitle, children, footer, className, live = false }: {
+export function PhoneFrame({ channel, title, subtitle, children, footer, footerClassName, className, live = false }: {
   channel: PhoneChannel;
   /** The business name in the chat header. */
   title: string;
@@ -20,6 +20,8 @@ export function PhoneFrame({ channel, title, subtitle, children, footer, classNa
   children: ReactNode;
   /** Below the messages: the customer's reply box or choices. */
   footer?: ReactNode;
+  /** Overrides for the footer's box (a sheet that fills it edge to edge). */
+  footerClassName?: string;
   className?: string;
   /** Announce new messages (the interactive Preview); static phones stay quiet. */
   live?: boolean;
@@ -48,7 +50,7 @@ export function PhoneFrame({ channel, title, subtitle, children, footer, classNa
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-4" aria-live={live ? "polite" : undefined}>
         {children}
       </div>
-      {footer && <div className={cn('shrink-0 border-t px-3 py-3', dark ? 'border-white/10' : 'border-black/10')}>{footer}</div>}
+      {footer && <div className={cn('shrink-0 border-t px-3 py-3', dark ? 'border-white/10' : 'border-black/10', footerClassName)}>{footer}</div>}
     </div>
   );
 }
