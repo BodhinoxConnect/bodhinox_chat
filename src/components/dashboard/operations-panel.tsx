@@ -5,10 +5,8 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { AlertTriangle, ChevronRight, Clock, Inbox, Timer, UserX } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
-import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { authFetch } from '@/lib/auth/client';
 import type { DashboardOperations } from '@/lib/dashboard/operations-types';
-import type { PhoneHealth } from '@/lib/whatsapp/phone-health';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -31,10 +29,6 @@ export function OperationsPanel({
   } | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-  // A workspace without WhatsApp (Stage 1) gets no WhatsApp health strip or
-  // WhatsApp setup steps. Until the channel state loads, WhatsApp shows as before.
-  const { data: channels } = useWorkspaceChannels();
-  const whatsapp = channels ? channels.enabled.includes('whatsapp') : true;
   const data =
     result?.accountId === accountId && result.days === days
       ? result.data
@@ -81,10 +75,7 @@ export function OperationsPanel({
   return (
     <section className="space-y-3.5" aria-label={t('title')}>
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
-        <div className="min-w-0">
-          <h2 className="text-foreground text-[17px] font-semibold tracking-tight">{t('title')}</h2>
-          <p className="text-muted-foreground mt-0.5 text-[13px]">{t('description')}</p>
-        </div>
+        <h2 className="text-foreground min-w-0 text-[17px] font-semibold tracking-tight">{t('title')}</h2>
         <SegmentedControl
           aria-label={t('range')}
           value={String(days)}
@@ -95,7 +86,6 @@ export function OperationsPanel({
           options={([7, 30, 90] as const).map((value) => ({ value: String(value), label: t('days', { count: value }) }))}
         />
       </div>
-      {whatsapp && <WhatsAppHealth key={accountId} />}
       {error && (
         <div
           role="alert"
@@ -116,93 +106,8 @@ export function OperationsPanel({
           <PageLoading rows={3} />
         </div>
       )}
-      {data && <OperationsContent data={data} whatsapp={whatsapp} />}
+      {data && <OperationsContent data={data} />}
     </section>
-  );
-}
-
-function WhatsAppHealth() {
-  const { accountId } = useAuth();
-  const [health, setHealth] = useState<PhoneHealth | null>(null);
-  const [retry, setRetry] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const t = useTranslations('Dashboard.operations.health');
-  useEffect(() => {
-    if (!accountId) return;
-    const controller = new AbortController();
-    let running = false;
-    async function load() {
-      if (running || document.visibilityState === 'hidden') return;
-      running = true;
-      try {
-        const response = await authFetch('/api/whatsapp/health', {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('health');
-        const next: PhoneHealth = await response.json();
-        if (!controller.signal.aborted) {
-          setHealth(next);
-          setFailed(false);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setHealth(null);
-          setFailed(true);
-        }
-      } finally {
-        running = false;
-      }
-    }
-    void load();
-    const interval = setInterval(() => void load(), 300_000);
-    const visible = () => { if (document.visibilityState === 'visible') void load(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      controller.abort();
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', visible);
-    };
-  }, [accountId, retry]);
-  return (
-    <div className="border-border bg-card text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border px-4 py-2.5 text-xs">
-      <span className="text-foreground inline-flex items-center gap-2 font-semibold">
-        <span
-          aria-hidden
-          className={cn(
-            'size-2 rounded-full',
-            health?.state === 'connected' ? 'bg-emerald-500' : health?.state === 'disconnected' || failed ? 'bg-red-500' : 'bg-muted-foreground/50',
-          )}
-        />
-        WhatsApp
-      </span>
-      <span>{t(health?.state ?? (failed ? 'unavailable' : 'loading'))}</span>
-      {health?.displayPhoneNumber && <span>{health.displayPhoneNumber}</span>}
-      <span>
-        {t('quality', { value: t(`ratings.${health?.quality ?? 'UNKNOWN'}`) })}
-      </span>
-      <span>
-        {t('limit', {
-          value:
-            health?.limit?.kind === 'tier'
-              ? t('perDay', { count: health.limit.perDay })
-              : t(
-                  health?.limit?.kind === 'unlimited' ? 'unlimited' : 'unknown'
-                ),
-        })}
-      </span>
-      <Link href="/settings?tab=whatsapp" className="text-primary ml-auto font-medium hover:underline">
-        {t('settings')}
-      </Link>
-      {(failed || health?.state === 'unavailable') && (
-        <button
-          type="button"
-          className="text-primary font-medium hover:underline"
-          onClick={() => setRetry((value) => value + 1)}
-        >
-          {t('retry')}
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -217,14 +122,8 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The WhatsApp-only setup steps, left out when the workspace does not use WhatsApp. */
-const WHATSAPP_SETUP = new Set(['whatsapp', 'template']);
-
-export function OperationsContent({ data, whatsapp = true }: {
-  data: DashboardOperations;
-  /** The workspace uses WhatsApp (default: as before Stage 1). */
-  whatsapp?: boolean;
-}) {
+// Setup steps live in the Home checklist (one place), not here.
+export function OperationsContent({ data }: { data: DashboardOperations }) {
   const t = useTranslations('Dashboard.operations');
   const format = useFormatter();
   const [pipelineId, setPipelineId] = useState('');
@@ -269,13 +168,6 @@ export function OperationsContent({ data, whatsapp = true }: {
       tone: 'warn',
     },
   ] as const;
-  const setupLinks = {
-    whatsapp: '/settings?tab=whatsapp',
-    contacts: '/contacts',
-    template: '/templates',
-    teammate: '/settings?tab=members',
-    conversation: '/inbox',
-  };
   return (
     <>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
@@ -286,7 +178,7 @@ export function OperationsContent({ data, whatsapp = true }: {
               <span className="text-foreground block text-xl leading-tight font-bold tabular-nums">
                 {card.value}
               </span>
-              <span className="text-muted-foreground block truncate text-xs">{t(card.key)}</span>
+              <span className="text-muted-foreground line-clamp-2 text-xs leading-tight">{t(card.key)}</span>
             </span>
             <ChevronRight aria-hidden className={ATTENTION_CHEVRON} />
           </Link>
@@ -297,7 +189,7 @@ export function OperationsContent({ data, whatsapp = true }: {
             <span className="text-foreground block text-xl leading-tight font-bold tabular-nums">
               {data.attention.failed}
             </span>
-            <span className="text-muted-foreground block truncate text-xs">{t('failed')}</span>
+            <span className="text-muted-foreground line-clamp-2 text-xs leading-tight">{t('failed')}</span>
           </span>
           <ChevronRight aria-hidden className={ATTENTION_CHEVRON} />
         </a>
@@ -341,7 +233,6 @@ export function OperationsContent({ data, whatsapp = true }: {
         </Panel>
         <div id="operations-failures" className="scroll-mt-4">
           <Panel title={t('failures')}>
-            <p className="text-muted-foreground text-xs">{t('failuresHint')}</p>
             {!data.failedMessages.length ? (
               <p className="text-muted-foreground text-sm">
                 {t('failuresEmpty')}
@@ -502,31 +393,6 @@ export function OperationsContent({ data, whatsapp = true }: {
               {t('broadcastEmpty')}
             </p>
           )}
-        </Panel>
-        <Panel title={t('setup')}>
-          <p className="text-muted-foreground text-xs">{t('setupHint')}</p>
-          <ul className="space-y-3 text-sm">
-            {(Object.keys(setupLinks) as (keyof typeof setupLinks)[]).filter((key) => whatsapp || !WHATSAPP_SETUP.has(key)).map(
-              (key) => (
-                <li key={key} className="flex justify-between gap-3">
-                  <Link
-                    href={setupLinks[key]}
-                    className="text-foreground hover:text-primary transition-colors duration-150"
-                  >
-                    {t(`setupItems.${key}`)}
-                  </Link>
-                  <span
-                    className={cn(
-                      SOFT_PILL,
-                      data.setup[key] && 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
-                    )}
-                  >
-                    {t(data.setup[key] ? 'done' : 'pending')}
-                  </span>
-                </li>
-              )
-            )}
-          </ul>
         </Panel>
       </div>
     </>

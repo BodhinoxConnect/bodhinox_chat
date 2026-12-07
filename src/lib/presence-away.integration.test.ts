@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
+import { assignConversations } from '@/lib/inbox/conversation-actions';
+import { createRoutingRule, runReassign } from '@/lib/inbox/routing';
+import { nextRoundRobinAgent } from '@/lib/automations/round-robin';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest,
   type TenantPair,
@@ -141,5 +144,85 @@ describe.skipIf(!databases)('member Away switch on PostgreSQL', { timeout: 120_0
     await writeManualAway(agent.context, false);
     const back = [await inbound(), await inbound()];
     expect(back).toContain(agent.userId);
+  });
+
+  // D2 beyond 'basic': rules mode, rule reassignment and round-robin automations skip an away
+  // member too, but a person assigning a chat by hand still can.
+  let seq = 0;
+  const newConversation = async () => {
+    const a = pair.a, pool = fixtureOwnerPool();
+    const contact = (await pool.query('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
+      [a.accountId, a.users.owner.userId, `92000${String(Date.now()).slice(-5)}${String(seq++).padStart(2, '0')}`, 'Away rules test'])).rows[0].id as string;
+    const conversation = (await pool.query(`INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,last_message_at)
+      VALUES($1,$2,$3,$4,now()) RETURNING id`, [a.accountId, a.users.owner.userId, contact, a.whatsappConfigId])).rows[0].id as string;
+    const message = (await pool.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text)
+      VALUES($1,$2,'customer','text','hello') RETURNING id`, [a.accountId, conversation])).rows[0].id as string;
+    return { contact, conversation, message };
+  };
+  const assignedTo = async (conversationId: string) =>
+    (await fixtureOwnerPool().query('SELECT assigned_agent_id::text AS id FROM conversations WHERE id=$1', [conversationId])).rows[0].id as string | null;
+
+  it('rules mode and rule reassignment skip an away member', async () => {
+    const a = pair.a, pool = fixtureOwnerPool();
+    const { owner, admin, agent } = a.users;
+    await pool.query(`INSERT INTO workspace_inbox_settings(account_id,auto_assign_mode) VALUES($1,'rules')
+      ON CONFLICT (account_id) DO UPDATE SET auto_assign_mode='rules'`, [a.accountId]);
+    await pool.query('DELETE FROM routing_rules WHERE account_id=$1', [a.accountId]);
+    const rule = await createRoutingRule(admin.context, { name: 'Away rotation', enabled: true, conditions: {}, reassign_after_minutes: 5,
+      assign_to: { mode: 'round_robin', user_ids: [agent.userId, admin.userId, owner.userId] } });
+    await writeManualAway(agent.context, true);
+    try {
+      const routed: (string | null)[] = [];
+      for (let i = 0; i < 4; i++) {
+        const { contact, conversation, message } = await newConversation();
+        routed.push((await applyInboundLifecycle({ accountId: a.accountId, conversationId: conversation, contactId: contact, messageId: message, text: 'hello' })).routedTo);
+      }
+      expect(routed).not.toContain(agent.userId);
+      expect(new Set(routed)).toEqual(new Set([admin.userId, owner.userId]));
+
+      // Unanswered with the owner: the hand-off goes past the away agent to the admin.
+      const { conversation } = await newConversation();
+      await pool.query('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [conversation, owner.userId]);
+      const outcome = await runReassign(a.accountId, {
+        conversationId: conversation, ruleId: rule.id, assignee: owner.userId, cycle: 0, attempt: 0,
+        assignedAt: new Date(Date.now() - 60_000).toISOString(),
+      });
+      expect(outcome).toBe('reassigned');
+      expect(await assignedTo(conversation)).toBe(admin.userId);
+    } finally {
+      await writeManualAway(agent.context, false);
+      await pool.query('DELETE FROM routing_rules WHERE account_id=$1', [a.accountId]);
+    }
+  });
+
+  it('round-robin automations skip an away member', async () => {
+    const a = pair.a;
+    const { owner, admin, agent } = a.users;
+    await writeManualAway(agent.context, true);
+    try {
+      const picks = [];
+      for (let i = 0; i < 6; i++) picks.push(await nextRoundRobinAgent(a.accountId));
+      expect(picks).not.toContain(agent.userId);
+      expect(new Set(picks)).toEqual(new Set([owner.userId, admin.userId]));
+    } finally {
+      await writeManualAway(agent.context, false);
+    }
+    const back = [];
+    for (let i = 0; i < 3; i++) back.push(await nextRoundRobinAgent(a.accountId));
+    expect(back).toContain(agent.userId);
+  });
+
+  it('a person can still assign a chat by hand to an away member', async () => {
+    const a = pair.a;
+    const { admin, agent } = a.users;
+    await writeManualAway(agent.context, true);
+    try {
+      const { conversation } = await newConversation();
+      const changed = await withTenant(admin.context, (tx) => assignConversations(tx, a.accountId, [conversation], agent.userId));
+      expect(changed).toEqual([conversation]);
+      expect(await assignedTo(conversation)).toBe(agent.userId);
+    } finally {
+      await writeManualAway(agent.context, false);
+    }
   });
 });
