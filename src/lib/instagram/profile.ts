@@ -4,7 +4,7 @@
 // name staff typed is never overwritten). The IGSID and username are
 // identifiers that masking hides (maskIdentityRow), so neither is ever written
 // into contacts.name, which every list, search and event returns unmasked. A 4xx (for example no profile consent) is a pre-send rejection:
-// the placeholder stays and the job is not retried. A disconnected, token-invalid
+// the placeholder stays, the refusal codes are logged and a later message asks again (at most daily). A disconnected, token-invalid
 // or permission-missing account makes no call. Nothing is logged but ids-free counts.
 // The Graph call never runs inside an open transaction. Stage 2 adds
 // refreshProfileFacts (the follow gate's live read of the follow facts). Stage 3
@@ -46,8 +46,12 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
     const token = decrypt(target.tokenEnc);
     profile = await onConnection(target.kind, () => getProfile(target.igsid, token));
   } catch (error) {
-    // No consent, unknown user, throttled: keep the placeholder, do not retry.
-    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return;
+    // No consent, unknown user, throttled: keep the placeholder; the next message asks again (at most daily).
+    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
+      // Meta's codes only (no ids or names), so a refused profile read can be explained later.
+      console.warn('[instagram] profile read refused', { status: error.httpStatus, code: error.code, subcode: error.subcode, kind: target.kind });
+      return;
+    }
     throw error;
   }
   const username = profile.username && /^[A-Za-z0-9._]{1,64}$/.test(profile.username) ? profile.username : null;
