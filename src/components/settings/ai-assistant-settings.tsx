@@ -122,7 +122,7 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
   return (
     <SettingsGroup
       title={<span id="ai-instagram-goals-title">{tg('title')}</span>}
-      footer={<>{tg('description')} {tg('onlyInstagram')}</>}
+      footer={`${tg('description')} ${tg('onlyInstagram')}`}
       action={
         <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !dirty} onClick={() => void save()}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}

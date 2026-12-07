@@ -133,7 +133,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
     <SettingsGroup
       testId="add-ons-card"
       title={t('title')}
-      footer={<>{t('description')}{ready && data.configured ? <> {t('coverage')}</> : null}</>}
+      footer={ready && data.configured ? `${t('description')} ${t('coverage')}` : t('description')}
     >
       {data === null ? (
         <div className={cn(row, 'flex-nowrap')} role="status" aria-busy="true">
