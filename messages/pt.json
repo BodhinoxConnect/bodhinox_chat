@@ -2316,7 +2316,12 @@
       "previousPage": "Página anterior",
       "nextPage": "Próxima página",
       "newApiCampaign": "Nova campanha via API",
-      "moreStatuses": "Mais status"
+      "moreStatuses": "Mais status",
+      "launch": {
+        "broadcast": "Disparo",
+        "csv": "De um arquivo CSV",
+        "api": "Campanha via API"
+      }
     },
     "status": {
       "draft": "Rascunho",
@@ -2429,7 +2434,9 @@
       "toastFailedDraft": "Falha ao salvar o rascunho: {error}",
       "toastDraftSaved": "Rascunho salvo",
       "broadcastFailed": "Falha no disparo",
-      "csvValueTooLong": "Um valor do CSV usado em uma variável tem mais de 1.024 caracteres. Encurte-o e envie novamente."
+      "csvValueTooLong": "Um valor do CSV usado em uma variável tem mais de 1.024 caracteres. Encurte-o e envie novamente.",
+      "recipients": "{count, plural, one {destinatário} other {destinatários}}",
+      "previewPick": "Escolha um modelo para vê-lo aqui."
     },
     "wizard": {
       "next": "Avançar",
@@ -2439,9 +2446,13 @@
         "title": "Escolha um modelo",
         "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
         "noTemplates": "Nenhum modelo disponível.",
-        "createFirst": "Crie um modelo em Configurações primeiro.",
+        "createFirst": "Criar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
-        "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API."
+        "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API.",
+        "newTemplate": "Novo modelo",
+        "waitingTitle": "Aguardando aprovação",
+        "checkStatus": "Verificar status",
+        "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher."
       },
       "selectAudience": {
         "title": "Selecionar público",
@@ -5114,7 +5125,7 @@
       "noMatches": "Nenhum modelo corresponde a este filtro.",
       "issueLabel": "Problema",
       "fromLibrary": "Começar pela biblioteca",
-      "writeWithAi": "Escrever com IA",
+      "writeWithAi": "Escrever com Khaga AI",
       "editDraft": "Editar",
       "editDraftTitle": "Edite este rascunho ou envie-o para aprovação",
       "duplicate": "Duplicar",
@@ -5138,7 +5149,8 @@
       "discardTitle": "Descartar alterações?",
       "discardBody": "Este modelo tem alterações não salvas. Ao fechar, elas serão perdidas.",
       "keepEditing": "Continuar editando",
-      "discardChanges": "Descartar"
+      "discardChanges": "Descartar",
+      "browseLibrary": "Ver modelos prontos"
     },
     "roles": {
       "admin": "Administrador",
@@ -9721,6 +9733,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "Promoção relâmpago",
+      "description": "Anuncie uma promoção curta com desconto e horário de término.",
+      "header": "Promoção relâmpago: só hoje",
+      "body": "Olá {v1}, nossa promoção relâmpago começou! Ganhe {v2} de desconto em itens selecionados até {v3}. Garanta seus favoritos antes que acabem.",
+      "buttons": {
+        "b1": "Parar promoções",
+        "b2": "Comprar agora"
+      },
+      "samples": "Juliana|30%|meia-noite de hoje"
+    },
+    "cart_offer": {
+      "title": "Lembrete de carrinho com oferta",
+      "description": "Traga os clientes de volta ao carrinho com um cupom de desconto.",
+      "body": "Olá {v1}, os itens do seu carrinho estão acabando. Finalize seu pedido hoje e use o cupom {v2} para ganhar {v3} de desconto.",
+      "buttons": {
+        "b1": "Finalizar meu pedido"
+      },
+      "samples": "Sérgio|ECONOMIZE10|10%"
+    },
+    "festival_greeting": {
+      "title": "Saudação festiva",
+      "description": "Envie votos calorosos para uma data festiva ou feriado.",
+      "header": "Boas festas",
+      "body": "Olá {v1}, desejamos a você e sua família um feliz {v2}! Obrigado por fazer parte de {v3}. Queremos celebrar com você.",
+      "buttons": {
+        "b1": "Parar promoções"
+      },
+      "samples": "André|Natal|Doces Silva"
     }
   },
   "Templates": {
@@ -9771,8 +9813,6 @@
         "search": "Pesquisar modelos",
         "industry": "Segmento",
         "allIndustries": "Todos os segmentos",
-        "category": "Categoria",
-        "allCategories": "Todas as categorias",
         "categories": {
           "Marketing": "Marketing",
           "Utility": "Utilidade"
@@ -9782,10 +9822,24 @@
         "retry": "Tentar novamente",
         "noMatch": "Nenhum modelo corresponde a estes filtros.",
         "use": "Usar este",
-        "useNamed": "Usar o modelo {title}"
+        "useNamed": "Usar o modelo {title}",
+        "useCase": "Finalidade",
+        "allUseCases": "Todos",
+        "useCases": {
+          "offers": "Promoções e ofertas",
+          "festivals": "Datas festivas e temporadas",
+          "cart": "Lembretes de carrinho",
+          "orders": "Atualizações de pedidos",
+          "appointments": "Agendamentos e reservas",
+          "payments": "Pagamentos e renovações",
+          "engagement": "Boas-vindas e avaliações"
+        },
+        "preview": "Visualizar",
+        "previewNamed": "Visualizar o modelo {title}",
+        "previewOf": "Prévia de {title}"
       },
       "ai": {
-        "title": "Escrever um modelo com IA",
+        "title": "Escrever um modelo com Khaga AI",
         "description": "Descreva o que a mensagem deve fazer. Você revisa o rascunho antes de qualquer coisa ser salva ou enviada.",
         "goal": "O que esta mensagem deve fazer?",
         "goalPlaceholder": "Por exemplo: lembrar os clientes de que a consulta é amanhã e permitir que confirmem",
@@ -9811,10 +9865,10 @@
         "emptyPreview": "Seu rascunho aparecerá aqui.",
         "draftName": "Nome do modelo: {name}",
         "reviewHint": "Confira o texto e os valores de exemplo antes de enviar.",
-        "notConfiguredTitle": "A IA ainda não está configurada",
-        "notConfiguredHint": "Um administrador precisa escolher um provedor em Agentes → Configuração do agente para que a IA possa escrever modelos.",
+        "notConfiguredTitle": "A Khaga AI ainda não está configurada",
+        "notConfiguredHint": "Um administrador precisa escolher um provedor em Agentes → Configuração do agente para que a Khaga AI possa escrever modelos.",
         "openAgentSetup": "Abrir configuração do agente",
-        "invalidDraft": "A IA não conseguiu gerar um modelo válido. Tente reformular seu objetivo.",
+        "invalidDraft": "A Khaga AI não conseguiu gerar um modelo válido. Tente reformular seu objetivo.",
         "failed": "Não foi possível escrever um rascunho. Tente novamente.",
         "cancel": "Cancelar",
         "useDraft": "Usar este rascunho"

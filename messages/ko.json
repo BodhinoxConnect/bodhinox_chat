@@ -2316,7 +2316,12 @@
       "previousPage": "이전 페이지",
       "nextPage": "다음 페이지",
       "newApiCampaign": "새 API 캠페인",
-      "moreStatuses": "기타 상태"
+      "moreStatuses": "기타 상태",
+      "launch": {
+        "broadcast": "브로드캐스트",
+        "csv": "CSV 파일에서",
+        "api": "API 캠페인"
+      }
     },
     "status": {
       "draft": "초안",
@@ -2429,7 +2434,9 @@
       "toastFailedDraft": "초안 저장 실패: {error}",
       "toastDraftSaved": "초안이 저장되었습니다",
       "broadcastFailed": "브로드캐스트 실패",
-      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요."
+      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요.",
+      "recipients": "{count, plural, other {수신자}}",
+      "previewPick": "템플릿을 선택하면 여기에 표시됩니다."
     },
     "wizard": {
       "next": "다음",
@@ -2439,9 +2446,13 @@
         "title": "템플릿 선택",
         "subtitle": "브로드캐스트에 사용할 승인된 메시지 템플릿을 선택하세요.",
         "noTemplates": "사용 가능한 템플릿이 없습니다.",
-        "createFirst": "먼저 설정에서 템플릿을 만드세요.",
+        "createFirst": "템플릿 만들기",
         "errorLoad": "템플릿을 불러오지 못했습니다",
-        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요."
+        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요.",
+        "newTemplate": "새 템플릿",
+        "waitingTitle": "승인 대기 중",
+        "checkStatus": "상태 확인",
+        "waitingHint": "Meta가 새 템플릿을 검토하며 보통 몇 분 안에 끝납니다. 승인되면 아래 목록에서 선택할 수 있습니다."
       },
       "selectAudience": {
         "title": "대상 선택",
@@ -5114,7 +5125,7 @@
       "noMatches": "이 필터와 일치하는 템플릿이 없습니다.",
       "issueLabel": "문제",
       "fromLibrary": "라이브러리에서 시작",
-      "writeWithAi": "AI로 작성",
+      "writeWithAi": "Khaga AI로 작성",
       "editDraft": "편집",
       "editDraftTitle": "이 초안을 편집하거나 승인 요청을 보냅니다",
       "duplicate": "복제",
@@ -5138,7 +5149,8 @@
       "discardTitle": "변경 사항을 버릴까요?",
       "discardBody": "이 템플릿에 저장하지 않은 변경 사항이 있습니다. 닫으면 사라집니다.",
       "keepEditing": "계속 편집",
-      "discardChanges": "버리기"
+      "discardChanges": "버리기",
+      "browseLibrary": "기본 템플릿 둘러보기"
     },
     "roles": {
       "admin": "관리자",
@@ -9721,6 +9733,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "반짝 세일",
+      "description": "할인율과 종료 시간을 담아 짧은 세일을 알립니다.",
+      "header": "반짝 세일: 오늘 하루만",
+      "body": "안녕하세요, {v1}님. 반짝 세일이 시작되었습니다! {v3}까지 일부 상품을 {v2} 할인된 가격에 만나보세요. 품절되기 전에 서둘러 주세요.",
+      "buttons": {
+        "b1": "홍보 메시지 중단",
+        "b2": "지금 쇼핑하기"
+      },
+      "samples": "김민지|30%|오늘 자정"
+    },
+    "cart_offer": {
+      "title": "할인 쿠폰 장바구니 알림",
+      "description": "할인 코드로 고객을 장바구니로 다시 불러옵니다.",
+      "body": "안녕하세요, {v1}님. 장바구니에 담긴 상품이 빠르게 판매되고 있습니다. 오늘 주문을 완료하고 코드 {v2}을(를) 입력해 {v3} 할인을 받으세요.",
+      "buttons": {
+        "b1": "주문 완료하기"
+      },
+      "samples": "강도윤|SAVE10|10%"
+    },
+    "festival_greeting": {
+      "title": "명절 인사",
+      "description": "명절이나 기념일에 따뜻한 인사를 전합니다.",
+      "header": "따뜻한 인사를 전합니다",
+      "body": "안녕하세요, {v1}님. 가족과 함께 즐거운 {v2} 보내세요! {v3}을(를) 아껴 주셔서 감사합니다. 앞으로도 함께하겠습니다.",
+      "buttons": {
+        "b1": "홍보 메시지 중단"
+      },
+      "samples": "이서준|추석|한빛제과"
     }
   },
   "Templates": {
@@ -9771,8 +9813,6 @@
         "search": "템플릿 검색",
         "industry": "업종",
         "allIndustries": "모든 업종",
-        "category": "카테고리",
-        "allCategories": "모든 카테고리",
         "categories": {
           "Marketing": "마케팅",
           "Utility": "유틸리티"
@@ -9782,10 +9822,24 @@
         "retry": "다시 시도",
         "noMatch": "이 필터와 일치하는 템플릿이 없습니다.",
         "use": "사용하기",
-        "useNamed": "{title} 템플릿 사용"
+        "useNamed": "{title} 템플릿 사용",
+        "useCase": "용도",
+        "allUseCases": "전체",
+        "useCases": {
+          "offers": "세일 및 혜택",
+          "festivals": "명절 및 시즌",
+          "cart": "장바구니 알림",
+          "orders": "주문 업데이트",
+          "appointments": "예약",
+          "payments": "결제 및 갱신",
+          "engagement": "환영 및 피드백"
+        },
+        "preview": "미리 보기",
+        "previewNamed": "{title} 템플릿 미리 보기",
+        "previewOf": "{title} 미리 보기"
       },
       "ai": {
-        "title": "AI로 템플릿 작성",
+        "title": "Khaga AI로 템플릿 작성",
         "description": "메시지의 목적을 설명해 주세요. 저장하거나 제출하기 전에 초안을 검토할 수 있습니다.",
         "goal": "이 메시지의 목적은 무엇인가요?",
         "goalPlaceholder": "예: 고객에게 내일 예약을 알리고 확인할 수 있게 하기",
@@ -9811,10 +9865,10 @@
         "emptyPreview": "초안이 여기에 표시됩니다.",
         "draftName": "템플릿 이름: {name}",
         "reviewHint": "제출하기 전에 문구와 예시 값을 확인하세요.",
-        "notConfiguredTitle": "AI가 아직 설정되지 않았습니다",
-        "notConfiguredHint": "AI가 템플릿을 작성하려면 관리자가 에이전트 → 에이전트 설정에서 제공업체를 선택해야 합니다.",
+        "notConfiguredTitle": "Khaga AI가 아직 설정되지 않았습니다",
+        "notConfiguredHint": "Khaga AI가 템플릿을 작성하려면 관리자가 에이전트 → 에이전트 설정에서 제공업체를 선택해야 합니다.",
         "openAgentSetup": "에이전트 설정 열기",
-        "invalidDraft": "AI가 올바른 템플릿을 만들지 못했습니다. 목적을 다르게 표현해 보세요.",
+        "invalidDraft": "Khaga AI가 올바른 템플릿을 만들지 못했습니다. 목적을 다르게 표현해 보세요.",
         "failed": "초안을 작성하지 못했습니다. 다시 시도해 주세요.",
         "cancel": "취소",
         "useDraft": "이 초안 사용"
