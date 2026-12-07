@@ -19248,7 +19248,8 @@
           "emailPrompt": "Quase lá! Para qual e-mail enviamos as novidades?",
           "emailError": "Isso não parece um e-mail. Tente de novo, por exemplo nome@exemplo.com.",
           "followPrompt": "Último passo: este link é para nossos seguidores. Siga a gente e depois toque abaixo.",
-          "followedButton": "Já sigo"
+          "followedButton": "Já sigo",
+          "followUp": "Ainda tem interesse? Toque no link acima para abrir 👆"
         },
         "growFollowers": {
           "publicReply": "Confira suas DMs 🎁",
@@ -19472,7 +19473,18 @@
       "editNote": "Salvar cria um novo rascunho com estas respostas. “{name}” fica como está.",
       "openEditor": "Abrir editor completo",
       "saveAsNew": "Salvar como novo rascunho",
-      "savedAsNew": "Salvo como novo rascunho. Ative em Automações quando quiser."
+      "savedAsNew": "Salvo como novo rascunho. Ative em Automações quando quiser.",
+      "afterLink": "Se não abrirem o link",
+      "followUp": "Enviar um lembrete",
+      "followUpHelp": "Um lembrete, só se ainda não abriram o link.",
+      "followUpText": "Mensagem de lembrete",
+      "followUpAfter": "Enviar depois de",
+      "followUpHours": "{count, plural, one {# hora} other {# horas}}",
+      "followUpNote": "O Instagram permite enviar mensagens até 24 horas depois da última mensagem da pessoa, então a espera máxima é de 23 horas.",
+      "storyWhen": "Quando alguém responde ao seu story",
+      "storyAsk": "Peça o e-mail",
+      "storyThen": "Depois agradeça",
+      "postsChosen": "{count, plural, one {# post escolhido} other {# posts escolhidos}}"
     },
     "live": {
       "title": "Comentários na live",

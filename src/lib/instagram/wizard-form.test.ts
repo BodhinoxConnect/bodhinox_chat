@@ -2,8 +2,10 @@
 // and a refused field the form has no box for is reported, never swallowed.
 import { describe, expect, it } from 'vitest';
 
-import { formFieldFor, previewHandle, wizardBody, wizardFormProblem, WIZARD_FORM_FIELDS, type CommentChoices, type WizardId } from './wizard-form';
-import { INSTAGRAM_WIZARDS, WIZARD_FIELDS } from './wizards';
+import {
+  formFieldFor, previewHandle, wizardAnswersFromFlow, wizardBody, wizardFormProblem, WIZARD_FORM_FIELDS, type CommentChoices, type WizardId,
+} from './wizard-form';
+import { buildWizardFlow, INSTAGRAM_WIZARDS, parseWizardInput, WIZARD_FIELDS } from './wizards';
 
 describe('wizard form fields', () => {
   it('covers exactly the three wizards the API offers', () => {
@@ -21,7 +23,7 @@ describe('wizard form fields', () => {
   it('has no box for the body, the wizard or the post scope, so the page shows those as a toast', () => {
     const wizards: WizardId[] = ['comment_links', 'grow_followers', 'story_leads'];
     for (const wizard of wizards) {
-      for (const field of ['body', 'wizard', 'post_scope', 'reactions', 'account_id', 'ask_email', 'ask_follow']) {
+      for (const field of ['body', 'wizard', 'post_scope', 'reactions', 'account_id', 'ask_email', 'ask_follow', 'ask_follow_up']) {
         expect(formFieldFor(wizard, field)).toBeNull();
       }
     }
@@ -41,7 +43,7 @@ describe('the body the setup form sends', () => {
   };
   const choices: CommentChoices = {
     postScope: 'any', mediaIds: ['999'], words: 'specific', replyOn: true, replies: ['Sent!', ' ', 'DM sent'],
-    askEmail: false, askFollow: false, moreLinks: [],
+    askEmail: false, askFollow: false, moreLinks: [], followUp: false, followUpHours: 22,
   };
 
   it('sends the words only for "specific words", and the rotating replies only while the reply switch is on', () => {
@@ -70,9 +72,18 @@ describe('the body the setup form sends', () => {
     });
   });
 
+  it('sends the follow-up and its wait only while its switch is on', () => {
+    const off = wizardBody('comment_links', { ...values, follow_up_text: 'Still keen?' }, choices, false);
+    expect(off).toMatchObject({ ask_follow_up: false });
+    expect(off).not.toHaveProperty('follow_up_text');
+    expect(off).not.toHaveProperty('follow_up_hours');
+    expect(wizardBody('comment_links', { ...values, follow_up_text: 'Still keen?' }, { ...choices, followUp: true, followUpHours: 6 }, false))
+      .toMatchObject({ ask_follow_up: true, follow_up_text: 'Still keen?', follow_up_hours: 6 });
+  });
+
   it('every key the comment-link body carries is one the API accepts', () => {
-    const body = wizardBody('comment_links', values,
-      { ...choices, postScope: 'specific', askEmail: true, askFollow: true }, false);
+    const body = wizardBody('comment_links', { ...values, follow_up_text: 'Still keen?' },
+      { ...choices, postScope: 'specific', askEmail: true, askFollow: true, followUp: true }, false);
     for (const key of Object.keys(body)) expect(WIZARD_FIELDS.comment_links, key).toContain(key);
     for (const key of Object.keys(wizardBody('grow_followers', values, choices, false))) expect(WIZARD_FIELDS.grow_followers, key).toContain(key);
   });
@@ -95,5 +106,42 @@ describe('the preview account (quick automations)', () => {
     expect(previewHandle([shop, studio], 'a2')).toBe('studio');
     expect(previewHandle([shop, studio], null)).toBeNull();
     expect(previewHandle([shop, studio], 'gone')).toBeNull();
+  });
+});
+
+describe('reading a guided setup flow back into the form', () => {
+  const NOW = new Date('2026-11-10T09:00:00.000Z');
+  const values = { keywords: 'price', message: 'Hi', opt_in_label: 'Send it', card_title: 'Here you go', link_label: 'Open', link_url: 'https://x.example',
+    email_prompt: 'Email?', email_error: 'Try again', follow_prompt: 'Follow us', followed_label: 'Done', follow_up_text: 'Still keen?' };
+  const base: CommentChoices = { postScope: 'any', mediaIds: [], words: 'specific', replyOn: true, replies: ['Sent!'], askEmail: false, askFollow: false,
+    moreLinks: [], followUp: false, followUpHours: 22 };
+  const flowOf = (choices: CommentChoices) => {
+    const draft = buildWizardFlow(parseWizardInput(wizardBody('comment_links', values, choices, false)), NOW);
+    return { flow: { trigger_type: draft.trigger_type, trigger_config: draft.trigger_config, channel_scope: 'instagram' }, nodes: draft.nodes };
+  };
+
+  it.each([
+    ['no follow-up', base],
+    ['a follow-up after 6 hours', { ...base, followUp: true, followUpHours: 6 }],
+    ['a follow-up with every other step on', { ...base, askEmail: true, askFollow: true, followUp: true, followUpHours: 1,
+      moreLinks: [{ label: 'Pricing', url: 'https://x.example/p' }] }],
+  ])('gives back the answers it was built from: %s', (_name, choices) => {
+    const { flow, nodes } = flowOf(choices);
+    const back = wizardAnswersFromFlow(flow, nodes);
+    expect(back?.choices).toEqual(choices);
+    if (choices.followUp) expect(back?.values.follow_up_text).toBe('Still keen?');
+    else expect(back?.values).not.toHaveProperty('follow_up_text');
+  });
+
+  it('opens the flow builder instead when the follow-up was changed in ways the form cannot show', () => {
+    const { flow, nodes } = flowOf({ ...base, followUp: true });
+    const edit = (key: string, patch: Record<string, unknown>) =>
+      nodes.map((n) => (n.node_key === key ? { ...n, config: { ...(n.config as object), ...patch } } : n));
+    expect(wizardAnswersFromFlow(flow, edit('wait', { amount: 30 }))).toBeNull();
+    expect(wizardAnswersFromFlow(flow, edit('wait', { unit: 'days' }))).toBeNull();
+    expect(wizardAnswersFromFlow(flow, edit('clicked', { false_next: 'end' }))).toBeNull();
+    expect(wizardAnswersFromFlow(flow, edit('link', { track_clicks: false }))).toBeNull();
+    expect(wizardAnswersFromFlow(flow, edit('reminder', { extra: 1 }))).toBeNull();
+    expect(wizardAnswersFromFlow(flow, nodes.filter((n) => n.node_key !== 'reminder'))).toBeNull();
   });
 });
