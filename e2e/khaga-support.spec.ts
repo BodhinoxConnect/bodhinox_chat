@@ -79,6 +79,7 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   // Talk to a person, with a topic.
   await panel.getByTestId('khaga-handoff').click();
   await panel.getByTestId('khaga-topic').getByRole('button', { name: 'Billing' }).click();
+  await expect(panel.getByTestId('khaga-topic')).toHaveCount(0, { timeout: 20_000 });
   await expect(panel.getByTestId('khaga-handoff')).toHaveCount(0);
   const conversation = await withDb(async (db) => (await db.query<{ id: string; topic: string }>(
     'SELECT id, topic FROM support_conversations WHERE account_id = $1', [member.accountId])).rows[0]);
@@ -97,7 +98,7 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
       ($1, $2, 'system', 'Your ticket was resolved.', 'ticket_solved', now() - interval '1 minute')`, [member.accountId, conversation.id]);
   });
 
-  await expect(panel.getByTestId('khaga-ticket-chip')).toContainText('CS-0042 · Resolved', { timeout: 20_000 });
+  await expect(panel.getByTestId('khaga-ticket-chip')).toContainText(/CS-0042\s*·\s*Resolved/, { timeout: 20_000 });
   await expect(panel.getByTestId('khaga-message-system').first()).toHaveText("We've received your request. Ticket CS-0042 is in the queue.");
   await expect(panel.getByTestId('khaga-message-staff')).toContainText(reply);
   await expect(panel.getByTestId('khaga-message-staff')).toContainText('Asha · Bodhinox Support');
