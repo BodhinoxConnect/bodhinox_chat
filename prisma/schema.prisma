@@ -1510,6 +1510,8 @@ model member_preferences {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// Contacts table columns the member shows (JSON array of ids); NULL = defaults.
   contacts_columns Json? @db.JsonB
+  /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
+  inbox_strip_mode String?
   @@id([account_id, user_id])
 }
 
