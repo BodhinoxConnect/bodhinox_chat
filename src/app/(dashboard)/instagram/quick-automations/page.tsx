@@ -359,32 +359,56 @@ export default function InstagramQuickAutomationsPage() {
   );
 }
 
-/** A titled block of the form, like the sections of the setup. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A numbered step of the setup: a small step badge, its title, then its boxes. */
+function Section({ step, title, children }: { step?: number; title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
-      <h3 className="text-foreground text-sm font-semibold">{title}</h3>
+    <section className="space-y-2.5">
+      <h3 className="text-foreground flex items-center gap-2 text-sm font-semibold">
+        {step !== undefined && (
+          <span className="bg-primary/10 text-primary inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums" aria-hidden>
+            {step}
+          </span>
+        )}
+        {title}
+      </h3>
       {children}
     </section>
   );
 }
 
-/** A choice card: a radio with its label, and what it reveals when chosen. */
+/** The choices of one question, as one grouped list (rows divided by hairlines, as iOS Settings). */
+function ChoiceGroup({ label, field, children }: { label: string; field?: string; children: ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label={label} data-field={field}
+      className="divide-border/60 border-border/70 bg-background divide-y overflow-hidden rounded-xl border">
+      {children}
+    </div>
+  );
+}
+
+/** One choice row: a round radio, its label and help; what it reveals opens under it while chosen. */
 function ChoiceCard({ name, value, checked, label, help, onChoose, children }: {
   name: string; value: string; checked: boolean; label: string; help?: string; onChoose: () => void; children?: ReactNode;
 }) {
   const id = `${useId()}-${value}`;
   return (
-    <div className={cn('rounded-lg border p-3 transition-colors', checked ? 'border-primary bg-primary/5' : 'border-border bg-background')}>
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm">
-        <input id={id} type="radio" name={name} value={value} checked={checked} onChange={onChoose}
-          className="accent-primary mt-0.5 size-4 shrink-0" />
+    <div className={cn('transition-colors', checked && 'bg-primary/[0.04]')}>
+      <label htmlFor={id} className="hover:bg-muted/40 flex min-h-12 cursor-pointer items-start gap-3 px-3.5 py-3 text-sm transition-colors">
+        <input id={id} type="radio" name={name} value={value} checked={checked} onChange={onChoose} className="peer sr-only" />
+        {/* The radio drawn here: a ring, filled with a white dot when chosen; the one focus ring follows the keyboard. */}
+        <span aria-hidden className={cn(
+          'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+          'peer-focus-visible:outline-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2',
+          checked ? 'border-primary bg-primary' : 'border-muted-foreground/40 bg-background',
+        )}>
+          {checked && <span className="size-1.5 rounded-full bg-white" />}
+        </span>
         <span className="min-w-0">
           <span className="text-foreground font-medium">{label}</span>
           {help && <span className="text-muted-foreground mt-0.5 block text-xs">{help}</span>}
         </span>
       </label>
-      {checked && children && <div className="mt-3">{children}</div>}
+      {checked && children && <div className="px-3.5 pb-3.5">{children}</div>}
     </div>
   );
 }
@@ -395,15 +419,15 @@ function SwitchRow({ label, help, checked, onChange, children }: {
 }) {
   const id = useId();
   return (
-    <div className={cn('rounded-lg border p-3', checked ? 'border-primary/40' : 'border-border')}>
-      <div className="flex items-start justify-between gap-3">
+    <div className="border-border/70 bg-background rounded-xl border px-3.5 py-3">
+      <div className="flex min-h-6 items-start justify-between gap-3">
         <div className="min-w-0">
           <Label htmlFor={id} className="text-foreground text-sm font-medium">{label}</Label>
           {help && <p className="text-muted-foreground mt-0.5 text-xs">{help}</p>}
         </div>
         <Switch id={id} checked={checked} onCheckedChange={onChange} />
       </div>
-      {checked && children && <div className="mt-3 space-y-3">{children}</div>}
+      {checked && children && <div className="border-border/60 mt-3 space-y-3 border-t pt-3">{children}</div>}
     </div>
   );
 }
@@ -477,9 +501,9 @@ function WizardFields({
     onChoices({ moreLinks: choices.moreLinks.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
 
   return (
-    <div className="space-y-6">
-      <Section title={t('whenComments')}>
-        <div role="radiogroup" aria-label={t('whenComments')} className="space-y-2" data-field="media_ids">
+    <div className="space-y-7">
+      <Section step={1} title={t('whenComments')}>
+        <ChoiceGroup label={t('whenComments')} field="media_ids">
           <ChoiceCard name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
             onChoose={() => onChoices({ postScope: 'specific' })}>
             <div className="space-y-2">
@@ -511,11 +535,11 @@ function WizardFields({
             onChoose={() => onChoices({ postScope: 'any' })} />
           <ChoiceCard name="post_scope" value="next" checked={choices.postScope === 'next'} label={t('scopeNext')} help={t('scopeNextHelp')}
             onChoose={() => onChoices({ postScope: 'next' })} />
-        </div>
+        </ChoiceGroup>
       </Section>
 
-      <Section title={t('commentHas')}>
-        <div role="radiogroup" aria-label={t('commentHas')} className="space-y-2">
+      <Section step={2} title={t('commentHas')}>
+        <ChoiceGroup label={t('commentHas')}>
           <ChoiceCard name="words" value="specific" checked={choices.words === 'specific'} label={t('wordsSpecific')}
             onChoose={() => onChoices({ words: 'specific' })}>
             <div className="space-y-2">
@@ -533,7 +557,7 @@ function WizardFields({
           </ChoiceCard>
           <ChoiceCard name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
             onChoose={() => onChoices({ words: 'any' })} />
-        </div>
+        </ChoiceGroup>
         <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp')} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
           <div className="space-y-2" data-field="public_reply">
             {replies.map((reply, i) => (
@@ -558,7 +582,7 @@ function WizardFields({
         </SwitchRow>
       </Section>
 
-      <Section title={t('theyGetDm')}>
+      <Section step={3} title={t('theyGetDm')}>
         {field('message', t('message'), { long: true, required: true })}
         {field('opt_in_label', t('optInLabel'), { help: t('optInHelp') })}
       </Section>
@@ -566,7 +590,7 @@ function WizardFields({
       {wizard === 'comment_links' ? (
         <>
           {/* In the order the DM asks: the email, then the follow. */}
-          <Section title={t('beforeLink')}>
+          <Section step={4} title={t('beforeLink')}>
             <SwitchRow label={t('askEmail')} help={t('askEmailHelp')} checked={choices.askEmail}
               onChange={(askEmail) => onChoices({ askEmail })}>
               {field('email_prompt', t('emailPrompt'), { long: true })}
@@ -578,7 +602,7 @@ function WizardFields({
               {field('followed_label', t('followedButtonLabel'))}
             </SwitchRow>
           </Section>
-          <Section title={t('theLink')}>
+          <Section step={5} title={t('theLink')}>
             {field('card_title', t('cardTitle'))}
             <div className="grid gap-3 sm:grid-cols-2">
               {field('link_label', t('linkLabel'))}
@@ -610,7 +634,7 @@ function WizardFields({
           </Section>
         </>
       ) : (
-        <Section title={t('beforeReward')}>
+        <Section step={4} title={t('beforeReward')}>
           {field('follow_prompt', t('followPrompt'), { long: true })}
           {field('followed_label', t('followedButtonLabel'))}
           <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
