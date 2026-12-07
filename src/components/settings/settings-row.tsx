@@ -100,7 +100,10 @@ export function SettingsGroup({
   const note = title && isLongText(footer, 60) ? footer : null;
   const header = title || action || hasMore ? (
     <div className="flex min-h-9 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-footnote font-semibold tracking-wide text-muted-foreground uppercase [&_svg]:size-3.5">{title}{note ? <InfoHint text={note} className="-my-1.5" /> : null}</span>
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-footnote font-semibold tracking-wide text-muted-foreground uppercase [&_svg]:size-3.5">{note ? (
+        // The title keeps its own element so it still reads (and is found) as itself beside the info button.
+        <><span className="inline-flex min-w-0 items-center gap-1.5">{title}</span><InfoHint text={note} className="-my-1.5" /></>
+      ) : title}</span>
       {action || hasMore ? (
         <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
