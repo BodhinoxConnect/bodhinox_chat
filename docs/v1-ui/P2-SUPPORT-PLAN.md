@@ -370,3 +370,11 @@ Status messages are `kind = system` rows written by the inbound link definers in
 - Separation: the team page and admin module never show internal tickets, and the internal pages never show CS tickets.
 - Customer side: each inbound event writes exactly one system message and one notification (idempotent on `event_id`); only the requester is notified; notifications carry no message text; the thread chip matches `ticket_status`.
 - E2E: ticket created → admin assigns → customer sees "Asha is handling" and a notification → member reassigns → customer sees the new name → solved → admin page shows Solved → customer sees Resolved and rates it.
+
+## 13. Ticket stats in the Bodhinox Connect super admin (owner, 2026-12-07)
+
+- The platform console on app.bodhinoxconnect.in (super admin) gets a read-only **Customer tickets** card on the platform overview plus a page `/platform/support`: the same headline stats as the SOP admin strip (New unassigned, Open, Pending on customer, On hold, Breaching SLA, Solved today, median first response 7 days, CSAT % 30 days), per-workspace counts, and a list of tickets (key, workspace, status, priority, assignee first name, age) with an **Open in Support** link to `https://support.bodhinoxconnect.in/support/tickets/<key>`.
+- **No assignment, reply or status change in the console.** All assignment happens in the SOP app.
+- Source: chat calls SOP server-to-server `POST /link/v1/stats` (HMAC like §2, signed by chat with its outbound secret, SOP verifies) and caches the answer 60 s. The ticket list comes from chat's own projection (`support_conversations.ticket_key, ticket_status, assignee_name`). If the link is down, the card shows the projection counts with a "Live stats unavailable" note.
+- Access: platform console roles only (existing console auth and `platform_audit_log` for page views); never visible to workspace members.
+- PR mapping: SOP `/link/v1/stats` in **S2**; chat console card and page in **C3**.
