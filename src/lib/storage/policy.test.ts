@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeObject, storageKey, validateUpload } from './policy';
+import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload } from './policy';
 
 const accountId = '00000000-0000-4000-8000-000000000001';
 const userId = '00000000-0000-4000-8000-000000000002';
@@ -27,5 +27,26 @@ describe('private tenant media', () => {
     expect(status(() => authorizeObject('avatars', '00000000-0000-4000-8000-000000000003/avatar.png', { accountId, userId }, 'write'))).toBe(403);
     expect(status(() => authorizeObject('chat-media', `account-${accountId}/a.png`, { accountId, userId, role: 'viewer' }, 'write'))).toBe(403);
     expect(status(() => authorizeObject('chat-media', `account-${accountId}/../a.png`, { accountId, userId }, 'read'))).toBe('plain');
+  });
+});
+
+describe('Khaga Support files bucket', () => {
+  const attachmentId = '00000000-0000-4000-8000-000000000003';
+  it('keeps support objects under the workspace prefix and out of the generic media routes', () => {
+    const path = supportDraftPath(accountId, userId, attachmentId);
+    expect(path).toBe(`account-${accountId}/support/drafts/${userId}/${attachmentId}`);
+    // Under "<account id>/", so deleteWorkspaceObjects removes it with the workspace.
+    expect(supportStorageKey(accountId, path)).toBe(`${accountId}/${SUPPORT_FILES_BUCKET}/${path}`);
+    expect(() => authorizeObject(SUPPORT_FILES_BUCKET, path, { accountId, userId }, 'read')).toThrow('Invalid media resource');
+    expect(() => validateUpload(SUPPORT_FILES_BUCKET, 'image/png', 10)).toThrow();
+  });
+
+  it('refuses another workspace, traversal and odd paths', () => {
+    const other = '00000000-0000-4000-8000-000000000009';
+    expect(() => supportStorageKey(accountId, `account-${other}/support/x`)).toThrow();
+    expect(() => supportStorageKey(accountId, `account-${accountId}/support/../x`)).toThrow();
+    expect(() => supportStorageKey(accountId, `account-${accountId}/support/a%2Fb`)).toThrow();
+    expect(() => supportStorageKey(accountId, `account-${accountId}/library/x`)).toThrow();
+    expect(() => supportDraftPath(accountId, 'me', attachmentId)).toThrow();
   });
 });

@@ -11,6 +11,9 @@
 //     send records (outbound_intents) in a final state ('accepted', 'failed') older than
 //     30 days, never 'pending', 'dispatching' or 'unknown' (uncertain sends wait for review);
 //     event feed rows (domain_events) older than 400 days (domain_events_occurred_idx);
+//   - Khaga Support (plan §3, §8), per workspace: unsent page notes and draft files older than
+//     30 days or whose author is no longer a member, and sent files 12 months after their ticket
+//     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -18,6 +21,7 @@
 
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { deleteSupportObjects } from '@/lib/support/objects';
 
 export const DATA_RETENTION_JOB = 'data.retention_sweep';
 export const DATA_RETENTION = {
@@ -28,6 +32,10 @@ export const DATA_RETENTION = {
   scheduleJobDays: 2,
   outboundIntentDays: 30,
   domainEventDays: 400,
+  supportDraftDays: 30,
+  supportClosedFileMonths: 12,
+  supportReceiptDays: 30,
+  supportFileBatch: 500,
   batchSize: 5000,
   maxBatches: 20,
 } as const;
@@ -70,7 +78,8 @@ async function inBatches(step: () => Promise<number>): Promise<number> {
 
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
-  outboundIntents: number; domainEvents: number; authSessions: number; rateLimits: number;
+  outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
+  authSessions: number; rateLimits: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -111,6 +120,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let outboxEvents = 0;
   let outboundIntents = 0;
   let domainEvents = 0;
+  let supportFiles = 0;
+  let supportDrafts = 0;
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -129,15 +140,50 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     domainEvents += await step('domain_events', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM domain_events WHERE id IN (
       SELECT id FROM domain_events WHERE account_id=${accountId}::uuid
         AND occurred_at < now() - make_interval(days => ${DATA_RETENTION.domainEventDays}::int) LIMIT ${batchSize})`, db)));
+    supportFiles += await step('support_files', failed, () => sweepSupportFiles(accountId));
+    supportDrafts += await step('support_drafts', failed, () => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM support_drafts d
+      WHERE d.account_id=${accountId}::uuid AND (d.created_at < now() - make_interval(days => ${DATA_RETENTION.supportDraftDays}::int)
+        OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=d.account_id AND m.user_id=d.user_id))`, db));
   }
+  const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
+    WHERE event_id IN (SELECT event_id FROM support_link_receipts
+      WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.supportReceiptDays}::int) LIMIT ${batchSize})`));
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
-  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents, authSessions, rateLimits };
+  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
+}
+
+/**
+ * Khaga Support files past retention in one workspace: drafts after 30 days or once their uploader
+ * left the workspace, and sent files 12 months after their ticket closed. Objects are deleted before
+ * rows, so a storage failure leaves the rows for the next sweep. Returns rows removed.
+ */
+async function sweepSupportFiles(accountId: string): Promise<number> {
+  const db = getWorkerPrisma();
+  const scope = { accountId, role: 'owner' } as const;
+  let removed = 0;
+  for (let i = 0; i < DATA_RETENTION.maxBatches; i++) {
+    const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string; object_key: string }[]>`SELECT a.id::text, a.object_key
+      FROM support_attachments a
+      WHERE a.account_id=${accountId}::uuid AND (
+        (a.state='draft' AND (a.created_at < now() - make_interval(days => ${DATA_RETENTION.supportDraftDays}::int)
+          OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=a.account_id AND m.user_id=a.user_id)))
+        OR (a.state='attached' AND EXISTS (SELECT 1 FROM support_conversations c WHERE c.account_id=a.account_id
+          AND c.id=a.conversation_id AND c.closed_at < now() - make_interval(months => ${DATA_RETENTION.supportClosedFileMonths}::int))))
+      ORDER BY a.created_at LIMIT ${DATA_RETENTION.supportFileBatch}`, db);
+    if (!rows.length) break;
+    await deleteSupportObjects(accountId, rows.map((r) => r.object_key));
+    removed += await withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM support_attachments
+      WHERE account_id=${accountId}::uuid AND id = ANY(${rows.map((r) => r.id)}::uuid[])`, db);
+    if (rows.length < DATA_RETENTION.supportFileBatch) break;
+  }
+  return removed;
 }

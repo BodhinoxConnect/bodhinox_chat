@@ -1,0 +1,216 @@
+// Khaga Support request bodies and their limits. No server imports: the messenger uses the same
+// limits. Every field is bounded; anything else in a body is refused.
+
+export const SUPPORT_LIMITS = {
+  message: 2000,
+  staffMessage: 4000,
+  subject: 80,
+  // support-link/v1: at most 20 annotations on one message.
+  annotations: 20,
+  annotationNote: 1000,
+  annotationPath: 300,
+  annotationTag: 30,
+  annotationRole: 40,
+  annotationLabel: 120,
+  annotationSelector: 500,
+  attachments: 5,
+  drafts: 30,
+  csatComment: 500,
+} as const;
+
+/** The element a page note points at: its tag, ARIA role and a safe label (never row or message text). */
+export interface SupportElement { tag: string; role: string | null; label: string | null }
+export interface SupportRect { x: number; y: number; width: number; height: number }
+export interface SupportViewport { width: number; height: number }
+
+/**
+ * A page annotation as attached to a message (plan §6.2): where, which element, what the member
+ * wrote, the element's box and the window size, and the screenshot (a support attachment) if any.
+ */
+export interface SupportAnnotation {
+  id: string;
+  path: string;
+  element: SupportElement;
+  note: string;
+  selector: string;
+  rect: SupportRect | null;
+  viewport: SupportViewport | null;
+  screenshot_id: string | null;
+  captured_at: string;
+}
+
+export type SupportStatus = 'bot' | 'open' | 'resolved';
+export type SupportAuthor = 'member' | 'khaga' | 'staff' | 'system';
+export type SupportTopic = 'question' | 'broken' | 'billing' | 'idea';
+export const SUPPORT_TOPICS: readonly SupportTopic[] = ['question', 'broken', 'billing', 'idea'];
+export type SupportTicketStatus = 'new' | 'open' | 'pending' | 'on_hold' | 'solved' | 'closed';
+export type KhagaNotice = 'no_answer' | 'unavailable' | 'handed_off';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const isSupportId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+
+const plain = (body: unknown, keys: readonly string[]): Record<string, unknown> | null => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  return Object.keys(b).every((k) => keys.includes(k)) ? b : null;
+};
+
+/** Trimmed text of 1..max characters (line breaks kept, runs of blank lines folded), or null. */
+export function cleanText(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const text = v.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return text.length >= 1 && text.length <= max ? text : null;
+}
+
+/** An app path: never a full URL, a protocol-relative path or a query string (it may carry ids or tokens). */
+export function cleanPath(v: unknown): string | null {
+  const path = cleanText(v, SUPPORT_LIMITS.annotationPath);
+  if (!path || !path.startsWith('/') || path.startsWith('//') || /[?#\s\\]/.test(path)) return null;
+  return path;
+}
+
+const finite = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/** { tag, role, label } of an element, or null. Tag and role are plain identifiers; label is one short line. */
+export function parseElement(v: unknown): SupportElement | null {
+  const e = plain(v, ['tag', 'role', 'label']);
+  if (!e || typeof e.tag !== 'string' || !/^[a-z][a-z0-9-]{0,29}$/.test(e.tag)) return null;
+  const role = e.role === undefined || e.role === null ? null : typeof e.role === 'string' && /^[a-z][a-z-]{0,39}$/.test(e.role) ? e.role : undefined;
+  const label = e.label === undefined || e.label === null ? null : cleanText(e.label, SUPPORT_LIMITS.annotationLabel) ?? undefined;
+  if (role === undefined || label === undefined || (label && label.includes('\n'))) return null;
+  return { tag: e.tag, role, label };
+}
+
+/** { x, y, width, height } in CSS pixels, or null. */
+export function parseRect(v: unknown): SupportRect | null | undefined {
+  if (v === undefined || v === null) return null;
+  const r = plain(v, ['x', 'y', 'width', 'height']);
+  if (!r || !finite(r.x, -100_000, 100_000) || !finite(r.y, -100_000, 1_000_000) || !finite(r.width, 0, 100_000) || !finite(r.height, 0, 1_000_000)) return undefined;
+  return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+}
+
+/** { width, height } of the window, or null. */
+export function parseViewport(v: unknown): SupportViewport | null | undefined {
+  if (v === undefined || v === null) return null;
+  const w = plain(v, ['width', 'height']);
+  if (!w || !finite(w.width, 1, 20_000) || !finite(w.height, 1, 20_000)) return undefined;
+  return { width: Math.round(w.width), height: Math.round(w.height) };
+}
+
+const optionalId = (v: unknown): string | null | undefined =>
+  v === undefined || v === null ? null : isSupportId(v) ? v.toLowerCase() : undefined;
+
+/** One annotation, or null when a field is missing, too long, of the wrong shape or the path is not an app path. */
+export function parseAnnotation(v: unknown): SupportAnnotation | null {
+  const a = plain(v, ['id', 'path', 'element', 'note', 'selector', 'rect', 'viewport', 'screenshot_id', 'captured_at']);
+  if (!a || !isSupportId(a.id)) return null;
+  const path = cleanPath(a.path);
+  const element = parseElement(a.element);
+  const note = cleanText(a.note, SUPPORT_LIMITS.annotationNote);
+  const selector = cleanText(a.selector, SUPPORT_LIMITS.annotationSelector);
+  const rect = parseRect(a.rect);
+  const viewport = parseViewport(a.viewport);
+  const screenshot = optionalId(a.screenshot_id);
+  const captured = typeof a.captured_at === 'string' && a.captured_at.length <= 40 ? new Date(a.captured_at) : null;
+  if (!path || !element || !note || !selector || selector.includes('\n') || rect === undefined || viewport === undefined
+    || screenshot === undefined || !captured || Number.isNaN(captured.getTime())) return null;
+  return { id: a.id.toLowerCase(), path, element, note, selector, rect, viewport, screenshot_id: screenshot, captured_at: captured.toISOString() };
+}
+
+/** Annotations of a body: absent -> null; any invalid entry or more than the limit -> undefined (refuse). */
+export function parseAnnotations(v: unknown): SupportAnnotation[] | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > SUPPORT_LIMITS.annotations) return undefined;
+  if (v.length === 0) return null;
+  const list = v.map(parseAnnotation);
+  return list.every((a): a is SupportAnnotation => !!a) ? list : undefined;
+}
+
+/** A list of distinct support ids of at most `max`: absent -> []; anything else invalid -> undefined. */
+export function parseIdList(v: unknown, max: number): string[] | undefined {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > max || !v.every(isSupportId)) return undefined;
+  const ids = v.map((id) => (id as string).toLowerCase());
+  return new Set(ids).size === ids.length ? ids : undefined;
+}
+
+export interface MemberMessageInput {
+  message: string;
+  annotations: SupportAnnotation[] | null;
+  /** Draft files (support_attachments, kind 'file') the message takes, at most 5. */
+  attachmentIds: string[];
+  /** Saved page notes (support_drafts) the message takes; they become annotations and are deleted. */
+  draftIds: string[];
+  /** The browser's id for this send, so a retried request lands once. */
+  clientRef: string | null;
+}
+
+/** { message, annotations?, attachmentIds?, draftIds?, clientRef? } or null. */
+export function parseMemberMessage(body: unknown): MemberMessageInput | null {
+  const b = plain(body, ['message', 'annotations', 'attachmentIds', 'draftIds', 'clientRef']);
+  if (!b) return null;
+  const message = cleanText(b.message, SUPPORT_LIMITS.message);
+  const annotations = parseAnnotations(b.annotations);
+  const attachmentIds = parseIdList(b.attachmentIds, SUPPORT_LIMITS.attachments);
+  const draftIds = parseIdList(b.draftIds, SUPPORT_LIMITS.drafts);
+  if (!message || annotations === undefined || !attachmentIds || !draftIds) return null;
+  if ((annotations?.length ?? 0) + draftIds.length > SUPPORT_LIMITS.annotations) return null;
+  if (b.clientRef !== undefined && b.clientRef !== null && !isSupportId(b.clientRef)) return null;
+  return { message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null };
+}
+
+export type MemberAction =
+  | { action: 'seen' } | { action: 'resolve' } | { action: 'handoff'; topic: SupportTopic | null };
+/** { action: 'seen' | 'resolve' } or { action: 'handoff', topic? } or null. */
+export function parseMemberAction(body: unknown): MemberAction | null {
+  const b = plain(body, ['action', 'topic']);
+  if (!b) return null;
+  if (b.action === 'handoff') {
+    if (b.topic === undefined || b.topic === null) return { action: 'handoff', topic: null };
+    return (SUPPORT_TOPICS as readonly unknown[]).includes(b.topic) ? { action: 'handoff', topic: b.topic as SupportTopic } : null;
+  }
+  if (b.topic !== undefined) return null;
+  return b.action === 'seen' || b.action === 'resolve' ? { action: b.action } : null;
+}
+
+export interface CsatInput { rating: 'good' | 'bad'; comment: string | null }
+/** { rating: 'good' | 'bad', comment? (1..500) } or null. */
+export function parseCsat(body: unknown): CsatInput | null {
+  const b = plain(body, ['rating', 'comment']);
+  if (!b || (b.rating !== 'good' && b.rating !== 'bad')) return null;
+  if (b.comment === undefined || b.comment === null || (typeof b.comment === 'string' && !b.comment.trim())) return { rating: b.rating, comment: null };
+  const comment = cleanText(b.comment, SUPPORT_LIMITS.csatComment);
+  return comment ? { rating: b.rating, comment } : null;
+}
+
+export interface DraftInput {
+  path: string; selector: string; element: SupportElement; note: string;
+  rect: SupportRect | null; viewport: SupportViewport | null; screenshotId: string | null;
+}
+/** A new page note: { path, selector, element, note, rect?, viewport?, screenshotId? } or null. */
+export function parseDraft(body: unknown): DraftInput | null {
+  const b = plain(body, ['path', 'selector', 'element', 'note', 'rect', 'viewport', 'screenshotId']);
+  if (!b) return null;
+  const path = cleanPath(b.path);
+  const selector = cleanText(b.selector, SUPPORT_LIMITS.annotationSelector);
+  const element = parseElement(b.element);
+  const note = cleanText(b.note, SUPPORT_LIMITS.annotationNote);
+  const rect = parseRect(b.rect);
+  const viewport = parseViewport(b.viewport);
+  const screenshotId = optionalId(b.screenshotId);
+  if (!path || !selector || selector.includes('\n') || !element || !note || rect === undefined || viewport === undefined || screenshotId === undefined) return null;
+  return { path, selector, element, note, rect, viewport, screenshotId };
+}
+
+/** A page note edit: { note } or null. */
+export function parseDraftUpdate(body: unknown): { note: string } | null {
+  const b = plain(body, ['note']);
+  const note = b ? cleanText(b.note, SUPPORT_LIMITS.annotationNote) : null;
+  return note ? { note } : null;
+}
+
+/** A conversation subject from its first message: the first line, at most SUPPORT_LIMITS.subject characters. */
+export function subjectOf(message: string): string {
+  const line = message.split('\n').map((l) => l.trim()).find(Boolean) ?? message.trim();
+  return line.length > SUPPORT_LIMITS.subject ? `${line.slice(0, SUPPORT_LIMITS.subject - 1).trimEnd()}…` : line;
+}

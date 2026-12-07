@@ -283,3 +283,25 @@ export async function deleteWorkspaceObjects(accountId: string, maxPages = 20): 
   }
   return { deleted, done: false };
 }
+
+/**
+ * Private objects that are not media library entries (Khaga Support files): stored, read and deleted
+ * by exact storage key, with no media_objects row and no plan storage reservation. Callers build the
+ * key with a policy.ts helper that pins it under the workspace prefix (supportStorageKey).
+ */
+export async function putPrivateObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
+  await s3().send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Body: body, ContentType: contentType, IfNoneMatch: '*' }));
+}
+export async function getPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+  if (!object.Body) throw new Error('Object not found');
+  return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
+}
+export async function deletePrivateObjects(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  if (keys.length > 1000) throw new Error('Too many objects');
+  const result = await s3().send(new DeleteObjectsCommand({
+    Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+  }));
+  if (result.Errors?.length) throw new Error('Object delete failed');
+}

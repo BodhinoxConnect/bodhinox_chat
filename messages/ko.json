@@ -7125,7 +7125,8 @@
       "instagram_account_health": "Instagram 계정",
       "automation_notice": "자동화 알림",
       "webhook_disabled": "웹훅 꺼짐",
-      "appointment_no_show": "No-show"
+      "appointment_no_show": "No-show",
+      "support_update": "Khaga 지원"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -13673,6 +13674,10 @@
     "usage_limit": {
       "label": "요금제 한도",
       "description": "워크스페이스가 요금제 한도의 80% 또는 100%에 도달했습니다."
+    },
+    "support_update": {
+      "label": "Khaga Support",
+      "description": "Bodhinox 지원팀이 내 지원 티켓을 업데이트하거나 답변합니다."
     }
   },
   "TimeZonePicker": {

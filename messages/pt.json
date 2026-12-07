@@ -7125,7 +7125,8 @@
       "instagram_account_health": "Conta do Instagram",
       "automation_notice": "Aviso de automação",
       "webhook_disabled": "Webhook desativado",
-      "appointment_no_show": "No-show"
+      "appointment_no_show": "No-show",
+      "support_update": "Suporte Khaga"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -13673,6 +13674,10 @@
     "usage_limit": {
       "label": "Limites do plano",
       "description": "Seu espaço de trabalho chega a 80% ou 100% de um limite do plano."
+    },
+    "support_update": {
+      "label": "Khaga Support",
+      "description": "A equipe de suporte da Bodhinox atualiza ou responde um dos seus tickets de suporte."
     }
   },
   "TimeZonePicker": {

@@ -23,7 +23,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -45,6 +45,9 @@ const INSTAGRAM_ON = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '1000000001', INSTAGRAM_APP_SECRET: 'tenancy-test-secret',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'tenancy-test-verify',
 };
+
+// Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
+const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -260,6 +263,16 @@ export const CASES: Case[] = [
   { route: 'analytics/saved-reports/[id]/schedule', method: 'PUT', params: extra('savedReport'),
     body: (a) => ({ cadence: 'weekly', hour_local: 9, minute_local: 30, recipients: [a.users.owner.userId] }) },
   { route: 'analytics/saved-reports/[id]/schedule', method: 'DELETE', params: extra('savedReport') },
+  // Khaga Support: a thread, its messages and rating, page-note drafts and draft files are the
+  // workspace's (and drafts the author's) alone. Reading a file (attachments/[id] GET) needs object
+  // storage, so it is covered with storage mocked in src/lib/support/support-files.integration.test.ts.
+  { route: 'support/conversations/[id]', method: 'GET', params: extra('supportConversation'), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]', method: 'PATCH', params: extra('supportConversation'), body: () => ({ action: 'seen' }), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]/messages', method: 'POST', params: extra('supportConversation'), body: () => ({ message: 'p15 tamper' }), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]/csat', method: 'POST', params: extra('supportConversation'), body: () => ({ rating: 'bad' }), env: SUPPORT_ON },
+  { route: 'support/drafts/[id]', method: 'PATCH', params: extra('supportDraft'), body: () => ({ note: 'p15 tamper' }), env: SUPPORT_ON },
+  { route: 'support/drafts/[id]', method: 'DELETE', params: extra('supportDraft'), env: SUPPORT_ON },
+  { route: 'support/attachments/[id]', method: 'DELETE', params: extra('supportAttachment'), env: SUPPORT_ON },
 ];
 
 /**
@@ -267,6 +280,10 @@ export const CASES: Case[] = [
  * lookup); the positive control expects exactly this status. Any other own-row 403/404 fails it.
  */
 export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }> = {
+  'POST support/conversations/[id]/csat': {
+    status: 409,
+    reason: 'the fixture thread is still with the team (not solved), so a rating is csat_not_open; rating a solved thread once is in support.integration.test.ts',
+  },
   'POST commerce/orders/[id]/edit/[editId]/balance-link': {
     status: 404,
     reason: 'the fixture order has no edit, so an unknown edit id is not found for its own workspace too; the owner path (and another workspace refused) is in order-edits.integration.test.ts',
@@ -439,7 +456,8 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
-  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences'];
+  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
+  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -517,7 +535,28 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     stockLocation: await one('INSERT INTO stock_locations(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 location ${tag}`, u]),
     // An uncertain send outside any job: "send again" only retires it, nothing is queued or sent.
     reviewIntent: await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [a, `${a}:p15-review:${randomUUID()}`]),
+    // The owner's Khaga Support thread, already with the team (so a message is not answered by Khaga),
+    // a page-note draft and a draft file of the owner's (object storage is not configured here).
+    supportConversation: await supportThread(a, u, tag),
+    supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
+      [a, u, `p15 note ${tag}`]),
+    supportAttachment: await (async () => {
+      const fileId = randomUUID();
+      return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
+        [fileId, a, u, 'a'.repeat(64), `account-${a}/support/drafts/${u}/${fileId}`]);
+    })(),
   };
+}
+
+/** A Khaga Support thread of the member's that was handed to the team, with its first message. */
+async function supportThread(accountId: string, userId: string, tag: string): Promise<string> {
+  const pool = fixtureOwnerPool();
+  const thread = String((await pool.query<{ id: string }>(
+    "INSERT INTO support_conversations(account_id,user_id,subject,status,handed_off_at,topic) VALUES($1,$2,$3,'open',now(),'question') RETURNING id",
+    [accountId, userId, `p15 support ${tag}`])).rows[0].id);
+  await pool.query("INSERT INTO support_messages(account_id,conversation_id,author,user_id,body) VALUES($1,$2,'member',$3,$4)",
+    [accountId, thread, userId, `p15 question ${tag}`]);
+  return thread;
 }
 
 /** A variant of the workspace's product whose Meta catalogue item is 'uncertain', so reconcile has a row to act on. Returns the variant id. */
@@ -632,13 +671,17 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
-      ['inbox/pins', 'GET'], ['presence/away', 'GET']];
+      ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
+      ['support/attachments', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
+    const savedSupport = process.env.KHAGA_SUPPORT_ENABLED;
+    process.env.KHAGA_SUPPORT_ENABLED = 'true';
+    try {
     for (const [route, method, query] of lists) {
       const loader = routeModules[`/src/app/api/${route}/route.ts`];
       if (!loader) continue;
@@ -652,13 +695,18 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       else bodies.push(text);
       for (const value of bIds) if (text.includes(value)) leaks.push(`${route} leaked ${value === b.accountId ? 'B account' : 'a B id'}`);
     }
+    } finally {
+      if (savedSupport === undefined) delete process.env.KHAGA_SUPPORT_ENABLED;
+      else process.env.KHAGA_SUPPORT_ENABLED = savedSupport;
+    }
     expect(checked).toHaveLength(lists.length);
     expect(wrong).toEqual([]);
     expect(leaks).toEqual([]);
     // Positive control: the lists really read A's rows.
     const all = bodies.join('\n');
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
-      savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId };
+      savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
+      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 
