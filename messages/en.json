@@ -21784,7 +21784,20 @@
       "note": "Note",
       "selector": "Selector",
       "viewport": "Window",
-      "captured": "Captured"
+      "captured": "Captured",
+      "page": "Page"
+    },
+    "report": {
+      "kindLabel": "Kind",
+      "kinds": {
+        "bug": "Bug",
+        "idea": "Idea",
+        "question": "Question"
+      },
+      "did": "What were you doing?",
+      "expected": "What did you expect?",
+      "happened": "What happened instead?",
+      "noPersonal": "Leave out emails and phone numbers"
     },
     "screenshotOf": "Screenshot of note {number}",
     "noScreenshot": "No screenshot",

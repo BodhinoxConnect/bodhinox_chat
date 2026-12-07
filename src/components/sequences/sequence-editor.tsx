@@ -148,7 +148,7 @@ export function SequenceEditor({ id }: { id: string }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="automation.sequence-editor" className="space-y-6">
       <Link href={backPath} className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-sm">
         <ArrowLeft className="size-3.5" />
         {t('back')}
@@ -200,7 +200,7 @@ export function SequenceEditor({ id }: { id: string }) {
         </div>
       </div>
 
-      <ol className="space-y-3" aria-label={t('messages')}>
+      <ol data-support-area="automation.sequence-editor.messages" className="space-y-3" aria-label={t('messages')}>
         {sequence.items.length === 0 && <li className="text-muted-foreground text-sm">{t('emptyMessages')}</li>}
         {sequence.items.map((item, index) => (
           <MessageRow key={item.id} t={t} item={item} index={index} count={ids.length} canEdit={canEdit} busy={busy}
@@ -538,7 +538,7 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
   };
 
   return (
-    <section className="space-y-2" aria-labelledby="sequence-subscribers-title">
+    <section data-support-area="automation.sequence-editor.subscribers" className="space-y-2" aria-labelledby="sequence-subscribers-title">
       <h2 id="sequence-subscribers-title" className="text-foreground text-base font-semibold">{t('subscribersTitle')}</h2>
         {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} className="py-4" />}
         {!rows && !failed && <PageLoading rows={2} />}

@@ -237,7 +237,7 @@ function AiContent() {
   const saved = (row: PlatformAiSettingsView) =>
     data && setData({ ...data, settings: [...data.settings.filter((s) => s.kind !== row.kind), row] });
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.ai">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {error ? <ConsoleError message={t('loadFailed')} onRetry={retry} error={error} /> : null}
       {!data && !error && <CardSkeleton count={2} />}

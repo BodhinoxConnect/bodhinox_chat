@@ -336,12 +336,12 @@ function NewBroadcastWizard() {
     : t(`steps.${key}`));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
 
       {/* Step Indicator: underlined steps, numbered dots; finished steps can be revisited. */}
-      <ol className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -382,7 +382,7 @@ function NewBroadcastWizard() {
 
       {/* Step content on the left; the phone preview stays in view on the right. */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
+      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
         <div
           className="transition-all duration-300 ease-in-out"
           style={{
@@ -493,7 +493,7 @@ function NewBroadcastWizard() {
         </div>
       </div>
 
-      <aside aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
         {audienceCount !== null && (
           <p className="flex items-baseline justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3" aria-live="polite">
             <Users className="size-4 self-center text-primary" aria-hidden />

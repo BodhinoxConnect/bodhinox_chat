@@ -159,7 +159,7 @@ export default function FlowRunsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
+    <div data-support-area="automation.run-logs" className="mx-auto max-w-4xl p-6">
       <button
         type="button"
         onClick={() => router.push(`/flows/${flow.id}`)}
@@ -197,7 +197,7 @@ export default function FlowRunsPage() {
       {runs.length === 0 ? (
         <EmptyState icon={History} title={t("emptyState")} />
       ) : (
-        <div className="flex flex-col gap-2">
+        <div data-support-area="automation.run-logs.list" className="flex flex-col gap-2">
           <GroupedList>
           {runs.map((run) => (
             <RunCard

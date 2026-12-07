@@ -101,7 +101,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   if (!items.length) return <div>{head}<EmptyState icon={CircleCheck} title={t('empty')} body={t('emptyBody')} /></div>;
 
   return (
-    <div>
+    <div data-support-area="settings.needs-review">
       {head}
       <GroupedList header={t('count', { count: total })}>
         {items.map((item) => (

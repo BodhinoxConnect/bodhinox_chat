@@ -227,6 +227,7 @@ export function NewMessageDialog({
         <DialogContent
           showCloseButton={false}
           className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
+          data-support-area="inbox.new-message"
         >
           <DialogTitle className="sr-only">{t("title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("description")}</DialogDescription>

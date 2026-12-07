@@ -360,7 +360,7 @@ export function ThemeEditor() {
   const tabs: Tab[] = ["sections", "theme", "menu", "pages", "history"];
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3">
+    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3" data-support-area="commerce.store.editor">
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/commerce/store" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />{t("back")}</Link>
         <h1 className="text-lg font-bold">{t("title")}</h1>

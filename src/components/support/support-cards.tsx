@@ -2,13 +2,14 @@
 
 // Khaga Support attachment cards (plan §7), the same in the messenger and in the support app:
 //   Page note   a 96×60 screenshot thumbnail that opens a lightbox, the element as a monospace chip
-//               (`<button/>`) with its safe label, the page path, and "More details" (note,
-//               selector, window size, capture time).
+//               (`<button/>`) with its safe label, the kind (Bug / Idea / Question), the breadcrumb
+//               (or the page path for older notes), and "More details" (note, the member's three
+//               answers, route, selector, window size, capture time).
 //   File        icon, name, size and Download; images also get a thumbnail.
 // Files are read with the member's session (support-api.ts) into object URLs; nothing is cached
 // by the browser itself (the route answers no-store).
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { Download, FileText, FileVideo, Image as ImageIcon, X } from "lucide-react";
@@ -106,8 +107,19 @@ export function AnnotationCard({ a, index }: { a: SupportAnnotation; index?: num
           ? <Thumbnail id={a.screenshot_id} alt={t("screenshotOf", { number: index ?? 1 })} className="h-[60px] w-[96px]" />
           : <span className="bg-muted text-muted-foreground grid h-[60px] w-[96px] shrink-0 place-items-center rounded-lg text-[11px]">{t("noScreenshot")}</span>}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <ElementChip element={a.element} />
-          <span className="text-muted-foreground truncate font-mono text-[11px]">{a.path}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 flex-1"><ElementChip element={a.element} /></span>
+            {a.report?.kind && (
+              <span data-testid="support-annotation-kind"
+                className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                {t(`report.kinds.${a.report.kind}`)}
+              </span>
+            )}
+          </span>
+          {a.location?.crumbs.length
+            ? <span data-testid="support-annotation-crumbs" title={a.location.crumbs.join(" › ")}
+                className="text-muted-foreground truncate text-[11px]">{a.location.crumbs.slice(1, -1).join(" › ")}</span>
+            : <span className="text-muted-foreground truncate font-mono text-[11px]">{a.path}</span>}
           <span className="line-clamp-2 text-[12px] leading-snug whitespace-pre-line">{a.note}</span>
         </span>
       </div>
@@ -115,6 +127,10 @@ export function AnnotationCard({ a, index }: { a: SupportAnnotation; index?: num
         <summary className={cn("text-primary w-fit cursor-pointer list-none rounded-md text-[12px] font-medium", FOCUS)}>{t("moreDetails")}</summary>
         <dl className="text-muted-foreground mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
           <dt>{t("details.note")}</dt><dd className="text-foreground whitespace-pre-line break-words">{a.note}</dd>
+          {(["did", "expected", "happened"] as const).map((f) => a.report?.[f] && (
+            <Fragment key={f}><dt>{t(`report.${f}`)}</dt><dd className="text-foreground break-words">{a.report[f]}</dd></Fragment>
+          ))}
+          {a.location?.route && <><dt>{t("details.page")}</dt><dd className="font-mono break-all">{a.location.route}</dd></>}
           <dt>{t("details.selector")}</dt><dd className="font-mono break-all">{a.selector}</dd>
           {a.viewport && <><dt>{t("details.viewport")}</dt><dd className="tabular-nums">{a.viewport.width}×{a.viewport.height}</dd></>}
           {!Number.isNaN(captured.getTime()) && <><dt>{t("details.captured")}</dt><dd>{format.dateTime(captured, { dateStyle: "medium", timeStyle: "short" })}</dd></>}

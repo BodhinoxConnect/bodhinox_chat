@@ -90,7 +90,7 @@ export function ListsTab() {
   );
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-5" data-support-area="contacts.lists">
       <ContactsHeader primaryAction={newButton('default')} />
 
       {lists === null ? (

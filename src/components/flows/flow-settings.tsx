@@ -129,7 +129,7 @@ export function FlowSettings() {
   };
 
   return (
-    <div className="space-y-4 px-6 py-2 text-sm">
+    <div data-support-area="automation.flow-builder.settings" className="space-y-4 px-6 py-2 text-sm">
       {/* Internal note about the flow (moved here from under the title to give the canvas the room). */}
       <div>
         <label htmlFor="flow-description" className={label}>{tHeader("descriptionLabel")}</label>

@@ -213,7 +213,7 @@ export default function InstagramQuickAutomationsPage() {
   const active = WIZARDS.find((w) => w.id === wizard);
 
   return (
-    <div className="space-y-8">
+    <div data-support-area="instagram.quick-automations" className="space-y-8">
       <PageHeader
         className="mb-0"
         title={t('title')}
@@ -225,7 +225,7 @@ export default function InstagramQuickAutomationsPage() {
         )}
       />
 
-      <section className="space-y-3" aria-labelledby="ig-wizards-heading">
+      <section data-support-area="instagram.quick-automations.wizards" className="space-y-3" aria-labelledby="ig-wizards-heading">
         <h2 id="ig-wizards-heading" className="text-foreground text-sm font-semibold">{t('wizards')}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {WIZARDS.map(({ id, key, icon: Icon }) => (
@@ -244,7 +244,7 @@ export default function InstagramQuickAutomationsPage() {
         </div>
       </section>
 
-      <section className="space-y-3" aria-labelledby="ig-templates-heading">
+      <section data-support-area="instagram.quick-automations.templates" className="space-y-3" aria-labelledby="ig-templates-heading">
         <div>
           <h2 id="ig-templates-heading" className="text-foreground text-sm font-semibold">{t('templates')}</h2>
           <p className="text-muted-foreground mt-1 text-xs">{t('templatesHelp')}</p>
@@ -424,7 +424,7 @@ function WizardFields({
     onChoices({ moreLinks: choices.moreLinks.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="instagram.quick-automations.wizard-form" className="space-y-6">
       <Section title={t('whenComments')}>
         <div role="radiogroup" aria-label={t('whenComments')} className="space-y-2" data-field="media_ids">
           <ChoiceCard name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}

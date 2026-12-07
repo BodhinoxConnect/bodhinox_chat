@@ -21784,7 +21784,20 @@
       "note": "Nota",
       "selector": "Selector",
       "viewport": "Ventana",
-      "captured": "Capturada"
+      "captured": "Capturada",
+      "page": "Página"
+    },
+    "report": {
+      "kindLabel": "Tipo",
+      "kinds": {
+        "bug": "Error",
+        "idea": "Idea",
+        "question": "Pregunta"
+      },
+      "did": "¿Qué estabas haciendo?",
+      "expected": "¿Qué esperabas?",
+      "happened": "¿Qué pasó en su lugar?",
+      "noPersonal": "No incluyas correos ni teléfonos"
     },
     "screenshotOf": "Captura de la nota {number}",
     "noScreenshot": "Sin captura",

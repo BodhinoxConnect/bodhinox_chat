@@ -19,6 +19,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { SUPPORT_FILE_LIMITS } from './file-sniff';
+import { cleanDetails, fitAnnotations } from './annotation-location';
 import { helpArticle } from './help';
 import { messageCreatedData, queueLinkEvent, ticketCreatedData, type HandoffContext } from './link/outbox';
 import {
@@ -240,20 +241,33 @@ export async function khagaHistory(ctx: SupportCtx, id: string, limit = 8): Prom
 interface DraftRow {
   id: string; path: string; selector: string; element: SupportAnnotation['element']; note: string;
   rect: SupportAnnotation['rect']; viewport: SupportAnnotation['viewport']; screenshot_id: string | null; created_at: Date;
+  details: unknown;
 }
 
 /** The member's own page notes as annotations (locked until the message commits); invalid when one is not theirs. */
 async function draftAnnotations(tx: TenantTransaction, ctx: SupportCtx, ids: string[]): Promise<SupportAnnotation[]> {
   if (!ids.length) return [];
   const rows = await tx.$queryRaw<DraftRow[]>`SELECT id::text, path, selector, element, note, rect, viewport,
-      screenshot_id::text, created_at FROM support_drafts
+      screenshot_id::text, created_at, details FROM support_drafts
     WHERE account_id = ${ctx.accountId}::uuid AND user_id = ${ctx.userId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY created_at, id FOR UPDATE`;
   if (rows.length !== ids.length) throw new SupportError('invalid');
   return rows.map((d) => ({
     id: d.id, path: d.path, element: d.element, note: d.note, selector: d.selector, rect: d.rect ?? null,
     viewport: d.viewport ?? null, screenshot_id: d.screenshot_id, captured_at: iso(d.created_at),
+    ...(d.details && typeof d.details === 'object' ? cleanDetails(d.details as Record<string, unknown>) : {}),
   }));
+}
+
+/**
+ * A message's annotations: those in the body, then the page notes it takes. Kept within the 96,000-byte
+ * limit of the DB check and the support link (fitAnnotations drops location fields first); invalid when
+ * even the plain notes are over it.
+ */
+async function messageAnnotations(tx: TenantTransaction, ctx: SupportCtx, input: MemberMessageInput): Promise<SupportAnnotation[]> {
+  const fitted = fitAnnotations([...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)]);
+  if (!fitted) throw new SupportError('invalid');
+  return fitted;
 }
 
 /**
@@ -304,7 +318,7 @@ export async function startSupportConversation(ctx: SupportCtx, input: MemberMes
         LIMIT 1`;
       if (found) return { id: found.id, duplicate: true };
     }
-    const annotations = [...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)];
+    const annotations = await messageAnnotations(tx, ctx, input);
     const [conversation] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_conversations(account_id, user_id, subject)
       VALUES (${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${subjectOf(input.message)}) RETURNING id::text`;
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
@@ -326,7 +340,7 @@ export async function addSupportMessage(ctx: SupportCtx, id: string, input: Memb
       handed_off_at FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
-    const annotations = [...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)];
+    const annotations = await messageAnnotations(tx, ctx, input);
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
       VALUES (${ctx.accountId}::uuid, ${id}::uuid, 'member', ${ctx.userId}::uuid, ${input.message},
         ${annotationsJson(annotations)}::jsonb, ${input.clientRef}::uuid)

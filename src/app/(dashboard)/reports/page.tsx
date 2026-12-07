@@ -24,7 +24,7 @@ export default function ReportsPage() {
   if (!hasMinRole(accountRole, 'admin'))
     return <p className="text-muted-foreground py-10 text-center text-sm">{t('adminsOnly')}</p>;
   return (
-    <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-6">
+    <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-6" data-support-area="analytics.reports">
       <PageHeader
         title={ti('pageTitle')}
         subtitle={ti('pageDescription')}

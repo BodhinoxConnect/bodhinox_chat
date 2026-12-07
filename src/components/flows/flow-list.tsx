@@ -158,7 +158,7 @@ export function AutomationHubRail({ active }: { active: "flows" | "basics" | "se
     { key: "sequences", href: channelPath("instagram", "sequences"), label: t("sequences") },
   ] as const;
   return (
-    <nav aria-label={t("myAutomations")} className="flex gap-1 overflow-x-auto border-b border-border md:w-44 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:pr-3">
+    <nav data-support-area="automation.hub-nav" aria-label={t("myAutomations")} className="flex gap-1 overflow-x-auto border-b border-border md:w-44 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:pr-3">
       {tabs.map((tab) => (
         <Link
           key={tab.key}
@@ -650,7 +650,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
   const empty = items.length === 0 && folders.length === 0;
 
   const list = (
-    <div className="min-w-0 flex-1">
+    <div data-support-area="automation.list" className="min-w-0 flex-1">
       <PageHeader
         className="mb-0"
         title={unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
@@ -674,7 +674,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
         </div>
       ) : (
         <>
-          <div className="mb-3.5 mt-6 flex flex-wrap items-center justify-between gap-3">
+          <div data-support-area="automation.list.toolbar" className="mb-3.5 mt-6 flex flex-wrap items-center justify-between gap-3">
             {unified ? (
               <SegmentedControl
                 aria-label={tList("kindFilterLabel")}
@@ -728,7 +728,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
           </div>
 
           {!unified && (
-          <div role="group" aria-label={tFolders("filterLabel")} className="mb-3.5 flex flex-wrap items-center gap-1.5">
+          <div data-support-area="automation.list.folders" role="group" aria-label={tFolders("filterLabel")} className="mb-3.5 flex flex-wrap items-center gap-1.5">
             <FolderChip active={folderFilter === "all"} onClick={() => setFolderFilter("all")} label={tFolders("all")} />
             {folders.length > 0 && (
               <FolderChip active={folderFilter === "none"} onClick={() => setFolderFilter("none")} label={tFolders("noFolder")} />
@@ -781,7 +781,7 @@ export function FlowList({ channel }: { channel: Channel | "all" }) {
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
-              <ul className="divide-y divide-border/60">
+              <ul data-support-area="automation.list.items" className="divide-y divide-border/60">
                 {visibleItems.map((item) => (
                   <AutomationRow
                     key={item.key}

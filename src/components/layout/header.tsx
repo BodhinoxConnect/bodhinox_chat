@@ -36,7 +36,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
 
   return (
-    <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
+    <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">
       <div className="flex min-w-0 items-center gap-2">
         {/* Menu: phones only (and the full-screen flow editor). 44×44 hit target per Apple HIG. */}
         <button

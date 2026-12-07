@@ -142,7 +142,7 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <div className="max-w-2xl space-y-6 text-sm">
+    <div data-support-area="appointments.settings.messages" className="max-w-2xl space-y-6 text-sm">
       <h2 className="text-base font-semibold tracking-tight">{t('title')}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {NUMBERS.map((n) => (

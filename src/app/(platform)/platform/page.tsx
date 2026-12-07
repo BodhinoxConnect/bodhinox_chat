@@ -37,7 +37,7 @@ export default function PlatformHome() {
   const share = (n: number) => (planTotal ? n / planTotal : 0);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8" data-support-area="platform.overview">
       <ConsolePageHeader title={t('overview.title')} description={t('overview.description')} />
       {failed && <ConsoleError message={t('overview.loadFailed')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />}
       {!overview && !failed && (

@@ -38,7 +38,7 @@ export default function PlatformOwnerPage({ params }: { params: Promise<{ id: st
   if (!owner) return <div className="flex flex-col gap-6"><BackLink /><CardSkeleton count={2} lines={4} /></div>;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.owners.detail">
       <BackLink />
       <ConsolePageHeader audited={false} title={owner.name ?? owner.email ?? t('noName')}
         description={t('ownerOf', { count: owner.workspaceCount })} />

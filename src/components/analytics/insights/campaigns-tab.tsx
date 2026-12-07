@@ -118,7 +118,7 @@ export function CampaignsTab() {
   const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.campaigns">
       <StatRow stats={stats} loading={automations.loading || (!whatsappHidden && campaigns.loading)} />
       {whatsappHidden && <p className="text-xs text-muted-foreground">{t('whatsappOnly')}</p>}
       <Grid>

@@ -189,7 +189,7 @@ export function Step4ScheduleSend({
               : t('scheduleSend.audienceField');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.schedule" className="space-y-6">
       <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
 
       {/* Broadcast Name */}

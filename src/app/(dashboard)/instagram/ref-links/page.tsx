@@ -85,7 +85,7 @@ export default function InstagramRefLinksPage() {
   };
 
   return (
-    <div>
+    <div data-support-area="instagram.ref-links">
       <PageHeader
         title={t('title')}
         subtitle={t('description')}

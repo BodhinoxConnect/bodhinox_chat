@@ -90,7 +90,7 @@ export default function InstagramBasicsPage() {
   return (
     <div className="flex flex-col gap-6 md:flex-row">
       <AutomationHubRail active="basics" />
-      <div className="min-w-0 flex-1 space-y-6" data-testid="instagram-basics">
+      <div data-support-area="instagram.basics" className="min-w-0 flex-1 space-y-6" data-testid="instagram-basics">
         <PageHeader className="mb-0" title={t('title')} subtitle={t('description')} />
         {failed && <InlineError message={t('loadFailed')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} className="py-6" />}
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">

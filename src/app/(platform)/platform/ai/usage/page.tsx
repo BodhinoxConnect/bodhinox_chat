@@ -283,7 +283,7 @@ function UsageContent() {
   const range = useMemo(() => rangeOf(preset), [preset]);
   const { data, error, retry } = usePlatformData<AiUsageReport>(`/api/platform/ai/usage?from=${range.from}&to=${range.to}`);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.ai.usage">
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={false}>
         <SegmentedControl aria-label={t('rangeLabel')} value={preset} onValueChange={setPreset}
           options={PRESETS.map((p) => ({ value: p, label: t(`ranges.${p}`) }))} />

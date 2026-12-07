@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from './objects';
 import { SUPPORT_FILE_LIMITS } from './file-sniff';
+import { cleanDetails, type AnnotationDetails } from './annotation-location';
 import type { DraftInput, SupportElement, SupportRect, SupportViewport } from './support-input';
 import { iso, SupportError, tenant, type SupportCtx } from './support';
 
@@ -20,21 +21,24 @@ export interface SupportDraftView {
   rect: SupportRect | null;
   viewport: SupportViewport | null;
   screenshotId: string | null;
+  /** The note's location fields (where, page state, recent errors, the member's report). */
+  details: AnnotationDetails;
   createdAt: string;
   updatedAt: string;
 }
 
 interface DraftRow {
   id: string; path: string; selector: string; element: SupportElement; note: string; rect: SupportRect | null;
-  viewport: SupportViewport | null; screenshot_id: string | null; created_at: Date; updated_at: Date;
+  viewport: SupportViewport | null; screenshot_id: string | null; details: unknown; created_at: Date; updated_at: Date;
 }
 
 const toDraft = (r: DraftRow): SupportDraftView => ({
   id: r.id, path: r.path, selector: r.selector, element: r.element, note: r.note, rect: r.rect, viewport: r.viewport,
-  screenshotId: r.screenshot_id, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
+  screenshotId: r.screenshot_id, details: r.details && typeof r.details === 'object' ? cleanDetails(r.details as Record<string, unknown>) : {},
+  createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
 });
 
-const DRAFT_COLUMNS = Prisma.raw('id::text, path, selector, element, note, rect, viewport, screenshot_id::text, created_at, updated_at');
+const DRAFT_COLUMNS = Prisma.raw('id::text, path, selector, element, note, rect, viewport, screenshot_id::text, details, created_at, updated_at');
 
 /** The caller's own page notes, oldest first. */
 export async function listSupportDrafts(ctx: SupportCtx): Promise<SupportDraftView[]> {
@@ -57,10 +61,11 @@ export async function createSupportDraft(ctx: SupportCtx, input: DraftInput): Pr
       if (!shot) throw new SupportError('invalid');
     }
     const [row] = await tx.$queryRaw<DraftRow[]>`INSERT INTO support_drafts(account_id, user_id, path, selector, element, note, rect,
-        viewport, screenshot_id)
+        viewport, screenshot_id, details)
       VALUES (${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${input.path}, ${input.selector}, ${JSON.stringify(input.element)}::jsonb,
         ${input.note}, ${input.rect ? JSON.stringify(input.rect) : null}::jsonb, ${input.viewport ? JSON.stringify(input.viewport) : null}::jsonb,
-        ${input.screenshotId}::uuid) RETURNING ${DRAFT_COLUMNS}`;
+        ${input.screenshotId}::uuid, ${Object.keys(input.details).length ? JSON.stringify(input.details) : null}::jsonb)
+      RETURNING ${DRAFT_COLUMNS}`;
     return toDraft(row);
   });
 }

@@ -62,7 +62,7 @@ export default function InstagramInsightsPage() {
   const columns = [by === 'post' ? t('post') : t('flow'), t('comments'), t('dms'), t('optIns'), t('optInRate'), t('clicks'),
     ...(by === 'flow' ? [t('ctr')] : []), t('leads'), t('follows')];
   return (
-    <div className="studio-dashboard space-y-6">
+    <div data-support-area="instagram.insights" className="studio-dashboard space-y-6">
       <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
         <RangePicker value={range} onChange={setRange} today={range.preset === 'custom' ? undefined : report.data?.range.endDay} />
         <SegmentedControl aria-label={t('range')} value={by} onValueChange={setBy}

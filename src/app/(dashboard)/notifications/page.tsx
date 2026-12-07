@@ -173,7 +173,7 @@ export default function NotificationsPage() {
     .filter((group) => group.items.length > 0);
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto w-full max-w-3xl" data-support-area="notifications.page">
       <PageHeader
         title={t("title")}
         subtitle={t("descriptionAll")}
@@ -202,7 +202,7 @@ export default function NotificationsPage() {
       ) : groups.length === 0 ? (
         <EmptyState icon={CheckCheck} title={filter === "unread" ? t("caughtUp") : t("nothingHere")} body={filter === "unread" ? t("caughtUpDesc") : undefined} />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6" data-support-area="notifications.list">
           {groups.map((group) => (
             <section key={group.day} aria-label={t(group.day)}>
               <h2 className="text-muted-foreground mb-2 px-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h2>

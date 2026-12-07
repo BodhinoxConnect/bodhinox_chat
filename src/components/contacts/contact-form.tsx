@@ -262,7 +262,7 @@ export function ContactForm({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent size="md" className="overflow-y-auto">
+      <SheetContent size="md" className="overflow-y-auto" data-support-area="contacts.contact-form">
         <SheetHeader>
           <SheetTitle>
             {isEdit ? t('editTitle') : t('addTitle')}

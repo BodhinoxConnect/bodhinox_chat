@@ -160,7 +160,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
   const num = 'px-3.5 py-3 text-right tabular-nums';
 
   return (
-    <div className="space-y-4">
+    <div data-support-area="ads.campaigns.ads-table" className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl<AdsLevel>
           aria-label={t('level')}

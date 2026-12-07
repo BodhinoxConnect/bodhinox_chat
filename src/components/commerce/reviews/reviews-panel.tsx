@@ -90,7 +90,7 @@ export function ReviewsPanel() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.reviews">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("subtitle")}>
         <SegmentedControl
           aria-label={t("filter")}

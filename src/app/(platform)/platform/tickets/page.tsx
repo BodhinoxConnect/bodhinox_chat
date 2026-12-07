@@ -84,7 +84,7 @@ function PlatformTicketsPageContent() {
   const { data, error, retry } = usePlatformData<PlatformSupportTickets>('/api/platform/tickets');
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.tickets">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {error ? <ConsoleError message={t('loadFailed')} onRetry={retry} error={error} /> : null}
       {!data && !error && (

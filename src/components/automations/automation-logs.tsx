@@ -92,7 +92,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="automation.rule-logs" className="space-y-6">
       <div>
         <button
           type="button"
@@ -109,7 +109,7 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
         <EmptyState icon={History} title={t("emptyTitle")} body={t("emptyDesc")} />
       ) : (
         <GroupedList>
-        <ul className="divide-y divide-border/60">
+        <ul data-support-area="automation.rule-logs.list" className="divide-y divide-border/60">
           {logs.map((log) => {
             const isOpen = openLogId === log.id
             return (

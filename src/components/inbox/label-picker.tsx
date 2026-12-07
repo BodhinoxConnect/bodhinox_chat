@@ -101,7 +101,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
 
   const appliedLabels = folders.labels.filter((label) => applied.has(label.id));
   return (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')}>
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')} data-support-area="inbox.contact-sidebar.labels">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={Bookmark} tone="amber" />
         <h3>{t('title')}</h3>

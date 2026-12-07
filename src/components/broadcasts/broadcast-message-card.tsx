@@ -65,7 +65,7 @@ export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
   const samples = bodySamples(broadcast.template_variables, { customField: t('customField') });
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-message-title">
+    <section data-support-area="campaigns.broadcast-detail.message" className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-message-title">
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="campaign-message-title" className="text-base font-semibold text-foreground">{t('title')}</h3>
         <small className="truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : broadcast.template_name}</small>

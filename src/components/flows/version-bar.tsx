@@ -195,7 +195,7 @@ export function VersionBar({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
   const lifecycleTitle = dirty ? t('saveFirst') : undefined;
 
   return (
-    <div className="flex items-center gap-1" data-testid="flow-version-bar">
+    <div data-support-area="automation.flow-builder.header.versions" className="flex items-center gap-1" data-testid="flow-version-bar">
       <span className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', pill.cls)}>
         <GitBranch className="h-3 w-3" />
         {pill.label}

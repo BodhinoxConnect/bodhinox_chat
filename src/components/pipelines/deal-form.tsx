@@ -457,7 +457,7 @@ export function DealForm({
         size="lg"
         className="bg-popover border-border text-popover-foreground w-full p-0"
       >
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="flex h-full min-h-0 flex-col" data-support-area="sales.deal-form">
           <SheetHeader className="flex-row items-center gap-3 border-b border-border/50 p-4 pr-12">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400" aria-hidden>
               <Handshake className="size-[18px]" />

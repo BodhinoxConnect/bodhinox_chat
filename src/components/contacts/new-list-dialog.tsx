@@ -60,7 +60,7 @@ export function NewListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
+      <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm" data-support-area="contacts.lists.new-list">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">{t('lists.newTitle')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t('lists.newDesc')}</DialogDescription>

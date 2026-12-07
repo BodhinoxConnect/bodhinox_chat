@@ -855,7 +855,7 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4">
+    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4" data-support-area="inbox.composer">
       {replyTo && !noteMode && (
         <div className="mb-2">
           <ReplyQuote
@@ -1005,7 +1005,7 @@ export function MessageComposer({
             )}
           />
           {/* One row under the text: Reply / Note, the tools (scrolling sideways if a phone runs out of room), hints, Send. */}
-          <div className="mt-0.5 flex min-w-0 items-center gap-1">
+          <div className="mt-0.5 flex min-w-0 items-center gap-1" data-support-area="inbox.composer.toolbar">
           {onAddNote && (
             <SegmentedControl
               size="sm"
@@ -1259,7 +1259,7 @@ export function MessageComposer({
 
       {/* Interactive-message builder dialog. */}
       <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
-        <DialogContent className="gap-3 sm:max-w-3xl">
+        <DialogContent className="gap-3 sm:max-w-3xl" data-support-area="inbox.composer.interactive-message">
           <DialogHeader className="flex-row items-center gap-3 pr-8">
             <span className="bg-violet-500/12 grid size-9 shrink-0 place-items-center rounded-xl text-violet-600 dark:text-violet-400" aria-hidden>
               <Zap className="size-[18px]" />

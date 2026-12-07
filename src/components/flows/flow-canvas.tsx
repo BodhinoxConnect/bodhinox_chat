@@ -977,7 +977,7 @@ function FlowCanvasInner() {
       ) : summaryOpen ? (
         <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
       ) : null}
-      <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+      <div data-support-area="automation.flow-builder.canvas" ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
         <NextStepContext.Provider value={locked ? null : openNextStep}>
         <EdgeActionsContext.Provider value={edgeActions}>
         <ReactFlow
@@ -1047,7 +1047,7 @@ function FlowCanvasInner() {
           </Panel>
           {/* Right-edge tools: add step, arrange, zoom in, zoom out, fit. */}
           <Panel position="top-right" className="!top-4 !right-4">
-            <div className="flex flex-col items-center gap-2" role="toolbar" aria-orientation="vertical" aria-label={tc('tools')}>
+            <div data-support-area="automation.flow-builder.canvas.tools" className="flex flex-col items-center gap-2" role="toolbar" aria-orientation="vertical" aria-label={tc('tools')}>
               <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
                 <PopoverTrigger aria-label={tc('addStep')} title={tc('addStep')} disabled={locked} data-testid="add-step-button"
                   className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
@@ -1133,7 +1133,7 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
     </div>
   );
   return (
-    <aside className={SIDE_PANEL} aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
+    <aside data-support-area="automation.flow-builder.summary-panel" className={SIDE_PANEL} aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
       <div className="flex items-start gap-2 border-b border-border px-5 py-4">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">{tc('summaryKicker')}</p>
@@ -1181,7 +1181,7 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent data-support-area="automation.flow-builder.canvas-help" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{tc('helpTitle')}</DialogTitle>
           <DialogDescription>{tc('helpIntro')}</DialogDescription>
@@ -1230,7 +1230,7 @@ function NodeInspector({
   if (!node) return null;
   const g = groupColors(groupOf(node.node_type));
   return (
-    <aside className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
+    <aside data-support-area="automation.flow-builder.step-panel" className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
         <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
@@ -1315,7 +1315,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly }: 
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside className={SIDE_PANEL} aria-label={t(TRIGGER_TITLE_KEYS[trigger.trigger_type])} data-testid="trigger-panel">
+    <aside data-support-area="automation.flow-builder.trigger-panel" className={SIDE_PANEL} aria-label={t(TRIGGER_TITLE_KEYS[trigger.trigger_type])} data-testid="trigger-panel">
       <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
         <span className="flex size-9 items-center justify-center rounded-lg bg-card" style={{ color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">

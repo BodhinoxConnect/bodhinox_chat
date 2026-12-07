@@ -36,7 +36,7 @@ export function NotificationFilters({ notifications, value, onChange, className 
   const unread = notifications.filter((n) => !n.read_at).length;
   const shown = FILTERS.filter((f) => f === "all" || f === "unread" || f === value || notifications.some((n) => matchesFilter(n, f)));
   return (
-    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 rounded-[10px] p-0.5", className)}>
+    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 rounded-[10px] p-0.5", className)} data-support-area="notifications.filters">
       {shown.map((f) => (
         <button
           key={f}
@@ -139,6 +139,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
         align="end"
         sideOffset={8}
         data-notifications-panel=""
+        data-support-area="notifications.bell-panel"
         className="w-[min(380px,calc(100vw-16px))] gap-0 overflow-hidden rounded-2xl p-0 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.28),0_4px_12px_-4px_rgb(0_0_0/0.12)] ring-black/[0.06] dark:ring-white/10"
       >
         <div className="flex items-center gap-1 px-4 pt-3.5 pb-2">

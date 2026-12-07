@@ -79,7 +79,7 @@ export function RulesPanel({ canManage, canPause }: { canManage: boolean; canPau
   };
 
   return (
-    <section aria-labelledby="ad-rules-title" className="space-y-3" data-testid="ads-rules">
+    <section data-support-area="ads.rules" aria-labelledby="ad-rules-title" className="space-y-3" data-testid="ads-rules">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="ad-rules-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>

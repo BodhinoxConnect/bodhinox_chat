@@ -77,7 +77,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ shareId
   };
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6 pt-4">
+    <div className="mx-auto w-full max-w-xl space-y-6 pt-4" data-support-area="analytics.reports.shared">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-foreground">

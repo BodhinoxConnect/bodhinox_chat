@@ -23,7 +23,7 @@ export function RulePhonePreview({ steps, channel }: { steps: RulePreviewStep[];
   const lines = useMemo(() => rulePreview(steps), [steps]);
   const dark = channel === 'whatsapp';
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
+    <aside data-support-area="automation.rule-builder.phone" aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
       <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
       <div data-testid="rule-phone" className="contents">
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}

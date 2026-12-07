@@ -89,7 +89,7 @@ export function OverviewTab() {
   const pick = (key: string) => setChannel(channel === key ? '' : (key as 'whatsapp' | 'instagram'));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.overview">
       <StatRow stats={stats} loading={overview.loading} />
       <Grid>
         <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}

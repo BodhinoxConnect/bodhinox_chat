@@ -151,7 +151,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
   if (embedded) {
     if (deals.length === 0) return null;
     return (
-      <div data-panel-part="lead-stage" className="mt-1 mb-2">
+      <div data-panel-part="lead-stage" className="mt-1 mb-2" data-support-area="inbox.contact-sidebar.lead-stage">
         <h4 className={PANEL_SUBHEAD}>{t('leadStage')}</h4>
         {pickers}
       </div>
@@ -159,7 +159,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
   }
 
   return (
-    <details>
+    <details data-support-area="inbox.contact-sidebar.lead-stage">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={Flag} tone="pink" />
         <h3>{t('leadStage')}</h3>

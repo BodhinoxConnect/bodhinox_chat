@@ -141,7 +141,7 @@ export default function FlowRunDetailPage() {
   const contactLabel = run.contact?.name?.trim() || run.contact?.phone || t("unknownContact");
 
   return (
-    <div className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
+    <div data-support-area="automation.run-logs.detail" className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
       <button type="button" onClick={() => router.push(`/flows/${flow.id}/runs`)}
         className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-3 w-3" />
@@ -193,7 +193,7 @@ export default function FlowRunDetailPage() {
         <p className="-mt-2 mb-4 text-xs text-amber-400" data-testid="replay-refusal">{tRun(`refusal.${detail.replayable.reason ?? "not_failed"}`)}</p>
       )}
 
-      <section className="mt-6">
+      <section data-support-area="automation.run-logs.detail.intents" className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">{tRun("intentsTitle")}</h2>
         {detail.intents.length === 0 ? (
           <p className="text-xs text-muted-foreground">{tRun("noIntents")}</p>
@@ -228,7 +228,7 @@ export default function FlowRunDetailPage() {
         <p className="mt-2 text-[11px] text-muted-foreground">{tRun("intentsHelp")}</p>
       </section>
 
-      <section className="mt-6">
+      <section data-support-area="automation.run-logs.detail.timeline" className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">{tRun("timelineTitle")}</h2>
         <GroupedList>
           <div className="flex flex-col gap-1 p-2">

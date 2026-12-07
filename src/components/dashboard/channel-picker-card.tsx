@@ -82,7 +82,7 @@ export function ChannelPickerCard() {
   ];
 
   return (
-    <Card data-testid="channel-picker">
+    <Card data-testid="channel-picker" data-support-area="home.channel-picker">
       <CardHeader>
         <CardTitle className="text-foreground">{t('title')}</CardTitle>
         <p className="text-muted-foreground mt-1 text-sm">{t('description')}</p>

@@ -69,7 +69,7 @@ export function DealsSettings() {
   }
 
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
+    <section className="max-w-2xl animate-in fade-in-50 duration-200" data-support-area="settings.deals">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}

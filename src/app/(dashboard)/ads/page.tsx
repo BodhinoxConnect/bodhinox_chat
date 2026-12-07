@@ -165,7 +165,7 @@ export default function AdsPage() {
   const settingUp = !!status && (!status.enabled || (!active && connection?.status !== 'token_invalid'));
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="ads" className="space-y-6">
       <PageHeader
         title={tSection('ads')}
         subtitle={tc('blurbs.ads')}
@@ -234,7 +234,7 @@ export default function AdsPage() {
             </TabsContent>
             <TabsContent value="leads" className="space-y-8 pt-4">
               <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} />
-              <section className="space-y-3" aria-labelledby="ads-conversions-title">
+              <section data-support-area="ads.leads.conversions" className="space-y-3" aria-labelledby="ads-conversions-title">
                 <div className="flex items-center gap-0.5">
                   <h2 id="ads-conversions-title" className="text-sm font-semibold text-foreground">{t('conversionsTitle')}</h2>
                   <InfoHint text={t('conversionsBlurb')} />

@@ -154,7 +154,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   );
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" data-support-area="settings.audit-log">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-[19px] font-bold tracking-tight text-foreground">{t("title")}</h2>

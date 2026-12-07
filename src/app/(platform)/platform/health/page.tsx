@@ -89,7 +89,7 @@ function PlatformHealthPageContent() {
   const openFailures = data ? data.failedJobs.filter((job) => !job.dismissal).length : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.health">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!data && !failed && (
