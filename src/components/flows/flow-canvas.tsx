@@ -77,6 +77,7 @@ import {
   type NodeChange,
   type NodeProps,
   type OnNodeDrag,
+  type FitViewOptions,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -589,8 +590,8 @@ function FlowCanvasInner() {
   const summaryFloats = summaryOpen && selectedNodeKey === null && selectedTrigger === null;
   // The step panel floats over the canvas's right side (PANEL_ROOM px): fitting leaves room for it too.
   const panelShown = selectedNodeKey !== null || selectedTrigger !== null;
-  const fitPadding = (base: number) => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' }
-    : panelShown ? { top: base, right: `${PANEL_ROOM}px`, bottom: base, left: base } : base);
+  const fitPadding = (base: number): NonNullable<FitViewOptions['padding']> => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
+    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickingTrigger, setPickingTrigger] = useState(false);

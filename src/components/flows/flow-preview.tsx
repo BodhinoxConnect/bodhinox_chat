@@ -189,7 +189,7 @@ export function withSamples(text: string, dark: boolean): ReactNode {
 
 /** Steps that do their work out of sight: the customer's chat shows nothing for them. */
 const SILENT_NOTES = new Set<PreviewMessage['note']>([
-  'condition', 'condition_true', 'condition_false', 'set_tag', 'set_attribute', 'api_request', 'api_port',
+  'condition', 'set_tag', 'set_attribute', 'api_request', 'api_port',
   'actions', 'randomizer', 'google_sheets', 'conversion_event',
 ]);
 /** A wait reads as the business typing. */
