@@ -11516,7 +11516,10 @@
         "waiting": "{count, plural, one {# persona está esperando esto} other {# personas están esperando esto}}",
         "madeToOrder": "Bajo pedido",
         "sku": "SKU",
-        "price": "Precio ({currency})"
+        "price": "Precio ({currency})",
+        "previewTitle": "Vista previa en el chat",
+        "previewName": "Nombre del producto",
+        "previewView": "Ver"
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
@@ -14932,9 +14935,6 @@
     "loadFailed": "No se pudieron cargar los datos de anuncios.",
     "retry": "Reintentar",
     "notEnabled": {
-      "title": "Los anuncios no están activados",
-      "flagOff": "Meta aún no ha aprobado esta app para anuncios. Un administrador activará los anuncios cuando la aprobación esté lista.",
-      "notConfigured": "Los anuncios están activados pero no configurados del todo. Un administrador debe añadir la app de Meta y la configuración de Login for Business.",
       "adClicks": "{count, plural, =0 {Ninguna conversación empezó desde anuncios en los últimos 30 días.} one {# conversación empezó desde un anuncio en los últimos 30 días.} other {# conversaciones empezaron desde anuncios en los últimos 30 días.}}"
     },
     "tabs": {
@@ -14945,7 +14945,8 @@
       "overview": "Resumen",
       "audiences": "Audiencias",
       "rules": "Reglas",
-      "automation": "Automatización"
+      "automation": "Automatización",
+      "forms": "Formularios"
     },
     "table": {
       "level": "Mostrar",
@@ -15080,7 +15081,6 @@
       "loadMore": "Cargar más",
       "emptyBody": "Cuando un chat de un anuncio se convierte en lead o compra, se envía a Meta y aparece aquí."
     },
-    "notConnected": "Aún no hay ninguna cuenta publicitaria de Meta conectada. Un administrador la conecta en Configuración > Anuncios.",
     "tokenInvalid": "El acceso a Meta caducó, así que los resultados ya no se actualizan. Un administrador debe volver a conectar en Configuración > Anuncios.",
     "openSettings": "Abrir Configuración > Anuncios",
     "manage": {
@@ -15251,7 +15251,6 @@
       "title": "Crear un anuncio",
       "description": "Crea un anuncio nuevo en Meta desde Bodhinox.",
       "descriptionPage": "Crea un anuncio nuevo que se publica desde tu página {page}.",
-      "progress": "Pasos",
       "steps": {
         "goal": "Objetivo",
         "audience": "Público y presupuesto",
@@ -15326,7 +15325,6 @@
       "noEnd": "sin fecha de fin",
       "audience": "Público",
       "reviewNote": "«Publicar» envía el anuncio a Meta para su revisión y se muestra cuando se aprueba, gastando hasta el presupuesto diario. «Crear en pausa» lo crea sin gastar; actívalo luego en Campañas.",
-      "back": "Atrás",
       "next": "Siguiente",
       "createPaused": "Crear en pausa",
       "publish": "Publicar",
@@ -15417,7 +15415,7 @@
         "size": "{size} personas"
       },
       "ai": {
-        "writeCopy": "Escribir el anuncio con IA",
+        "writeCopy": "Escribir el anuncio con Khaga",
         "brief": "¿Qué estás promocionando?",
         "briefPlaceholder": "p. ej. Oferta de Diwali en lámparas de latón, 20 % hasta el domingo, envío gratis en Pune",
         "generate": "Escribir 3 opciones",
@@ -15425,7 +15423,7 @@
         "close": "Cerrar",
         "use": "Usar esta",
         "copyHelp": "Las sugerencias de IA siguen las normas de Meta. Revisa los datos antes de publicar.",
-        "makeImage": "Crear una imagen con IA",
+        "makeImage": "Crear una imagen con Khaga",
         "imagePrompt": "Descripción de la imagen",
         "imagePromptPlaceholder": "p. ej. Lámparas diya de latón en una mesa festiva con caléndulas",
         "generateImage": "Generar imagen",
@@ -15452,7 +15450,9 @@
       "bidCapPlain": "Límite de costo por resultado",
       "bidCapHelp": "Meta intenta que el costo medio por resultado no supere esto. Déjalo vacío para el menor costo.",
       "bidCapInvalid": "Ingresa un monto mayor que cero y no mayor que el presupuesto diario.",
-      "newForm": "Nuevo formulario"
+      "newForm": "Nuevo formulario",
+      "sectionDone": "Listo",
+      "finishSections": "Completa los pasos 1 a 3 para crear el anuncio."
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -15716,27 +15716,44 @@
       "hide": "Ocultar configuración",
       "done": "Listo",
       "todo": "Pendiente",
-      "fix": "Resolver",
+      "blocked": "Requiere un paso anterior",
+      "askAdmin": "Pídeselo a un administrador",
+      "waiting": "Pendiente de aprobación",
       "steps": {
+        "enable": {
+          "title": "Anuncios activados",
+          "hint": "Bodhinox activa los anuncios cuando Meta aprueba la app.",
+          "flag_off": "Meta aún no ha aprobado esta app para anuncios. Un administrador activará los anuncios cuando la aprobación esté lista.",
+          "not_configured": "Los anuncios están activados pero no configurados del todo. Un administrador debe añadir la app de Meta y la configuración de Login for Business."
+        },
+        "whatsapp": {
+          "title": "Conectar un número de WhatsApp",
+          "hint": "Los chats de los anuncios que abren WhatsApp llegan a este número.",
+          "action": "Conectar"
+        },
         "connect": {
           "title": "Conectar Meta",
-          "body": "Inicia sesión con Facebook para que Bodhinox lea tus anuncios."
+          "hint": "Inicia sesión con Facebook para que Bodhinox lea tus anuncios.",
+          "action": "Conectar"
         },
         "adAccount": {
           "title": "Vincular una cuenta publicitaria",
-          "body": "Elige las cuentas publicitarias que quieres ver."
+          "hint": "Elige las cuentas publicitarias que quieres ver.",
+          "action": "Elegir"
         },
         "page": {
           "title": "Elegir una página de Facebook",
-          "body": "Los anuncios nuevos se publican desde esta página."
+          "hint": "Los anuncios nuevos se publican desde esta página.",
+          "action": "Elegir"
         },
         "manage": {
           "title": "Creación de anuncios activada",
-          "body": "Crear y pausar anuncios aquí aún no está activado en Bodhinox."
+          "hint": "Crear y pausar anuncios aquí aún no está activado en Bodhinox."
         },
         "permissions": {
           "title": "Permitir crear anuncios",
-          "body": "Vuelve a conectar Meta y permite gestionar anuncios y los anuncios de la página."
+          "hint": "Vuelve a conectar Meta y permite gestionar anuncios y los anuncios de la página.",
+          "action": "Reconectar"
         }
       }
     },
@@ -15779,20 +15796,20 @@
     },
     "quality": {
       "title": "Del anuncio al cliente",
-      "blurb": "Qué pasó después de cada clic, según tus chats y negocios en Bodhinox.",
+      "blurb": "Qué pasó después de cada clic, según tus chats y leads en Bodhinox.",
       "ad": "Anuncio",
       "spend": "Gasto",
       "chats": "Chats",
       "replied": "Respondidos",
-      "deals": "Negocios",
+      "deals": "Leads",
       "won": "Ganados",
       "costPerChat": "Costo por chat",
-      "costPerWon": "Costo por negocio ganado",
+      "costPerWon": "Costo por lead ganado",
       "empty": "Aún no hay chats de anuncios en estas fechas.",
       "help": {
         "chats": "Chats que empezaron desde este anuncio en Bodhinox.",
         "replied": "Chats que tu equipo o un bot respondió.",
-        "deals": "Negocios abiertos para estos contactos después del clic."
+        "deals": "Leads abiertos para estos contactos después del clic."
       }
     },
     "setups": {
@@ -15842,6 +15859,14 @@
         "token_invalid": "El inicio de sesión de Meta caducó. Vuelve a conectar en Configuración > Anuncios.",
         "generic": "Meta no creó el formulario. Inténtalo de nuevo."
       }
+    },
+    "forms": {
+      "new": "Nuevo formulario",
+      "loadFailed": "No se pudieron cargar los formularios.",
+      "empty": "Aún no hay formularios instantáneos.",
+      "unnamed": "Formulario sin nombre",
+      "viewLeads": "Ver clientes potenciales",
+      "viewLeadsNamed": "Ver clientes potenciales de {form}"
     }
   },
   "Appointments": {

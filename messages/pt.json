@@ -11516,7 +11516,10 @@
         "waiting": "{count, plural, one {# pessoa está esperando por isto} other {# pessoas estão esperando por isto}}",
         "madeToOrder": "Sob encomenda",
         "sku": "SKU",
-        "price": "Preço ({currency})"
+        "price": "Preço ({currency})",
+        "previewTitle": "Prévia no chat",
+        "previewName": "Nome do produto",
+        "previewView": "Ver"
       },
       "list": {
         "selected": "{count, plural, one {# selecionado} other {# selecionados}}",
@@ -14932,9 +14935,6 @@
     "loadFailed": "Não foi possível carregar os dados de anúncios.",
     "retry": "Tentar novamente",
     "notEnabled": {
-      "title": "Os anúncios não estão ativados",
-      "flagOff": "A Meta ainda não aprovou este app para anúncios. Um administrador ativa os anúncios quando a aprovação estiver concluída.",
-      "notConfigured": "Os anúncios estão ativados, mas não totalmente configurados. Um administrador precisa adicionar o app da Meta e as configurações do Login for Business.",
       "adClicks": "{count, plural, =0 {Nenhuma conversa começou por anúncios nos últimos 30 dias.} one {# conversa começou por um anúncio nos últimos 30 dias.} other {# conversas começaram por anúncios nos últimos 30 dias.}}"
     },
     "tabs": {
@@ -14945,7 +14945,8 @@
       "overview": "Visão geral",
       "audiences": "Públicos",
       "rules": "Regras",
-      "automation": "Automação"
+      "automation": "Automação",
+      "forms": "Formulários"
     },
     "table": {
       "level": "Mostrar",
@@ -15080,7 +15081,6 @@
       "loadMore": "Carregar mais",
       "emptyBody": "Quando uma conversa de um anúncio vira lead ou compra, ela é enviada à Meta e listada aqui."
     },
-    "notConnected": "Nenhuma conta de anúncios da Meta está conectada ainda. Um administrador a conecta em Configurações > Anúncios.",
     "tokenInvalid": "O acesso à Meta expirou, então os resultados não são mais atualizados. Um administrador precisa reconectar em Configurações > Anúncios.",
     "openSettings": "Abrir Configurações > Anúncios",
     "manage": {
@@ -15251,7 +15251,6 @@
       "title": "Criar um anúncio",
       "description": "Crie um anúncio novo na Meta pelo Bodhinox.",
       "descriptionPage": "Crie um anúncio novo veiculado pela sua página {page}.",
-      "progress": "Etapas",
       "steps": {
         "goal": "Objetivo",
         "audience": "Público e orçamento",
@@ -15326,7 +15325,6 @@
       "noEnd": "sem data de término",
       "audience": "Público",
       "reviewNote": "“Publicar” envia o anúncio para a revisão da Meta e ele é veiculado após a aprovação, gastando até o orçamento diário. “Criar pausado” cria sem gastar; ative depois em Campanhas.",
-      "back": "Voltar",
       "next": "Avançar",
       "createPaused": "Criar pausado",
       "publish": "Publicar",
@@ -15417,7 +15415,7 @@
         "size": "{size} pessoas"
       },
       "ai": {
-        "writeCopy": "Escrever o anúncio com IA",
+        "writeCopy": "Escrever o anúncio com Khaga",
         "brief": "O que você está promovendo?",
         "briefPlaceholder": "ex.: Promoção de Diwali em lâmpadas de latão, 20% até domingo, entrega grátis em Pune",
         "generate": "Escrever 3 opções",
@@ -15425,7 +15423,7 @@
         "close": "Fechar",
         "use": "Usar esta",
         "copyHelp": "As sugestões de IA seguem as regras da Meta. Confira os fatos antes de publicar.",
-        "makeImage": "Criar uma imagem com IA",
+        "makeImage": "Criar uma imagem com Khaga",
         "imagePrompt": "Descrição da imagem",
         "imagePromptPlaceholder": "ex.: Lâmpadas diya de latão em uma mesa festiva com cravos",
         "generateImage": "Gerar imagem",
@@ -15452,7 +15450,9 @@
       "bidCapPlain": "Limite de custo por resultado",
       "bidCapHelp": "A Meta tenta manter o custo médio por resultado igual ou abaixo disso. Deixe vazio para o menor custo.",
       "bidCapInvalid": "Informe um valor acima de zero e não maior que o orçamento diário.",
-      "newForm": "Novo formulário"
+      "newForm": "Novo formulário",
+      "sectionDone": "Concluído",
+      "finishSections": "Conclua as etapas 1 a 3 para criar o anúncio."
     },
     "drafts": {
       "title": "Anúncios criados no Bodhinox",
@@ -15716,27 +15716,44 @@
       "hide": "Ocultar configuração",
       "done": "Concluído",
       "todo": "Pendente",
-      "fix": "Resolver",
+      "blocked": "Depende de uma etapa anterior",
+      "askAdmin": "Peça a um administrador",
+      "waiting": "Aguardando aprovação",
       "steps": {
+        "enable": {
+          "title": "Anúncios ativados",
+          "hint": "O Bodhinox ativa os anúncios quando a Meta aprovar o app.",
+          "flag_off": "A Meta ainda não aprovou este app para anúncios. Um administrador ativa os anúncios quando a aprovação estiver concluída.",
+          "not_configured": "Os anúncios estão ativados, mas não totalmente configurados. Um administrador precisa adicionar o app da Meta e as configurações do Login for Business."
+        },
+        "whatsapp": {
+          "title": "Conectar um número do WhatsApp",
+          "hint": "As conversas dos anúncios que abrem o WhatsApp chegam neste número.",
+          "action": "Conectar"
+        },
         "connect": {
           "title": "Conectar a Meta",
-          "body": "Entre com o Facebook para o Bodhinox ler seus anúncios."
+          "hint": "Entre com o Facebook para o Bodhinox ler seus anúncios.",
+          "action": "Conectar"
         },
         "adAccount": {
           "title": "Vincular uma conta de anúncios",
-          "body": "Escolha as contas de anúncios a acompanhar."
+          "hint": "Escolha as contas de anúncios a acompanhar.",
+          "action": "Escolher"
         },
         "page": {
           "title": "Escolher uma Página do Facebook",
-          "body": "Os novos anúncios rodam a partir desta Página."
+          "hint": "Os novos anúncios rodam a partir desta Página.",
+          "action": "Escolher"
         },
         "manage": {
           "title": "Criação de anúncios ativada",
-          "body": "Criar e pausar anúncios aqui ainda não está ativado no Bodhinox."
+          "hint": "Criar e pausar anúncios aqui ainda não está ativado no Bodhinox."
         },
         "permissions": {
           "title": "Permitir criar anúncios",
-          "body": "Reconecte a Meta e permita gerenciar anúncios e os anúncios da Página."
+          "hint": "Reconecte a Meta e permita gerenciar anúncios e os anúncios da Página.",
+          "action": "Reconectar"
         }
       }
     },
@@ -15779,20 +15796,20 @@
     },
     "quality": {
       "title": "Do anúncio ao cliente",
-      "blurb": "O que aconteceu após cada clique, pelas suas conversas e negócios no Bodhinox.",
+      "blurb": "O que aconteceu após cada clique, pelas suas conversas e leads no Bodhinox.",
       "ad": "Anúncio",
       "spend": "Gasto",
       "chats": "Conversas",
       "replied": "Respondidas",
-      "deals": "Negócios",
+      "deals": "Leads",
       "won": "Ganhos",
       "costPerChat": "Custo por conversa",
-      "costPerWon": "Custo por negócio ganho",
+      "costPerWon": "Custo por lead ganho",
       "empty": "Ainda não há conversas de anúncios neste período.",
       "help": {
         "chats": "Conversas iniciadas por este anúncio no Bodhinox.",
         "replied": "Conversas que sua equipe ou um bot respondeu.",
-        "deals": "Negócios abertos para esses contatos depois do clique."
+        "deals": "Leads abertos para esses contatos depois do clique."
       }
     },
     "setups": {
@@ -15842,6 +15859,14 @@
         "token_invalid": "O login da Meta expirou. Reconecte em Configurações > Anúncios.",
         "generic": "A Meta não criou o formulário. Tente de novo."
       }
+    },
+    "forms": {
+      "new": "Novo formulário",
+      "loadFailed": "Não foi possível carregar os formulários.",
+      "empty": "Ainda não há formulários instantâneos.",
+      "unnamed": "Formulário sem nome",
+      "viewLeads": "Ver leads",
+      "viewLeadsNamed": "Ver leads de {form}"
     }
   },
   "Appointments": {

@@ -29,6 +29,8 @@ import type { LeadDto } from '@/lib/meta-ads/leads';
 export interface LeadsTableProps {
   /** Admins may export and delete leads. */
   canManage: boolean;
+  /** Start filtered to one lead form (Forms tab > View leads). */
+  initialFormId?: string;
 }
 
 type Filters = { formId: string; adId: string; from: string; to: string };
@@ -61,7 +63,7 @@ export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (is
     .join(' · ');
 }
 
-export function LeadsTable({ canManage }: LeadsTableProps) {
+export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const t = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
@@ -69,7 +71,7 @@ export function LeadsTable({ canManage }: LeadsTableProps) {
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
