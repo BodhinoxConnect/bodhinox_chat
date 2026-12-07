@@ -333,7 +333,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
                 // sits flush with the right edge of the card instead
                 // of floating at vertical center. The offset matches
                 // the card's px-4 + the handle's own radius.
-                className="!bg-card !absolute !top-1/2 !right-0 !h-3 !w-3 !-translate-y-1/2 !translate-x-[22px] !border-2"
+                className="!bg-card !absolute !top-1/2 !right-0 !h-3 !w-3 !-translate-y-1/2 !translate-x-[28px] !transform-none !border-2"
               />
               {open.includes(slot.id) && <NextStepStub source={node.node_key} handle={slot.id} enabled={!!isConnectable} className="left-[calc(100%+28px)]" />}
             </div>
