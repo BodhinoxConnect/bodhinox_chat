@@ -303,20 +303,29 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 /* A full-screen overlay (the automation editor) makes the page behind it inert: the orb steps aside with it. */
 .khaga-orb-dock:is([inert], [inert] *) { display: none; }
 
-/* Khaga flies in from the right edge to beside the Support panel (--khaga-fly: how far), overshoots a
-   touch and settles, then floats; it flies back out the same way. Reduced motion: it simply appears. */
+/* Khaga flies from the sidebar's Support button (--khaga-fx/--khaga-fy away) to the bottom-right corner in
+   a quick arc, spinning and growing, overshoots a touch and settles; the panel then pops out of him. On close
+   he flies the same arc back home. Reduced motion: he and the panel simply appear. */
 .khaga-orb-fly .khaga-orb { animation: none; }
-.khaga-orb-fly[data-state="in"] { animation: khaga-fly-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.khaga-orb-fly[data-state="out"] { animation: khaga-fly-out 280ms cubic-bezier(0.7, 0, 0.84, 0) both; pointer-events: none; }
-@keyframes khaga-fly-in {
-  0% { opacity: 0; transform: translateX(var(--khaga-fly, 100vw)) rotate(160deg) scale(0.7); }
-  15% { opacity: 1; }
-  75% { transform: translateX(-6px) rotate(-8deg) scale(1.04); }
+.khaga-orb-fly[data-state="in"] { animation: khaga-fly-out-of-button 560ms cubic-bezier(0.25, 0.8, 0.3, 1) both; }
+.khaga-orb-fly[data-state="out"] { animation: khaga-fly-home 380ms cubic-bezier(0.45, 0, 0.55, 1) both; pointer-events: none; }
+@keyframes khaga-fly-out-of-button {
+  0% { opacity: 0; transform: translate(var(--khaga-fx), var(--khaga-fy)) scale(0.35) rotate(-200deg); }
+  12% { opacity: 1; }
+  55% { transform: translate(calc(var(--khaga-fx) * 0.4), calc(var(--khaga-fy) * 0.4 - 110px)) scale(0.85) rotate(-50deg); }
+  85% { transform: translate(0, -6px) scale(1.06) rotate(6deg); }
   100% { opacity: 1; transform: none; }
 }
-@keyframes khaga-fly-out {
-  to { opacity: 0; transform: translateX(var(--khaga-fly, 100vw)) rotate(160deg) scale(0.7); }
+@keyframes khaga-fly-home {
+  0% { opacity: 1; transform: none; }
+  45% { transform: translate(calc(var(--khaga-fx) * 0.6), calc(var(--khaga-fy) * 0.6 - 110px)) scale(0.8) rotate(-120deg); }
+  92% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--khaga-fx), var(--khaga-fy)) scale(0.35) rotate(-200deg); }
 }
+@media (min-width: 1024px) {
+  .khaga-panel-pop { transform-origin: calc(100% - 32px) calc(100% + 44px); animation: khaga-panel-pop 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) 380ms both; }
+}
+@keyframes khaga-panel-pop { from { opacity: 0; transform: scale(0.5); } }
 @media (prefers-reduced-motion: reduce) {
-  .khaga-orb-fly[data-state="in"], .khaga-orb-fly[data-state="out"] { animation: none; }
+  .khaga-orb-fly[data-state="in"], .khaga-orb-fly[data-state="out"], .khaga-panel-pop { animation: none; }
 }

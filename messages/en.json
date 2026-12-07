@@ -21955,8 +21955,6 @@
     "button": "Support",
     "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
     "close": "Close",
-    "hideOrb": "Hide Khaga",
-    "hideOrbHint": "Right-click to hide Khaga",
     "tabsLabel": "Khaga Support",
     "tabs": {
       "home": "Home",

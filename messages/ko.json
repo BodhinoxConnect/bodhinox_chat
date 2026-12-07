@@ -21955,8 +21955,6 @@
     "button": "지원",
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
     "close": "닫기",
-    "hideOrb": "Khaga 숨기기",
-    "hideOrbHint": "마우스 오른쪽 버튼을 클릭해 Khaga 숨기기",
     "tabsLabel": "Khaga 지원",
     "tabs": {
       "home": "홈",

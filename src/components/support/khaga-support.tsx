@@ -9,8 +9,9 @@
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
 // The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
-// On desktop, the 3D Khaga orb (khaga-sun-3d.tsx) flies in from the right edge to beside the panel each
-// time the Support button opens it, and flies back out when the panel closes, or on a right-click or its x.
+// On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
+// Support button to the bottom-right corner, and the panel opens just above him. Clicking or right-clicking
+// him closes it, and he flies back home to the button.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -46,10 +47,9 @@ const POLL_MS = 8_000;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-/** The panel's desktop width (lg:w-[360px] below). */
-const PANEL_W = 360;
-/** Khaga, the 3D orb, beside the panel: how big, how far from it, and how long it stays. */
-const ROBOT = { size: 72, gap: 16, outMs: 280 };
+/** Khaga, the small 3D orb in the bottom-right corner: his size, his corner gap, the gap up to the panel,
+ *  and how long his flight home takes (studio.css khaga-fly-home). */
+const ORB = { size: 64, inset: 24, gap: 12, outMs: 380 };
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -127,22 +127,26 @@ export function KhagaSupport() {
 
   // Share the counts with the Support button.
   useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
-  // Each time the panel opens it starts on Home, beside the sidebar's Khaga button on desktop.
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  // Each time the panel opens it starts on Home. On desktop it sits above Khaga in the bottom-right corner;
+  // fx/fy: how far the Support button is from him, the start (and end) of his flight.
+  const [anchor, setAnchor] = useState<{ right: number; bottom: number; fx: number; fy: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- reset on open; the anchor below reads the button's layout */
     setView({ kind: "home" });
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
     const r = button?.getBoundingClientRect();
-    // Beside the sidebar (expanded or rail), level with the bottom of the button.
-    const edge = button?.closest("aside")?.getBoundingClientRect().right ?? r?.right ?? 0;
-    setAnchor(r && r.width > 0 && window.innerWidth >= 1024
-      ? { left: Math.round(edge + 12), bottom: Math.max(12, Math.round(window.innerHeight - r.bottom)) }
-      : null);
+    if (!r || r.width === 0 || window.innerWidth < 1024) { setAnchor(null); return; }
+    const centre = ORB.inset + ORB.size / 2;
+    setAnchor({
+      right: ORB.inset,
+      bottom: ORB.inset + ORB.size + ORB.gap,
+      fx: Math.round(r.left + r.width / 2 - (window.innerWidth - centre)),
+      fy: Math.round(r.top + r.height / 2 - (window.innerHeight - centre)),
+    });
   }, [open]);
-  // The orb flies in each time the panel opens ("in") and flies out ("out", then gone) when the panel
-  // closes or the member sends it away (right-click or its x) until the next open.
+  // Khaga flies out of the Support button each time the panel opens ("in") and back home ("out", then
+  // gone) when it closes.
   const [robot, setRobot] = useState<"in" | "out" | null>(null);
   const [robotFor, setRobotFor] = useState(open);
   if (robotFor !== open) {
@@ -151,14 +155,12 @@ export function KhagaSupport() {
   }
   useEffect(() => {
     if (robot !== "out") return;
-    const id = window.setTimeout(() => setRobot(null), ROBOT.outMs);
+    // Gone when his flight home ends (onAnimationEnd below); this only backs that up.
+    const id = window.setTimeout(() => setRobot(null), ORB.outMs + 250);
     return () => window.clearTimeout(id);
   }, [robot]);
-  const sendRobotAway = () => setRobot((r) => (r ? "out" : r));
-  // Beside the panel on desktop only (on a phone the panel fills the screen), and only where he fits.
-  const robotLeft = anchor ? anchor.left + PANEL_W + ROBOT.gap : 0;
-  const showRobot = robot !== null && anchor !== null
-    && typeof window !== "undefined" && robotLeft + ROBOT.size <= window.innerWidth - 8;
+  // Desktop only: on a phone the panel fills the screen.
+  const showRobot = robot !== null && anchor !== null;
 
   // Shared so the button can tell while notes are being pinned.
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
@@ -188,16 +190,16 @@ export function KhagaSupport() {
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
-          style={anchor ? { left: anchor.left, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
+          style={anchor ? { right: anchor.right, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            // Full screen on phones; on desktop a compact card beside the sidebar's Khaga button (left and
-            // bottom come from the button).
-            "inset-0 lg:inset-auto lg:bottom-4 lg:left-4 lg:max-h-[min(520px,calc(100dvh-32px))] lg:w-[360px] lg:origin-bottom-left lg:rounded-[22px]",
-            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-left-2 motion-reduce:animate-none",
+            // Full screen on phones; on desktop a compact card just above Khaga in the bottom-right corner,
+            // popping out of him once he lands (studio.css .khaga-panel-pop).
+            "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(520px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
+            "khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
@@ -248,41 +250,32 @@ export function KhagaSupport() {
       )}
 
       {showRobot && anchor && createPortal(
-        // The 3D Khaga orb (khaga-sun-3d.tsx, studio.css .khaga-orb-fly): flies in from the right edge, then
-        // floats, glows and blinks. On <body>, so the shell's raised-sheet frame (its last child) never boxes it.
-        // Decorative (hidden from screen readers); a right-click or its x (on hover or focus) sends it away.
-        <div
+        // Khaga, the small 3D orb (khaga-sun-3d.tsx, studio.css .khaga-orb-fly): he flies from the Support
+        // button to the bottom-right corner, floats and blinks there (eyes a chevron: "close"), and flies
+        // back home when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
+        <button
+          type="button"
           {...{ [OWN]: "" }}
           data-testid="khaga-robot"
           data-state={robot}
-          onContextMenu={(e) => { e.preventDefault(); sendRobotAway(); }}
-          title={t("hideOrbHint")}
+          onClick={close}
+          onContextMenu={(e) => { e.preventDefault(); close(); }}
+          onAnimationEnd={(e) => { if (e.target === e.currentTarget && robot === "out") setRobot(null); }}
+          aria-label={t("close")}
+          title={t("close")}
+          tabIndex={robot === "in" ? 0 : -1}
           style={{
-            left: robotLeft, bottom: anchor.bottom, width: ROBOT.size, height: ROBOT.size,
-            ["--khaga-fly" as string]: `${Math.max(0, window.innerWidth - robotLeft)}px`,
+            right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size,
+            ["--khaga-fx" as string]: `${anchor.fx}px`, ["--khaga-fy" as string]: `${anchor.fy}px`,
           }}
-          className="khaga-orb-fly khaga-orb-dock group/orb fixed z-50 hidden select-none lg:block"
+          className={cn("khaga-orb-fly khaga-orb-dock fixed z-50 hidden rounded-full select-none lg:block", FOCUS)}
         >
-          <div aria-hidden="true" className="khaga-orb pointer-events-none relative size-full">
+          <span aria-hidden="true" className="khaga-orb pointer-events-none relative block size-full">
             <span className="khaga-orb-glow" />
             <span className="khaga-orb-shadow" />
-            <KhagaSun3D className="relative size-full" />
-          </div>
-          <button
-            type="button"
-            onClick={sendRobotAway}
-            aria-label={t("hideOrb")}
-            title={t("hideOrb")}
-            data-testid="khaga-orb-hide"
-            className={cn(
-              "bg-background text-muted-foreground hover:text-foreground absolute -top-1 -right-1 grid size-6 place-items-center rounded-full shadow-sm ring-1 ring-black/10 dark:ring-white/15",
-              "opacity-0 transition-opacity group-hover/orb:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-              FOCUS,
-            )}
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </div>,
+            <KhagaSun3D open={robot === "in"} className="relative size-full" />
+          </span>
+        </button>,
         document.body,
       )}
 
