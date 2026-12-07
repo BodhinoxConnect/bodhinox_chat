@@ -35,6 +35,7 @@ const NAV: [ConsoleNavKey, PlatformPermission][] = [
   ['aiUsage', 'ai_usage'],
   ['aiPrices', 'ai_usage'],
   ['health', 'health'],
+  ['tickets', 'support'],
   ['support', 'support'],
   ['audit', 'read'],
   ['team', 'team'],
