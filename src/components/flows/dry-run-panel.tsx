@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Settings2, FlaskConical, Loader2, Play, RotateCcw, SendHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
+import { BarChart3, Bot, CalendarCheck, CreditCard, FlaskConical, Globe, Headset, Loader2, MessageSquare, Play, RotateCcw, Save, SendHorizontal, Settings2, ShoppingBag, Tag, TriangleAlert, Undo2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -36,6 +36,26 @@ interface VersionOption { id: string; version: number }
 const LABEL = 'text-muted-foreground text-xs font-medium';
 /** The answers below the chat: chips like the Preview's. */
 const chip = (channel: PhoneChannel) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50', PHONE_SKIN[channel].choice);
+
+/** Sends show the message they send; every action has its own icon and tint. */
+const SENDS = new Set(['would_send_message', 'would_send_template', 'would_send_storefront_link']);
+const SKY = 'bg-sky-500/12 text-sky-700 dark:text-sky-300';
+const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
+  would_send_message: { icon: MessageSquare, tone: SKY },
+  would_send_template: { icon: MessageSquare, tone: SKY },
+  would_send_storefront_link: { icon: ShoppingBag, tone: SKY },
+  would_call_api: { icon: Globe, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  would_create_payment_link: { icon: CreditCard, tone: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
+  would_book: { icon: CalendarCheck, tone: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
+  would_tag: { icon: Tag, tone: 'bg-amber-500/14 text-amber-700 dark:text-amber-300' },
+  would_set_attribute: { icon: Save, tone: 'bg-amber-500/14 text-amber-700 dark:text-amber-300' },
+  would_assign: { icon: UserPlus, tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' },
+  would_handoff: { icon: Headset, tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' },
+  would_send_conversion: { icon: BarChart3, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  would_connect_flow: { icon: Workflow, tone: 'bg-muted text-foreground' },
+  would_reply_with_ai: { icon: Bot, tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  default: { icon: Workflow, tone: 'bg-muted text-foreground' },
+};
 
 export function DryRunPanel() {
   const t = useTranslations('Flows.dryRun');
@@ -324,17 +344,34 @@ export function DryRunPanel() {
 
           {/* Beside the phone: every action the walk would take, and what blocks publishing. */}
           <div className="slim-scroll flex flex-col gap-3 px-4 py-4 sm:col-start-1 sm:row-start-3 sm:min-h-0 sm:overflow-y-auto">
-            {/* Behind the scenes: every action the walk would take, in order. */}
+            {/* Behind the scenes: every action the walk would take, in order, each with what it acts on. */}
             {result && result.notes.length > 0 && (
-              <section className="bg-card-2 w-full rounded-2xl px-3.5 py-3 shadow-sm">
-                <h3 className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{t('wouldTitle')}</h3>
-                <ol className="flex flex-col gap-1.5">
-                  {result.notes.map((note, i) => (
-                    <li key={i} data-testid="dry-run-would" className="flex items-start gap-2 text-xs text-foreground">
-                      <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full bg-sky-500" />
-                      <span className="min-w-0 flex-1">{t(`would.${note.code}`, { ...note.params })}</span>
-                    </li>
-                  ))}
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-foreground text-sm font-semibold">{t('wouldTitle')}</h3>
+                  <span className="text-muted-foreground text-xs tabular-nums">{t('wouldCount', { count: result.notes.length })}</span>
+                </div>
+                <ol className="flex flex-col">
+                  {result.notes.map((note, i) => {
+                    const look = WOULD_LOOK[note.code] ?? WOULD_LOOK.default;
+                    const Icon = look.icon;
+                    const message = result.trace.find((m) => m.id === note.message_id);
+                    const detail = SENDS.has(note.code) ? (message?.text || message?.header || '').trim() : '';
+                    const last = i === result.notes.length - 1;
+                    return (
+                      <li key={i} data-testid="dry-run-would" className="relative flex gap-3 pb-3 last:pb-0">
+                        {!last && <span aria-hidden className="bg-border absolute top-9 bottom-0 left-[15px] w-px" />}
+                        <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', look.tone)}>
+                          <Icon className="size-4" />
+                        </span>
+                        <div className="bg-card-2 flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl px-3 py-2">
+                          <span className="text-foreground text-[13px] font-medium">{t(`would.${note.code}`, { ...note.params })}</span>
+                          {detail && <span className="text-muted-foreground line-clamp-2 text-xs">“{detail}”</span>}
+                          {note.node_key && <code className="text-muted-foreground/80 truncate text-[11px]">{note.node_key}</code>}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ol>
               </section>
             )}

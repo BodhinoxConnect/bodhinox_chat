@@ -3206,6 +3206,8 @@
       "connectsToWhatsapp": "WhatsApp 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 WhatsApp 번호가 없을 수 있어 여기서 멈춥니다."
     },
     "menuFallback": {
+      "sectionFlow": "이 흐름",
+      "sectionReplies": "흐름 밖 답장",
       "label": "고객이 메뉴 옵션을 선택하지 않고 직접 입력할 때",
       "reprompt": "메뉴 다시 보내기",
       "handoff": "상담원에게 연결",
@@ -4329,6 +4331,7 @@
       "ended": "시험 실행 종료",
       "walking": "흐름을 따라가는 중…",
       "wouldTitle": "일어날 일",
+      "wouldCount": "{count, plural, other {작업 #개}}",
       "inputRejected": "선택 항목이 더 이상 플로우에 맞지 않아 그 지점에서 멈췄습니다.",
       "issuesTitle": "{count, plural, =0 {게시를 막는 문제가 없습니다} other {#개의 문제가 게시를 막고 있습니다}}",
       "would": {

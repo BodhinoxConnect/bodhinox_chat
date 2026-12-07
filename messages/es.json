@@ -3206,6 +3206,8 @@
       "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí."
     },
     "menuFallback": {
+      "sectionFlow": "Este flujo",
+      "sectionReplies": "Respuestas fuera del guion",
       "label": "Cuando un cliente escribe en lugar de elegir una opción del menú",
       "reprompt": "Repetir el menú",
       "handoff": "Pasar a una persona",
@@ -4329,6 +4331,7 @@
       "ended": "Fin de la prueba",
       "walking": "Recorriendo el flujo…",
       "wouldTitle": "Qué pasaría",
+      "wouldCount": "{count, plural, one {# acción} other {# acciones}}",
       "inputRejected": "Una elección ya no encaja con el flujo; el recorrido se detuvo ahí.",
       "issuesTitle": "{count, plural, =0 {Nada impide publicar} one {# problema impide publicar} other {# problemas impiden publicar}}",
       "would": {
