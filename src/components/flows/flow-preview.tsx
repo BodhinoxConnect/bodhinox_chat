@@ -179,8 +179,8 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
 }
 
 /** The handset's size (phone-frame.tsx); on the canvas it scales down as a whole to fit a short window. */
-const PHONE_W = 304;
-const PHONE_H = 632;
+export const PHONE_W = 304;
+export const PHONE_H = 632;
 /** Close and Restart beside the phone on the canvas. */
 const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary';
 
@@ -188,15 +188,18 @@ const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full 
  * From 640px wide (the canvas and the Simple builder column) the whole phone scales to the room it has, so the column never scrolls.
  * Its proportions stay the same; at full height it is its normal size.
  */
-function useFitScale(ref: RefObject<HTMLElement | null>, on: boolean): number {
+export function useFitScale(ref: RefObject<HTMLElement | null>, on: boolean): number {
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!on || !el) return;
     const wide = window.matchMedia('(min-width: 640px)');
     const update = () => {
-      const pad = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom);
-      setScale(wide.matches ? Math.min(1, (el.clientHeight - pad) / PHONE_H) : 1);
+      const style = getComputedStyle(el);
+      // Room for the phone: the column less its padding and any label above the phone (marked data-fit-reserve).
+      let room = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      el.querySelectorAll<HTMLElement>(':scope > [data-fit-reserve]').forEach((item) => { room -= item.offsetHeight + (parseFloat(style.rowGap) || 0); });
+      setScale(wide.matches ? Math.max(0.5, Math.min(1, room / PHONE_H)) : 1);
     };
     update();
     const observer = new ResizeObserver(update);

@@ -980,6 +980,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         onOpenChange={setCreateOpen}
         channels={unified ? enabledChannels : [channel]}
         initialChannel={createChannel}
+        preferLastChannel={unified && channelFilter === "all"}
         onlyKind={kind && kind !== "flow" ? kind : undefined}
         templates={templates}
         creating={creating}

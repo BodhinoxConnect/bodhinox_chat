@@ -379,10 +379,20 @@ function NextStepStub({ source, handle, enabled, className }: { source: string; 
   const t = useTranslations('Flows.builder');
   const click = useOutputClick(source, handle, enabled);
   if (!enabled || !click.onClick) return null;
+  // Dragging from the + draws a line just as dragging from the dot does: the press is handed to the
+  // dot's handle, so React Flow runs its own connect (drop on a step to link it, on empty canvas to add one).
+  // A click without a drag still opens the step picker.
+  const startDrag = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    const dot = event.currentTarget.closest('[data-next-stub]')?.parentElement
+      ?.querySelector<HTMLElement>(`.react-flow__handle.source[data-handleid="${CSS.escape(handle)}"]`);
+    if (!dot) return;
+    dot.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: event.clientX, clientY: event.clientY }));
+  };
   return (
     <span className={cn('nodrag nopan absolute top-1/2 flex -translate-y-1/2 items-center', className)} data-next-stub={handle}>
       <span aria-hidden className="w-4 border-t-2 border-dashed border-[var(--flow-edge)]" />
-      <button type="button" onClick={click.onClick} aria-label={t('nextStep')} title={t('nextStep')}
+      <button type="button" onClick={click.onClick} onMouseDown={startDrag} aria-label={t('nextStep')} title={t('nextStep')}
         className="flex size-6 items-center justify-center rounded-full border border-dashed border-[var(--flow-edge)] bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
         <Plus className="size-3.5" />
       </button>

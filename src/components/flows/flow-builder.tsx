@@ -91,7 +91,7 @@ import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
-import { PhoneThread } from './flow-preview';
+import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
@@ -234,7 +234,7 @@ export function FlowBuilder() {
 
       {/* Middle: the selected trigger's or step's settings. */}
       <div ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
-        <div className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-6">
+        <div className="mx-auto flex max-w-xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
               // By position, not key: renaming the key keeps the form (and its open sections).
@@ -388,11 +388,15 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
   const channel = instagram ? 'instagram' : 'whatsapp';
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
+  const asideRef = useRef<HTMLElement>(null);
+  // Like Preview, the whole phone fits the column's height, so nothing scrolls.
+  const scale = useFitScale(asideRef, true);
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 border-l px-4 py-4 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
-      <p className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
+    <aside ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+      <p data-fit-reserve className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
-      <div data-testid="step-phone" className="contents">
+      <div className="shrink-0" style={scale < 1 ? { width: PHONE_W * scale, height: PHONE_H * scale } : undefined}>
+      <div data-testid="step-phone" style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
           subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}>
           {!node ? (
@@ -403,6 +407,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
             <PhoneThread messages={messages} channel={channel} t={t} />
           )}
         </PhoneFrame>
+      </div>
       </div>
     </aside>
   );

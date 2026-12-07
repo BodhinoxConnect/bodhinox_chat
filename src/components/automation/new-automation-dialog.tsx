@@ -75,8 +75,17 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
 
 export interface NewAutomationInput { name: string; kind: AutomationKind; channel: Channel }
 
+/** The channel last picked in this dialog, kept for the browser tab so it reopens there (after Back from a guided setup, say). */
+const LAST_CHANNEL_KEY = 'bodhinox:new-automation-channel';
+function readLastChannel(): string | null {
+  try { return window.sessionStorage.getItem(LAST_CHANNEL_KEY); } catch { return null; }
+}
+function rememberChannel(channel: Channel) {
+  try { window.sessionStorage.setItem(LAST_CHANNEL_KEY, channel); } catch { /* private mode: nothing kept */ }
+}
+
 export function NewAutomationDialog({
-  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onlyKind,
+  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onlyKind, preferLastChannel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -93,6 +102,8 @@ export function NewAutomationDialog({
   onAiCreated: (flowId: string) => void;
   /** The Rules or Sequences tab: name it, pick the channel, create; no template gallery. */
   onlyKind?: 'rule' | 'sequence';
+  /** No channel filter is on: open on the channel last picked here, when it is still offered. */
+  preferLastChannel?: boolean;
 }) {
   // An Instagram sequence needs Instagram's sequences on.
   const offered = onlyKind === 'sequence' && !sequencesOn ? channels.filter((c) => c === 'whatsapp') : channels;
@@ -105,7 +116,7 @@ export function NewAutomationDialog({
         ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
         : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl')}>
         {open && (
-          <DialogBody key={initialChannel} onlyKind={onlyKind} channels={offered.length ? offered : channels}
+          <DialogBody key={initialChannel} onlyKind={onlyKind} preferLastChannel={preferLastChannel} channels={offered.length ? offered : channels}
             initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
             sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated}
             onCancel={() => onOpenChange(false)} onBusyChange={setLocked} />
@@ -115,8 +126,9 @@ export function NewAutomationDialog({
   );
 }
 
-function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind, onBusyChange }: {
+function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind, onBusyChange, preferLastChannel }: {
   onlyKind?: 'rule' | 'sequence';
+  preferLastChannel?: boolean;
   onBusyChange: (busy: boolean) => void;
   channels: Channel[];
   initialChannel: Channel;
@@ -134,7 +146,12 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   // Read at render: the templates' own name/description are made at module load, before the browser has the messages.
   const tStarter = useTranslations('StarterAutomations');
   const router = useRouter();
-  const [channel, setChannel] = useState<Channel>(initialChannel);
+  // The body mounts only while the dialog is open (in the browser), so the saved channel can be read here.
+  const [channel, setChannelState] = useState<Channel>(() => {
+    const last = preferLastChannel ? readLastChannel() : null;
+    return channels.find((c) => c === last) ?? initialChannel;
+  });
+  const setChannel = (next: Channel) => { setChannelState(next); rememberChannel(next); };
   const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai'>(onlyKind ? 'scratch' : 'gallery');
   const [inDetail, setInDetail] = useState(false);
   const ai = useAiGenerate(onAiCreated);
