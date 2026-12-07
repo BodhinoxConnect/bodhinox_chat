@@ -1,5 +1,8 @@
 // Khaga Support request bodies and their limits. No server imports: the messenger uses the same
-// limits. Every field is bounded; anything else in a body is refused.
+// limits. Every field is bounded; anything else in a body is refused. The optional location fields
+// of a note (location, locator, page, errors, report) are cleaned, never refused (annotation-location.ts).
+
+import { cleanDetails, DETAIL_KEYS, type AnnotationDetails } from './annotation-location';
 
 export const SUPPORT_LIMITS = {
   message: 2000,
@@ -25,9 +28,11 @@ export interface SupportViewport { width: number; height: number }
 
 /**
  * A page annotation as attached to a message (plan §6.2): where, which element, what the member
- * wrote, the element's box and the window size, and the screenshot (a support attachment) if any.
+ * wrote, the element's box and the window size, and the screenshot (a support attachment) if any,
+ * plus the optional location fields (where on the page, which files, page state, recent errors, the
+ * member's structured report).
  */
-export interface SupportAnnotation {
+export interface SupportAnnotation extends AnnotationDetails {
   id: string;
   path: string;
   element: SupportElement;
@@ -102,7 +107,7 @@ const optionalId = (v: unknown): string | null | undefined =>
 
 /** One annotation, or null when a field is missing, too long, of the wrong shape or the path is not an app path. */
 export function parseAnnotation(v: unknown): SupportAnnotation | null {
-  const a = plain(v, ['id', 'path', 'element', 'note', 'selector', 'rect', 'viewport', 'screenshot_id', 'captured_at']);
+  const a = plain(v, ['id', 'path', 'element', 'note', 'selector', 'rect', 'viewport', 'screenshot_id', 'captured_at', ...DETAIL_KEYS]);
   if (!a || !isSupportId(a.id)) return null;
   const path = cleanPath(a.path);
   const element = parseElement(a.element);
@@ -114,7 +119,10 @@ export function parseAnnotation(v: unknown): SupportAnnotation | null {
   const captured = typeof a.captured_at === 'string' && a.captured_at.length <= 40 ? new Date(a.captured_at) : null;
   if (!path || !element || !note || !selector || selector.includes('\n') || rect === undefined || viewport === undefined
     || screenshot === undefined || !captured || Number.isNaN(captured.getTime())) return null;
-  return { id: a.id.toLowerCase(), path, element, note, selector, rect, viewport, screenshot_id: screenshot, captured_at: captured.toISOString() };
+  return {
+    id: a.id.toLowerCase(), path, element, note, selector, rect, viewport, screenshot_id: screenshot, captured_at: captured.toISOString(),
+    ...cleanDetails(a),
+  };
 }
 
 /** Annotations of a body: absent -> null; any invalid entry or more than the limit -> undefined (refuse). */
@@ -205,10 +213,12 @@ export function parseCsat(body: unknown): CsatInput | null {
 export interface DraftInput {
   path: string; selector: string; element: SupportElement; note: string;
   rect: SupportRect | null; viewport: SupportViewport | null; screenshotId: string | null;
+  /** The cleaned location fields; {} when the note has none. */
+  details: AnnotationDetails;
 }
-/** A new page note: { path, selector, element, note, rect?, viewport?, screenshotId? } or null. */
+/** A new page note: { path, selector, element, note, rect?, viewport?, screenshotId?, location fields? } or null. */
 export function parseDraft(body: unknown): DraftInput | null {
-  const b = plain(body, ['path', 'selector', 'element', 'note', 'rect', 'viewport', 'screenshotId']);
+  const b = plain(body, ['path', 'selector', 'element', 'note', 'rect', 'viewport', 'screenshotId', ...DETAIL_KEYS]);
   if (!b) return null;
   const path = cleanPath(b.path);
   const selector = cleanText(b.selector, SUPPORT_LIMITS.annotationSelector);
@@ -218,7 +228,7 @@ export function parseDraft(body: unknown): DraftInput | null {
   const viewport = parseViewport(b.viewport);
   const screenshotId = optionalId(b.screenshotId);
   if (!path || !selector || selector.includes('\n') || !element || !note || rect === undefined || viewport === undefined || screenshotId === undefined) return null;
-  return { path, selector, element, note, rect, viewport, screenshotId };
+  return { path, selector, element, note, rect, viewport, screenshotId, details: cleanDetails(b) };
 }
 
 /** A page note edit: { note } or null. */

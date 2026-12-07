@@ -6,6 +6,7 @@ import {
   parseAnnotation, parseAnnotations, parseCsat, parseDraft, parseDraftUpdate, parseElement, parseMemberAction, parseMemberMessage,
   subjectOf, SUPPORT_LIMITS,
 } from './support-input';
+import { fitAnnotations } from './annotation-location';
 
 const NOTE_ID = '3f0c2a1e-7b4d-4c5a-9e8f-1a2b3c4d5e6f';
 const SHOT = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d';
@@ -112,7 +113,7 @@ describe('actions, ratings, drafts and subjects', () => {
   it('parses a page note draft and its edit', () => {
     const draft = { path: '/inbox', selector: 'main', element: { tag: 'main' }, note: 'Here', screenshotId: SHOT };
     expect(parseDraft(draft)).toEqual({ path: '/inbox', selector: 'main', element: { tag: 'main', role: null, label: null }, note: 'Here',
-      rect: null, viewport: null, screenshotId: SHOT });
+      rect: null, viewport: null, screenshotId: SHOT, details: {} });
     expect(parseDraft({ ...draft, path: '/inbox?c=1' })).toBeNull();
     expect(parseDraft({ ...draft, userId: REF })).toBeNull();
     expect(parseDraftUpdate({ note: ' New ' })).toEqual({ note: 'New' });
@@ -126,3 +127,48 @@ describe('actions, ratings, drafts and subjects', () => {
     expect(long.endsWith('…')).toBe(true);
   });
 });
+
+describe('annotation location fields', () => {
+  const where = {
+    location: { area: 'contacts.table', crumbs: ['Bodhinox Connect', 'Contacts', 'People', 'Contacts table', 'table'],
+      files: ['src/app/(dashboard)/contacts/page.tsx'], route: '/contacts', query: { view: 'all' }, tab: null, dialog: null },
+    locator: { testid: null, areaPath: null, role: null, name: null },
+    page: { build: null, theme: 'light', locale: 'en', device: 'desktop', role: 'owner' },
+    errors: [{ type: 'network', at: '2026-12-07T10:00:00.000Z', method: 'GET', route: '/api/contacts', status: 503 }],
+    report: { kind: 'question', did: null, expected: null, happened: 'Empty' },
+  };
+
+  it('keeps an old note without them valid', () => {
+    expect(parseAnnotation(note)).toEqual({ ...note, rect: { x: 10, y: 20, width: 80, height: 32 } });
+  });
+
+  it('carries cleaned fields on annotations and drafts, dropping unknown keys and bad values', () => {
+    const a = parseAnnotation({ ...note, ...where, report: { ...where.report, did: 'me@example.com', mood: 'x' } })!;
+    expect(a.location).toMatchObject({ area: 'contacts.table', route: '/contacts', query: { view: 'all' } });
+    expect(a.locator).toBeUndefined();
+    expect(a.errors).toEqual(where.errors);
+    expect(a.report).toEqual({ kind: 'question', did: null, expected: null, happened: 'Empty' });
+    const d = parseDraft({ path: '/contacts', selector: 'main', element: { tag: 'main' }, note: 'Here', ...where })!;
+    expect(d.details).toMatchObject({ location: { area: 'contacts.table' }, page: { device: 'desktop' }, report: { kind: 'question' } });
+  });
+
+  it('still refuses unknown top-level keys', () => {
+    expect(parseAnnotation({ ...note, extra: 1 })).toBeNull();
+    expect(parseDraft({ path: '/contacts', selector: 'main', element: { tag: 'main' }, note: 'Here', extra: 1 })).toBeNull();
+  });
+
+  it('fits 20 notes with full location fields in the 96,000-byte check', () => {
+    const big = { ...note, note: 'x'.repeat(SUPPORT_LIMITS.annotationNote), ...where,
+      errors: Array.from({ length: 10 }, () => where.errors[0]), report: { kind: 'bug', did: 'd'.repeat(500), expected: 'e'.repeat(500), happened: 'h'.repeat(500) } };
+    const list = parseAnnotations(Array.from({ length: 20 }, () => big))!;
+    // Even at every limit (ASCII), 20 notes keep all their fields within the budget.
+    expect(new TextEncoder().encode(JSON.stringify(list)).length).toBeLessThanOrEqual(90_000);
+    expect(fitAnnotations(list)).toBe(list);
+    // Wider characters can go over: location fields are dropped (errors first), never the notes.
+    const wide = parseAnnotations(Array.from({ length: 20 }, () => ({ ...big, note: 'é'.repeat(SUPPORT_LIMITS.annotationNote) })))!;
+    const fitted = fitAnnotations(wide)!;
+    expect(new TextEncoder().encode(JSON.stringify(fitted)).length).toBeLessThanOrEqual(90_000);
+    expect(fitted.every((a) => a.note.length === SUPPORT_LIMITS.annotationNote && !a.errors)).toBe(true);
+  });
+});
+

@@ -84,6 +84,50 @@ and applies each event through the same receiver (receipts dedupe the ones alrea
 `message` = `{ id, kind: customer|khaga, body ≤4000, occurred_at, annotations [≤20 objects], attachments [≤5 { id, kind: file|screenshot, name, mime, size, width?, height? }] }`.
 Annotation: `{ id, path, element { tag, role, label }, note, selector, rect, viewport, screenshot_id, captured_at }`.
 
+Annotation location fields (optional and additive; a note without them stays valid). Every string is trimmed, single-line
+and free of control characters. Both sides drop unknown keys, drop any value that fails its limit, pattern or enum, and
+drop any value that looks like an email address or a phone number; a bad value never refuses the event.
+
+```
+location: {
+  area:   string|null   // dotted area id, /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, <=80, e.g. "inbox.contact-sidebar.tags"
+  crumbs: string[]      // <=8 items, each <=60, e.g. ["Bodhinox Connect","Inbox","Conversation","Contact sidebar","Tags","\"Add tag\" button"]
+  files:  string[]      // <=5 repo paths, /^src\/[A-Za-z0-9_\-./\[\]()@]+$/, <=160 each, from the area registry
+  route:  string        // route PATTERN, ids replaced: "/contacts/[id]", <=160
+  query:  {[k]: string} // only allowlisted keys (tab, view, channel, filter, status, kind, section, step, mode), <=6, values <=40, no ids/emails/phones
+  tab:    string|null   // active tab label (role=tab aria-selected) if not text-free, <=60
+  dialog: string|null   // open dialog/sheet title (role=dialog aria-labelledby / heading), <=80, if not redacted
+}
+locator: {
+  testid:   string|null // data-testid of the element or nearest ancestor within the area, <=80
+  areaPath: string|null // CSS path from the area marker to the element (tag:nth-of-type), <=300
+  role:     string|null // (same rules as element.role)
+  name:     string|null // safe accessible name (same rules as element.label), <=80
+}
+page: {
+  build:  string|null   // deployed commit sha (hex, 7..40)
+  theme:  "light"|"dark"|null
+  locale: string|null   // e.g. "en", <=10
+  device: "phone"|"tablet"|"desktop"
+  role:   string|null   // member role: owner|admin|agent|... <=20
+}
+errors: [               // <=10, last 5 minutes before the note was saved, oldest first
+  { type: "console", at: ISO 8601, name: string<=60 (Error.name or "console.error"), source: string|null <=160 (file:line from the stack, path only, no query) }
+  { type: "network", at: ISO 8601, method: GET|POST|PUT|PATCH|DELETE, route: string <=160 (PATTERN, ids replaced, no query), status: int 0..599 }
+]
+report: {
+  kind:      "bug"|"idea"|"question"
+  did:       string|null <=500   // "What were you doing?"
+  expected:  string|null <=500   // "What did you expect?"
+  happened:  string|null <=500   // "What happened instead?"
+}
+```
+
+Never sent: console message text, request or response bodies, query values beyond the allowlist, ids in routes (UUIDs
+and numbers become `[id]`), emails or phone numbers anywhere. All 20 annotations of a message together stay within
+96,000 bytes of JSON; the support app refuses a message over that (422 `invalid`). Nothing is read inside
+`data-support-redact`, rows, lists, grids, tables, logs or conversation items.
+
 `context.path` is the page path only; the support app also strips any query or hash it receives. Never sent: phone, IP,
 raw user agent, full URLs, inbox or contact data, Khaga prompts or model metadata, unsent drafts.
 

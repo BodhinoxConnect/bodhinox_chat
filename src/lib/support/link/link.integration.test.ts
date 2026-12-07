@@ -337,4 +337,25 @@ describe.skipIf(!databases)('support link on PostgreSQL', { timeout: 120_000 }, 
       await app.end();
     }
   });
+  it("sends a note's location fields to the support app, cleaned, with the member's message", async () => {
+    const location = { area: 'contacts.import', crumbs: ['Bodhinox Connect', 'Contacts', 'Import contacts', '"Import" button'],
+      files: ['src/components/contacts/import-modal.tsx'], route: `/contacts/${randomUUID()}`, query: { view: 'all', q: 'secret' }, tab: null, dialog: null };
+    const annotation = { id: randomUUID(), path: '/contacts', element: { tag: 'button', role: null, label: 'Import' }, note: 'Nothing happens',
+      selector: 'main > button', rect: null, viewport: null, screenshot_id: null, captured_at: new Date().toISOString(),
+      location: { ...location, extra: 'dropped' },
+      page: { build: 'abc1234', theme: 'dark', locale: 'en', device: 'desktop', role: 'agent' },
+      errors: [{ type: 'network', at: '2026-12-07T10:00:00.000Z', method: 'POST', route: '/api/contacts/import?x=1', status: 500 }],
+      report: { kind: 'bug', did: 'Importing a file', expected: 'New contacts', happened: 'Call me on +91 98765 43210' } };
+    const sent = await member(a, 'agent', 'POST', `/api/support/conversations/${thread}/messages`, { message: 'Here it is', annotations: [annotation] });
+    expect(sent.status).toBeLessThan(300);
+    const rows = await outbox(thread);
+    const last = rows[rows.length - 1];
+    expect(last.kind).toBe('message.created');
+    const [note] = (last.payload.data as { message: { annotations: Record<string, unknown>[] } }).message.annotations;
+    expect(note.location).toEqual({ ...location, route: '/contacts/[id]', query: { view: 'all' } });
+    expect(note.page).toEqual(annotation.page);
+    expect(note.errors).toEqual([{ type: 'network', at: '2026-12-07T10:00:00.000Z', method: 'POST', route: '/api/contacts/import', status: 500 }]);
+    expect(note.report).toEqual({ kind: 'bug', did: 'Importing a file', expected: 'New contacts', happened: null });
+    expect(JSON.stringify(last.payload)).not.toContain('98765');
+  });
 });

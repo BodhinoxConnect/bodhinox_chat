@@ -165,6 +165,28 @@ describe.skipIf(!databases)('Khaga Support files and drafts on PostgreSQL', { ti
     expect((await fixtureOwnerPool().query('SELECT note FROM support_drafts WHERE id=$1', [id])).rows[0].note).toBe('Still empty');
   });
 
+  it("keeps a page note's location fields, cleaned, and the message that takes it carries them", async () => {
+    const where = {
+      location: { area: 'inbox.thread', crumbs: ['Bodhinox Connect', 'Inbox', 'Conversation', 'section'], files: ['src/components/inbox/message-thread.tsx'],
+        route: '/inbox', query: {}, tab: null, dialog: 'priya@example.com', secret: 'x' },
+      page: { build: null, theme: 'light', locale: 'en', device: 'phone', role: 'agent' },
+      report: { kind: 'question', did: null, expected: null, happened: 'Nothing loads' },
+    };
+    const created = await send(a, 'agent', drafts.POST, 'POST', '/api/support/drafts', note(where));
+    expect(created.status).toBe(201);
+    const id = created.json.draft.id as string;
+    const location = { ...where.location, dialog: null } as Record<string, unknown>;
+    delete location.secret;
+    expect(created.json.draft.details).toEqual({ location, page: where.page, report: where.report });
+    const stored = (await fixtureOwnerPool().query('SELECT details FROM support_drafts WHERE id=$1', [id])).rows[0].details;
+    expect(JSON.stringify(stored)).not.toContain('priya');
+    const sent = await send(a, 'agent', conversations.POST, 'POST', '/api/support/conversations', { message: 'Where is it?', draftIds: [id] });
+    expect(sent.status).toBeLessThan(300);
+    const thread = await fixtureOwnerPool().query('SELECT annotations FROM support_messages WHERE conversation_id=$1 AND author=$2',
+      [sent.json.id, 'member']);
+    expect(thread.rows[0].annotations[0]).toMatchObject({ location, page: where.page, report: where.report });
+  });
+
   it('sends drafts and files with a message in one transaction; the files then follow the thread', async () => {
     const file = await upload(a, 'agent', { bytes: Buffer.from('error: 42\n'), name: 'app.log', type: '' });
     const notes = (await send(a, 'agent', drafts.GET, 'GET', '/api/support/drafts')).json.drafts as Json[];
