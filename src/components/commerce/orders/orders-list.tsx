@@ -410,7 +410,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 <TableHead><span className="sr-only">{ts("actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {orders.map((order) => {
                 const ref = orderRef(order);
                 const pay = paymentState(order);

@@ -90,7 +90,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                 <TableHead className="text-right">{t("colActions")}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {payments.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{date(p.captured_at ?? p.created_at)}</TableCell>
@@ -144,7 +144,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                   <TableHead className="text-right">{t("colActions")}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody data-support-redact="">
                 {refunds.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{date(r.processed_at ?? r.created_at)}</TableCell>

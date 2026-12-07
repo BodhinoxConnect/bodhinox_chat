@@ -734,7 +734,7 @@ export default function BroadcastDetailPage() {
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.error')}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody data-support-redact="">
                 {pagedRecipients.map((recipient) => {
                   const rStatus = getRecipientStatus(recipient.status);
                   return (

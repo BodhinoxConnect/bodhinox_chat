@@ -259,6 +259,7 @@ export function ContactSidebar({
   return (
     <aside
       aria-label={t('contactDetails')}
+      data-support-redact=""
       className="studio-contact-panel border-border bg-card flex h-full w-[280px] flex-col border-l"
     >
       <ScrollArea className="min-h-0 flex-1">

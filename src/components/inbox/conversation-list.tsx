@@ -1873,8 +1873,9 @@ export function ConversationList({
           min-height:auto, so without it this ScrollArea grows to fit
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
-          parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
+          parent's overflow-hidden with no scrollbar (issue #229).
+          data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
+      <ScrollArea className="min-h-0 flex-1" data-support-redact="">
         {loading ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
