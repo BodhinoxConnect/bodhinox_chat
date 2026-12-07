@@ -371,7 +371,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
               {t('seeAll')}<ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </button>
           </div>
-          <PopularTemplates templates={flowTemplates} quick={quickCards} featured={guided} creating={creating}
+          <PopularTemplates templates={flowTemplates} quick={quickCards} featured={guided} creating={creating} limit={8}
             onUse={(slug) => onUseFlowTemplate(slug, channel)} onDetails={(template) => openTemplates('', template)} />
         </section>
       </div>
