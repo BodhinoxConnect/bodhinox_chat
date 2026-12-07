@@ -1,0 +1,146 @@
+{
+  "contract": "support-link/v1",
+  "note": "Shared by bodhinox_connect_test and bodhinox_chat. Both test suites check every case. Signature = HMAC-SHA256(secret, t + \".\" + raw_body) in lower-case hex; kid = \"k\" + first 12 hex chars of SHA-256(\"support-link/v1:kid:\" + secret).",
+  "secret": "test-secret-0000000000000000000000000000000000000000000000000000",
+  "next_secret": "test-secret-next-1111111111111111111111111111111111111111111111",
+  "now": 1767225600,
+  "tolerance_seconds": 300,
+  "kids": {
+    "secret": "kef3e60278023",
+    "next_secret": "k63810d6f8474"
+  },
+  "envelopes": [
+    {
+      "kind": "ticket.created",
+      "direction": "chat_to_sop",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"kind\":\"ticket.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":1,\"data\":{\"requester\":{\"user_id\":\"33333333-3333-4333-8333-333333333333\",\"name\":\"Priya Shah\",\"email\":\"priya@customer.test\",\"role\":\"owner\"},\"workspace\":{\"name\":\"Acme Foods\",\"plan\":\"growth\",\"sub_status\":\"active\",\"locale\":\"en\",\"tz\":\"Asia/Kolkata\",\"created_at\":\"2025-06-01T00:00:00.000Z\"},\"ticket\":{\"topic\":\"broken\",\"subject\":\"Broadcast stuck\"},\"context\":{\"path\":\"/broadcasts/42\",\"browser\":\"Chrome 131\",\"os\":\"macOS\",\"viewport\":\"1440x900\",\"build\":\"abc123\",\"at\":\"2026-01-01T00:00:00.000Z\"},\"messages\":[{\"id\":\"44444444-4444-4444-8444-444444444444\",\"kind\":\"khaga\",\"body\":\"Have you checked the template status?\",\"occurred_at\":\"2025-12-31T23:59:00.000Z\"},{\"id\":\"55555555-5555-4555-8555-555555555555\",\"kind\":\"customer\",\"body\":\"Yes, still stuck.\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"annotations\":[{\"id\":\"a1\",\"path\":\"/broadcasts/42\",\"element\":{\"tag\":\"button\",\"role\":\"button\",\"label\":\"Send\"},\"note\":\"This does nothing\",\"selector\":\"#send\",\"rect\":{\"x\":10,\"y\":20,\"w\":80,\"h\":32},\"viewport\":{\"w\":1440,\"h\":900},\"screenshot_id\":\"66666666-6666-4666-8666-666666666666\",\"captured_at\":\"2026-01-01T00:00:00.000Z\"}],\"attachments\":[{\"id\":\"66666666-6666-4666-8666-666666666666\",\"kind\":\"screenshot\",\"name\":\"screenshot.webp\",\"mime\":\"image/webp\",\"size\":48211,\"width\":1600,\"height\":1000}]}]}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=6c24296f8f072055794e700145e5b06e66dea111831aa44f74809347d3e9968b"
+    },
+    {
+      "kind": "message.created",
+      "direction": "chat_to_sop",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be"
+    },
+    {
+      "kind": "csat.submitted",
+      "direction": "chat_to_sop",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000003\",\"kind\":\"csat.submitted\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":3,\"data\":{\"ticket_key\":\"CS-0042\",\"rating\":\"good\",\"comment\":\"Thanks!\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=3e070f48a7a9d7b1faffca4f72cc35006da643df992a5aeee040963d41bf44bf"
+    },
+    {
+      "kind": "workspace.deleted",
+      "direction": "chat_to_sop",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000004\",\"kind\":\"workspace.deleted\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":null,\"seq\":null,\"data\":{}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=b9abb035323dbe0af3f1affa725824a26a1787f2056d3571d951f1018e8acbc4"
+    },
+    {
+      "kind": "ticket.queued",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"kind\":\"ticket.queued\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":1,\"data\":{\"ticket_key\":\"CS-0042\",\"queue\":\"Technical\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=49ae5818cb4588a587aa7b545e3e5f601f6937491a94849f8748a1a8646c1237"
+    },
+    {
+      "kind": "ticket.assigned",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000002\",\"kind\":\"ticket.assigned\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"ticket_key\":\"CS-0042\",\"status\":\"open\",\"reassigned\":false,\"agent_ref\":\"88888888-8888-4888-8888-888888888888\",\"display_name\":\"Asha\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=de0eada13c12a3c05db90c122b20595da8064771a824a985795fe12275946143"
+    },
+    {
+      "kind": "staff.message.created",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000003\",\"kind\":\"staff.message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":3,\"data\":{\"ticket_key\":\"CS-0042\",\"message\":{\"id\":\"99999999-9999-4999-8999-999999999999\",\"body\":\"We are on it.\",\"occurred_at\":\"2026-01-01T02:00:00.000Z\"},\"agent_ref\":\"88888888-8888-4888-8888-888888888888\",\"display_name\":\"Asha\",\"email\":\"asha@bodhinox.test\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=b1a427c9fa9dacd218ec7d4a79f7ccbe24723a5d89b7f098c648b656308288dd"
+    },
+    {
+      "kind": "ticket.status",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000004\",\"kind\":\"ticket.status\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":4,\"data\":{\"ticket_key\":\"CS-0042\",\"status\":\"solved\",\"agent_ref\":\"88888888-8888-4888-8888-888888888888\",\"display_name\":\"Asha\",\"email\":\"asha@bodhinox.test\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=13afe5ca56f521ae6145ae92ded0d1a292237edd49ef79f1e6e8e385ed1aaa4d"
+    },
+    {
+      "kind": "csat.requested",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000005\",\"kind\":\"csat.requested\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":5,\"data\":{\"ticket_key\":\"CS-0042\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=02938dd905087d67d1ac2ca6d1feb487ca91f92e5df97e69584ab2ede69386b3"
+    },
+    {
+      "kind": "ticket.viewed",
+      "direction": "sop_to_chat",
+      "raw_body": "{\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000006\",\"kind\":\"ticket.viewed\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":6,\"data\":{\"ticket_key\":\"CS-0042\",\"agent_ref\":\"88888888-8888-4888-8888-888888888888\",\"display_name\":\"Asha\",\"email\":\"asha@bodhinox.test\"}}",
+      "signature": "t=1767225600,kid=kef3e60278023,v1=9c7b53b9a40bf817d268b7ef12bb5922aeef8335969ee97f8afb103a0bfde449"
+    }
+  ],
+  "signature_cases": [
+    {
+      "name": "valid",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225600,
+      "expect": "ok"
+    },
+    {
+      "name": "valid with the next secret (rotation)",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=k63810d6f8474,v1=5b6af63b04f89c1a4339f1b48563aa2de19e564b803f6a4413e77cebbcce51f5",
+      "now": 1767225600,
+      "expect": "ok"
+    },
+    {
+      "name": "clock 300 s ahead is accepted",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225900,
+      "expect": "ok"
+    },
+    {
+      "name": "stale: 301 s old",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225901,
+      "expect": "stale"
+    },
+    {
+      "name": "stale: 301 s in the future",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225299,
+      "expect": "stale"
+    },
+    {
+      "name": "body changed",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update!\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "unknown kid",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=k000000000000,v1=9dd0bcdc417a6c153ebbc17273241631da8a4cce1aadd302dfda876bc7ca63be",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "signed with another secret",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023,v1=aff79397df53316f7c6a83c11e982f86c49864c2d086308ecedb71d27c95b8fe",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "missing v1",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "t=1767225600,kid=kef3e60278023",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "empty header",
+      "raw_body": "{\"event_id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"kind\":\"message.created\",\"occurred_at\":\"2026-01-01T00:00:00.000Z\",\"account_id\":\"11111111-1111-4111-8111-111111111111\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":2,\"data\":{\"message\":{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"customer\",\"body\":\"Any update?\",\"occurred_at\":\"2026-01-01T01:00:00.000Z\",\"annotations\":[],\"attachments\":[]}}}",
+      "header": "",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    }
+  ]
+}
