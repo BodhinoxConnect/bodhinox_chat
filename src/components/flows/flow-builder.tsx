@@ -882,7 +882,7 @@ function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: N
           <LayoutGrid className="h-3.5 w-3.5" />
           {tb('moreSteps')}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="border-border bg-popover">
+        <DropdownMenuContent align="start" className="w-auto min-w-56 border-border bg-popover">
           {groups.map((group, i) => (
             // A DropdownMenuGroup (base-ui Menu.Group) is REQUIRED here:
             // DropdownMenuLabel is base-ui's Menu.GroupLabel, which throws

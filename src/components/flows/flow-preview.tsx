@@ -51,7 +51,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   const [openList, setOpenList] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
-  const fitScale = useFitScale(asideRef, floating);
+  const fitScale = useFitScale(asideRef, true);
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [run.messages.length]);
@@ -117,16 +117,16 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
     // A handset beside the builder; on a phone it covers the editor.
     <aside
       ref={asideRef}
-      // Beside the builder a short window scrolls this column; on the canvas the phone fits instead (fitScale).
+      // The phone fits the height it has (fitScale), so neither the canvas nor the Simple builder column scrolls.
       className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
         // Clear of the canvas's "+ Add step" (31–75px from the right, panel margin included), with a 25px gap.
         floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:overflow-visible sm:bg-transparent sm:pl-14'
-          : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
+          : 'sm:static sm:shrink-0 sm:overflow-visible sm:border-l sm:border-border sm:bg-card-2 sm:py-4 sm:pr-4 sm:pl-[4.5rem]')}
       aria-label={t('title')}
       data-preview-channel={phone}
     >
-      {/* The preview's own small bar above the phone: its name, Restart and Close. On the canvas these sit left of the phone instead. */}
-      <div className={cn('flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur', floating && 'sm:hidden')}>
+      {/* The preview's own small bar above the phone: its name, Restart and Close. From 640px wide they sit left of the phone instead. */}
+      <div className={cn('flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur', 'sm:hidden')}>
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{t('title')}</span>
         <button type="button" onClick={restart} title={t('restart')} className={PREVIEW_TOOL}>
           <RotateCcw className="size-3.5" aria-hidden />{t('restart')}
@@ -137,8 +137,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
       </div>
       {/* The phone takes the scaled room, so nothing below it scrolls. */}
       <div className="relative shrink-0" style={fitScale < 1 ? { width: PHONE_W * fitScale, height: PHONE_H * fitScale } : undefined}>
-      {floating && (
-        // On the canvas: Close and Restart as round buttons beside the phone's top-left edge.
+      {/* From 640px wide: Close and Restart as round buttons beside the phone's top-left edge. */}
         <div className="absolute top-0 -left-14 hidden flex-col gap-2 sm:flex">
           <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={SIDE_TOOL}>
             <X className="size-4" aria-hidden />
@@ -147,7 +146,6 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
             <RotateCcw className="size-4" aria-hidden />
           </button>
         </div>
-      )}
       <div style={fitScale < 1 ? { transform: `scale(${fitScale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
       <PhoneFrame
         channel={phone}
@@ -187,7 +185,7 @@ const PHONE_H = 632;
 const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary';
 
 /**
- * On the canvas (640px and wider) the whole phone scales to the room it has, so the column never scrolls.
+ * From 640px wide (the canvas and the Simple builder column) the whole phone scales to the room it has, so the column never scrolls.
  * Its proportions stay the same; at full height it is its normal size.
  */
 function useFitScale(ref: RefObject<HTMLElement | null>, on: boolean): number {
@@ -196,7 +194,10 @@ function useFitScale(ref: RefObject<HTMLElement | null>, on: boolean): number {
     const el = ref.current;
     if (!on || !el) return;
     const wide = window.matchMedia('(min-width: 640px)');
-    const update = () => setScale(wide.matches ? Math.min(1, el.clientHeight / PHONE_H) : 1);
+    const update = () => {
+      const pad = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom);
+      setScale(wide.matches ? Math.min(1, (el.clientHeight - pad) / PHONE_H) : 1);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
