@@ -243,6 +243,16 @@ export const RATE_LIMITS = {
    *  bucket. Uptime monitors poll about once a minute; 30/min
    *  bounds the database work a leaked token can cause. */
   opsHealth: { limit: 30, windowMs: 60_000 },
+  /** Khaga Support reads (the messenger polls about every 8 seconds while open), per member. */
+  supportRead: { limit: 120, windowMs: 60_000 },
+  /** Khaga Support writes (messages, hand-offs, seen markers, page notes, ratings), per member. */
+  supportWrite: { limit: 30, windowMs: 60_000 },
+  /** Khaga Support file and screenshot uploads (each up to 10 MB, re-encoded), per member. */
+  supportUpload: { limit: 30, windowMs: 600_000 },
+  /** Khaga answers on the platform's own AI key, per member and per workspace. Past them the
+   *  member still gets the matching help articles and the "Talk to a person" button. */
+  khagaUser: { limit: 30, windowMs: 3_600_000 },
+  khagaAccount: { limit: 150, windowMs: 3_600_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

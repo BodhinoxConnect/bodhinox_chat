@@ -1,0 +1,120 @@
+// Khaga Support request bodies: every field bounded, unknown fields refused, and annotations carry
+// an app path (never a full URL or a query string), an element's tag/role/safe label, a note, a CSS
+// path, its box and window size and an optional screenshot id (plan §6.2).
+import { describe, expect, it } from 'vitest';
+import {
+  parseAnnotation, parseAnnotations, parseCsat, parseDraft, parseDraftUpdate, parseElement, parseMemberAction, parseMemberMessage,
+  subjectOf, SUPPORT_LIMITS,
+} from './support-input';
+
+const NOTE_ID = '3f0c2a1e-7b4d-4c5a-9e8f-1a2b3c4d5e6f';
+const SHOT = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d';
+const note = {
+  id: NOTE_ID, path: '/inbox', element: { tag: 'button', role: 'button', label: 'Send' }, note: 'Nothing happens',
+  selector: 'main > button:nth-of-type(2)', rect: { x: 10.4, y: 20, width: 80, height: 32 }, viewport: { width: 1440, height: 900 },
+  screenshot_id: null, captured_at: '2026-12-07T10:00:00.000Z',
+};
+const REF = '0b6f6a2e-3c1d-4f5a-9b7c-2d8e1f0a4b6c';
+
+describe('member messages', () => {
+  it('accepts a message with annotations, files, drafts and a client ref', () => {
+    expect(parseMemberMessage({ message: '  Help\r\n\r\n\r\nplease  ', annotations: [note], attachmentIds: [SHOT.toUpperCase()],
+      draftIds: [REF], clientRef: REF.toUpperCase() }))
+      .toEqual({ message: 'Help\n\nplease', annotations: [{ ...note, rect: { x: 10, y: 20, width: 80, height: 32 } }],
+        attachmentIds: [SHOT], draftIds: [REF], clientRef: REF });
+    expect(parseMemberMessage({ message: 'Hi' })).toEqual({ message: 'Hi', annotations: null, attachmentIds: [], draftIds: [], clientRef: null });
+    expect(parseMemberMessage({ message: 'Hi', annotations: [] })).toMatchObject({ annotations: null });
+  });
+
+  it('refuses empty, overlong, odd or extra fields', () => {
+    expect(parseMemberMessage({ message: '   ' })).toBeNull();
+    expect(parseMemberMessage({ message: 'x'.repeat(SUPPORT_LIMITS.message + 1) })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', role: 'staff' })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', clientRef: 'not-a-uuid' })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', annotations: 'x' })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', attachmentIds: ['x'] })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', attachmentIds: [REF, REF] })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', attachmentIds: Array.from({ length: 6 }, (_, i) => REF.replace(/.$/, String(i))) })).toBeNull();
+    expect(parseMemberMessage([])).toBeNull();
+    expect(parseMemberMessage(null)).toBeNull();
+  });
+
+  it('refuses a whole message when one annotation is invalid or there are too many, drafts included', () => {
+    expect(parseMemberMessage({ message: 'Hi', annotations: [note, { ...note, note: '' }] })).toBeNull();
+    expect(parseAnnotations(Array.from({ length: SUPPORT_LIMITS.annotations + 1 }, () => note))).toBeUndefined();
+    expect(parseAnnotations(Array.from({ length: SUPPORT_LIMITS.annotations }, () => note))).toHaveLength(SUPPORT_LIMITS.annotations);
+    const drafts = Array.from({ length: 2 }, (_, i) => REF.replace(/.$/, String(i)));
+    expect(parseMemberMessage({ message: 'Hi', annotations: Array.from({ length: SUPPORT_LIMITS.annotations - 1 }, () => note), draftIds: drafts })).toBeNull();
+  });
+});
+
+describe('annotations', () => {
+  it('keeps app paths only: no full URL, protocol-relative path or query string', () => {
+    expect(parseAnnotation({ ...note, path: 'https://evil.example/x' })).toBeNull();
+    expect(parseAnnotation({ ...note, path: '//evil.example/x' })).toBeNull();
+    expect(parseAnnotation({ ...note, path: '/inbox?contact=42' })).toBeNull();
+    expect(parseAnnotation({ ...note, path: '/inbox#c' })).toBeNull();
+    expect(parseAnnotation({ ...note, path: '/flows/abc/edit' })).toMatchObject({ path: '/flows/abc/edit' });
+  });
+
+  it('bounds every field and refuses unknown ones', () => {
+    expect(parseAnnotation({ ...note, element: { tag: 'button', label: 'x'.repeat(SUPPORT_LIMITS.annotationLabel + 1) } })).toBeNull();
+    expect(parseAnnotation({ ...note, selector: 'x'.repeat(SUPPORT_LIMITS.annotationSelector + 1) })).toBeNull();
+    expect(parseAnnotation({ ...note, note: 'x'.repeat(SUPPORT_LIMITS.annotationNote + 1) })).toBeNull();
+    expect(parseAnnotation({ ...note, element: { tag: 'button', label: 'a\nb' } })).toBeNull();
+    expect(parseAnnotation({ ...note, html: '<b>page text</b>' })).toBeNull();
+    expect(parseAnnotation({ ...note, id: 'x' })).toBeNull();
+    expect(parseAnnotation({ ...note, captured_at: 'yesterday' })).toBeNull();
+    expect(parseAnnotation({ ...note, rect: { x: 1, y: 2, width: Number.NaN, height: 1 } })).toBeNull();
+    expect(parseAnnotation({ ...note, viewport: { width: 0, height: 1 } })).toBeNull();
+    expect(parseAnnotation({ ...note, screenshot_id: 'shot' })).toBeNull();
+    expect(parseAnnotation({ ...note, screenshot_id: SHOT, rect: null, viewport: null })).toMatchObject({ screenshot_id: SHOT, rect: null });
+  });
+
+  it('takes an element as tag, role and one short label only', () => {
+    expect(parseElement({ tag: 'a', role: null, label: null })).toEqual({ tag: 'a', role: null, label: null });
+    expect(parseElement({ tag: 'BUTTON' })).toBeNull();
+    expect(parseElement({ tag: 'button', role: 'row header' })).toBeNull();
+    expect(parseElement({ tag: 'button', text: 'Customer name' })).toBeNull();
+    expect(parseElement('button')).toBeNull();
+  });
+});
+
+describe('actions, ratings, drafts and subjects', () => {
+  it('parses member actions, a hand-off topic included', () => {
+    expect(parseMemberAction({ action: 'handoff' })).toEqual({ action: 'handoff', topic: null });
+    expect(parseMemberAction({ action: 'handoff', topic: 'billing' })).toEqual({ action: 'handoff', topic: 'billing' });
+    expect(parseMemberAction({ action: 'handoff', topic: 'refund' })).toBeNull();
+    expect(parseMemberAction({ action: 'seen' })).toEqual({ action: 'seen' });
+    expect(parseMemberAction({ action: 'resolve' })).toEqual({ action: 'resolve' });
+    expect(parseMemberAction({ action: 'resolve', topic: 'idea' })).toBeNull();
+    expect(parseMemberAction({ action: 'reply' })).toBeNull();
+    expect(parseMemberAction({ action: 'seen', extra: 1 })).toBeNull();
+  });
+
+  it('parses a Good/Bad rating with an optional short comment', () => {
+    expect(parseCsat({ rating: 'good' })).toEqual({ rating: 'good', comment: null });
+    expect(parseCsat({ rating: 'bad', comment: '  Slow  ' })).toEqual({ rating: 'bad', comment: 'Slow' });
+    expect(parseCsat({ rating: 'bad', comment: '   ' })).toEqual({ rating: 'bad', comment: null });
+    expect(parseCsat({ rating: 'great' })).toBeNull();
+    expect(parseCsat({ rating: 'good', comment: 'x'.repeat(SUPPORT_LIMITS.csatComment + 1) })).toBeNull();
+    expect(parseCsat({ rating: 'good', stars: 5 })).toBeNull();
+  });
+
+  it('parses a page note draft and its edit', () => {
+    const draft = { path: '/inbox', selector: 'main', element: { tag: 'main' }, note: 'Here', screenshotId: SHOT };
+    expect(parseDraft(draft)).toEqual({ path: '/inbox', selector: 'main', element: { tag: 'main', role: null, label: null }, note: 'Here',
+      rect: null, viewport: null, screenshotId: SHOT });
+    expect(parseDraft({ ...draft, path: '/inbox?c=1' })).toBeNull();
+    expect(parseDraft({ ...draft, userId: REF })).toBeNull();
+    expect(parseDraftUpdate({ note: ' New ' })).toEqual({ note: 'New' });
+    expect(parseDraftUpdate({ note: '' })).toBeNull();
+  });
+
+  it('takes the subject from the first non-empty line, shortened', () => {
+    expect(subjectOf('\n  How do I add a teammate?\nThanks')).toBe('How do I add a teammate?');
+    const long = subjectOf('x'.repeat(200));
+    expect(long).toHaveLength(SUPPORT_LIMITS.subject);
+    expect(long.endsWith('…')).toBe(true);
+  });
+});

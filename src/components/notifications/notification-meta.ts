@@ -12,6 +12,7 @@ import {
   CalendarOff,
   CreditCard,
   FileX,
+  LifeBuoy,
   Megaphone,
   MessageSquare,
   Smartphone,
@@ -41,6 +42,7 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   appointment_no_show: CalendarOff,
   automation_notice: Zap,
   webhook_disabled: Webhook,
+  support_update: LifeBuoy,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
@@ -62,6 +64,7 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   appointment_rescheduled: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
   appointment_no_show: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
   automation_notice: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
+  support_update: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
 };
 
 /** The filter chips: All, Unread, then one per kind of notification. */

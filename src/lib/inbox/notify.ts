@@ -32,6 +32,9 @@ export const NOTIFICATION_EVENTS = [
   'webhook_disabled',
   // A workspace reached 80% or 100% of a finite plan limit (src/lib/billing/usage-alerts.ts).
   'usage_limit',
+  // Khaga Support: the support team changed the requester's ticket (queued, assigned, replied, waiting, resolved).
+  // Sent by the support link to the requester only, with no message text.
+  'support_update',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -50,6 +53,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   automation_notice: 'automation_notice',
   webhook_disabled: 'webhook_disabled',
   usage_limit: 'billing',
+  support_update: 'support_update',
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;

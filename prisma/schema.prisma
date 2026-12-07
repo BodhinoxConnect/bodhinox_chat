@@ -4756,3 +4756,125 @@ model analytics_daily_ai_usage {
   rolled_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, day, provider, model])
 }
+
+/// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
+model support_conversations {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  subject String
+  /// 'bot' | 'open' | 'resolved' (the member's view)
+  status String @default("bot")
+  /// 'question' | 'broken' | 'billing' | 'idea', chosen at hand-off
+  topic String?
+  handed_off_at DateTime? @db.Timestamptz(6)
+  /// 'member' | 'khaga' | 'staff' | 'system'
+  last_author String @default("member")
+  last_message_at DateTime @default(now()) @db.Timestamptz(6)
+  member_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  staff_seen_at DateTime? @db.Timestamptz(6)
+  resolved_at DateTime? @db.Timestamptz(6)
+  /// SOP ticket projection: CS-0042 and its status
+  ticket_key String?
+  ticket_status String?
+  assignee_name String?
+  closed_at DateTime? @db.Timestamptz(6)
+  /// 'good' | 'bad'
+  csat String?
+  csat_comment String?
+  csat_at DateTime? @db.Timestamptz(6)
+  link_seq Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, user_id, last_message_at(sort: Desc)], map: "support_conversations_member_idx")
+}
+
+/// A Khaga Support message: the member's (user_id), Khaga's, staff's (staff_name shown; staff_ref and staff_email never readable by the app role) or a system status line.
+model support_messages {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  /// 'member' | 'khaga' | 'staff' | 'system'
+  author String
+  user_id String? @db.Uuid
+  staff_ref String?
+  staff_name String?
+  staff_email String?
+  body String
+  annotations Json?
+  article_ids String[]
+  /// Khaga fixed replies: 'no_answer' | 'unavailable' | 'handed_off'
+  notice String?
+  system_event String?
+  client_ref String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, conversation_id, created_at], map: "support_messages_thread_idx")
+}
+
+/// A Khaga Support file or screenshot (bytes in object storage, bucket support-files). 'draft' until a message takes it.
+model support_attachments {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  user_id String? @db.Uuid
+  staff_ref String?
+  /// 'file' | 'screenshot'
+  kind String
+  name String
+  mime String
+  size Int
+  width Int?
+  height Int?
+  sha256 String
+  object_key String
+  /// 'draft' | 'attached'
+  state String @default("draft")
+  /// 'not_scanned' | 'clean' | 'infected'
+  scan_state String @default("not_scanned")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, object_key])
+}
+
+/// An unsent Khaga Support page note, private to its author.
+model support_drafts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  path String
+  selector String
+  element Json
+  note String
+  rect Json?
+  viewport Json?
+  screenshot_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, user_id, created_at], map: "support_drafts_member_idx")
+}
+
+/// Support link events to the SOP app (transactional outbox). account_id has no foreign key on purpose.
+model support_link_outbox {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String? @db.Uuid
+  kind String
+  payload Json
+  seq Int @default(0)
+  /// 'pending' | 'delivered' | 'failed'
+  status String @default("pending")
+  attempts Int @default(0)
+  last_error String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  delivered_at DateTime? @db.Timestamptz(6)
+}
+
+/// Inbound support link event ids (dedupe, 30 days).
+model support_link_receipts {
+  event_id String @id @db.Uuid
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+}

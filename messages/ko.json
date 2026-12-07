@@ -13673,6 +13673,10 @@
     "usage_limit": {
       "label": "요금제 한도",
       "description": "워크스페이스가 요금제 한도의 80% 또는 100%에 도달했습니다."
+    },
+    "support_update": {
+      "label": "Khaga Support",
+      "description": "Bodhinox 지원팀이 내 지원 티켓을 업데이트하거나 답변합니다."
     }
   },
   "TimeZonePicker": {
