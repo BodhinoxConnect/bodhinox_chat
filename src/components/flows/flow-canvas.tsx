@@ -590,8 +590,8 @@ function FlowCanvasInner() {
   const summaryFloats = summaryOpen && selectedNodeKey === null && selectedTrigger === null;
   // The step panel floats over the canvas's right side (PANEL_ROOM px): fitting leaves room for it too.
   const panelShown = selectedNodeKey !== null || selectedTrigger !== null;
-  const fitPadding = (base: number): NonNullable<FitViewOptions['padding']> => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
-    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base);
+  const fitPadding = useCallback((base: number): NonNullable<FitViewOptions['padding']> => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
+    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base), [summaryFloats, panelShown]);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickingTrigger, setPickingTrigger] = useState(false);
@@ -928,6 +928,18 @@ function FlowCanvasInner() {
     setHoverEdgesSeen(rfEdges);
     if (hoveredEdgeId && !rfEdges.some((e) => e.id === hoveredEdgeId)) setHoveredEdgeId(null);
   }
+  // Drop-to-create: a handle drag released on empty canvas opens a
+  // step picker at the drop point. Picking creates the step there and
+  // wires the dragged slot to it.
+  const [dropPicker, setDropPicker] = useState<{
+    x: number;
+    y: number;
+    flow: { x: number; y: number };
+    source: string;
+    handle: string;
+    /** Set when the picker came from "+" on a line: the new step leads on to this step. */
+    insertBefore?: string;
+  } | null>(null);
   const insertOnEdge = useCallback((source: string, handle: string, target: string, clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (locked || !rect) return;
@@ -945,18 +957,6 @@ function FlowCanvasInner() {
     [locked, hoveredEdgeId, hoverEdge, clearSlot, insertOnEdge]
   );
 
-  // Drop-to-create: a handle drag released on empty canvas opens a
-  // step picker at the drop point. Picking creates the step there and
-  // wires the dragged slot to it.
-  const [dropPicker, setDropPicker] = useState<{
-    x: number;
-    y: number;
-    flow: { x: number; y: number };
-    source: string;
-    handle: string;
-    /** Set when the picker came from "+" on a line: the new step leads on to this step. */
-    insertBefore?: string;
-  } | null>(null);
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
@@ -1128,7 +1128,8 @@ function FlowCanvasInner() {
       const node = reactFlow.getNode(selectedNodeKey);
       const rect = containerRef.current?.getBoundingClientRect();
       if (!node || !rect) return;
-      const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y }).x;
+      // + 40: the output "+" stubs stand just right of the card.
+      const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH) + 40, y: node.position.y }).x;
       const limit = rect.right - PANEL_ROOM - 16;
       if (right <= limit) return;
       const view = reactFlow.getViewport();
@@ -1283,7 +1284,9 @@ function FlowCanvasInner() {
         {!panelOpen && !summaryOpen && (
           <button type="button" onClick={() => setSummaryOpen(true)} aria-label={tc('showDetails')} title={tc('showDetails')}
             data-testid="show-flow-summary"
-            className="border-border bg-card text-muted-foreground hover:text-foreground absolute top-1/2 left-3 z-10 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-colors">
+            className="border-border bg-card text-muted-foreground hover:text-foreground absolute top-1/2 left-3 z-10 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-full border pr-2 pl-3 text-xs font-medium shadow-sm transition-colors">
+            {/* A labelled pill, so its purpose reads without hovering. */}
+            {tc('showDetailsShort')}
             <ChevronRight className="size-4" />
           </button>
         )}
@@ -1296,7 +1299,7 @@ function FlowCanvasInner() {
             t={t}
           />
         )}
-        {builderNodes.length === 0 && <div className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center p-6 text-center text-sm text-muted-foreground">{t('studioEmpty')}</div>}
+        {/* Empty flow: the "Choose first step" card says it; no second hint at the bottom. */}
       </div>
       </div>
       <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} scope={channelScope} onPick={pickTrigger} />

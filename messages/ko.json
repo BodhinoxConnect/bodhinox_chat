@@ -2826,7 +2826,7 @@
       "back": "자동화로 돌아가기"
     },
     "logs": {
-      "title": "실행 로그",
+      "title": "실행 기록",
       "loadError": "로그를 불러오지 못했습니다",
       "emptyTitle": "아직 실행 기록이 없습니다",
       "emptyDesc": "이 자동화를 실행시켜 여기서 결과를 확인하세요.",
@@ -3134,7 +3134,7 @@
       },
       "quick": {
         "when": "언제",
-        "then": "…그러면 받는 것 ({count})",
+        "then": "다음 ({count})",
         "preview": "미리 보기",
         "insights": "인사이트",
         "panel": "미리 보기 또는 인사이트",
@@ -3449,7 +3449,7 @@
       "listView": "목록",
       "noNodeSelected": "선택된 노드가 없습니다",
       "noNodeDesc": "캔버스에서 노드를 선택해 설정을 편집하세요.",
-      "studioSearch": "블록 검색…",
+      "studioSearch": "단계 검색…",
       "studioNoResults": "일치하는 블록이 없습니다.",
       "studioInspector": "단계 설정",
       "studioSelectTitle": "편집할 단계 선택",
@@ -4169,7 +4169,7 @@
       "status": {
         "draft": "초안",
         "live": "운영 중",
-        "stopped": "중지됨",
+        "stopped": "일시 중지됨",
         "archived": "보관됨"
       },
       "duplicate": "복제",
@@ -4240,7 +4240,7 @@
       "publishNew": "운영 버전 업데이트",
       "resume": "재개",
       "pause": "일시 중지",
-      "archive": "보관",
+      "archive": "휴지통으로 이동",
       "back": "뒤로",
       "saveFirst": "먼저 변경 사항을 저장하세요",
       "fixIssues": "아직 준비되지 않았습니다. 눌러서 고칠 부분을 확인하세요",
@@ -4292,7 +4292,7 @@
       "restart": "다시 시작",
       "back": "마지막 단계 취소",
       "failed": "시험 실행이 되지 않았습니다. 다시 시도하세요.",
-      "empty": "버전을 선택하고 시험 실행을 시작하세요.",
+      "empty": "시험 실행을 시작하면 단계별로 볼 수 있습니다.",
       "asContact": "{name} {phone}(으)로",
       "ended": "시험 실행 종료",
       "inputRejected": "선택 항목이 더 이상 플로우에 맞지 않아 그 지점에서 멈췄습니다.",
@@ -4905,7 +4905,7 @@
       "status": {
         "draft": "초안",
         "live": "운영 중",
-        "stopped": "중지됨",
+        "stopped": "일시 중지됨",
         "archived": "보관됨"
       },
       "noTrigger": "아직 트리거 없음",
@@ -5031,7 +5031,8 @@
       "messageTileAny": "메시지",
       "messageTileHint": "{count}가지: 텍스트, 버튼, 미디어, 질문, 상점…",
       "insertStep": "여기에 단계 추가",
-      "resetZoom": "100%로 확대/축소"
+      "resetZoom": "100%로 확대/축소",
+      "showDetailsShort": "세부 정보"
     },
     "testMode": {
       "menu": "테스트 모드",
@@ -7457,7 +7458,8 @@
       "createDeals": "리드를 만들",
       "sendMessages": "메시지를 보낼",
       "manageForms": "WhatsApp 양식 관리",
-      "manageCatalogs": "카탈로그 관리"
+      "manageCatalogs": "카탈로그 관리",
+      "createKeywords": "키워드를 만들"
     }
   },
   "Metadata": {
@@ -19892,7 +19894,7 @@
       "regex": "메시지가 패턴과 일치",
       "templateReply": "버튼 응답:",
       "firstInbound": "처음으로 메시지를 보낼 때",
-      "defaultReply": "다른 자동화가 응답하지 않을 때",
+      "defaultReply": "다른 자동화가 없을 때 응답",
       "outsideHours": "영업시간 외에 메시지를 보낼 때",
       "contactCreated": "새 연락처가 메시지를 보낼 때",
       "tagAdded": "태그가 추가될 때",
@@ -19942,7 +19944,7 @@
       }
     },
     "trash": "휴지통",
-    "trashNote": "실행된 적 있는 삭제된 자동화입니다. 메뉴에서 복원하세요.",
+    "trashNote": "삭제된 자동화입니다. 메뉴에서 복원하세요.",
     "leaveTrash": "전체로 돌아가기",
     "converted": "{name}을(를) {channel}에 초안으로 복사했습니다",
     "convertToInstagram": "Instagram으로 복사",
@@ -22009,7 +22011,8 @@
     "channel": "채널",
     "cancel": "취소",
     "create": "만들기",
-    "createError": "키워드를 만들지 못했습니다."
+    "createError": "키워드를 만들지 못했습니다.",
+    "rulePill": "규칙"
   },
   "PhoneFrame": {
     "today": "오늘",

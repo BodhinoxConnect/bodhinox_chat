@@ -2826,7 +2826,7 @@
       "back": "Back to Automations"
     },
     "logs": {
-      "title": "Execution logs",
+      "title": "Runs",
       "loadError": "Failed to load logs",
       "emptyTitle": "No executions yet",
       "emptyDesc": "Trigger this automation to see runs here.",
@@ -2851,7 +2851,7 @@
     },
     "builder": {
       "steps": {
-        "send_message": "Send Message",
+        "send_message": "Send message",
         "send_buttons": "Send Buttons",
         "send_list": "Send List",
         "send_template": "Send Template",
@@ -3134,7 +3134,7 @@
       },
       "quick": {
         "when": "When",
-        "then": "…then they get ({count})",
+        "then": "Then ({count})",
         "preview": "Preview",
         "insights": "Insights",
         "panel": "Preview or insights",
@@ -3449,7 +3449,7 @@
       "listView": "List",
       "noNodeSelected": "No node selected",
       "noNodeDesc": "Select a node on the canvas to edit its configuration.",
-      "studioSearch": "Search blocks…",
+      "studioSearch": "Search steps…",
       "studioNoResults": "No matching blocks.",
       "studioInspector": "Step settings",
       "studioSelectTitle": "Choose a step to edit",
@@ -4169,7 +4169,7 @@
       "status": {
         "draft": "Draft",
         "live": "Live",
-        "stopped": "Stopped",
+        "stopped": "Paused",
         "archived": "Archived"
       },
       "duplicate": "Duplicate",
@@ -4240,7 +4240,7 @@
       "publishNew": "Update live",
       "resume": "Resume",
       "pause": "Pause",
-      "archive": "Archive",
+      "archive": "Move to Trash",
       "back": "Back",
       "saveFirst": "Save your changes first",
       "fixIssues": "Not ready yet: press to see what to fix",
@@ -4292,7 +4292,7 @@
       "restart": "Restart",
       "back": "Undo last step",
       "failed": "The dry run did not work. Try again.",
-      "empty": "Pick a version and start the dry run.",
+      "empty": "Start the dry run to see each step.",
       "asContact": "As {name} {phone}",
       "ended": "End of dry run",
       "inputRejected": "A choice no longer fits the flow; the walk stopped there.",
@@ -4905,7 +4905,7 @@
       "status": {
         "draft": "Draft",
         "live": "Live",
-        "stopped": "Stopped",
+        "stopped": "Paused",
         "archived": "Archived"
       },
       "noTrigger": "No trigger yet",
@@ -5031,7 +5031,8 @@
       "messageTileAny": "Message",
       "messageTileHint": "{count} kinds: text, buttons, media, questions, shop…",
       "insertStep": "Add a step here",
-      "resetZoom": "Zoom to 100%"
+      "resetZoom": "Zoom to 100%",
+      "showDetailsShort": "Details"
     },
     "testMode": {
       "menu": "Test mode",
@@ -7457,7 +7458,8 @@
       "createDeals": "create leads",
       "sendMessages": "send messages",
       "manageForms": "manage WhatsApp forms",
-      "manageCatalogs": "manage catalogues"
+      "manageCatalogs": "manage catalogues",
+      "createKeywords": "create keywords"
     }
   },
   "Metadata": {
@@ -19892,7 +19894,7 @@
       "regex": "Message matches a pattern",
       "templateReply": "Button reply to",
       "firstInbound": "Someone messages for the first time",
-      "defaultReply": "No other automation replies",
+      "defaultReply": "Replies when nothing else does",
       "outsideHours": "Someone messages after hours",
       "contactCreated": "A new contact messages",
       "tagAdded": "A tag is added",
@@ -19942,7 +19944,7 @@
       }
     },
     "trash": "Trash",
-    "trashNote": "Deleted automations that were live. Restore one from its menu.",
+    "trashNote": "Deleted automations. Restore one from its menu.",
     "leaveTrash": "Back to all",
     "converted": "{name} copied to {channel} as a draft",
     "convertToInstagram": "Copy to Instagram",
@@ -22009,7 +22011,8 @@
     "channel": "Channel",
     "cancel": "Cancel",
     "create": "Create",
-    "createError": "Couldn't create the keyword."
+    "createError": "Couldn't create the keyword.",
+    "rulePill": "Rule"
   },
   "PhoneFrame": {
     "today": "Today",

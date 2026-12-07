@@ -14,7 +14,10 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, ChevronRight, Layers, Loader2, Plus, Search, Type } from 'lucide-react';
+import { AlertTriangle, ArrowRightToLine, Ban, Check, ChevronRight, Equal, Layers, Loader2, Plus, Search, TextSearch, Type, WholeWord } from 'lucide-react';
+
+/** The tile shows how the word matches, so rows differ at a glance. */
+const MATCH_ICON: Record<string, typeof Equal> = { exact: Equal, contains: TextSearch, word: WholeWord, starts_with: ArrowRightToLine, not_contains: Ban, exclude: Ban };
 
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
@@ -112,7 +115,7 @@ export function KeywordList() {
     ...(clashCount > 0 ? [{ key: 'clashes', label: t('clashes'), icon: AlertTriangle, count: clashCount, selected: clashOnly, onPick: () => pick('clashes') }] : []),
   ];
   const newButton = (labelClass: string) => (
-    <GatedButton canAct={canCreate} gateReason={tGate('reasons.createFlows')} onClick={() => setAdding(true)} className="h-8 shrink-0 rounded-lg px-3 text-[13px]">
+    <GatedButton canAct={canCreate} gateReason={tGate('reasons.createKeywords')} onClick={() => setAdding(true)} className="h-8 shrink-0 rounded-lg px-3 text-[13px]">
       <Plus className="h-4 w-4" /><span className={labelClass}>{t('new')}</span>
     </GatedButton>
   );
@@ -175,7 +178,7 @@ export function KeywordList() {
                         className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 rounded-xl px-2 py-2.5 text-left transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary', ROW_GRID)}>
                         <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-3 lg:col-start-auto lg:row-start-auto">
                           <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden>
-                            <Type className="size-4" />
+                            {(() => { const Icon = MATCH_ICON[row.match] ?? TextSearch; return <Icon className="size-4" />; })()}
                             <ChannelGlyph channel={row.channel} className="ring-background absolute -right-1 -bottom-1 ring-2" />
                           </span>
                           <span className="flex min-w-0 flex-col gap-0.5">
@@ -197,8 +200,10 @@ export function KeywordList() {
                         </span>
                         <span className="hidden text-[13px] text-muted-foreground lg:block">{t(`match.${row.match}`)}</span>
                         <span className="hidden text-[13px] text-muted-foreground lg:block">{t(`place.${row.place}`)}</span>
-                        <span className="hidden min-w-0 truncate text-[13px] text-foreground lg:block">
-                          {t(row.item.kind === 'rule' ? 'startsRule' : 'startsFlow', { name: row.item.name })}
+                        <span className="hidden min-w-0 items-center gap-1.5 text-[13px] text-foreground lg:flex">
+                          <span className="truncate">{row.item.name}</span>
+                          {/* A rule gets a small pill, not a "(rule)" suffix. */}
+                          {row.item.kind === 'rule' && <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">{t('rulePill')}</span>}
                         </span>
                         <span className="hidden lg:block">
                           <span className={cn('inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold',

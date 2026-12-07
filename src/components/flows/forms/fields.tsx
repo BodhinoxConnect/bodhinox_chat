@@ -203,7 +203,8 @@ export function NextNodeRow({
         excludeKey={currentKey}
         onChange={(v) => onChange(v ?? "")}
         emptyLabel={emptyLabel ?? t("endHere")}
-        className="min-w-0 flex-1"
+        // Beside a long label the select drops to its own line rather than cutting its text.
+        className="min-w-[11rem] flex-1"
       />
     </div>
   );

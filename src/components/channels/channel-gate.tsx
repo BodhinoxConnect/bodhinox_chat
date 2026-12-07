@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -124,9 +125,11 @@ export function ChannelStatusBanner({ state, compact = false }: { state: Workspa
     return (
       <span data-channel-banner={state.state} title={message}
         className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-amber-500/12 pr-1 pl-2.5 text-xs font-medium text-amber-700 dark:bg-amber-400/12 dark:text-amber-300">
+        {/* Which channel it is, always: the channel's own glyph with the warning sign. */}
+        <ChannelGlyph channel={state.channel} />
         <Icon className="size-3.5 shrink-0" aria-hidden />
         <span className="sr-only">{message}</span>
-        <span aria-hidden className="hidden truncate @7xl:inline">{short}</span>
+        <span aria-hidden className="hidden truncate @5xl:inline">{short}</span>
         {canEdit ? (
           <Link href={channelSettingsPath(state.channel)}
             className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 transition-colors hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-200">

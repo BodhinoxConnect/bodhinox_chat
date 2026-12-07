@@ -2826,7 +2826,7 @@
       "back": "Voltar às automações"
     },
     "logs": {
-      "title": "Logs de execução",
+      "title": "Execuções",
       "loadError": "Falha ao carregar os logs",
       "emptyTitle": "Nenhuma execução ainda",
       "emptyDesc": "Acione esta automação para ver as execuções aqui.",
@@ -3134,7 +3134,7 @@
       },
       "quick": {
         "when": "Quando",
-        "then": "…então recebem ({count})",
+        "then": "Depois ({count})",
         "preview": "Pré-visualização",
         "insights": "Insights",
         "panel": "Pré-visualização ou insights",
@@ -3449,7 +3449,7 @@
       "listView": "Lista",
       "noNodeSelected": "Nenhum nó selecionado",
       "noNodeDesc": "Selecione um nó no canvas para editar sua configuração.",
-      "studioSearch": "Buscar blocos…",
+      "studioSearch": "Buscar passos…",
       "studioNoResults": "Nenhum bloco encontrado.",
       "studioInspector": "Configurações da etapa",
       "studioSelectTitle": "Escolha uma etapa para editar",
@@ -4169,7 +4169,7 @@
       "status": {
         "draft": "Rascunho",
         "live": "Ativa",
-        "stopped": "Parada",
+        "stopped": "Pausado",
         "archived": "Arquivada"
       },
       "duplicate": "Duplicar",
@@ -4240,7 +4240,7 @@
       "publishNew": "Atualizar versão ativa",
       "resume": "Retomar",
       "pause": "Pausar",
-      "archive": "Arquivar",
+      "archive": "Mover para a lixeira",
       "back": "Voltar",
       "saveFirst": "Salve suas alterações primeiro",
       "fixIssues": "Ainda não está pronta: toque para ver o que corrigir",
@@ -4292,7 +4292,7 @@
       "restart": "Reiniciar",
       "back": "Desfazer a última etapa",
       "failed": "O teste não funcionou. Tente novamente.",
-      "empty": "Escolha uma versão e inicie o teste.",
+      "empty": "Inicie o teste para ver cada passo.",
       "asContact": "Como {name} {phone}",
       "ended": "Fim do teste",
       "inputRejected": "Uma escolha não se encaixa mais no fluxo; o percurso parou ali.",
@@ -4905,7 +4905,7 @@
       "status": {
         "draft": "Rascunho",
         "live": "Ativa",
-        "stopped": "Parada",
+        "stopped": "Pausado",
         "archived": "Arquivada"
       },
       "noTrigger": "Ainda sem gatilho",
@@ -5031,7 +5031,8 @@
       "messageTileAny": "Mensagem",
       "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…",
       "insertStep": "Adicionar um passo aqui",
-      "resetZoom": "Zoom em 100%"
+      "resetZoom": "Zoom em 100%",
+      "showDetailsShort": "Detalhes"
     },
     "testMode": {
       "menu": "Modo de teste",
@@ -7457,7 +7458,8 @@
       "createDeals": "criar leads",
       "sendMessages": "enviar mensagens",
       "manageForms": "gerenciar formulários do WhatsApp",
-      "manageCatalogs": "gerenciar catálogos"
+      "manageCatalogs": "gerenciar catálogos",
+      "createKeywords": "criar palavras-chave"
     }
   },
   "Metadata": {
@@ -19892,7 +19894,7 @@
       "regex": "A mensagem corresponde a um padrão",
       "templateReply": "Resposta de botão a",
       "firstInbound": "Alguém envia a primeira mensagem",
-      "defaultReply": "Nenhuma outra automação responde",
+      "defaultReply": "Responde quando nada mais responde",
       "outsideHours": "Alguém escreve fora do horário",
       "contactCreated": "Um novo contato escreve",
       "tagAdded": "Uma tag é adicionada",
@@ -19942,7 +19944,7 @@
       }
     },
     "trash": "Lixeira",
-    "trashNote": "Automações excluídas que estiveram ativas. Restaure uma pelo menu.",
+    "trashNote": "Automações excluídas. Restaure uma pelo menu.",
     "leaveTrash": "Voltar a todas",
     "converted": "{name} copiada para {channel} como rascunho",
     "convertToInstagram": "Copiar para o Instagram",
@@ -22009,7 +22011,8 @@
     "channel": "Canal",
     "cancel": "Cancelar",
     "create": "Criar",
-    "createError": "Não foi possível criar a palavra-chave."
+    "createError": "Não foi possível criar a palavra-chave.",
+    "rulePill": "Regra"
   },
   "PhoneFrame": {
     "today": "Hoje",

@@ -132,20 +132,21 @@ export default function InstagramQuickAutomationsPage() {
   function openWizard(id: Wizard) {
     const key = WIZARDS.find((w) => w.id === id)!.key;
     const d = (name: string) => t(`defaults.${key}.${name}`);
-    const defaults: Record<Wizard, Values> = {
-      comment_links: {
+    // Only the opened setup's defaults: building all three with one setup's key asks for strings it doesn't have.
+    const defaults: Record<Wizard, () => Values> = {
+      comment_links: () => ({
         keywords: '', message: d('message'), opt_in_label: d('optInLabel'),
         email_prompt: d('emailPrompt'), email_error: d('emailError'), follow_prompt: d('followPrompt'), followed_label: d('followedButton'),
         card_title: d('cardTitle'), link_label: d('linkLabel'), link_url: '',
-      },
-      grow_followers: {
+      }),
+      grow_followers: () => ({
         keywords: '', message: d('message'), opt_in_label: d('optInLabel'),
         follow_prompt: d('followPrompt'), followed_label: d('followedButton'), reward_title: d('rewardTitle'),
         reward_label: d('rewardButton'), reward_url: '',
-      },
-      story_leads: { keywords: '', email_prompt: d('emailPrompt'), email_error: d('emailError'), thanks: d('thanks') },
+      }),
+      story_leads: () => ({ keywords: '', email_prompt: d('emailPrompt'), email_error: d('emailError'), thanks: d('thanks') }),
     };
-    setValues(defaults[id]);
+    setValues(defaults[id]());
     setChoices(freshChoices(id === 'story_leads' ? '' : d('publicReply')));
     setReactions(false);
     setFieldError(null);

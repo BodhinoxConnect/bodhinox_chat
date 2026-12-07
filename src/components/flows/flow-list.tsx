@@ -743,7 +743,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         onChange={(e) => setQuery(e.target.value)}
         placeholder={searchWords}
         aria-label={searchWords}
-        className="border-border h-8 rounded-lg bg-muted! pl-8 text-[13px] shadow-none focus-visible:border-primary/50"
+        className="border-border h-8 rounded-lg bg-muted! pl-8 text-[13px] shadow-none focus:border-primary/40 focus-visible:border-primary/50"
       />
     </div>
   );

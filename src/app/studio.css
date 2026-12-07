@@ -232,3 +232,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 @media (min-width: 640px) {
   .flow-studio:has([data-testid="step-panel"], [data-testid="trigger-panel"]) aside[data-preview-channel] { right: min(476px, calc(100% - 330px)); }
 }
+
+/* Keyboard focus on a step card: the same accent edge as a selected card, plus a soft ring (Tab moves card to card). */
+.flow-studio .react-flow__node:focus-visible { outline: none; }
+.flow-studio .react-flow__node:focus-visible .flow-studio-card { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 25%, transparent), 0 10px 28px -14px rgb(15 23 42 / 0.2); }

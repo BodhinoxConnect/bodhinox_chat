@@ -2826,7 +2826,7 @@
       "back": "Volver a automatizaciones"
     },
     "logs": {
-      "title": "Registros de ejecución",
+      "title": "Ejecuciones",
       "loadError": "Error al cargar los registros",
       "emptyTitle": "Aún no hay ejecuciones",
       "emptyDesc": "Activa esta automatización para ver sus ejecuciones aquí.",
@@ -3134,7 +3134,7 @@
       },
       "quick": {
         "when": "Cuando",
-        "then": "…entonces reciben ({count})",
+        "then": "Después ({count})",
         "preview": "Vista previa",
         "insights": "Estadísticas",
         "panel": "Vista previa o estadísticas",
@@ -3449,7 +3449,7 @@
       "listView": "Lista",
       "noNodeSelected": "Ningún nodo seleccionado",
       "noNodeDesc": "Selecciona un nodo en el lienzo para editar su configuración.",
-      "studioSearch": "Buscar bloques…",
+      "studioSearch": "Buscar pasos…",
       "studioNoResults": "No hay bloques coincidentes.",
       "studioInspector": "Configuración del paso",
       "studioSelectTitle": "Elige un paso para editar",
@@ -4169,7 +4169,7 @@
       "status": {
         "draft": "Borrador",
         "live": "Activa",
-        "stopped": "Detenida",
+        "stopped": "En pausa",
         "archived": "Archivada"
       },
       "duplicate": "Duplicar",
@@ -4240,7 +4240,7 @@
       "publishNew": "Actualizar versión activa",
       "resume": "Reanudar",
       "pause": "Pausar",
-      "archive": "Archivar",
+      "archive": "Mover a la papelera",
       "back": "Volver",
       "saveFirst": "Guarda primero tus cambios",
       "fixIssues": "Aún no está lista: pulsa para ver qué corregir",
@@ -4292,7 +4292,7 @@
       "restart": "Reiniciar",
       "back": "Deshacer el último paso",
       "failed": "La prueba no funcionó. Inténtalo de nuevo.",
-      "empty": "Elige una versión e inicia la prueba.",
+      "empty": "Inicia la prueba para ver cada paso.",
       "asContact": "Como {name} {phone}",
       "ended": "Fin de la prueba",
       "inputRejected": "Una elección ya no encaja con el flujo; el recorrido se detuvo ahí.",
@@ -4905,7 +4905,7 @@
       "status": {
         "draft": "Borrador",
         "live": "Activa",
-        "stopped": "Detenida",
+        "stopped": "En pausa",
         "archived": "Archivada"
       },
       "noTrigger": "Aún sin disparador",
@@ -5031,7 +5031,8 @@
       "messageTileAny": "Mensaje",
       "messageTileHint": "{count} tipos: texto, botones, multimedia, preguntas, tienda…",
       "insertStep": "Añadir un paso aquí",
-      "resetZoom": "Zoom al 100 %"
+      "resetZoom": "Zoom al 100 %",
+      "showDetailsShort": "Detalles"
     },
     "testMode": {
       "menu": "Modo de prueba",
@@ -7457,7 +7458,8 @@
       "createDeals": "crear leads",
       "sendMessages": "enviar mensajes",
       "manageForms": "gestionar formularios de WhatsApp",
-      "manageCatalogs": "gestionar catálogos"
+      "manageCatalogs": "gestionar catálogos",
+      "createKeywords": "crear palabras clave"
     }
   },
   "Metadata": {
@@ -19892,7 +19894,7 @@
       "regex": "El mensaje coincide con un patrón",
       "templateReply": "Respuesta de botón a",
       "firstInbound": "Alguien escribe por primera vez",
-      "defaultReply": "Ninguna otra automatización responde",
+      "defaultReply": "Responde cuando nada más lo hace",
       "outsideHours": "Alguien escribe fuera de horario",
       "contactCreated": "Escribe un contacto nuevo",
       "tagAdded": "Se añade una etiqueta",
@@ -19942,7 +19944,7 @@
       }
     },
     "trash": "Papelera",
-    "trashNote": "Automatizaciones eliminadas que estuvieron activas. Restaura una desde su menú.",
+    "trashNote": "Automatizaciones eliminadas. Restaura una desde su menú.",
     "leaveTrash": "Volver a todas",
     "converted": "{name} copiada a {channel} como borrador",
     "convertToInstagram": "Copiar a Instagram",
@@ -22009,7 +22011,8 @@
     "channel": "Canal",
     "cancel": "Cancelar",
     "create": "Crear",
-    "createError": "No se pudo crear la palabra clave."
+    "createError": "No se pudo crear la palabra clave.",
+    "rulePill": "Regla"
   },
   "PhoneFrame": {
     "today": "Hoy",
