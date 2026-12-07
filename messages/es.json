@@ -21718,6 +21718,7 @@
     "screenshotMasked": "Los datos de clientes aparecen en gris. Esta imagen va con tu nota.",
     "removeScreenshot": "Quitar captura",
     "noScreenshotSaved": "No se adjuntará ninguna captura.",
+    "screenshotNotSaved": "No se pudo guardar la captura, así que la nota se guardó sin ella.",
     "saving": "Guardando…",
     "noteSaveFailed": "Tu nota no se guardó. Inténtalo de nuevo.",
     "noteRemoveFailed": "No se pudo quitar la nota. Inténtalo de nuevo.",

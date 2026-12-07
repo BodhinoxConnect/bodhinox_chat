@@ -96,9 +96,17 @@ function useNotes(enabled: boolean) {
     setNotes((prev) => [...prev, { ...draft, id, screenshotId: null, createdAt: new Date().toISOString(), pending: true, preview }]);
     let screenshotId: string | null = null;
     (async () => {
-      if (shot) screenshotId = (await supportApi.upload(shot.blob, "screenshot.webp", "screenshot")).attachment.id;
+      if (shot) {
+        try {
+          screenshotId = (await supportApi.upload(shot.blob, "screenshot.webp", "screenshot")).attachment.id;
+        } catch (error) {
+          // Without file storage the note still matters: keep it, without the picture.
+          if (!(error instanceof SupportApiError && error.code === "storage_unavailable")) throw error;
+          toast.message(t("screenshotNotSaved"));
+        }
+      }
       const saved = (await supportApi.addDraft({ ...draft, screenshotId })).draft;
-      setNotes((prev) => prev.map((n) => (n.id === id ? { ...saved, preview } : n)));
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...saved, preview: saved.screenshotId ? preview : undefined } : n)));
     })().catch(() => {
       if (screenshotId) supportApi.removeFile(screenshotId).catch(() => undefined);
       setNotes((prev) => prev.filter((n) => n.id !== id));

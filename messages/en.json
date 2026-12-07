@@ -21718,6 +21718,7 @@
     "screenshotMasked": "Customer details are greyed out. This image goes with your note.",
     "removeScreenshot": "Remove screenshot",
     "noScreenshotSaved": "No screenshot will be attached.",
+    "screenshotNotSaved": "The screenshot could not be saved, so the note was saved without it.",
     "saving": "Saving…",
     "noteSaveFailed": "Your note was not saved. Try again.",
     "noteRemoveFailed": "Could not remove the note. Try again.",
