@@ -10,16 +10,18 @@
  * Instagram while Instagram is on (batch 7). The AI flow builder stays for WhatsApp.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, Clock, LayoutGrid, Loader2, MessageCircle, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarCheck, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AutomationGallery, PopularTemplates, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
-import { AiGenerateButton, AiGoalField, useAiGenerate } from '@/components/flows/ai-generate-dialog';
+import { AiGenerateButton, GOAL_MAX as AI_GOAL_MAX, useAiGenerate } from '@/components/flows/ai-generate-dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { KhagaSun3D } from '@/components/support/khaga-sun-3d';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
@@ -44,6 +46,14 @@ const GUIDED: Array<{ id: string; key: 'commentLinks' | 'growFollowers' | 'story
   { id: 'grow_followers', key: 'growFollowers', icon: UserPlus, trigger: 'ig_comment', goal: 'grow_followers' },
   { id: 'story_leads', key: 'storyLeads', icon: Sparkles, trigger: 'ig_story_reply', goal: 'engage_audience' },
 ];
+
+/** One-click ideas for the Khaga AI view: each fills the prompt with a full goal. */
+const AI_IDEAS = [
+  { key: 'orders', icon: Package },
+  { key: 'leads', icon: UserPlus },
+  { key: 'booking', icon: CalendarCheck },
+  { key: 'faq', icon: CircleHelp },
+] as const;
 
 /** The channel's badge beside its name (the Inbox's ChannelGlyph), the same in every Automation dialog and list. */
 export function ChannelDotMark({ channel }: { channel: Channel }) {
@@ -165,6 +175,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const ai = useAiGenerate(onAiCreated);
   useEffect(() => { onBusyChange(ai.busy); }, [ai.busy, onBusyChange]);
   const tAi = useTranslations('AiFlowGenerator');
+  const goalRef = useRef<HTMLTextAreaElement>(null);
   const tGallery = useTranslations('Flows.gallery');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
@@ -276,22 +287,54 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
 
   if (mode === 'ai') {
     return (
-      <form className="flex min-h-0 flex-1 flex-col gap-5" data-ai-view onSubmit={(event) => { event.preventDefault(); void ai.generate(); }}>
+      // Khaga at the top, one big prompt card with Generate inside it, and ideas that fill the card in one click.
+      <form className="relative flex min-h-0 flex-1 flex-col gap-3" data-ai-view onSubmit={(event) => { event.preventDefault(); void ai.generate(); }}>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-10 h-72 bg-[radial-gradient(55%_60%_at_50%_0%,oklch(0.62_0.17_295/0.13),transparent_72%)]" />
         <button type="button" onClick={() => setMode('gallery')} disabled={ai.busy}
-          className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+          className="relative inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300" aria-hidden><Sparkles className="size-4" /></span>
-            {tAi('title')}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground">{tAi('description')}</DialogDescription>
-        </DialogHeader>
-        <div className="w-full max-w-2xl"><AiGoalField goal={ai.goal} setGoal={ai.setGoal} busy={ai.busy} autoFocus /></div>
-        <DialogFooter className="mt-auto">
-          <AiGenerateButton busy={ai.busy} disabled={!ai.goal.trim()} onClick={() => void ai.generate()} />
-        </DialogFooter>
+        <div className="relative mx-auto my-auto flex w-full max-w-2xl flex-col items-center gap-3.5 pb-2 text-center sm:gap-5">
+          {/* Khaga lights up (his shining mood) while he drafts the flow. */}
+          <KhagaSun3D mood={ai.busy ? 'shining' : 'happy'} className="size-14 sm:size-20 animate-in fade-in-0 zoom-in-75 duration-500 motion-reduce:animate-none" />
+          <DialogHeader className="items-center gap-1.5 text-center">
+            <DialogTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{tAi('title')}</DialogTitle>
+            <DialogDescription className="max-w-md text-sm text-muted-foreground">{tAi('description')}</DialogDescription>
+          </DialogHeader>
+          <div className="w-full rounded-2xl border border-border bg-card text-left shadow-[0_18px_40px_-24px_rgb(15_23_42/0.35)] transition-[border-color,box-shadow] focus-within:border-primary/60 focus-within:shadow-[0_0_0_4px_color-mix(in_oklch,var(--primary)_14%,transparent),0_18px_40px_-24px_rgb(15_23_42/0.35)]">
+            <Textarea
+              ref={goalRef}
+              id="ai-flow-goal"
+              aria-label={tAi('goalLabel')}
+              value={ai.goal}
+              maxLength={AI_GOAL_MAX}
+              rows={3}
+              autoFocus
+              placeholder={tAi('goalPlaceholder')}
+              disabled={ai.busy}
+              onChange={(e) => ai.setGoal(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void ai.generate(); } }}
+              className="slim-scroll max-h-44 min-h-24 resize-none rounded-2xl border-0 bg-transparent! px-4 pt-4 text-[15px] leading-relaxed shadow-none! focus-visible:ring-0 disabled:bg-transparent! md:text-[15px]"
+            />
+            <div className="flex items-center justify-between gap-3 py-3 pr-3 pl-4">
+              <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>{ai.goal.length}/{AI_GOAL_MAX}</span>
+              <AiGenerateButton busy={ai.busy} disabled={!ai.goal.trim()} onClick={() => void ai.generate()} className="rounded-full px-4" />
+            </div>
+          </div>
+          <div className="flex w-full flex-col items-center gap-2">
+            <p className="text-xs font-medium text-muted-foreground">{tAi('ideasLabel')}</p>
+            <div className="slim-scroll -mx-1 flex max-w-full gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
+              {AI_IDEAS.map(({ key, icon: Icon }) => (
+                <button key={key} type="button" disabled={ai.busy} data-ai-idea={key}
+                  onClick={() => { ai.setGoal(tAi(`ideas.${key}.goal`)); goalRef.current?.focus(); }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+                  <Icon className="size-3.5 text-primary" aria-hidden />{tAi(`ideas.${key}.label`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="max-w-lg text-xs text-muted-foreground">{tAi('draftNote')}</p>
+        </div>
       </form>
     );
   }

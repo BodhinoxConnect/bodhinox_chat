@@ -14217,6 +14217,25 @@
     "goalLabel": "Objetivo",
     "goalPlaceholder": "p. ej., saludar a los clientes que escriben hola, preguntar si quieren rastrear un pedido o hablar con alguien, y pedir el número de pedido.",
     "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
+    "ideasLabel": "O empieza con una idea",
+    "ideas": {
+      "orders": {
+        "label": "Seguir pedidos",
+        "goal": "Cuando un cliente pregunte por su pedido, pide el número de pedido, comparte el estado más reciente y ofrece ponerlo en contacto con el equipo."
+      },
+      "leads": {
+        "label": "Captar clientes potenciales",
+        "goal": "Saluda a los nuevos contactos, pregunta qué buscan y su presupuesto, guarda las respuestas en su contacto y avisa al equipo de ventas."
+      },
+      "booking": {
+        "label": "Reservar citas",
+        "goal": "Ayuda a los clientes a reservar una cita: pregunta qué servicio quieren y su día y hora preferidos, y confirma los detalles de la reserva."
+      },
+      "faq": {
+        "label": "Responder preguntas frecuentes",
+        "goal": "Responde preguntas habituales sobre precios, envíos y devoluciones con botones, y pasa la conversación a una persona cuando la pregunta no esté cubierta."
+      }
+    },
     "generate": "Generar borrador",
     "generating": "Generando…",
     "cancel": "Cancelar",

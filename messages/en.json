@@ -14217,6 +14217,25 @@
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
     "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
+    "ideasLabel": "Or start from an idea",
+    "ideas": {
+      "orders": {
+        "label": "Track orders",
+        "goal": "When a customer asks about their order, ask for the order number, share the latest status and offer to connect them with the team."
+      },
+      "leads": {
+        "label": "Capture leads",
+        "goal": "Greet new contacts, ask what they are looking for and their budget, save the answers to their contact and notify the sales team."
+      },
+      "booking": {
+        "label": "Book appointments",
+        "goal": "Help customers book an appointment: ask which service they want and their preferred day and time, then confirm the booking details."
+      },
+      "faq": {
+        "label": "Answer FAQs",
+        "goal": "Answer common questions about prices, delivery and returns with buttons, and hand over to a person when the question is not covered."
+      }
+    },
     "generate": "Generate draft",
     "generating": "Generating…",
     "cancel": "Cancel",

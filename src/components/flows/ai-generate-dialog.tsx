@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 
-const GOAL_MAX = 2000;
+export const GOAL_MAX = 2000;
 
 export interface AiGenerateDialogProps {
   open: boolean;

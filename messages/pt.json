@@ -14217,6 +14217,25 @@
     "goalLabel": "Objetivo",
     "goalPlaceholder": "ex.: cumprimentar clientes que dizem oi, perguntar se querem rastrear um pedido ou falar com alguém e coletar o número do pedido.",
     "draftNote": "O fluxo é salvo como rascunho e nunca é ativado automaticamente. Cada tentativa usa um quarto de crédito de IA.",
+    "ideasLabel": "Ou comece com uma ideia",
+    "ideas": {
+      "orders": {
+        "label": "Rastrear pedidos",
+        "goal": "Quando um cliente perguntar sobre o pedido, peça o número do pedido, informe o status mais recente e ofereça conectá-lo com a equipe."
+      },
+      "leads": {
+        "label": "Captar leads",
+        "goal": "Cumprimente novos contatos, pergunte o que procuram e o orçamento, salve as respostas no contato e avise a equipe de vendas."
+      },
+      "booking": {
+        "label": "Agendar horários",
+        "goal": "Ajude os clientes a agendar um horário: pergunte qual serviço desejam e o dia e horário preferidos, e confirme os detalhes do agendamento."
+      },
+      "faq": {
+        "label": "Responder dúvidas frequentes",
+        "goal": "Responda dúvidas comuns sobre preços, entrega e devoluções com botões, e transfira para uma pessoa quando a dúvida não estiver coberta."
+      }
+    },
     "generate": "Gerar rascunho",
     "generating": "Gerando…",
     "cancel": "Cancelar",
