@@ -15,7 +15,7 @@ test('an agent adds a location question with a reply timeout to a new flow', asy
   // The round + menu adds the step (Content is open; this step is in it).
   await page.getByTestId('add-step-button').click();
   await page.getByTestId('add-step-list').getByRole('button', { name: 'Ask for location' }).click();
-  await page.getByLabel(/^Variable key/).fill('pickup');
+  await page.getByLabel(/^Save the answer as/).fill('pickup');
   await page.getByText('Timing').click();
   await page.getByLabel('Stop waiting for a reply after (minutes)').fill('30');
 

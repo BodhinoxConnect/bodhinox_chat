@@ -203,7 +203,9 @@ function slotColor(nodeType: NodeType, slotId: string, fallback: string) {
 
 /** Optional ports (edges.ts extraPorts) carry English labels; show them translated. */
 const PORT_LABELS: Record<string, string> = { skip: 'ports.skip', exhausted: 'ports.exhausted', timeout: 'ports.timeout', fallback: 'ports.fallback',
-  paid: 'ports.paid', expired: 'ports.expired', failed: 'ports.failed', answered: 'ports.answered', handoff: 'ports.handoff' };
+  paid: 'ports.paid', expired: 'ports.expired', failed: 'ports.failed', answered: 'ports.answered', handoff: 'ports.handoff',
+  // If / else: "Yes" / "No", never the raw true / false.
+  true: 'ports.yes', false: 'ports.no' };
 
 function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const t = useTranslations('Flows.builder');
@@ -1039,12 +1041,25 @@ function FlowCanvasInner() {
     return reactFlow.screenToFlowPosition({ x: rect.left + width / 2, y: rect.top + rect.height / 2 });
   }, [reactFlow, panelShown]);
   const addStepAtCenter = useCallback((type: NodeType) => {
-    const key = addNode(type);
+    // Beside the selected step when there is one, else the middle of the view; then down to the
+    // first spot no card covers, so steps added in a row never stack on each other or the When card.
+    const others = reactFlow.getNodes();
+    const anchor = selectedNodeKey ? others.find((n) => n.id === selectedNodeKey) : undefined;
     const center = viewportCenter();
-    updateNodePosition(key, center.x - NODE_WIDTH / 2, center.y - NODE_HEIGHT / 2);
+    let x = anchor ? anchor.position.x + (anchor.measured?.width ?? NODE_WIDTH) + 80 : center.x - NODE_WIDTH / 2;
+    let y = anchor ? anchor.position.y : center.y - NODE_HEIGHT / 2;
+    const covered = (px: number, py: number) => others.some((n) => {
+      const w = n.measured?.width ?? NODE_WIDTH;
+      const h = n.measured?.height ?? NODE_HEIGHT;
+      return px < n.position.x + w + 24 && px + NODE_WIDTH + 24 > n.position.x && py < n.position.y + h + 24 && py + NODE_HEIGHT + 24 > n.position.y;
+    });
+    for (let i = 0; i < 40 && covered(x, y); i++) y += 48;
+    if (covered(x, y)) { x += NODE_WIDTH + 80; y = anchor ? anchor.position.y : center.y - NODE_HEIGHT / 2; }
+    const key = addNode(type);
+    updateNodePosition(key, x, y);
     setAddMenuOpen(false);
     selectNode(key);
-  }, [addNode, viewportCenter, updateNodePosition, selectNode]);
+  }, [addNode, viewportCenter, updateNodePosition, selectNode, reactFlow, selectedNodeKey]);
   const addNoteAtCenter = useCallback(() => {
     const center = viewportCenter();
     setState((s) => ({ ...s, canvas_notes: addNote(readNotes(s.canvas_notes), center.x - 110, center.y - 40) }), { key: null });

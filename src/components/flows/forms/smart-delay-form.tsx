@@ -95,18 +95,20 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
   const dateField = typeof cfg.date_field_id === "string" ? cfg.date_field_id : "";
   const sendWindow = readWindow(cfg.send_window);
   const id = (s: string) => `delay-${node.node_key}-${s}`;
+  // Selects show names, never the raw "__none__" or a field id.
+  const fieldName = (v: string, none: string) => (v === NONE ? none : fields.find((f) => f.id === v)?.field_name ?? none);
   const tab = (value: "duration" | "until_date", text: string) => (
     <button type="button" role="tab" aria-selected={mode === value} onClick={() => onUpdateConfig(value === "duration"
       ? { mode: value, date: undefined, date_field_id: undefined, offset_minutes: undefined, amount: typeof cfg.amount === "number" ? cfg.amount : 1, unit }
       : { mode: value, amount: undefined, unit: undefined, amount_field_id: undefined })}
-      className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${mode === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+      className={`flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${mode === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
       {text}
     </button>
   );
   return (
     <>
       <p className="text-xs font-medium text-foreground">{t("title")}</p>
-      <div role="tablist" className="flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+      <div role="tablist" className="flex gap-0.5 rounded-full bg-muted p-0.5">
         {tab("duration", t("duration"))}
         {tab("until_date", t("untilDate"))}
       </div>
@@ -119,14 +121,14 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
               value={typeof cfg.amount === "number" ? String(cfg.amount) : ""} className="bg-muted"
               onChange={(e) => onUpdateConfig({ amount: e.target.value === "" ? undefined : Math.max(0, Math.trunc(Number(e.target.value))) })} />
             <Select value={unit} onValueChange={(u) => onUpdateConfig({ unit: u })}>
-              <SelectTrigger className="w-32 bg-muted" aria-label={tf("delayUnit")}><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-32 bg-muted" aria-label={tf("delayUnit")}><SelectValue>{(v: string) => tf(`unit_${v}`)}</SelectValue></SelectTrigger>
               <SelectContent>{UNITS.map((u) => <SelectItem key={u} value={u}>{tf(`unit_${u}`)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
             <label htmlFor={id("amount-field")} className={label}>{t("fromField")}</label>
             <Select value={amountField || NONE} onValueChange={(v) => onUpdateConfig({ amount_field_id: v === NONE ? undefined : v })}>
-              <SelectTrigger id={id("amount-field")} className="bg-muted"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={id("amount-field")} className="bg-muted"><SelectValue>{(v: string) => fieldName(v, tf("none"))}</SelectValue></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>{tf("none")}</SelectItem>
                 {fields.map((f) => <SelectItem key={f.id} value={f.id}>{f.field_name}</SelectItem>)}
@@ -140,7 +142,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
           <div>
             <label htmlFor={id("date-field")} className={label}>{t("dynamicDate")}</label>
             <Select value={dateField || NONE} onValueChange={(v) => onUpdateConfig(v === NONE ? { date_field_id: undefined } : { date_field_id: v, date: undefined })}>
-              <SelectTrigger id={id("date-field")} className="bg-muted"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={id("date-field")} className="bg-muted"><SelectValue>{(v: string) => fieldName(v, t("specificDate"))}</SelectValue></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>{t("specificDate")}</SelectItem>
                 {fields.map((f) => <SelectItem key={f.id} value={f.id}>{f.field_name}</SelectItem>)}
@@ -201,7 +203,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
             <div>
               <label htmlFor={id("tz")} className={label}>{t("timezone")}</label>
               <Select value={typeof cfg.timezone === "string" && cfg.timezone ? cfg.timezone : NONE} onValueChange={(v) => onUpdateConfig({ timezone: v === NONE ? undefined : v })}>
-                <SelectTrigger id={id("tz")} className="bg-muted"><SelectValue /></SelectTrigger>
+                <SelectTrigger id={id("tz")} className="bg-muted"><SelectValue>{(v: string) => (v === NONE ? tf("none") : v)}</SelectValue></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>{tf("none")}</SelectItem>
                   {listTimeZones(typeof cfg.timezone === "string" ? cfg.timezone : undefined).map((zone) => <SelectItem key={zone} value={zone}>{zone}</SelectItem>)}

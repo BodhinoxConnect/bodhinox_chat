@@ -90,7 +90,7 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
     <>
       <NodeFields {...props} />
       {/* A private reply takes no typing delay (its form has its own reply timeout); a smart delay is the wait itself. */}
-      {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && (
+      {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && props.node.node_type !== "end" && (
         <TimingFields node={props.node} allNodes={props.allNodes} onUpdateConfig={props.onUpdateConfig} t={t} />
       )}
     </>

@@ -816,9 +816,11 @@ export function summarizeNode(
     case 'set_tag': {
       const mode = cfg.mode === 'remove' ? (t ? t('modeRemove') : 'Remove') : (t ? t('modeAdd') : 'Add');
       const tagId = typeof cfg.tag_id === 'string' ? cfg.tag_id : '';
-      // The tag's name when the caller knows it; otherwise a short prefix of the id, so two tag
-      // steps can still be told apart.
-      const tagLabel = tagNames?.get(tagId) ?? `${tagId.slice(0, 8)}…`;
+      // The tag's name when the caller knows it. On screen, until the names load (or for a tag
+      // since deleted), just "Add tag": never the raw id. Without translations, a short id prefix.
+      const known = tagNames?.get(tagId);
+      if (tagId && t && !known) return t('tagUnnamed', { mode });
+      const tagLabel = known ?? `${tagId.slice(0, 8)}…`;
       return tagId
         ? t ? t('tagPicked', { mode, tag: tagLabel }) : `${mode} tag ${tagLabel}`
         : t ? t('tagNone', { mode }) : `${mode} tag (none picked)`;
@@ -846,7 +848,8 @@ export function summarizeNode(
       const amount = typeof cfg.amount === 'number' ? cfg.amount : 0;
       const unit = typeof cfg.unit === 'string' ? cfg.unit : 'minutes';
       if (!amount) return typeof cfg.amount_field_id === 'string' && cfg.amount_field_id ? (t ? t('delayField') : 'Waits for a field value') : null;
-      return t ? t('delayFor', { amount, unit: t(`unit_${unit}`) }) : `Wait ${amount} ${unit}`;
+      // The unit follows the number ("1 hour", "2 hours"): the message picks the word by plural rules.
+      return t ? t('delayFor', { amount, unit }) : `Wait ${amount} ${amount === 1 ? unit.replace(/s$/, '') : unit}`;
     }
     case 'google_sheets': {
       const op = typeof cfg.op === 'string' ? cfg.op : 'insert_row';
