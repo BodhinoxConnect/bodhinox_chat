@@ -82,8 +82,16 @@ describe('annotations', () => {
 
 describe('actions, ratings, drafts and subjects', () => {
   it('parses member actions, a hand-off topic included', () => {
-    expect(parseMemberAction({ action: 'handoff' })).toEqual({ action: 'handoff', topic: null });
-    expect(parseMemberAction({ action: 'handoff', topic: 'billing' })).toEqual({ action: 'handoff', topic: 'billing' });
+    const noPage = { path: null, viewport: null };
+    expect(parseMemberAction({ action: 'handoff' })).toEqual({ action: 'handoff', topic: null, page: noPage });
+    expect(parseMemberAction({ action: 'handoff', topic: 'billing' })).toEqual({ action: 'handoff', topic: 'billing', page: noPage });
+    // The page path keeps no query or hash (they may hold customer data); a bad viewport is dropped.
+    expect(parseMemberAction({ action: 'handoff', page: { path: '/inbox?c=1#x', viewport: '1440x900' } }))
+      .toEqual({ action: 'handoff', topic: null, page: { path: '/inbox', viewport: '1440x900' } });
+    expect(parseMemberAction({ action: 'handoff', page: { path: 'https://evil.test/x', viewport: '<b>' } }))
+      .toEqual({ action: 'handoff', topic: null, page: noPage });
+    expect(parseMemberAction({ action: 'handoff', page: { path: '/x', ua: 'raw' } })).toBeNull();
+    expect(parseMemberAction({ action: 'seen', page: {} })).toBeNull();
     expect(parseMemberAction({ action: 'handoff', topic: 'refund' })).toBeNull();
     expect(parseMemberAction({ action: 'seen' })).toEqual({ action: 'seen' });
     expect(parseMemberAction({ action: 'resolve' })).toEqual({ action: 'resolve' });

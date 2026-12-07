@@ -20,6 +20,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { SUPPORT_FILE_LIMITS } from './file-sniff';
 import { helpArticle } from './help';
+import { messageCreatedData, queueLinkEvent, ticketCreatedData, type HandoffContext } from './link/outbox';
 import {
   subjectOf, type CsatInput, type KhagaNotice, type MemberMessageInput, type SupportAnnotation, type SupportAuthor,
   type SupportStatus, type SupportTicketStatus, type SupportTopic,
@@ -332,6 +333,12 @@ export async function addSupportMessage(ctx: SupportCtx, id: string, input: Memb
       ON CONFLICT (conversation_id, client_ref) WHERE client_ref IS NOT NULL DO NOTHING RETURNING id::text`;
     if (!message) return { status: c.status, duplicate: true };
     await attachDrafts(tx, ctx, id, message.id, input, annotations);
+    // Once handed off, the support app gets the message in the same transaction (it reopens a pending or
+    // solved ticket there, or opens a follow-up after a closed one).
+    if (c.handed_off_at) {
+      const data = await messageCreatedData(tx, ctx.accountId, id, message.id);
+      if (data) await queueLinkEvent(tx, ctx.accountId, id, 'message.created', data);
+    }
     // A resolved thread opens again: with the team when it was handed off, else with Khaga.
     const status: SupportStatus = c.status !== 'resolved' ? c.status : c.handed_off_at ? 'open' : 'bot';
     await tx.$executeRaw`UPDATE support_conversations SET status = ${status}, resolved_at = NULL, last_author = 'member',
@@ -364,10 +371,12 @@ export const HANDED_OFF_BODY = 'I have passed this conversation to the Bodhinox 
  * except a topic the member had not chosen yet). Works from any state, including a thread whose
  * Khaga answer never arrived (the request died after the member's message committed).
  */
-export async function handOffSupportConversation(ctx: SupportCtx, id: string, topic: SupportTopic | null = null): Promise<{ changed: boolean }> {
+export async function handOffSupportConversation(ctx: SupportCtx, id: string, topic: SupportTopic | null = null,
+  context: HandoffContext | null = null): Promise<{ changed: boolean }> {
   return withTenant(tenant(ctx), async (tx) => {
-    const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null; topic: SupportTopic | null }[]>`
-      SELECT user_id::text, status, handed_off_at, topic FROM support_conversations
+    const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null; topic: SupportTopic | null;
+      subject: string }[]>`
+      SELECT user_id::text, status, handed_off_at, topic, subject FROM support_conversations
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
@@ -382,6 +391,14 @@ export async function handOffSupportConversation(ctx: SupportCtx, id: string, to
     await tx.$executeRaw`UPDATE support_conversations SET status = 'open', resolved_at = NULL, topic = COALESCE(${topic}, topic),
       handed_off_at = COALESCE(handed_off_at, now()), last_author = 'member', last_message_at = now(), member_seen_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid`;
+    // The support app learns of it in the same transaction: the first hand-off opens a ticket (with the
+    // Khaga transcript); a later one reopens it (or starts a follow-up after a closed ticket).
+    if (!c.handed_off_at) {
+      await queueLinkEvent(tx, ctx.accountId, id, 'ticket.created',
+        await ticketCreatedData(tx, ctx, { id, subject: c.subject, topic: topic ?? c.topic }, context));
+    } else {
+      await queueLinkEvent(tx, ctx.accountId, id, 'conversation.reopened', {});
+    }
     return { changed: true };
   });
 }
@@ -389,14 +406,16 @@ export async function handOffSupportConversation(ctx: SupportCtx, id: string, to
 /** The author marks their own thread resolved. */
 export async function resolveSupportConversation(ctx: SupportCtx, id: string): Promise<void> {
   await withTenant(tenant(ctx), async (tx) => {
-    const [c] = await tx.$queryRaw<{ user_id: string }[]>`SELECT user_id::text
+    const [c] = await tx.$queryRaw<{ user_id: string; handed_off_at: Date | null }[]>`SELECT user_id::text, handed_off_at
       FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
     // A thread Khaga alone answered is simply closed; it never reaches the support team.
-    await tx.$executeRaw`UPDATE support_conversations SET status = 'resolved', resolved_at = now()
+    const changed = await tx.$executeRaw`UPDATE support_conversations SET status = 'resolved', resolved_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid
       AND status <> 'resolved'`;
+    // A handed-off ticket is set Solved in the support app (which does not echo it back).
+    if (changed && c.handed_off_at) await queueLinkEvent(tx, ctx.accountId, id, 'conversation.resolved', {});
   });
 }
 
@@ -420,7 +439,8 @@ export async function markSupportSeen(ctx: SupportCtx, id: string): Promise<void
 export async function rateSupportConversation(ctx: SupportCtx, id: string, input: CsatInput): Promise<void> {
   await withTenant(tenant(ctx), async (tx) => {
     const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null;
-      ticket_status: SupportTicketStatus | null; csat: string | null }[]>`SELECT user_id::text, status, handed_off_at, ticket_status, csat
+      ticket_status: SupportTicketStatus | null; csat: string | null; ticket_key: string | null }[]>`SELECT user_id::text, status,
+      handed_off_at, ticket_status, csat, ticket_key
       FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
@@ -429,5 +449,8 @@ export async function rateSupportConversation(ctx: SupportCtx, id: string, input
     if (c.csat) throw new SupportError('csat_exists');
     await tx.$executeRaw`UPDATE support_conversations SET csat = ${input.rating}, csat_comment = ${input.comment}, csat_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid`;
+    await queueLinkEvent(tx, ctx.accountId, id, 'csat.submitted', {
+      ...(c.ticket_key ? { ticket_key: c.ticket_key } : {}), rating: input.rating, ...(input.comment ? { comment: input.comment } : {}),
+    });
   });
 }
