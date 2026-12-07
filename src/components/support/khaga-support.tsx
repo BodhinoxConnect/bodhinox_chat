@@ -248,7 +248,7 @@ export function KhagaSupport() {
       {/* The 3D Khaga orb in the bottom-right corner (khaga-sun-3d.tsx, studio.css .khaga-orb): it floats,
           glows and blinks, and its eyes become a chevron while the panel is open. Its x hides it. */}
       {!orbHidden && !annotating && (
-        <div {...{ [OWN]: "" }} className={cn("group/orb fixed z-[51]", open && "max-lg:hidden")} style={{ right: ORB.gap, bottom: ORB.gap }}>
+        <div {...{ [OWN]: "" }} className={cn("khaga-orb-dock group/orb fixed z-[51]", open && "max-lg:hidden")} style={{ right: ORB.gap, bottom: ORB.gap }}>
           <button
             type="button"
             aria-label={unread ? t("openUnread", { count: unread }) : t("open")}

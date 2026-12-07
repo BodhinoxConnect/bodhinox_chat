@@ -43,7 +43,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-main:has(> .studio-inbox), .studio-main:has(> .studio-fill) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 /* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
 .studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
-.studio-main > :not(.studio-inbox):not(.studio-fill) { margin-inline: auto; max-width: 1440px; }
+/* Pages are capped at 1440px and centred; full-screen overlays (fixed, e.g. the automation editor) are left edge to edge. */
+.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed) { margin-inline: auto; max-width: 1440px; }
 /* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
    keep it the page's width so it scrolls inside itself. */
 /* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */
@@ -299,3 +300,5 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
   .khaga-orb, .khaga-orb-glow, .khaga-sun-petals, .khaga-sun-eyes, .khaga-orb:hover .khaga-sun-eyes,
   .khaga-sun, .khaga-orb-shadow, .khaga-sun-pulse, .khaga-sun-sweep, .khaga-sun-led { animation: none; }
 }
+/* A full-screen overlay (the automation editor) makes the page behind it inert: the orb steps aside with it. */
+.khaga-orb-dock:is([inert], [inert] *) { display: none; }
