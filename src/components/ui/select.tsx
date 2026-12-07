@@ -83,6 +83,7 @@ function SelectTrigger({
   )
 }
 
+/** The popup is as wide as its longest item (never narrower than the field), so no option is cut off. */
 function SelectContent({
   className,
   children,
@@ -110,7 +111,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 w-(--anchor-width) min-w-36", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
+          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))]", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
           {...props}
         >
           <SelectScrollUpButton />
@@ -150,7 +151,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 whitespace-nowrap">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

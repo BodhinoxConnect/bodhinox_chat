@@ -3222,7 +3222,10 @@
       "uploadFailed": "Falha no envio.",
       "testNumbersLabel": "Números de teste (só rascunho)",
       "testNumbersHelp": "Enquanto este fluxo for rascunho, ele só roda para estes números (até 3, com código do país). Ative-o para publicá-lo para todos.",
-      "stopTesting": "Parar de testar"
+      "stopTesting": "Parar de testar",
+      "helpReprompt": "Envia o menu de novo e espera uma escolha.",
+      "helpHandoff": "Passa a conversa para sua equipe na caixa de entrada.",
+      "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam."
     },
     "list": {
       "title": "Fluxos",
@@ -3710,7 +3713,8 @@
         "unit_days": "dias",
         "endHere": "Escolha o que acontece depois",
         "newMessage": "Nova mensagem",
-        "newQuestion": "Fazer uma pergunta"
+        "newQuestion": "Fazer uma pergunta",
+        "exhaustedDefault": "Usar a configuração do fluxo"
       },
       "categories": {
         "messaging": "Mensagens",

@@ -3222,7 +3222,10 @@
       "uploadFailed": "Upload failed.",
       "testNumbersLabel": "Test numbers (draft only)",
       "testNumbersHelp": "While this flow is a draft it runs only for these numbers (up to 3, with country code). Activate it to go live for everyone.",
-      "stopTesting": "Stop testing"
+      "stopTesting": "Stop testing",
+      "helpReprompt": "Sends the menu again and waits for a choice.",
+      "helpHandoff": "Moves the chat to your team in the inbox.",
+      "helpIgnore": "Lets the message through, so other automations or your team can answer it."
     },
     "list": {
       "title": "Flows",
@@ -3710,7 +3713,8 @@
         "unit_days": "days",
         "endHere": "Choose what happens next",
         "newMessage": "New message",
-        "newQuestion": "Ask a question"
+        "newQuestion": "Ask a question",
+        "exhaustedDefault": "Use the flow's setting"
       },
       "categories": {
         "messaging": "Messaging",

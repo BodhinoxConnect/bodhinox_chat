@@ -23,6 +23,18 @@ import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type Pre
 import { useFlowEditor } from './flow-editor-state';
 import { PHONE_SKIN, PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-frame';
 
+const VAR_PLACEHOLDER = /\{\{\s*vars\.([a-z0-9_]+)\s*(?:\|([^}]*))?\}\}/gi;
+
+/**
+ * The Preview fills in the answers the tester gave ("Thanks, Asha!"). A saved answer it has not
+ * collected yet shows its fallback, else stays as written; contact and workspace values stay as written.
+ */
+const PREVIEW_OPTIONS = {
+  interpolate: (text: string, vars: Readonly<Record<string, string>>) =>
+    text.replace(VAR_PLACEHOLDER, (whole, key: string, fallback?: string) =>
+      Object.hasOwn(vars, key) && vars[key] !== '' ? vars[key] : fallback !== undefined ? fallback.trim() : whole),
+};
+
 /**
  * `floating`: over the canvas, left of its tools. Otherwise (the Simple
  * builder, whose settings must stay usable) a column beside the view.
@@ -41,13 +53,13 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   );
   // Opened from a card's eye: start at that step while it exists; Restart goes back to it.
   const from = startAt && state.nodes.some((n) => n.node_key === startAt) ? startAt : state.entry_node_id;
-  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from));
+  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from, PREVIEW_OPTIONS));
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
-    setRun(startPreview(state.nodes, from));
+    setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
   }
-  const restart = () => setRun(startPreview(state.nodes, from));
+  const restart = () => setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
 
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);

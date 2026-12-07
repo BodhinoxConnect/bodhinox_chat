@@ -264,6 +264,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
               currentKey={key}
               onChange={(v) => onUpdateConfig({ exhausted_next: v })}
               label={t("exhaustedLabel")}
+              emptyLabel={t("exhaustedDefault")}
             />
             <p className={help}>{t("exhaustedHelp")}</p>
           </>

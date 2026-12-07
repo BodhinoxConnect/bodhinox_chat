@@ -3222,7 +3222,10 @@
       "uploadFailed": "업로드에 실패했습니다.",
       "testNumbersLabel": "테스트 번호(초안 전용)",
       "testNumbersHelp": "이 플로우가 초안인 동안에는 이 번호(국가 코드 포함 최대 3개)에서만 실행됩니다. 모두에게 공개하려면 활성화하세요.",
-      "stopTesting": "테스트 중지"
+      "stopTesting": "테스트 중지",
+      "helpReprompt": "메뉴를 다시 보내고 선택을 기다립니다.",
+      "helpHandoff": "대화를 받은편지함의 팀에게 넘깁니다.",
+      "helpIgnore": "메시지를 넘겨 다른 자동화나 팀이 답하게 합니다."
     },
     "list": {
       "title": "플로우",
@@ -3710,7 +3713,8 @@
         "unit_days": "일",
         "endHere": "다음에 할 일 선택",
         "newMessage": "새 메시지",
-        "newQuestion": "질문하기"
+        "newQuestion": "질문하기",
+        "exhaustedDefault": "플로우 설정 사용"
       },
       "categories": {
         "messaging": "메시징",

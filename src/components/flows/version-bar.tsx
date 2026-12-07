@@ -294,9 +294,11 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}>
+        {/* A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button. */}
+        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
+          variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
-          {status === 'paused' ? t('resume') : live ? t('publishNew') : t('publish')}
+          {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
         </Button>
         {/* ⋮: the header's actions, then versions, revert, pause and archive, then delete. */}
         <DropdownMenu>

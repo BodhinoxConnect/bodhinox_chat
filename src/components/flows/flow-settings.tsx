@@ -31,6 +31,8 @@ import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from "./forms/node-config-form";
 
 const label = "mb-1 block text-xs text-muted-foreground";
 const help = "mt-1 text-[11px] text-muted-foreground";
+/** Help for the off-script reply option picked (AI uses the general help). */
+const FALLBACK_HELP: Partial<Record<string, "helpReprompt" | "helpHandoff" | "helpIgnore">> = { reprompt: "helpReprompt", handoff: "helpHandoff", ignore: "helpIgnore" };
 
 /**
  * Shows `next` at once, saves it, and puts `previous` back if the save
@@ -145,7 +147,8 @@ export function FlowSettings() {
               { value: "ai", label: t("ai") },
             ]} />
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">{t("help")}</p>
+        {/* The help describes the option picked. */}
+        <p className="mt-1 text-xs text-muted-foreground">{FALLBACK_HELP[resolveFallbackPolicy(policy).on_unknown_reply] ? t(FALLBACK_HELP[resolveFallbackPolicy(policy).on_unknown_reply]!) : t("help")}</p>
       </div>
 
       <div>

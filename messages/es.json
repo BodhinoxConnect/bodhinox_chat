@@ -3222,7 +3222,10 @@
       "uploadFailed": "Error al subir.",
       "testNumbersLabel": "Números de prueba (solo borrador)",
       "testNumbersHelp": "Mientras este flujo sea borrador, solo se ejecuta para estos números (hasta 3, con código de país). Actívalo para publicarlo para todos.",
-      "stopTesting": "Dejar de probar"
+      "stopTesting": "Dejar de probar",
+      "helpReprompt": "Vuelve a enviar el menú y espera una elección.",
+      "helpHandoff": "Pasa el chat a tu equipo en la bandeja de entrada.",
+      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan."
     },
     "list": {
       "title": "Flujos",
@@ -3710,7 +3713,8 @@
         "unit_days": "días",
         "endHere": "Elige qué pasa después",
         "newMessage": "Mensaje nuevo",
-        "newQuestion": "Hacer una pregunta"
+        "newQuestion": "Hacer una pregunta",
+        "exhaustedDefault": "Usar el ajuste del flujo"
       },
       "categories": {
         "messaging": "Mensajería",

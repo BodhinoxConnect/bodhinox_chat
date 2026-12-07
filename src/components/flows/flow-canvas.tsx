@@ -107,6 +107,7 @@ import {
   NodeIconChip,
   nodeColors,
   summarizeNode,
+  friendlyPlaceholders,
   type BuilderNode,
   type NodeType,
 } from './shared';
@@ -237,7 +238,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   // send_list) render slot rows inline so each handle visually sits
   // next to the slot it represents.
   const isMultiSlot = slots.length > 1 || node.node_type === 'send_buttons' || node.node_type === 'send_list';
-  const body = typeof node.config.text === 'string' ? node.config.text : typeof node.config.prompt_text === 'string' ? node.config.prompt_text : summary;
+  const body = typeof node.config.text === 'string' ? friendlyPlaceholders(node.config.text) : typeof node.config.prompt_text === 'string' ? friendlyPlaceholders(node.config.prompt_text) : summary;
   return (
     <div
       style={

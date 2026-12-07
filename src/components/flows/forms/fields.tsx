@@ -273,7 +273,7 @@ export function NodeKeySelect({
         {/* Named, not the raw "__none__" sentinel or a step key. */}
         <SelectValue placeholder={empty}>{current ? name(current) : value ?? empty}</SelectValue>
       </SelectTrigger>
-      <SelectContent className="max-w-[min(24rem,var(--available-width))]">
+      <SelectContent>
         {quick.map((q) => (
           <SelectItem key={q.value} value={q.value}>
             <span className="inline-flex items-center gap-1.5 font-medium text-primary"><Plus className="h-3 w-3" />{t(q.key)}</span>
