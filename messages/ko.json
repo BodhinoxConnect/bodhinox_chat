@@ -21955,6 +21955,15 @@
     "button": "지원",
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
     "close": "닫기",
+    "mood": {
+      "label": "Khaga의 기분",
+      "hint": "클릭해 Khaga의 기분 바꾸기 · 오른쪽 클릭으로 지원 닫기",
+      "happy": "행복",
+      "angry": "화남",
+      "funny": "장난",
+      "lovely": "사랑",
+      "shining": "반짝"
+    },
     "tabsLabel": "Khaga 지원",
     "tabs": {
       "home": "홈",

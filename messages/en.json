@@ -21955,6 +21955,15 @@
     "button": "Support",
     "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
     "close": "Close",
+    "mood": {
+      "label": "Khaga's mood",
+      "hint": "Click to change Khaga's mood · right-click to close Support",
+      "happy": "Happy",
+      "angry": "Angry",
+      "funny": "Funny",
+      "lovely": "Lovely",
+      "shining": "Shining"
+    },
     "tabsLabel": "Khaga Support",
     "tabs": {
       "home": "Home",

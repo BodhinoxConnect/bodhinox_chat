@@ -21955,6 +21955,15 @@
     "button": "Soporte",
     "openUnread": "{count, plural, one {Soporte Khaga, # respuesta nueva} other {Soporte Khaga, # respuestas nuevas}}",
     "close": "Cerrar",
+    "mood": {
+      "label": "El ánimo de Khaga",
+      "hint": "Haz clic para cambiar el ánimo de Khaga · clic derecho para cerrar Soporte",
+      "happy": "Feliz",
+      "angry": "Enfadado",
+      "funny": "Gracioso",
+      "lovely": "Cariñoso",
+      "shining": "Radiante"
+    },
     "tabsLabel": "Soporte Khaga",
     "tabs": {
       "home": "Inicio",

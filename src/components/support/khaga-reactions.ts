@@ -22,7 +22,6 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
     const el = button.current;
     if (!active || !el || prefersReducedMotion()) return;
     const body = el.querySelector<HTMLElement>(".khaga-orb");
-    const eyes = el.querySelector<SVGElement>(".khaga-sun-eyes");
     const petals = el.querySelector<SVGElement>(".khaga-sun-petals");
     if (!body) return;
 
@@ -84,11 +83,12 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       body.style.transform =
         `perspective(240px) translate(${s.x.x.toFixed(2)}px, ${s.y.x.toFixed(2)}px) ` +
         `rotateX(${s.rx.x.toFixed(2)}deg) rotateY(${s.ry.x.toFixed(2)}deg) scale(${s.scale.x.toFixed(3)})`;
-      if (eyes) {
-        // Separate translate and scale properties, so they add to the blink (a transform animation).
-        eyes.style.translate = `${s.lookX.x.toFixed(2)}px ${s.lookY.x.toFixed(2)}px`;
-        eyes.style.scale = `${s.eyeW.x.toFixed(3)} ${s.eyeH.x.toFixed(3)}`;
-      }
+      // Looked up each frame: picking a mood swaps his face. Separate translate and scale properties, so
+      // they add to the blink (a transform animation); the brows and mouth (.khaga-sun-look) follow too.
+      const look = `${s.lookX.x.toFixed(2)}px ${s.lookY.x.toFixed(2)}px`;
+      for (const f of el.querySelectorAll<SVGElement>(".khaga-sun-eyes, .khaga-sun-look")) f.style.translate = look;
+      const eyes = el.querySelector<SVGElement>(".khaga-sun-eyes");
+      if (eyes) eyes.style.scale = `${s.eyeW.x.toFixed(3)} ${s.eyeH.x.toFixed(3)}`;
       const turn = petals?.getAnimations()[0];
       if (turn) turn.playbackRate = Math.max(0.2, s.spin.x);
       // Keep going while anything moves, or while he is in flight (he reacts once he lands).
@@ -112,7 +112,7 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       el.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
       body.style.transform = "";
-      if (eyes) { eyes.style.translate = ""; eyes.style.scale = ""; }
+      for (const f of el.querySelectorAll<SVGElement>(".khaga-sun-eyes, .khaga-sun-look")) { f.style.translate = ""; f.style.scale = ""; }
       const turn = petals?.getAnimations()[0];
       if (turn) turn.playbackRate = 1;
     };
