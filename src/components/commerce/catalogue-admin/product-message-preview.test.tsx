@@ -41,6 +41,6 @@ describe('ProductMessagePreview', () => {
   it('shows a price range across variants and no was-price', () => {
     const html = render({ ...emptyForm(), name: 'Tee', rows: [{ ...freshRow({}), price: '199', compareAt: '999' }, { ...freshRow({}), price: '499' }] });
     expect(html).toMatch(/₹\s?199(\.00)?\s–\s₹\s?499/);
-    expect(html).not.toContain('<s');
+    expect(html).not.toMatch(/<s[ >]/);
   });
 });
