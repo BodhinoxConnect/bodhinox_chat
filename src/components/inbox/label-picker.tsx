@@ -1,11 +1,13 @@
 'use client';
 
-// Stage 5 (5E): the open conversation's favourite switch and labels, in the
-// inbox contact panel. Labels are applied by hand (no auto-apply rules); agents
-// and above apply and create them, viewers see them. The favourite is personal.
+// Stage 5 (5E): the open conversation's labels, in the inbox contact panel.
+// Only the applied labels show; "Add label" opens the picker of every label.
+// Labels are applied by hand (no auto-apply rules); agents and above apply and
+// create them, viewers see them. The personal favourite sits in the thread's ⋯ menu.
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Star, Trash2 } from 'lucide-react';
+import { Bookmark, Check, Plus, Trash2 } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -44,22 +46,16 @@ interface LabelPickerProps {
 
 export function LabelPicker({ conversationId, folders, canEdit, canDelete }: LabelPickerProps) {
   const t = useTranslations('Inbox.labels');
-  const tf = useTranslations('Inbox.favourites');
+  const tSidebar = useTranslations('Inbox.sidebar');
   const confirm = useConfirm();
+  const [picking, setPicking] = useState(false);
+  const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('blue');
   const [busy, setBusy] = useState(false);
   const applied = folders.context.labelsByConversation?.get(conversationId) ?? new Set<string>();
-  const favourite = folders.favouriteIds.has(conversationId);
   const atLimit = folders.labels.length >= STAGE5_LIMITS.labelsPerWorkspace;
-
-  async function toggleFavourite() {
-    setBusy(true);
-    const ok = await folders.setFavourite(conversationId, !favourite);
-    setBusy(false);
-    if (!ok) toast.error(t('failed'));
-  }
 
   async function toggleLabel(labelId: string) {
     setBusy(true);
@@ -103,65 +99,102 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
     folders.reloadLabels();
   }
 
+  const appliedLabels = folders.labels.filter((label) => applied.has(label.id));
   return (
-    <section className="border-border space-y-3 border-t pt-4" aria-label={t('title')}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">{t('title')}</h3>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-pressed={favourite}
-          disabled={busy}
-          onClick={() => void toggleFavourite()}
-          className="h-7 gap-1 px-2 text-xs"
-        >
-          <Star className={cn('size-3.5', favourite && 'fill-amber-400 text-amber-500')} aria-hidden />
-          {favourite ? tf('remove') : tf('add')}
-        </Button>
-      </div>
-      {folders.labels.length === 0 ? (
-        <p className="text-muted-foreground text-xs">{t('empty')}</p>
-      ) : (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')}>
+      <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+        <PanelIcon icon={Bookmark} tone="amber" />
+        <h3>{t('title')}</h3>
+        {appliedLabels.length > 0 && (
+          <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{appliedLabels.length}</span>
+        )}
+        <span className="flex-1" />
+        {canEdit && (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t('add')}
+            title={t('add')}
+            aria-expanded={picking}
+            onClick={(event) => {
+              event.preventDefault();
+              setOpen(true);
+              setPicking((v) => !v);
+            }}
+            className="text-muted-foreground"
+          >
+            <Plus className="size-4" aria-hidden />
+          </Button>
+        )}
+      </summary>
+      <div className="mt-1 space-y-2">
+      {/* Applied labels only: a chip here always means the label is on. */}
+      {appliedLabels.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5">
-          {folders.labels.map((label) => {
-            const on = applied.has(label.id);
-            return (
-              <li key={label.id} className="flex items-center">
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  disabled={!canEdit || busy}
-                  onClick={() => void toggleLabel(label.id)}
-                  className={cn(
-                    'focus-visible:ring-ring inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2',
-                    on ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted',
-                    !canEdit && 'cursor-default',
-                  )}
-                >
-                  <LabelDot color={label.color} />
-                  <span className="max-w-32 truncate">{label.name}</span>
-                  {on && <Check className="size-3" aria-hidden />}
-                </button>
-                {managing && canDelete && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={t('deleteLabel', { name: label.name })}
-                    title={t('deleteLabel', { name: label.name })}
-                    onClick={() => void deleteLabel(label.id, label.name)}
-                    className="text-muted-foreground hover:text-destructive focus-visible:ring-ring ml-0.5 rounded p-1 outline-none focus-visible:ring-2"
-                  >
-                    <Trash2 className="size-3" aria-hidden />
-                  </button>
-                )}
-              </li>
-            );
-          })}
+          {appliedLabels.map((label) => (
+            <li key={label.id} className="border-primary/40 bg-primary/10 text-foreground inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs">
+              <LabelDot color={label.color} />
+              <span className="max-w-32 truncate">{label.name}</span>
+            </li>
+          ))}
         </ul>
+      ) : (
+        !picking && (
+        <p className="text-muted-foreground text-xs">
+          {tSidebar('emptyLabels')}
+          {canEdit && (
+            <>
+              {' · '}
+              <button type="button" onClick={() => setPicking(true)} className="text-primary font-medium hover:underline">
+                {tSidebar('emptyAdd')}
+              </button>
+            </>
+          )}
+        </p>
+      )
       )}
-      {canEdit && (
-        <div className="space-y-2">
+      {canEdit && picking && (
+        <div className="border-border space-y-2 rounded-xl border p-2">
+          {folders.labels.length === 0 ? (
+            <p className="text-muted-foreground text-xs">{t('empty')}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-1.5">
+              {folders.labels.map((label) => {
+                const on = applied.has(label.id);
+                return (
+                  <li key={label.id} className="flex items-center">
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      disabled={busy}
+                      onClick={() => void toggleLabel(label.id)}
+                      className={cn(
+                        'focus-visible:ring-ring inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2',
+                        on ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted',
+                      )}
+                    >
+                      <LabelDot color={label.color} />
+                      <span className="max-w-32 truncate">{label.name}</span>
+                      {on && <Check className="size-3" aria-hidden />}
+                    </button>
+                    {managing && canDelete && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={t('deleteLabel', { name: label.name })}
+                        title={t('deleteLabel', { name: label.name })}
+                        onClick={() => void deleteLabel(label.id, label.name)}
+                        className="text-muted-foreground hover:text-destructive focus-visible:ring-ring ml-0.5 rounded p-1 outline-none focus-visible:ring-2"
+                      >
+                        <Trash2 className="size-3" aria-hidden />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={managing} onClick={() => setManaging((v) => !v)}>
             {t('manage')}
           </Button>
@@ -204,6 +237,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
           )}
         </div>
       )}
-    </section>
+      </div>
+    </details>
   );
 }

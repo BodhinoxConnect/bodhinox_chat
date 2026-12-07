@@ -14,14 +14,13 @@
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { FileText, Loader2, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
 import { formatMoney } from "@/lib/format/money";
 import { createManualOrder, createQuote, listSellableVariants, type OrderDetail, type SellableVariant } from "./order-api";
@@ -195,110 +194,139 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
   const noProducts = catalogue !== null && known.size === 0;
   const contactOptions = withChosenOption(contacts, chosenContact);
 
+  // Apple-style: small uppercase section labels over inset cards; soft filled fields; the total as
+  // the items card's last row; the payment link as a settings row with a switch; pill buttons.
+  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+  const field = "bg-card ring-border/60 h-9 rounded-xl border-transparent text-[13px] ring-1";
+  const HeadIcon = quote ? FileText : ShoppingCart;
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent size="md" className="w-full gap-0">
-        <SheetHeader>
-          <SheetTitle>{quote ? tQuote("title") : t("title")}</SheetTitle>
-          <SheetDescription>{quote ? tQuote("description") : t("totalHelp")}</SheetDescription>
+        <SheetHeader className="flex-row items-center gap-3 pr-12">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400" aria-hidden>
+            <HeadIcon className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <SheetTitle className="text-[15px] font-semibold">{quote ? tQuote("title") : t("title")}</SheetTitle>
+            <SheetDescription className="text-[12px] leading-4">{quote ? tQuote("description") : t("totalHelp")}</SheetDescription>
+          </div>
         </SheetHeader>
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-        <div className="space-y-4 text-sm">
-          <div className="space-y-1.5">
-            <Label htmlFor="new-order-customer-search">{t("customer")}</Label>
-            <Input id="new-order-customer-search" placeholder={t("customerSearch")} value={search} onChange={(e) => setSearch(e.target.value)} />
-            <OptionSelect fit
-              aria-label={t("customer")}
-              invalid={!!errors.contact}
-              value={contactId}
-              onValueChange={(id) => {
-                setContactId(id);
-                setChosenContact(contactOptions.find((c) => c.id === id) ?? null);
-              }}
-              options={[
-                { value: "", label: t("chooseCustomer") },
-                ...contactOptions.map((c) => ({ value: c.id, label: c.name || c.phone || c.id.slice(0, 8) })),
-              ]}
-            />
-            {errors.contact && <p className="text-xs font-medium text-destructive">{errors.contact}</p>}
-          </div>
-
-          <fieldset className="space-y-2">
-            <legend className="mb-1.5 text-sm font-medium">{t("items")}</legend>
-            {catalogue !== null && (
-              <Input aria-label={t("productSearch")} placeholder={t("productSearch")} value={productSearch} maxLength={100}
-                onChange={(e) => setProductSearch(e.target.value)} />
-            )}
-            {catalogue === null && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            {noProducts && <p className="text-xs text-muted-foreground">{t("noProducts")}</p>}
-            {lines.map((l) => {
-              const v = byId.get(l.variantId);
-              return (
-                <div key={l.key} className="flex flex-wrap items-center gap-2">
-                  <OptionSelect fit
-                    aria-label={t("product")}
-                    className="flex-1 basis-48"
-                    value={l.variantId}
-                    onValueChange={(id) => update(l.key, { variantId: id })}
-                    options={[
-                      ...(v && !catalogue?.variants.some((opt) => opt.id === v.id) ? [{ value: v.id, label: `${v.name} · ${money(v.price_minor)}` }] : []),
-                      ...(catalogue?.variants ?? []).map((opt) => ({ value: opt.id, label: `${opt.name} · ${money(opt.price_minor)}` })),
-                    ]}
-                  />
-                  <Input aria-label={t("qty")} type="number" inputMode="numeric" min={1} max={MAX_QTY} step={1} className="w-20 shrink-0"
-                    value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeItem")} disabled={lines.length === 1}
-                    onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                  {v && (
-                    <p className="basis-full text-xs text-muted-foreground">
-                      {v.available === null ? t("madeToOrder") : t("stock", { count: v.available })} · {v.sku}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-            {!noProducts && catalogue !== null && (
-              <Button type="button" variant="outline" size="sm" onClick={addLine}><Plus className="h-3.5 w-3.5" /> {t("addItem")}</Button>
-            )}
-            {errors.lines && <p className="text-xs font-medium text-destructive">{errors.lines}</p>}
-          </fieldset>
-
-          <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5">
-            <span className="text-muted-foreground">{t("total")}</span>
-            <strong className="tabular-nums" aria-live="polite">{money(total)}</strong>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="new-order-note">{quote ? tQuote("note") : t("note")}</Label>
-            <Textarea id="new-order-note" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-
-          {quote ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="new-quote-hours">{tQuote("expires")}</Label>
-              <OptionSelect fit
-                id="new-quote-hours"
-                value={hours}
-                onValueChange={(v) => setHours(v)}
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 text-sm">
+          <div>
+            <label htmlFor="new-order-customer-search" className={label}>{t("customer")}</label>
+            <div className={cn("bg-muted/60 space-y-1.5 rounded-2xl p-1.5 ring-1", errors.contact ? "ring-destructive/50" : "ring-transparent")}>
+              <div className="relative">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
+                <Input id="new-order-customer-search" placeholder={t("customerSearch")} value={search} onChange={(e) => setSearch(e.target.value)}
+                  className={cn(field, "pl-9")} />
+              </div>
+              <OptionSelect
+                aria-label={t("customer")}
+                invalid={!!errors.contact}
+                value={contactId}
+                className={field}
+                onValueChange={(id) => {
+                  setContactId(id);
+                  setChosenContact(contactOptions.find((c) => c.id === id) ?? null);
+                }}
                 options={[
-                  ...["24", "48", "72", "168"].map((h) => ({ value: h, label: tQuote(`h${h}`) })),
+                  { value: "", label: t("chooseCustomer") },
+                  ...contactOptions.map((c) => ({ value: c.id, label: c.name || c.phone || c.id.slice(0, 8) })),
                 ]}
               />
             </div>
+            {errors.contact && <p className="text-destructive px-1 pt-1 text-[12px] font-medium">{errors.contact}</p>}
+          </div>
+
+          <fieldset>
+            <legend className={label}>{t("items")}</legend>
+            <div className={cn("bg-muted/60 space-y-1.5 rounded-2xl p-1.5 ring-1", errors.lines ? "ring-destructive/50" : "ring-transparent")}>
+              {catalogue !== null && (
+                <div className="relative">
+                  <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
+                  <Input aria-label={t("productSearch")} placeholder={t("productSearch")} value={productSearch} maxLength={100}
+                    onChange={(e) => setProductSearch(e.target.value)} className={cn(field, "pl-9")} />
+                </div>
+              )}
+              {catalogue === null && <div className="flex justify-center py-3"><Loader2 className="text-muted-foreground size-4 animate-spin" /></div>}
+              {noProducts && <p className="text-muted-foreground px-2 py-2 text-[12px]">{t("noProducts")}</p>}
+              {lines.map((l) => {
+                const v = byId.get(l.variantId);
+                return (
+                  <div key={l.key} data-order-line className="bg-card ring-border/60 space-y-1 rounded-xl p-1.5 ring-1">
+                    <div className="flex items-center gap-1.5">
+                      <OptionSelect
+                        aria-label={t("product")}
+                        className="bg-muted/60 h-9 min-w-0 flex-1 rounded-lg border-transparent text-[13px]"
+                        value={l.variantId}
+                        onValueChange={(id) => update(l.key, { variantId: id })}
+                        options={[
+                          ...(v && !catalogue?.variants.some((opt) => opt.id === v.id) ? [{ value: v.id, label: `${v.name} · ${money(v.price_minor)}` }] : []),
+                          ...(catalogue?.variants ?? []).map((opt) => ({ value: opt.id, label: `${opt.name} · ${money(opt.price_minor)}` })),
+                        ]}
+                      />
+                      <Input aria-label={t("qty")} type="number" inputMode="numeric" min={1} max={MAX_QTY} step={1}
+                        className="bg-muted/60 h-9 w-16 shrink-0 rounded-lg border-transparent text-center text-[13px] tabular-nums"
+                        value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
+                      <button type="button" aria-label={t("removeItem")} disabled={lines.length === 1}
+                        onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}
+                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 grid size-8 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-30 disabled:hover:bg-transparent">
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    {v && (
+                      <p className="text-muted-foreground px-1.5 text-[11px]">
+                        {v.available === null ? t("madeToOrder") : t("stock", { count: v.available })} · {v.sku}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              {!noProducts && catalogue !== null && (
+                <button type="button" onClick={addLine}
+                  className="text-primary hover:bg-primary/10 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors">
+                  <Plus className="size-3.5" aria-hidden /> {t("addItem")}
+                </button>
+              )}
+              <div className="border-border/70 flex items-baseline justify-between border-t px-2 pt-2 pb-1">
+                <span className="text-muted-foreground text-[13px]">{t("total")}</span>
+                <strong className="text-[18px] font-semibold tracking-tight tabular-nums" aria-live="polite">{money(total)}</strong>
+              </div>
+            </div>
+            {errors.lines && <p className="text-destructive px-1 pt-1 text-[12px] font-medium">{errors.lines}</p>}
+          </fieldset>
+
+          <div>
+            <label htmlFor="new-order-note" className={label}>{quote ? tQuote("note") : t("note")}</label>
+            <textarea id="new-order-note" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)}
+              className="bg-muted/60 focus:ring-primary/35 field-sizing-content max-h-40 min-h-16 w-full resize-none rounded-2xl px-3 py-2.5 text-[13px] leading-5 ring-1 ring-transparent outline-none transition-shadow" />
+          </div>
+
+          {quote ? (
+            <div>
+              <span id="new-quote-hours" className={label}>{tQuote("expires")}</span>
+              <div role="radiogroup" aria-labelledby="new-quote-hours" className="bg-muted grid grid-cols-4 gap-0.5 rounded-xl p-1">
+                {["24", "48", "72", "168"].map((h) => (
+                  <button key={h} type="button" role="radio" aria-checked={hours === h} onClick={() => setHours(h)}
+                    className={cn("h-8 min-w-0 truncate rounded-lg px-1.5 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      hours === h ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                    {tQuote(`h${h}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : (
-            <label className="flex items-center gap-2">
-              <Checkbox checked={sendLink} onCheckedChange={(v) => setSendLink(v === true)} />
-              <span>{t("sendLink")}</span>
+            <label className="bg-muted/60 flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-4 py-2.5">
+              <span className="min-w-0 flex-1 text-[13px] font-medium">{t("sendLink")}</span>
+              <Switch checked={sendLink} onCheckedChange={(v) => setSendLink(v === true)} />
             </label>
           )}
         </div>
-        </div>
-        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{tOrders("cancel")}</Button>
-          <Button disabled={busy || noProducts || catalogue === null || !requestId} onClick={() => void submit()}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} {quote ? tQuote("send") : t("create")}
+        <SheetFooter className="border-border/70 flex-row justify-end gap-2 border-t">
+          <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>{tOrders("cancel")}</Button>
+          <Button className="rounded-full" disabled={busy || noProducts || catalogue === null || !requestId} onClick={() => void submit()}>
+            {busy && <Loader2 className="size-4 animate-spin" />} {quote ? tQuote("send") : t("create")}
           </Button>
         </SheetFooter>
       </SheetContent>
