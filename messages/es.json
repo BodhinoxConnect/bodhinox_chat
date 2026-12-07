@@ -19426,7 +19426,11 @@
       "linkN": "Enlace {n}",
       "removeLink": "Quitar enlace {n}",
       "addLink": "Añadir otro enlace",
-      "beforeReward": "Antes de la recompensa"
+      "beforeReward": "Antes de la recompensa",
+      "editNote": "Al guardar se crea un borrador nuevo con estas respuestas. «{name}» se queda como está.",
+      "openEditor": "Abrir editor completo",
+      "saveAsNew": "Guardar como borrador nuevo",
+      "savedAsNew": "Guardado como borrador nuevo. Actívalo desde Automatizaciones cuando quieras."
     },
     "live": {
       "title": "Comentarios en directo",

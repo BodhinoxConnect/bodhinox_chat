@@ -429,7 +429,13 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   }
 
   function openItem(item: AutomationItem) {
-    if (item.kind === "flow") router.push(editorPath(item.id, sectionOf(item)));
+    // An Instagram comment or story-reply flow may have a guided setup's shape: the setup reads it and
+    // shows its answers, or sends anything it can't show on to the flow builder (quick-automations ?edit=).
+    const guided = item.kind === "flow" && canCreate && item.channel === "instagram" && !!item.flow &&
+      (item.flow.trigger_type === "ig_comment" || item.flow.trigger_type === "ig_story_reply") &&
+      !(Array.isArray(item.flow.extra_triggers) && item.flow.extra_triggers.length);
+    if (guided) router.push(`${channelPath("instagram", "quickAutomations")}?edit=${encodeURIComponent(item.id)}`);
+    else if (item.kind === "flow") router.push(editorPath(item.id, sectionOf(item)));
     else if (item.kind === "rule") router.push(channelPath(sectionOf(item), "automations", item.id));
     else router.push(sequencePath(item.channel, item.id));
   }

@@ -19426,7 +19426,11 @@
       "linkN": "Link {n}",
       "removeLink": "Remove link {n}",
       "addLink": "Add another link",
-      "beforeReward": "Before the reward"
+      "beforeReward": "Before the reward",
+      "editNote": "Saving makes a new draft with these answers. “{name}” stays as it is.",
+      "openEditor": "Open full editor",
+      "saveAsNew": "Save as new draft",
+      "savedAsNew": "Saved as a new draft. Turn it on from Automations when ready."
     },
     "live": {
       "title": "Live comments",

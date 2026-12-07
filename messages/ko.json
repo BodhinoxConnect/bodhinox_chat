@@ -19426,7 +19426,11 @@
       "linkN": "링크 {n}",
       "removeLink": "링크 {n} 삭제",
       "addLink": "링크 추가",
-      "beforeReward": "보상 전에"
+      "beforeReward": "보상 전에",
+      "editNote": "저장하면 이 답변으로 새 초안이 만들어집니다. “{name}”은(는) 그대로 남습니다.",
+      "openEditor": "전체 편집기 열기",
+      "saveAsNew": "새 초안으로 저장",
+      "savedAsNew": "새 초안으로 저장했습니다. 준비되면 자동화에서 켜세요."
     },
     "live": {
       "title": "라이브 댓글",

@@ -26,7 +26,7 @@
 // preview side by side from lg up, stacked (preview under the form) on phones.
 
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
@@ -54,7 +54,8 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { InstagramMedia } from '@/lib/instagram/graph';
 import {
-  formFieldFor, keywordList, previewHandle, wizardBody, wizardFormProblem, type CommentChoices, type FieldProblem, type LinkRow, type WizardId as Wizard,
+  formFieldFor, keywordList, previewHandle, wizardAnswersFromFlow, wizardBody, wizardFormProblem,
+  type CommentChoices, type FieldProblem, type LinkRow, type WizardAnswers, type WizardId as Wizard,
 } from '@/lib/instagram/wizard-form';
 import { cn } from '@/lib/utils';
 
@@ -98,6 +99,37 @@ export default function InstagramQuickAutomationsPage() {
   // The account the posts are picked from (2+ accounts); the preview shows it too.
   const [postsAccount, setPostsAccount] = useState<string | null>(null);
   const deepLinked = useRef(false);
+  // ?edit=<flow id>: the automation list opens a flow with a guided setup's shape here, its answers filled in.
+  const editId = useSearchParams().get('edit');
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const editorPath = (id: string) => channelPath('instagram', 'flows', id);
+
+  useEffect(() => {
+    // A re-run (Strict Mode, a new ?edit=) cancels the earlier read and starts its own.
+    if (!editId || !canCreate) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await authFetch(`/api/flows/${encodeURIComponent(editId)}`).catch(() => null);
+      const json = res?.ok ? ((await res.json().catch(() => null)) as { flow?: { name?: string } & Parameters<typeof wizardAnswersFromFlow>[0]; nodes?: Parameters<typeof wizardAnswersFromFlow>[1] } | null) : null;
+      if (cancelled) return;
+      const answers = json?.flow && json.nodes ? wizardAnswersFromFlow(json.flow, json.nodes) : null;
+      // Anything the form can't show (or a flow it can't read) opens in the flow builder, as before.
+      if (!answers) {
+        router.replace(editorPath(editId));
+        return;
+      }
+      setEditing({ id: editId, name: json?.flow?.name ?? '' });
+      openWizard(answers.wizard, answers);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // openWizard and editorPath only read stable values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, canCreate]);
+
+  /** Leaves an edit: back to the automation list. */
+  const closeEdit = () => router.push(channelPath('instagram', 'flows'));
 
   useEffect(() => {
     if (!accountId) return;
@@ -129,7 +161,7 @@ export default function InstagramQuickAutomationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canCreate]);
 
-  function openWizard(id: Wizard) {
+  function openWizard(id: Wizard, answers?: WizardAnswers) {
     const key = WIZARDS.find((w) => w.id === id)!.key;
     const d = (name: string) => t(`defaults.${key}.${name}`);
     // Only the opened setup's defaults: building all three with one setup's key asks for strings it doesn't have.
@@ -146,9 +178,11 @@ export default function InstagramQuickAutomationsPage() {
       }),
       story_leads: () => ({ keywords: '', email_prompt: d('emailPrompt'), email_error: d('emailError'), thanks: d('thanks') }),
     };
-    setValues(defaults[id]());
-    setChoices(freshChoices(id === 'story_leads' ? '' : d('publicReply')));
-    setReactions(false);
+    // A flow read back (?edit=) lays its answers over the defaults, so a step it has switched off still has copy when switched on.
+    setValues({ ...defaults[id](), ...answers?.values });
+    const fresh = freshChoices(id === 'story_leads' ? '' : d('publicReply'));
+    setChoices(answers ? { ...answers.choices, replies: answers.choices.replies.length ? answers.choices.replies : fresh.replies } : fresh);
+    setReactions(answers?.reactions ?? false);
     setFieldError(null);
     setPostsAccount(null);
     setPreviewTab(id === 'story_leads' ? 'dm' : 'post');
@@ -182,8 +216,14 @@ export default function InstagramQuickAutomationsPage() {
         return;
       }
       if (!res.ok || !json.flow) throw new Error(json.message ?? json.error);
-      toast.success(t('created'));
       setWizard(null);
+      if (editing) {
+        // The original flow stays as it is; the answers become a new draft in the list.
+        toast.success(t('savedAsNew'));
+        closeEdit();
+        return;
+      }
+      toast.success(t('created'));
       router.push(channelPath('instagram', 'flows', json.flow.id));
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : t('createFailed'));
@@ -212,6 +252,9 @@ export default function InstagramQuickAutomationsPage() {
   }
 
   const active = WIZARDS.find((w) => w.id === wizard);
+
+  // While an ?edit= flow is read, a loading page rather than the gallery (it may still open in the builder).
+  if (editId && canCreate && !editing) return <PageLoading />;
 
   return (
     <div className="space-y-8">
@@ -257,7 +300,11 @@ export default function InstagramQuickAutomationsPage() {
         )}
       </section>
 
-      <Sheet open={wizard !== null} onOpenChange={(open) => { if (!open && !creating) setWizard(null); }}>
+      <Sheet open={wizard !== null} onOpenChange={(open) => {
+        if (open || creating) return;
+        setWizard(null);
+        if (editing) closeEdit();
+      }}>
         <SheetContent side="right" size="2xl" className="gap-0 p-0">
           {active && (
             <form
@@ -269,7 +316,7 @@ export default function InstagramQuickAutomationsPage() {
             >
               <SheetHeader className="border-b border-border/50 pr-12">
                 <SheetTitle>{t(`${active.key}.title`)}</SheetTitle>
-                <SheetDescription>{t(`${active.key}.description`)}</SheetDescription>
+                <SheetDescription>{editing ? t('editNote', { name: editing.name }) : t(`${active.key}.description`)}</SheetDescription>
               </SheetHeader>
               <div data-wizard-scroll className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <div className="min-w-0" onFocusCapture={(event) => {
@@ -295,9 +342,14 @@ export default function InstagramQuickAutomationsPage() {
                     tab={previewTab} onTab={setPreviewTab} />
                 </div>
               </div>
-              <SheetFooter className="flex-row justify-end border-t border-border/50">
-                <Button type="button" variant="outline" disabled={creating} onClick={() => setWizard(null)}>{t('cancel')}</Button>
-                <Button type="submit" disabled={creating}>{creating ? t('creating') : t('finish')}</Button>
+              <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">
+                {editing && (
+                  <Button type="button" variant="ghost" className="mr-auto" disabled={creating} onClick={() => router.push(editorPath(editing.id))}>
+                    {t('openEditor')}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" disabled={creating} onClick={() => { setWizard(null); if (editing) closeEdit(); }}>{t('cancel')}</Button>
+                <Button type="submit" disabled={creating}>{creating ? t('creating') : t(editing ? 'saveAsNew' : 'finish')}</Button>
               </SheetFooter>
             </form>
           )}
