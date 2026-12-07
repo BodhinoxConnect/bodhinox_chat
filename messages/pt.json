@@ -4321,6 +4321,7 @@
       "apiPortAsk": "Perguntar nessa etapa",
       "start": "Iniciar teste",
       "restart": "Reiniciar",
+      "change": "Alterar",
       "back": "Desfazer a última etapa",
       "failed": "O teste não funcionou. Tente novamente.",
       "empty": "Inicie o teste para ver cada passo.",

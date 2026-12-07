@@ -4321,6 +4321,7 @@
       "apiPortAsk": "Ask me at that step",
       "start": "Start dry run",
       "restart": "Restart",
+      "change": "Change",
       "back": "Undo last step",
       "failed": "The dry run did not work. Try again.",
       "empty": "Start the dry run to see each step.",

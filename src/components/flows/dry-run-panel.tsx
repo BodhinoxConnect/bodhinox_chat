@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { FlaskConical, Loader2, Play, RotateCcw, SendHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
+import { Settings2, FlaskConical, Loader2, Play, RotateCcw, SendHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -25,7 +25,7 @@ import { ContactPicker, type PickedContact } from '@/components/ui/contact-picke
 import { authFetch } from '@/lib/auth/client';
 import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
 import { cn } from '@/lib/utils';
-import { PhoneThread, branchLabel } from './flow-preview';
+import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, type PhoneChannel } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { useFlowEditor } from './flow-editor-state';
@@ -56,6 +56,13 @@ export function DryRunPanel() {
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  // After a run starts the settings fold into one row (Change opens them again), so the phone gets the height.
+  const [editing, setEditing] = useState(false);
+  // The sheet mounts its content after opening, so the chat area is kept as state and handed to the fit hook once it exists.
+  const [traceEl, setTraceEl] = useState<HTMLDivElement | null>(null);
+  const traceRef = useMemo(() => ({ current: traceEl }), [traceEl]);
+  // The phone keeps its shape and scales to the room it has, as the Preview's does.
+  const fitScale = useFitScale(traceRef, open && traceEl !== null);
 
   // The saved draft's API steps; the author may pick each one's result up front.
   const apiNodes = useMemo(() => state.nodes.filter((n) => n.node_type === 'api_request'), [state.nodes]);
@@ -93,6 +100,7 @@ export function DryRunPanel() {
       }
       setInputs(nextInputs.slice(0, json.applied));
       setResult(json);
+      setEditing(false);
     } catch {
       setError(t('failed'));
     } finally {
@@ -112,6 +120,8 @@ export function DryRunPanel() {
     if (chat) chat.scrollTo?.({ top: chat.scrollHeight, behavior: 'smooth' });
   }, [result, busy]);
 
+  const versionLabel = source === 'draft' ? t('sourceDraft') : source === 'published' ? t('sourcePublished')
+    : t('sourceVersion', { version: versions.find((v) => v.id === source)?.version ?? '' });
   const waiting = result?.waiting ?? null;
   // The message being answered: the newest one from the step the walk waits on. Only its buttons and list are live.
   const liveId = waiting ? [...(result?.trace ?? [])].reverse().find((m) => m.nodeKey === waiting.node_key)?.id : undefined;
@@ -128,19 +138,42 @@ export function DryRunPanel() {
         <span className="hidden @[96rem]:inline">{t('open')}</span>
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" size="md" className="flex w-full flex-col gap-0 overflow-hidden p-0" data-testid="dry-run-panel">
-          <SheetHeader className="border-border flex-row items-start gap-3 border-b px-4 py-3.5 pr-12">
+        <SheetContent side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
+          <SheetHeader className={cn('border-border flex-row gap-3 border-b px-4 pr-12 sm:col-start-1 sm:row-start-1 sm:pr-4', result ? 'items-center py-3' : 'items-start py-3.5')}>
             <span aria-hidden className="bg-primary-soft text-primary mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl">
               <FlaskConical className="size-[18px]" />
             </span>
             <div className="flex min-w-0 flex-col gap-0.5">
               <SheetTitle>{t('title')}</SheetTitle>
-              <SheetDescription className="text-[13px] leading-snug">{t('subtitle')}</SheetDescription>
+              <SheetDescription className={cn('text-[13px] leading-snug', result && 'sr-only')}>{t('subtitle')}</SheetDescription>
             </div>
           </SheetHeader>
 
-          {/* What to walk: the version and who as, then Start. */}
-          <div className="border-border flex flex-col gap-3 border-b px-4 py-3.5">
+          {/* What to walk: the version and who as, then Start. Once it runs: one row with what it walks and Change. */}
+          {result && !editing ? (
+            <div className="border-border flex flex-col gap-2 border-b px-4 py-2.5 sm:col-start-1 sm:row-start-2">
+              <div className="flex items-center gap-2">
+                <p className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                  <span className="text-foreground font-medium">{versionLabel}</span>
+                  <span aria-hidden className="px-1.5 opacity-50">·</span>
+                  {contact ? (contact.name || contact.phone || t('unnamedContact')) : t('noContact')}
+                </p>
+                <Button variant="ghost" onClick={() => setEditing(true)} disabled={busy}>
+                  <Settings2 className="size-4" />{t('change')}
+                </Button>
+                {inputs.length > 0 && (
+                  <Button variant="ghost" size="icon" onClick={() => void run(inputs.slice(0, -1))} disabled={busy} aria-label={t('back')} title={t('back')}>
+                    <Undo2 className="size-4" />
+                  </Button>
+                )}
+                <Button onClick={() => void run([])} disabled={busy} data-testid="dry-run-start">
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}{t('restart')}
+                </Button>
+              </div>
+              {error && <p className="text-destructive text-xs" role="alert">{error}</p>}
+            </div>
+          ) : (
+          <div className="border-border flex flex-col gap-3 border-b px-4 py-3.5 sm:col-start-1 sm:row-start-2">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <span className={LABEL}>{t('source')}</span>
@@ -199,19 +232,21 @@ export function DryRunPanel() {
             </div>
             {error && <p className="text-destructive text-xs" role="alert">{error}</p>}
           </div>
+          )}
 
-          {/* The walk in the same phone as the Preview; what would happen behind the scenes and what blocks publishing under it. */}
-          <div className="slim-scroll bg-card-2 flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-4 py-5" data-testid="dry-run-trace">
+          {/* The walk in the same phone as the Preview, the whole handset on its own side, scaled to the window height. */}
+          <div ref={setTraceEl} className="bg-card-2 border-border flex shrink-0 flex-col items-center gap-3 px-4 py-4 sm:col-start-2 sm:row-span-3 sm:row-start-1 sm:min-h-0 sm:overflow-hidden sm:border-l sm:px-8 sm:pt-12" data-testid="dry-run-trace">
             {result?.contact && (
-              <p className="bg-card text-muted-foreground rounded-full px-3 py-1 text-center text-[11px] shadow-sm">
+              <p data-fit-reserve className="bg-card text-muted-foreground shrink-0 rounded-full px-3 py-1 text-center text-[11px] shadow-sm">
                 {t('asContact', { name: result.contact.name || t('unnamedContact'), phone: result.contact.phone ?? '' })}
               </p>
             )}
+            <div className="relative shrink-0" style={fitScale < 1 ? { width: PHONE_W * fitScale, height: PHONE_H * fitScale } : undefined}>
+            <div style={fitScale < 1 ? { transform: `scale(${fitScale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
             <PhoneFrame
               channel={phone}
               title={account?.name || tPreview('phoneBusiness')}
               subtitle={phone === 'instagram' ? tPreview('phoneSubtitleInstagram') : tPreview('phoneSubtitleWhatsapp')}
-              className="h-full max-h-[632px] min-h-[320px] shrink-0"
               live
               footer={answerBar ? (
                 <div className="flex flex-col gap-2">
@@ -282,10 +317,16 @@ export function DryRunPanel() {
               )}
               <div ref={endRef} />
             </PhoneFrame>
+            </div>
+            </div>
 
+          </div>
+
+          {/* Beside the phone: every action the walk would take, and what blocks publishing. */}
+          <div className="slim-scroll flex flex-col gap-3 px-4 py-4 sm:col-start-1 sm:row-start-3 sm:min-h-0 sm:overflow-y-auto">
             {/* Behind the scenes: every action the walk would take, in order. */}
             {result && result.notes.length > 0 && (
-              <section className="bg-card w-full max-w-[304px] rounded-2xl px-3.5 py-3 shadow-sm">
+              <section className="bg-card-2 w-full rounded-2xl px-3.5 py-3 shadow-sm">
                 <h3 className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{t('wouldTitle')}</h3>
                 <ol className="flex flex-col gap-1.5">
                   {result.notes.map((note, i) => (
@@ -299,7 +340,7 @@ export function DryRunPanel() {
             )}
 
             {result && (errors.length > 0 || warnings.length > 0) && (
-              <section className="bg-card w-full max-w-[304px] rounded-2xl px-3.5 py-3 text-xs shadow-sm" data-testid="dry-run-issues">
+              <section className="bg-card-2 w-full rounded-2xl px-3.5 py-3 text-xs shadow-sm" data-testid="dry-run-issues">
                 <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
                   <TriangleAlert aria-hidden className={cn('size-3.5', errors.length > 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-400')} />
                   {t('issuesTitle', { count: errors.length })}

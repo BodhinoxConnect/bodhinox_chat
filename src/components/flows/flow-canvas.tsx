@@ -82,7 +82,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   ChevronLeft, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, Hand, ListOrdered, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
-  Eye,
+  Eye, Activity,
 } from 'lucide-react';
 import { useOpenPreviewAt } from './preview-context';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -1363,49 +1363,58 @@ function ZoomReadout({ onReset, label }: { onReset: () => void; label: string })
 function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => void; steps: number; triggers: number }) {
   const tc = useTranslations('Flows.canvas');
   const th = useTranslations('Flows.header');
-  const { state, setState, channelScope } = useFlowEditor();
+  const { flow, state, setState, channelScope } = useFlowEditor();
   const status = ({ draft: 'draft', active: 'live', paused: 'stopped', archived: 'archived' } as const)[state.status];
-  // Compact: the facts as one wrapped line of small chips, not a tall card.
-  const chip = 'inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-muted px-2 text-[12px] font-medium text-foreground';
-  const statusTone = { live: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400', stopped: 'bg-amber-500/15 text-amber-700 dark:text-amber-300', draft: 'bg-muted text-muted-foreground', archived: 'bg-muted text-muted-foreground' }[status];
+  const statusTone = { live: 'text-emerald-700 dark:text-emerald-400', stopped: 'text-amber-700 dark:text-amber-300', draft: 'text-muted-foreground', archived: 'text-muted-foreground' }[status];
+  const statusDot = { live: 'bg-emerald-500', stopped: 'bg-amber-500', draft: 'bg-muted-foreground/60', archived: 'bg-muted-foreground/60' }[status];
+  // Three facts as small tiles: the number large, what it counts under it.
+  const stat = (Icon: typeof Zap, tone: string, label: string, value: number) => (
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/70 px-2.5 py-2">
+      <dt className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
+        <Icon aria-hidden className={cn('size-3 shrink-0', tone)} /><span className="truncate">{label}</span>
+      </dt>
+      <dd className="text-lg leading-none font-semibold tabular-nums text-foreground">{value.toLocaleString()}</dd>
+    </div>
+  );
   return (
     <aside className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-        <h3 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground" title={tc('summaryKicker')}>{state.name || th('namePlaceholder')}</h3>
-        <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label={tc('collapsePanel')} title={tc('collapsePanel')}>
+      {/* The flow: its channel's mark, its name, and Live / Draft · channel under it. */}
+      <div className="flex items-center gap-3 px-4 pt-3.5 pb-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted [&_[data-channel-glyph]]:size-6">
+          {channelScope !== 'any' ? <ChannelGlyph channel={channelScope} /> : <Zap className="size-5 text-amber-600 dark:text-amber-400" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[15px] font-semibold leading-tight text-foreground" title={state.name || undefined}>{state.name || th('namePlaceholder')}</h3>
+          <dl className="mt-1 flex min-w-0 items-center gap-1.5 text-xs font-medium">
+            <dt className="sr-only">{tc('summaryStatus')}</dt>
+            <dd className={cn('inline-flex shrink-0 items-center gap-1', statusTone)}>
+              <span aria-hidden className={cn('size-1.5 rounded-full', statusDot)} />{th(`status.${status}`)}
+            </dd>
+            <dt className="sr-only">{tc('summaryChannel')}</dt>
+            <dd className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <span aria-hidden className="text-muted-foreground/50">·</span><span className="truncate">{tc(`summaryChannels.${channelScope}`)}</span>
+            </dd>
+          </dl>
+        </div>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 self-start" onClick={onCollapse} aria-label={tc('collapsePanel')} title={tc('collapsePanel')}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
       </div>
-      <div className="slim-scroll flex min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3">
-        <dl className="flex flex-wrap items-center gap-1.5">
-          <div className={chip} title={tc('summaryChannel')}>
-            <dt className="sr-only">{tc('summaryChannel')}</dt>
-            <dd className="flex min-w-0 items-center gap-1">
-              {channelScope !== 'any' && <ChannelGlyph channel={channelScope} />}
-              <span className="truncate">{tc(`summaryChannels.${channelScope}`)}</span>
-            </dd>
-          </div>
-          <div className={cn(chip, statusTone)} title={tc('summaryStatus')}>
-            <dt className="sr-only">{tc('summaryStatus')}</dt>
-            <dd>{th(`status.${status}`)}</dd>
-          </div>
-          <div className={chip}>
-            <Zap aria-hidden className="size-3 text-amber-600 dark:text-amber-400" />
-            <dt className="text-muted-foreground">{tc('summaryTriggers')}</dt>
-            <dd className="tabular-nums">{triggers}</dd>
-          </div>
-          <div className={chip}>
-            <ListOrdered aria-hidden className="size-3 text-violet-600 dark:text-violet-400" />
-            <dt className="text-muted-foreground">{tc('summarySteps')}</dt>
-            <dd className="tabular-nums">{steps}</dd>
-          </div>
+      <div className="slim-scroll flex min-h-0 flex-col gap-3.5 overflow-y-auto px-4 pb-4">
+        <dl className="grid grid-cols-3 gap-2">
+          {stat(Zap, 'text-amber-600 dark:text-amber-400', tc('summaryTriggers'), triggers)}
+          {stat(ListOrdered, 'text-violet-600 dark:text-violet-400', tc('summarySteps'), steps)}
+          {stat(Activity, 'text-sky-600 dark:text-sky-400', th('runs'), flow.execution_count ?? 0)}
         </dl>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
           {th('descriptionLabel')}
-          <Textarea value={state.description} rows={2} placeholder={th('descriptionPlaceholder')}
-            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="min-h-0 rounded-xl border-transparent bg-muted! text-[13px] shadow-none" />
+          <Textarea value={state.description} rows={3} placeholder={th('descriptionPlaceholder')}
+            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="min-h-0 resize-none rounded-xl border-transparent bg-muted! text-[13px] leading-relaxed shadow-none" />
         </label>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{tc('summaryHint')}</p>
+        {/* How to work the canvas, quietly at the foot. */}
+        <p className="flex items-start gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+          <MousePointerClick aria-hidden className="mt-px size-3.5 shrink-0" />{tc('summaryHint')}
+        </p>
       </div>
     </aside>
   );
