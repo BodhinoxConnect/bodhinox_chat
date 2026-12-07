@@ -1,0 +1,142 @@
+// Khaga Support panel pieces, rendered with the English messages: the Support row, the ticket chip,
+// status lines, the rating card, the annotation preview card, file cards and the composer's limits.
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+import en from '@app-messages';
+
+const h = vi.hoisted(() => ({ state: { enabled: true as boolean | null, open: false, unread: 0, drafts: 0, annotating: false } }));
+vi.mock('./support-store', () => ({ useSupport: () => h.state, setSupport: vi.fn(), toggleSupport: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inbox' }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+
+import { SupportLauncher } from './support-button';
+import { CsatCard, SystemLine, TicketChip } from './khaga-support';
+import { AnnotationCard, FileCard } from './support-cards';
+import { SupportComposer } from './support-composer';
+import type { SupportMessageView } from './support-api';
+
+const messages = { KhagaSupport: (en as Record<string, unknown>).KhagaSupport } as Record<string, unknown>;
+const render = (node: React.ReactNode) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC" now={new Date('2026-12-07T10:00:00Z')}>{node}</NextIntlClientProvider>,
+);
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;/g, "'")
+  .replace(/\s+/g, ' ').trim();
+
+describe('Support row', () => {
+  it('is hidden until the server says Khaga Support is on', () => {
+    h.state = { ...h.state, enabled: null };
+    expect(render(<SupportLauncher />)).toBe('');
+    h.state = { ...h.state, enabled: false };
+    expect(render(<SupportLauncher />)).toBe('');
+  });
+
+  it('shows "Support" with unseen replies in red, else saved notes in blue', () => {
+    h.state = { enabled: true, open: false, unread: 2, drafts: 3, annotating: false };
+    let html = render(<SupportLauncher />);
+    expect(html).toContain('data-testid="khaga-launcher"');
+    expect(text(html)).toContain('Support');
+    expect(html).toContain('aria-label="Khaga Support, 2 new replies"');
+    expect(html).toMatch(/bg-red-500[^"]*"[^>]*>2</);
+    h.state = { ...h.state, unread: 0 };
+    html = render(<SupportLauncher />);
+    expect(html).toMatch(/bg-primary text-primary-foreground[^"]*"[^>]*>3</);
+    h.state = { ...h.state, open: true };
+    expect(render(<SupportLauncher />)).not.toContain('khaga-unread');
+  });
+});
+
+describe('ticket chip', () => {
+  const chip = (ticketStatus: 'new' | 'open' | 'pending' | 'solved', assigneeName: string | null = null) =>
+    text(render(<TicketChip c={{ ticketKey: 'CS-0042', ticketStatus, assigneeName }} />));
+  it('reads CS-0042 · In queue / Assigned / Waiting on you / Resolved', () => {
+    expect(chip('new')).toBe('CS-0042 · In queue');
+    expect(chip('open', 'Asha')).toBe('CS-0042 · Assigned');
+    expect(chip('pending', 'Asha')).toBe('CS-0042 · Waiting on you');
+    expect(chip('solved', 'Asha')).toBe('CS-0042 · Resolved');
+    expect(render(<TicketChip c={{ ticketKey: null, ticketStatus: null, assigneeName: null }} />)).toBe('');
+  });
+});
+
+describe('status lines', () => {
+  const m = (systemEvent: string | null, body: string, staffName: string | null = null): SupportMessageView => ({
+    id: '1', author: 'system', body, notice: null, staffName, systemEvent, annotations: null, attachments: [], articles: [],
+    createdAt: '2026-12-07T09:00:00.000Z',
+  });
+  it('translates known events with the ticket key and first name', () => {
+    expect(text(render(<SystemLine m={m('ticket_queued', 'x')} ticketKey="CS-0042" />)))
+      .toBe("We've received your request. Ticket CS-0042 is in the queue.");
+    expect(text(render(<SystemLine m={m('ticket_assigned', 'x', 'Asha')} ticketKey="CS-0042" />)))
+      .toBe('Asha from Bodhinox Support is handling your ticket.');
+    expect(text(render(<SystemLine m={m('ticket_solved', 'x')} ticketKey="CS-0042" />))).toBe('Your ticket was resolved.');
+  });
+  it('falls back to the line the server wrote', () => {
+    expect(text(render(<SystemLine m={m('ticket_assigned', 'Ravi from Bodhinox Support is handling your ticket.')} ticketKey={null} />)))
+      .toBe('Ravi from Bodhinox Support is handling your ticket.');
+    expect(text(render(<SystemLine m={m('something_new', 'A new kind of update.')} ticketKey={null} />))).toBe('A new kind of update.');
+  });
+});
+
+describe('rating card', () => {
+  const onRate = vi.fn(async () => true);
+  it('asks Good or Bad on the author’s solved ticket only', () => {
+    expect(render(<CsatCard conversation={{ csat: null, ticketStatus: 'solved', own: true }} onRate={onRate} />)).toContain('data-testid="khaga-csat"');
+    expect(text(render(<CsatCard conversation={{ csat: null, ticketStatus: 'solved', own: true }} onRate={onRate} />)))
+      .toContain('How was the help you got? Good Bad');
+    expect(render(<CsatCard conversation={{ csat: null, ticketStatus: 'pending', own: true }} onRate={onRate} />)).toBe('');
+    expect(render(<CsatCard conversation={{ csat: null, ticketStatus: 'solved', own: false }} onRate={onRate} />)).toBe('');
+  });
+  it('thanks once rated', () => {
+    expect(text(render(<CsatCard conversation={{ csat: 'good', ticketStatus: 'closed', own: true }} onRate={onRate} />)))
+      .toBe('Thanks! You rated this Good.');
+  });
+});
+
+describe('annotation preview card', () => {
+  const a = {
+    id: '3f1c2a8e-1111-4a2b-8c3d-000000000001', path: '/inbox', element: { tag: 'button', role: null, label: 'Send' },
+    note: 'Nothing happens when I click', selector: 'main > div > button', rect: { x: 1, y: 2, width: 30, height: 20 },
+    viewport: { width: 1280, height: 800 }, screenshot_id: '3f1c2a8e-1111-4a2b-8c3d-000000000002', captured_at: '2026-12-07T09:30:00.000Z',
+  };
+  it('shows the thumbnail button, the <button/> chip with its label, the page and More details', () => {
+    const html = render(<AnnotationCard a={a} index={1} />);
+    expect(html).toContain('data-testid="support-thumbnail"');
+    expect(html).toContain('aria-label="Screenshot of note 1"');
+    expect(html).toContain('&lt;button/&gt;');
+    const t = text(html);
+    expect(t).toContain('<button/> Send');
+    expect(t).toContain('/inbox');
+    expect(t).toContain('More details');
+    expect(t).toContain('main > div > button');
+    expect(t).toContain('1280×800');
+    expect(t).toContain('Dec 7, 2026');
+  });
+  it('says so when there is no screenshot', () => {
+    expect(text(render(<AnnotationCard a={{ ...a, screenshot_id: null }} />))).toContain('No screenshot');
+  });
+});
+
+describe('file card', () => {
+  it('shows name, size and Download; images get a thumbnail', () => {
+    const file = { id: 'f1', kind: 'file' as const, name: 'invoice.pdf', mime: 'application/pdf', size: 340 * 1024, width: null, height: null, scanState: 'not_scanned' as const };
+    const html = render(<FileCard file={file} />);
+    expect(text(html)).toContain('invoice.pdf 340 KB');
+    expect(html).toContain('aria-label="Download invoice.pdf"');
+    expect(html).not.toContain('support-thumbnail');
+    expect(render(<FileCard file={{ ...file, name: 'shot.webp', mime: 'image/webp' }} />)).toContain('support-thumbnail');
+  });
+});
+
+describe('composer', () => {
+  it('shows the privacy hint and the file limits, and offers saved page notes', () => {
+    const html = render(<SupportComposer placeholder="Write to the team…" notes={2} defaultAttachNotes sending={false} onSend={async () => true} />);
+    const t = text(html);
+    expect(t).toContain("Don't paste your customers' personal data.");
+    expect(t).toContain('Up to 5 files, 10 MB each, 25 MB in total.');
+    expect(t).toContain('Attach my 2 page notes');
+    expect(html).toContain('accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.log,.json,.docx,.xlsx,.mp4,.webm"');
+    expect(html).toContain('aria-label="Attach files"');
+  });
+});
