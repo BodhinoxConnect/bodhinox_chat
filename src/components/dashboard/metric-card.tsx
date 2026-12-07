@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import Link from 'next/link'
-import type { ComponentType } from 'react'
+import type { ComponentType, CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
 
 interface MetricCardProps {
@@ -24,6 +24,15 @@ interface MetricCardProps {
   href?: string
 }
 
+/**
+ * The figure's type: at most text-xl (text-2xl from sm), shrunk so the whole
+ * value fits the card on one line (about 0.62em per bold tabular character,
+ * measured against the card's width through the @container on the card).
+ */
+export const VALUE_CLASS =
+  'overflow-hidden text-ellipsis whitespace-nowrap leading-tight font-bold tracking-tight tabular-nums text-foreground ' +
+  'text-[clamp(0.75rem,calc(100cqi/(var(--chars)*0.62)),1.25rem)] sm:text-[clamp(0.75rem,calc(100cqi/(var(--chars)*0.62)),1.5rem)]'
+
 export function MetricCard({ title, value, icon: Icon, delta, subtitle, href }: MetricCardProps) {
   const body = (
     <>
@@ -31,7 +40,13 @@ export function MetricCard({ title, value, icon: Icon, delta, subtitle, href }: 
         <p className="truncate text-xs font-medium text-muted-foreground">{title}</p>
         <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
       </div>
-      <p className="text-xl leading-tight font-bold tracking-tight tabular-nums text-foreground [overflow-wrap:anywhere] sm:text-2xl">
+      {/* One line, never broken inside a number (a long ₹ value used to wrap
+          mid-digits at 320 px): the type shrinks to the card's width instead. */}
+      <p
+        title={value}
+        style={{ '--chars': Math.max(value.length, 1) } as CSSProperties}
+        className={VALUE_CLASS}
+      >
         {value}
       </p>
       {delta ? <DeltaRow sign={delta.sign} label={delta.label} /> : subtitle ? (
@@ -39,7 +54,7 @@ export function MetricCard({ title, value, icon: Icon, delta, subtitle, href }: 
       ) : null}
     </>
   )
-  const cls = 'flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4'
+  const cls = '@container flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4'
   return href ? (
     <Link href={href} className={cn(cls, 'outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50')}>
       {body}

@@ -205,14 +205,13 @@
   "Dashboard": {
     "page": {
       "title": "Panel",
-      "description": "Métricas en vivo de conversaciones, contactos, negocios, difusiones y automatizaciones.",
       "activeConversations": "Conversaciones activas",
       "newContactsToday": "Contactos nuevos hoy",
-      "openDealsValue": "Valor de negocios abiertos",
+      "openDealsValue": "Valor de leads abiertos",
       "messagesSentToday": "Mensajes enviados hoy",
       "newTodayVsYesterday": "nuevos hoy vs. ayer",
       "vsYesterday": "vs. ayer",
-      "openDeals": "{count} {count, plural, =1 {negocio abierto} other {negocios abiertos}}",
+      "openDeals": "{count} {count, plural, =1 {lead abierto} other {leads abiertos}}",
       "noChange": "Sin cambios {suffix}",
       "workspaceLabel": "01 / Resumen del espacio de trabajo",
       "heroTitle": "Menos tareas repetitivas.",
@@ -220,13 +219,11 @@
       "heroDescription": "Tus conversaciones, relaciones y oportunidades, en un solo lugar.",
       "openInbox": "Abrir bandeja",
       "aiLabel": "BODHINOX / INTELIGENCIA",
-      "aiTitle": "Conoce KHAGA.",
-      "aiDescription": "Un poco más de claridad en cada conversación. Explora tu espacio de IA.",
-      "openAi": "Explorar KHAGA"
+      "greeting": "Hola, {name}"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
-      "newDeal": "Nuevo negocio",
+      "newDeal": "Nuevo lead",
       "newBroadcast": "Nueva difusión",
       "newAutomation": "Nueva automatización",
       "instagramHome": "Inicio de Instagram"
@@ -235,7 +232,6 @@
       "title": "Actividad reciente",
       "viewAll": "Ver todo →",
       "noActivity": "Aún no hay actividad",
-      "noActivityHint": "La actividad de mensajes, negocios, difusiones y automatizaciones aparecerá aquí.",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
       "timeS": "hace {sec}s",
@@ -245,8 +241,8 @@
       "items": {
         "newMessage": "Nuevo mensaje de {who}",
         "newContact": "Nuevo contacto: {name}",
-        "dealInStage": "Negocio \"{title}\" en {stage}",
-        "dealUpdated": "Negocio \"{title}\" actualizado",
+        "dealInStage": "Lead \"{title}\" en {stage}",
+        "dealUpdated": "Lead \"{title}\" actualizado",
         "broadcastSent": "Difusión \"{name}\" enviada a {count} contactos",
         "broadcastStatus": "Difusión \"{name}\" {status} ({count} destinatarios)",
         "broadcastStatusNames": {
@@ -265,11 +261,9 @@
     },
     "conversationsChart": {
       "title": "Conversaciones a lo largo del tiempo",
-      "description": "Volumen diario de mensajes por dirección",
       "days": "{count} días",
       "rangeLabel": "Rango de fechas",
       "noActivity": "No hay actividad de mensajes en este rango",
-      "noActivityHint": "Envía o recibe mensajes para empezar a llenar este gráfico.",
       "incoming": "Entrantes",
       "outgoing": "Salientes",
       "tooltipIncoming": "{count} entrantes",
@@ -278,21 +272,17 @@
     },
     "pipelineDonut": {
       "title": "Valor del pipeline",
-      "description": "Negocios abiertos por etapa",
-      "noOpenDeals": "Aún no hay negocios abiertos",
-      "noOpenDealsHint": "Crea negocios en Pipelines para ver aquí el desglose por etapa.",
-      "dealCount": "{count} {count, plural, =1 {negocio} other {negocios}}",
+      "noOpenDeals": "Aún no hay leads abiertos",
+      "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Valor del pipeline por etapa"
     },
     "responseTimeChart": {
       "title": "Tiempo promedio de primera respuesta",
-      "description": "Minutos para responder al primer mensaje sin respuesta de un cliente, por día de la semana",
       "target": "objetivo {minutes}min",
       "thisWeek": "Esta semana:",
       "lastWeek": "Semana pasada:",
       "noReplies": "Aún no hay respuestas registradas",
-      "noRepliesHint": "Este gráfico se llena a medida que respondes a los mensajes de los clientes.",
       "avgMinutes": "Promedio en minutos"
     },
     "emptyState": {
@@ -300,7 +290,6 @@
     },
     "operations": {
       "title": "Operaciones",
-      "description": "Los recuentos y las colas son actuales; las respuestas y campañas corresponden al período seleccionado.",
       "range": "Período",
       "days": "Últimos {count} días",
       "error": "No se pudieron actualizar las operaciones. Los datos anteriores pueden estar desactualizados.",
@@ -319,7 +308,6 @@
       "closesAt": "La sesión cierra {time}",
       "handedOff": "Transferido",
       "failures": "Detalle de mensajes fallidos",
-      "failuresHint": "Fallos recientes del período seleccionado. Abre la conversación para revisar la entrega.",
       "failuresEmpty": "No hay mensajes fallidos en este período.",
       "mediaMessage": "Mensaje multimedia o plantilla",
       "team": "Respuestas del equipo",
@@ -352,17 +340,6 @@
       "read": "Leídos",
       "replied": "Respondidos",
       "broadcastEmpty": "Aún no hay difusiones.",
-      "setup": "Configuración del espacio",
-      "setupHint": "WhatsApp indica configuración guardada. Revisa su conexión en los ajustes.",
-      "done": "Hecho",
-      "pending": "Por hacer",
-      "setupItems": {
-        "whatsapp": "Configurar WhatsApp",
-        "contacts": "Añadir contactos",
-        "template": "Aprobar una plantilla",
-        "teammate": "Invitar a un compañero",
-        "conversation": "Iniciar una conversación"
-      },
       "health": {
         "connected": "Conectado",
         "disconnected": "Desconectado",
@@ -398,7 +375,8 @@
         "connect": "Conecta tu cuenta de Instagram",
         "allowMessages": "Activa \"Permitir acceso a los mensajes\" en Instagram",
         "firstCommentAutomation": "Crea tu primera automatización de comentarios"
-      }
+      },
+      "channel": "Canal"
     },
     "nextMoves": {
       "title": "Próximos pasos",
@@ -407,7 +385,7 @@
       "menu": "Configurar el menú del chat",
       "defaultReply": "Activar una respuesta predeterminada",
       "refLink": "Crear un enlace ref",
-      "aiComments": "Responder comentarios con IA",
+      "aiComments": "Responder comentarios con Khaga AI",
       "leadCapture": "Captar contactos con una automatización",
       "open": "Abrir"
     },
@@ -419,9 +397,13 @@
       "adSpend": "Gasto en anuncios, 7 días",
       "adSpendSub": "De Meta ads{more, plural, =0 {} other { + # monedas más}}",
       "adSpendNone": "Conecta Meta ads para ver el gasto",
-      "aiHandled": "Resuelto por IA hoy",
+      "aiHandled": "Resuelto por Khaga AI hoy",
       "aiHandledSub": "{week} en 7 días, cerradas sin una persona",
       "failed": "No se cargaron las cifras del negocio."
+    },
+    "templates": {
+      "seeAll": "Ver todas",
+      "title": "Empieza con una plantilla"
     }
   },
   "Inbox": {
