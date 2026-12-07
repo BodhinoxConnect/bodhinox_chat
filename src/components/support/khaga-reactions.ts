@@ -1,6 +1,6 @@
-// Khaga reacts to the pointer while he sits in his corner (khaga-support.tsx): his face looks toward it
+// Khaga reacts to the pointer while he sits in his corner (khaga-support.tsx): his eyes follow it
 // wherever it is; as it comes near he leans toward it and tilts in 3D to face it; under it he grows, his
-// petals spin up and he gives a little hop; pressed, he squishes. Every value runs on a small spring each
+// eyes open wide, his petals spin up and he gives a little hop; pressed, he squishes and squints happily. Every value runs on a small spring each
 // frame, so he moves fluidly and settles on his own. Transforms only (the body's transform, the face's
 // separate CSS translate, so it adds to the blink), and the petals' turn speeds up through its playback
 // rate, so nothing jumps. Off while he is flying, and for reduced motion.
@@ -22,13 +22,13 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
     const el = button.current;
     if (!active || !el || prefersReducedMotion()) return;
     const body = el.querySelector<HTMLElement>(".khaga-orb");
-    const faces = [...el.querySelectorAll<SVGElement>(".khaga-sun-eyes, .khaga-sun-chevron")];
+    const eyes = el.querySelector<SVGElement>(".khaga-sun-eyes");
     const petals = el.querySelector<SVGElement>(".khaga-sun-petals");
     if (!body) return;
 
     const s = {
       x: spring(), y: spring(), rx: spring(), ry: spring(), scale: spring(1),
-      lookX: spring(), lookY: spring(), spin: spring(1),
+      lookX: spring(), lookY: spring(), spin: spring(1), eyeW: spring(1), eyeH: spring(1),
     };
     let pointer: { x: number; y: number } | null = null;
     let pressed = false;
@@ -41,7 +41,7 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       const r = el.getBoundingClientRect();
       if (!pointer || flying() || r.width === 0) {
         s.x.t = s.y.t = s.rx.t = s.ry.t = s.lookX.t = s.lookY.t = 0;
-        s.scale.t = 1; s.spin.t = 1; wasOn = false;
+        s.scale.t = 1; s.spin.t = 1; s.eyeW.t = 1; s.eyeH.t = 1; wasOn = false;
         return;
       }
       const dx = pointer.x - (r.left + r.width / 2);
@@ -50,8 +50,12 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       const near = Math.max(0, 1 - d / NEAR);
       const on = d < ON;
       // His face follows the pointer anywhere on screen, a little more the nearer it is.
-      s.lookX.t = clamp(dx / 320) * (1.6 + 0.8 * near);
-      s.lookY.t = clamp(dy / 320) * (1.4 + 0.8 * near);
+      // His eyes follow the pointer anywhere on screen, as far as his face allows.
+      s.lookX.t = clamp(dx / 260) * 2.6;
+      s.lookY.t = clamp(dy / 260) * 2.2;
+      // On him: eyes wide open; pressed: a happy squint.
+      s.eyeW.t = on ? (pressed ? 1.15 : 1.12) : 1;
+      s.eyeH.t = on ? (pressed ? 0.3 : 1.15) : 1;
       // Near: lean toward it (a magnet, at most 10 px) and turn to face it.
       s.x.t = clamp(dx * 0.14 * near, -10, 10);
       s.y.t = clamp(dy * 0.14 * near, -10, 10);
@@ -80,7 +84,11 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       body.style.transform =
         `perspective(240px) translate(${s.x.x.toFixed(2)}px, ${s.y.x.toFixed(2)}px) ` +
         `rotateX(${s.rx.x.toFixed(2)}deg) rotateY(${s.ry.x.toFixed(2)}deg) scale(${s.scale.x.toFixed(3)})`;
-      for (const f of faces) f.style.translate = `${s.lookX.x.toFixed(2)}px ${s.lookY.x.toFixed(2)}px`;
+      if (eyes) {
+        // Separate translate and scale properties, so they add to the blink (a transform animation).
+        eyes.style.translate = `${s.lookX.x.toFixed(2)}px ${s.lookY.x.toFixed(2)}px`;
+        eyes.style.scale = `${s.eyeW.x.toFixed(3)} ${s.eyeH.x.toFixed(3)}`;
+      }
       const turn = petals?.getAnimations()[0];
       if (turn) turn.playbackRate = Math.max(0.2, s.spin.x);
       // Keep going while anything moves, or while he is in flight (he reacts once he lands).
@@ -104,7 +112,7 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       el.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
       body.style.transform = "";
-      for (const f of faces) f.style.translate = "";
+      if (eyes) { eyes.style.translate = ""; eyes.style.scale = ""; }
       const turn = petals?.getAnimations()[0];
       if (turn) turn.playbackRate = 1;
     };

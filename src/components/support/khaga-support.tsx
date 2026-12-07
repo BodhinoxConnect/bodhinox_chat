@@ -279,7 +279,7 @@ export function KhagaSupport() {
 
       {showRobot && anchor && createPortal(
         // Khaga, the small 3D orb (khaga-sun-3d.tsx): he flies from the Support button to the bottom-right
-        // corner (khaga-flight.ts), floats and blinks there (eyes a chevron: "close"), and flies back home
+        // corner (khaga-flight.ts), floats and blinks there with his eyes on the pointer, and flies back home
         // when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
         <button
           ref={orbRef}
@@ -298,7 +298,7 @@ export function KhagaSupport() {
           <span aria-hidden="true" className="khaga-orb pointer-events-none relative block size-full">
             <span className="khaga-orb-glow" />
             <span className="khaga-orb-shadow" />
-            <KhagaSun3D open={robot === "in"} className="relative size-full" />
+            <KhagaSun3D className="relative size-full" />
           </span>
         </button>,
         document.body,
