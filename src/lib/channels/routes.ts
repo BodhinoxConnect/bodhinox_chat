@@ -120,8 +120,3 @@ export function sectionForFlowScope(scope: FlowChannelScope | null | undefined, 
 export function guidedSetupPath(wizard: string): string {
   return `/automation?wizard=${encodeURIComponent(wizard)}`;
 }
-
-/** A flow opened in its guided setup's form (My Automations reads it back, or opens the flow builder). */
-export function guidedEditPath(flowId: string): string {
-  return `/automation?edit=${encodeURIComponent(flowId)}`;
-}

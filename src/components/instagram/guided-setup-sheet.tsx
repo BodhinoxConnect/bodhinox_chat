@@ -63,16 +63,26 @@ const freshChoices = (reply: string): CommentChoices => ({
   postScope: 'any', mediaIds: [], words: 'any', replyOn: true, replies: [reply], askEmail: false, askFollow: false, moreLinks: [],
 });
 
-/**
- * The guided setup sheet, opened over My Automations: `wizard` starts a new setup, `editId` reads a flow's
- * answers back (falling back to the flow builder when the form can't show it). `onClose(changed)` clears the
- * request; `changed` means a new draft was saved and the list should reload.
- */
-export function GuidedSetupSheet({ wizard: requested, editId, onClose }: {
+/** One request to open the sheet: a setup to start or a flow to read back; `n` is new for every open. */
+export interface GuidedSetupRequest {
   wizard: string | null;
   editId: string | null;
+  n: number;
+}
+
+/**
+ * The guided setup sheet, opened over My Automations: `request.wizard` starts a new setup, `request.editId`
+ * reads a flow's answers back (falling back to the flow builder when the form can't show it). Each request
+ * opens once, even the same setup again. `onClose(changed)` clears the request; `changed` means a new draft
+ * was saved and the list should reload.
+ */
+export function GuidedSetupSheet({ request, onClose }: {
+  request: GuidedSetupRequest | null;
   onClose: (changed: boolean) => void;
 }) {
+  const requested = request?.wizard ?? null;
+  const editId = request?.editId ?? null;
+  const requestNo = request?.n ?? 0;
   const t = useTranslations('Instagram.quickAutomations');
   const router = useRouter();
   const canCreate = useCan('send-messages');
@@ -96,7 +106,7 @@ export function GuidedSetupSheet({ wizard: requested, editId, onClose }: {
     openWizard(requested);
     // openWizard only reads the translations, which are stable for the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requested, canCreate]);
+  }, [requestNo, canCreate]);
 
   // An edit reads the flow; a re-run (Strict Mode, a new id) cancels the earlier read and starts its own.
   useEffect(() => {
@@ -120,7 +130,7 @@ export function GuidedSetupSheet({ wizard: requested, editId, onClose }: {
     };
     // openWizard and editorPath only read stable values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editId, canCreate]);
+  }, [requestNo, canCreate]);
 
   const close = (changed = false) => {
     setWizard(null);

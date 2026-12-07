@@ -1,7 +1,7 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -66,8 +66,8 @@ import type { TemplateSummary } from "@/components/flows/template-gallery";
 import type { AccountMember, Channel } from "@/types";
 import { cn } from "@/lib/utils";
 import { creatorLabel, type CreatorLabel } from "@/lib/flows/creator-label";
-import { channelPath, guidedEditPath, guidedSetupPath } from "@/lib/channels/routes";
-import { GuidedSetupSheet } from "@/components/instagram/guided-setup-sheet";
+import { channelPath } from "@/lib/channels/routes";
+import { GuidedSetupSheet, type GuidedSetupRequest } from "@/components/instagram/guided-setup-sheet";
 import { effectiveTriggers } from "@/lib/flows/flow-triggers";
 import { triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isKnownTrigger } from "@/lib/automations/trigger-meta";
@@ -231,24 +231,34 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   // ?new=1 (Home's "Start from a template") opens the template gallery straight away.
   const [createOpen, setCreateOpen] = useState(() => searchParams.get("new") === "1");
   const [creating, setCreating] = useState(false);
-  // Instagram's guided setups open as a side sheet over this list: ?wizard=<setup> starts one,
-  // ?edit=<flow id> reads a flow's answers back (or opens the flow builder when the form can't show it).
+  // Instagram's guided setups open as a side sheet over this list. Each open is a new request (its own
+  // number), so picking the same setup twice opens it twice; links from elsewhere (Instagram Home, the old
+  // Quick automations address) carry ?wizard=<setup> or ?edit=<flow id> instead.
   const pathname = usePathname();
-  const guidedWizard = unified ? searchParams.get("wizard") : null;
-  const guidedEdit = unified ? searchParams.get("edit") : null;
-  const openGuided = (href: string) => {
+  const [guided, setGuided] = useState<GuidedSetupRequest | null>(null);
+  const guidedCount = useRef(0);
+  const openGuided = (request: { wizard?: string; editId?: string }) => {
     setCreateOpen(false);
-    router.push(href);
+    guidedCount.current += 1;
+    setGuided({ wizard: request.wizard ?? null, editId: request.editId ?? null, n: guidedCount.current });
   };
+  const urlWizard = unified ? searchParams.get("wizard") : null;
+  const urlEdit = unified ? searchParams.get("edit") : null;
+  useEffect(() => {
+    if (urlWizard || urlEdit) openGuided({ wizard: urlWizard ?? undefined, editId: urlEdit ?? undefined });
+  }, [urlWizard, urlEdit]);
   const closeGuided = (changed: boolean) => {
+    setGuided(null);
+    // A new draft was saved: show it in the list.
+    if (changed) setRetryToken((n) => n + 1);
+    if (!urlWizard && !urlEdit) return;
+    // Opened from a link: drop ?wizard= / ?edit= so a reload doesn't open it again.
     const next = new URLSearchParams(searchParams.toString());
     next.delete("wizard");
     next.delete("edit");
     next.delete("new");
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
-    // A new draft was saved: show it in the list.
-    if (changed) setRetryToken((n) => n + 1);
   };
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [memberNames, setMemberNames] = useState<Map<string, string> | null>(null);
@@ -454,7 +464,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
     const guided = item.kind === "flow" && canCreate && item.channel === "instagram" && !!item.flow &&
       (item.flow.trigger_type === "ig_comment" || item.flow.trigger_type === "ig_story_reply") &&
       !(Array.isArray(item.flow.extra_triggers) && item.flow.extra_triggers.length);
-    if (guided) openGuided(guidedEditPath(item.id));
+    if (guided) openGuided({ editId: item.id });
     else if (item.kind === "flow") router.push(editorPath(item.id, sectionOf(item)));
     else if (item.kind === "rule") router.push(channelPath(sectionOf(item), "automations", item.id));
     else router.push(sequencePath(item.channel, item.id));
@@ -1014,10 +1024,10 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         onUseFlowTemplate={(slug, section) => void handleUseTemplate(slug, section)}
         onCreate={handleCreateNew}
         onAiCreated={(id) => { setCreateOpen(false); router.push(editorPath(id, "whatsapp")); }}
-        onGuidedSetup={(wizard) => openGuided(guidedSetupPath(wizard))}
+        onGuidedSetup={(wizard) => openGuided({ wizard })}
       />
 
-      {unified && <GuidedSetupSheet wizard={guidedWizard} editId={guidedEdit} onClose={closeGuided} />}
+      {unified && <GuidedSetupSheet request={guided} onClose={closeGuided} />}
 
       <DeleteDialog item={deleting} busy={!!deleting && busyKey === deleting.key} onCancel={() => setDeleting(null)}
         onConfirm={(item) => void confirmDelete(item)} />
