@@ -140,6 +140,7 @@ import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
+import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
 
 interface ReplyDraft {
   id: string;
@@ -1510,7 +1511,12 @@ export function MessageThread({
   // Who sent an outgoing message: the member (by sender_id), automation, or the team when
   // the send predates sender attribution. Null for the customer's own messages.
   const senderLabel = (m: Message): string | null => {
-    if (m.sender_type === 'bot') return t(m.ai_generated ? 'senderAi' : 'senderAutomation');
+    if (m.sender_type === 'bot') {
+      if (m.ai_generated) return t('senderAi');
+      const broadcast = broadcastOrigin(m.interactive_payload);
+      if (broadcast) return broadcast.name ? t('senderBroadcastNamed', { name: broadcast.name }) : t('senderBroadcast');
+      return t('senderAutomation');
+    }
     if (m.sender_type !== 'agent') return null;
     if (!m.sender_id) return t('senderTeam');
     return memberNames.get(m.sender_id) || t('senderFormerMember');
