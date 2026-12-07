@@ -25,7 +25,7 @@
 // The setup opens in the widest side sheet (2xl): the form and the phone
 // preview side by side from lg up, stacked (preview under the form) on phones.
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -271,7 +271,7 @@ export default function InstagramQuickAutomationsPage() {
                 <SheetTitle>{t(`${active.key}.title`)}</SheetTitle>
                 <SheetDescription>{t(`${active.key}.description`)}</SheetDescription>
               </SheetHeader>
-              <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+              <div data-wizard-scroll className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <div className="min-w-0" onFocusCapture={(event) => {
                   const name = (event.target as HTMLElement).closest<HTMLElement>('[data-field]')?.dataset.field;
                   if (name) setPreviewTab(FIELD_TAB[name] ?? 'dm');
@@ -607,12 +607,40 @@ function CharactersLeft({ value }: { value: string }) {
 const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('shrink-0 rounded-full bg-gradient-to-br from-amber-400 via-pink-500 to-violet-600', size)} aria-hidden />;
 
 /** A live Android-phone preview of what the setup sends: the post, the comment thread and the DMs. */
+const WIZARD_PHONE_W = 304;
+const WIZARD_PHONE_H = 632;
+
+/** The phone's scale beside the form: the scrolling area's height, less its padding and the tabs above the phone. */
+function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const aside = ref.current;
+    const area = aside?.closest<HTMLElement>('[data-wizard-scroll]');
+    if (!aside || !area) return;
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const update = () => {
+      const style = getComputedStyle(area);
+      const tabs = aside.childElementCount > 1 ? (aside.firstElementChild as HTMLElement).offsetHeight + 8 : 0;
+      const room = area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - tabs;
+      setScale(wide.matches ? Math.max(0.5, Math.min(1, room / WIZARD_PHONE_H)) : 1);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(area);
+    wide.addEventListener('change', update);
+    return () => { observer.disconnect(); wide.removeEventListener('change', update); };
+  }, [ref]);
+  return scale;
+}
+
 function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTab }: {
   wizard: Wizard; values: Values; choices: CommentChoices; posts: InstagramMedia[]; postsAccount: string | null;
   tab: PreviewTab; onTab: (tab: PreviewTab) => void;
 }) {
   const t = useTranslations('Instagram.quickAutomations.preview');
   const accounts = useInstagramAccounts();
+  const asideRef = useRef<HTMLElement>(null);
+  const scale = useWizardPhoneScale(asideRef);
   // The posts picker starts on the first account, so the preview does too.
   const shown = wizard === 'story_leads' ? null : (postsAccount ?? accounts[0]?.id ?? null);
   const handle = previewHandle(accounts, shown) ?? t('yourAccount');
@@ -734,14 +762,19 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
   }
 
   return (
-    <aside aria-label={t('title')} className="space-y-2">
+    <aside ref={asideRef} aria-label={t('title')} className="space-y-2">
       {tabs.length > 1 && (
         <SegmentedControl aria-label={t('title')} size="sm" value={tab} onValueChange={onTab}
           options={tabs.map((name) => ({ value: name, label: t(name) }))} />
       )}
+      {/* Beside the form (1024px and wider) the phone shrinks to the window's height, so all of it shows from the top. */}
+      <div className="mx-auto" style={scale < 1 ? { width: WIZARD_PHONE_W * scale, height: WIZARD_PHONE_H * scale } : undefined}>
+      <div style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: WIZARD_PHONE_W } : undefined}>
       <AndroidPhone label={t(tab)} header={header} footer={footer}>
         <div role="group" aria-label={t(tab)}>{body}</div>
       </AndroidPhone>
+      </div>
+      </div>
     </aside>
   );
 }

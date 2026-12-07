@@ -117,8 +117,8 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
     // A handset beside the builder; on a phone it covers the editor.
     <aside
       ref={asideRef}
-      // The phone fits the height it has (fitScale), so neither the canvas nor the Simple builder column scrolls.
-      className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
+      // Slides in from the right when opened. The phone fits the height it has (fitScale), so neither the canvas nor the Simple builder column scrolls.
+      className={cn('animate-in fade-in-0 slide-in-from-right-8 duration-300 ease-out motion-reduce:animate-none absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
         // Clear of the canvas's "+ Add step" (31–75px from the right, panel margin included), with a 25px gap.
         floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:overflow-visible sm:bg-transparent sm:pl-14'
           : 'sm:static sm:shrink-0 sm:overflow-visible sm:border-l sm:border-border sm:bg-card-2 sm:py-4 sm:pr-4 sm:pl-[4.5rem]')}
