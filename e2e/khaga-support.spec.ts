@@ -35,10 +35,17 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   await launcher.click();
   const panel = page.getByTestId('khaga-panel');
   await expect(panel).toBeVisible();
+  // On desktop the 3D Khaga flies out to the bottom-right corner with the panel above him; he is
+  // labelled with his mood and sits on <body>, outside the panel.
+  const robot = page.getByTestId('khaga-robot');
+  await expect(robot).toBeVisible();
+  await expect(robot).toHaveAttribute('aria-label', /^Khaga's mood: (Happy|Angry|Funny|Lovely|Shining)$/);
+  await expect(panel.getByTestId('khaga-robot')).toHaveCount(0);
 
-  // Annotate: pin a note on the contacts table body (a redacted region).
+  // Annotate: pin a note on the contacts table body (a redacted region). Khaga flies home as the panel closes.
   await panel.getByTestId('khaga-annotate').click();
   await expect(panel).toHaveCount(0);
+  await expect(robot).toHaveCount(0);
   const body = page.locator('tbody[data-support-redact]').first();
   await expect(body).toBeVisible();
   const box = (await body.boundingBox())!;

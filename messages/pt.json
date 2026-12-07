@@ -21663,6 +21663,15 @@
     "byModel": "Por modelo"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "O humor do Khaga",
+      "hint": "Clique para um humor surpresa · clique com o botão direito para fechar o Suporte",
+      "happy": "Feliz",
+      "angry": "Bravo",
+      "funny": "Engraçado",
+      "lovely": "Amoroso",
+      "shining": "Radiante"
+    },
     "title": "Suporte Khaga",
     "open": "Suporte Khaga",
     "button": "Suporte",
