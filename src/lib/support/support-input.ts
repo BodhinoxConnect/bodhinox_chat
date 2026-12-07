@@ -159,18 +159,37 @@ export function parseMemberMessage(body: unknown): MemberMessageInput | null {
   return { message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null };
 }
 
+/** Where the member was when they asked for a person: the page path and window size (support-link/v1 context). */
+export interface HandoffPage { path: string | null; viewport: string | null }
 export type MemberAction =
-  | { action: 'seen' } | { action: 'resolve' } | { action: 'handoff'; topic: SupportTopic | null };
-/** { action: 'seen' | 'resolve' } or { action: 'handoff', topic? } or null. */
+  | { action: 'seen' } | { action: 'resolve' } | { action: 'handoff'; topic: SupportTopic | null; page: HandoffPage };
+/** { action: 'seen' | 'resolve' } or { action: 'handoff', topic?, page? { path?, viewport? } } or null. */
 export function parseMemberAction(body: unknown): MemberAction | null {
-  const b = plain(body, ['action', 'topic']);
+  const b = plain(body, ['action', 'topic', 'page']);
   if (!b) return null;
   if (b.action === 'handoff') {
-    if (b.topic === undefined || b.topic === null) return { action: 'handoff', topic: null };
-    return (SUPPORT_TOPICS as readonly unknown[]).includes(b.topic) ? { action: 'handoff', topic: b.topic as SupportTopic } : null;
+    const page = parseHandoffPage(b.page);
+    if (!page) return null;
+    if (b.topic === undefined || b.topic === null) return { action: 'handoff', topic: null, page };
+    return (SUPPORT_TOPICS as readonly unknown[]).includes(b.topic) ? { action: 'handoff', topic: b.topic as SupportTopic, page } : null;
   }
-  if (b.topic !== undefined) return null;
+  if (b.topic !== undefined || b.page !== undefined) return null;
   return b.action === 'seen' || b.action === 'resolve' ? { action: b.action } : null;
+}
+
+/** Absent -> empty page; { path?, viewport? }: a path without query or hash, "WxH"; anything else -> null. */
+function parseHandoffPage(v: unknown): HandoffPage | null {
+  if (v === undefined || v === null) return { path: null, viewport: null };
+  const b = plain(v, ['path', 'viewport']);
+  if (!b) return null;
+  let path: string | null = null;
+  if (b.path !== undefined && b.path !== null) {
+    if (typeof b.path !== 'string' || b.path.length > 2000) return null;
+    const p = b.path.split(/[?#]/)[0];
+    path = p.startsWith('/') && p.length <= SUPPORT_LIMITS.annotationPath ? p : null;
+  }
+  const viewport = typeof b.viewport === 'string' && /^\d{2,5}x\d{2,5}$/.test(b.viewport) ? b.viewport : null;
+  return { path, viewport };
 }
 
 export interface CsatInput { rating: 'good' | 'bad'; comment: string | null }

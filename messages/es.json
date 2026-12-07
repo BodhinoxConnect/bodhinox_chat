@@ -17656,7 +17656,8 @@
       "announcements": "Anuncios",
       "ai": "Claves de IA",
       "aiUsage": "Uso y coste de IA",
-      "aiPrices": "Precios de IA"
+      "aiPrices": "Precios de IA",
+      "tickets": "Tickets de clientes"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -18681,6 +18682,75 @@
       "failed": "No se pudo exportar. Inténtalo de nuevo.",
       "rateLimited": "Demasiadas exportaciones. Inténtalo de nuevo en unos minutos.",
       "truncated": "El archivo incluye los 10 000 espacios de trabajo más recientes. Ajusta los filtros para exportar el resto."
+    },
+    "tickets": {
+      "title": "Tickets de clientes",
+      "intro": "Tickets de Khaga Support de todos los espacios de trabajo, solo lectura. Asígnalos y respóndelos en la app Bodhinox Support.",
+      "cardHint": "En directo desde la app Bodhinox Support.",
+      "viewAll": "Ver tickets",
+      "headline": "Resumen de hoy",
+      "loadFailed": "No se pudieron cargar los tickets de clientes.",
+      "liveUnavailable": "Estadísticas en directo no disponibles: se muestra la copia propia de Bodhinox Connect (sin cifras de SLA ni de primera respuesta).",
+      "minutes": "min",
+      "counts": {
+        "newUnassigned": "Nuevos sin asignar",
+        "open": "Abiertos",
+        "pending": "Esperando al cliente",
+        "onHold": "En espera",
+        "breaching": "Incumpliendo el SLA",
+        "solvedToday": "Resueltos hoy",
+        "medianFirstResponse": "Mediana de primera respuesta (7 días)",
+        "csat": "Satisfacción (30 días)"
+      },
+      "list": "Tickets",
+      "empty": "Todavía no hay tickets de clientes",
+      "emptyHelp": "Los tickets aparecen aquí cuando un miembro pide hablar con una persona en Khaga Support.",
+      "columns": {
+        "key": "Ticket",
+        "workspace": "Espacio de trabajo",
+        "status": "Estado",
+        "assignee": "Asignado a",
+        "age": "Abierto",
+        "open": "Abrir en Support"
+      },
+      "status": {
+        "new": "Nuevo",
+        "open": "Abierto",
+        "pending": "Esperando al cliente",
+        "on_hold": "En espera",
+        "solved": "Resuelto",
+        "closed": "Cerrado"
+      },
+      "unassigned": "Sin asignar",
+      "openInSupport": "Abrir en Support",
+      "byWorkspace": "Tickets abiertos por espacio de trabajo",
+      "workspaceOpen": "{count, plural, one {# abierto} other {# abiertos}}",
+      "workspaceBreaching": "{count, plural, one {# incumpliendo} other {# incumpliendo}}",
+      "assignInSupport": "La asignación, las respuestas y los cambios de estado solo se hacen en la app Bodhinox Support.",
+      "link": {
+        "title": "Conexión con Support",
+        "hint": "La conexión firmada con la app Bodhinox Support. Los eventos fallidos nunca se borran solos.",
+        "state": {
+          "ok": "Funciona",
+          "failed": "Requiere atención",
+          "off": "Apagada"
+        },
+        "directions": "Entrada {inbound} · salida {outbound}",
+        "on": "activa",
+        "off": "apagada",
+        "pending": "Pendientes de envío",
+        "failed": "Fallidos",
+        "lastDelivered": "Último envío",
+        "lastReceived": "Última recepción",
+        "attempts": "{count, plural, one {# intento} other {# intentos}}",
+        "retry": "Reintentar",
+        "retried": "En cola para enviarse de nuevo.",
+        "errors": {
+          "not_found": "Ese evento ya no existe.",
+          "not_failed": "Ese evento ya está en cola o enviado.",
+          "failed": "No se pudo reintentar el evento."
+        }
+      }
     }
   },
   "Marketing": {
@@ -21755,6 +21825,15 @@
     "sendErrors": {
       "too_large": "Los archivos de este mensaje suman más de 25 MB.",
       "invalid": "Revisa el mensaje y sus adjuntos y vuelve a enviarlo."
+    }
+  },
+  "SupportLink": {
+    "notifications": {
+      "queued": "El ticket {key} está en la cola",
+      "assigned": "{name} se ocupa de {key}",
+      "reply": "Nueva respuesta en {key}",
+      "pending": "{key} necesita tu respuesta",
+      "resolved": "{key} resuelto"
     }
   }
 }

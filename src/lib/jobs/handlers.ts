@@ -160,6 +160,9 @@ export async function scheduleWork() {
   // Hourly retention: done/failed jobs, processed webhook receipts and old realtime events.
   await import('@/lib/jobs/data-retention').then((m) => m.scheduleDataRetention())
     .catch(() => console.error('[worker] data retention scheduling failed'));
+  // Khaga Support link: pending events whose job ran while the link was off; nothing while it is off.
+  await import('@/lib/support/link/deliver').then((m) => m.sweepSupportLink())
+    .catch(() => console.error('[worker] support link sweep failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -189,6 +192,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
+    return;
+  }
+  if (job.type === 'support.link_deliver') {
+    // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
+    await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);
     return;
   }
   if (job.type === 'workspace.purge_storage')

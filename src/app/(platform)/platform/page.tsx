@@ -16,6 +16,7 @@ import {
   CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
 import { DemoNotCounted, RevenueSection } from './overview-revenue';
+import { SupportTicketsCard } from '../_components/support-tickets-summary';
 
 const list = (query: string) => `/platform/tenants?${query}`;
 
@@ -70,6 +71,8 @@ export default function PlatformHome() {
           </section>
 
           <RevenueSection />
+
+          <SupportTicketsCard />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ConsoleSection title={t('overview.activity')} bodyClassName="flex-1">

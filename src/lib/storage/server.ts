@@ -297,6 +297,10 @@ export async function getPrivateObject(key: string): Promise<{ body: ReadableStr
   if (!object.Body) throw new Error('Object not found');
   return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
 }
+/** A presigned GET for one private object (the support link's files/url: the SOP app fetches it server side). */
+export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
+  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
+}
 export async function deletePrivateObjects(keys: string[]): Promise<void> {
   if (!keys.length) return;
   if (keys.length > 1000) throw new Error('Too many objects');
