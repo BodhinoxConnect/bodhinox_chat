@@ -66,7 +66,9 @@ import { OptionSelect } from '@/components/ui/option-select';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type {
@@ -1926,9 +1928,25 @@ function BranchColumn({
   );
 }
 
+/** The add-step menu's groups, in order, each with its tint; a step in none of them goes under Logic. */
+const STEP_GROUPS: { key: 'message' | 'contact' | 'conversation' | 'leads' | 'logic'; tone: string; steps: AutomationStepType[] }[] = [
+  { key: 'message', tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400', steps: ['send_message', 'send_buttons', 'send_list', 'send_template'] },
+  { key: 'contact', tone: 'bg-amber-500/14 text-amber-600 dark:text-amber-400', steps: ['add_tag', 'remove_tag', 'update_contact_field'] },
+  { key: 'conversation', tone: 'bg-rose-500/12 text-rose-600 dark:text-rose-400', steps: ['assign_conversation', 'close_conversation', 'notify_team'] },
+  { key: 'leads', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', steps: ['create_deal', 'move_deal_stage'] },
+  { key: 'logic', tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400', steps: ['wait', 'condition', 'start_flow', 'send_webhook'] },
+];
+
 function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
   const t = useTranslations('Automations.builder');
   const channel = useContext(BuilderChannelContext);
+  const addable = addableStepsFor(channel);
+  const grouped = new Set(STEP_GROUPS.flatMap((g) => g.steps));
+  // Every step the channel offers, by group (empty groups dropped); anything unplaced joins Logic.
+  const groups = STEP_GROUPS.map((g) => ({
+    ...g,
+    steps: [...g.steps.filter((s) => addable.includes(s)), ...(g.key === 'logic' ? addable.filter((s) => !grouped.has(s)) : [])],
+  })).filter((g) => g.steps.length > 0);
   return (
     <div className="relative flex flex-col items-center">
       <div className="bg-border h-4 w-[2px]" aria-hidden />
@@ -1939,19 +1957,29 @@ function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
         >
           <Plus className="h-4 w-4" />
         </DropdownMenuTrigger>
+        {/* Every step at once, grouped in two columns (one on narrow screens): no scrolling to find one. */}
         <DropdownMenuContent
-          align="start"
-          className="border-border bg-popover max-h-80 min-w-56 overflow-y-auto"
+          align="center"
+          className="border-border bg-popover slim-scroll w-[min(34rem,calc(100vw-2rem))] p-2"
         >
-          {addableStepsFor(channel).map((tp) => {
-            const Icon = STEP_META[tp].icon;
-            return (
-              <DropdownMenuItem key={tp} onClick={() => onPick(tp)}>
-                <Icon className="h-4 w-4" />
-                {t(`steps.${STEP_META[tp].label}`)}
-              </DropdownMenuItem>
-            );
-          })}
+          <div className="grid gap-x-2 gap-y-1 sm:grid-cols-2">
+            {groups.map((g) => (
+              <DropdownMenuGroup key={g.key} className="flex flex-col">
+                <DropdownMenuLabel>{t(`stepGroups.${g.key}`)}</DropdownMenuLabel>
+                {g.steps.map((tp) => {
+                  const Icon = STEP_META[tp].icon;
+                  return (
+                    <DropdownMenuItem key={tp} onClick={() => onPick(tp)} className="gap-3 py-1.5">
+                      <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', g.tone)}>
+                        <Icon className="size-4" />
+                      </span>
+                      {t(`steps.${STEP_META[tp].label}`)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            ))}
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="bg-border h-4 w-[2px]" aria-hidden />

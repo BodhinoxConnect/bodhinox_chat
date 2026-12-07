@@ -2868,6 +2868,13 @@
         "start_flow": "플로 시작",
         "move_deal_stage": "리드 단계 이동"
       },
+      "stepGroups": {
+        "message": "보내기",
+        "contact": "연락처",
+        "conversation": "대화",
+        "leads": "리드",
+        "logic": "로직"
+      },
       "triggers": {
         "new_message_received": {
           "label": "새 메시지 수신",

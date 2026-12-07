@@ -2868,6 +2868,13 @@
         "start_flow": "Iniciar um fluxo",
         "move_deal_stage": "Mover etapa do lead"
       },
+      "stepGroups": {
+        "message": "Enviar",
+        "contact": "Contato",
+        "conversation": "Conversa",
+        "leads": "Leads",
+        "logic": "Lógica"
+      },
       "triggers": {
         "new_message_received": {
           "label": "Nova mensagem recebida",
