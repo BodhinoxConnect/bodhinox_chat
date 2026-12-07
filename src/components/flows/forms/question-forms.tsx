@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { ChevronRight, Plus, Search, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ import { NextNodeRow, TextRow } from "./fields";
 import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { DateAnswerSettings } from "./date-answer-settings";
+import { DATE_ANSWER_DEFAULTS } from "../date-answer";
 import {
   conditionSubjectsFor,
   groupSubjects,
@@ -173,7 +175,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "collect_input" && (
         <div className="space-y-2">
           <label htmlFor={`validation-${key}`} className="block text-xs text-muted-foreground">{t("inputValidation")}</label>
-          <Select value={format} onValueChange={(value) => onUpdateConfig({ validation: value })}>
+          {/* Switching to Date applies the recommended taps (only on a step that has none yet). */}
+          <Select value={format} onValueChange={(value) => onUpdateConfig(value === "date" && cfg.date_quick === undefined ? { validation: value, ...DATE_ANSWER_DEFAULTS } : { validation: value })}>
             <SelectTrigger id={`validation-${key}`} className="bg-muted"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="any">{t("validationAny")}</SelectItem>
@@ -203,6 +206,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           )}
         </div>
       )}
+      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} />}
       {node.node_type === "ask_media" && (
         <fieldset>
           <legend className={label}>{t("acceptedMedia")}</legend>
@@ -241,7 +245,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
         label={t("advanceAfterCapture")}
       />
 
-      <div className="space-y-3 rounded-md border border-border p-3">
+      <div className="space-y-3 rounded-xl border border-border/70 p-3">
         <p className="text-xs font-medium text-foreground">{t("retryTitle")}</p>
         <div>
           <label htmlFor={`attempts-${key}`} className={label}>{t("maxAttemptsLabel")}</label>
@@ -264,6 +268,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
               currentKey={key}
               onChange={(v) => onUpdateConfig({ exhausted_next: v })}
               label={t("exhaustedLabel")}
+              emptyLabel={t("exhaustedDefault")}
             />
             <p className={help}>{t("exhaustedHelp")}</p>
           </>
@@ -456,7 +461,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           );
         }
         return (
-          <div key={i} className="space-y-3 rounded-md border border-border p-3">
+          <div key={i} className="space-y-3 rounded-xl border border-border/70 p-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-foreground">{t("ruleN", { n: i + 1 })}</p>
               {rules.length > 1 && (
@@ -648,10 +653,10 @@ function SubjectSearchPicker({ scope, onPick, t }: { scope: FlowChannelScope; on
   const groups = groupSubjects(conditionSubjectsFor(scope).filter((s) => !q || labelOf(s).toLocaleLowerCase().includes(q)));
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
-      <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+      <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 self-start rounded-lg border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
         <Plus className="size-3.5" />{tc("add")}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72">
+      <PopoverContent align="start" className="soft-fields w-72 rounded-2xl">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-2.5 size-3.5 text-muted-foreground" />
           <Input autoFocus aria-label={tc("search")} placeholder={tc("search")} value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-7 text-xs" />
@@ -659,7 +664,7 @@ function SubjectSearchPicker({ scope, onPick, t }: { scope: FlowChannelScope; on
         <div className="max-h-64 overflow-y-auto">
           {groups.map((g) => (
             <div key={g.group} className="mb-1.5">
-              <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{tc(`groups.${g.group}`)}</p>
+              <p className="px-1 py-1 text-[11px] font-semibold text-muted-foreground">{tc(`groups.${g.group}`)}</p>
               {g.subjects.map((s) => (
                 <button key={s} type="button" onClick={() => { onPick(s); setOpen(false); setQuery(""); }}
                   className="flex w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">
@@ -734,7 +739,7 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
     });
   };
   return (
-    <div className="space-y-3 rounded-md border border-border p-3" data-subject={subject}>
+    <div className="space-y-3 rounded-xl border border-border/70 p-3" data-subject={subject}>
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium text-foreground">{t("ruleN", { n })}</p>
         {canRemove && (
@@ -823,9 +828,12 @@ export function TimingFields({ node, allNodes, onUpdateConfig, t }: { node: Buil
   if (node.node_type === "start") return null;
   const key = node.node_key;
   return (
-    <details className="rounded-md border border-border p-3" open={initiallyOpen}>
-      <summary className="cursor-pointer text-xs font-medium text-foreground">{t("timingTitle")}</summary>
-      <div className="mt-3 space-y-3">
+    <details className="group rounded-xl bg-muted/50" open={initiallyOpen}>
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
+        {t("timingTitle")}
+      </summary>
+      <div className="space-y-3 px-3 pb-3">
         <div>
           <label htmlFor={`delay-${key}`} className={label}>{t("delayLabel")}</label>
           <div className="flex gap-2">

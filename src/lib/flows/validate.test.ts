@@ -95,7 +95,7 @@ describe("validateFlowForActivation — flow-level", () => {
     expect(
       issues.some(
         (i) =>
-          i.message.includes("Duplicate node_key") &&
+          i.message.includes("Two steps share the id") &&
           i.node_key === "a",
       ),
     ).toBe(true);
@@ -428,7 +428,7 @@ describe("validateFlowForActivation — nodes", () => {
       nodes,
     );
     expect(
-      issues.some((i) => i.message.includes("Unknown node type")),
+      issues.some((i) => i.message.includes("kind of step")),
     ).toBe(true);
   });
 });

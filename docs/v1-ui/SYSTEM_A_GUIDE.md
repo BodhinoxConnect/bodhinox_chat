@@ -216,6 +216,11 @@ One module → `feat/v1-p2-khaga-support` (split backend/UI PRs if review is too
   (`khaga-sun-3d.tsx`) and its `studio.css` keyframes are gone, do not port them. Test ids: `khaga-launcher` (the Support
   row), `khaga-unread`, `khaga-panel`. Locale keys: `KhagaSupport.button` added; `askKhaga`, `menuItem` removed.
   UI only: no backend change.
+- **Changed again in P3 (2026-12-07):** members asked for the flying 3D Khaga back. Port the P2 UI as described above
+  first. Then bring in the launcher follow-up from P3 as a small UI-only PR `feat/v1-p2-khaga-orb`; ask the user
+  whether it lands after the P2 PR or with it. Its files are `khaga-sun-3d.tsx`, `khaga-flight.ts`,
+  `khaga-reactions.ts` and the `khaga-support.tsx` changes, plus the `khaga-*` rules in `studio.css` and
+  `KhagaSupport.mood.*`. Details: the HANDOFF "P3 update" table.
 - **Docs:** feature inventory row and the Khaga Support runbook section (both in the P2 branch's docs).
 - **Security review:** staff `support` permission, rate limits, no customer content in logs, Khaga answers only from help articles.
 
@@ -227,6 +232,15 @@ UI files: `src/app/(dashboard)/automation/**` (+ new `basic`, `keywords`, `seque
 `src/components/automation/**`, `src/components/automations/**` (`automation-list.tsx` deleted), `src/components/flows/**`,
 `src/components/sequences/sequence-editor.tsx`, Automation tabs in `sections.ts`, e2e `automation-list`, `flows`, `flow-versions`;
 locales `Automations`, `Flows`, `AutomationList`, `AutomationBasics`, `AutomationKeywords`, `StarterFlows`, `AiFlowGenerator`.
+
+**Second P3 snapshot (2026-12-07).** `git diff b70ab511 origin/V1_UI_Change_P3` shows only the update. It adds:
+- The Instagram Guided setup side sheet: `src/components/instagram/guided-setup-sheet.tsx` and `src/lib/instagram/wizard-form.ts`. The Quick automations page is gone.
+- The rule builder's new pickers, and the Build a flow with Khaga redesign.
+- The Date answer UI and the flow canvas, Preview and Dry run work.
+- Shared UI kit pieces: `ui/choice-list.tsx`, `ui/phone-frame.tsx` and `layout/header-slot.tsx`. Port these with row 1 if P1.1 has not taken them yet.
+- The Khaga launcher follow-up described in §5.
+
+The full table is in HANDOFF under "P3 update". Rows 11 and 12 below are new.
 
 | Order | Branch | DB / backend / tests | UI part |
 |---|---|---|---|
@@ -240,6 +254,8 @@ locales `Automations`, `Flows`, `AutomationList`, `AutomationBasics`, `Automatio
 | 8 | `feat/v1-p3-ai-step` (B5) | AI step on both channels, "Start with AI chat" | AI step + chat builder |
 | 9 | `feat/v1-p3-metrics` (B6) | Metrics drill-down API | Published-flow metrics |
 | 10 | `feat/v1-p3-rules-into-flows` | **STOP — confirm with the user first.** Flow triggers `tag_removed`, `field_changed`, `conversation_assigned`, date-field (birthday/reminder, time zone, yearly); event flows run alongside an active chat run; not from bulk actions; once per 30 s per contact | Hide Rules for workspaces with none; banner "Rules are moving into Flows" for the rest. Later (separate, ask): Convert-to-flow, then retire Rules |
+| 11 | `feat/v1-p3-date-answer` | Date answer: the step-config fields, validation, engine (time zone, closed days), WhatsApp calendar. See `DATE_ANSWER_SYSTEM_A_HANDOVER.md` | Ask question › Answer: Date (built) |
+| 12 | `feat/v1-p3-ai-instagram` | `POST /api/ai/generate-flow` takes a channel and drafts Instagram flows. See `KHAGA_AI_INSTAGRAM_HANDOVER.md` | Khaga card on Instagram's start screen |
 
 ---
 
@@ -259,7 +275,8 @@ locales `Automations`, `Flows`, `AutomationList`, `AutomationBasics`, `Automatio
 | P2 | Gap report | docs/v1-p2-gap-report | | – | – | |
 | P2 | Khaga Support | feat/v1-p2-khaga-support | | khaga_support | | |
 | P3 | Gap report | docs/v1-p3-gap-report | | – | – | |
-| P3 | (rows 1–10 of section 6) | | | | | |
+| P3 | (rows 1–12 of section 6) | | | | | |
+| P2 | Khaga orb follow-up (from P3) | feat/v1-p2-khaga-orb | | – | | |
 
 ## 8. Checklist for every PR
 - [ ] Fresh `origin/main` branch; open PRs checked for overlapping files.

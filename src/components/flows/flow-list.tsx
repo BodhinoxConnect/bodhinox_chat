@@ -1,7 +1,7 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -16,11 +16,19 @@ import {
   Split,
   Folder,
   FolderInput,
+  Check,
+  ChevronDown,
+  ChevronsLeft,
+  ChevronsRight,
+  FolderOpen,
   FolderPlus,
+  Layers,
+  LayoutGrid,
+  List as ListIcon,
   MoreHorizontal,
   RotateCcw,
   FileText,
-  Tag,
+  PenLine,
   X,
 } from "lucide-react";
 
@@ -31,11 +39,13 @@ import { GatedButton } from "@/components/ui/gated-button";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState as UiEmptyState } from "@/components/ui/empty-state";
-import { GroupedList } from "@/components/ui/grouped-list";
-import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
+import { RailTip } from "@/components/ui/rail-tip";
+import { ChannelGlyph } from "@/components/inbox/channel-glyph";
+import { PanelIcon } from "@/components/inbox/panel-icon";
+import type { LucideIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -52,12 +62,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { TemplateSummary } from "@/components/flows/template-gallery";
 import type { AccountMember, Channel } from "@/types";
 import { cn } from "@/lib/utils";
 import { creatorLabel, type CreatorLabel } from "@/lib/flows/creator-label";
 import { channelPath } from "@/lib/channels/routes";
+import { GuidedSetupSheet, type GuidedSetupRequest } from "@/components/instagram/guided-setup-sheet";
 import { effectiveTriggers } from "@/lib/flows/flow-triggers";
 import { triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isKnownTrigger } from "@/lib/automations/trigger-meta";
@@ -65,7 +75,9 @@ import type { FlowTriggerConfig, FlowTriggerType } from "@/lib/flows/types";
 import { splitFlow } from "./split-flow";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
+import { useHeaderActions } from "@/components/layout/header-slot";
 import {
   automationItems,
   canSwitch,
@@ -87,7 +99,7 @@ import {
   type StatusFilter,
 } from "@/components/automation/automation-items";
 import { duplicateRule, removeItem, rename, setLive } from "@/components/automation/automation-actions";
-import { ChannelDotMark, KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
+import { KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
 import { RenameDialog } from "@/components/automation/rename-dialog";
 import { itemSentences, TriggerSentence } from "@/components/automation/trigger-sentence";
 import { isEventTriggerType } from "@/lib/events/types";
@@ -190,6 +202,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const tChannelName = useTranslations("Inbox.channel");
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
+  const tUi = useTranslations("UiKit");
+  const headerActions = useHeaderActions();
   const tRules = useTranslations("Automations.builder.triggers");
   const tSeq = useTranslations("Instagram.sequences");
   const confirm = useConfirm();
@@ -217,9 +231,47 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   // ?new=1 (Home's "Start from a template") opens the template gallery straight away.
   const [createOpen, setCreateOpen] = useState(() => searchParams.get("new") === "1");
   const [creating, setCreating] = useState(false);
+  // Instagram's guided setups open as a side sheet over this list. Each open is a new request (its own
+  // number), so picking the same setup twice opens it twice; links from elsewhere (Instagram Home, the old
+  // Quick automations address) carry ?wizard=<setup> or ?edit=<flow id> instead.
+  const pathname = usePathname();
+  const [guided, setGuided] = useState<GuidedSetupRequest | null>(null);
+  const guidedCount = useRef(0);
+  const openGuided = (request: { wizard?: string; editId?: string }) => {
+    setCreateOpen(false);
+    guidedCount.current += 1;
+    setGuided({ wizard: request.wizard ?? null, editId: request.editId ?? null, n: guidedCount.current });
+  };
+  const urlWizard = unified ? searchParams.get("wizard") : null;
+  const urlEdit = unified ? searchParams.get("edit") : null;
+  useEffect(() => {
+    if (urlWizard || urlEdit) openGuided({ wizard: urlWizard ?? undefined, editId: urlEdit ?? undefined });
+  }, [urlWizard, urlEdit]);
+  const closeGuided = (changed: boolean) => {
+    setGuided(null);
+    // A new draft was saved: show it in the list.
+    if (changed) setRetryToken((n) => n + 1);
+    if (!urlWizard && !urlEdit) return;
+    // Opened from a link: drop ?wizard= / ?edit= so a reload doesn't open it again.
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("wizard");
+    next.delete("edit");
+    next.delete("new");
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  };
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [memberNames, setMemberNames] = useState<Map<string, string> | null>(null);
   const [query, setQuery] = useState("");
+  // List (rows with columns) or grid (cards); read after mount so the server and first render agree.
+  const [view, setView] = useState<ListView>("list");
+  useEffect(() => {
+    if (window.localStorage.getItem(VIEW_KEY) === "grid") setView("grid");
+  }, []);
+  const pickView = (next: ListView) => {
+    setView(next);
+    window.localStorage.setItem(VIEW_KEY, next);
+  };
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   // 'all', or a channel and a trigger key ('instagram:ig_comment'): the filter lists each channel's triggers.
   const [triggerFilter, setTriggerFilter] = useState<string>("all");
@@ -407,7 +459,13 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   }
 
   function openItem(item: AutomationItem) {
-    if (item.kind === "flow") router.push(editorPath(item.id, sectionOf(item)));
+    // An Instagram comment or story-reply flow may have a guided setup's shape: the setup reads it and
+    // shows its answers, or sends anything it can't show on to the flow builder (?edit=, the sheet below).
+    const guided = item.kind === "flow" && canCreate && item.channel === "instagram" && !!item.flow &&
+      (item.flow.trigger_type === "ig_comment" || item.flow.trigger_type === "ig_story_reply") &&
+      !(Array.isArray(item.flow.extra_triggers) && item.flow.extra_triggers.length);
+    if (guided) openGuided({ editId: item.id });
+    else if (item.kind === "flow") router.push(editorPath(item.id, sectionOf(item)));
     else if (item.kind === "rule") router.push(channelPath(sectionOf(item), "automations", item.id));
     else router.push(sequencePath(item.channel, item.id));
   }
@@ -682,144 +740,224 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const kindLabel = (kind: KindTab) => (kind === "all" ? t("filterAll") : tList(`tabs.${kind}`));
   const empty = items.length === 0 && folders.length === 0;
 
-  const list = (
-    <div className="min-w-0 flex-1">
-      <PageHeader
-        className="mb-0"
-        title={kind ? tList(`pages.${kind}.title`) : unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle")}
-        subtitle={kind ? tList(`pages.${kind}.subtitle`) : unified ? tList("description") : tSection(channel === "instagram" ? "instagramDescription" : "whatsappDescription")}
-        moreActions={[
-          ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
-          // ManyChat's Trash: deleted flows that were live wait here and can be restored.
-          ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
-        ]}
-        primaryAction={
-          <GatedButton
-            canAct={canCreate}
-            gateReason={tGate("reasons.createFlows")}
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="h-4 w-4" />
-            {kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}
-          </GatedButton>
-        }
+  const pageTitle = kind ? tList(`pages.${kind}.title`) : unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle");
+  const moreActions = [
+    ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
+    // ManyChat's Trash: deleted flows that were live wait here and can be restored.
+    ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
+  ];
+  // The folder column has its own menus on desktop; on a phone the picked folder is renamed or deleted from More.
+  const pickedFolder = foldersOn && canCreate ? folders.find((folder) => folder.id === folderFilter) : undefined;
+  // Desktop: New sits at the header's right like the Inbox's New message (see header-slot.tsx).
+  const inHeader = headerActions ? "lg:hidden" : undefined;
+  const inTrash = statusFilter === "archived";
+  const channelCount = (value: "all" | Channel) =>
+    items.filter((item) => item.status !== "archived" && itemMatches(item, { kind: kindTab, status: "all", trigger: "all", folder: "all", query: "", channel: value })).length;
+  const pickChannel = (value: "all" | Channel) => {
+    setChannelFilter(value); setFolderFilter("all"); setTriggerFilter("all");
+    if (inTrash) setStatusFilter("all");
+  };
+  const railEntries: RailEntry[] = [
+    { key: "all", label: kind && kind !== "flow" ? pageTitle : tFolders("all"), icon: Layers, count: channelCount("all"),
+      selected: !inTrash && channelFilter === "all" && folderFilter === "all", onPick: () => pickChannel("all") },
+    ...(unified && enabledChannels.length > 1 ? enabledChannels.map((value) => ({
+      key: value, label: tChannelName(value), icon: value, count: channelCount(value),
+      selected: !inTrash && channelFilter === value && folderFilter === "all", onPick: () => pickChannel(value),
+    })) : []),
+    ...(kind === undefined || kind === "flow" ? [{
+      key: "trash", label: tList("trash"), icon: Trash2, count: items.filter((item) => item.status === "archived").length,
+      selected: inTrash, onPick: () => setStatusFilter("archived"),
+    }] : []),
+  ];
+  const searchWords = kind ? tList(`pages.${kind}.search`) : unified ? tList("searchPlaceholder") : t("searchPlaceholder");
+  const searchBox = (wide: string) => (
+    <div className={cn("relative shrink-0", wide)}>
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={searchWords}
+        aria-label={searchWords}
+        className="border-border h-8 rounded-lg bg-muted! pl-8 text-[13px] shadow-none focus:border-primary/40 focus-visible:border-primary/50"
       />
+    </div>
+  );
+  const newButton = (labelClass: string) => (
+    <GatedButton
+      canAct={canCreate}
+      gateReason={tGate("reasons.createFlows")}
+      onClick={() => setCreateOpen(true)}
+      className="h-8 shrink-0 rounded-lg px-3 text-[13px]"
+    >
+      <Plus className="h-4 w-4" />
+      <span className={labelClass}>{kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}</span>
+    </GatedButton>
+  );
+
+  const list = (
+    // Laid out like the Inbox: a slim filter bar under the app header (the header's tabs name the page),
+    // then the list filling the page edge to edge and scrolling under its sticky column header.
+    <div className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="automation-page">
+      <h1 className="sr-only">{pageTitle}</h1>
+      <div className="flex min-h-0 flex-1">
+      {!empty && (
+        <AutomationRail
+          entries={railEntries}
+          folders={foldersOn ? folders : null}
+          folderActive={folderFilter}
+          onPickFolder={(value) => { setFolderFilter(value); if (inTrash) setStatusFilter("all"); }}
+          canEdit={canCreate}
+          onNew={() => setFolderDialog({ mode: "create" })}
+          onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
+          onDelete={(folder) => void deleteFolder(folder)}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
+        {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
+        {!empty && (
+          <>
+            {searchBox("w-44 sm:w-60")}
+            {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
+            {!kind && kindTab !== "all" && (
+              <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
+                aria-label={tList("clearKind", { kind: kindLabel(kindTab) })}
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary">
+                {kindLabel(kindTab)}
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            )}
+            {unified && enabledChannels.length > 1 && (
+              <div role="group" aria-label={t("channelFilterLabel")} className="flex shrink-0 items-center gap-1 xl:hidden" data-testid="channel-filter">
+                {(["all", ...enabledChannels] as const).map((value) => (
+                  <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); }}
+                    label={value === "all" ? t("allChannels") : tChannelName(value)} />
+                ))}
+              </div>
+            )}
+            {foldersOn && folders.length > 0 && (
+              <span className="shrink-0 xl:hidden">
+                <OptionSelect
+                  size="sm"
+                  aria-label={tFolders("filterLabel")}
+                  value={folderFilter}
+                  onValueChange={setFolderFilter}
+                  className={cn(FILTER_SELECT, folderFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
+                  contentClassName={FILTER_LIST}
+                  options={[
+                    { value: "all", label: tFolders("all") },
+                    { value: "none", label: tFolders("noFolder") },
+                    ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+                  ]}
+                />
+              </span>
+            )}
+            {!inTrash && (
+            <OptionSelect
+              size="sm"
+              aria-label={t("statusFilterLabel")}
+              value={statusFilter}
+              onValueChange={(value) => setStatusFilter(value as StatusFilter)}
+              className={cn(FILTER_SELECT, statusFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
+              contentClassName={FILTER_LIST}
+              // Trash has its own place (the rail; More on a phone), so the filter doesn't offer Archived.
+              options={STATUS_FILTERS.filter((status) => status !== "archived").map((status) => ({ value: status, label: statusLabel(status) }))}
+            />
+            )}
+            {triggerChoices.length > 0 && kind !== "sequence" && (
+              <OptionSelect
+                size="sm"
+                aria-label={tRow("triggerFilter")}
+                value={triggerChoices.some((choice) => choice.value === triggerFilter) ? triggerFilter : "all"}
+                onValueChange={setTriggerFilter}
+                className={cn(FILTER_SELECT, triggerFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
+                contentClassName={FILTER_LIST}
+                options={[
+                  { value: "all", label: tRow("anyTrigger") },
+                  ...triggerChoices.map((choice) => ({
+                    value: choice.value, label: triggerKeyLabel(choice.key, tRow, tRules, tList), group: tChannelName(choice.channel),
+                  })),
+                ]}
+              />
+            )}
+          </>
+        )}
+        </div>
+        {!empty && (
+          <div role="radiogroup" aria-label={tList("viewLabel")} className="hidden shrink-0 gap-0.5 rounded-lg bg-muted p-[3px] sm:inline-flex" data-testid="view-toggle">
+            {([["list", ListIcon, tList("listView")], ["grid", LayoutGrid, tList("gridView")]] as const).map(([value, Icon, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label}
+                onClick={() => pickView(value)}
+                className={cn("inline-flex size-[26px] items-center justify-center rounded-md transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                  view === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                <Icon className="size-3.5" aria-hidden />
+              </button>
+            ))}
+          </div>
+        )}
+        {moreActions.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label={tUi("more")}
+              className={cn(!empty && "xl:hidden", "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary")}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-48">
+              {moreActions.map((action) => (
+                <DropdownMenuItem key={action.label} onClick={action.onSelect}>
+                  <action.icon className="h-3.5 w-3.5" />
+                  {action.label}
+                </DropdownMenuItem>
+              ))}
+              {pickedFolder && (
+                <>
+                  <DropdownMenuItem className="xl:hidden" onClick={() => setFolderDialog({ mode: "rename", folder: pickedFolder })}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    {tFolders("rename")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="xl:hidden" variant="destructive" onClick={() => void deleteFolder(pickedFolder)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {tFolders("delete")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <span className={cn("contents", inHeader)}>{newButton("sr-only sm:not-sr-only")}</span>
+      </div>
+      {headerActions && createPortal(
+        <>
+          {newButton("sr-only xl:not-sr-only")}
+        </>,
+        headerActions,
+      )}
 
       {empty ? (
-        <div className="mt-6">
+        <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
         </div>
       ) : (
         <>
-          <div className="mb-3.5 mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full sm:w-[260px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                aria-label={unified ? tList("searchPlaceholder") : t("searchPlaceholder")}
-                className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none"
-              />
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
-              {!kind && kindTab !== "all" && (
-                <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
-                  aria-label={tList("clearKind", { kind: kindLabel(kindTab) })}
-                  className="inline-flex h-8 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary">
-                  {kindLabel(kindTab)}
-                  <X className="h-3.5 w-3.5" aria-hidden />
-                </button>
-              )}
-              {unified && enabledChannels.length > 1 && (
-                <div role="group" aria-label={t("channelFilterLabel")} className="flex flex-wrap items-center gap-1.5" data-testid="channel-filter">
-                  {(["all", ...enabledChannels] as const).map((value) => (
-                    <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); }}
-                      label={value === "all" ? t("allChannels") : tChannelName(value)} />
-                  ))}
-                </div>
-              )}
-              <OptionSelect
-                size="sm"
-                aria-label={t("statusFilterLabel")}
-                value={statusFilter}
-                onValueChange={(value) => setStatusFilter(value as StatusFilter)}
-                className={cn(FILTER_SELECT, statusFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
-                options={STATUS_FILTERS.map((status) => ({ value: status, label: statusLabel(status) }))}
-              />
-              {triggerChoices.length > 0 && kind !== "sequence" && (
-                <OptionSelect
-                  size="sm"
-                  aria-label={tRow("triggerFilter")}
-                  value={triggerChoices.some((choice) => choice.value === triggerFilter) ? triggerFilter : "all"}
-                  onValueChange={setTriggerFilter}
-                  className={cn(FILTER_SELECT, triggerFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
-                  options={[
-                    { value: "all", label: tRow("anyTrigger") },
-                    ...triggerChoices.map((choice) => ({
-                      value: choice.value, label: triggerKeyLabel(choice.key, tRow, tRules, tList), group: tChannelName(choice.channel),
-                    })),
-                  ]}
-                />
-              )}
-            </div>
-          </div>
-
           {statusFilter === "archived" && (kind === undefined || kind === "flow") && (
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2.5 text-[13px] text-muted-foreground" data-testid="trash-note">
+            <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/60 px-4 py-1.5 text-[13px] text-muted-foreground sm:px-5" data-testid="trash-note">
               <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
               <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
             </div>
           )}
 
-          {foldersOn && (
-          <div role="group" aria-label={tFolders("filterLabel")} className="mb-3.5 flex flex-wrap items-center gap-1.5">
-            <FolderChip active={folderFilter === "all"} onClick={() => setFolderFilter("all")} label={tFolders("all")} />
-            {folders.length > 0 && (
-              <FolderChip active={folderFilter === "none"} onClick={() => setFolderFilter("none")} label={tFolders("noFolder")} />
-            )}
-            {folders.map((folder) => (
-              <span key={folder.id} className="inline-flex items-center">
-                <FolderChip
-                  active={folderFilter === folder.id}
-                  onClick={() => setFolderFilter(folder.id)}
-                  label={folder.name}
-                  count={folder.flow_count}
-                  icon
-                />
-                {canCreate && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:opacity-50" aria-label={`${tRow("actions")}: ${folder.name}`}>
-                      <MoreHorizontal className="h-3.5 w-3.5" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuItem onClick={() => setFolderDialog({ mode: "rename", folder })}>
-                        <Pencil className="h-3.5 w-3.5" />
-                        {tFolders("rename")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => void deleteFolder(folder)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {tFolders("delete")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </span>
-            ))}
-          </div>
-          )}
-
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
           {visibleItems.length === 0 ? (
-            <UiEmptyState
-              icon={Search}
+            <div className="p-4 sm:p-6"><UiEmptyState
+              icon={inTrash && !query.trim() ? Trash2 : Search}
               title={statusFilter === "archived" && !query.trim() ? tList("trashEmpty") : unified ? tList("noMatches") : t("noMatches")}
-              action={filtered ? <Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button> : undefined}
-            />
+              action={filtered && !(inTrash && !query.trim()) ? <Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button> : undefined}
+            /></div>
           ) : (
-            <GroupedList>
-              <div className={cn("hidden gap-3.5 bg-muted px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid", ROW_GRID)}>
+            <div>
+              {/* The column headings belong to the list; the grid's cards label their own figures. */}
+              <div className={cn("border-border bg-background/90 sticky top-0 z-10 hidden gap-3.5 border-b px-4 py-2 text-xs font-medium text-muted-foreground backdrop-blur", view === "list" && "lg:grid", kind === "sequence" ? SEQ_ROW_GRID : ROW_GRID)}>
                 <span>{tRow("nameColumn")}</span>
                 {/* Sequences read as ManyChat's: Messages, Subscribers, Open rate, CTR. */}
                 <span>{kind === "sequence" ? tList("seqColumns.messages") : tList("startsWhen")}</span>
@@ -839,7 +977,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                 <span>{tList("liveColumn")}</span>
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
-              <ul className="divide-y divide-border/60">
+              <ul className={view === "grid" ? "grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-3 2xl:grid-cols-4" : "space-y-px px-2 py-1.5"}>
                 {visibleItems.map((item) => (
                   <AutomationRow
                     key={item.key}
@@ -850,6 +988,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                     canCreate={canCreate}
                     busy={busyKey === item.key}
                     showChannel={unified}
+                    grid={kind === "sequence" ? SEQ_ROW_GRID : ROW_GRID}
+                    view={view}
                     onOpen={() => openItem(item)}
                     onToggleLive={(on) => void toggleLive(item, on)}
                     onRename={() => setRenaming(item)}
@@ -863,16 +1003,20 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                   />
                 ))}
               </ul>
-            </GroupedList>
+            </div>
           )}
+          </div>
         </>
       )}
+      </div>
+      </div>
 
       <NewAutomationDialog
         open={createOpen && canCreate}
         onOpenChange={setCreateOpen}
         channels={unified ? enabledChannels : [channel]}
         initialChannel={createChannel}
+        preferLastChannel={unified && channelFilter === "all"}
         onlyKind={kind && kind !== "flow" ? kind : undefined}
         templates={templates}
         creating={creating}
@@ -880,7 +1024,10 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         onUseFlowTemplate={(slug, section) => void handleUseTemplate(slug, section)}
         onCreate={handleCreateNew}
         onAiCreated={(id) => { setCreateOpen(false); router.push(editorPath(id, "whatsapp")); }}
+        onGuidedSetup={(wizard) => openGuided({ wizard })}
       />
+
+      {unified && <GuidedSetupSheet request={guided} onClose={closeGuided} />}
 
       <DeleteDialog item={deleting} busy={!!deleting && busyKey === deleting.key} onCancel={() => setDeleting(null)}
         onConfirm={(item) => void confirmDelete(item)} />
@@ -893,7 +1040,9 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   return list;
 }
 
-const FILTER_SELECT = "w-auto max-w-full rounded-full px-3 text-[13px]";
+const FILTER_SELECT = "w-auto max-w-full rounded-lg px-2.5 text-[13px] font-medium data-[size=sm]:h-8";
+/** A filter's open list: at least the pill's width, wide enough for its longest choice. */
+const FILTER_LIST = "w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-1rem))]";
 
 /** The status words: Live, Stopped (paused), Draft, Archived (Testing has its own). */
 const STATUS_KEY: Record<Exclude<ItemStatus, "testing">, "live" | "stopped" | "draft" | "archived"> = {
@@ -902,6 +1051,8 @@ const STATUS_KEY: Record<Exclude<ItemStatus, "testing">, "live" | "stopped" | "d
 
 /** The list's columns: name, starts when, status, runs, CTR, modified, live, menu (name, live and menu below lg). */
 const ROW_GRID = "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_80px_56px_52px_88px_52px_34px]";
+/** Sequences: Subscribers and Open rate need wider columns than Runs and CTR. */
+const SEQ_ROW_GRID = "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_80px_80px_72px_52px_52px_34px]";
 
 /** The status pill's colours: Live green, Testing blue, Stopped amber, Draft and Archived grey. */
 const STATUS_TONE: Record<ItemStatus, string> = {
@@ -920,6 +1071,183 @@ function StatusPill({ status, label }: { status: ItemStatus; label: string }) {
   );
 }
 
+/** One of the rail's main rows: every automation, a channel (its badge), or Trash. */
+export type RailEntry = { key: string; label: string; icon: LucideIcon | Channel; count?: number; selected: boolean; onPick: () => void };
+
+/**
+ * The automation rail, laid out like the Inbox's folder rail (desktop xl+): every automation, each
+ * channel and Trash, then the channel's folders on one soft card. It folds to icons. Keywords reuses it without folders.
+ */
+export function AutomationRail({ entries, folders = null, folderActive = "all", onPickFolder = () => {}, canEdit = false, onNew = () => {}, onRename = () => {}, onDelete = () => {} }: {
+  entries: RailEntry[]; folders?: FolderRow[] | null; folderActive?: FolderFilter; onPickFolder?: (value: FolderFilter) => void;
+  canEdit?: boolean; onNew?: () => void; onRename?: (folder: FolderRow) => void; onDelete?: (folder: FolderRow) => void;
+}) {
+  const tFolders = useTranslations("Flows.folders");
+  const tRow = useTranslations("Flows.listRow");
+  const [collapsed, setCollapsed] = useFolderColumnCollapsed();
+  const [foldersOpen, setFoldersOpen] = useState(true);
+  const toggle = "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary";
+  const icon = (entry: RailEntry, tinted: boolean) => typeof entry.icon === "string"
+    ? <ChannelGlyph channel={entry.icon} className="size-4" />
+    : <entry.icon className={cn("size-4 shrink-0", !tinted && "text-muted-foreground")} aria-hidden />;
+  const named = (entry: RailEntry) => (entry.count !== undefined ? `${entry.label} (${entry.count})` : entry.label);
+  const pickedFolder = folderActive !== "all";
+
+  if (collapsed) {
+    const square = (selected: boolean) => cn(
+      "inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+      selected ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+    );
+    return (
+      // Folded: the main rows stay one click away as icons, the name in the tooltip.
+      <nav aria-label={tFolders("railLabel")} data-folder-rail="collapsed" className="border-border bg-card hidden w-11 shrink-0 flex-col items-center border-r py-2 xl:flex">
+        <ul className="flex w-full shrink-0 flex-col items-center gap-1">
+          {entries.map((entry) => (
+            <li key={entry.key}>
+              <RailTip label={named(entry)}>
+                <button type="button" aria-pressed={entry.selected} aria-label={named(entry)} onClick={entry.onPick} className={square(entry.selected)}>
+                  {icon(entry, true)}
+                </button>
+              </RailTip>
+            </li>
+          ))}
+        </ul>
+        {folders && (
+          <div className="border-border mt-2 flex w-full shrink-0 justify-center border-t pt-2">
+            <RailTip label={tFolders("filterLabel")}>
+              <button type="button" aria-label={tFolders("filterLabel")} onClick={() => { setFoldersOpen(true); setCollapsed(false); }} className={square(pickedFolder)}>
+                <Folder className="size-4" aria-hidden />
+              </button>
+            </RailTip>
+          </div>
+        )}
+        <div className="min-h-0 flex-1" />
+        <RailTip label={tFolders("railExpand")}>
+          <button type="button" onClick={() => setCollapsed(false)} aria-label={tFolders("railExpand")} className={toggle}>
+            <ChevronsRight className="size-4" aria-hidden />
+          </button>
+        </RailTip>
+      </nav>
+    );
+  }
+
+  // Rows read like the Inbox's: a soft grey pick on the plain list, a white card pick inside the folder group.
+  const row = (selected: boolean) => cn(
+    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+    selected
+      ? "bg-muted font-semibold text-foreground [[data-rail-group]_&]:bg-card [[data-rail-group]_&]:shadow-sm"
+      : "text-foreground/85 hover:bg-muted/60 [[data-rail-group]_&]:hover:bg-card/70",
+  );
+  return (
+    <nav aria-label={tFolders("railLabel")} data-folder-rail="" className="border-border bg-card hidden w-[212px] shrink-0 flex-col border-r xl:flex">
+      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-2">
+        <ul className="space-y-px">
+          {entries.map((entry) => (
+            <li key={entry.key}>
+              <button type="button" aria-pressed={entry.selected} onClick={entry.onPick} className={row(entry.selected)} data-rail-entry={entry.key}>
+                {icon(entry, false)}
+                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                {entry.count !== undefined && <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{entry.count}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {folders && (
+          <div data-rail-group="" className="bg-muted/50 mt-3 rounded-xl p-1">
+            <div className="relative">
+              <button type="button" aria-expanded={foldersOpen} onClick={() => setFoldersOpen(!foldersOpen)}
+                className={cn("hover:bg-card flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                  canEdit && "pr-8", !foldersOpen && pickedFolder ? "text-primary font-semibold" : "text-foreground/85")}>
+                <PanelIcon icon={Folder} tone="amber" />
+                <span className="min-w-0 flex-1 truncate text-left">{tFolders("filterLabel")}</span>
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{folders.length}</span>
+                <ChevronDown className={cn("text-muted-foreground size-3.5 shrink-0 transition-transform duration-150", !foldersOpen && "-rotate-90")} aria-hidden />
+              </button>
+              {canEdit && (
+                <RailTip label={tFolders("new")}>
+                  <button type="button" onClick={() => { setFoldersOpen(true); onNew(); }} aria-label={tFolders("new")}
+                    className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary">
+                    <Plus className="size-3.5" aria-hidden />
+                  </button>
+                </RailTip>
+              )}
+            </div>
+            {foldersOpen && folders.length > 0 && (
+              <ul className="space-y-px pb-1 pl-2">
+                <li>
+                  <button type="button" aria-pressed={folderActive === "none"} onClick={() => onPickFolder("none")} className={row(folderActive === "none")}>
+                    <FolderOpen className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{tFolders("noFolder")}</span>
+                  </button>
+                </li>
+                {folders.map((folder) => (
+                  <li key={folder.id} className="group/folder relative">
+                    <button type="button" aria-pressed={folderActive === folder.id} onClick={() => onPickFolder(folder.id)} className={cn(row(folderActive === folder.id), canEdit && "pr-8")}>
+                      <Folder className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                      <span className={cn("text-muted-foreground shrink-0 text-xs tabular-nums", canEdit && "group-hover/folder:invisible group-focus-within/folder:invisible")}>{folder.flow_count}</span>
+                    </button>
+                    {canEdit && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label={`${tRow("actions")}: ${folder.name}`}
+                          className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-card hover:text-foreground focus-visible:opacity-100 group-hover/folder:opacity-100 data-[popup-open]:opacity-100">
+                          <MoreHorizontal className="size-3.5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem onClick={() => onRename(folder)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            {tFolders("rename")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onClick={() => onDelete(folder)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {tFolders("delete")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="border-border flex shrink-0 justify-end border-t px-2 py-1.5">
+        <button type="button" onClick={() => setCollapsed(true)} aria-label={tFolders("railCollapse")} title={tFolders("railCollapse")} className={toggle}>
+          <ChevronsLeft className="size-4" aria-hidden />
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+const FOLDER_RAIL_KEY = "wacrm:automation:folder-rail-collapsed";
+/** List or grid: the automation list's layout, remembered on this device. */
+const VIEW_KEY = "wacrm:automation:view";
+type ListView = "list" | "grid";
+
+/** The folder column's folded state, remembered in this browser; it starts open. */
+function useFolderColumnCollapsed(): [boolean, (next: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored choice is known only in the browser
+      setCollapsed(window.localStorage.getItem(FOLDER_RAIL_KEY) === "1");
+    } catch {
+      // Storage blocked: it stays open.
+    }
+  }, []);
+  const set = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(FOLDER_RAIL_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered; the choice still holds for this visit.
+    }
+  };
+  return [collapsed, set];
+}
+
 function FolderChip({ active, onClick, label, count, icon = false }: {
   active: boolean; onClick: () => void; label: string; count?: number; icon?: boolean;
 }) {
@@ -929,8 +1257,8 @@ function FolderChip({ active, onClick, label, count, icon = false }: {
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-        active ? "border-transparent bg-primary/10 font-semibold text-primary" : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+        active ? "border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15" : "border-border text-foreground hover:bg-muted",
       )}
     >
       {icon && <Folder className="h-3 w-3" aria-hidden />}
@@ -965,12 +1293,13 @@ function EmptyState({
   );
 }
 
-/** A channel mark: the WhatsApp or Instagram dot, named for screen readers. */
+/** A channel mark: the WhatsApp or Instagram badge on the row's tile, named for screen readers. */
 function ChannelDot({ channel }: { channel: Channel }) {
   const tChannelName = useTranslations("Inbox.channel");
   return (
-    <span role="img" aria-label={tChannelName(channel)} title={tChannelName(channel)} data-flow-channel={channel} className="inline-flex">
-      <ChannelDotMark channel={channel} />
+    <span role="img" aria-label={tChannelName(channel)} title={tChannelName(channel)} data-flow-channel={channel}
+      className="ring-background absolute -right-1 -bottom-1 inline-flex rounded-full ring-2">
+      <ChannelGlyph channel={channel} className="size-4" />
     </span>
   );
 }
@@ -989,7 +1318,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -1000,6 +1329,10 @@ function AutomationRow({
   busy: boolean;
   /** The unified list names each row's channel. */
   showChannel: boolean;
+  /** The list's column widths, the same as its headings. */
+  grid: string;
+  /** A row of columns, or a card in the grid. */
+  view?: ListView;
   onOpen: () => void;
   onToggleLive: (on: boolean) => void;
   onRename: () => void;
@@ -1045,33 +1378,175 @@ function AutomationRow({
       )}
     </ul>
   );
+  const liveSwitch = (
+        <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />
+          ) : (
+            <Switch
+              checked={live}
+              disabled={!switchable}
+              onCheckedChange={(on) => onToggleLive(!!on)}
+              aria-label={tList("liveLabel", { name: item.name })}
+            />
+          )}
+        </span>
+  );
+  const menu = (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem onClick={onOpen}>
+                <Pencil className="h-3.5 w-3.5" />
+                {t("edit")}
+              </DropdownMenuItem>
+              {onLogs && (
+                <DropdownMenuItem onClick={onLogs}>
+                  <FileText className="h-3.5 w-3.5" />
+                  {tList("logs")}
+                </DropdownMenuItem>
+              )}
+              {canCreate && (
+                <>
+                  {onDuplicate && (
+                    <DropdownMenuItem onClick={onDuplicate}>
+                      <Copy className="h-3.5 w-3.5" />
+                      {t("duplicate")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={onRename}>
+                    <PenLine className="h-3.5 w-3.5" />
+                    {tList("rename.action")}
+                  </DropdownMenuItem>
+                  {onMove && (
+                    <DropdownMenuItem onClick={onMove}>
+                      <FolderInput className="h-3.5 w-3.5" />
+                      {tFolders("moveTo")}
+                    </DropdownMenuItem>
+                  )}
+                  {onConvert && (
+                    <DropdownMenuItem onClick={onConvert}>
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
+                    </DropdownMenuItem>
+                  )}
+                  {onSplit && (
+                    <DropdownMenuItem onClick={onSplit}>
+                      <Split className="h-3.5 w-3.5" />
+                      {tSection("split")}
+                    </DropdownMenuItem>
+                  )}
+                  {onRestore && (
+                    <DropdownMenuItem onClick={onRestore}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {tRow("restore")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {t("delete")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+  );
+  const avatar = (
+    // Like an Inbox avatar: the kind in a round tile, the channel's badge at its corner.
+    <span className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" title={kindLabel}>
+      <KindIcon className="h-4 w-4" aria-hidden />
+      <span className="sr-only">{kindLabel}</span>
+      {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
+    </span>
+  );
+  const nameButton = (
+    <button type="button" onClick={onOpen} title={creatorName ?? undefined}
+      className={cn("min-w-0 rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary", view === "grid" ? "line-clamp-2" : "truncate")}>
+      {item.name}
+    </button>
+  );
+  const bothChip = both && (
+    <span
+      title={tSection("bothChannelsHelp")}
+      data-flow-channel="any"
+      className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+    >
+      {tSection("bothChannels")}
+    </span>
+  );
+  const ctrText = item.ctr === null ? tRow("noCtr") : tRow("ctrValue", { value: item.ctr });
+
+  if (view === "grid") {
+    // A card: avatar, name and menu on top, what starts it, then status, figures and the switch at the foot.
+    return (
+      <li
+        className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-shadow duration-150 hover:shadow-md"
+        data-flow-row={item.kind === "flow" ? item.id : undefined}
+        data-automation-row={item.key}
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          {avatar}
+          <div className="min-w-0 flex-1">
+            {nameButton}
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+              {bothChip}
+              {folder && (
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <Folder className="h-3 w-3 shrink-0" aria-hidden />
+                  <span className="truncate">{folder}</span>
+                </span>
+              )}
+              {owner && <span className="truncate" data-flow-owner>{owner}</span>}
+              {(folder || owner) && <span aria-hidden>·</span>}
+              <span title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>{tRow("modified", { time: modified })}</span>
+            </p>
+          </div>
+          <span className="-mt-1 -mr-1.5 shrink-0">{menu}</span>
+        </div>
+        <div className="min-h-9 rounded-xl bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">{startsWhen}</div>
+        <div className="mt-auto flex min-w-0 items-center gap-3">
+          <StatusPill status={item.status} label={stateLabel} />
+          <dl className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <div className="flex items-baseline gap-1">
+              <dt>{runsLabel}</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{format.number(item.runs)}</dd>
+            </div>
+            {item.kind === "sequence" && (
+              <div className="flex items-baseline gap-1" data-sequence-open-rate>
+                <dt className="whitespace-nowrap">{tList("seqColumns.openRate")}</dt>
+                <dd className="font-semibold tabular-nums text-foreground">
+                  {item.sequence?.open_rate == null ? tRow("noCtr") : tRow("ctrValue", { value: item.sequence.open_rate })}
+                </dd>
+              </div>
+            )}
+            <div className="flex items-baseline gap-1" title={tRow("ctrHelp")} data-flow-ctr={item.ctr ?? ""}>
+              <dt>{tRow("ctr")}</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{ctrText}</dd>
+            </div>
+          </dl>
+          {liveSwitch}
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li
-      className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 px-4 py-3 transition-colors duration-150 hover:bg-muted/50", ROW_GRID)}
+      className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60", grid)}
       data-flow-row={item.kind === "flow" ? item.id : undefined}
       data-automation-row={item.key}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" title={kindLabel}>
-          <KindIcon className="h-4 w-4" aria-hidden />
-          <span className="sr-only">{kindLabel}</span>
-        </span>
+        {avatar}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            {showChannel && singleChannel && <ChannelDot channel={singleChannel} />}
-            <button type="button" onClick={onOpen} title={creatorName ?? undefined}
-              className="min-w-0 truncate rounded-sm text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
-              {item.name}
-            </button>
-            {both && (
-              <span
-                title={tSection("bothChannelsHelp")}
-                data-flow-channel="any"
-                className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              >
-                {tSection("bothChannels")}
-              </span>
-            )}
+            {nameButton}
+            {bothChip}
           </div>
           {(folder || owner) && (
             <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
@@ -1119,80 +1594,8 @@ function AutomationRow({
           {modified}
         </span>
       )}
-      <span className="flex items-center justify-start" title={item.status === "archived" ? tList("archivedNoSwitch") : undefined}>
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={tList("working")} />
-        ) : (
-          <Switch
-            checked={live}
-            disabled={!switchable}
-            onCheckedChange={(on) => onToggleLive(!!on)}
-            aria-label={tList("liveLabel", { name: item.name })}
-          />
-        )}
-      </span>
-      <div className="flex justify-end">
-        <DropdownMenu>
-          <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" aria-label={`${tRow("actions")}: ${item.name}`} disabled={busy}>
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onClick={onOpen}>
-              <Pencil className="h-3.5 w-3.5" />
-              {t("edit")}
-            </DropdownMenuItem>
-            {onLogs && (
-              <DropdownMenuItem onClick={onLogs}>
-                <FileText className="h-3.5 w-3.5" />
-                {tList("logs")}
-              </DropdownMenuItem>
-            )}
-            {canCreate && (
-              <>
-                {onDuplicate && (
-                  <DropdownMenuItem onClick={onDuplicate}>
-                    <Copy className="h-3.5 w-3.5" />
-                    {t("duplicate")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={onRename}>
-                  <Tag className="h-3.5 w-3.5" />
-                  {tList("rename.action")}
-                </DropdownMenuItem>
-                {onMove && (
-                  <DropdownMenuItem onClick={onMove}>
-                    <FolderInput className="h-3.5 w-3.5" />
-                    {tFolders("moveTo")}
-                  </DropdownMenuItem>
-                )}
-                {onConvert && (
-                  <DropdownMenuItem onClick={onConvert}>
-                    <ArrowLeftRight className="h-3.5 w-3.5" />
-                    {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
-                  </DropdownMenuItem>
-                )}
-                {onSplit && (
-                  <DropdownMenuItem onClick={onSplit}>
-                    <Split className="h-3.5 w-3.5" />
-                    {tSection("split")}
-                  </DropdownMenuItem>
-                )}
-                {onRestore && (
-                  <DropdownMenuItem onClick={onRestore}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {tRow("restore")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {t("delete")}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      {liveSwitch}
+      {menu}
     </li>
   );
 }
@@ -1273,17 +1676,22 @@ function MoveForm({ flow, folders, onCancel, onMove }: {
               <DialogTitle>{t("moveTo")}</DialogTitle>
               <DialogDescription className="text-muted-foreground">{flow.name}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-1.5">
-              <Label htmlFor="flow-move-folder">{t("filterLabel")}</Label>
-              <OptionSelect
-                id="flow-move-folder"
-                value={target}
-                onValueChange={setTarget}
-                options={[{ value: "", label: t("noFolder") }, ...folders.map((folder) => ({ value: folder.id, label: folder.name }))]}
-              />
+            <div role="radiogroup" aria-label={t("filterLabel")} className="bg-muted/50 space-y-px rounded-xl p-1">
+              {[{ id: "", name: t("noFolder") }, ...folders].map((folder) => {
+                const on = target === folder.id;
+                return (
+                  <button key={folder.id || "none"} type="button" role="radio" aria-checked={on} onClick={() => setTarget(folder.id)}
+                    className={cn("flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      on ? "bg-card text-foreground font-semibold shadow-sm" : "text-foreground/85 hover:bg-card/70")}>
+                    {folder.id ? <Folder className="text-muted-foreground size-4 shrink-0" aria-hidden /> : <FolderOpen className="text-muted-foreground size-4 shrink-0" aria-hidden />}
+                    <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                    {on && <Check className="text-primary size-4 shrink-0" aria-hidden />}
+                  </button>
+                );
+              })}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
               <Button type="submit">{t("save")}</Button>
             </DialogFooter>
           </form>
@@ -1320,12 +1728,13 @@ function FolderNameForm({ state, onCancel, onSave }: {
               <DialogTitle>{state.mode === "create" ? t("new") : t("rename")}</DialogTitle>
             </DialogHeader>
             <div className="space-y-1.5">
-              <Label htmlFor="flow-folder-name">{t("name")}</Label>
-              <Input id="flow-folder-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoFocus />
+              <label htmlFor="flow-folder-name" className="text-[13px] font-semibold text-foreground">{t("name")}</label>
+              <Input id="flow-folder-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.currentTarget.select()}
+                className="rounded-xl border-transparent bg-muted! shadow-none" />
               {!valid && name.length > 0 && <p className="text-xs text-destructive">{t("nameInvalid")}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
               <Button type="submit" disabled={!valid}>{t("save")}</Button>
             </DialogFooter>
           </form>

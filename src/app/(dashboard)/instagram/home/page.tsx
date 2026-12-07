@@ -29,7 +29,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
-import { channelPath } from '@/lib/channels/routes';
+import { channelPath, guidedSetupPath } from '@/lib/channels/routes';
 import type { HomeDefaultKey, InstagramHomeSummary } from '@/lib/instagram/home-summary';
 import { cn } from '@/lib/utils';
 
@@ -97,7 +97,7 @@ export default function InstagramHomePage() {
           {START_HERE.map(({ wizard, key, icon: Icon }) => (
             <Link
               key={wizard}
-              href={`${channelPath('instagram', 'quickAutomations')}?wizard=${wizard}`}
+              href={guidedSetupPath(wizard)}
               className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon className="h-5 w-5 text-primary" aria-hidden />

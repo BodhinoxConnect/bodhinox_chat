@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIceBreakers, useQuickReplyTemplates } from "./forms/use-pickers";
-import { KEYWORD_MATCH_MODES, MatchModeChips, type KeywordMatchMode } from "./triggers/match-mode-chips";
+import { COMMON_MATCH_MODES, KEYWORD_MATCH_MODES, MatchModeChips, type KeywordMatchMode } from "./triggers/match-mode-chips";
 import { useWorkspaceCapabilities } from "./palette";
 
 type T = ReturnType<typeof useTranslations>;
@@ -133,7 +133,7 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
       <KeywordModeSwitch config={config} onChange={onChange} />
       <div>
         <span className={label}>{t("matchTypeLabel")}</span>
-        <MatchModeChips modes={KEYWORD_MATCH_MODES} value={keywordMatchMode(matchType)} label={t("matchTypeLabel")}
+        <MatchModeChips modes={KEYWORD_MATCH_MODES} common={COMMON_MATCH_MODES} value={keywordMatchMode(matchType)} label={t("matchTypeLabel")}
           onChange={(match_type) => onChange({ ...config, match_type })} ignoresCase={!config.case_sensitive} />
         <label className="mt-1.5 flex items-center gap-2 text-xs">
           <Checkbox checked={Boolean(config.case_sensitive)} onCheckedChange={(checked) => onChange({ ...config, case_sensitive: checked })} />

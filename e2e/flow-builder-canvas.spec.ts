@@ -38,7 +38,8 @@ test('an agent builds on the canvas with "+", edits in the side panel, undoes a 
   // Delete the step, then undo it from the keyboard (focus is not in a text field).
   const card = page.locator('.react-flow__node-flow').filter({ hasText: 'Hello from the canvas' });
   await card.click();
-  await page.getByTestId('step-panel').getByRole('button', { name: 'Delete node' }).click();
+  await page.getByTestId('step-panel').getByRole('button', { name: /^Tools for / }).click();
+  await page.getByRole('menuitem', { name: 'Delete step' }).click();
   await expect(card).toHaveCount(0);
   await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('Control+z');
@@ -114,7 +115,7 @@ test('clicking a step output opens the next-step menu; help and the automation p
   await page.screenshot({ path: 'test-results/add-menu-logic-open.png' });
   await logic.click();
   await expect(logic).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('textbox', { name: 'Search blocks…' }).fill('message');
+  await page.getByRole('textbox', { name: 'Search steps…' }).fill('message');
   await expect(content).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');

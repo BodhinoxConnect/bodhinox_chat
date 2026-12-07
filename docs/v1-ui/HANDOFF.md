@@ -9,10 +9,10 @@ These three branches are **reference snapshots, never merged as they are**.
 |---|---|---|---|
 | `V1_UI_Change_P1` | `origin/main` (fc82896c) | Shell, Inbox, Contacts, Home, Campaigns/Templates, Ads, Settings, AI pages, UI kit, demo data, delivery times | Module PRs (Inbox first) |
 | `V1_UI_Change_P2` | P1 | Khaga Support messenger and the console Support inbox (UI **and** its backend) | One Khaga PR |
-| `V1_UI_Change_P3` | P2 | Automation section and flow builder (ManyChat style), frontend only | Automation PRs |
+| `V1_UI_Change_P3` | P2 | Automation section and flow builder (ManyChat style), Instagram Guided setup, a Khaga Support launcher follow-up; frontend only | Automation PRs |
 
 Each branch builds on the one before it, so `git diff origin/V1_UI_Change_P1 origin/V1_UI_Change_P2` shows exactly
-what P2 adds. The full 113-commit history stays on System B in `ui/overhaul-shell-cleanup`.
+what P2 adds. The full commit history stays on System B in `ui/overhaul-shell-cleanup`.
 
 ## Workflow
 
@@ -55,6 +55,32 @@ launcher; the 3D sun is removed. Details: SYSTEM_A_GUIDE §5.
 | WhatsApp default-reply ready-made | Template create must accept a trigger override |
 | End step (B1), WhatsApp logic-step proof (B2), more WhatsApp triggers (B3), Data Collection (B4), AI step / Start with AI chat (B5), metrics drill-down (B6) | Engine + API work, with tests |
 | Rules | See "Rules plan" below: hide by default now, add tag removed / field changed / chat assigned / date-field triggers to flows, then a Convert-to-flow button |
+
+### P3 update (2026-12-07): second P3 snapshot
+
+P3 got a second snapshot commit on top of `b70ab511`. `git diff b70ab511 origin/V1_UI_Change_P3` shows only this
+update. It is System B's `ui/overhaul-shell-cleanup` at `adea65b4`, plus these two docs. Frontend only: no migration.
+
+| Area | What changed (UI) | Backend it needs |
+|---|---|---|
+| Automation lists | Inbox-style shell; list / grid switch on My Automations, Sequences and Rules; Basic as cards; Keywords with a Clashes rail; run logs in plain words | Same as the P3 table above |
+| New automation window | Start screen with three ways in (Describe it on WhatsApp, Guided setup on Instagram, Use a template, Start from scratch) and a Popular row of 8; Use a template gallery redesign (`NEW_AUTOMATION_REDESIGN.md`) | None |
+| Build a flow with Khaga | Khaga on top, one prompt card with Generate inside, Ctrl/⌘+Enter, idea chips (`AiFlowGenerator.ideas.*`, `ideasLabel`); `GOAL_MAX` exported from `ai-generate-dialog.tsx` | Instagram: see `KHAGA_AI_INSTAGRAM_HANDOVER.md` (the generator has no channel yet, so the card stays WhatsApp only) |
+| Rule builder | Grouped trigger picker; the + between steps opens the flow editor's step picker (search, a Send a message tile, coloured tile groups; `Automations.builder.stepSearch`, `stepNoResults`, `messageTile`) | None |
+| Flow builder | Left-to-right canvas, glass toolbar, calm cards, ports, Simple builder, Preview and Dry run inside the phone, editor header on one status line | None, except Date answer below |
+| Date answer | Ask question › Answer: Date settings | Engine, validation, calendar: `DATE_ANSWER_SYSTEM_A_HANDOVER.md` |
+| Booking templates | Ask the day with Today / Tomorrow / Other date buttons (`src/lib/flows/templates.ts`) | Template data only; check the template tests |
+| Instagram Guided setup | No separate Quick automations page: guided setups open as a side sheet over My Automations (`/automation?wizard=…`, `?edit=<flow id>`). `src/components/instagram/guided-setup-sheet.tsx`, `src/lib/instagram/wizard-form.ts`; `instagram/quick-automations/page.tsx` now only redirects old links. Post / Comments / DM preview tabs sit in the sheet's top bar on wide screens, and the phone fills the side | None: it still creates ordinary draft flows through the existing APIs |
+| Khaga Support launcher | **Supersedes P2's "no floating launcher".** The Support sidebar row stays. Opening it sends the 3D Khaga (`khaga-sun-3d.tsx`) flying from the row to the bottom-right corner (`khaga-flight.ts`, Web Animations), and the panel pops out above him. He reacts to the pointer (`khaga-reactions.ts`), arrives in a random mood (happy, angry, funny, lovely, shining) and changes mood on each click; right-click closes Support. He is portaled to `body`, decorative and `aria`-labelled, and simply appears for reduced motion. CSS `khaga-*` rules are in `studio.css`; locale `KhagaSupport.mood.*` | None: UI only |
+| Shared UI kit (P1 areas) | New `ui/choice-list.tsx` (grouped choice list with drawn radio rings, used by Guided setup, Store › Who can see the shop, Ads › New audience and Create ad goal); one handset in `ui/phone-frame.tsx` for every preview; small changes in `select`, `option-select`, `switch`, `gated-button`; `layout/header-slot.tsx` puts the builder's bar in the app header; page search tweaks | None |
+
+Tests this update is known to break (found by reading; System B runs no tests):
+- The rule builder's add-step menu is now a popover of `data-step-type` tiles, not menu items.
+- The AI view's goal box has no visible "Goal" label (it uses `aria-label`), and Generate sits inside the card.
+- The Guided setup's preview tabs moved out of the `<aside>`.
+- The 3D Khaga is back (test id `khaga-robot`), and P2's e2e expectations of "no floating launcher" no longer hold.
+- e2e specs already edited on this branch: `flows`, `flow-versions`, `flow-basic-builder`, `flow-builder-canvas`, `flow-message-composer`, `ads`.
+- Unit tests already edited: `page-search-navigation.test.ts`, `src/lib/flows/validate.test.ts`.
 
 ## Migrations in these branches
 

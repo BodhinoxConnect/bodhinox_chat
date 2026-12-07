@@ -28,7 +28,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { OptionSelect } from "@/components/ui/option-select";
 import { cn } from "@/lib/utils";
-import { RUN_STATUSES, STATUS_META, EventLine, runStatusKey, type EventRow, type RunRow } from "./run-shared";
+import { RUN_STATUSES, STATUS_META, EventLine, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "./run-shared";
 
 /**
  * Run history viewer.
@@ -45,6 +45,7 @@ export default function FlowRunsPage() {
   const params = useParams<{ id: string }>();
   const t = useTranslations("Flows.logs");
   const tEdit = useTranslations("Flows.edit");
+  const stepName = useRunStepNames(params.id);
 
   const [flow, setFlow] = useState<{ id: string; name: string } | null>(null);
   const [runs, setRuns] = useState<RunRow[]>([]);
@@ -208,6 +209,7 @@ export default function FlowRunsPage() {
               onToggle={() => toggle(run.id)}
               detailHref={`/flows/${flow.id}/runs/${run.id}`}
               t={t}
+              stepName={stepName}
             />
           ))}
           </GroupedList>
@@ -235,7 +237,9 @@ function RunCard({
   onToggle,
   detailHref,
   t,
+  stepName,
 }: {
+  stepName: (key: string) => string;
   run: RunRow;
   events: EventRow[];
   expanded: boolean;
@@ -274,9 +278,9 @@ function RunCard({
               {run.version ? t("versionLabel", { version: run.version }) : t("unversioned")}
             </span>
             {run.status === "active" && run.current_node_key && (
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {t("atNode", { node: run.current_node_key })}
-              </code>
+              <span className="max-w-full truncate rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300">
+                {t("atNode", { node: stepName(run.current_node_key) })}
+              </span>
             )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
@@ -310,7 +314,7 @@ function RunCard({
                 {t("noEvents")}
               </p>
             ) : (
-              events.map((ev, ix) => <EventLine key={ix} ev={ev} />)
+              events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} />)
             )}
           </div>
         </div>

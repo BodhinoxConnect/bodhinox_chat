@@ -2826,7 +2826,7 @@
       "back": "Volver a automatizaciones"
     },
     "logs": {
-      "title": "Registros de ejecución",
+      "title": "Ejecuciones",
       "loadError": "Error al cargar los registros",
       "emptyTitle": "Aún no hay ejecuciones",
       "emptyDesc": "Activa esta automatización para ver sus ejecuciones aquí.",
@@ -2835,9 +2835,9 @@
       "stepPlural": "{count} pasos",
       "noSteps": "No se registraron pasos.",
       "status": {
-        "success": "éxito",
-        "partial": "parcial",
-        "failed": "fallida"
+        "success": "Completada",
+        "partial": "Parcial",
+        "failed": "Fallida"
       },
       "back": "Atrás",
       "backAria": "Atrás"
@@ -2867,6 +2867,13 @@
         "notify_team": "Avisar al equipo",
         "start_flow": "Iniciar un flujo",
         "move_deal_stage": "Mover etapa del lead"
+      },
+      "stepGroups": {
+        "message": "Enviar",
+        "contact": "Contacto",
+        "conversation": "Conversación",
+        "leads": "Leads",
+        "logic": "Lógica"
       },
       "triggers": {
         "new_message_received": {
@@ -2970,6 +2977,12 @@
           "hint": "Un cliente deja un carrito sin pedir"
         }
       },
+      "triggerGroups": {
+        "messages": "Mensajes",
+        "contacts": "Contactos y leads",
+        "schedule": "Horarios y citas",
+        "orders": "Pedidos y pagos"
+      },
       "trigger": "Disparador",
       "triggerType": "Tipo de disparador",
       "keywords": "Palabras clave",
@@ -3033,6 +3046,9 @@
         "no": "No"
       },
       "addStep": "Agregar paso",
+      "stepSearch": "Buscar pasos…",
+      "stepNoResults": "No hay pasos que coincidan.",
+      "messageTile": "Enviar un mensaje",
       "moveUp": "Subir",
       "moveDown": "Bajar",
       "kindCondition": "Condición",
@@ -3134,7 +3150,7 @@
       },
       "quick": {
         "when": "Cuando",
-        "then": "…entonces reciben ({count})",
+        "then": "Después ({count})",
         "preview": "Vista previa",
         "insights": "Estadísticas",
         "panel": "Vista previa o estadísticas",
@@ -3206,6 +3222,8 @@
       "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí."
     },
     "menuFallback": {
+      "sectionFlow": "Este flujo",
+      "sectionReplies": "Respuestas fuera del guion",
       "label": "Cuando un cliente escribe en lugar de elegir una opción del menú",
       "reprompt": "Repetir el menú",
       "handoff": "Pasar a una persona",
@@ -3222,7 +3240,10 @@
       "uploadFailed": "Error al subir.",
       "testNumbersLabel": "Números de prueba (solo borrador)",
       "testNumbersHelp": "Mientras este flujo sea borrador, solo se ejecuta para estos números (hasta 3, con código de país). Actívalo para publicarlo para todos.",
-      "stopTesting": "Dejar de probar"
+      "stopTesting": "Dejar de probar",
+      "helpReprompt": "Vuelve a enviar el menú y espera una elección.",
+      "helpHandoff": "Pasa el chat a tu equipo en la bandeja de entrada.",
+      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan."
     },
     "list": {
       "title": "Flujos",
@@ -3317,11 +3338,32 @@
     },
     "logs": {
       "title": "Ejecuciones",
-      "description": "Las 50 ejecuciones más recientes de este flujo. Expande una fila para ver el registro paso a paso del motor.",
+      "description": "Las 50 ejecuciones más recientes de este flujo. Expande una ejecución para ver cada paso que siguió.",
       "emptyState": "Aún no hay ejecuciones. Activa el flujo desde un número personal de WhatsApp para verlo aparecer aquí.",
       "loadError": "No se pudieron cargar las ejecuciones.",
       "unknownContact": "Contacto desconocido",
-      "atNode": "en {node}",
+      "atNode": "Esperando en {node}",
+      "events": {
+        "started": "Iniciado",
+        "node_entered": "Llegó a",
+        "message_sent": "Enviado",
+        "reply_received": "El cliente respondió",
+        "fallback_fired": "Respuesta alternativa enviada",
+        "handoff": "Pasado a una persona",
+        "timeout": "Tiempo agotado",
+        "error": "Error",
+        "completed": "Terminado",
+        "delay_scheduled": "Esperando",
+        "input_invalid": "Respuesta no aceptada",
+        "attribute_set": "Campo guardado",
+        "migrated": "Pasado a una versión más nueva",
+        "replayed": "Repetido",
+        "other": "Actualización",
+        "tapped": "Tocó «{reply}»",
+        "savedAs": "Guardado como {key}",
+        "reason": "Motivo: {reason}",
+        "next": "Siguiente: {step}"
+      },
       "started": "Iniciada {time}",
       "reprompts": "{count} repreguntas",
       "ranFor": "duró {duration}",
@@ -3370,7 +3412,8 @@
           "label": "patrón",
           "help": "El mensaje coincide con un patrón (regex)"
         },
-        "ignoresCase": "No distingue mayúsculas de minúsculas."
+        "ignoresCase": "No distingue mayúsculas de minúsculas.",
+        "more": "Más"
       },
       "basic": {
         "stepsNav": "Pasos",
@@ -3392,7 +3435,15 @@
         "moveDown": "Bajar",
         "cantMove": "Solo se puede mover un paso que está en línea recta. Cambia sus enlaces para reordenar una rama.",
         "duplicateStep": "Duplicar paso",
-        "stepDuplicated": "Paso duplicado. Deshacer elimina la copia."
+        "stepDuplicated": "Paso duplicado. Deshacer elimina la copia.",
+        "then": "Luego",
+        "moreOptions": "Más opciones",
+        "fewerOptions": "Menos opciones",
+        "moreSteps": "Más pasos",
+        "quickMessage": "Mensaje",
+        "quickQuestion": "Hacer una pregunta",
+        "quickWait": "Esperar",
+        "quickCondition": "Condición"
       },
       "triggerTitle": "Disparador",
       "whenLabel": "Cuando…",
@@ -3406,7 +3457,7 @@
       "nodesTitle": "Nodos ({count})",
       "nodesEmpty": "Agrega tu primer paso: un <strong>mensaje</strong>, una <strong>pregunta</strong> o una <strong>acción</strong>.",
       "addNode": "Agregar paso",
-      "setAsEntry": "Definir como entrada",
+      "setAsEntry": "Convertir en el primer paso",
       "removeNode": "Quitar nodo",
       "showAdvanced": "Mostrar avanzado",
       "hideAdvanced": "Ocultar avanzado",
@@ -3419,7 +3470,7 @@
       "listView": "Lista",
       "noNodeSelected": "Ningún nodo seleccionado",
       "noNodeDesc": "Selecciona un nodo en el lienzo para editar su configuración.",
-      "studioSearch": "Buscar bloques…",
+      "studioSearch": "Buscar pasos…",
       "studioNoResults": "No hay bloques coincidentes.",
       "studioInspector": "Configuración del paso",
       "studioSelectTitle": "Elige un paso para editar",
@@ -3430,7 +3481,7 @@
       "studioSettings": "Configuración del flujo",
       "editorView": "Vista del editor",
       "form": {
-        "advancesTo": "Avanza a",
+        "advancesTo": "Luego",
         "textToCustomer": "Texto enviado al cliente",
         "inputValidation": "Validación de entrada",
         "validationAny": "Cualquier texto",
@@ -3441,17 +3492,17 @@
         "validationPhoneHelp": "Usa el código de país y 8–15 dígitos, con + opcional y sin espacios. Las respuestas no válidas repiten esta pregunta.",
         "validationPattern": "Patrón (1–256 caracteres; coincide con toda la respuesta)",
         "promptToCustomer": "Pregunta enviada al cliente",
-        "varKeyLabel": "Clave de la variable (guardada en flow_runs.vars; alfanumérica + guion bajo)",
+        "varKeyLabel": "Guardar la respuesta como",
         "varKeyPlaceholder": "p. ej. name, email, company",
-        "varKeyHelp": "Interpólala en preguntas posteriores y notas de transferencia con",
-        "advanceAfterCapture": "Después de capturar, avanzar a",
+        "varKeyHelp": "Úsala en mensajes posteriores y notas de traspaso como",
+        "advanceAfterCapture": "Después",
         "internalNote": "Nota interna (para el agente que la tome)",
-        "endNodeHelp": "Nodo terminal. Cuando el ejecutor llega a este nodo, la ejecución se marca como completada. No requiere configuración.",
+        "endNodeHelp": "El flujo termina aquí.",
         "bodyText": "Texto del cuerpo",
         "footerText": "Pie (opcional, 60 caracteres)",
-        "buttonsHelp": "Botones (1–3): cada uno lleva a un nodo siguiente distinto",
+        "buttonsHelp": "Botones (1–3). Cada uno puede llevar a un paso distinto",
         "optionTitlePlaceholder": "Título visible (≤20 caracteres)",
-        "nextNodePlaceholder": "Siguiente nodo…",
+        "nextNodePlaceholder": "Elige qué pasa después",
         "addButton": "Agregar botón",
         "buttonLabel": "Texto del botón para expandir (≤20 caracteres)",
         "rowsHelp": "Filas (1–10 en total entre todas las secciones)",
@@ -3463,7 +3514,7 @@
         "capturedVariable": "Variable capturada",
         "contactHasTag": "El contacto tiene la etiqueta",
         "contactField": "Campo del contacto",
-        "varName": "nombre de variable",
+        "varName": "Variable",
         "tagLabel": "Etiqueta",
         "fieldLabel": "Campo",
         "pickTag": "Elige una etiqueta…",
@@ -3474,13 +3525,13 @@
         "equals": "es igual a",
         "contains": "contiene",
         "valueLabel": "Valor",
-        "ifTrueAdvance": "Si es verdadero → avanzar a",
-        "ifFalseAdvance": "Si es falso → avanzar a",
+        "ifTrueAdvance": "Si es sí, ir a",
+        "ifFalseAdvance": "Si es no, ir a",
         "actionLabel": "Acción",
         "addTag": "Agregar etiqueta",
         "removeTag": "Quitar etiqueta",
         "tagUuidPlaceholder": "UUID de la etiqueta",
-        "thenAdvanceTo": "Luego avanzar a",
+        "thenAdvanceTo": "Luego",
         "mediaTypeLabel": "Tipo de archivo",
         "imageLabel": "Imagen (PNG, JPEG, WebP)",
         "videoLabel": "Vídeo (MP4, 3GP)",
@@ -3492,7 +3543,7 @@
         "captionLabel": "Descripción (opcional, se muestra debajo del archivo)",
         "filenameLabel": "Nombre de archivo que ve el cliente (solo documentos)",
         "filenamePlaceholder": "factura.pdf",
-        "advanceAfterSending": "Después de enviar, avanzar a",
+        "advanceAfterSending": "Luego",
         "pickNextNode": "Elige el siguiente nodo…",
         "none": "— Ninguno —",
         "removeSection": "Quitar sección",
@@ -3505,6 +3556,23 @@
         "validationDate": "Fecha",
         "validationBoolean": "Sí / No",
         "validationNumberHelp": "Guarda el número. Deja vacío el mínimo o el máximo para no limitar.",
+        "dateAnswer": {
+          "title": "Cómo eligen la fecha",
+          "recommended": "Recomendado",
+          "quickLabel": "Botones rápidos",
+          "today": "Hoy",
+          "tomorrow": "Mañana",
+          "calendar": "Dejar que elijan en un calendario",
+          "calendarHelp": "Un botón \"Elegir fecha\" abre un calendario dentro de WhatsApp.",
+          "calendarInstagram": "Instagram no tiene calendario: \"Otra fecha\" pide escribirla.",
+          "daysLabel": "Qué días",
+          "future": "Desde hoy",
+          "anyDay": "Cualquier día",
+          "upTo": "Hasta",
+          "daysAhead": "días por delante",
+          "skipClosed": "Saltar los días que cerramos",
+          "previewOnly": "Pruébalos ya en la vista previa. Los chats reales tendrán los botones y el calendario con la próxima actualización; hasta entonces, el cliente escribe la fecha."
+        },
         "validationDateHelp": "Acepta 2026-11-02 o 02/11/2026 (día primero) y guarda AAAA-MM-DD.",
         "validationBooleanHelp": "Acepta sí/no (también s/n, true/false) y guarda true o false.",
         "minLabel": "Mínimo",
@@ -3645,13 +3713,13 @@
         "aiReplyInstructionsHelp": "Se añaden a las instrucciones de tu agente de IA solo en este paso. Aquí no se sustituyen variables.",
         "aiReplyUseKnowledge": "Responder con la base de conocimiento",
         "aiReplyMaxTurns": "Respuestas en este paso",
-        "aiReplyThreshold": "Umbral de confianza (0–1)",
+        "aiReplyThreshold": "Qué tan segura debe estar (0–1)",
         "aiReplyThresholdPlaceholder": "Valor del agente",
         "aiReplyTurnsHelp": "De 1 a {max}. Con más de 1, el paso responde a los mensajes siguientes antes de continuar.",
         "aiReplyThresholdHelp": "Por debajo de este valor, la respuesta no se envía y el paso deriva la conversación. Por encima de 0,5, la base de conocimiento debe respaldar la respuesta.",
         "aiReplyVarKey": "Guardar la última respuesta como variable (opcional)",
         "aiReplyAnsweredNext": "Si responde, ir a",
-        "aiReplyHandoffNext": "Si deriva, ir a",
+        "aiReplyHandoffNext": "Si pasa a una persona, ir a",
         "aiReplyHandoffHelp": "El paso deriva cuando la IA no tiene suficiente confianza, no puede responder, el cliente pide hablar con una persona o la IA no está disponible. Las preguntas sin respuesta aparecen en la lista del agente de IA.",
         "aiReplyWindowHelp": "Las respuestas se envían desde el número de esta conversación, solo dentro de las 24 horas posteriores al último mensaje del cliente, y cuentan para los créditos de IA de tu plan.",
         "conversionEventName": "Evento",
@@ -3677,7 +3745,11 @@
         "flowStatusPaused": "en pausa",
         "removeButton": "Quitar botón",
         "audioLabel": "Audio (AAC, M4A; MP3 y OGG solo en WhatsApp)",
-        "unit_days": "días"
+        "unit_days": "días",
+        "endHere": "Elige qué pasa después",
+        "newMessage": "Mensaje nuevo",
+        "newQuestion": "Hacer una pregunta",
+        "exhaustedDefault": "Usar el ajuste del flujo"
       },
       "categories": {
         "messaging": "Mensajería",
@@ -3835,11 +3907,13 @@
         "expired": "Caducado",
         "failed": "Fallido",
         "answered": "Respondido",
-        "handoff": "Derivar a una persona",
+        "handoff": "Pasa a una persona",
         "success": "Reservada",
         "unavailable": "No disponible",
         "cancelled": "Cancelada",
-        "finish": "Objetivos cumplidos"
+        "finish": "Objetivos cumplidos",
+        "yes": "Sí",
+        "no": "No"
       },
       "triggerTemplateReplyTitle": "Respuesta a un botón de plantilla",
       "matchTypeLabel": "Coincidencia",
@@ -3931,7 +4005,13 @@
         "phoneSubtitleWhatsapp": "Chat de empresa",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "Esta plantilla empieza esperando al cliente.",
-        "publicReply": "Respuesta pública"
+        "publicReply": "Respuesta pública",
+        "quickReplies": "Respuestas rápidas",
+        "pickDate": "Elegir fecha",
+        "otherDate": "Otra fecha",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "calendarLabel": "Elige un día"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -3998,7 +4078,7 @@
         "textPlaceholder": "Texto…",
         "footnotePlaceholder": "Nota al pie…",
         "buttonTitle": "Título del botón",
-        "buttonsHint": "Hasta 3 botones. Cada uno lleva a su propio paso siguiente: pulsa > para elegirlo.",
+        "buttonsHint": "Hasta 3 botones. Debajo de cada uno, elige qué pasa después.",
         "listButtonPlaceholder": "Título del botón",
         "listOptionsHint": "El botón abre una lista de opciones (hasta 10). Cada opción lleva a su propio paso siguiente.",
         "optionTitle": "Título de la opción",
@@ -4007,7 +4087,7 @@
         "whenPressed": "Al pulsarlo, ir a",
         "replyId": "ID de respuesta",
         "goesTo": "Va a {step}",
-        "notConnected": "Aún sin conectar",
+        "notConnected": "Elige qué pasa después",
         "send": "Enviar",
         "windowWithin": "dentro de la ventana de 24 horas",
         "windowOutside": "fuera de la ventana de 24 horas",
@@ -4038,7 +4118,8 @@
       "triggerAppointmentRescheduledTitle": "Cita reprogramada",
       "triggerAppointmentCompletedTitle": "Cita completada",
       "triggerAppointmentNoShowTitle": "Cita no presentada",
-      "triggerAdClickInstagramTitle": "Anuncio de clic a Instagram"
+      "triggerAdClickInstagramTitle": "Anuncio de clic a Instagram",
+      "previewFromHere": "Vista previa desde este paso"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -4081,6 +4162,7 @@
       "modeRemove": "Quitar",
       "tagPicked": "{mode} etiqueta {tag}",
       "tagNone": "{mode} etiqueta (ninguna elegida)",
+      "tagUnnamed": "{mode} etiqueta",
       "customField": "campo personalizado",
       "rulesAll": "{count, plural, one {# regla} other {# reglas}}, deben cumplirse todas",
       "rulesAny": "{count, plural, one {# regla} other {# reglas}}, basta con una",
@@ -4104,14 +4186,18 @@
       "delayUntil": "Hasta {date}",
       "delayUntilField": "Hasta una fecha de un campo del contacto",
       "delayField": "Espera un número de un campo del contacto",
-      "delayFor": "Esperar {amount} {unit}",
+      "delayFor": "Esperar {unit, select, seconds {{amount, plural, one {# segundo} other {# segundos}}} minutes {{amount, plural, one {# minuto} other {# minutos}}} hours {{amount, plural, one {# hora} other {# horas}}} days {{amount, plural, one {# día} other {# días}}} other {{amount} {unit}}}",
       "unit_seconds": "segundos",
       "unit_minutes": "minutos",
       "unit_hours": "horas",
       "unit_days": "días",
       "sheets_insert_row": "Añadir una fila",
       "sheets_get_row": "Buscar una fila",
-      "sheets_update_row": "Actualizar una fila"
+      "sheets_update_row": "Actualizar una fila",
+      "dateTaps": "Fecha · {choices}",
+      "dateCalendar": "Calendario",
+      "dateToday": "Hoy",
+      "dateTomorrow": "Mañana"
     },
     "header": {
       "backToFlows": "Volver a flujos",
@@ -4132,7 +4218,7 @@
       "status": {
         "draft": "Borrador",
         "live": "Activa",
-        "stopped": "Detenida",
+        "stopped": "En pausa",
         "archived": "Archivada"
       },
       "duplicate": "Duplicar",
@@ -4191,10 +4277,10 @@
       "pill": {
         "draft": "Borrador",
         "live": "Publicado v{version}",
-        "liveUnpinned": "Publicado (vuelve a publicar para fijarlo)",
+        "liveUnpinned": "Publicado",
         "paused": "En pausa v{version}",
         "pausedPlain": "En pausa",
-        "archived": "Archivado",
+        "archived": "En la papelera",
         "testing": "En prueba"
       },
       "unpublishedChanges": "Cambios sin publicar",
@@ -4203,7 +4289,7 @@
       "publishNew": "Actualizar versión activa",
       "resume": "Reanudar",
       "pause": "Pausar",
-      "archive": "Archivar",
+      "archive": "Mover a la papelera",
       "back": "Volver",
       "saveFirst": "Guarda primero tus cambios",
       "fixIssues": "Aún no está lista: pulsa para ver qué corregir",
@@ -4211,15 +4297,15 @@
       "done": {
         "active": "Publicado",
         "paused": "En pausa",
-        "archived": "Archivado",
+        "archived": "Movido a la papelera",
         "draft": "Pasado a borrador"
       },
       "pauseTitle": "¿Pausar este flujo?",
       "pauseBody": "Ningún cliente nuevo lo iniciará. Quienes ya están dentro terminan en la versión con la que empezaron.",
-      "archiveTitle": "¿Archivar este flujo?",
-      "archiveBody": "Un flujo archivado se detiene para todos. Podrás eliminarlo cuando no queden clientes en él.",
+      "archiveTitle": "¿Mover este flujo a la papelera?",
+      "archiveBody": "Se detiene para todos. Puedes restaurarlo desde la papelera o eliminarlo cuando no queden clientes en él.",
       "cancelActive": "Cancelar también {count, plural, one {la ejecución} other {las # ejecuciones}} en curso",
-      "archiveNeedsCancel": "{count, plural, one {# cliente sigue} other {# clientes siguen}} en este flujo; cancela sus ejecuciones para archivarlo.",
+      "archiveNeedsCancel": "{count, plural, one {# cliente sigue} other {# clientes siguen}} en este flujo; cancela sus ejecuciones para moverlo a la papelera.",
       "drawerTitle": "Versiones",
       "drawerHint": "Cada publicación se conserva. Los clientes siguen en la versión con la que empezaron.",
       "viewingTitle": "Versión {version}",
@@ -4253,11 +4339,15 @@
       "apiPortAsk": "Preguntarme en ese paso",
       "start": "Iniciar prueba",
       "restart": "Reiniciar",
+      "change": "Cambiar",
       "back": "Deshacer el último paso",
       "failed": "La prueba no funcionó. Inténtalo de nuevo.",
-      "empty": "Elige una versión e inicia la prueba.",
+      "empty": "Inicia la prueba para ver cada paso.",
       "asContact": "Como {name} {phone}",
       "ended": "Fin de la prueba",
+      "walking": "Recorriendo el flujo…",
+      "wouldTitle": "Qué pasaría",
+      "wouldCount": "{count, plural, one {# acción} other {# acciones}}",
       "inputRejected": "Una elección ya no encaja con el flujo; el recorrido se detuvo ahí.",
       "issuesTitle": "{count, plural, =0 {Nada impide publicar} one {# problema impide publicar} other {# problemas impiden publicar}}",
       "would": {
@@ -4288,7 +4378,7 @@
       "cancelConfirm": "¿Cancelar esta ejecución? El cliente no recibirá más mensajes de este flujo.",
       "intentsTitle": "Mensajes y llamadas",
       "noIntents": "Esta ejecución no ha enviado nada.",
-      "intentsHelp": "\"unknown\" significa que el proveedor no confirmó el envío: revisa la conversación; nunca se reenvía automáticamente.",
+      "intentsHelp": "«Desconocido» significa que el proveedor no confirmó el envío. Revisa la conversación: nunca se vuelve a enviar automáticamente.",
       "colStep": "Paso",
       "colKind": "Tipo",
       "colTransition": "Transición / intento",
@@ -4687,7 +4777,10 @@
       "groups": {
         "instagram": "Instagram",
         "whatsapp": "WhatsApp",
-        "contact": "Eventos del contacto"
+        "contact": "Contactos",
+        "orders": "Pedidos y pagos",
+        "leads": "Formularios y clientes potenciales",
+        "appointments": "Citas"
       },
       "when": "Cuando…",
       "then": "Entonces",
@@ -4702,7 +4795,8 @@
       "edit": "Editar",
       "triggerType": "Empieza cuando",
       "chooseFirstStep": "Elige el primer paso",
-      "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción."
+      "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción.",
+      "moreTriggers": "Más disparadores ({count})"
     },
     "conditions": {
       "question": "¿El contacto cumple {match} estas condiciones?",
@@ -4831,6 +4925,9 @@
       "needsPayments": "Conecta un proveedor de pagos para añadir un botón de compra."
     },
     "folders": {
+      "railLabel": "Vistas de automatización",
+      "railCollapse": "Contraer carpetas",
+      "railExpand": "Expandir carpetas",
       "all": "Todas las automatizaciones",
       "new": "Nueva carpeta",
       "rename": "Renombrar carpeta",
@@ -4861,7 +4958,7 @@
       "status": {
         "draft": "Borrador",
         "live": "Activa",
-        "stopped": "Detenida",
+        "stopped": "En pausa",
         "archived": "Archivada"
       },
       "noTrigger": "Aún sin disparador",
@@ -4872,7 +4969,7 @@
       "moreTriggers": "+{count} más",
       "deleteTitle": "¿Eliminar esta automatización?",
       "deleteTriggers": "Estos disparadores se detienen con ella:",
-      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez se archiva, y puedes restaurarla desde el estado Archivada.",
+      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez va a la Papelera, y puedes restaurarla desde allí.",
       "confirmDelete": "Eliminar",
       "cancel": "Cancelar",
       "ctrValue": "{value} %",
@@ -4882,7 +4979,7 @@
       "actions": "Más acciones",
       "restore": "Restaurar",
       "restored": "Restaurada. Ábrela para activarla de nuevo.",
-      "archivedDone": "Archivada. Puedes restaurarla desde el estado Archivada.",
+      "archivedDone": "Movida a la Papelera. Puedes restaurarla desde allí.",
       "deletePermanent": "Esto elimina la automatización para siempre. No se puede deshacer.",
       "triggerTypes": {
         "keyword": "Palabra clave",
@@ -4985,7 +5082,10 @@
       },
       "messageTile": "Mensaje de {channel}",
       "messageTileAny": "Mensaje",
-      "messageTileHint": "{count} tipos: texto, botones, multimedia, preguntas, tienda…"
+      "messageTileHint": "{count} tipos: texto, botones, multimedia, preguntas, tienda…",
+      "insertStep": "Añadir un paso aquí",
+      "resetZoom": "Zoom al 100 %",
+      "showDetailsShort": "Detalles"
     },
     "testMode": {
       "menu": "Modo de prueba",
@@ -7411,7 +7511,8 @@
       "createDeals": "crear leads",
       "sendMessages": "enviar mensajes",
       "manageForms": "gestionar formularios de WhatsApp",
-      "manageCatalogs": "gestionar catálogos"
+      "manageCatalogs": "gestionar catálogos",
+      "createKeywords": "crear palabras clave"
     }
   },
   "Metadata": {
@@ -7468,6 +7569,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "other": "Otra fecha",
+      "typeDate": "¡Claro! Escribe la fecha como día/mes/año, así: DD/MM/AAAA."
+    },
     "welcome_menu": {
       "name": "Menú de bienvenida",
       "description": "Saluda a los clientes que escriben una palabra clave y dirígelos al agente adecuado según sean nuevos o existentes.",
@@ -7571,16 +7678,16 @@
       "keywords": "reservar mesa,reserva de mesa,mesa para",
       "askGuests": "¡Con gusto te reservamos una mesa! ¿Para cuántas personas?",
       "guestsError": "Envía un número entre 1 y 20. Para grupos más grandes, responde 20 y te contactaremos.",
-      "askDate": "¿Para qué fecha? Por ejemplo 2026-12-24 o 24/12/2026.",
-      "dateError": "No pude entender esa fecha. Prueba con un formato como 2026-12-24.",
+      "askDate": "¿Qué día te gustaría venir?",
+      "dateError": "Lo siento, no entendí esa fecha. Escríbela como DD/MM/AAAA.",
       "slotText": "¿Qué horario te viene mejor?",
       "slotButton": "Elegir horario",
       "lunchRow": "Almuerzo (12–15 h)",
       "earlyRow": "Cena temprana (18–20 h)",
       "lateRow": "Cena tarde (20–22 h)",
       "askName": "¿A nombre de quién hacemos la reserva?",
-      "confirm": "¡Gracias, {name}! Recibimos tu solicitud para {guests} personas el {date}, {slot}. Te confirmaremos aquí en breve.",
-      "handoffNote": "Solicitud de mesa: {guests} personas el {date}, {slot}, a nombre de {name}. Confirmar disponibilidad."
+      "confirm": "¡Gracias, {name}! Tenemos tu solicitud: {guests} personas, {date}, {slot}. Te confirmaremos aquí en breve.",
+      "handoffNote": "Solicitud de mesa: {guests} personas. Día: {date}, {slot}. Nombre: {name}. Confirma la disponibilidad."
     },
     "food_order": {
       "name": "Menú, horario y domicilio",
@@ -7612,14 +7719,14 @@
       "dentalRow": "Odontología",
       "skinRow": "Dermatología",
       "askName": "¿Cuál es el nombre completo del paciente?",
-      "askDate": "¿Qué fecha prefieres? Por ejemplo 2026-12-05.",
-      "dateError": "No pude entender esa fecha. Prueba con un formato como 2026-12-05.",
+      "askDate": "¿Qué día te viene bien?",
+      "dateError": "Lo siento, no entendí esa fecha. Escríbela como DD/MM/AAAA.",
       "timeText": "¿Qué momento del día te viene mejor?",
       "morningButton": "Mañana",
       "afternoonButton": "Tarde",
       "eveningButton": "Última hora",
       "ack": "Gracias. Recepción te confirmará la hora exacta aquí en breve.",
-      "handoffNote": "Solicitud de cita: {department} para {name} el {date}, {time}."
+      "handoffNote": "Solicitud de cita: {department} para {name}. Día: {date}, {time}."
     },
     "clinic_triage": {
       "name": "Triaje de pacientes",
@@ -7703,16 +7810,16 @@
       "description": "Agenda la visita a un inmueble con la referencia, fecha, franja del día y un teléfono de contacto para el agente.",
       "keywords": "agendar visita,ver el inmueble,ver la propiedad",
       "askProperty": "¿Qué inmueble te gustaría visitar? Envía el nombre del anuncio o la referencia.",
-      "askDate": "¿Qué fecha te viene bien? Por ejemplo 2026-12-10.",
-      "dateError": "No pude entender esa fecha. Prueba con un formato como 2026-12-10.",
+      "askDate": "¿Qué día te viene bien para la visita?",
+      "dateError": "Lo siento, no entendí esa fecha. Escríbela como DD/MM/AAAA.",
       "slotText": "¿Qué momento del día prefieres?",
       "morningButton": "Mañana",
       "afternoonButton": "Tarde",
       "eveningButton": "Última hora",
       "askPhone": "¿A qué número debe llamarte el agente ese día?",
       "phoneError": "Ese número no parece correcto. Incluye el código de país.",
-      "ack": "¡Gracias! Anotamos {date}, {slot}. Un agente te confirmará la hora exacta.",
-      "handoffNote": "Visita: {property} el {date}, {slot}. Teléfono: {phone}"
+      "ack": "¡Gracias! Anotamos tu visita: {date}, {slot}. Un agente te confirmará la hora exacta.",
+      "handoffNote": "Visita: {property}. Día: {date}, {slot}. Teléfono: {phone}"
     },
     "tour_package": {
       "name": "Consulta de paquete vacacional",
@@ -7796,12 +7903,12 @@
       "nailsRow": "Manicura o pedicura",
       "facialRow": "Tratamiento facial",
       "bridalRow": "Novias y eventos",
-      "askDate": "¿Para qué fecha? Por ejemplo 2026-12-18.",
-      "dateError": "No pude entender esa fecha. Prueba con un formato como 2026-12-18.",
+      "askDate": "¿Qué día te gustaría venir?",
+      "dateError": "Lo siento, no entendí esa fecha. Escríbela como DD/MM/AAAA.",
       "askTime": "¿A qué hora te vendría bien? Por ejemplo \"sobre las 16:00\".",
       "askName": "¿Y tu nombre, por favor?",
-      "ack": "¡Perfecto! Anotamos {service} el {date}. Te confirmaremos la hora exacta aquí.",
-      "handoffNote": "Reserva en el salón: {service} el {date} hacia las {time} para {name}."
+      "ack": "¡Genial! Anotamos {service}, {date}. Te confirmaremos la hora exacta aquí.",
+      "handoffNote": "Reserva de salón: {service}. Día: {date}, hacia las {time}. Nombre: {name}."
     },
     "spa_packages": {
       "name": "Paquetes de spa",
@@ -7820,10 +7927,10 @@
       "nextText": "¡Buena elección! ¿Qué quieres hacer ahora?",
       "bookButton": "Reservar",
       "questionButton": "Hacer una pregunta",
-      "askDate": "¿Para qué fecha? Por ejemplo 2026-12-20.",
-      "dateError": "No pude entender esa fecha. Prueba con un formato como 2026-12-20.",
+      "askDate": "¿Qué día te gustaría reservar?",
+      "dateError": "Lo siento, no entendí esa fecha. Escríbela como DD/MM/AAAA.",
       "bookAck": "¡Gracias! Te confirmaremos aquí la disponibilidad y la hora en breve.",
-      "bookNote": "Reserva de spa: {package} el {date}.",
+      "bookNote": "Reserva de spa: {package}. Día: {date}.",
       "questionNote": "Pregunta sobre el paquete {package}."
     },
     "event_rsvp": {
@@ -8238,7 +8345,8 @@
         "flow": "Flujo: varios pasos en un lienzo que puedes cambiar.",
         "guided": "Responde unas preguntas y queda lista, con vista previa en vivo."
       },
-      "startGuided": "Empezar"
+      "startGuided": "Empezar",
+      "guidedTag": "Guiada"
     },
     "whatsapp5": {
       "templates": {
@@ -8451,7 +8559,7 @@
       "entryRequired": "Elige un primer paso antes de activarlo.",
       "needsNode": "Un flujo necesita al menos un nodo antes de activarse.",
       "entryMissing": "El nodo de entrada \"{id}\" no existe.",
-      "duplicateNodeKey": "node_key duplicado: \"{key}\".",
+      "duplicateNodeKey": "Dos pasos comparten el id «{key}».",
       "unreachable": "El nodo \"{key}\" no es accesible desde el nodo de entrada.",
       "keywordsRequired": "Los disparadores por palabra clave necesitan al menos una palabra clave.",
       "blankKeywords": "{count} {count, plural, =1 {palabra clave está vacía} other {palabras clave están vacías}}: no coincidirán con nada.",
@@ -8485,25 +8593,25 @@
       "rowDescriptionTooLong": "La descripción de la fila {n} supera los {max} caracteres.",
       "rowNeedsNext": "La fila {n} necesita un nodo siguiente.",
       "rowMissingNext": "La fila {n} apunta a un nodo inexistente: \"{key}\".",
-      "variableNotCollected": "La variable \"{key}\" no se ha recopilado antes de este paso. Recopílala primero o proporciónala externamente.",
+      "variableNotCollected": "Nada se guarda como «{key}» antes de este paso. Pídelo en un paso anterior.",
       "invalidInputValidation": "Elige un tipo de validación compatible.",
       "invalidInputRegex": "Introduce una expresión regular válida de 1–256 caracteres.",
-      "collectNeedsPrompt": "El nodo Capturar respuesta necesita una pregunta para enviar al cliente.",
-      "collectNeedsVarKey": "El nodo Capturar respuesta necesita una var_key para guardar la respuesta.",
-      "invalidVarKey": "La var_key \"{key}\" solo puede contener letras, números y guion bajo, y debe empezar con una letra o guion bajo.",
+      "collectNeedsPrompt": "Escribe la pregunta para el cliente.",
+      "collectNeedsVarKey": "Elige un nombre para guardar la respuesta.",
+      "invalidVarKey": "«{key}» solo puede usar letras, números y _, y no puede empezar con un número.",
       "collectNeedsNext": "El nodo Capturar respuesta debe apuntar a un nodo siguiente.",
       "collectMissingNext": "El nodo Capturar respuesta apunta a un nodo inexistente: \"{key}\".",
-      "conditionNeedsSubject": "La condición necesita un sujeto (var / tag / contact_field).",
-      "conditionNeedsSubjectKey": "La condición necesita una subject_key (nombre de variable, ID de etiqueta o nombre de campo).",
-      "conditionNeedsOperator": "La condición necesita un operador.",
-      "operatorNeedsValue": "El operador \"{operator}\" normalmente espera un valor de comparación; un valor vacío solo coincidirá con sujetos vacíos.",
-      "conditionNeedsBranch": "La condición necesita un nodo para la rama \"{branch}\".",
-      "conditionMissingBranch": "La rama \"{branch}\" de la condición apunta a un nodo inexistente: \"{key}\".",
+      "conditionNeedsSubject": "Elige qué comprobar.",
+      "conditionNeedsSubjectKey": "Elige qué comprobar.",
+      "conditionNeedsOperator": "Elige cómo comparar.",
+      "operatorNeedsValue": "Añade un valor para comparar. Si lo dejas vacío, solo coincide con un valor vacío.",
+      "conditionNeedsBranch": "Elige qué pasa si la respuesta es {branch, select, true {sí} false {no} other {{branch}}}.",
+      "conditionMissingBranch": "El camino {branch, select, true_next {Sí} false_next {No} other {{branch}}} lleva a un paso que ya no existe.",
       "setTagNeedsMode": "El nodo Etiquetar contacto necesita un modo (agregar o quitar).",
       "setTagNeedsTag": "El nodo Etiquetar contacto necesita una etiqueta para aplicar.",
       "setTagNeedsNext": "El nodo Etiquetar contacto debe apuntar a un nodo siguiente.",
       "setTagMissingNext": "El nodo Etiquetar contacto apunta a un nodo inexistente: \"{key}\".",
-      "unknownNodeType": "Tipo de nodo desconocido: \"{type}\".",
+      "unknownNodeType": "Este tipo de paso («{type}») no se admite aquí.",
       "autoAdvanceCycle": "Se detectó un ciclo automático: {keys}. Añade un paso que espere una respuesta.",
       "questionNeedsPrompt": "Escribe la pregunta para el cliente.",
       "questionNeedsVarKey": "Escribe un nombre de variable para guardar la respuesta.",
@@ -8524,7 +8632,7 @@
       "setAttributeValueTooLong": "El valor puede tener como máximo {max} caracteres.",
       "conditionBadMatch": "Elige si deben cumplirse todas las reglas o cualquiera.",
       "conditionRuleCount": "Una condición necesita de 1 a {max} reglas.",
-      "operatorRequiresValue": "El operador \"{operator}\" necesita un valor de comparación.",
+      "operatorRequiresValue": "Añade un valor para comparar.",
       "conditionNeedsBound": "\"Entre\" necesita un valor inicial y uno final.",
       "conditionBadTime": "Las horas deben tener el formato HH:MM de 24 horas.",
       "conditionBadDate": "Las fechas deben ser AAAA-MM-DD o DD/MM/AAAA.",
@@ -14109,6 +14217,25 @@
     "goalLabel": "Objetivo",
     "goalPlaceholder": "p. ej., saludar a los clientes que escriben hola, preguntar si quieren rastrear un pedido o hablar con alguien, y pedir el número de pedido.",
     "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
+    "ideasLabel": "O empieza con una idea",
+    "ideas": {
+      "orders": {
+        "label": "Seguir pedidos",
+        "goal": "Cuando un cliente pregunte por su pedido, pide el número de pedido, comparte el estado más reciente y ofrece ponerlo en contacto con el equipo."
+      },
+      "leads": {
+        "label": "Captar clientes potenciales",
+        "goal": "Saluda a los nuevos contactos, pregunta qué buscan y su presupuesto, guarda las respuestas en su contacto y avisa al equipo de ventas."
+      },
+      "booking": {
+        "label": "Reservar citas",
+        "goal": "Ayuda a los clientes a reservar una cita: pregunta qué servicio quieren y su día y hora preferidos, y confirma los detalles de la reserva."
+      },
+      "faq": {
+        "label": "Responder preguntas frecuentes",
+        "goal": "Responde preguntas habituales sobre precios, envíos y devoluciones con botones, y pasa la conversación a una persona cuando la pregunta no esté cubierta."
+      }
+    },
     "generate": "Generar borrador",
     "generating": "Generando…",
     "cancel": "Cancelar",
@@ -18968,7 +19095,11 @@
     "attentionWhatsapp": "Un número de WhatsApp requiere atención. Es posible que no se envíen ni reciban mensajes.",
     "attentionInstagram": "Tu cuenta de Instagram necesita reconectarse. Es posible que no se envíen ni reciban mensajes.",
     "connect": "Conectar",
-    "fix": "Solucionar"
+    "fix": "Solucionar",
+    "attentionShortWhatsapp": "WhatsApp necesita atención",
+    "attentionShortInstagram": "Instagram necesita atención",
+    "setupShortWhatsapp": "WhatsApp no conectado",
+    "setupShortInstagram": "Instagram no conectado"
   },
   "Instagram": {
     "accountPicker": {
@@ -19337,7 +19468,11 @@
       "linkN": "Enlace {n}",
       "removeLink": "Quitar enlace {n}",
       "addLink": "Añadir otro enlace",
-      "beforeReward": "Antes de la recompensa"
+      "beforeReward": "Antes de la recompensa",
+      "editNote": "Al guardar se crea un borrador nuevo con estas respuestas. «{name}» se queda como está.",
+      "openEditor": "Abrir editor completo",
+      "saveAsNew": "Guardar como borrador nuevo",
+      "savedAsNew": "Guardado como borrador nuevo. Actívalo desde Automatizaciones cuando quieras."
     },
     "live": {
       "title": "Comentarios en directo",
@@ -19814,10 +19949,10 @@
     },
     "dialog": {
       "scratch": "Empezar desde cero",
-      "scratchHint": "Ponle nombre y créala a tu manera.",
+      "scratchHint": "Un flujo, regla o secuencia vacíos.",
       "scratchTitle": "Empezar desde cero",
       "scratchDesc": "Ponle nombre y elige dónde se ejecuta.",
-      "backToTemplates": "Plantillas",
+      "backToTemplates": "Atrás",
       "name": "Nombre",
       "nameRequired": "Ponle un nombre.",
       "channel": "Canal",
@@ -19830,7 +19965,16 @@
       "create": "Crear",
       "aiBannerTitle": "Ahorra tiempo con IA",
       "aiBannerHint": "Describe lo que quieres y la IA crea el flujo. Queda como borrador hasta que lo actives.",
-      "aiBannerAction": "Empezar con IA"
+      "aiBannerAction": "Empezar con IA",
+      "startTitle": "¿Cómo quieres empezar?",
+      "describeIt": "Descríbela",
+      "describeItHint": "La IA crea el borrador del flujo.",
+      "guidedSetup": "Configuración guiada",
+      "guidedSetupHint": "Responde unas preguntas y queda lista.",
+      "useTemplate": "Usar una plantilla",
+      "useTemplateHint": "Flujos listos que puedes editar.",
+      "popular": "Populares",
+      "seeAll": "Ver todas"
     },
     "clearKind": "Quitar filtro: {kind}",
     "statusColumn": "Estado",
@@ -19842,7 +19986,7 @@
       "regex": "El mensaje coincide con un patrón",
       "templateReply": "Respuesta de botón a",
       "firstInbound": "Alguien escribe por primera vez",
-      "defaultReply": "Ninguna otra automatización responde",
+      "defaultReply": "Responde cuando nada más lo hace",
       "outsideHours": "Alguien escribe fuera de horario",
       "contactCreated": "Escribe un contacto nuevo",
       "tagAdded": "Se añade una etiqueta",
@@ -19869,27 +20013,31 @@
       "anyGoal": "Cualquier objetivo",
       "goals": "Objetivos",
       "useCases": "Casos de uso",
-      "triggerFilter": "Disparador"
+      "triggerFilter": "Disparador",
+      "back": "Atrás"
     },
     "pages": {
       "flow": {
+        "search": "Buscar automatizaciones",
         "title": "Mis automatizaciones",
         "subtitle": "Flujos para WhatsApp e Instagram. Cada uno empieza con un disparador.",
         "new": "Nueva automatización"
       },
       "rule": {
+        "search": "Buscar reglas",
         "title": "Reglas",
         "subtitle": "Cuando algo pasa, haz estas acciones.",
         "new": "Nueva regla"
       },
       "sequence": {
+        "search": "Buscar secuencias",
         "title": "Secuencias",
         "subtitle": "Mensajes enviados a lo largo de días a quienes se suscriben.",
         "new": "Nueva secuencia"
       }
     },
     "trash": "Papelera",
-    "trashNote": "Automatizaciones eliminadas que estuvieron activas. Restaura una desde su menú.",
+    "trashNote": "Automatizaciones eliminadas. Restaura una desde su menú.",
     "leaveTrash": "Volver a todas",
     "converted": "{name} copiada a {channel} como borrador",
     "convertToInstagram": "Copiar a Instagram",
@@ -19899,7 +20047,10 @@
       "messages": "Mensajes",
       "subscribers": "Suscriptores",
       "openRate": "Tasa de apertura"
-    }
+    },
+    "viewLabel": "Diseño",
+    "listView": "Vista de lista",
+    "gridView": "Vista de cuadrícula"
   },
   "Campaigns": {
     "title": "Campañas",
@@ -21826,6 +21977,15 @@
     "button": "Soporte",
     "openUnread": "{count, plural, one {Soporte Khaga, # respuesta nueva} other {Soporte Khaga, # respuestas nuevas}}",
     "close": "Cerrar",
+    "mood": {
+      "label": "El ánimo de Khaga",
+      "hint": "Haz clic para un ánimo sorpresa · clic derecho para cerrar Soporte",
+      "happy": "Feliz",
+      "angry": "Enfadado",
+      "funny": "Gracioso",
+      "lovely": "Cariñoso",
+      "shining": "Radiante"
+    },
     "tabsLabel": "Soporte Khaga",
     "tabs": {
       "home": "Inicio",
@@ -21906,6 +22066,8 @@
     "save": "Guardar nota"
   },
   "AutomationKeywords": {
+    "railAll": "Todas las palabras clave",
+    "clashes": "Conflictos",
     "title": "Palabras clave",
     "subtitle": "Cada palabra que inicia una automatización, en ambos canales.",
     "new": "Nueva palabra clave",
@@ -21951,6 +22113,12 @@
     "channel": "Canal",
     "cancel": "Cancelar",
     "create": "Crear",
-    "createError": "No se pudo crear la palabra clave."
+    "createError": "No se pudo crear la palabra clave.",
+    "rulePill": "Regla"
+  },
+  "PhoneFrame": {
+    "today": "Hoy",
+    "message": "Mensaje",
+    "seen": "Visto"
   }
 }

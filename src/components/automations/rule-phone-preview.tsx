@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { History } from 'lucide-react';
 
 import { PhoneBubble } from '@/components/flows/flow-preview';
-import { PhoneFrame } from '@/components/flows/phone-frame';
+import { PHONE_SKIN, PhoneFrame } from '@/components/flows/phone-frame';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
 import { formatRelative } from '@/lib/automations/trigger-meta';
@@ -37,7 +37,6 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
   const { account } = useAuth();
   const lines = useMemo(() => rulePreview(steps), [steps]);
   const [tab, setTab] = useState<'preview' | 'insights'>('preview');
-  const dark = channel === 'whatsapp';
   const showInsights = !!insights && tab === 'insights';
   return (
     <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
@@ -54,14 +53,15 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
           <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
             subtitle={channel === 'instagram' ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-[560px]">
             {lines.length === 0 ? (
-              <p className={'m-auto px-4 text-center text-xs ' + (dark ? 'text-white/60' : 'text-black/50')}>{t('phoneNoMessages')}</p>
+              <p className={'m-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted}>{t('phoneNoMessages')}</p>
             ) : (
               lines.map((line, i) => (line.kind === 'system' ? (
-                <p key={i} className={'mx-auto max-w-[90%] text-center text-[11px] ' + (dark ? 'text-white/60' : 'text-black/60')}>
+                <p key={i} className={'mx-auto max-w-[90%] text-center text-[11px] ' + PHONE_SKIN[channel].muted}>
                   {tSteps(line.step)}
                 </p>
               ) : (
                 <PhoneBubble key={i} channel={channel} active={false} t={t}
+                  first={lines[i - 1]?.kind !== 'bot'} avatar={lines[i + 1]?.kind !== 'bot'}
                   message={{ id: i, from: 'bot', text: line.text, header: line.header, footer: line.footer, buttons: line.buttons, list: line.list, template: line.template }} />
               )))
             )}

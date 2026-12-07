@@ -20,7 +20,6 @@ import type {
   AutomationLogStepResult,
 } from "@/types"
 import { EmptyState } from "@/components/ui/empty-state"
-import { GroupedList } from "@/components/ui/grouped-list"
 import { InlineError } from "@/components/ui/inline-error"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLoading } from "@/components/ui/page-loading"
@@ -41,6 +40,9 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   const router = useRouter()
   const t = useTranslations("Automations.logs")
   const tRelative = useTranslations("Automations.relative")
+  const tTriggers = useTranslations("Automations.builder.triggers")
+  // The trigger in words ("Someone messages for the first time"), not its key.
+  const triggerName = (event: string) => (tTriggers.has(`${event}.label`) ? tTriggers(`${event}.label`) : event)
   const { timeZone } = useWorkspaceTime()
 
   const [automation, setAutomation] = useState<Automation | null>(null)
@@ -108,43 +110,47 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
       {logs.length === 0 ? (
         <EmptyState icon={History} title={t("emptyTitle")} body={t("emptyDesc")} />
       ) : (
-        <GroupedList>
-        <ul className="divide-y divide-border/60">
+        // Soft rows, as the Inbox lists them: an initial, the person, what started it, then when.
+        <ul className="-mx-2 space-y-px">
           {logs.map((log) => {
             const isOpen = openLogId === log.id
             return (
               <li
                 key={log.id}
-                className="transition-colors duration-150 hover:bg-muted/40"
+                className={cn("rounded-xl transition-colors duration-150", isOpen ? "bg-muted/50" : "hover:bg-muted/60")}
               >
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenLogId(isOpen ? null : log.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                  className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
-                  {isOpen ? (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  )}
-                  <StatusBadge status={log.status} t={t} />
+                  <span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold" aria-hidden>
+                    {(log.contact?.name ?? log.contact?.phone ?? "?").trim().charAt(0).toUpperCase()}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-foreground">
                       {log.contact?.name ?? log.contact?.phone ?? t("unknownContact")}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {log.trigger_event} · {log.steps_executed?.length ?? 0}{" "}
-                      {log.steps_executed?.length === 1 ? t("step", { count: 1 }).replace("1 ", "") : t("stepPlural", { count: log.steps_executed?.length ?? 0 }).replace(/^[0-9]+ /, "")}
+                    <div className="truncate text-[13px] text-muted-foreground">
+                      {triggerName(log.trigger_event)} · {(log.steps_executed?.length ?? 0) === 1 ? t("step", { count: 1 }) : t("stepPlural", { count: log.steps_executed?.length ?? 0 })}
                     </div>
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <StatusBadge status={log.status} t={t} />
+                  <div className="hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">
                     {formatRelative(log.created_at, tRelative, timeZone)}
                   </div>
+                  {isOpen ? (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
                 </button>
                 {isOpen && (
-                  <div className="border-t border-border px-4 py-3">
+                  <div className="px-2 pt-0.5 pb-3 pl-14">
+                    <p className="mb-2 text-xs text-muted-foreground sm:hidden">{formatRelative(log.created_at, tRelative, timeZone)}</p>
                     {log.error_message && (
-                      <p className="mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                      <p className="mb-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
                         {log.error_message}
                       </p>
                     )}
@@ -162,7 +168,6 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
             )
           })}
         </ul>
-        </GroupedList>
       )}
     </div>
   )
@@ -171,14 +176,14 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
 function StatusBadge({ status, t }: { status: AutomationLog["status"], t: ReturnType<typeof useTranslations> }) {
   const classes =
     status === "success"
-      ? "border-primary/30 bg-primary/10 text-primary"
+      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
       : status === "partial"
-      ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-      : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      : "bg-red-500/15 text-red-700 dark:text-red-300"
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
         classes,
       )}
     >
@@ -188,19 +193,20 @@ function StatusBadge({ status, t }: { status: AutomationLog["status"], t: Return
 }
 
 function StepRow({ result }: { result: AutomationLogStepResult }) {
+  const tSteps = useTranslations("Automations.builder.steps")
   const ok = result.status === "success"
   return (
     <li className="flex items-start gap-2 text-xs">
       <span
         className={cn(
           "mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full",
-          ok ? "bg-primary/20 text-primary" : "bg-red-500/15 text-red-700 dark:text-red-300",
+          ok ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-red-500/15 text-red-700 dark:text-red-300",
         )}
         aria-hidden
       >
         {ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
       </span>
-      <span className="text-muted-foreground">{result.step_type}</span>
+      <span className="shrink-0 text-foreground">{tSteps.has(result.step_type) ? tSteps(result.step_type) : result.step_type}</span>
       {result.detail && (
         <span className="truncate text-muted-foreground">— {result.detail}</span>
       )}

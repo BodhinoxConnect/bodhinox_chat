@@ -7,7 +7,33 @@ import { cn } from "@/lib/utils"
 import { menuItemClassName, menuPopupClassName } from "@/components/ui/dropdown-menu"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+/** Each item's label, read from the items written inside this select (through fragments and groups). */
+function collectItemLabels(children: React.ReactNode, out: Record<string, React.ReactNode>) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return
+    const props = child.props as { value?: unknown; children?: React.ReactNode }
+    if (child.type === SelectItem) {
+      if (typeof props.value === "string") out[props.value] = props.children
+      return
+    }
+    if (props.children) collectItemLabels(props.children, out)
+  })
+}
+
+/**
+ * The closed select shows the picked item's label ("Phone number"), never its raw value ("phone"):
+ * without `items`, Base UI prints the value. An explicit `items`, or `SelectValue` children, still win.
+ */
+function Select<Value, Multiple extends boolean | undefined = false>(props: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const { items, children } = props
+  const labels = React.useMemo(() => {
+    if (items) return items
+    const out: Record<string, React.ReactNode> = {}
+    collectItemLabels(children, out)
+    return Object.keys(out).length > 0 ? out : undefined
+  }, [items, children])
+  return <SelectPrimitive.Root {...props} items={labels} />
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -57,6 +83,7 @@ function SelectTrigger({
   )
 }
 
+/** The popup is as wide as its longest item (never narrower than the field), so no option is cut off. */
 function SelectContent({
   className,
   children,
@@ -84,7 +111,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 w-(--anchor-width) min-w-36", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
+          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))]", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
           {...props}
         >
           <SelectScrollUpButton />
@@ -124,7 +151,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 whitespace-nowrap">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

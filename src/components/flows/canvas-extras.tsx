@@ -157,12 +157,12 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
     : tc(`groups.${group}`);
   const tiles = variant === 'tiles';
   const item = tiles
-    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
+    ? 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl bg-muted/50 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
     : 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
   const chip = tiles ? 28 : 22;
   const grid = tiles ? 'grid grid-cols-2 gap-2' : 'flex flex-col';
   const heading = (text: string, color?: string) => (
-    <h3 className={cn('flex items-center gap-1.5 px-1 pb-1.5 pt-3 font-semibold uppercase tracking-widest text-muted-foreground', tiles ? 'text-[10.5px]' : 'text-[10px]')}>
+    <h3 className={cn('flex items-center gap-1.5 px-1 pb-1.5 pt-3 font-semibold text-muted-foreground', tiles ? 'text-xs' : 'text-[11px]')}>
       {color && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
       {text}
     </h3>
@@ -300,7 +300,7 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input autoFocus={autoFocus} aria-label={t('studioSearch')} placeholder={t('studioSearch')} value={query}
-            onChange={(event) => setQuery(event.target.value)} className="h-9 pl-8 text-xs" />
+            onChange={(event) => setQuery(event.target.value)} className="h-9 rounded-xl border-transparent bg-muted! pl-8 text-[13px] shadow-none" />
         </div>
       </div>
       <div className={cn('min-h-0 flex-1 overflow-y-auto', tiles ? 'px-3 pb-3' : 'p-1.5')} data-testid="add-step-list" data-variant={variant} data-view={q ? 'search' : view}>
@@ -333,11 +333,12 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
   const d = data as WhenData;
   const c = groupColors('start');
   return (
-    <div className="flow-studio-card bg-card relative w-[260px] rounded-2xl border border-border text-left shadow-sm" data-testid="when-card">
+    <div className="flow-studio-card bg-card relative w-[260px] rounded-2xl border border-border/80 text-left" data-testid="when-card">
       {/* No overflow-hidden: it clipped half of the Then handle, which sits on the right edge. */}
-      <div className="flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: c.soft }}>
-        <Zap className="size-4" style={{ color: c.solid }} />
-        <span className="text-sm font-semibold" style={{ color: c.text }}>{tm('when')}</span>
+      {/* Calm header: the trigger icon in a tinted chip, then "When…" in plain text. */}
+      <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-0.5">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg" style={{ background: c.soft, color: c.solid }}><Zap className="size-4" /></span>
+        <span className="text-sm font-semibold text-foreground">{tm('when')}</span>
         {typeof d.runs === 'number' && d.runs > 0 && (
           <span className="ml-auto text-[11px] font-medium tabular-nums text-muted-foreground" data-testid="when-runs">{tm('runCount', { count: d.runs })}</span>
         )}
@@ -349,7 +350,7 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
       <div className="border-border relative flex items-center justify-end gap-2 border-t px-4 py-2 text-[11px] font-medium text-muted-foreground">
         {tm('then')}
         <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} {...thenClick}
-          style={{ borderColor: c.solid }} className="!bg-card !h-2.5 !w-2.5 !border-2" />
+          style={{ borderColor: c.solid }} className="!bg-card !h-3 !w-3 !border-2" />
       </div>
     </div>
   );
@@ -426,7 +427,7 @@ export function NoteCard({ data, selected }: NodeProps) {
   return (
     <div className={cn('relative w-[220px] rounded-xl border text-left shadow-sm', selected ? 'border-[var(--note)]' : 'border-border')}
       style={{ '--note': c.solid, background: `color-mix(in oklch, var(--card), ${c.solid} 10%)` } as React.CSSProperties} data-testid="canvas-note">
-      <div className="flex items-center gap-1.5 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wider" style={{ color: c.text }}>
+      <div className="flex items-center gap-1.5 px-3 pt-2 text-[11px] font-semibold" style={{ color: c.text }}>
         <StickyNote className="size-3" />{tc('addNote')}
         {!d.locked && (
           <button type="button" aria-label={tc('deleteNote')} title={tc('deleteNote')} onClick={d.onRemove}

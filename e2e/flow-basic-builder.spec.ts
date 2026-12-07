@@ -32,14 +32,12 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   await expect(page.getByTestId('step-phone')).toContainText('Pick a step');
 
   // The first step added becomes the first step, in one undo step: one undo removes it entirely.
-  await steps.getByRole('button', { name: 'Add node' }).click();
-  await page.getByRole('menuitem', { name: 'Send message' }).click();
+  await steps.getByRole('button', { name: 'Message', exact: true }).click();
   await expect(steps.getByText('Then… (1)')).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(steps.getByText('Then… (0)')).toBeVisible();
   await expect(steps.getByText(/Not connected/)).toHaveCount(0);
-  await steps.getByRole('button', { name: 'Add node' }).click();
-  await page.getByRole('menuitem', { name: 'Send message' }).click();
+  await steps.getByRole('button', { name: 'Message', exact: true }).click();
   const editor = page.getByTestId('step-editor');
   await expect(editor).toBeVisible();
   await expect(editor.getByText('Entry')).toBeVisible();
@@ -49,15 +47,14 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   await expect(page.getByTestId('step-phone')).toContainText('Hello from the simple builder');
 
   // A second step that nothing leads to is listed apart.
-  await steps.getByRole('button', { name: 'Add node' }).click();
-  await page.getByRole('menuitem', { name: 'Send message' }).click();
+  await steps.getByRole('button', { name: 'Message', exact: true }).click();
   await expect(steps.getByText('Not connected (1)')).toBeVisible();
   await page.screenshot({ path: 'test-results/simple-builder.png' });
 
   // Renaming its key to the first step's key is refused, so both steps stay listed.
   const second = page.getByTestId('step-editor');
-  const secondKey = (await second.locator('code').first().textContent())!.trim();
-  await second.getByRole('button', { name: 'Show advanced' }).click();
+  const secondKey = (await steps.locator('[data-step]').last().getAttribute('data-step'))!;
+  await second.getByRole('button', { name: 'More options' }).click();
   const keyField = second.getByLabel(/^Node key/);
   const firstKey = (await steps.locator('[data-step]').first().getAttribute('data-step'))!;
   await keyField.fill(firstKey);
@@ -67,7 +64,7 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
 
   // Its hover tool deletes it; the editor falls back to the trigger.
   await steps.locator('[data-step]').last().hover();
-  await steps.getByRole('button', { name: /^Remove node: Send message$/ }).last().click();
+  await steps.getByRole('button', { name: /^Delete step: Send message$/ }).last().click();
   await expect(steps.getByText(/Not connected/)).toHaveCount(0);
   await expect(page.getByTestId('step-editor')).toHaveCount(0);
   await saved(page);

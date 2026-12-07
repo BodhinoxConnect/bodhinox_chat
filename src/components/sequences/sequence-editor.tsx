@@ -24,14 +24,12 @@ import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { useInstagramFlows } from '@/components/instagram/use-instagram-flows';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { InfoHint } from '@/components/ui/info-hint';
-import { GroupedList } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -163,7 +161,11 @@ export function SequenceEditor({ id }: { id: string }) {
         title={sequence.name}
         subtitle={
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <Badge variant={sequence.status === 'active' ? 'default' : 'secondary'}>{t(`statusLabel.${sequence.status}`)}</Badge>
+            {/* The status as a soft pill, as the Inbox shows states: green while it runs, grey while paused. */}
+            <span className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold',
+              sequence.status === 'active' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground')}>
+              {t(`statusLabel.${sequence.status}`)}
+            </span>
             <dl className="flex flex-wrap gap-x-6 gap-y-1">
               <Stat label={t('subscribers')} value={String(sequence.subscribers)} />
               <Stat label={t('sent')} value={String(sequence.sent)} />
@@ -197,7 +199,7 @@ export function SequenceEditor({ id }: { id: string }) {
           <InfoHint text={[whatsapp ? t('whatsapp.windowNote') : t('windowWarning'), t('howToJoin'), t('notPromotional')].join(' ')} />
         </div>
         {!canEdit && <p className="text-muted-foreground text-sm">{t('readOnly')}</p>}
-        <div className="border-border bg-card overflow-hidden rounded-xl border">
+        <div className="border-border bg-card overflow-hidden rounded-2xl border shadow-sm">
           <div aria-hidden className={cn(ROW_GRID, 'border-border text-muted-foreground hidden border-b py-2 text-[11px] font-medium md:grid')}>
             <span />
             <span>{t('messageColumn')}</span>
@@ -415,13 +417,13 @@ function MessageRow({ t, item, index, count, canEdit, busy, whatsapp, onEditStep
         <form onSubmit={(e) => void save(e)} className="col-start-2 mt-3 flex flex-wrap items-end gap-2 md:col-end-[-1]">
           <div className="space-y-1">
             <Label htmlFor={`delay-${item.id}`} className="text-xs">{t('delayAmount')}</Label>
-            <Input id={`delay-${item.id}`} inputMode="numeric" className="w-24" value={amount} autoFocus
+            <Input id={`delay-${item.id}`} inputMode="numeric" className="w-24 rounded-xl border-transparent bg-muted! shadow-none" value={amount} autoFocus
               onChange={(e) => setAmount(e.target.value)} aria-invalid={!delay} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">{t('delayUnit')}</Label>
             <Select value={unit} onValueChange={(v) => { if (v) setUnit(v as SequenceDelayUnit); }}>
-              <SelectTrigger aria-label={t('delayUnit')} className="w-32">
+              <SelectTrigger aria-label={t('delayUnit')} className="w-32 rounded-xl border-transparent bg-muted! shadow-none">
                 <SelectValue>{t(`unit.${unit}`, { count: delay?.amount ?? 2 })}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -473,7 +475,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
             {mode === 'new' ? (
               <div className="space-y-1.5">
                 <Label htmlFor="sequence-new-message">{t('newMessageName')}</Label>
-                <Input id="sequence-new-message" autoFocus value={name} maxLength={STAGE5_LIMITS.sequenceNameChars}
+                <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-new-message" autoFocus value={name} maxLength={STAGE5_LIMITS.sequenceNameChars}
                   onChange={(e) => setName(e.target.value)} />
               </div>
             ) : (
@@ -483,7 +485,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
                   <p className="text-muted-foreground text-sm">{t('noAutomations')}</p>
                 ) : (
                   <Select value={flowId} onValueChange={(v) => setFlowId(typeof v === 'string' ? v : '')}>
-                    <SelectTrigger aria-label={t('chooseAutomation')} className="w-full">
+                    <SelectTrigger aria-label={t('chooseAutomation')} className="w-full rounded-xl border-transparent bg-muted! shadow-none">
                       <SelectValue>{flowLabel ?? t('chooseAutomation')}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -525,7 +527,7 @@ function RenameSheet({ t, name, busy, onClose, onSave }: {
           </SheetHeader>
           <div className="flex-1 space-y-1.5 px-4">
             <Label htmlFor="sequence-rename">{t('name')}</Label>
-            <Input id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
+            <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
               onChange={(e) => setValue(e.target.value)} />
           </div>
           <SheetFooter className="flex-row justify-end gap-2">
@@ -581,15 +583,19 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
         {!rows && !failed && <PageLoading rows={2} />}
         {rows?.length === 0 && <p className="text-muted-foreground text-sm">{t('noSubscribers')}</p>}
         {!!rows?.length && (
-          <GroupedList>
+          // Soft rows, as the Inbox lists people: an initial, the name, where they are in the sequence.
+          <ul className="-mx-2 space-y-px">
             {rows.map((row) => {
               const running = row.status === 'active' || row.status === 'sending';
               return (
-                <div key={row.contact_id}
-                  className="not-first:border-separator flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm not-first:border-t">
-                  <div className="min-w-0">
+                <li key={row.contact_id}
+                  className="hover:bg-muted/60 flex min-h-11 flex-wrap items-center gap-3 rounded-xl px-2 py-2 text-sm transition-colors">
+                  <span aria-hidden className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
+                    {(row.name || t('unnamedContact')).trim().charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <p className="text-foreground truncate font-medium">{row.name || t('unnamedContact')}</p>
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-muted-foreground text-[13px]">
                       {t(`subscriberStatus.${row.status}`)}
                       {row.exit_reason && ` · ${t(`exitReason.${row.exit_reason}`)}`}
                       {running && ' · '}
@@ -599,15 +605,15 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
                     </p>
                   </div>
                   {canEdit && running && (
-                    <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === row.contact_id}
+                    <Button type="button" variant="ghost" className="text-primary h-11 rounded-lg px-3 text-[13px] sm:h-8" disabled={busy === row.contact_id}
                       onClick={() => void unsubscribe(row.contact_id)}>
                       {t('unsubscribe')}
                     </Button>
                   )}
-                </div>
+                </li>
               );
             })}
-          </GroupedList>
+          </ul>
         )}
     </section>
   );

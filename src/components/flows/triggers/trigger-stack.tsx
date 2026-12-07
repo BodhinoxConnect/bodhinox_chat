@@ -68,25 +68,30 @@ export function triggerPickerOptions(offered: readonly FlowTriggerType[]): Array
   return offered.map((type) => ({ type, combinable: isCombinableTrigger(type) }));
 }
 
-/** The trigger picker's sections: the channel's messages and comments, then contact events. */
-export type TriggerGroup = "instagram" | "whatsapp" | "contact";
+/** The trigger picker's sections: the channel's messages and comments, then contacts, orders, forms and appointments. */
+export type TriggerGroup = "instagram" | "whatsapp" | "contact" | "orders" | "leads" | "appointments";
 
 /**
  * Which section a trigger is listed under. Instagram-only and WhatsApp-only
  * triggers go under their channel; message triggers both channels offer go
- * under the flow's own channel; contact, commerce, form and appointment
- * events (and starting by hand) under "Contact events".
+ * under the flow's own channel; new contact, tag added and starting by hand
+ * under "Contacts"; then orders and payments, forms and leads, and
+ * appointments each in a short section of their own, so no section is a wall.
  */
 export function triggerGroupOf(type: FlowTriggerType, scope: FlowChannelScope | null | undefined): TriggerGroup {
   if (type.startsWith("ig_")) return "instagram";
+  if (type.startsWith("appointment_")) return "appointments";
+  if (type === "form_submitted" || type === "deal_stage_changed") return "leads";
+  if (type.startsWith("order_") && type !== "order_received" || type === "payment_received" || type === "cart_abandoned") return "orders";
   if (type === "manual" || type === "contact_created" || type === "tag_added" || isEventTriggerType(type)) return "contact";
   if (type === "template_reply" || type === "order_received") return "whatsapp";
   return scope === "instagram" ? "instagram" : "whatsapp";
 }
 
-/** The picker's entries in sections (the flow's channel first, contact events last); empty sections are left out. */
+/** The picker's entries in sections (the flow's channel first, then contacts, orders, forms and leads, appointments); empty sections are left out. */
 export function triggerPickerGroups(offered: readonly FlowTriggerType[], scope: FlowChannelScope | null | undefined): Array<{ group: TriggerGroup; options: Array<{ type: FlowTriggerType; combinable: boolean }> }> {
-  const order: TriggerGroup[] = scope === "instagram" ? ["instagram", "whatsapp", "contact"] : ["whatsapp", "instagram", "contact"];
+  const events: TriggerGroup[] = ["contact", "orders", "leads", "appointments"];
+  const order: TriggerGroup[] = [...(scope === "instagram" ? ["instagram", "whatsapp"] as const : ["whatsapp", "instagram"] as const), ...events];
   const options = triggerPickerOptions(offered);
   return order
     .map((group) => ({ group, options: options.filter((o) => triggerGroupOf(o.type, scope) === group) }))
@@ -200,16 +205,40 @@ export function TriggerStackRows({ triggers, selected, scope, onSelect, onRemove
   );
 }
 
-/** A trigger-type select's options, in the picker's sections. */
-export function TriggerTypeOptions({ offered, scope }: { offered: readonly FlowTriggerType[]; scope: FlowChannelScope }) {
+/** Sections a trigger select keeps behind "More triggers": business events most flows never use. */
+const MORE_TRIGGER_GROUPS: readonly TriggerGroup[] = ["orders", "leads", "appointments"];
+
+/**
+ * A trigger-type select's options, in the picker's sections. The channel's
+ * own triggers and Contacts show first; orders, forms and leads, and
+ * appointments wait behind "More triggers" (shown at once when the picked
+ * trigger is one of them).
+ */
+export function TriggerTypeOptions({ offered, scope, value }: { offered: readonly FlowTriggerType[]; scope: FlowChannelScope; value?: FlowTriggerType }) {
   const t = useTranslations("Flows.builder");
   const tm = useTranslations("Flows.multiTrigger");
-  return triggerPickerGroups(offered, scope).map(({ group, options }) => (
-    <SelectGroup key={group}>
-      <SelectLabel className="text-[10px] font-semibold uppercase tracking-widest">{tm(`groups.${group}`)}</SelectLabel>
-      {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
-    </SelectGroup>
-  ));
+  const groups = triggerPickerGroups(offered, scope);
+  const isMore = (group: TriggerGroup) => MORE_TRIGGER_GROUPS.includes(group);
+  const [all, setAll] = useState(() => !!value && groups.some((g) => isMore(g.group) && g.options.some((o) => o.type === value)));
+  const shown = all ? groups : groups.filter((g) => !isMore(g.group));
+  const hiddenCount = groups.filter((g) => isMore(g.group)).reduce((n, g) => n + g.options.length, 0);
+  return (
+    <>
+      {shown.map(({ group, options }) => (
+        <SelectGroup key={group}>
+          <SelectLabel className="text-[11px] font-semibold">{tm(`groups.${group}`)}</SelectLabel>
+          {options.map(({ type }) => <SelectItem key={type} value={type}>{t(triggerTitleKey(type, scope))}</SelectItem>)}
+        </SelectGroup>
+      ))}
+      {!all && hiddenCount > 0 && (
+        <button type="button" onClick={() => setAll(true)} data-testid="more-triggers"
+          className="mt-0.5 flex min-h-[34px] w-full items-center gap-1.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">
+          <Plus className="size-3.5" aria-hidden />
+          {tm("moreTriggers", { count: hiddenCount })}
+        </button>
+      )}
+    </>
+  );
 }
 
 /**
@@ -247,7 +276,7 @@ export function TriggerPickerDialog({ open, onOpenChange, offered, scope, onPick
         <div className="flex max-h-80 flex-col gap-3 overflow-y-auto" data-testid="trigger-picker">
           {groups.map(({ group, options }) => (
             <section key={group} data-trigger-group={group} aria-label={tm(`groups.${group}`)}>
-              <h3 className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{tm(`groups.${group}`)}</h3>
+              <h3 className="px-2 pb-1 text-[11px] font-semibold text-muted-foreground">{tm(`groups.${group}`)}</h3>
               <div className="flex flex-col gap-0.5">
                 {options.map(({ type, combinable }) => (
                   <Button key={type} type="button" variant="ghost" disabled={!combinable} title={combinable ? undefined : tm("notCombinable")}

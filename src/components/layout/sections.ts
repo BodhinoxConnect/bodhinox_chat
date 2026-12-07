@@ -213,7 +213,7 @@ export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
 const INSTAGRAM_PAGES: readonly InstagramTool[] = [
-  'comments', 'conversationStarters', 'defaultReply', 'quickAutomations', 'refLinks', 'menu', 'insights',
+  'comments', 'conversationStarters', 'defaultReply', 'refLinks', 'menu', 'insights',
   'basics', 'sequences', 'subscription',
 ];
 

@@ -25,8 +25,15 @@ import { paletteBlock, useWorkspaceCapabilities } from './palette';
 import {
   ArrowDown,
   ArrowUp,
+  Clock,
   CircleAlert,
   Copy,
+  Ellipsis,
+  Flag,
+  GitBranch,
+  LayoutGrid,
+  MessageCircleQuestion,
+  MessageSquare,
   Plus,
   Trash2,
   ChevronDown,
@@ -56,6 +63,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
@@ -77,15 +85,14 @@ import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTrigg
 import { useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
-import { NodeKeySelect } from './forms/fields';
-import { IssueLine } from './validation-panel';
+import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
-import { PhoneBubble } from './flow-preview';
-import { PhoneFrame } from './phone-frame';
+import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
+import { PHONE_SKIN, PhoneFrame } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
 import { useTagNames } from './forms/use-pickers';
@@ -160,13 +167,23 @@ export function FlowBuilder() {
     else el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [picked, flashSeq]);
 
-  const { connected, unconnected } = useMemo(() => groupSteps(state.nodes, state.entry_node_id), [state.nodes, state.entry_node_id]);
+  const { connected: chain, unconnected } = useMemo(() => groupSteps(state.nodes, state.entry_node_id), [state.nodes, state.entry_node_id]);
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, state.entry_node_id);
+  // As on the canvas (ManyChat has no Start step), an older flow's Start step is folded into "When…":
+  // it is not listed, the step after it is the first step, and picking a first step moves the Start's arrow.
+  const foldedStart = state.nodes.find((n) => n.node_key === state.entry_node_id && n.node_type === 'start') ?? null;
+  const connected = foldedStart ? chain.filter((n) => n !== foldedStart) : chain;
+  const firstStepKey = foldedStart ? ((foldedStart.config as { next_node_key?: string | null }).next_node_key || null) : state.entry_node_id;
+  const setFirstStep = (key: string | null) => {
+    if (foldedStart) updateNodeConfig(foldedStart.node_key, { next_node_key: key ?? '' });
+    else setState((s) => ({ ...s, entry_node_id: key }));
+  };
   const nodeIssues = (key: string) => issues.filter((i) => i.scope === 'node' && i.node_key === key);
   const triggerIssues = issues.filter((i) => i.scope === 'trigger');
   const row = (node: BuilderNode, index?: number) => (
-    <StepRow key={node.node_key} node={node} index={index} active={picked === node.node_key} isEntry={state.entry_node_id === node.node_key}
+    <StepRow key={node.node_key} node={node} index={index} active={picked === node.node_key} isEntry={firstStepKey === node.node_key}
       hasError={nodeIssues(node.node_key).some((i) => i.severity === 'error')}
+      nodes={state.nodes} onJump={setPicked}
       onSelect={() => setPicked(node.node_key)} onRemove={() => removeNode(node.node_key)} t={t} />
   );
   // Move up / down swap a step with its neighbour in a straight line; Duplicate copies it right after itself.
@@ -201,7 +218,7 @@ export function FlowBuilder() {
               <span className="block truncate text-sm font-medium">{tb('when')}</span>
               <span className="text-muted-foreground block truncate text-xs">{t(triggerTitleKey(state.trigger_type, channelScope))}</span>
             </span>
-            {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />}
+            {triggerIssues.some((i) => i.severity === 'error') && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />}
           </button>
         </StepGroup>
         <StepGroup title={tb('thenCaption', { count: connected.length })}>
@@ -216,15 +233,15 @@ export function FlowBuilder() {
       </nav>
 
       {/* Middle: the selected trigger's or step's settings. */}
-      <div ref={editorRef} className="min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
-        <div className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-6">
+      <div ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
+        <div className="mx-auto flex max-w-xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
               // By position, not key: renaming the key keeps the form (and its open sections).
               key={state.nodes.indexOf(selected)}
               node={selected}
               allNodes={state.nodes}
-              isEntry={state.entry_node_id === selected.node_key}
+              isEntry={firstStepKey === selected.node_key}
               isFlashed={flashKey === selected.node_key}
               issues={nodeIssues(selected.node_key)}
               onUpdate={(patch) => {
@@ -236,9 +253,10 @@ export function FlowBuilder() {
               }}
               onUpdateConfig={(patch) => updateNodeConfig(selected.node_key, patch)}
               onRemove={() => removeNode(selected.node_key)}
-              onSetEntry={entryIsLocked ? undefined : () => setState((s) => ({ ...s, entry_node_id: selected.node_key }))}
+              onSetEntry={entryIsLocked ? undefined : () => setFirstStep(selected.node_key)}
               position={position >= 0 ? { index: position + 1, total: connected.length } : null}
-              canMoveUp={moves.up}
+              // The first step cannot move above a folded Start step.
+              canMoveUp={moves.up && !(foldedStart && selected.node_key === firstStepKey)}
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
@@ -251,7 +269,6 @@ export function FlowBuilder() {
                 dirty={dirty} section={section} onSaved={setChannelScope} />
               <TriggerPanel state={state} setState={setState} triggerTypes={triggerTypes} triggerIssues={triggerIssues}
                 instagramOnly={channelScope === 'instagram'} t={t} />
-              <EntryPicker state={state} setState={setState} t={t} />
               {state.nodes.length === 0 && (
                 <div className="border-border bg-card/50 text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
                   {t.rich('nodesEmpty', { strong: (chunks) => <strong>{chunks}</strong> })}
@@ -269,13 +286,14 @@ export function FlowBuilder() {
   );
 }
 
-const STEP_ROW = 'flex items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
-const STEP_ROW_ACTIVE = 'border-primary/40 bg-primary/10 hover:bg-primary/10';
+const STEP_ROW = 'flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
+// The picked step: a soft grey row, as the Inbox rail picks.
+const STEP_ROW_ACTIVE = 'bg-muted hover:bg-muted';
 
 function StepGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wider uppercase">{title}</h3>
+      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold">{title}</h3>
       {hint && <p className="text-muted-foreground px-1 pb-1 text-[11px] leading-snug">{hint}</p>}
       {children}
     </section>
@@ -283,8 +301,20 @@ function StepGroup({ title, hint, children }: { title: string; hint?: string; ch
 }
 
 /** One step in the list: select it, or delete it from its hover tool. */
-function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t }: {
+/** A message's buttons (or list options) and where each goes, for the steps list. */
+function replyPaths(node: BuilderNode): Array<{ title: string; next: string }> {
+  const cfg = node.config as { buttons?: Array<{ title?: string; next_node_key?: string }>; sections?: Array<{ rows?: Array<{ title?: string; next_node_key?: string }> }> };
+  if (node.node_type === 'send_buttons') return (cfg.buttons ?? []).map((b) => ({ title: b.title ?? '', next: b.next_node_key ?? '' }));
+  if (node.node_type === 'send_list') return (cfg.sections ?? []).flatMap((sec) => sec.rows ?? []).map((row) => ({ title: row.title ?? '', next: row.next_node_key ?? '' }));
+  return [];
+}
+
+function StepRow({ node, nodes, index, active, isEntry, hasError, onSelect, onRemove, onJump, t }: {
   node: BuilderNode;
+  /** Every step, to name where each button goes. */
+  nodes: BuilderNode[];
+  /** Opens the step a button leads to. */
+  onJump: (key: string) => void;
   /** Its number in the "Then…" list (absent for a step nothing leads to). */
   index?: number;
   active: boolean;
@@ -298,19 +328,22 @@ function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t
   const tb = useTranslations('Flows.builder.basic');
   const label = t(`nodes.${node.node_type}.label`);
   const summary = summarizeNode(node, tSummary, useTagNames());
+  const tc = useTranslations('Flows.builder.composer');
+  const paths = replyPaths(node);
   return (
+    <div>
     <div className={cn('group relative', STEP_ROW, 'p-0', active && STEP_ROW_ACTIVE)} data-step={node.node_key}>
       <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary">
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary">
         <NodeIconChip type={node.node_type} size={28} iconSize={14} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium">{label}</span>
-            {isEntry && <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary h-4 px-1 text-[9px]">{t('badgeEntry')}</Badge>}
+            {isEntry && <Badge variant="outline" className="h-4 rounded-full border-transparent bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">{t('badgeEntry')}</Badge>}
           </span>
           {summary && <span className="text-muted-foreground block truncate text-xs">{summary}</span>}
         </span>
-        {hasError ? <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" aria-label={tb('hasErrors')} />
+        {hasError ? <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" aria-label={tb('hasErrors')} />
           : index !== undefined && <span className="text-muted-foreground shrink-0 text-xs font-semibold tabular-nums" aria-hidden>{index}</span>}
       </button>
       {/* Floats over the row's end on hover or focus, so names keep their full width. Touch
@@ -319,6 +352,27 @@ function StepRow({ node, index, active, isEntry, hasError, onSelect, onRemove, t
         className="bg-card text-muted-foreground pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md border border-border p-1.5 opacity-0 shadow-sm transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100 [@media(hover:none)]:hidden">
         <Trash2 className="h-3.5 w-3.5" />
       </button>
+    </div>
+    {/* The message's buttons under it, each with where it goes: the conversation's paths at a glance. */}
+    {paths.length > 0 && (
+      <ul className="mt-0.5 mb-1 ml-[22px] flex flex-col border-l border-border pl-3" data-step-paths="">
+        {paths.map((p, i) => {
+          const target = p.next ? nodes.find((n) => n.node_key === p.next) : undefined;
+          return (
+            <li key={i}>
+              <button type="button" onClick={() => (target ? onJump(target.node_key) : onSelect())}
+                className="hover:bg-muted flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors">
+                <span className="text-primary max-w-[45%] shrink-0 truncate font-medium">{p.title || '…'}</span>
+                <span aria-hidden className="text-muted-foreground">→</span>
+                {target
+                  ? <span className="text-muted-foreground min-w-0 truncate">{t(`nodes.${target.node_type}.label`)}</span>
+                  : <span className="min-w-0 truncate text-amber-700 dark:text-amber-300">{tc('notConnected')}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    )}
     </div>
   );
 }
@@ -333,22 +387,27 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const { account } = useAuth();
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
   const channel = instagram ? 'instagram' : 'whatsapp';
-  const hint = 'm-auto px-4 text-center text-xs ' + (instagram ? 'text-black/50' : 'text-white/60');
+  const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
+  const asideRef = useRef<HTMLElement>(null);
+  // Like Preview, the whole phone fits the column's height, so nothing scrolls.
+  const scale = useFitScale(asideRef, true);
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
-      <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
+    <aside ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+      <p data-fit-reserve className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
-      <div data-testid="step-phone" className="contents">
+      <div className="shrink-0" style={scale < 1 ? { width: PHONE_W * scale, height: PHONE_H * scale } : undefined}>
+      <div data-testid="step-phone" style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-[560px]">
+          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}>
           {!node ? (
             <p className={hint}>{tb('phonePick')}</p>
           ) : messages.length === 0 ? (
             <p className={hint}>{tb('phoneNothing')}</p>
           ) : (
-            messages.map((m) => <PhoneBubble key={m.id} message={m} channel={channel} active={false} t={t} />)
+            <PhoneThread messages={messages} channel={channel} t={t} />
           )}
         </PhoneFrame>
+      </div>
       </div>
     </aside>
   );
@@ -364,8 +423,8 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
  * beside those actions (the dry-run panel mounts there).
  */
 /** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
-export function FlowVersionBar({ menuTop, menuBottom }: { menuTop?: ReactNode; menuBottom?: ReactNode } = {}) {
-  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} />;
+export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
+  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
 }
 
 // ============================================================
@@ -421,9 +480,10 @@ function ChannelScopePanel({
   if (scope !== 'any') {
     return (
       <div className="flex items-center gap-2" data-flow-channel={scope}>
-        <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+        <span className="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium">
+          <ChannelGlyph channel={scope} />
           {t(scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
-        </Badge>
+        </span>
       </div>
     );
   }
@@ -533,8 +593,8 @@ function TriggerPanel({
             <SelectTrigger className="bg-muted">
               <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
-              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} />
+            <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
+              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} value={state.trigger_type} />
             </SelectContent>
           </Select>
         </div>
@@ -618,45 +678,6 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
 // Entry-node picker
 // ============================================================
 
-function EntryPicker({
-  state,
-  setState,
-  t,
-}: {
-  state: BuilderState;
-  setState: React.Dispatch<React.SetStateAction<BuilderState>>;
-  t: ReturnType<typeof useTranslations>;
-}) {
-  const tNodes = useTranslations('Flows.nodes.igPrivateReply');
-  if (state.nodes.length === 0) return null;
-  const entry = state.nodes.find((n) => n.node_key === state.entry_node_id);
-  // A comment flow starts with its private reply (Instagram's one reply to the comment); the entry stays locked to it.
-  if (entry && entryLocked(commentTriggerOf(state), state.nodes, state.entry_node_id)) {
-    return (
-      <section className="border-border bg-card flex items-center gap-3 rounded-lg border p-3" data-entry-locked="">
-        <CornerDownRight className="text-primary h-4 w-4 shrink-0" />
-        <span className="text-muted-foreground text-xs">{t('entryNodeTitle')}</span>
-        <span className="font-mono text-xs">{entry.node_key}</span>
-        <span className="text-muted-foreground text-[10px]">{tNodes('firstOnly')}</span>
-      </section>
-    );
-  }
-  return (
-    <section className="border-border bg-card flex items-center gap-3 rounded-lg border p-3">
-      <CornerDownRight className="text-primary h-4 w-4 shrink-0" />
-      <span className="text-muted-foreground text-xs">{t('entryNodeTitle')}</span>
-      <NodeKeySelect
-        entry
-        value={state.entry_node_id}
-        nodes={state.nodes}
-        onChange={(key) => setState((s) => ({ ...s, entry_node_id: key }))}
-        placeholder={t('entryNodePlaceholder')}
-        className="max-w-xs flex-1"
-      />
-    </section>
-  );
-}
-
 // ============================================================
 // Step editor — the middle column of the Simple builder
 // ============================================================
@@ -703,12 +724,14 @@ function StepEditor({
   const c = nodeColors(node.node_type);
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
+  // A button or list option without a next step says so on its own row ("Choose what happens next").
+  const listed = issues.filter((i) => !shownInPlace(i));
   return (
     <section
       aria-label={t(`nodes.${node.node_type}.label`)}
       data-testid="step-editor"
       className={cn(
-        'bg-card relative overflow-hidden rounded-xl border transition-shadow duration-500',
+        'bg-card relative overflow-hidden rounded-2xl border shadow-sm transition-shadow duration-500',
         issues.some((i) => i.severity === 'error') ? 'border-red-500/40' : isEntry ? 'border-primary/50' : 'border-border',
         isFlashed && 'ring-primary ring-offset-background ring-2 ring-offset-2'
       )}
@@ -719,50 +742,38 @@ function StepEditor({
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <span className="truncate" style={{ color: c.text }}>{label}</span>
             {isEntry && (
-              <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px]">{t('badgeEntry')}</Badge>
+              <Badge variant="outline" className="rounded-full border-transparent bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300">{t('badgeEntry')}</Badge>
             )}
           </h2>
           <p className="text-muted-foreground truncate text-xs">
             {position ? tb('stepOf', { index: position.index, total: position.total }) : t(`nodes.${node.node_type}.blurb`)}
           </p>
         </div>
-        <code className="bg-muted text-muted-foreground hidden max-w-[10rem] truncate rounded px-1.5 py-0.5 text-[10px] @lg:inline">{node.node_key}</code>
-        {/* Move up / Move down / Duplicate / Delete, as in the prototype's step header. */}
-        <div role="toolbar" aria-label={tb('stepTools', { step: label })} className="flex items-center gap-0.5">
-          <button type="button" className={tool} onClick={onMoveUp} disabled={!canMoveUp}
-            aria-label={tb('moveUp')} title={canMoveUp ? tb('moveUp') : tb('cantMove')}>
-            <ArrowUp className="h-4 w-4" />
-          </button>
-          <button type="button" className={tool} onClick={onMoveDown} disabled={!canMoveDown}
-            aria-label={tb('moveDown')} title={canMoveDown ? tb('moveDown') : tb('cantMove')}>
-            <ArrowDown className="h-4 w-4" />
-          </button>
-          <button type="button" className={tool} onClick={onDuplicate} disabled={!onDuplicate}
-            aria-label={tb('duplicateStep')} title={tb('duplicateStep')}>
-            <Copy className="h-4 w-4" />
-          </button>
-          <button type="button" className={cn(tool, 'hover:bg-red-500/10 hover:text-red-400')} onClick={onRemove}
-            aria-label={t('removeNode')} title={t('removeNode')}>
-            <Trash2 className="h-4 w-4" />
-          </button>
-        </div>
+        {/* One menu for the step's tools, as ManyChat's step menu: no raw step key on screen. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger className={tool} aria-label={tb('stepTools', { step: label })} title={tb('stepTools', { step: label })}>
+            <Ellipsis className="h-4 w-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-44">
+            <DropdownMenuItem disabled={!canMoveUp} onClick={onMoveUp}><ArrowUp className="h-3.5 w-3.5" />{tb('moveUp')}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canMoveDown} onClick={onMoveDown}><ArrowDown className="h-3.5 w-3.5" />{tb('moveDown')}</DropdownMenuItem>
+            {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><Copy className="h-3.5 w-3.5" />{tb('duplicateStep')}</DropdownMenuItem>}
+            {!isEntry && onSetEntry && <DropdownMenuItem onClick={onSetEntry}><Flag className="h-3.5 w-3.5" />{t('setAsEntry')}</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onRemove}><Trash2 className="h-3.5 w-3.5" />{t('removeNode')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div className="px-4 py-4">
         <NodeConfigWithAdvanced node={node} allNodes={allNodes} onUpdate={onUpdate} onUpdateConfig={onUpdateConfig} t={t} />
-        {issues.length > 0 && (
+        {listed.length > 0 && (
           <div className="mt-3 flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
-            {issues.map((i, ix) => (
+            {listed.map((i, ix) => (
               <IssueLine key={ix} issue={i} />
             ))}
           </div>
         )}
       </div>
-      {/* Delete sits in the header's tools (every screen, touch included). */}
-      {!isEntry && onSetEntry && (
-        <div className="border-border flex items-center border-t px-3 py-3">
-          <Button variant="ghost" size="sm" onClick={onSetEntry}>{t('setAsEntry')}</Button>
-        </div>
-      )}
     </section>
   );
 }
@@ -786,8 +797,10 @@ function NodeConfigWithAdvanced({
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  // Timing and the step's key sit behind one "More options", closed unless a timing is already set.
+  const [showAdvanced, setShowAdvanced] = useState(() => typeof node.config.delay_seconds === 'number' || node.config.timeout_minutes !== undefined);
   const keyFieldId = useId();
+  const tb = useTranslations('Flows.builder.basic');
   const hasReplyIds =
     node.node_type === 'send_buttons' || node.node_type === 'send_list';
   return (
@@ -796,44 +809,38 @@ function NodeConfigWithAdvanced({
         node={node}
         allNodes={allNodes}
         showAdvanced={showAdvanced}
+        showTiming={showAdvanced}
         onUpdateConfig={onUpdateConfig}
       />
-      <div className="border-border border-t pt-3">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-        >
-          {showAdvanced ? (
-            <ChevronUp className="h-3 w-3" />
-          ) : (
-            <ChevronDown className="h-3 w-3" />
+      {showAdvanced && (
+        <div>
+          <label htmlFor={keyFieldId} className="text-muted-foreground mb-1 block text-xs">
+            {t('nodeKeyLabel')}
+          </label>
+          <Input
+            id={keyFieldId}
+            value={node.node_key}
+            onChange={(e) =>
+              onUpdate({ node_key: slugify(e.target.value, node.node_key) })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+          {hasReplyIds && (
+            <p className="text-muted-foreground mt-1 text-[10px]">
+              {t('replyIdsHint')}
+            </p>
           )}
-          {showAdvanced ? t('hideAdvanced') : t('showAdvanced')}
-        </button>
-        {showAdvanced && (
-          <div className="mt-3 flex flex-col gap-3">
-            <div>
-              <label htmlFor={keyFieldId} className="text-muted-foreground mb-1 block text-xs">
-                {t('nodeKeyLabel')}
-              </label>
-              <Input
-                id={keyFieldId}
-                value={node.node_key}
-                onChange={(e) =>
-                  onUpdate({ node_key: slugify(e.target.value, node.node_key) })
-                }
-                className="bg-muted font-mono text-xs"
-              />
-            </div>
-            {hasReplyIds && (
-              <p className="text-muted-foreground text-[10px]">
-                {t('replyIdsHint')}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setShowAdvanced((v) => !v)}
+        aria-expanded={showAdvanced}
+        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 self-start text-xs"
+      >
+        {showAdvanced ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+        {showAdvanced ? tb('fewerOptions') : tb('moreOptions')}
+      </button>
     </div>
   );
 }
@@ -842,55 +849,76 @@ function NodeConfigWithAdvanced({
 // Add-node menu
 // ============================================================
 
+/** The four steps most flows are made of; everything else is under "More steps". */
+const QUICK_STEPS = [
+  { type: 'send_message', icon: MessageSquare, key: 'quickMessage' },
+  { type: 'collect_input', icon: MessageCircleQuestion, key: 'quickQuestion' },
+  { type: 'smart_delay', icon: Clock, key: 'quickWait' },
+  { type: 'condition', icon: GitBranch, key: 'quickCondition' },
+] as const;
+
 function AddNodeButton({ types, onAdd, t }: { types: NodeType[]; onAdd: (type: NodeType) => void; t: ReturnType<typeof useTranslations> }) {
   // Steps whose provider is not set up are shown disabled with the reason,
   // as in the canvas palette; publish validation enforces the same rule.
   const caps = useWorkspaceCapabilities();
   const tc = useTranslations('Flows.canvas');
+  const tb = useTranslations('Flows.builder.basic');
   const { channelScope } = useFlowEditor();
   // The canvas menu's groups: Content (on the flow's channel), AI, Logic, Extras.
   const groups = addStepGroups(types, caps);
+  const quick = QUICK_STEPS.filter((q) => types.includes(q.type) && !paletteBlock(q.type, caps));
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className="border-border bg-card text-foreground hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-        aria-label={t('addNode')}
-      >
-        <Plus className="h-3.5 w-3.5" />
-        {t('addNode')}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="border-border bg-popover">
-        {groups.map((group, i) => (
-          // A DropdownMenuGroup (base-ui Menu.Group) is REQUIRED here:
-          // DropdownMenuLabel is base-ui's Menu.GroupLabel, which throws
-          // at render if it can't find a Menu.Group ancestor context. A
-          // plain <div> wrapper made opening this menu crash the page.
-          <Fragment key={group.group}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                {group.group === 'content' ? tc('groupContentOn', { channel: tc(`summaryChannels.${channelScope}`) }) : tc(`groups.${group.group}`)}
-              </DropdownMenuLabel>
-              {group.types.map((t_type) => {
-                const meta = NODE_META[t_type];
-                const blocked = paletteBlock(t_type, caps);
-                return (
-                  <DropdownMenuItem
-                    key={t_type}
-                    disabled={!!blocked}
-                    title={blocked ? t(`capabilityBlocked.${blocked}`) : undefined}
-                    data-blocked={blocked ?? undefined}
-                    onClick={() => onAdd(t_type)}
-                  >
-                    <meta.icon className={cn('h-3.5 w-3.5', meta.color)} />
-                    {t(`nodes.${t_type}.label`)}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuGroup>
-          </Fragment>
+    <section className="flex flex-col gap-2" aria-label={t('addNode')}>
+      <h3 className="text-muted-foreground px-1 text-[11px] font-semibold">{t('addNode')}</h3>
+      <div className="grid grid-cols-2 gap-1.5">
+        {quick.map((q) => (
+          <button key={q.type} type="button" onClick={() => onAdd(q.type)} data-quick-step={q.type}
+            className="border-border bg-card hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-primary flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-2">
+            <q.icon className={cn('h-4 w-4 shrink-0', NODE_META[q.type].color)} />
+            <span className="truncate">{tb(q.key)}</span>
+          </button>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1 text-xs font-medium transition-colors"
+          aria-label={tb('moreSteps')}
+        >
+          <LayoutGrid className="h-3.5 w-3.5" />
+          {tb('moreSteps')}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-auto min-w-56 border-border bg-popover">
+          {groups.map((group, i) => (
+            // A DropdownMenuGroup (base-ui Menu.Group) is REQUIRED here:
+            // DropdownMenuLabel is base-ui's Menu.GroupLabel, which throws
+            // at render if it can't find a Menu.Group ancestor context.
+            <Fragment key={group.group}>
+              {i > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-muted-foreground text-[11px] font-semibold">
+                  {group.group === 'content' ? tc('groupContentOn', { channel: tc(`summaryChannels.${channelScope}`) }) : tc(`groups.${group.group}`)}
+                </DropdownMenuLabel>
+                {group.types.map((t_type) => {
+                  const meta = NODE_META[t_type];
+                  const blocked = paletteBlock(t_type, caps);
+                  return (
+                    <DropdownMenuItem
+                      key={t_type}
+                      disabled={!!blocked}
+                      title={blocked ? t(`capabilityBlocked.${blocked}`) : undefined}
+                      data-blocked={blocked ?? undefined}
+                      onClick={() => onAdd(t_type)}
+                    >
+                      <meta.icon className={cn('h-3.5 w-3.5', meta.color)} />
+                      {t(`nodes.${t_type}.label`)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            </Fragment>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </section>
   );
 }

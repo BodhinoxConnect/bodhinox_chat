@@ -59,8 +59,8 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await expect(page.getByText('Saved.').first()).toBeVisible();
     await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
     // Publishing makes v1 live; the ⋮ menu then offers Pause.
-    const versionBar = page.getByTestId('flow-version-bar');
-    await expect(versionBar.getByText('Live v1')).toBeVisible();
+    // Live / Draft shows under the flow's name.
+    await expect(page.getByTestId('flow-status').getByText('Live v1')).toBeVisible();
     await page.getByTestId('editor-more').click();
     await expect(page.getByRole('menuitem', { name: 'Pause' })).toBeVisible();
     await page.keyboard.press('Escape');

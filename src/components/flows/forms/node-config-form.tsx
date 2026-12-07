@@ -79,6 +79,8 @@ interface NodeConfigFormProps {
   node: BuilderNode;
   allNodes: BuilderNode[];
   showAdvanced: boolean;
+  /** The Simple builder folds Timing into its "More options"; elsewhere it shows. */
+  showTiming?: boolean;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
 }
 
@@ -88,7 +90,7 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
     <>
       <NodeFields {...props} />
       {/* A private reply takes no typing delay (its form has its own reply timeout); a smart delay is the wait itself. */}
-      {props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && (
+      {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && props.node.node_type !== "end" && (
         <TimingFields node={props.node} allNodes={props.allNodes} onUpdateConfig={props.onUpdateConfig} t={t} />
       )}
     </>
@@ -594,7 +596,7 @@ function SendListForm({
                 placeholder={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 aria-label={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 maxLength={24}
-                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold tracking-wider uppercase outline-none placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
               />
               {sections.length > 1 && (
                 <Button variant="ghost" size="icon-sm" onClick={() => removeSection(sIdx)} aria-label={t("removeSection")}
@@ -845,7 +847,7 @@ function SendMediaForm({
       <div>
         <label className="mb-1 block text-xs text-muted-foreground">{t("fileLabel")}</label>
         {cfg.media_url ? (
-          <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted px-3 py-2 text-xs">
             <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
             <a
               href={cfg.media_url}

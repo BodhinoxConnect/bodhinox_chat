@@ -23,6 +23,7 @@
  */
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import { Archive, Eye, GitBranch, History, Loader2, MoreHorizontal, PauseCircle, PlayCircle, Rocket, RotateCcw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -140,8 +141,10 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
   return typeof json?.error === 'string' ? json.error : fallback;
 }
 
-export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
+export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null }: {
   toolbarExtra?: ReactNode;
+  /** The header's status line under the flow's name: Live / Draft and unpublished changes show there instead of as pills here. */
+  statusEl?: HTMLElement | null;
   /** The header's items for the ⋮ menu (Save now, Duplicate, Runs), above this bar's own. */
   menuTop?: ReactNode;
   /** Items at the foot of the ⋮ menu (Delete). */
@@ -261,15 +264,47 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
     setViewing(((await res.json()) as { version: VersionSnapshot }).version);
   };
 
+  // `cls`: the pill's colours; `dot`: the dot's colour when it sits in the header's status line.
   const pill = (() => {
-    if (status === 'archived') return { label: t('pill.archived'), cls: 'border-border bg-muted/50 text-muted-foreground' };
-    if (status === 'paused') return { label: live ? t('pill.paused', { version: live.version }) : t('pill.pausedPlain'), cls: 'border-sky-600/40 bg-sky-500/10 text-sky-300' };
-    if (status === 'active') return { label: live ? t('pill.live', { version: live.version }) : t('pill.liveUnpinned'), cls: 'border-emerald-600/40 bg-emerald-500/10 text-emerald-300' };
+    if (status === 'archived') return { label: t('pill.archived'), cls: 'border-border bg-muted/50 text-muted-foreground', dot: 'bg-muted-foreground/60', text: 'text-muted-foreground' };
+    if (status === 'paused') return { label: live ? t('pill.paused', { version: live.version }) : t('pill.pausedPlain'), cls: 'border-sky-600/40 bg-sky-500/10 text-sky-700 dark:text-sky-300', dot: 'bg-sky-500', text: 'text-sky-700 dark:text-sky-300' };
+    if (status === 'active') return { label: live ? t('pill.live', { version: live.version }) : t('pill.liveUnpinned'), cls: 'border-emerald-600/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300' };
     // AU10: a draft with test numbers (Instagram: usernames) runs for them only.
     const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
-    if (testers > 0) return { label: t('pill.testing'), cls: 'border-amber-600/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' };
-    return { label: t('pill.draft'), cls: 'border-border bg-muted text-muted-foreground' };
+    if (testers > 0) return { label: t('pill.testing'), cls: 'border-amber-600/40 bg-amber-500/10 text-amber-700 dark:text-amber-300', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-300' };
+    return { label: t('pill.draft'), cls: 'border-border bg-muted text-muted-foreground', dot: 'bg-muted-foreground/60', text: 'text-muted-foreground' };
   })();
+  const unpublished = !!live && !!info?.has_unpublished_changes;
+  // In the header's status line (under the flow's name): quiet dots and words. Without one: pills in this bar.
+  const statusView = statusEl ? createPortal(
+    <>
+      <span className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap', pill.text)}>
+        <span aria-hidden className={cn('size-1.5 rounded-full', pill.dot)} />{pill.label}
+      </span>
+      {unpublished && (
+        <>
+          <span aria-hidden className="text-muted-foreground/50">·</span>
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-300">
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" /><span>{t('unpublishedChanges')}</span>
+          </span>
+        </>
+      )}
+    </>,
+    statusEl,
+  ) : (
+    <>
+      <span className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', pill.cls)}>
+        <GitBranch className="h-3 w-3" />
+        {pill.label}
+      </span>
+      {unpublished && (
+        <span title={t('unpublishedChanges')} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+          <span className="sr-only @5xl:not-sr-only">{t('unpublishedChanges')}</span>
+        </span>
+      )}
+    </>
+  );
 
   // publish() saves pending edits first and publishes exactly what was saved, so unsaved edits do not block it.
   // A flow with errors keeps the button: pressing it walks through the errors (revealNextIssue).
@@ -281,23 +316,10 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
 
   return (
     <div className="flex items-center gap-1" data-testid="flow-version-bar">
-      <span className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', pill.cls)}>
-        <GitBranch className="h-3 w-3" />
-        {pill.label}
-      </span>
-      {live && info?.has_unpublished_changes && (
-        <span title={t('unpublishedChanges')} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
-          <span className="sr-only @6xl:not-sr-only">{t('unpublishedChanges')}</span>
-        </span>
-      )}
+      {statusView}
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
-          {status === 'paused' ? t('resume') : live ? t('publishNew') : t('publish')}
-        </Button>
         {/* ⋮: the header's actions, then versions, revert, pause and archive, then delete. */}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
@@ -329,6 +351,12 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom }: {
             {menuBottom}
           </DropdownMenuContent>
         </DropdownMenu>
+        {/* A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button. */}
+        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
+          variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
+          {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
+        </Button>
       </div>
 
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>

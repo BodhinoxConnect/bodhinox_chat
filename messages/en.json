@@ -2826,7 +2826,7 @@
       "back": "Back to Automations"
     },
     "logs": {
-      "title": "Execution logs",
+      "title": "Runs",
       "loadError": "Failed to load logs",
       "emptyTitle": "No executions yet",
       "emptyDesc": "Trigger this automation to see runs here.",
@@ -2835,9 +2835,9 @@
       "stepPlural": "{count} steps",
       "noSteps": "No steps recorded.",
       "status": {
-        "success": "success",
-        "partial": "partial",
-        "failed": "failed"
+        "success": "Completed",
+        "partial": "Partly done",
+        "failed": "Failed"
       },
       "back": "Back",
       "backAria": "Back"
@@ -2851,7 +2851,7 @@
     },
     "builder": {
       "steps": {
-        "send_message": "Send Message",
+        "send_message": "Send message",
         "send_buttons": "Send Buttons",
         "send_list": "Send List",
         "send_template": "Send Template",
@@ -2867,6 +2867,13 @@
         "notify_team": "Notify Team",
         "start_flow": "Start a Flow",
         "move_deal_stage": "Move Lead Stage"
+      },
+      "stepGroups": {
+        "message": "Send",
+        "contact": "Contact",
+        "conversation": "Conversation",
+        "leads": "Leads",
+        "logic": "Logic"
       },
       "triggers": {
         "new_message_received": {
@@ -2970,6 +2977,12 @@
           "hint": "A customer leaves a cart without ordering"
         }
       },
+      "triggerGroups": {
+        "messages": "Messages",
+        "contacts": "Contacts & leads",
+        "schedule": "Schedule & bookings",
+        "orders": "Orders & payments"
+      },
       "trigger": "Trigger",
       "triggerType": "Trigger type",
       "keywords": "Keywords",
@@ -3033,6 +3046,9 @@
         "no": "No"
       },
       "addStep": "Add step",
+      "stepSearch": "Search steps…",
+      "stepNoResults": "No matching steps.",
+      "messageTile": "Send a message",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "kindCondition": "Condition",
@@ -3134,7 +3150,7 @@
       },
       "quick": {
         "when": "When",
-        "then": "…then they get ({count})",
+        "then": "Then ({count})",
         "preview": "Preview",
         "insights": "Insights",
         "panel": "Preview or insights",
@@ -3206,6 +3222,8 @@
       "connectsToWhatsapp": "Goes to “{name}”, a WhatsApp automation. Contacts from Instagram may have no WhatsApp number, so it stops there."
     },
     "menuFallback": {
+      "sectionFlow": "This flow",
+      "sectionReplies": "Off-script replies",
       "label": "When a customer types instead of choosing a menu option",
       "reprompt": "Repeat the menu",
       "handoff": "Hand over to a human",
@@ -3222,7 +3240,10 @@
       "uploadFailed": "Upload failed.",
       "testNumbersLabel": "Test numbers (draft only)",
       "testNumbersHelp": "While this flow is a draft it runs only for these numbers (up to 3, with country code). Activate it to go live for everyone.",
-      "stopTesting": "Stop testing"
+      "stopTesting": "Stop testing",
+      "helpReprompt": "Sends the menu again and waits for a choice.",
+      "helpHandoff": "Moves the chat to your team in the inbox.",
+      "helpIgnore": "Lets the message through, so other automations or your team can answer it."
     },
     "list": {
       "title": "Flows",
@@ -3317,11 +3338,32 @@
     },
     "logs": {
       "title": "Runs",
-      "description": "The 50 most recent times this flow ran. Expand a row to see the engine's per-step log.",
+      "description": "The 50 most recent times this flow ran. Expand a run to see each step it went through.",
       "emptyState": "No runs yet. Trigger the flow from a personal WhatsApp number to see it appear here.",
       "loadError": "Couldn't load runs.",
       "unknownContact": "Unknown contact",
-      "atNode": "at {node}",
+      "atNode": "Waiting at {node}",
+      "events": {
+        "started": "Started",
+        "node_entered": "Reached",
+        "message_sent": "Sent",
+        "reply_received": "Customer replied",
+        "fallback_fired": "Fallback reply sent",
+        "handoff": "Handed to a person",
+        "timeout": "Timed out",
+        "error": "Error",
+        "completed": "Finished",
+        "delay_scheduled": "Waiting",
+        "input_invalid": "Reply not accepted",
+        "attribute_set": "Saved a field",
+        "migrated": "Moved to a newer version",
+        "replayed": "Replayed",
+        "other": "Update",
+        "tapped": "Tapped “{reply}”",
+        "savedAs": "Saved as {key}",
+        "reason": "Reason: {reason}",
+        "next": "Next: {step}"
+      },
       "started": "Started {time}",
       "reprompts": "{count} re-prompts",
       "ranFor": "ran for {duration}",
@@ -3370,7 +3412,8 @@
           "label": "pattern",
           "help": "The message matches a pattern (regex)"
         },
-        "ignoresCase": "Upper and lower case match alike."
+        "ignoresCase": "Upper and lower case match alike.",
+        "more": "More"
       },
       "basic": {
         "stepsNav": "Steps",
@@ -3392,7 +3435,15 @@
         "moveDown": "Move down",
         "cantMove": "Only a step in a straight line can move. Change its links to reorder a branch.",
         "duplicateStep": "Duplicate step",
-        "stepDuplicated": "Step duplicated. Undo removes the copy."
+        "stepDuplicated": "Step duplicated. Undo removes the copy.",
+        "then": "Then",
+        "moreOptions": "More options",
+        "fewerOptions": "Fewer options",
+        "moreSteps": "More steps",
+        "quickMessage": "Message",
+        "quickQuestion": "Ask a question",
+        "quickWait": "Wait",
+        "quickCondition": "Condition"
       },
       "triggerTitle": "Trigger",
       "whenLabel": "When…",
@@ -3406,20 +3457,20 @@
       "nodesTitle": "Nodes ({count})",
       "nodesEmpty": "Add your first step: a <strong>message</strong>, a <strong>question</strong> or an <strong>action</strong>.",
       "addNode": "Add step",
-      "setAsEntry": "Set as entry",
-      "removeNode": "Remove node",
+      "setAsEntry": "Make this the first step",
+      "removeNode": "Delete step",
       "showAdvanced": "Show advanced",
       "hideAdvanced": "Hide advanced",
       "nodeKeyLabel": "Node key (internal identifier — keep stable for analytics)",
       "replyIdsHint": "Reply IDs for each option are shown inline above. They're returned by WhatsApp when a customer taps; you usually don't need to touch them.",
       "badgeEntry": "First step",
       "noNodesYet": "No nodes yet.",
-      "deleteNode": "Delete node",
+      "deleteNode": "Delete step",
       "canvasView": "Canvas",
       "listView": "List",
       "noNodeSelected": "No node selected",
       "noNodeDesc": "Select a node on the canvas to edit its configuration.",
-      "studioSearch": "Search blocks…",
+      "studioSearch": "Search steps…",
       "studioNoResults": "No matching blocks.",
       "studioInspector": "Step settings",
       "studioSelectTitle": "Choose a step to edit",
@@ -3430,7 +3481,7 @@
       "studioSettings": "Flow settings",
       "editorView": "Editor view",
       "form": {
-        "advancesTo": "Advances to",
+        "advancesTo": "Then",
         "textToCustomer": "Text sent to the customer",
         "inputValidation": "Input validation",
         "validationAny": "Any text",
@@ -3441,17 +3492,17 @@
         "validationPhoneHelp": "Use a country code and 8–15 digits, optionally starting with +, without spaces. Invalid replies repeat this prompt.",
         "validationPattern": "Pattern (1–256 characters; matches the whole reply)",
         "promptToCustomer": "Prompt sent to the customer",
-        "varKeyLabel": "Variable key (stored in flow_runs.vars; alphanumeric + underscore)",
+        "varKeyLabel": "Save the answer as",
         "varKeyPlaceholder": "e.g. name, email, company",
-        "varKeyHelp": "Interpolate in downstream prompts and handoff notes with",
-        "advanceAfterCapture": "After capturing, advance to",
+        "varKeyHelp": "Use it in later messages and handoff notes as",
+        "advanceAfterCapture": "Then",
         "internalNote": "Internal note (for the agent picking up)",
-        "endNodeHelp": "Terminal node. When the runner reaches this node the run is marked complete. No config needed.",
+        "endNodeHelp": "The flow stops here.",
         "bodyText": "Body text",
         "footerText": "Footer (optional, 60 chars)",
-        "buttonsHelp": "Buttons (1–3) — each one routes to a different next node",
+        "buttonsHelp": "Buttons (1–3). Each can lead to a different step",
         "optionTitlePlaceholder": "Visible title (≤20 chars)",
-        "nextNodePlaceholder": "Next node…",
+        "nextNodePlaceholder": "Choose what happens next",
         "addButton": "Add button",
         "buttonLabel": "Tap-to-expand button label (≤20 chars)",
         "rowsHelp": "Rows (1–10 total across all sections)",
@@ -3463,7 +3514,7 @@
         "capturedVariable": "Captured variable",
         "contactHasTag": "Contact has tag",
         "contactField": "Contact field",
-        "varName": "var name",
+        "varName": "Variable",
         "tagLabel": "Tag",
         "fieldLabel": "Field",
         "pickTag": "Pick a tag…",
@@ -3474,13 +3525,13 @@
         "equals": "equals",
         "contains": "contains",
         "valueLabel": "Value",
-        "ifTrueAdvance": "If true → advance to",
-        "ifFalseAdvance": "If false → advance to",
+        "ifTrueAdvance": "If yes, go to",
+        "ifFalseAdvance": "If no, go to",
         "actionLabel": "Action",
         "addTag": "Add tag",
         "removeTag": "Remove tag",
         "tagUuidPlaceholder": "Tag UUID",
-        "thenAdvanceTo": "Then advance to",
+        "thenAdvanceTo": "Then",
         "mediaTypeLabel": "Media type",
         "imageLabel": "Image (PNG, JPEG, WebP)",
         "videoLabel": "Video (MP4, 3GP)",
@@ -3492,7 +3543,7 @@
         "captionLabel": "Caption (optional, shown under the media)",
         "filenameLabel": "Filename shown to the customer (documents only)",
         "filenamePlaceholder": "invoice.pdf",
-        "advanceAfterSending": "After sending, advance to",
+        "advanceAfterSending": "Then",
         "pickNextNode": "Pick a next node…",
         "none": "— None —",
         "removeSection": "Remove section",
@@ -3505,6 +3556,23 @@
         "validationDate": "Date",
         "validationBoolean": "Yes / No",
         "validationNumberHelp": "Stores the number. Leave minimum or maximum empty for no limit.",
+        "dateAnswer": {
+          "title": "How they pick the date",
+          "recommended": "Recommended",
+          "quickLabel": "Quick buttons",
+          "today": "Today",
+          "tomorrow": "Tomorrow",
+          "calendar": "Let them pick from a calendar",
+          "calendarHelp": "A \"Pick a date\" button opens a calendar inside WhatsApp.",
+          "calendarInstagram": "Instagram has no calendar: \"Other date\" asks them to type it.",
+          "daysLabel": "Which days",
+          "future": "Today onwards",
+          "anyDay": "Any day",
+          "upTo": "Up to",
+          "daysAhead": "days ahead",
+          "skipClosed": "Skip days we're closed",
+          "previewOnly": "Try these in Preview now. Live chats get the buttons and calendar with the next update; until then customers type the date."
+        },
         "validationDateHelp": "Accepts 2026-11-02 or 02/11/2026 (day first) and stores YYYY-MM-DD.",
         "validationBooleanHelp": "Accepts yes/no (also y/n, true/false) and stores true or false.",
         "minLabel": "Minimum",
@@ -3645,13 +3713,13 @@
         "aiReplyInstructionsHelp": "Added to your AI agent’s instructions for this step only. Variables are not filled in here.",
         "aiReplyUseKnowledge": "Answer from the knowledge base",
         "aiReplyMaxTurns": "Answers in this step",
-        "aiReplyThreshold": "Confidence threshold (0–1)",
+        "aiReplyThreshold": "How sure it must be (0–1)",
         "aiReplyThresholdPlaceholder": "Agent default",
         "aiReplyTurnsHelp": "1 to {max}. With more than 1, the step answers follow-up messages before it moves on.",
         "aiReplyThresholdHelp": "Below this, the answer is not sent and the step hands off. Above 0.5 the knowledge base must support the answer.",
         "aiReplyVarKey": "Save the last answer as variable (optional)",
-        "aiReplyAnsweredNext": "When answered, go to",
-        "aiReplyHandoffNext": "When it hands off, go to",
+        "aiReplyAnsweredNext": "If answered, go to",
+        "aiReplyHandoffNext": "If it hands off, go to",
         "aiReplyHandoffHelp": "The step hands off when the AI is not confident, cannot answer, the customer asks for a person, or AI is unavailable. Unanswered questions appear in the AI agent’s list.",
         "aiReplyWindowHelp": "Replies are sent from this conversation’s number, only within 24 hours of the customer’s last message, and count towards your plan’s AI credits.",
         "conversionEventName": "Event",
@@ -3677,7 +3745,11 @@
         "flowStatusPaused": "paused",
         "removeButton": "Remove button",
         "audioLabel": "Audio (AAC, M4A; MP3 and OGG on WhatsApp only)",
-        "unit_days": "days"
+        "unit_days": "days",
+        "endHere": "Choose what happens next",
+        "newMessage": "New message",
+        "newQuestion": "Ask a question",
+        "exhaustedDefault": "Use the flow's setting"
       },
       "categories": {
         "messaging": "Messaging",
@@ -3835,11 +3907,13 @@
         "expired": "Expired",
         "failed": "Failed",
         "answered": "Answered",
-        "handoff": "Handoff",
+        "handoff": "Hands off",
         "success": "Booked",
         "unavailable": "Unavailable",
         "cancelled": "Cancelled",
-        "finish": "Goals finished"
+        "finish": "Goals finished",
+        "yes": "Yes",
+        "no": "No"
       },
       "triggerTemplateReplyTitle": "Reply to a template button",
       "matchTypeLabel": "Match",
@@ -3931,7 +4005,13 @@
         "phoneSubtitleWhatsapp": "Business chat",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "This template starts by waiting for the customer.",
-        "publicReply": "Public reply"
+        "publicReply": "Public reply",
+        "quickReplies": "Quick replies",
+        "pickDate": "Pick a date",
+        "otherDate": "Other date",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "calendarLabel": "Choose a day"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -3998,7 +4078,7 @@
         "textPlaceholder": "Text…",
         "footnotePlaceholder": "Footnote…",
         "buttonTitle": "Button title",
-        "buttonsHint": "Up to 3 buttons. Each one leads to its own next step: press > to choose it.",
+        "buttonsHint": "Up to 3 buttons. Under each one, choose what happens next.",
         "listButtonPlaceholder": "Button title",
         "listOptionsHint": "The button opens a list of options (up to 10). Each option leads to its own next step.",
         "optionTitle": "Option title",
@@ -4007,7 +4087,7 @@
         "whenPressed": "When this is pressed, go to",
         "replyId": "Reply ID",
         "goesTo": "Goes to {step}",
-        "notConnected": "Not connected yet",
+        "notConnected": "Choose what happens next",
         "send": "Send",
         "windowWithin": "within 24 hour window",
         "windowOutside": "outside 24 hour window",
@@ -4038,7 +4118,8 @@
       "triggerAppointmentRescheduledTitle": "Appointment rescheduled",
       "triggerAppointmentCompletedTitle": "Appointment completed",
       "triggerAppointmentNoShowTitle": "Appointment no-show",
-      "triggerAdClickInstagramTitle": "Click-to-Instagram ad"
+      "triggerAdClickInstagramTitle": "Click-to-Instagram ad",
+      "previewFromHere": "Preview from this step"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -4081,6 +4162,7 @@
       "modeRemove": "Remove",
       "tagPicked": "{mode} tag {tag}",
       "tagNone": "{mode} tag (none picked)",
+      "tagUnnamed": "{mode} tag",
       "customField": "custom field",
       "rulesAll": "{count, plural, one {# rule} other {# rules}}, all must match",
       "rulesAny": "{count, plural, one {# rule} other {# rules}}, any can match",
@@ -4104,14 +4186,18 @@
       "delayUntil": "Until {date}",
       "delayUntilField": "Until a date from a contact field",
       "delayField": "Waits for a number from a contact field",
-      "delayFor": "Wait {amount} {unit}",
+      "delayFor": "Wait {unit, select, seconds {{amount, plural, one {# second} other {# seconds}}} minutes {{amount, plural, one {# minute} other {# minutes}}} hours {{amount, plural, one {# hour} other {# hours}}} days {{amount, plural, one {# day} other {# days}}} other {{amount} {unit}}}",
       "unit_seconds": "seconds",
       "unit_minutes": "minutes",
       "unit_hours": "hours",
       "unit_days": "days",
       "sheets_insert_row": "Add a row",
       "sheets_get_row": "Find a row",
-      "sheets_update_row": "Update a row"
+      "sheets_update_row": "Update a row",
+      "dateTaps": "Date · {choices}",
+      "dateCalendar": "Calendar",
+      "dateToday": "Today",
+      "dateTomorrow": "Tomorrow"
     },
     "header": {
       "backToFlows": "Back to Flows",
@@ -4132,7 +4218,7 @@
       "status": {
         "draft": "Draft",
         "live": "Live",
-        "stopped": "Stopped",
+        "stopped": "Paused",
         "archived": "Archived"
       },
       "duplicate": "Duplicate",
@@ -4191,10 +4277,10 @@
       "pill": {
         "draft": "Draft",
         "live": "Live v{version}",
-        "liveUnpinned": "Live (republish to pin)",
+        "liveUnpinned": "Live",
         "paused": "Paused v{version}",
         "pausedPlain": "Paused",
-        "archived": "Archived",
+        "archived": "In Trash",
         "testing": "Testing"
       },
       "unpublishedChanges": "Unpublished changes",
@@ -4203,7 +4289,7 @@
       "publishNew": "Update live",
       "resume": "Resume",
       "pause": "Pause",
-      "archive": "Archive",
+      "archive": "Move to Trash",
       "back": "Back",
       "saveFirst": "Save your changes first",
       "fixIssues": "Not ready yet: press to see what to fix",
@@ -4211,15 +4297,15 @@
       "done": {
         "active": "Published",
         "paused": "Paused",
-        "archived": "Archived",
+        "archived": "Moved to Trash",
         "draft": "Moved to draft"
       },
       "pauseTitle": "Pause this flow?",
       "pauseBody": "No new customers will start it. Customers already in it finish on the version they started.",
-      "archiveTitle": "Archive this flow?",
-      "archiveBody": "An archived flow stops for everyone. You can delete it once no customers are in it.",
+      "archiveTitle": "Move this flow to Trash?",
+      "archiveBody": "It stops for everyone. You can restore it from Trash, or delete it once no customers are in it.",
       "cancelActive": "Also cancel the {count, plural, one {# run} other {# runs}} in progress",
-      "archiveNeedsCancel": "{count, plural, one {# customer is} other {# customers are}} still in this flow; cancel their runs to archive it.",
+      "archiveNeedsCancel": "{count, plural, one {# customer is} other {# customers are}} still in this flow; cancel their runs to move it to Trash.",
       "drawerTitle": "Versions",
       "drawerHint": "Each publish is kept. Customers stay on the version they started.",
       "viewingTitle": "Version {version}",
@@ -4253,11 +4339,15 @@
       "apiPortAsk": "Ask me at that step",
       "start": "Start dry run",
       "restart": "Restart",
+      "change": "Change",
       "back": "Undo last step",
       "failed": "The dry run did not work. Try again.",
-      "empty": "Pick a version and start the dry run.",
+      "empty": "Start the dry run to see each step.",
       "asContact": "As {name} {phone}",
       "ended": "End of dry run",
+      "walking": "Walking the flow…",
+      "wouldTitle": "What would happen",
+      "wouldCount": "{count, plural, one {# action} other {# actions}}",
       "inputRejected": "A choice no longer fits the flow; the walk stopped there.",
       "issuesTitle": "{count, plural, =0 {Nothing blocks publishing} one {# issue blocks publishing} other {# issues block publishing}}",
       "would": {
@@ -4288,7 +4378,7 @@
       "cancelConfirm": "Cancel this run? The customer gets no further messages from this flow.",
       "intentsTitle": "Messages and calls",
       "noIntents": "This run has not sent anything.",
-      "intentsHelp": "\"unknown\" means the provider did not confirm the send: check the conversation; it is never re-sent automatically.",
+      "intentsHelp": "“Unknown” means the provider didn’t confirm the send. Check the conversation: it’s never sent again automatically.",
       "colStep": "Step",
       "colKind": "Kind",
       "colTransition": "Transition / attempt",
@@ -4687,7 +4777,10 @@
       "groups": {
         "instagram": "Instagram",
         "whatsapp": "WhatsApp",
-        "contact": "Contact events"
+        "contact": "Contacts",
+        "orders": "Orders and payments",
+        "leads": "Forms and leads",
+        "appointments": "Appointments"
       },
       "when": "When…",
       "then": "Then",
@@ -4702,7 +4795,8 @@
       "edit": "Edit",
       "triggerType": "Starts when",
       "chooseFirstStep": "Choose first step",
-      "chooseFirstStepHint": "A message, a question, an AI step or an action."
+      "chooseFirstStepHint": "A message, a question, an AI step or an action.",
+      "moreTriggers": "More triggers ({count})"
     },
     "conditions": {
       "question": "Does the contact match {match} of these conditions?",
@@ -4831,6 +4925,9 @@
       "needsPayments": "Connect a payment provider to add a buy button."
     },
     "folders": {
+      "railLabel": "Automation views",
+      "railCollapse": "Collapse folders",
+      "railExpand": "Expand folders",
       "all": "All automations",
       "new": "New folder",
       "rename": "Rename folder",
@@ -4861,7 +4958,7 @@
       "status": {
         "draft": "Draft",
         "live": "Live",
-        "stopped": "Stopped",
+        "stopped": "Paused",
         "archived": "Archived"
       },
       "noTrigger": "No trigger yet",
@@ -4872,7 +4969,7 @@
       "moreTriggers": "+{count} more",
       "deleteTitle": "Delete this automation?",
       "deleteTriggers": "These triggers stop with it:",
-      "deleteArchiveHint": "An automation that was ever live is archived instead, and you can restore it from the Archived state.",
+      "deleteArchiveHint": "An automation that was ever live goes to Trash instead, and you can restore it from there.",
       "confirmDelete": "Delete",
       "cancel": "Cancel",
       "ctrValue": "{value}%",
@@ -4882,7 +4979,7 @@
       "actions": "More actions",
       "restore": "Restore",
       "restored": "Restored. Open it to set it live again.",
-      "archivedDone": "Archived. You can restore it from the Archived state.",
+      "archivedDone": "Moved to Trash. You can restore it from there.",
       "deletePermanent": "This deletes the automation for good. It cannot be undone.",
       "triggerTypes": {
         "keyword": "Keyword",
@@ -4985,7 +5082,10 @@
       },
       "messageTile": "{channel} message",
       "messageTileAny": "Message",
-      "messageTileHint": "{count} kinds: text, buttons, media, questions, shop…"
+      "messageTileHint": "{count} kinds: text, buttons, media, questions, shop…",
+      "insertStep": "Add a step here",
+      "resetZoom": "Zoom to 100%",
+      "showDetailsShort": "Details"
     },
     "testMode": {
       "menu": "Test mode",
@@ -7411,7 +7511,8 @@
       "createDeals": "create leads",
       "sendMessages": "send messages",
       "manageForms": "manage WhatsApp forms",
-      "manageCatalogs": "manage catalogues"
+      "manageCatalogs": "manage catalogues",
+      "createKeywords": "create keywords"
     }
   },
   "Metadata": {
@@ -7468,6 +7569,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "other": "Other date",
+      "typeDate": "Sure! Type the date as day/month/year, like DD/MM/YYYY."
+    },
     "welcome_menu": {
       "name": "Welcome menu",
       "description": "Greet customers who type a keyword and route them to the right agent based on whether they're new or existing.",
@@ -7571,16 +7678,16 @@
       "keywords": "book a table,table reservation,reserve a table",
       "askGuests": "Happy to book a table for you! How many guests?",
       "guestsError": "Please send a number between 1 and 20. For larger groups, reply with 20 and we'll be in touch.",
-      "askDate": "Which date would you like? For example 2026-12-24 or 24/12/2026.",
-      "dateError": "Sorry, I couldn't read that date. Please try a format like 2026-12-24.",
+      "askDate": "Which day would you like to come?",
+      "dateError": "Sorry, I couldn't read that date. Please type it as DD/MM/YYYY.",
       "slotText": "Which time suits you best?",
       "slotButton": "Choose a time",
       "lunchRow": "Lunch (12–3 pm)",
       "earlyRow": "Early dinner (6–8 pm)",
       "lateRow": "Late dinner (8–10 pm)",
       "askName": "And what name should the booking be under?",
-      "confirm": "Thanks, {name}! We've got your request for {guests} guests on {date}, {slot}. We'll confirm here shortly.",
-      "handoffNote": "Table request: {guests} guests on {date}, {slot}, name {name}. Please confirm availability."
+      "confirm": "Thanks, {name}! We've got your request: {guests} guests, {date}, {slot}. We'll confirm here shortly.",
+      "handoffNote": "Table request: {guests} guests. Day: {date}, {slot}. Name: {name}. Please confirm availability."
     },
     "food_order": {
       "name": "Menu, hours and delivery",
@@ -7612,14 +7719,14 @@
       "dentalRow": "Dental",
       "skinRow": "Skin care",
       "askName": "What is the patient's full name?",
-      "askDate": "Which date would you prefer? For example 2026-12-05.",
-      "dateError": "Sorry, I couldn't read that date. Please try a format like 2026-12-05.",
+      "askDate": "Which day would suit you?",
+      "dateError": "Sorry, I couldn't read that date. Please type it as DD/MM/YYYY.",
       "timeText": "What time of day suits you?",
       "morningButton": "Morning",
       "afternoonButton": "Afternoon",
       "eveningButton": "Evening",
       "ack": "Thank you. Our front desk will confirm the exact time here shortly.",
-      "handoffNote": "Appointment request: {department} for {name} on {date}, {time}."
+      "handoffNote": "Appointment request: {department} for {name}. Day: {date}, {time}."
     },
     "clinic_triage": {
       "name": "Patient triage",
@@ -7703,16 +7810,16 @@
       "description": "Book a property viewing with the listing, date, time of day and a contact number for the agent.",
       "keywords": "site visit,book a viewing,see the property",
       "askProperty": "Which property would you like to visit? Send the listing name or reference.",
-      "askDate": "Which date works for you? For example 2026-12-10.",
-      "dateError": "Sorry, I couldn't read that date. Please try a format like 2026-12-10.",
+      "askDate": "Which day works for your visit?",
+      "dateError": "Sorry, I couldn't read that date. Please type it as DD/MM/YYYY.",
       "slotText": "What time of day is best?",
       "morningButton": "Morning",
       "afternoonButton": "Afternoon",
       "eveningButton": "Evening",
       "askPhone": "What number should the agent call on the day?",
       "phoneError": "That number doesn't look right. Please include the country code.",
-      "ack": "Thanks! We've noted {date}, {slot}. An agent will confirm the exact time with you.",
-      "handoffNote": "Site visit: {property} on {date}, {slot}. Phone: {phone}"
+      "ack": "Thanks! We've noted your visit: {date}, {slot}. An agent will confirm the exact time with you.",
+      "handoffNote": "Site visit: {property}. Day: {date}, {slot}. Phone: {phone}"
     },
     "tour_package": {
       "name": "Holiday package enquiry",
@@ -7796,12 +7903,12 @@
       "nailsRow": "Manicure or pedicure",
       "facialRow": "Facial",
       "bridalRow": "Bridal and occasion",
-      "askDate": "Which date would you like? For example 2026-12-18.",
-      "dateError": "Sorry, I couldn't read that date. Please try a format like 2026-12-18.",
+      "askDate": "Which day would you like to come in?",
+      "dateError": "Sorry, I couldn't read that date. Please type it as DD/MM/YYYY.",
       "askTime": "What time would suit you? For example \"around 4 pm\".",
       "askName": "And your name, please?",
-      "ack": "Lovely! We've noted {service} on {date}. We'll confirm the exact time here.",
-      "handoffNote": "Salon booking: {service} on {date} around {time} for {name}."
+      "ack": "Lovely! We've noted {service}, {date}. We'll confirm the exact time here.",
+      "handoffNote": "Salon booking: {service}. Day: {date}, around {time}. Name: {name}."
     },
     "spa_packages": {
       "name": "Spa packages",
@@ -7820,10 +7927,10 @@
       "nextText": "Great choice! What would you like to do next?",
       "bookButton": "Book it",
       "questionButton": "Ask a question",
-      "askDate": "Which date would you like? For example 2026-12-20.",
-      "dateError": "Sorry, I couldn't read that date. Please try a format like 2026-12-20.",
+      "askDate": "Which day would you like to book?",
+      "dateError": "Sorry, I couldn't read that date. Please type it as DD/MM/YYYY.",
       "bookAck": "Thank you! We'll confirm availability and the time here shortly.",
-      "bookNote": "Spa booking: {package} on {date}.",
+      "bookNote": "Spa booking: {package}. Day: {date}.",
       "questionNote": "Question about the {package} package."
     },
     "event_rsvp": {
@@ -8238,7 +8345,8 @@
         "flow": "Flow: several steps on a canvas you can change.",
         "guided": "Answer a few questions and it's ready, with a live preview."
       },
-      "startGuided": "Start"
+      "startGuided": "Start",
+      "guidedTag": "Guided"
     },
     "whatsapp5": {
       "templates": {
@@ -8449,32 +8557,32 @@
     "flows": {
       "nameRequired": "Flow name is required.",
       "entryRequired": "Choose a first step before setting it live.",
-      "needsNode": "A flow needs at least one node before activation.",
-      "entryMissing": "Entry node \"{id}\" doesn't exist.",
-      "duplicateNodeKey": "Duplicate node_key \"{key}\".",
-      "unreachable": "Node \"{key}\" is unreachable from the entry node.",
+      "needsNode": "Add at least one step before setting the flow live.",
+      "entryMissing": "The first step no longer exists.",
+      "duplicateNodeKey": "Two steps share the id “{key}”.",
+      "unreachable": "Nothing leads to this step yet.",
       "keywordsRequired": "Keyword triggers need at least one keyword.",
       "blankKeywords": "{count} {count, plural, =1 {keyword is} other {keywords are}} blank — they won't match anything.",
-      "startNeedsNext": "Start node must point to a next node.",
-      "startMissingNext": "Start points to non-existent node \"{key}\".",
-      "sendMessageNeedsText": "Send-message node needs a text body.",
-      "sendMessageNeedsNext": "Send-message node must point to a next node.",
-      "sendMessageMissingNext": "Send-message points to non-existent node \"{key}\".",
-      "sendMediaNeedsType": "Send-media node needs a media type (image, video, or document).",
-      "sendMediaNeedsFile": "Send-media node needs a file (upload one before activating).",
+      "startNeedsNext": "Choose what happens after this step.",
+      "startMissingNext": "This step leads to a step that no longer exists.",
+      "sendMessageNeedsText": "This message needs a text body.",
+      "sendMessageNeedsNext": "Choose what happens after this step.",
+      "sendMessageMissingNext": "This step leads to a step that no longer exists.",
+      "sendMediaNeedsType": "This media step needs a media type (image, video, or document).",
+      "sendMediaNeedsFile": "This media step needs a file (upload one before activating).",
       "captionTooLong": "Caption exceeds {max} chars (WhatsApp limit).",
-      "sendMediaNeedsNext": "Send-media node must point to a next node.",
-      "sendMediaMissingNext": "Send-media points to non-existent node \"{key}\".",
-      "sendButtonsNeedsText": "Send-buttons node needs a text body.",
+      "sendMediaNeedsNext": "Choose what happens after this step.",
+      "sendMediaMissingNext": "This step leads to a step that no longer exists.",
+      "sendButtonsNeedsText": "This message needs a text body.",
       "sendButtonsNeedsButton": "Send-buttons needs at least one button.",
       "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",
       "buttonNeedsReplyId": "Button {n} needs a reply id.",
       "duplicateButtonReplyId": "Duplicate button reply id \"{id}\".",
       "buttonNeedsTitle": "Button {n} needs a title.",
       "buttonTitleTooLong": "Button {n} title is over {max} chars (WhatsApp limit).",
-      "buttonNeedsNext": "Button {n} needs a next node.",
-      "buttonMissingNext": "Button {n} points to non-existent node \"{key}\".",
-      "sendListNeedsText": "Send-list node needs a text body.",
+      "buttonNeedsNext": "Choose what happens after button {n}.",
+      "buttonMissingNext": "Button {n} leads to a step that no longer exists.",
+      "sendListNeedsText": "This list needs a text body.",
       "sendListNeedsLabel": "Send-list needs a button label (the tap-to-expand text).",
       "sendListNeedsRow": "Send-list needs at least one row.",
       "tooManyRows": "Send-list allows at most {max} rows total across sections.",
@@ -8483,59 +8591,59 @@
       "rowNeedsTitle": "Row {n} needs a title.",
       "rowTitleTooLong": "Row {n} title exceeds {max} chars.",
       "rowDescriptionTooLong": "Row {n} description exceeds {max} chars.",
-      "rowNeedsNext": "Row {n} needs a next node.",
-      "rowMissingNext": "Row {n} points to non-existent node \"{key}\".",
-      "variableNotCollected": "Variable \"{key}\" has not been collected before this step. Collect it first or supply it externally.",
+      "rowNeedsNext": "Choose what happens after option {n}.",
+      "rowMissingNext": "Row {n} leads to a step that no longer exists.",
+      "variableNotCollected": "Nothing is saved as “{key}” before this step. Ask for it in an earlier step.",
       "invalidInputValidation": "Choose a supported input validation type.",
       "invalidInputRegex": "Enter a valid regular expression of 1–256 characters.",
-      "collectNeedsPrompt": "Collect-input needs a prompt to send the customer.",
-      "collectNeedsVarKey": "Collect-input needs a var_key to store the answer under.",
-      "invalidVarKey": "var_key \"{key}\" must be alphanumeric+underscore and start with a letter or underscore.",
-      "collectNeedsNext": "Collect-input must point to a next node.",
-      "collectMissingNext": "Collect-input points to non-existent node \"{key}\".",
-      "conditionNeedsSubject": "Condition needs a subject (var / tag / contact_field).",
-      "conditionNeedsSubjectKey": "Condition needs a subject_key (var name, tag id, or field name).",
-      "conditionNeedsOperator": "Condition needs an operator.",
-      "operatorNeedsValue": "Operator \"{operator}\" usually expects a comparison value — empty value will only match empty subjects.",
-      "conditionNeedsBranch": "Condition needs a node for the \"{branch}\" branch.",
-      "conditionMissingBranch": "Condition's \"{branch}\" points to non-existent node \"{key}\".",
+      "collectNeedsPrompt": "Write the question to send the customer.",
+      "collectNeedsVarKey": "Choose a name to save the answer as.",
+      "invalidVarKey": "“{key}” can use only letters, numbers and _, and can’t start with a number.",
+      "collectNeedsNext": "Choose what happens after this step.",
+      "collectMissingNext": "This step leads to a step that no longer exists.",
+      "conditionNeedsSubject": "Pick what to check.",
+      "conditionNeedsSubjectKey": "Pick what to check.",
+      "conditionNeedsOperator": "Pick how to compare.",
+      "operatorNeedsValue": "Add a value to compare with. Left empty, it only matches an empty value.",
+      "conditionNeedsBranch": "Choose what happens if the answer is {branch, select, true {yes} false {no} other {{branch}}}.",
+      "conditionMissingBranch": "The {branch, select, true_next {Yes} false_next {No} other {{branch}}} path leads to a step that no longer exists.",
       "setTagNeedsMode": "Set-tag needs a mode (add or remove).",
       "setTagNeedsTag": "Set-tag needs a tag to apply.",
-      "setTagNeedsNext": "Set-tag must point to a next node.",
-      "setTagMissingNext": "Set-tag points to non-existent node \"{key}\".",
-      "unknownNodeType": "Unknown node type \"{type}\".",
+      "setTagNeedsNext": "Choose what happens after this step.",
+      "setTagMissingNext": "This step leads to a step that no longer exists.",
+      "unknownNodeType": "This kind of step (“{type}”) isn’t supported here.",
       "autoAdvanceCycle": "Automatic cycle detected: {keys}. Add a step that waits for a reply.",
       "questionNeedsPrompt": "Enter the question to send the customer.",
       "questionNeedsVarKey": "Enter a variable name to store the answer under.",
-      "nodeNeedsNext": "This node must point to a next node.",
-      "nodeMissingNext": "This node points to non-existent node \"{key}\".",
+      "nodeNeedsNext": "Choose what happens after this step.",
+      "nodeMissingNext": "This step leads to a step that no longer exists.",
       "promptTooLongForInteractive": "With a Skip button, or as a location or address request, the question can be at most {max} characters.",
       "invalidNumberRange": "Minimum must be less than or equal to maximum.",
       "invalidMediaTypes": "Choose image, video, document or audio.",
       "skipNotAllowed": "Only text and media questions can have a Skip button.",
       "skipLabelInvalid": "Skip button text must be 1–{max} characters.",
-      "skipNeedsNext": "Choose a node for the Skip path.",
-      "skipMissingNext": "The Skip path points to non-existent node \"{key}\".",
+      "skipNeedsNext": "Choose a step for the Skip path.",
+      "skipMissingNext": "The Skip path leads to a step that no longer exists.",
       "invalidMaxAttempts": "Attempts must be a whole number from 1 to 10.",
-      "exhaustedMissingNext": "The \"attempts used up\" path points to non-existent node \"{key}\".",
+      "exhaustedMissingNext": "The \"attempts used up\" path leads to a step that no longer exists.",
       "exhaustedNeedsAttempts": "Set the number of attempts, or the \"attempts used up\" path is never taken.",
       "setAttributeNeedsTarget": "Choose what to set: a variable, a contact field or a custom field.",
       "setAttributeBadKey": "Choose a valid variable name, contact field (name, email, company) or custom field.",
       "setAttributeValueTooLong": "The value can be at most {max} characters.",
       "conditionBadMatch": "Choose whether all rules or any rule must match.",
       "conditionRuleCount": "A condition needs 1 to {max} rules.",
-      "operatorRequiresValue": "Operator \"{operator}\" needs a comparison value.",
+      "operatorRequiresValue": "Add a value to compare with.",
       "conditionNeedsBound": "\"Between\" needs both a start and an end value.",
       "conditionBadTime": "Times must be in 24-hour HH:MM format.",
       "conditionBadDate": "Dates must be YYYY-MM-DD or DD/MM/YYYY.",
       "conditionBadTimezone": "Choose a valid timezone.",
-      "delayNotAllowed": "The start node cannot have a delay.",
+      "delayNotAllowed": "The first step cannot have a delay.",
       "invalidDelay": "Delay must be a whole number of seconds from 1 to 86,400 (24 hours).",
-      "timeoutNotAllowed": "Only nodes that wait for a reply can have a timeout.",
+      "timeoutNotAllowed": "Only steps that wait for a reply can have a timeout.",
       "invalidTimeout": "Timeout must be a whole number of minutes from 1 to 10,080 (7 days).",
       "timeoutAfterRunTimeout": "This timeout is longer than the flow's {hours}-hour inactivity limit, so the run ends before it fires.",
-      "timeoutNeedsNext": "Choose a node for the timeout path.",
-      "timeoutMissingNext": "The timeout path points to non-existent node \"{key}\".",
+      "timeoutNeedsNext": "Choose a step for the timeout path.",
+      "timeoutMissingNext": "The timeout path leads to a step that no longer exists.",
       "templateNeedsName": "Choose a template.",
       "templateParamEmpty": "Template value {n} is empty.",
       "templateBadReplyId": "Each template button needs its own reply id, not starting with qr_.",
@@ -8546,8 +8654,8 @@
       "apiBadBody": "The body must be valid JSON, with each placeholder inside quotes.",
       "apiBadMapping": "Each mapping needs a reply path and a valid variable name.",
       "apiBadStatus": "Use a status such as 200 or a class such as 2xx.",
-      "apiRouteNeedsNext": "Choose a node for status {status}.",
-      "apiNeedsFallback": "Choose a node for the fallback path.",
+      "apiRouteNeedsNext": "Choose a step for status {status}.",
+      "apiNeedsFallback": "Choose a step for the fallback path.",
       "connectNeedsFlow": "Choose a flow to start.",
       "assignNeedsMode": "Choose who to assign.",
       "assignNeedsAgent": "Choose an agent.",
@@ -14109,6 +14217,25 @@
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
     "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
+    "ideasLabel": "Or start from an idea",
+    "ideas": {
+      "orders": {
+        "label": "Track orders",
+        "goal": "When a customer asks about their order, ask for the order number, share the latest status and offer to connect them with the team."
+      },
+      "leads": {
+        "label": "Capture leads",
+        "goal": "Greet new contacts, ask what they are looking for and their budget, save the answers to their contact and notify the sales team."
+      },
+      "booking": {
+        "label": "Book appointments",
+        "goal": "Help customers book an appointment: ask which service they want and their preferred day and time, then confirm the booking details."
+      },
+      "faq": {
+        "label": "Answer FAQs",
+        "goal": "Answer common questions about prices, delivery and returns with buttons, and hand over to a person when the question is not covered."
+      }
+    },
     "generate": "Generate draft",
     "generating": "Generating…",
     "cancel": "Cancel",
@@ -18968,7 +19095,11 @@
     "attentionWhatsapp": "A WhatsApp number needs attention. Messages may not be sent or received.",
     "attentionInstagram": "Your Instagram account needs reconnecting. Messages may not be sent or received.",
     "connect": "Connect",
-    "fix": "Fix it"
+    "fix": "Fix it",
+    "attentionShortWhatsapp": "WhatsApp needs attention",
+    "attentionShortInstagram": "Instagram needs attention",
+    "setupShortWhatsapp": "WhatsApp not connected",
+    "setupShortInstagram": "Instagram not connected"
   },
   "Instagram": {
     "accountPicker": {
@@ -19337,7 +19468,11 @@
       "linkN": "Link {n}",
       "removeLink": "Remove link {n}",
       "addLink": "Add another link",
-      "beforeReward": "Before the reward"
+      "beforeReward": "Before the reward",
+      "editNote": "Saving makes a new draft with these answers. “{name}” stays as it is.",
+      "openEditor": "Open full editor",
+      "saveAsNew": "Save as new draft",
+      "savedAsNew": "Saved as a new draft. Turn it on from Automations when ready."
     },
     "live": {
       "title": "Live comments",
@@ -19814,10 +19949,10 @@
     },
     "dialog": {
       "scratch": "Start from scratch",
-      "scratchHint": "Name it and build it your way.",
+      "scratchHint": "An empty flow, rule or sequence.",
       "scratchTitle": "Start from scratch",
       "scratchDesc": "Name it and choose where it runs.",
-      "backToTemplates": "Templates",
+      "backToTemplates": "Back",
       "name": "Name",
       "nameRequired": "Give it a name.",
       "channel": "Channel",
@@ -19830,7 +19965,16 @@
       "create": "Create",
       "aiBannerTitle": "Save time with AI",
       "aiBannerHint": "Describe what you want and AI drafts the flow. It stays a draft until you set it live.",
-      "aiBannerAction": "Start with AI"
+      "aiBannerAction": "Start with AI",
+      "startTitle": "How do you want to start?",
+      "describeIt": "Describe it",
+      "describeItHint": "AI drafts the flow for you.",
+      "guidedSetup": "Guided setup",
+      "guidedSetupHint": "Answer a few questions, then it is ready.",
+      "useTemplate": "Use a template",
+      "useTemplateHint": "Ready-made flows you can edit.",
+      "popular": "Popular",
+      "seeAll": "See all"
     },
     "clearKind": "Clear filter: {kind}",
     "statusColumn": "Status",
@@ -19842,7 +19986,7 @@
       "regex": "Message matches a pattern",
       "templateReply": "Button reply to",
       "firstInbound": "Someone messages for the first time",
-      "defaultReply": "No other automation replies",
+      "defaultReply": "Replies when nothing else does",
       "outsideHours": "Someone messages after hours",
       "contactCreated": "A new contact messages",
       "tagAdded": "A tag is added",
@@ -19869,27 +20013,31 @@
       "anyGoal": "Any goal",
       "goals": "Goals",
       "useCases": "Use cases",
-      "triggerFilter": "Trigger"
+      "triggerFilter": "Trigger",
+      "back": "Back"
     },
     "pages": {
       "flow": {
+        "search": "Search automations",
         "title": "My Automations",
         "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger.",
         "new": "New automation"
       },
       "rule": {
+        "search": "Search rules",
         "title": "Rules",
         "subtitle": "When something happens, do these actions.",
         "new": "New rule"
       },
       "sequence": {
+        "search": "Search sequences",
         "title": "Sequences",
         "subtitle": "Messages sent over days to people who subscribe.",
         "new": "New sequence"
       }
     },
     "trash": "Trash",
-    "trashNote": "Deleted automations that were live. Restore one from its menu.",
+    "trashNote": "Deleted automations. Restore one from its menu.",
     "leaveTrash": "Back to all",
     "converted": "{name} copied to {channel} as a draft",
     "convertToInstagram": "Copy to Instagram",
@@ -19899,7 +20047,10 @@
       "messages": "Messages",
       "subscribers": "Subscribers",
       "openRate": "Open rate"
-    }
+    },
+    "viewLabel": "Layout",
+    "listView": "List view",
+    "gridView": "Grid view"
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -21826,6 +21977,15 @@
     "button": "Support",
     "openUnread": "{count, plural, one {Khaga Support, # new reply} other {Khaga Support, # new replies}}",
     "close": "Close",
+    "mood": {
+      "label": "Khaga's mood",
+      "hint": "Click for a surprise mood · right-click to close Support",
+      "happy": "Happy",
+      "angry": "Angry",
+      "funny": "Funny",
+      "lovely": "Lovely",
+      "shining": "Shining"
+    },
     "tabsLabel": "Khaga Support",
     "tabs": {
       "home": "Home",
@@ -21906,6 +22066,8 @@
     "save": "Save note"
   },
   "AutomationKeywords": {
+    "railAll": "All keywords",
+    "clashes": "Clashes",
     "title": "Keywords",
     "subtitle": "Every word that starts an automation, on both channels.",
     "new": "New keyword",
@@ -21951,6 +22113,12 @@
     "channel": "Channel",
     "cancel": "Cancel",
     "create": "Create",
-    "createError": "Couldn't create the keyword."
+    "createError": "Couldn't create the keyword.",
+    "rulePill": "Rule"
+  },
+  "PhoneFrame": {
+    "today": "Today",
+    "message": "Message",
+    "seen": "Seen"
   }
 }

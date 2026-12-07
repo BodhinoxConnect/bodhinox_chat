@@ -186,9 +186,9 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
             </div>
 
             {/* The phone, as in the Interactive message: what the customer will see. */}
-            <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[252px] @2xl:self-start">
+            <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[264px] @2xl:self-start">
               <PhoneFrame channel="whatsapp" title={account?.name || tI("phoneBusiness")} subtitle={tI("phoneSubtitle")}
-                className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]">
+                compact>
                 <InteractivePreview
                   payload={{
                     kind: "buttons",

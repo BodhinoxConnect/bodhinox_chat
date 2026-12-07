@@ -68,6 +68,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewport,
   type Connection,
   type EdgeProps,
   type OnConnectEnd,
@@ -76,11 +77,15 @@ import {
   type NodeChange,
   type NodeProps,
   type OnNodeDrag,
+  type FitViewOptions,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  ChevronLeft, ChevronRight, CircleHelp, Clock, Hand, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  ChevronLeft, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, Hand, ListOrdered, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  Eye, Activity,
 } from 'lucide-react';
+import { useOpenPreviewAt } from './preview-context';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -89,8 +94,9 @@ import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useWorkspaceCapabilities } from './palette';
-import { canvasNodeDimensions } from './canvas-layout';
+import { canvasNodeDimensions, orderChildrenBySlot } from './canvas-layout';
 import {
   applyEdgeConnection,
   deriveCanvasEdges,
@@ -101,13 +107,14 @@ import {
   NodeIconChip,
   nodeColors,
   summarizeNode,
+  friendlyPlaceholders,
   type BuilderNode,
   type NodeType,
 } from './shared';
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { WINDOW_STEPS } from './forms/message-bubble';
-import { IssueLine } from './validation-panel';
+import { IssueLine, shownInPlace } from './validation-panel';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { canRouteInto, entryLocked } from './nodes/ig-node-config';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -166,6 +173,8 @@ interface NodeData extends Record<string, unknown> {
   isFlashed: boolean;
   /** Stage 5: Waiting / Passed counts (smart delays), when loaded. */
   stat?: NodeStat | null;
+  /** Outputs that lead nowhere yet: each gets a "+" beside its port. */
+  open?: string[];
 }
 
 const NODE_WIDTH = 280;
@@ -198,17 +207,26 @@ function slotColor(nodeType: NodeType, slotId: string, fallback: string) {
 
 /** Optional ports (edges.ts extraPorts) carry English labels; show them translated. */
 const PORT_LABELS: Record<string, string> = { skip: 'ports.skip', exhausted: 'ports.exhausted', timeout: 'ports.timeout', fallback: 'ports.fallback',
-  paid: 'ports.paid', expired: 'ports.expired', failed: 'ports.failed', answered: 'ports.answered', handoff: 'ports.handoff' };
+  paid: 'ports.paid', expired: 'ports.expired', failed: 'ports.failed', answered: 'ports.answered', handoff: 'ports.handoff',
+  // If / else: "Yes" / "No", never the raw true / false.
+  true: 'ports.yes', false: 'ports.no' };
+
+/** Deletes a step from its card's trash button; null while the canvas is locked. */
+const DeleteStepContext = createContext<((key: string) => void) | null>(null);
 
 function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const t = useTranslations('Flows.builder');
-  const { node, isEntry, isFlashed, stat } = data as NodeData;
+  const { node, isEntry, isFlashed, stat, open = [] } = data as NodeData;
+  const openPreviewAt = useOpenPreviewAt();
+  const deleteStep = useContext(DeleteStepContext);
   const tCanvas = useTranslations('Flows.canvas');
-  const { channelScope } = useFlowEditor();
-  // Content steps name the channel they send on, above the step's name.
+  const { channelScope, issues } = useFlowEditor();
+  // Content steps show the channel they send on as its small logo beside the step's name.
   const channelLabel = groupOf(node.node_type) === 'content' && channelScope !== 'any' ? tCanvas(`summaryChannels.${channelScope}`) : null;
   const c = nodeColors(node.node_type);
-  const g = groupColors(groupOf(node.node_type));
+  // Problems show as a red (or amber) dot with a count; the panel lists them.
+  const mine = issues.filter((i) => i.node_key === node.node_key);
+  const errors = mine.filter((i) => i.severity === 'error').length;
   const tSummary = useTranslations('Flows.summary');
   const summary = summarizeNode(node, tSummary, useTagNames());
   const slots = outgoingSlots(node);
@@ -224,7 +242,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   // send_list) render slot rows inline so each handle visually sits
   // next to the slot it represents.
   const isMultiSlot = slots.length > 1 || node.node_type === 'send_buttons' || node.node_type === 'send_list';
-  const body = typeof node.config.text === 'string' ? node.config.text : typeof node.config.prompt_text === 'string' ? node.config.prompt_text : summary;
+  const body = typeof node.config.text === 'string' ? friendlyPlaceholders(node.config.text) : typeof node.config.prompt_text === 'string' ? friendlyPlaceholders(node.config.prompt_text) : summary;
   return (
     <div
       style={
@@ -233,23 +251,28 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           '--nc-soft': c.soft,
           '--nc-ring': c.ring,
           '--nc-text': c.text,
-          borderColor: selected ? c.solid : undefined,
+          // Selected: an accent ring and a deeper shadow (the card lifts 2px).
           boxShadow: selected
-            ? `0 0 0 1px ${c.solid}, 0 14px 36px -12px ${c.ring}`
+            ? '0 0 0 3px var(--primary-soft), 0 18px 40px -16px rgb(15 23 42 / 0.35)'
             : undefined,
         } as React.CSSProperties
       }
       className={cn(
-        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left shadow-[0_2px_10px_-4px_rgb(0_0_0/0.12)] transition-[box-shadow,border-color]',
+        'group/card flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color,transform] duration-200',
         selected
-          ? 'border-[var(--nc)]'
-          : 'border-border hover:border-[var(--nc-ring)]',
-        // Flash overrides hover/selected colors briefly. Tailwind's
-        // built-in `animate-pulse` is too gentle; a ring with the
-        // amber accent matches the list view's flash semantics.
-        isFlashed && '!border-amber-400 ring-2 ring-amber-400/60'
+          ? '-translate-y-0.5 border-primary'
+          : 'border-border/80 hover:border-foreground/20',
+        // "Look here" from a problem or a jump: the accent ring, briefly.
+        isFlashed && '!border-primary ring-4 ring-primary/25'
       )}
     >
+      {mine.length > 0 && (
+        <span data-step-problems={mine.length} title={mine.map((i) => i.message).join('\n')}
+          className={cn('absolute -top-2 -right-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold text-white shadow-sm ring-2 ring-[var(--flow-surface)]',
+            errors ? 'bg-red-500' : 'bg-amber-500')}>
+          {mine.length}
+        </span>
+      )}
       {hasTarget && (
         <Handle
           type="target"
@@ -257,28 +280,46 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           // Handles default to connectable; pass the canvas lock through
           // or a locked canvas still accepts drag / click connections.
           isConnectable={isConnectable}
-          className="!bg-card !h-2.5 !w-2.5 !border-2 !border-[var(--nc-ring)]"
+          className="!bg-card !h-3 !w-3 !border-2 !border-[var(--flow-edge)]"
         />
       )}
 
-      {/* Stage 5: a header in the step group's colour (Content, AI, Logic). */}
-      <div className="-mx-4 mb-0 flex items-center gap-2 rounded-t-2xl px-4 py-2.5" style={{ background: g.soft }} data-step-group={groupOf(node.node_type)}>
+      {/* The header: the step's icon in its colour, then its name in plain text. Colour lives in the chip only. */}
+      <div className="flex items-center gap-2.5 pt-3.5 pb-0.5" data-step-group={groupOf(node.node_type)}>
         <NodeIconChip
           type={node.node_type}
-          size={24}
-          iconSize={14}
-          className="rounded-md"
+          size={28}
+          iconSize={15}
+          className="rounded-lg"
         />
-        <span className="flex min-w-0 flex-col">
-          {channelLabel && <span className="truncate text-[10px] leading-tight text-muted-foreground">{channelLabel}</span>}
-          <span className="truncate text-[13px] font-semibold leading-tight" style={{ color: g.text }}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
             {t(`nodes.${node.node_type}.label`)}
           </span>
+          {channelLabel && channelScope !== 'any' && <ChannelGlyph channel={channelScope} title={channelLabel} className="size-3.5 shrink-0" />}
         </span>
         {isEntry && (
-          <span className="border-border text-muted-foreground ml-auto rounded border px-1.5 py-0.5 text-[8.5px] font-bold tracking-[0.1em] uppercase">
+          <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
             {t('badgeEntry')}
           </span>
+        )}
+        {openPreviewAt && (
+          // The eye: this step in the phone Preview, starting here. Shown on hover and while selected (always on touch).
+          <button type="button" onClick={(event) => { event.stopPropagation(); openPreviewAt(node.node_key); }}
+            aria-label={t('previewFromHere')} title={t('previewFromHere')}
+            className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
+              isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+            <Eye className="size-4" aria-hidden />
+          </button>
+        )}
+        {deleteStep && (
+          // Delete in one click, beside the eye; Undo in the toolbar (or Ctrl+Z) brings it back.
+          <button type="button" onClick={(event) => { event.stopPropagation(); deleteStep(node.node_key); }}
+            aria-label={t('deleteNode')} title={t('deleteNode')}
+            className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:hover:text-red-400',
+              !openPreviewAt && !isEntry && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+            <Trash2 className="size-4" aria-hidden />
+          </button>
         )}
       </div>
       {body && (
@@ -316,10 +357,11 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
                 }}
                 // Override default absolute positioning so the handle
                 // sits flush with the right edge of the card instead
-                // of floating at vertical center. The negative offset
-                // matches the card's px-3 + the handle's own radius.
-                className="!bg-card !absolute !top-1/2 !right-0 !h-2.5 !w-2.5 !-translate-y-1/2 !translate-x-[22px] !border-2"
+                // of floating at vertical center. The offset matches
+                // the card's px-4 + the handle's own radius.
+                className="!bg-card !absolute !top-1/2 !right-0 !h-3 !w-3 !-translate-y-1/2 !translate-x-[28px] !transform-none !border-2"
               />
+              {open.includes(slot.id) && <NextStepStub source={node.node_key} handle={slot.id} enabled={!!isConnectable} className="left-[calc(100%+28px)]" />}
             </div>
           ))}
         </div>
@@ -333,8 +375,9 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
             id={slots[0].id}
             isConnectable={!!isConnectable}
             style={{ borderColor: c.solid }}
-            className="!bg-card !relative !top-auto !right-auto !h-2.5 !w-2.5 !translate-x-[14px] !transform-none !border-2"
+            className="!bg-card !relative !top-auto !right-auto !h-3 !w-3 !translate-x-[15px] !transform-none !border-2"
           />
+          {open.includes(slots[0].id) && <NextStepStub source={node.node_key} handle={slots[0].id} enabled={!!isConnectable} className="left-[calc(100%+22px)]" />}
         </div>
       )}
     </div>
@@ -353,6 +396,36 @@ function OutputHandle({ source, id, isConnectable, style, className }: {
   return <Handle type="source" id={id} position={Position.Right} isConnectable={isConnectable} style={style} className={className} {...click} />;
 }
 
+/**
+ * An output that leads nowhere yet: a short dashed line from its port to a round "+", as ManyChat
+ * draws it. A click opens the same step menu as clicking the port. Absolutely placed outside the
+ * card, so the card's measured size (and the layout) does not change.
+ */
+function NextStepStub({ source, handle, enabled, className }: { source: string; handle: string; enabled: boolean; className: string }) {
+  const t = useTranslations('Flows.builder');
+  const click = useOutputClick(source, handle, enabled);
+  if (!enabled || !click.onClick) return null;
+  // Dragging from the + draws a line just as dragging from the dot does: the press is handed to the
+  // dot's handle, so React Flow runs its own connect (drop on a step to link it, on empty canvas to add one).
+  // A click without a drag still opens the step picker.
+  const startDrag = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    const dot = event.currentTarget.closest('[data-next-stub]')?.parentElement
+      ?.querySelector<HTMLElement>(`.react-flow__handle.source[data-handleid="${CSS.escape(handle)}"]`);
+    if (!dot) return;
+    dot.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: event.clientX, clientY: event.clientY }));
+  };
+  return (
+    <span className={cn('nodrag nopan absolute top-1/2 flex -translate-y-1/2 items-center', className)} data-next-stub={handle}>
+      <span aria-hidden className="w-4 border-t-2 border-dashed border-[var(--flow-edge)]" />
+      <button type="button" onClick={click.onClick} onMouseDown={startDrag} aria-label={t('nextStep')} title={t('nextStep')}
+        className="flex size-6 items-center justify-center rounded-full border border-dashed border-[var(--flow-edge)] bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+        <Plus className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
 const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstStep: FirstStepCard };
 
 // ============================================================
@@ -365,15 +438,24 @@ const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstSt
 interface EdgeActions {
   locked: boolean;
   hoveredId: string | null;
+  /** The line last clicked: its tools stay until a click elsewhere. */
+  pickedId: string | null;
   hover: (id: string | null) => void;
   clearSlot: (source: string, sourceHandle: string) => void;
+  /** "+" on a line: pick a step to put between its two ends. */
+  insert: (source: string, sourceHandle: string, target: string, clientX: number, clientY: number) => void;
 }
+
+/** Every line: a neutral token that flips with the theme (studio.css), 2px, a small closed arrow. */
+const EDGE_STYLE = { stroke: 'var(--flow-edge)', strokeWidth: 2 };
+const EDGE_MARKER = { type: MarkerType.ArrowClosed, color: 'var(--flow-edge)', width: 14, height: 14 };
 
 const EdgeActionsContext = createContext<EdgeActions | null>(null);
 
 function DeletableEdge({
   id,
   source,
+  target,
   sourceHandleId,
   sourceX,
   sourceY,
@@ -383,51 +465,58 @@ function DeletableEdge({
   targetPosition,
   selected,
   label,
-  labelStyle,
-  labelShowBg,
-  labelBgStyle,
-  labelBgPadding,
-  labelBgBorderRadius,
   style,
   markerEnd,
   interactionWidth,
+  data,
 }: EdgeProps) {
   const t = useTranslations('Flows.builder');
+  const tc = useTranslations('Flows.canvas');
   const actions = useContext(EdgeActionsContext);
+  // Rounded right-angle lines (as n8n and ManyChat draw them), not loose curves.
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const show = !!actions && !actions.locked && !!sourceHandleId && (selected || actions.hoveredId === id);
+  const hovered = !!actions && (actions.hoveredId === id || actions.pickedId === id);
+  const show = !!actions && !actions.locked && !!sourceHandleId && (selected || hovered);
+  // No "+" where a step can't go: the When line of a flow whose first step is fixed (a comment flow's private reply).
+  const canInsert = !(data as { noInsert?: boolean } | undefined)?.noInsert;
+  // A hovered or selected line takes the accent; the rest stay neutral.
+  const lit = selected || hovered;
+  const button = 'nodrag nopan pointer-events-auto flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        label={label}
-        labelX={labelX}
-        labelY={labelY}
-        labelStyle={labelStyle}
-        labelShowBg={labelShowBg}
-        labelBgStyle={labelBgStyle}
-        labelBgPadding={labelBgPadding}
-        labelBgBorderRadius={labelBgBorderRadius}
-        style={style}
+        style={lit ? { ...style, stroke: 'var(--primary)' } : style}
         markerEnd={markerEnd}
-        interactionWidth={interactionWidth}
+        interactionWidth={interactionWidth ?? 24}
       />
-      {show && (
+      {(show || (lit && label)) && (
         <EdgeLabelRenderer>
-          <button
-            type="button"
-            aria-label={t('deleteConnection')}
-            title={t('deleteConnection')}
-            onMouseEnter={() => actions.hover(id)}
-            onMouseLeave={() => actions.hover(null)}
-            onClick={() => actions.clearSlot(source, sourceHandleId)}
-            // Sits just below the slot label (when there is one) so both stay readable.
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY + (label ? 20 : 0)}px)` }}
-            className="nodrag nopan border-border bg-card text-muted-foreground hover:border-red-400 hover:text-red-400 pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+          {/* The button the line belongs to is named beside its port; hovering the line repeats it here. */}
+          <div
+            onMouseEnter={() => actions?.hover(id)}
+            onMouseLeave={() => actions?.hover(null)}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            className="nodrag nopan pointer-events-auto absolute flex items-center gap-1 rounded-full border border-border bg-card/95 p-0.5 shadow-md backdrop-blur"
+            data-edge-tools
           >
-            <X className="h-3 w-3" />
-          </button>
+            {label && <span className="max-w-[10rem] truncate px-2 text-[11px] font-medium text-foreground">{label}</span>}
+            {show && actions && (
+              <>
+                {canInsert && <button type="button" aria-label={tc('insertStep')} title={tc('insertStep')}
+                  onClick={(event) => actions.insert(source, sourceHandleId, target, event.clientX, event.clientY)}
+                  className={cn(button, 'hover:border-primary hover:text-primary')}>
+                  <Plus className="size-3.5" />
+                </button>}
+                <button type="button" aria-label={t('deleteConnection')} title={t('deleteConnection')}
+                  onClick={() => actions.clearSlot(source, sourceHandleId)}
+                  className={cn(button, 'hover:border-red-400 hover:text-red-400')}>
+                  <X className="size-3.5" />
+                </button>
+              </>
+            )}
+          </div>
         </EdgeLabelRenderer>
       )}
     </>
@@ -470,7 +559,7 @@ function FlowCanvasInner() {
     flashKey,
     channelScope,
     nodeTypes,
-    triggerTypes,
+    triggerTypes: allTriggerTypes,
     reveal,
     issues,
   } = useFlowEditor();
@@ -480,6 +569,10 @@ function FlowCanvasInner() {
   const entryNodeId = state.entry_node_id;
   const notes = useMemo(() => readNotes(state.canvas_notes), [state.canvas_notes]);
   const triggers = useMemo(() => stackTriggers(state), [state]);
+  // Share-to-Story is offered only while its flag is on (as the list view); a flow that already uses it keeps it.
+  const shareToStoryOn = useShareToStoryEnabled();
+  const triggerTypes = useMemo(() => allTriggerTypes.filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || triggers.some((x) => x.trigger_type === trigger)),
+    [allTriggerTypes, shareToStoryOn, triggers]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
   // ManyChat has no Start node: the When… card is the start. An older flow that begins with a
@@ -531,6 +624,12 @@ function FlowCanvasInner() {
     }
   }
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // The floating summary card covers the canvas's left edge: fitting the view leaves room for it.
+  const summaryFloats = summaryOpen && selectedNodeKey === null && selectedTrigger === null;
+  // The step panel floats over the canvas's right side (PANEL_ROOM px): fitting leaves room for it too.
+  const panelShown = selectedNodeKey !== null || selectedTrigger !== null;
+  const fitPadding = useCallback((base: number): NonNullable<FitViewOptions['padding']> => (summaryFloats ? { top: base, right: base, bottom: base, left: '330px' as const }
+    : panelShown ? { top: base, right: `${PANEL_ROOM}px` as const, bottom: base, left: base } : base), [summaryFloats, panelShown]);
   const [mapOpen, setMapOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickingTrigger, setPickingTrigger] = useState(false);
@@ -551,11 +650,11 @@ function FlowCanvasInner() {
     const canvasEdges = deriveCanvasEdges(builderNodes);
 
     return shouldAutoLayout(builderNodes)
-      ? autoLayout(
+      ? orderChildrenBySlot(autoLayout(
           builderNodes.map((n) => ({ id: n.node_key, ...canvasNodeDimensions(n) })),
           canvasEdges.map((e) => ({ source: e.source, target: e.target })),
-          { direction: 'TB' }
-        )
+          { direction: 'LR', rankSep: 100, nodeSep: 70 }
+        ), builderNodes, canvasEdges)
       : null;
   }, [builderNodes]);
 
@@ -575,6 +674,7 @@ function FlowCanvasInner() {
   }, [autoLayoutPositions, updateNodePositions]);
 
   const derivedRfNodes = useMemo(() => {
+    const linked = new Set(deriveCanvasEdges(builderNodes).map((e) => `${e.source}|${e.sourceHandle}`));
     const nodes: RfNode<NodeData>[] = builderNodes.filter((n) => n.node_key !== foldedStart?.node_key).map((n) => {
       const fallback = autoLayoutPositions?.get(n.node_key);
       return {
@@ -589,6 +689,7 @@ function FlowCanvasInner() {
           isEntry: n.node_key === firstStepId,
           isFlashed: n.node_key === flashKey,
           stat: stats?.[n.node_key] ?? (stats ? { waiting: 0, passed: 0 } : null),
+          open: outgoingSlots(n).map((s) => s.id).filter((id) => !linked.has(`${n.node_key}|${id}`)),
         },
       };
     });
@@ -672,13 +773,9 @@ function FlowCanvasInner() {
       target: e.target,
       sourceHandle: e.sourceHandle,
       label: PORT_LABELS[e.sourceHandle] ? t(PORT_LABELS[e.sourceHandle]) : e.label,
-      // Mode-aware via CSS tokens so edge chrome flips with light/dark.
-      labelStyle: { fill: 'var(--muted-foreground)', fontSize: 11 },
-      labelBgStyle: { fill: 'var(--card)' },
-      labelBgPadding: [4, 2] as [number, number],
-      labelBgBorderRadius: 4,
-      style: { stroke: 'var(--border)', strokeWidth: 1.5 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--primary)', width: 16, height: 16 },
+      // Mode-aware via a CSS token (studio.css) so lines flip with light/dark.
+      style: EDGE_STYLE,
+      markerEnd: EDGE_MARKER,
     }));
 
     // "Then": the When… card to the first step.
@@ -690,8 +787,9 @@ function FlowCanvasInner() {
         sourceHandle: WHEN_HANDLE,
         target: firstStepId,
         deletable: !entryIsLocked,
-        style: { stroke: groupColors('start').solid, strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: groupColors('start').solid, width: 16, height: 16 },
+        data: { noInsert: entryIsLocked },
+        style: EDGE_STYLE,
+        markerEnd: EDGE_MARKER,
       });
     }
 
@@ -699,7 +797,7 @@ function FlowCanvasInner() {
       // The dashed link to the "Choose first step" card.
       rfEdges.unshift({
         id: `${WHEN_NODE_ID}->${FIRST_STEP_NODE_ID}`, source: WHEN_NODE_ID, sourceHandle: WHEN_HANDLE, target: FIRST_STEP_NODE_ID,
-        deletable: false, selectable: false, style: { stroke: 'var(--border)', strokeWidth: 1.5, strokeDasharray: '5 5' },
+        deletable: false, selectable: false, style: { ...EDGE_STYLE, strokeDasharray: '6 6' },
       });
     }
     return rfEdges;
@@ -850,6 +948,8 @@ function FlowCanvasInner() {
   // Edge hover drives the × button. Clearing waits a beat so moving
   // the pointer from the edge onto the button doesn't hide it first.
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  // A click on a line keeps its + and × up (the edges are controlled, so React Flow's own selection doesn't stick).
+  const [pickedEdgeId, setPickedEdgeId] = useState<string | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverEdge = useCallback((id: string | null) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
@@ -867,12 +967,8 @@ function FlowCanvasInner() {
   if (hoverEdgesSeen !== rfEdges) {
     setHoverEdgesSeen(rfEdges);
     if (hoveredEdgeId && !rfEdges.some((e) => e.id === hoveredEdgeId)) setHoveredEdgeId(null);
+    if (pickedEdgeId && !rfEdges.some((e) => e.id === pickedEdgeId)) setPickedEdgeId(null);
   }
-  const edgeActions = useMemo<EdgeActions>(
-    () => ({ locked, hoveredId: hoveredEdgeId, hover: hoverEdge, clearSlot }),
-    [locked, hoveredEdgeId, hoverEdge, clearSlot]
-  );
-
   // Drop-to-create: a handle drag released on empty canvas opens a
   // step picker at the drop point. Picking creates the step there and
   // wires the dragged slot to it.
@@ -882,7 +978,26 @@ function FlowCanvasInner() {
     flow: { x: number; y: number };
     source: string;
     handle: string;
+    /** Set when the picker came from "+" on a line: the new step leads on to this step. */
+    insertBefore?: string;
   } | null>(null);
+  const insertOnEdge = useCallback((source: string, handle: string, target: string, clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (locked || !rect) return;
+    setDropPicker({
+      x: Math.max(8, Math.min(clientX - rect.left + 12, rect.width - PICKER_WIDTH - 8)),
+      y: Math.max(8, Math.min(clientY - rect.top - 24, rect.height - PICKER_HEIGHT - 8)),
+      flow: reactFlow.screenToFlowPosition({ x: clientX, y: clientY }),
+      source,
+      handle,
+      insertBefore: target,
+    });
+  }, [locked, reactFlow]);
+  const edgeActions = useMemo<EdgeActions>(
+    () => ({ locked, hoveredId: hoveredEdgeId, pickedId: pickedEdgeId, hover: hoverEdge, clearSlot, insert: insertOnEdge }),
+    [locked, hoveredEdgeId, pickedEdgeId, hoverEdge, clearSlot, insertOnEdge]
+  );
+
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
@@ -946,6 +1061,13 @@ function FlowCanvasInner() {
         const patch = applyEdgeConnection(sourceNode, dropPicker.handle, key);
         if (patch) updateNodeConfig(sourceNode.node_key, patch);
       }
+      // Inserted on a line: a step with one "next" leads on to the old target (one with buttons is left for the author).
+      if (dropPicker.insertBefore) {
+        const onward = applyEdgeConnection({ node_key: key, node_type: type, config: {} } as BuilderNode, 'next', dropPicker.insertBefore);
+        // The same rule as drawing a line by hand: only a step allowed before a private reply may lead into one.
+        const target = builderNodes.find((n) => n.node_key === dropPicker.insertBefore);
+        if (onward && target && canRouteInto(type, target)) updateNodeConfig(key, onward);
+      }
       setDropPicker(null);
       selectNode(key);
     },
@@ -956,15 +1078,30 @@ function FlowCanvasInner() {
   const viewportCenter = useCallback(() => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
-    return reactFlow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-  }, [reactFlow]);
+    // The middle of what is visible: left of the floating step panel when it is open.
+    const width = panelShown ? Math.max(rect.width - PANEL_ROOM, rect.width / 2) : rect.width;
+    return reactFlow.screenToFlowPosition({ x: rect.left + width / 2, y: rect.top + rect.height / 2 });
+  }, [reactFlow, panelShown]);
   const addStepAtCenter = useCallback((type: NodeType) => {
-    const key = addNode(type);
+    // Beside the selected step when there is one, else the middle of the view; then down to the
+    // first spot no card covers, so steps added in a row never stack on each other or the When card.
+    const others = reactFlow.getNodes();
+    const anchor = selectedNodeKey ? others.find((n) => n.id === selectedNodeKey) : undefined;
     const center = viewportCenter();
-    updateNodePosition(key, center.x - NODE_WIDTH / 2, center.y - NODE_HEIGHT / 2);
+    let x = anchor ? anchor.position.x + (anchor.measured?.width ?? NODE_WIDTH) + 80 : center.x - NODE_WIDTH / 2;
+    let y = anchor ? anchor.position.y : center.y - NODE_HEIGHT / 2;
+    const covered = (px: number, py: number) => others.some((n) => {
+      const w = n.measured?.width ?? NODE_WIDTH;
+      const h = n.measured?.height ?? NODE_HEIGHT;
+      return px < n.position.x + w + 24 && px + NODE_WIDTH + 24 > n.position.x && py < n.position.y + h + 24 && py + NODE_HEIGHT + 24 > n.position.y;
+    });
+    for (let i = 0; i < 40 && covered(x, y); i++) y += 48;
+    if (covered(x, y)) { x += NODE_WIDTH + 80; y = anchor ? anchor.position.y : center.y - NODE_HEIGHT / 2; }
+    const key = addNode(type);
+    updateNodePosition(key, x, y);
     setAddMenuOpen(false);
     selectNode(key);
-  }, [addNode, viewportCenter, updateNodePosition, selectNode]);
+  }, [addNode, viewportCenter, updateNodePosition, selectNode, reactFlow, selectedNodeKey]);
   const addNoteAtCenter = useCallback(() => {
     const center = viewportCenter();
     setState((s) => ({ ...s, canvas_notes: addNote(readNotes(s.canvas_notes), center.x - 110, center.y - 40) }), { key: null });
@@ -972,11 +1109,14 @@ function FlowCanvasInner() {
   }, [viewportCenter, setState]);
   const arrange = useCallback(() => {
     const measured = new Map(reactFlow.getNodes().map(n => [n.id, n.measured]));
-    const positions = autoLayout(builderNodes.map(n => ({ id: n.node_key, ...canvasNodeDimensions(n, measured.get(n.node_key)) })), deriveCanvasEdges(builderNodes), { direction: 'LR', rankSep: 100, nodeSep: 70 });
+    const edges = deriveCanvasEdges(builderNodes);
+    const laid = autoLayout(builderNodes.map(n => ({ id: n.node_key, ...canvasNodeDimensions(n, measured.get(n.node_key)) })), edges, { direction: 'LR', rankSep: 100, nodeSep: 70 });
+    // Button 1's step on top, then button 2's: lines run straight instead of crossing.
+    const positions = orderChildrenBySlot(laid, builderNodes, edges, 70, key => measured.get(key)?.height);
     // Arrange is an edit: one undo step puts every card back.
     updateNodePositions(Object.fromEntries(positions), { record: true });
-    requestAnimationFrame(() => requestAnimationFrame(() => void reactFlow.fitView({ padding: 0.2, duration: 300 })));
-  }, [reactFlow, builderNodes, updateNodePositions]);
+    requestAnimationFrame(() => requestAnimationFrame(() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })));
+  }, [reactFlow, builderNodes, updateNodePositions, fitPadding]);
   const triggerBlockedReason = addTriggerBlocked === 'onlyInstagram' ? tm('onlyInstagram')
     : addTriggerBlocked ? tm(addTriggerBlocked === 'limitReached' ? 'limitReached' : 'notCombinable', { max: MAX_TRIGGERS }) : null;
   const pickTrigger = useCallback((type: FlowTriggerType) => {
@@ -1007,30 +1147,57 @@ function FlowCanvasInner() {
     [selectedNodeKey, updateNodeConfig]
   );
 
+  // A card's trash button: the same removal as the Delete key.
+  const deleteStep = useCallback((key: string) => {
+    removeNode(key);
+    if (selectedNodeKey === key) setSelectedNodeKey(null);
+  }, [removeNode, selectedNodeKey, setSelectedNodeKey]);
+
   const handleDeleteSelected = useCallback(() => {
     if (!selectedNodeKey) return;
     removeNode(selectedNodeKey);
     setSelectedNodeKey(null);
   }, [selectedNodeKey, removeNode, setSelectedNodeKey]);
 
+  // "Make first step" points the When… card at the step, as dragging its arrow does: with a folded
+  // Start step it moves the Start step's next (the flow's entry stays the Start), so nothing is orphaned.
   const handleSetEntry = useCallback(() => {
     if (!selectedNodeKey) return;
-    setState((s) => ({ ...s, entry_node_id: selectedNodeKey }));
-  }, [selectedNodeKey, setState]);
+    setFirstStep(selectedNodeKey);
+  }, [selectedNodeKey, setFirstStep]);
 
   const panelOpen = !!selectedNode || selectedTrigger !== null;
-  const tools = 'inline-flex size-9 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
+  // A step opened near the right edge would sit under the floating panel: pan it into view.
+  useEffect(() => {
+    if (!selectedNodeKey) return;
+    // Two frames: a step that was just added is on the canvas (and measured) by then.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+      const node = reactFlow.getNode(selectedNodeKey);
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!node || !rect) return;
+      // + 40: the output "+" stubs stand just right of the card.
+      const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH) + 40, y: node.position.y }).x;
+      const limit = rect.right - PANEL_ROOM - 16;
+      if (right <= limit) return;
+      const view = reactFlow.getViewport();
+      void reactFlow.setViewport({ ...view, x: view.x - (right - limit) }, { duration: 300 });
+    }); });
+    return () => cancelAnimationFrame(frame);
+  }, [selectedNodeKey, reactFlow]);
+  const tools = 'inline-flex size-9 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
+  const chip = 'inline-flex size-9 items-center justify-center rounded-full border border-border/70 bg-card/85 text-foreground shadow-sm backdrop-blur-md transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
 
   return (
     <div className="flow-studio-workspace h-full min-h-0">
       <div className="flex h-full min-h-0">
-      {/* Left side panel: the selected step's or trigger's editor; otherwise the optional step library. */}
+      <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+      {/* The selected step's or trigger's editor: a sheet floating over the canvas's right side. */}
       {selectedNode ? (
         <NodeInspector
           node={selectedNode}
           issues={issues.filter((i) => i.node_key === selectedNode.node_key)}
           revealed={reveal?.target === 'node' && reveal.key === selectedNode.node_key}
-          isEntry={selectedNode.node_key === entryNodeId}
+          isEntry={selectedNode.node_key === firstStepId}
           allNodes={builderNodes}
           onClose={() => setSelectedNodeKey(null)}
           onUpdateConfig={onSelectedUpdateConfig}
@@ -1044,11 +1211,13 @@ function FlowCanvasInner() {
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
           revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} />
-      ) : summaryOpen ? (
-        <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
       ) : null}
-      <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+        {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
+        {!selectedNode && !(selectedTrigger !== null && triggers[selectedTrigger]) && summaryOpen && (
+          <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
+        )}
         <NextStepContext.Provider value={locked ? null : openNextStep}>
+        <DeleteStepContext.Provider value={locked ? null : deleteStep}>
         <EdgeActionsContext.Provider value={edgeActions}>
         <ReactFlow
           nodes={rfNodes}
@@ -1056,13 +1225,14 @@ function FlowCanvasInner() {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.25, maxZoom: 1, minZoom: 0.6, nodes: openOn }}
+          fitViewOptions={{ padding: fitPadding(0.25), maxZoom: 1, minZoom: 0.6, nodes: openOn }}
           proOptions={{ hideAttribution: true }}
           onNodesChange={handleNodesChange}
           onNodeDragStop={handleNodeDragStop}
-          onNodeClick={handleNodeClick}
-          // A click on empty canvas closes the side panel.
-          onPaneClick={() => { setSelectedNodeKey(null); setSelectedTrigger(null); }}
+          onNodeClick={(event, node) => { setPickedEdgeId(null); handleNodeClick(event, node); }}
+          onEdgeClick={(_event, edge) => setPickedEdgeId(edge.id)}
+          // A click on empty canvas closes the side panel and lets go of a picked line.
+          onPaneClick={() => { setSelectedNodeKey(null); setSelectedTrigger(null); setPickedEdgeId(null); }}
           onConnect={handleConnect}
           onConnectEnd={handleConnectEnd}
           onNodesDelete={handleNodesDelete}
@@ -1085,12 +1255,13 @@ function FlowCanvasInner() {
           // A click on an output opens the next-step menu instead of a click-to-connect mode.
           connectOnClick={false}
         >
-          {/* Dot grid, matching the design's faint canvas backdrop. */}
+          {/* A soft surface with a faint dot grid (studio.css tokens, light and dark). */}
           <Background
             variant={BackgroundVariant.Dots}
-            gap={22}
-            size={1.4}
-            color="var(--border)"
+            gap={24}
+            size={1.5}
+            color="var(--flow-dot)"
+            bgColor="var(--flow-surface)"
           />
           {mapOpen && <MiniMap
             style={{ width: 180, height: 110 }}
@@ -1105,19 +1276,11 @@ function FlowCanvasInner() {
             maskColor="color-mix(in oklch, var(--background) 70%, transparent)"
             maskStrokeColor="var(--primary)"
             maskStrokeWidth={1.5}
-            className="!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm"
+            className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', panelOpen && '!mr-[392px]')}
           />}
-          <Panel position="top-left" className="!top-4 !left-4">
-            <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon-sm" className="bg-card shadow-sm" onClick={() => setLocked(value => !value)} aria-pressed={locked} aria-label={locked ? t('unlockCanvas') : t('lockCanvas')} title={locked ? t('unlockCanvas') : t('lockCanvas')}>
-              {locked ? <Lock className="h-4 w-4 text-primary" /> : <LockOpen className="h-4 w-4" />}
-            </Button>
-            {!panelOpen && <span className="rounded-full border border-border bg-card px-3 py-1 text-[11px] text-muted-foreground shadow-sm">{tc('tapToEdit')}</span>}
-            </div>
-          </Panel>
-          {/* Right-edge tools: add step, arrange, zoom in, zoom out, fit. */}
-          <Panel position="top-right" className="!top-4 !right-4">
-            <div className="flex flex-col items-center gap-2" role="toolbar" aria-orientation="vertical" aria-label={tc('tools')}>
+          {/* Top right: the one primary action, "+ Add step" (left of the step panel when it is open). */}
+          <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
+            <div className="flex flex-col items-center gap-2">
               <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
                 <PopoverTrigger aria-label={tc('addStep')} title={tc('addStep')} disabled={locked} data-testid="add-step-button"
                   className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
@@ -1130,36 +1293,50 @@ function FlowCanvasInner() {
                     onNote={notes.length < CANVAS_NOTE_LIMITS.notes ? addNoteAtCenter : undefined} />
                 </PopoverContent>
               </Popover>
-              <button type="button" className={tools} disabled={locked} onClick={arrange} aria-label={tc('arrange')} title={tc('arrange')}>
-                <LayoutGrid className="size-4" />
-              </button>
-              <button type="button" className={tools} onClick={() => void reactFlow.zoomIn({ duration: 200 })} aria-label={tc('zoomIn')} title={tc('zoomIn')}>
-                <ZoomIn className="size-4" />
-              </button>
-              <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
-                <ZoomOut className="size-4" />
-              </button>
-              <button type="button" className={tools} onClick={() => void reactFlow.fitView({ padding: 0.2, duration: 300 })} aria-label={tc('fit')} title={tc('fit')}>
-                <Maximize className="size-4" />
-              </button>
-              <button type="button" className={cn(tools, mapOpen && 'border-primary text-primary')} onClick={() => setMapOpen((v) => !v)}
-                aria-pressed={mapOpen} aria-label={mapOpen ? tc('hideMap') : tc('showMap')} title={mapOpen ? tc('hideMap') : tc('showMap')}>
-                <MapIcon className="size-4" />
-              </button>
             </div>
           </Panel>
-          <Panel position="bottom-right" className={cn('!right-4', mapOpen ? '!bottom-[136px]' : '!bottom-4')}>
-            <button type="button" className={tools} onClick={() => setHelpOpen(true)} aria-label={tc('help')} title={tc('help')} data-testid="canvas-help">
+          <Panel position="bottom-right" className={cn('!bottom-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
+            <button type="button" className={chip} onClick={() => setHelpOpen(true)} aria-label={tc('help')} title={tc('help')} data-testid="canvas-help">
               <CircleHelp className="size-4" />
             </button>
           </Panel>
         </ReactFlow>
+        {/* One glass toolbar at the bottom centre (Figma, Miro): zoom | fit, tidy up, map, lock. */}
+        <div role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
+          style={{ left: panelOpen ? `calc(50% - ${PANEL_ROOM / 2}px)` : '50%' }}
+          className="absolute bottom-4 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-card/85 p-1 shadow-[0_10px_30px_-12px_rgb(15_23_42/0.35)] backdrop-blur-md transition-[left] duration-200">
+          <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
+            <ZoomOut className="size-4" />
+          </button>
+          <ZoomReadout onReset={() => void reactFlow.zoomTo(1, { duration: 200 })} label={tc('resetZoom')} />
+          <button type="button" className={tools} onClick={() => void reactFlow.zoomIn({ duration: 200 })} aria-label={tc('zoomIn')} title={tc('zoomIn')}>
+            <ZoomIn className="size-4" />
+          </button>
+          <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+          <button type="button" className={tools} onClick={() => void reactFlow.fitView({ padding: fitPadding(0.2), duration: 300 })} aria-label={tc('fit')} title={tc('fit')}>
+            <Maximize className="size-4" />
+          </button>
+          <button type="button" className={tools} disabled={locked} onClick={arrange} aria-label={tc('arrange')} title={tc('arrange')}>
+            <LayoutGrid className="size-4" />
+          </button>
+          <button type="button" className={cn(tools, mapOpen && 'bg-primary-soft text-primary')} onClick={() => setMapOpen((v) => !v)}
+            aria-pressed={mapOpen} aria-label={mapOpen ? tc('hideMap') : tc('showMap')} title={mapOpen ? tc('hideMap') : tc('showMap')}>
+            <MapIcon className="size-4" />
+          </button>
+          <button type="button" className={cn(tools, locked && 'bg-primary-soft text-primary')} onClick={() => setLocked(value => !value)}
+            aria-pressed={locked} aria-label={locked ? t('unlockCanvas') : t('lockCanvas')} title={locked ? t('unlockCanvas') : t('lockCanvas')}>
+            {locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+          </button>
+        </div>
         </EdgeActionsContext.Provider>
+        </DeleteStepContext.Provider>
         </NextStepContext.Provider>
         {!panelOpen && !summaryOpen && (
           <button type="button" onClick={() => setSummaryOpen(true)} aria-label={tc('showDetails')} title={tc('showDetails')}
             data-testid="show-flow-summary"
-            className="border-border bg-card text-muted-foreground hover:text-foreground absolute top-1/2 left-3 z-10 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-colors">
+            className="border-border bg-card text-muted-foreground hover:text-foreground absolute top-1/2 left-3 z-10 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-full border pr-2 pl-3 text-xs font-medium shadow-sm transition-colors">
+            {/* A labelled pill, so its purpose reads without hovering. */}
+            {tc('showDetailsShort')}
             <ChevronRight className="size-4" />
           </button>
         )}
@@ -1172,7 +1349,7 @@ function FlowCanvasInner() {
             t={t}
           />
         )}
-        {builderNodes.length === 0 && <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center p-8 text-center text-sm text-muted-foreground">{t('studioEmpty')}</div>}
+        {/* Empty flow: the "Choose first step" card says it; no second hint at the bottom. */}
       </div>
       </div>
       <TriggerPickerDialog open={pickingTrigger} onOpenChange={setPickingTrigger} offered={triggerTypes} scope={channelScope} onPick={pickTrigger} />
@@ -1188,44 +1365,77 @@ function FlowCanvasInner() {
 // on the LEFT, with a header in the step group's colour.
 // ============================================================
 
-const SIDE_PANEL = 'flex w-[380px] max-w-[85vw] shrink-0 min-h-0 flex-col border-r border-border bg-card';
+/** Room the floating step panel takes from the canvas's right side (its 380px width + 12px inset + a gap). */
+const PANEL_ROOM = 404;
+const SIDE_PANEL = 'soft-fields absolute top-3 right-3 bottom-3 z-20 flex w-[380px] max-w-[calc(100%-1.5rem)] min-h-0 flex-col overflow-hidden rounded-[20px] border border-border/80 bg-card shadow-[0_24px_60px_-20px_rgb(15_23_42/0.35)]';
+
+/** The zoom level as a percentage; a click goes back to 100%. Its own component, so panning re-renders only it. */
+function ZoomReadout({ onReset, label }: { onReset: () => void; label: string }) {
+  const { zoom } = useViewport();
+  return (
+    <button type="button" onClick={onReset} aria-label={label} title={label}
+      className="h-9 min-w-[3.25rem] rounded-full px-2 text-[12px] font-medium tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+      {Math.round(zoom * 100)}%
+    </button>
+  );
+}
 
 /** With nothing selected: the automation's name, channel, status, counts and description. */
 function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => void; steps: number; triggers: number }) {
   const tc = useTranslations('Flows.canvas');
   const th = useTranslations('Flows.header');
-  const { state, setState, channelScope } = useFlowEditor();
+  const { flow, state, setState, channelScope } = useFlowEditor();
   const status = ({ draft: 'draft', active: 'live', paused: 'stopped', archived: 'archived' } as const)[state.status];
-  const fact = (label: string, value: string) => (
-    <div className="rounded-xl border border-border bg-background px-3 py-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm font-medium text-foreground">{value}</dd>
+  const statusTone = { live: 'text-emerald-700 dark:text-emerald-400', stopped: 'text-amber-700 dark:text-amber-300', draft: 'text-muted-foreground', archived: 'text-muted-foreground' }[status];
+  const statusDot = { live: 'bg-emerald-500', stopped: 'bg-amber-500', draft: 'bg-muted-foreground/60', archived: 'bg-muted-foreground/60' }[status];
+  // Three facts as small tiles: the number large, what it counts under it.
+  const stat = (Icon: typeof Zap, tone: string, label: string, value: number) => (
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/70 px-2.5 py-2">
+      <dt className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
+        <Icon aria-hidden className={cn('size-3 shrink-0', tone)} /><span className="truncate">{label}</span>
+      </dt>
+      <dd className="text-lg leading-none font-semibold tabular-nums text-foreground">{value.toLocaleString()}</dd>
     </div>
   );
   return (
-    <aside className={SIDE_PANEL} aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
-      <div className="flex items-start gap-2 border-b border-border px-5 py-4">
+    <aside className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
+      {/* The flow: its channel's mark, its name, and Live / Draft · channel under it. */}
+      <div className="flex items-center gap-3 px-4 pt-3.5 pb-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted [&_[data-channel-glyph]]:size-6">
+          {channelScope !== 'any' ? <ChannelGlyph channel={channelScope} /> : <Zap className="size-5 text-amber-600 dark:text-amber-400" />}
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">{tc('summaryKicker')}</p>
-          <h3 className="mt-0.5 truncate text-lg font-semibold text-foreground">{state.name || th('namePlaceholder')}</h3>
+          <h3 className="truncate text-[15px] font-semibold leading-tight text-foreground" title={state.name || undefined}>{state.name || th('namePlaceholder')}</h3>
+          <dl className="mt-1 flex min-w-0 items-center gap-1.5 text-xs font-medium">
+            <dt className="sr-only">{tc('summaryStatus')}</dt>
+            <dd className={cn('inline-flex shrink-0 items-center gap-1', statusTone)}>
+              <span aria-hidden className={cn('size-1.5 rounded-full', statusDot)} />{th(`status.${status}`)}
+            </dd>
+            <dt className="sr-only">{tc('summaryChannel')}</dt>
+            <dd className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <span aria-hidden className="text-muted-foreground/50">·</span><span className="truncate">{tc(`summaryChannels.${channelScope}`)}</span>
+            </dd>
+          </dl>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label={tc('collapsePanel')} title={tc('collapsePanel')}>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 self-start" onClick={onCollapse} aria-label={tc('collapsePanel')} title={tc('collapsePanel')}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        <dl className="grid grid-cols-2 gap-2">
-          {fact(tc('summaryChannel'), tc(`summaryChannels.${channelScope}`))}
-          {fact(tc('summaryStatus'), th(`status.${status}`))}
-          {fact(tc('summaryTriggers'), String(triggers))}
-          {fact(tc('summarySteps'), String(steps))}
+      <div className="slim-scroll flex min-h-0 flex-col gap-3.5 overflow-y-auto px-4 pb-4">
+        <dl className="grid grid-cols-3 gap-2">
+          {stat(Zap, 'text-amber-600 dark:text-amber-400', tc('summaryTriggers'), triggers)}
+          {stat(ListOrdered, 'text-violet-600 dark:text-violet-400', tc('summarySteps'), steps)}
+          {stat(Activity, 'text-sky-600 dark:text-sky-400', th('runs'), flow.execution_count ?? 0)}
         </dl>
-        <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
           {th('descriptionLabel')}
-          <Textarea value={state.description} rows={4} placeholder={th('descriptionPlaceholder')}
-            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="text-sm" />
+          <Textarea value={state.description} rows={3} placeholder={th('descriptionPlaceholder')}
+            onChange={(e) => setState((s) => ({ ...s, description: e.target.value }))} className="min-h-0 resize-none rounded-xl border-transparent bg-muted! text-[13px] leading-relaxed shadow-none" />
         </label>
-        <p className="text-xs leading-relaxed text-muted-foreground">{tc('summaryHint')}</p>
+        {/* How to work the canvas, quietly at the foot. */}
+        <p className="flex items-start gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+          <MousePointerClick aria-hidden className="mt-px size-3.5 shrink-0" />{tc('summaryHint')}
+        </p>
       </div>
     </aside>
   );
@@ -1304,18 +1514,18 @@ function NodeInspector({
   t: ReturnType<typeof useTranslations>;
 }) {
   if (!node) return null;
-  const g = groupColors(groupOf(node.node_type));
+  const label = t(`nodes.${node.node_type}.label`);
   const hasError = issues.some((i) => i.severity === 'error');
   const outlined = revealed && hasError;
   return (
     <aside className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
-        <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
+        <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2 text-base font-semibold">
-              <span style={{ color: g.text }}>{t(`nodes.${node.node_type}.label`)}</span>
+            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+              <span>{label}</span>
               {isEntry && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-300 uppercase">
+                <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
                   {t('badgeEntry')}
                 </span>
               )}
@@ -1324,18 +1534,31 @@ function NodeInspector({
               {t(`nodes.${node.node_type}.blurb`)}
             </p>
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
+          {/* One menu for the step's tools, as in the Simple builder. */}
+          {((!isEntry && onSetEntry && !readOnly) || onDelete) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={t('basic.stepTools', { step: label })} title={t('basic.stepTools', { step: label })}
+                className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+                <Ellipsis className="h-4 w-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                {!isEntry && onSetEntry && !readOnly && <DropdownMenuItem onClick={onSetEntry}><Flag className="h-3.5 w-3.5" />{t('setAsEntry')}</DropdownMenuItem>}
+                {!isEntry && onSetEntry && !readOnly && onDelete && <DropdownMenuSeparator />}
+                {onDelete && <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" />{t('deleteNode')}</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-          <code className="text-[10px] text-muted-foreground">{node.node_key}</code>
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
-          {issues.length > 0 && (
-            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
-              hasError ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
-              {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+          {issues.some((i) => !shownInPlace(i)) && (
+            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+              hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
+              {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
@@ -1351,26 +1574,6 @@ function NodeInspector({
           </fieldset>
         </div>
 
-        <div className="border-border flex items-center justify-between gap-1 border-t px-3 py-3">
-          {!isEntry && !readOnly && onSetEntry ? (
-            <Button variant="ghost" size="sm" onClick={onSetEntry}>
-              {t('setAsEntry')}
-            </Button>
-          ) : (
-            <span />
-          )}
-          {onDelete && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onDelete}
-              className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {t('deleteNode')}
-            </Button>
-          )}
-        </div>
     </aside>
   );
 }
@@ -1405,10 +1608,10 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
     <aside className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
-      <div className="border-border flex items-center gap-3 border-b px-4 py-4" style={{ background: g.soft }}>
-        <span className="flex size-9 items-center justify-center rounded-lg bg-card" style={{ color: g.solid }}><Zap className="size-[18px]" /></span>
+      <div className="border-border flex items-center gap-3 border-b px-4 py-4">
+        <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: g.text }}>{index === 0 ? tm('primary') : tm('when')}</h3>
+          <h3 className="text-[11px] font-semibold text-muted-foreground">{index === 0 ? tm('primary') : tm('when')}</h3>
           <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
@@ -1419,15 +1622,15 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
               <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
-              <SelectContent>
-                <TriggerTypeOptions offered={triggerTypes} scope={channelScope} />
+              <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
+                <TriggerTypeOptions offered={triggerTypes} scope={channelScope} value={trigger.trigger_type} />
               </SelectContent>
             </Select>
           </div>
         )}
         {index === 0 && issues.length > 0 && (
-          <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-lg border p-1.5',
-            issues.some((i) => i.severity === 'error') ? 'border-red-500/40 bg-red-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+          <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+            issues.some((i) => i.severity === 'error') ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
             {issues.map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
           </div>
         )}
@@ -1488,7 +1691,7 @@ function DropStepPicker({ x, y, onPick, onClose, t }: {
         style={{ left: x, top: y, width: PICKER_WIDTH, maxHeight: PICKER_HEIGHT }}
         className="border-border bg-card absolute z-20 flex flex-col overflow-hidden rounded-xl border shadow-[0_14px_36px_-12px_rgba(0,0,0,0.45)]"
       >
-        <p className="text-muted-foreground px-3 pt-2 text-[11px] font-semibold uppercase tracking-wider">{t('addStepHere')}</p>
+        <p className="text-muted-foreground px-3 pt-2 text-[11px] font-semibold">{t('addStepHere')}</p>
         <AddStepList nodeTypes={nodeTypes} caps={caps} channel={channelScope} onPick={onPick} />
       </div>
     </>
