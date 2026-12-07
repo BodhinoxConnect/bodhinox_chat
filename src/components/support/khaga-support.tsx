@@ -18,7 +18,7 @@
 // names its element only by its control name (aria-label, title, button, link or heading text),
 // never by other page text, so customer content stays out of support messages.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
@@ -33,6 +33,8 @@ import { setSupport, useSupport } from "./support-store";
 import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
 import { KhagaSun3D } from "./khaga-sun-3d";
+import { flyHome, flyIn, prefersReducedMotion } from "./khaga-flight";
+import { useKhagaReactions } from "./khaga-reactions";
 import {
   MAX_ANNOTATIONS, buildReport, describeElement, findElement, loadAnnotations, saveAnnotations, selectorFor, storageKey,
   toSupportAnnotations, type Annotation,
@@ -47,9 +49,10 @@ const POLL_MS = 8_000;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-/** Khaga, the small 3D orb in the bottom-right corner: his size, his corner gap, the gap up to the panel,
- *  and how long his flight home takes (studio.css khaga-fly-home). */
-const ORB = { size: 64, inset: 24, gap: 12, outMs: 380 };
+/** Khaga, the small 3D orb in the bottom-right corner: his size, his corner gap and the gap up to the panel. */
+const ORB = { size: 64, inset: 24, gap: 12 };
+/** The panel shrinks back into Khaga this fast on close (studio.css .khaga-panel-leave); he leaves as it ends. */
+const PANEL_LEAVE_MS = 180;
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -147,18 +150,40 @@ export function KhagaSupport() {
   }, [open]);
   // Khaga flies out of the Support button each time the panel opens ("in") and back home ("out", then
   // gone) when it closes.
+  // His flights are worked out in khaga-flight.ts; with reduced motion he simply appears and goes.
   const [robot, setRobot] = useState<"in" | "out" | null>(null);
+  // While he lands, the panel's rows come in one after another (studio.css .khaga-panel-intro).
+  const [intro, setIntro] = useState(false);
   const [robotFor, setRobotFor] = useState(open);
   if (robotFor !== open) {
     setRobotFor(open);
-    setRobot(open ? "in" : robot ? "out" : null);
+    setRobot(open ? "in" : robot && !prefersReducedMotion() ? "out" : null);
+    setIntro(open);
   }
   useEffect(() => {
-    if (robot !== "out") return;
-    // Gone when his flight home ends (onAnimationEnd below); this only backs that up.
-    const id = window.setTimeout(() => setRobot(null), ORB.outMs + 250);
+    if (!intro) return;
+    const id = window.setTimeout(() => setIntro(false), 1400);
     return () => window.clearTimeout(id);
-  }, [robot]);
+  }, [intro]);
+  const orbRef = useRef<HTMLButtonElement>(null);
+  // In his corner he follows the pointer: looks, leans, tilts, spins up and hops (khaga-reactions.ts).
+  useKhagaReactions(orbRef, robot === "in" && anchor !== null);
+  const fx = anchor?.fx;
+  const fy = anchor?.fy;
+  useLayoutEffect(() => {
+    const el = orbRef.current;
+    if (!el || fx === undefined || fy === undefined || robot === null) return;
+    if (robot === "in") {
+      const flight = flyIn(el, { fx, fy });
+      return () => flight?.cancel();
+    }
+    // Home once the panel has shrunk back into him; gone when he gets there.
+    const flight = flyHome(el, { fx, fy }, PANEL_LEAVE_MS - 60);
+    const done = () => setRobot((r) => (r === "out" ? null : r));
+    if (flight) flight.onfinish = done;
+    const backup = window.setTimeout(done, (flight ? 1200 : 0));
+    return () => { window.clearTimeout(backup); if (flight) { flight.onfinish = null; flight.cancel(); } };
+  }, [robot, fx, fy]);
   // Desktop only: on a phone the panel fills the screen.
   const showRobot = robot !== null && anchor !== null;
 
@@ -185,10 +210,13 @@ export function KhagaSupport() {
 
   return (
     <>
-      {open && (
+      {(open || (robot === "out" && anchor)) && (
         <div
           ref={panelRef}
           {...{ [OWN]: "" }}
+          // Closing on desktop: it stays a moment to shrink back into Khaga, out of reach.
+          inert={!open || undefined}
+          aria-hidden={!open || undefined}
           role="dialog"
           style={anchor ? { right: anchor.right, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
@@ -199,7 +227,7 @@ export function KhagaSupport() {
             // Full screen on phones; on desktop a compact card just above Khaga in the bottom-right corner,
             // popping out of him once he lands (studio.css .khaga-panel-pop).
             "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(520px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
-            "khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none",
+            open ? cn("khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none", intro && "khaga-panel-intro") : "khaga-panel-leave",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
@@ -250,24 +278,21 @@ export function KhagaSupport() {
       )}
 
       {showRobot && anchor && createPortal(
-        // Khaga, the small 3D orb (khaga-sun-3d.tsx, studio.css .khaga-orb-fly): he flies from the Support
-        // button to the bottom-right corner, floats and blinks there (eyes a chevron: "close"), and flies
-        // back home when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
+        // Khaga, the small 3D orb (khaga-sun-3d.tsx): he flies from the Support button to the bottom-right
+        // corner (khaga-flight.ts), floats and blinks there (eyes a chevron: "close"), and flies back home
+        // when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
         <button
+          ref={orbRef}
           type="button"
           {...{ [OWN]: "" }}
           data-testid="khaga-robot"
           data-state={robot}
           onClick={close}
           onContextMenu={(e) => { e.preventDefault(); close(); }}
-          onAnimationEnd={(e) => { if (e.target === e.currentTarget && robot === "out") setRobot(null); }}
           aria-label={t("close")}
           title={t("close")}
           tabIndex={robot === "in" ? 0 : -1}
-          style={{
-            right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size,
-            ["--khaga-fx" as string]: `${anchor.fx}px`, ["--khaga-fy" as string]: `${anchor.fy}px`,
-          }}
+          style={{ right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size }}
           className={cn("khaga-orb-fly khaga-orb-dock fixed z-50 hidden rounded-full select-none lg:block", FOCUS)}
         >
           <span aria-hidden="true" className="khaga-orb pointer-events-none relative block size-full">
