@@ -1,6 +1,6 @@
 # Khaga Support: customer ticketing plan
 
-Status: plan for owner approval (2026-12-07). Nothing is built yet.
+Status: approved by the owner 2026-12-07 with all recommended answers (§11) and the additions in §12. Build in progress.
 
 Repos:
 - **Chat**: `UDAY368/bodhinox_chat`. Paths are on `origin/main` c315ceda unless marked P2 (`origin/V1_UI_Change_P2`, read-only).
@@ -302,3 +302,71 @@ Rollback: `KHAGA_SUPPORT_ENABLED=false` hides the Support row; the link switches
 12. **Name shown to customers:** "Asha · Bodhinox Support" (first name only). *Recommended: yes.*
 13. **Agent grant** separate from SOP admin. *Recommended: yes.*
 14. **Owner decision 4:** server-side drafts per member. *Recommended: confirm.*
+
+## 12. Owner additions (2026-12-07): admin module, assignment, team page, customer status
+
+Owner approved every recommended answer in §11 (Q1–Q14) on 2026-12-07 and asked for the following, all R1.
+
+### 12.1 Who is who in the SOP app
+
+| Role | Where they work | Can do |
+|---|---|---|
+| Support admin (`cs_agents.role = admin`, also leads) | **Admin page** `/admin` → new **Customer tickets** module | See every customer ticket and the stats; assign, reassign, change priority and queue; manage agents, macros, SLA |
+| Support team member (`cs_agents.role = agent`) | **Team page** → new **Customer tickets** page (`/support`), separate from the internal testing pages and tickets | Work tickets assigned to them; reply, add internal notes, set pending, on hold or solved; reassign one of their tickets to another member |
+
+SOP users without a `cs_agents` row see neither page. Internal testing tickets (BUG-/FEAT-) stay where they are and never mix with customer tickets (CS-).
+
+### 12.2 Admin page: Customer tickets module
+
+- **Own entry** in the admin sidebar, next to the existing modules, with a badge for new unassigned tickets.
+- **Stats strip** (live, 15 s refresh): New (unassigned), Open, Pending on customer, On hold, Breaching SLA, Solved today, median first response (7 days), CSAT % (30 days), and a per-member row: open tickets, breaching, solved this week.
+- **Ticket table** with saved views: Unassigned, All open, Breaching, Pending, Solved, By member. Filters: status, priority, queue, assignee, workspace, tag, date. Search by key, requester email or text. Columns: key, subject, workspace, requester, priority, status, assignee, SLA chip, last update.
+- **Ticket page** (shared with the team page): conversation with annotation and file cards, context panel, timeline of every event (created, assigned, reassigned with reason, status, notes, views).
+
+### 12.3 How the admin assigns a ticket
+
+1. A new ticket from Khaga Support arrives as **New, unassigned** in the queue picked by its topic; the admin's Customer tickets badge and the Unassigned view count go up.
+2. The admin assigns it in one of three places:
+   - the **Assign** button on a row in the Unassigned view: a picker lists active members with their current open count, breaching count and an "away" tag, so the admin can balance load;
+   - **bulk assign**: tick several rows → Assign to → member;
+   - the **Assignee** field on the ticket page.
+3. Assigning sets `assignee_id`, moves the ticket from New to **Open**, writes a `cs_events` row (`assign`, from → to, by whom), checks `version` (a stale page gets 409 "updated by X, reload"), and:
+   - puts the ticket in the member's **My tickets** with an "Assigned to you" badge and tab-title count on the team page;
+   - queues the `ticket.assigned` link event so the customer is told (12.5).
+4. Optional later (R2): auto-assign round robin per queue, skipping away members.
+
+### 12.4 Team page: Customer tickets
+
+- **Views:** My tickets (default), Unassigned in my queues (members may self-assign; R1 on), Solved by me.
+- **Work a ticket:** public reply or internal note (composer tabs), macros, tags, priority suggestion, statuses **Pending** (waiting on the customer), **On hold**, **Solved**.
+- **Reassign:** a member can hand one of their tickets to another active member: pick the member, enter a **required reason** (internal, never sent to the customer). This writes a `reassign` event with the reason, notifies the new member, tells the admin view, and sends `ticket.assigned` to the customer with the new first name. Admins and leads can reassign any ticket.
+- **Solve:** marking Solved records `solved_at`, shows the result on the admin page immediately (status, who solved it, time to resolve), and sends `ticket.status` + `csat.requested` to the customer.
+
+### 12.5 What the customer sees (Khaga Support thread + notifications)
+
+Each step adds a **status message** in the customer's Khaga Support thread, updates the ticket chip in the thread header (`CS-0042 · In queue / Assigned / Waiting on you / Resolved`), and creates an **in-app notification** for the requester through the existing notifications (`src/lib/notifications/emit.ts`, unread badge via `use-unread-notifications`):
+
+| Event | Thread message | Notification |
+|---|---|---|
+| `ticket.created` acknowledged by SOP | "We've received your request. Ticket CS-0042 is in the queue." | "Ticket CS-0042 is in the queue" |
+| `ticket.assigned` | "Asha from Bodhinox Support is handling your ticket." (reassign: "Ravi from Bodhinox Support is now handling your ticket.") | "Asha is handling CS-0042" |
+| `staff.message.created` | the reply | "New reply on CS-0042" |
+| `ticket.status` pending | "We're waiting for your reply." | "CS-0042 needs your reply" |
+| `ticket.status` solved + `csat.requested` | "Your ticket was resolved." + rating card | "CS-0042 resolved" |
+| `ticket.status` closed | "This ticket is closed. Reply to open a follow-up." | – |
+
+Status messages are `kind = system` rows written by the inbound link definers in the same transaction as the projection update, so a repeated event adds nothing. Notifications go only to the requester (never to teammates who can read the thread), carry no message text, and link to the Support panel. Owners and admins reading a teammate's thread see the same status messages.
+
+### 12.6 Contract and data-model deltas
+
+- New SOP → chat event `ticket.assigned` `{agent_ref, display_name}` (first name shown; reason never sent). `ticket.created` gets an acknowledgement event `ticket.queued` `{ticket_key, queue}` from SOP, which sets `ticket_key` in chat.
+- SOP: `cs_events.kind` adds `reassign` (with `detail.reason`); `cs_agents` adds `away bool`; an `cs_agent_queues(user_id, queue_id)` table for "my queues"; a per-user `cs_seen` marker for badges.
+- Chat: `support_messages.kind` adds `system`; `support_conversations` adds `assignee_name`; notification type `support.update` added to the notifications emitter and its preferences.
+- PR mapping: SOP admin module and team page are in **S3** (split S3a admin module + stats, S3b team page, which can run in parallel after S2); assignment and reassign APIs in **S2**; customer status messages and notifications in **C3** (link receive) and **C2** (thread chip and status rendering).
+
+### 12.7 Tests added
+
+- Assign and reassign: only admins/leads assign any ticket; a member reassigns only their own; reason required; `version` conflict returns 409; the events and the outbound `ticket.assigned` commit together.
+- Separation: the team page and admin module never show internal tickets, and the internal pages never show CS tickets.
+- Customer side: each inbound event writes exactly one system message and one notification (idempotent on `event_id`); only the requester is notified; notifications carry no message text; the thread chip matches `ticket_status`.
+- E2E: ticket created → admin assigns → customer sees "Asha is handling" and a notification → member reassigns → customer sees the new name → solved → admin page shows Solved → customer sees Resolved and rates it.
