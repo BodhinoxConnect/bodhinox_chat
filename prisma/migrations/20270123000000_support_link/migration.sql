@@ -25,8 +25,27 @@
 -- crm_platform_support_link_health, EXECUTE for bodhinox_platform only.
 --
 -- Additive: new functions and two triggers on support_link_outbox (a table with no traffic until this
--- release).
+-- release), and one support_messages check loosened so an assignment status line can carry the staff
+-- member's first name (staff_name) for the Support panel (validated in 20270123000100_support_link_validate).
 SET LOCAL lock_timeout = '5s';
+
+-- A system line may carry staff_name (ticket_assigned / ticket_reassigned: "<name> is handling your
+-- ticket", translated in the panel from system_event + staff_name). staff_email stays staff-only.
+-- These two replace C1's CHECK (author = 'staff' OR (staff_name IS NULL AND staff_email IS NULL)),
+-- which every existing row satisfies, so they validate trivially. support_messages has no traffic yet
+-- (Khaga Support is behind KHAGA_SUPPORT_ENABLED).
+ALTER TABLE support_messages ADD CONSTRAINT support_messages_staff_name_author_check
+  CHECK (author IN ('staff', 'system') OR staff_name IS NULL) NOT VALID;
+ALTER TABLE support_messages ADD CONSTRAINT support_messages_staff_email_author_check
+  CHECK (author = 'staff' OR staff_email IS NULL) NOT VALID;
+-- Drops C1's stricter staff_name/staff_email check (found by its definition), replaced by the two above.
+DO $$
+DECLARE c text;
+BEGIN
+  SELECT conname INTO c FROM pg_constraint WHERE conrelid = 'support_messages'::regclass AND contype = 'c'
+    AND pg_get_constraintdef(oid) = 'CHECK (((author = ''staff''::text) OR ((staff_name IS NULL) AND (staff_email IS NULL))))';
+  IF c IS NOT NULL THEN EXECUTE format('ALTER TABLE support_messages DROP CONSTRAINT %I', c); END IF; -- additive-exception: C1's stricter check, replaced by the two above
+END $$;
 
 CREATE FUNCTION support_link_outbox_number() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
@@ -184,8 +203,10 @@ BEGIN
   END IF;
 
   IF v_event IS NOT NULL THEN
-    INSERT INTO support_messages(account_id, conversation_id, author, system_event, body)
-      VALUES (p_account, p_conversation, 'system', v_event, v_body);
+    -- Assignment lines carry the staff member's first name for the panel's translated line.
+    INSERT INTO support_messages(account_id, conversation_id, author, system_event, staff_name, body)
+      VALUES (p_account, p_conversation, 'system', v_event,
+        CASE WHEN v_event IN ('ticket_assigned', 'ticket_reassigned') THEN v_name END, v_body);
     UPDATE support_conversations SET last_author = 'system', last_message_at = now()
       WHERE account_id = p_account AND id = p_conversation;
   END IF;

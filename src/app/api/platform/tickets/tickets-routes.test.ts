@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
   mfa: { factor: true, mfa_verified_at: new Date() as Date | null },
   staffRole: null as string | null,
   badOrigin: false,
-  tickets: { load: vi.fn(), retry: vi.fn(async (_email: string, _id: string) => undefined) },
+  tickets: { load: vi.fn(), retry: vi.fn<(email: string, id: string) => Promise<void>>(async () => undefined) },
 }));
 
 vi.mock('@/lib/auth/session', () => ({

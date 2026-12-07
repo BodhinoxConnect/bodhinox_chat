@@ -223,6 +223,15 @@ describe.skipIf(!databases)('support link on PostgreSQL', { timeout: 120_000 }, 
     const lines = (await pool().query("SELECT system_event FROM support_messages WHERE conversation_id=$1 AND author='system' ORDER BY created_at, id",
       [thread])).rows.map((r) => r.system_event);
     expect(lines).toEqual(['ticket_queued', 'ticket_assigned', 'ticket_pending', 'ticket_solved']);
+    // The assignment line carries the first name (the panel translates it); no other line does, and no email.
+    const named = (await pool().query("SELECT system_event, staff_name, staff_email FROM support_messages WHERE conversation_id=$1 AND author='system' AND staff_name IS NOT NULL",
+      [thread])).rows;
+    expect(named).toEqual([{ system_event: 'ticket_assigned', staff_name: 'Asha', staff_email: null }]);
+    const shown = await member(a, 'agent', 'GET', `/api/support/conversations/${thread}`);
+    expect((shown.json.messages as { systemEvent: string | null; staffName: string | null }[]).find((m) => m.systemEvent === 'ticket_assigned'))
+      .toMatchObject({ staffName: 'Asha' });
+    await expect(pool().query("INSERT INTO support_messages(account_id,conversation_id,author,system_event,staff_email,body) VALUES($1,$2,'system','x_y','a@b.test','x')",
+      [a.accountId, thread])).rejects.toMatchObject({ code: '23514' });
     expect((await pool().query("SELECT count(*)::int AS n FROM support_messages WHERE id=$1 AND author='staff'", [staffMessage])).rows[0].n).toBe(1);
 
     const notes = (await pool().query('SELECT user_id::text, title, body, link FROM notifications WHERE account_id=$1 AND type=$2 ORDER BY created_at',

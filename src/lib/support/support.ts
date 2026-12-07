@@ -73,7 +73,7 @@ export interface SupportMessageView {
   author: SupportAuthor;
   body: string;
   notice: KhagaNotice | null;
-  /** Staff only: the first name shown as "Asha · Bodhinox Support". */
+  /** Staff replies: the first name shown as "Asha · Bodhinox Support"; assignment system lines: who took the ticket. */
   staffName: string | null;
   /** System status lines only: the event the messenger translates (e.g. ticket_queued). */
   systemEvent: string | null;
@@ -192,7 +192,7 @@ export const toAttachmentView = (r: AttachmentRow): SupportAttachmentView => ({
 
 function toMessage(r: MessageRow, files: (AttachmentRow & { message_id: string })[]): SupportMessageView {
   return {
-    id: r.id, author: r.author, body: r.body, notice: r.notice, staffName: r.author === 'staff' ? r.staff_name : null,
+    id: r.id, author: r.author, body: r.body, notice: r.notice, staffName: r.author === 'staff' || r.author === 'system' ? r.staff_name : null,
     systemEvent: r.system_event,
     annotations: Array.isArray(r.annotations) ? (r.annotations as SupportAnnotation[]) : null,
     attachments: files.filter((f) => f.message_id === r.id).map(toAttachmentView),
