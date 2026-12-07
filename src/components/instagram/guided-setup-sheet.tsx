@@ -7,7 +7,8 @@
 // Creating flows needs an agent or above (the server enforces it too).
 //
 // The sheet is the widest side sheet (2xl): the form on the left and a live phone preview on the right
-// with Post, Comments and DM tabs (the tab follows the field being edited), stacked on phones. Message
+// whose Post, Comments and DM tabs sit in the sheet's top bar (the tab follows the field being edited),
+// so the phone gets the side's full height; stacked on phones. Message
 // fields count down Instagram's 1,000-byte limit. The comment setups choose which posts, which words and
 // up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link.
 
@@ -223,11 +224,15 @@ export function GuidedSetupSheet({ request, onClose }: {
               void finishWizard();
             }}
           >
-            <SheetHeader className="border-b border-border/50 pr-12">
-              <SheetTitle>{t(`${active.key}.title`)}</SheetTitle>
-              <SheetDescription>{editing ? t('editNote', { name: editing.name }) : t(`${active.key}.description`)}</SheetDescription>
+            <SheetHeader className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/50 pr-12">
+              <div className="flex min-w-0 flex-col gap-1">
+                <SheetTitle>{t(`${active.key}.title`)}</SheetTitle>
+                <SheetDescription>{editing ? t('editNote', { name: editing.name }) : t(`${active.key}.description`)}</SheetDescription>
+              </div>
+              {/* Beside the form (1024px and wider) the preview's tabs live up here, so the phone gets all the height. */}
+              <div className="hidden lg:block"><WizardPreviewTabs wizard={active.id} tab={previewTab} onTab={setPreviewTab} /></div>
             </SheetHeader>
-            <div data-wizard-scroll className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div data-wizard-scroll className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0" onFocusCapture={(event) => {
                 const name = (event.target as HTMLElement).closest<HTMLElement>('[data-field]')?.dataset.field;
                 if (name) setPreviewTab(FIELD_TAB[name] ?? 'dm');
@@ -558,7 +563,7 @@ const Avatar = ({ size = 'size-6' }: { size?: string }) => <span className={cn('
 const WIZARD_PHONE_W = 304;
 const WIZARD_PHONE_H = 632;
 
-/** The phone's scale beside the form: the scrolling area's height, less its padding and the tabs above the phone. */
+/** The phone's scale beside the form: the scrolling area's height less its padding, up to a little over life size. */
 function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {
   const [scale, setScale] = useState(1);
   useEffect(() => {
@@ -568,9 +573,8 @@ function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {
     const wide = window.matchMedia('(min-width: 1024px)');
     const update = () => {
       const style = getComputedStyle(area);
-      const tabs = aside.childElementCount > 1 ? (aside.firstElementChild as HTMLElement).offsetHeight + 8 : 0;
-      const room = area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - tabs;
-      setScale(wide.matches ? Math.max(0.5, Math.min(1, room / WIZARD_PHONE_H)) : 1);
+      const room = area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      setScale(wide.matches ? Math.max(0.5, Math.min(1.15, room / WIZARD_PHONE_H)) : 1);
     };
     update();
     const observer = new ResizeObserver(update);
@@ -579,6 +583,20 @@ function useWizardPhoneScale(ref: RefObject<HTMLElement | null>): number {
     return () => { observer.disconnect(); wide.removeEventListener('change', update); };
   }, [ref]);
   return scale;
+}
+
+/** The preview's tabs: Post, Comments and DM for the comment setups; the story setup has only the DM. */
+const previewTabsFor = (wizard: Wizard): PreviewTab[] => (wizard === 'story_leads' ? ['dm'] : ['post', 'comments', 'dm']);
+
+/** The preview's Post / Comments / DM tabs, in the sheet's top bar (nothing when there is only one). */
+function WizardPreviewTabs({ wizard, tab, onTab }: { wizard: Wizard; tab: PreviewTab; onTab: (tab: PreviewTab) => void }) {
+  const t = useTranslations('Instagram.quickAutomations.preview');
+  const tabs = previewTabsFor(wizard);
+  if (tabs.length < 2) return null;
+  return (
+    <SegmentedControl aria-label={t('title')} size="sm" value={tab} onValueChange={onTab}
+      options={tabs.map((name) => ({ value: name, label: t(name) }))} />
+  );
 }
 
 function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTab }: {
@@ -595,7 +613,6 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
   const v = (name: string) => values[name] ?? '';
   const words = choices.words === 'specific' ? keywordList(v('keywords')) : [];
   const comment = (wizard === 'story_leads' ? keywordList(v('keywords'))[0] : words[0]) ?? t('anyWord');
-  const tabs: PreviewTab[] = wizard === 'story_leads' ? ['dm'] : ['post', 'comments', 'dm'];
   const chosen = choices.postScope === 'specific' ? posts.find((p) => choices.mediaIds.includes(p.id)) : undefined;
   const replies = choices.replyOn ? choices.replies.map((r) => r.trim()).filter(Boolean) : [];
 
@@ -711,13 +728,11 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
 
   return (
     <aside ref={asideRef} aria-label={t('title')} className="space-y-2">
-      {tabs.length > 1 && (
-        <SegmentedControl aria-label={t('title')} size="sm" value={tab} onValueChange={onTab}
-          options={tabs.map((name) => ({ value: name, label: t(name) }))} />
-      )}
-      {/* Beside the form (1024px and wider) the phone shrinks to the window's height, so all of it shows from the top. */}
-      <div className="mx-auto" style={scale < 1 ? { width: WIZARD_PHONE_W * scale, height: WIZARD_PHONE_H * scale } : undefined}>
-      <div style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: WIZARD_PHONE_W } : undefined}>
+      {/* Stacked under the form on narrower screens, the tabs stay right above the phone. */}
+      <div className="lg:hidden"><WizardPreviewTabs wizard={wizard} tab={tab} onTab={onTab} /></div>
+      {/* Beside the form (1024px and wider) the phone is sized to the window's height, so all of it shows from the top. */}
+      <div className="mx-auto" style={scale !== 1 ? { width: WIZARD_PHONE_W * scale, height: WIZARD_PHONE_H * scale } : undefined}>
+      <div style={scale !== 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: WIZARD_PHONE_W } : undefined}>
       <AndroidPhone label={t(tab)} header={header} footer={footer}>
         <div role="group" aria-label={t(tab)}>{body}</div>
       </AndroidPhone>
