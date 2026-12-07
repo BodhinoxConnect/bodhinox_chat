@@ -260,14 +260,43 @@ It sets the demo account's currency to INR and inserts a fake "connected" WhatsA
 
 ## Progress
 
-| Phase | Module | Branch | PR | Migration | Tests | Merged |
+Merged = merge commit on main, 2026-12-07. Backend and UI went in as separate PRs for Inbox and Contacts.
+
+| Phase | Module | Branch | PR | Migration | Tests added | Merged |
 |---|---|---|---|---|---|---|
-| P1 | Gap report | docs/v1-p1-gap-report | (this PR) | – | – | |
-| P1 | Shell and UI kit | feat/v1-p1-shell-ui-kit | | – | | |
-| P1 | Inbox | feat/v1-p1-inbox | | delivery times, conversation_pins, member away flag | | |
-| P1 | Contacts | feat/v1-p1-contacts | | member column preference | | |
-| P1 | Home | feat/v1-p1-home | | – | | |
-| P1 | Campaigns/Templates | feat/v1-p1-campaigns-templates | | – | | |
-| P1 | Ads/Commerce | feat/v1-p1-ads-commerce | | – | | |
-| P1 | Settings/AI | feat/v1-p1-settings-ai | | – | | |
-| P1 | Demo data | feat/v1-p1-demo-data | | – | | |
+| P1 | Gap report | docs/v1-p1-gap-report | #136 | – | – | 62ca48d 2026-12-07 |
+| P1 | Shell and UI kit + Away switch | feat/v1-p1-shell-ui-kit | #137 | 20270119000000_member_presence_manual_away | account-menu, notification-meta, design-kit, title-tooltips, presence-manual, presence route, presence-away.integration, auth.spec; shell/header/sidebar + e2e updated | cbabf30 2026-12-07 |
+| P1 | Inbox backend | feat/v1-p1-inbox-backend | #140 | 20270120000000_message_delivery_times, 20270120000100_conversation_pins | pins.integration, ingest.integration (delivery times), conversations, contracts; inbox-organisation + cross-tenant updated (label delete admin-only) | 1e1999f 2026-12-07 |
+| P1 | Inbox UI | feat/v1-p1-inbox | #143 | – | pinned-chats, lead-stage-section, assessment-store, short-ago, presence-away.integration (auto-assign), lead-stage.integration (R6); consent/inbox-layout/inbox-premium e2e updated | d8ba6db 2026-12-07 |
+| P1 | Contacts backend (columns) | feat/v1-p1-contacts-backend | #138 | 20270121000000_member_preferences_contacts_columns | contacts-columns route, column-ids, contacts-columns-routes.integration; cross-tenant updated | 0abd632 2026-12-07 |
+| P1 | Contacts UI (Lists/Tags, columns, lead form) | feat/v1-p1-contacts-ui | #146 | – | contact-columns, filter-segment, lists-tab, deal-form, contacts-v1.spec; sections/page-search/contacts-layout updated | 3b0c14c 2026-12-07 |
+| P1 | Home | feat/v1-p1-home | #144 | – | home-checklist, metric-card, whatsapp-health-strip; onboarding-checklist/operations-panel updated | 6568ac5 2026-12-07 |
+| P1 | Campaigns/Templates | feat/v1-p1-campaigns-templates | #142 | – | campaign-funnel, new-broadcast-menu, template-selectable, wizard-preview, template-studio-helpers, template-library; campaign-schedule.spec updated | ed209ca 2026-12-07 |
+| P1 | Ads/Forms/Commerce | feat/v1-p1-ads-forms-commerce | #145 | – | ads-setup-checklist, lead-forms-panel, product-message-preview; ads-ui + ads.spec updated | 1dc2d9f 2026-12-07 |
+| P1 | Settings/Khaga AI | feat/v1-p1-settings-ai | #147 | – | automation-redirects, consent-keywords-card, settings-grid, settings-row; ai-activity/ai-views/settings-index updated | c315ced 2026-12-07 |
+| P1 | Demo data | feat/v1-p1-demo-data | #139 | – | – (local-only script) | 69966a1 2026-12-07 |
+| P1 | Close-out | chore/v1-p1-closeout | this PR | – | settings-index anchor check covers the away-message group | |
+
+## Follow-ups after P1
+
+Found while closing P1 (demo workspace seeded locally and every P1 screen opened; none of these block P1):
+
+- **Local-only test failures.** `platform/ai-usage.integration.test.ts` and
+  `commerce/catalogue/meta-sync-job.integration.test.ts` fail only in a full local `test:all:local`
+  run (order-dependent; green alone and in CI).
+- **Forms tab has no e2e.** The e2e suite runs with Meta ads off, so the Ads › Forms tab is covered
+  by `lead-forms-panel.test.tsx` only. Add a spec once e2e can run a project with ads on.
+- **Money grouping differs between screens.** With INR, Home "Open leads value" and the pipeline lead
+  cards group as `₹2,738,000` / `₹310,000`, while the Pipelines header shows `₹27,38,000`. Pick one
+  formatter (en-IN grouping for INR) for all lead totals.
+- **Settings › WhatsApp duplicate React key.** `IceBreakersCard` and `FormsEncryptionCard` in
+  `whatsapp-config.tsx` are siblings with the same `key={config.id}` (dev console warning; on main since
+  2026-11-21, not from P1). Prefix the keys.
+- **Khaga AI page title.** The sidebar says "Khaga AI" but the `/agents` page heading is still "AI"
+  (`AiStudio.title`, same as the P1 reference). Decide whether D5 covers the heading.
+- **Pipeline analytics casing.** "Total Leads" and "Avg Lead Size" keep title case like the other
+  analytics tiles; the lead form buttons are now sentence case. Align if the analytics tiles move to
+  sentence case.
+- **Local `next dev` login flake.** On a fresh `.next`, `/login` can reload in a loop while Turbopack
+  rewrites its manifests, so a scripted sign-in times out; a rerun signs in. Same family as the known
+  first-compile flake.
