@@ -90,10 +90,10 @@ function useNotes(enabled: boolean) {
     return () => { live = false; };
   }, [enabled]);
 
-  const add = useCallback((draft: Omit<SupportDraftView, "id" | "screenshotId" | "createdAt">, shot: Screenshot | null) => {
+  const add = useCallback((draft: Omit<SupportDraftView, "id" | "screenshotId" | "createdAt" | "updatedAt">, shot: Screenshot | null) => {
     const id = `local-${crypto.randomUUID()}`;
     const preview = shot ? URL.createObjectURL(shot.blob) : undefined;
-    setNotes((prev) => [...prev, { ...draft, id, screenshotId: null, createdAt: new Date().toISOString(), pending: true, preview }]);
+    setNotes((prev) => [...prev, { ...draft, id, screenshotId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), pending: true, preview }]);
     let screenshotId: string | null = null;
     (async () => {
       if (shot) {
@@ -969,7 +969,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
   notes: Note[];
   numberOf: (id: string) => number;
   full: boolean;
-  onAdd: (draft: Omit<SupportDraftView, "id" | "screenshotId" | "createdAt">, shot: Screenshot | null) => void;
+  onAdd: (draft: Omit<SupportDraftView, "id" | "screenshotId" | "createdAt" | "updatedAt">, shot: Screenshot | null) => void;
   onRemove: (id: string) => void;
   onDone: () => void;
 }) {

@@ -1,73 +1,19 @@
 "use client";
 
 // The messenger's calls to /api/support/*: same-origin authFetch (session refresh, CSRF header on
-// writes). The views mirror src/lib/support/support.ts (plan §6.2, §8, §12.5); files are read back
+// writes). The views are the server's (src/lib/support/support.ts, drafts.ts); files are read back
 // through the session-checked attachment route, never from storage directly.
 
 import { authFetch } from "@/lib/auth/client";
-import type {
-  KhagaNotice, SupportAnnotation, SupportAuthor, SupportElement, SupportRect, SupportStatus, SupportTicketStatus, SupportTopic,
-  SupportViewport,
-} from "@/lib/support/support-input";
+import type { SupportDraftView } from "@/lib/support/drafts";
+import type { SupportAttachmentView, SupportConversationView, SupportThread } from "@/lib/support/support";
+import type { SupportElement, SupportRect, SupportTopic, SupportViewport } from "@/lib/support/support-input";
 
-export interface SupportConversationView {
-  id: string;
-  subject: string;
-  status: SupportStatus;
-  topic: SupportTopic | null;
-  lastAuthor: SupportAuthor;
-  lastMessageAt: string;
-  handedOff: boolean;
-  ticketKey: string | null;
-  ticketStatus: SupportTicketStatus | null;
-  assigneeName: string | null;
-  closedAt: string | null;
-  csat: "good" | "bad" | null;
-  unread: boolean;
-  own: boolean;
-  authorName: string | null;
-  preview: string | null;
-  previewNotice: KhagaNotice | null;
-}
-
-export interface SupportAttachmentView {
-  id: string;
-  kind: "file" | "screenshot";
-  name: string;
-  mime: string;
-  size: number;
-  width: number | null;
-  height: number | null;
-  scanState: "not_scanned" | "clean" | "infected";
-}
-
-export interface SupportMessageView {
-  id: string;
-  author: SupportAuthor;
-  body: string;
-  notice: KhagaNotice | null;
-  staffName: string | null;
-  systemEvent: string | null;
-  annotations: SupportAnnotation[] | null;
-  attachments: SupportAttachmentView[];
-  articles: { id: string; title: string }[];
-  createdAt: string;
-}
-
-export interface SupportThread { conversation: SupportConversationView; messages: SupportMessageView[] }
-
-/** A saved page note: private to the member until a message takes it (plan §8). */
-export interface SupportDraftView {
-  id: string;
-  path: string;
-  selector: string;
-  element: SupportElement;
-  note: string;
-  rect: SupportRect | null;
-  viewport: SupportViewport | null;
-  screenshotId: string | null;
-  createdAt: string;
-}
+// Types only: the browser bundle never pulls in the server modules.
+export type { SupportDraftView } from "@/lib/support/drafts";
+export type {
+  SupportAttachmentView, SupportConversationView, SupportMessageView, SupportThread,
+} from "@/lib/support/support";
 
 export interface NewDraft {
   path: string; selector: string; element: SupportElement; note: string;
