@@ -42,6 +42,8 @@ import {
 } from "./product-form-state";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InfoHint } from "@/components/ui/info-hint";
+import { ProductMessagePreview } from "./product-message-preview";
 
 export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange, onClose }: {
   /** null = a new product. */
@@ -161,7 +163,10 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
-          <SheetOrPageTitle>{title}</SheetOrPageTitle>
+          <div className="flex min-w-0 items-center gap-1">
+            <SheetOrPageTitle>{title}</SheetOrPageTitle>
+            {product?.status === "draft" && canManage && <InfoHint text={tEditor("publishHint")} />}
+          </div>
           {product && (
             <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {canManage ? (
@@ -199,10 +204,12 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           </DropdownMenu>
         )}
         {showErrors && problems.length > 0 && <p className="w-full text-xs text-destructive" role="alert">{t("fixFirst", { list: problems.join(", ") })}</p>}
-        {product?.status === "draft" && canManage && <p className="w-full text-xs text-muted-foreground">{tEditor("publishHint")}</p>}
       </header>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
+      {/* Form on the left; on a wide page or sheet, the chat preview stays in view on the right. */}
+      <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div className="grid grid-cols-1 gap-6 px-4 py-4 @3xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="min-w-0 space-y-6">
         <section className="space-y-2" aria-label={t("photos.title")}>
           <h3 className="text-sm font-semibold text-foreground">{t("photos.title")}</h3>
           <ProductPhotos images={form.images} readOnly={readOnly} onChange={(fn) => update((f) => ({ images: fn(f.images) }))} />
@@ -216,12 +223,14 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
             {showErrors && errors.name && <p className="text-xs text-destructive">{t("invalid.name")}</p>}
           </div>
           <div className="space-y-1">
-            <Label htmlFor="pf-desc">{t("description")}</Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor="pf-desc">{t("description")}</Label>
+              {product?.status === "published" && canManage && <InfoHint text={tEditor("rereviewHint")} />}
+            </div>
             <Textarea id="pf-desc" rows={4} maxLength={5000} value={form.description} readOnly={readOnly}
               onChange={(e) => update(() => ({ description: e.target.value }))} />
             {!readOnly && <ProductWriter name={form.name} onUse={(text) => update(() => ({ description: text }))} />}
           </div>
-          {product?.status === "published" && canManage && <p className="text-xs text-muted-foreground">{tEditor("rereviewHint")}</p>}
           {!currency && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">{tEditor("currencyMissing")}</p>}
           {single && (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -291,6 +300,14 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           ))}
         </Accordion>
       </div>
+      <aside className="hidden @3xl:block" aria-label={t("previewTitle")}>
+        <div className="sticky top-0 space-y-2">
+          <h3 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h3>
+          <ProductMessagePreview form={form} currency={currency} />
+        </div>
+      </aside>
+      </div>
+      </div>
     </form>
   );
 }
@@ -319,7 +336,7 @@ export function ProductSheet({ productId, open, currency, onOpenChange, onSaved 
   return (
     <>
       <Sheet open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else close(); }}>
-        <SheetContent side="right" size="lg" showCloseButton={false} className="w-full gap-0 p-0">
+        <SheetContent side="right" size="2xl" showCloseButton={false} className="w-full gap-0 p-0">
           <SheetContext.Provider value>
             {open && (
               <ProductForm key={productId ?? "new"} id={productId} currency={currency} onDirtyChange={setDirty} onClose={close}
