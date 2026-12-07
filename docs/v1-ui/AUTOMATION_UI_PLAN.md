@@ -347,3 +347,41 @@ The 2026-12-06 [x] items were not re-checked one by one. L3, L6, D3 and K4 touch
 ### Totals
 66 findings: **H 8** (C1, S1, S4, S10, S11, E1, R1, R2), **M 35**, **L 23**. Fixable on System B (UI only): 63. Needs System A: S4 (validator messages), S6 (path name in the message), S13 (e2e spec). Q1 rule autosave and L9 Trash retention are questions for System A. End-step removal is already listed above.
 Suggested order: (1) the H copy fixes, which are small text and helper changes (S1, S10, S11, E1, R2, plus E8), then C1 placement and R1 run events; (2) one picker and one runs page (C2, R3); (3) lists and editors on the Inbox shell (L1–L6, Q1–Q5, I2); (4) narrow and short (E9, D1, D3, C8); (5) polish (L).
+
+### Fix status (2026-12-07, System B, commits d6faab61, ae1abf62, 985139b3, 128230ef; local, not pushed)
+**Done (29):** S1, S2, S3, S4, S5, S8, S9, S10, S11, S12, E1, E7, E8, R1, R2, C1, C3, C5, C10, C12, C13, C14, K1, K3, L8, L9, Q4, D4, I1.
+**Partly done (7):**
+- K4: no wrong "read-only" tooltip while the role loads, on every GatedButton. Still to do: the shimmer, and the rail that shows only All / Clashes while loading.
+- L5: "Replies when nothing else does". Still to do: the channel name in the subtitle.
+- Q2: "Then (n)", "Send message". Still to do: centring the column.
+- S6: "Choose what happens next". Still to do [A]: the path name in the message.
+- C2, E6, R3: wording only ("Search steps…", the dry-run empty text, "Runs" for rule logs). The merges are waiting for an OK.
+**Open (30):** L1, L2, L3, L4, L6, B1, B2, B3, B4, C4, C6, C7, C8, C9, C11, S7, S13, E2, E3, E4, E5, E9, Q1, Q3, Q5, I2, I3, D1, D2, D3.
+- S7 stays because `stage5-components.test.tsx` checks the inline note. The fix is to drop the duplicate at the top of the panel instead.
+
+**Notes for System A**
+- **S4:** done in the message files only (`Validation.flows.*`). The API's validation text changed as well. `unknownNodeType` still names the step type, because the AI generator's retry prompt reads it.
+- **R1:** step names come from the flow's current draft, not the run's version. A step removed since then reads its key as words ("Ask order").
+- **Tests edited, not run:**
+  - `src/lib/flows/validate.test.ts`: two message matches.
+  - `e2e/flows.spec.ts`: "Save the answer as".
+  - `e2e/flow-builder-canvas.spec.ts`: "Search steps…".
+- **Still waiting on System A:** S13 (`flow-message-composer.spec.ts`), L9 (the real Trash retention) and Q1 (rule autosave).
+
+**Label changes made to match the rest of the app (veto any):**
+- "Stopped" → "Paused" (list and editor).
+- "Archive" → "Move to Trash"; the Archived pill → "In Trash".
+- "Execution logs" → "Runs".
+- If / else "true" / "false" → "Yes" / "No".
+- "Set as entry" → "Make this the first step".
+
+**Also found and fixed while checking**
+- Every closed select in the app printed its raw value ("number", "all", "present"). `components/ui/select.tsx` now reads each item's label.
+- The run detail page showed "Ended: completed" and send statuses as code.
+- `flow-canvas.tsx` and `flow-preview.tsx` had type errors from earlier commits.
+
+**Found, not fixed:** the If / else card summary reads "var.order_no exists" (developer text).
+
+**Waiting for the user's OK:**
+- Merges: C2 one picker, R3 one runs page, E3 one phone, E6 one contact picker, D2 trigger groups, I3 duplicate setups.
+- Shell redesigns: Q1, E9, I2, C8, C11.
