@@ -1,15 +1,19 @@
 'use client';
 
 /**
- * The shared phone preview: a themed handset card with the business's name on
- * top and a chat area below. Campaigns, templates and the AI test chat draw
- * their messages inside it, so a preview looks the same everywhere. (The flow
- * builder and the Instagram screens still use their own fixed-colour handsets:
- * flows/phone-frame and instagram/android-phone.)
+ * The shared phone preview for campaigns, templates, catalogue messages and the AI test chat: the same
+ * handset as the flow and Inbox previews (flows/phone-frame) — dark bezel, status bar round the camera
+ * island, WhatsApp's chat header and wallpaper, home indicator — but with a flexible height: it sizes to
+ * its messages (or fills its parent with `fill`) instead of the flow preview's fixed 632px.
  */
 
 import type { ReactNode, Ref } from 'react';
+import { BatteryFull, ChevronLeft, Phone, Signal, Video, Wifi } from 'lucide-react';
+
+import { PHONE_SKIN, PhoneAvatar } from '@/components/flows/phone-frame';
 import { cn } from '@/lib/utils';
+
+const skin = PHONE_SKIN.whatsapp;
 
 export function PhoneFrame({ who, subtitle, children, footer, className, bodyClassName, bodyRef, live = false, fill = false }: {
   /** The business name in the chat header. */
@@ -25,29 +29,49 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
   bodyRef?: Ref<HTMLDivElement>;
   /** Announce new messages (an interactive chat); static previews stay quiet. */
   live?: boolean;
-  /** Stretch to the parent's height instead of the fixed preview size. */
+  /** Stretch to the parent's height instead of sizing to the messages. */
   fill?: boolean;
 }) {
   return (
-    <div className={cn('mx-auto flex w-full max-w-[270px] flex-col rounded-[28px] border border-border bg-card p-2 shadow-sm', fill && 'h-full min-h-0', className)}>
-      <div className="flex shrink-0 items-center gap-2 px-2 pt-1.5 pb-2.5 text-[13px] font-semibold text-foreground">
-        <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">
-          {who.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="min-w-0 leading-tight">
-          <span className="block truncate">{who}</span>
-          {subtitle ? <span className="block truncate text-[11px] font-normal text-muted-foreground">{subtitle}</span> : null}
+    <div data-phone="whatsapp" className={cn(
+      'mx-auto flex w-full max-w-[280px] flex-col overflow-hidden rounded-[40px] border-[8px] border-[#111] shadow-xl ring-1 ring-black/40',
+      skin.screen, fill && 'h-full min-h-0', className,
+    )}>
+      {/* Status bar round the camera island. */}
+      <div aria-hidden className={cn('relative flex h-7 shrink-0 items-center justify-between px-5 text-[11px] font-semibold', skin.bar)}>
+        <span className="tabular-nums">9:41</span>
+        <span className="absolute top-1 left-1/2 h-[18px] w-[70px] -translate-x-1/2 rounded-full bg-black" />
+        <span className="flex items-center gap-0.5">
+          <Signal className="size-3" strokeWidth={2.5} />
+          <Wifi className="size-3" strokeWidth={2.5} />
+          <BatteryFull className="size-4" strokeWidth={2} />
         </span>
       </div>
-      <div className={cn('flex flex-col overflow-hidden rounded-[20px] bg-muted', fill && 'min-h-0 flex-1')}>
-        <div
-          ref={bodyRef}
-          aria-live={live ? 'polite' : undefined}
-          className={cn('flex flex-col gap-1 overflow-y-auto px-2.5 py-3', fill ? 'min-h-0 flex-1' : 'max-h-[400px] min-h-[200px]', bodyClassName)}
-        >
-          {children}
-        </div>
-        {footer ? <div className="shrink-0 border-t border-border/60 px-2 py-2">{footer}</div> : null}
+      {/* The chat's header: back, the business's avatar and name, call buttons. */}
+      <div className={cn('flex shrink-0 items-center gap-1.5 border-b px-1.5 pb-2', skin.bar, skin.line)}>
+        <ChevronLeft aria-hidden className={cn('size-5 shrink-0', skin.icon)} />
+        <PhoneAvatar channel="whatsapp" initial={who} />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[13px] font-semibold">{who}</span>
+          {subtitle ? <span className={cn('block truncate text-[11px]', skin.muted)}>{subtitle}</span> : null}
+        </span>
+        <span aria-hidden className={cn('flex shrink-0 items-center gap-2.5 pr-1', skin.icon)}>
+          <Video className="size-4" />
+          <Phone className="size-3.5" />
+        </span>
+      </div>
+      <div
+        ref={bodyRef}
+        aria-live={live ? 'polite' : undefined}
+        className={cn('slim-scroll flex flex-col gap-1 overflow-y-auto px-2.5 py-3', skin.wallpaper,
+          fill ? 'min-h-0 flex-1' : 'max-h-[400px] min-h-[200px]', bodyClassName)}
+      >
+        {children}
+      </div>
+      {footer ? <div className={cn('shrink-0 border-t px-2 py-2', skin.bar, skin.line)}>{footer}</div> : null}
+      {/* Home indicator. */}
+      <div aria-hidden className={cn('flex h-4 shrink-0 items-center justify-center', skin.bar)}>
+        <span className={cn('h-1 w-24 rounded-full', skin.home)} />
       </div>
     </div>
   );

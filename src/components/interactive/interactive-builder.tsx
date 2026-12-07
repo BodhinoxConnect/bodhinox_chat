@@ -352,9 +352,9 @@ export function InteractiveBuilder({
 
         {showPreview && phone && (
           // The phone, as in the Instagram tools: the message as the customer will see it.
-          <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[252px] @2xl:self-start">
+          <div className="flex shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:w-[264px] @2xl:self-start">
             <PhoneFrame channel="whatsapp" title={phone.title} subtitle={phone.subtitle}
-              className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]"
+              compact
               footerClassName="flex max-h-[55%] min-h-0 flex-col border-0 p-0"
               footer={value.kind === 'list' ? <InteractiveListSheet payload={value} rowLabel={t('rowTitlePlaceholder')} /> : undefined}>
               <InteractivePreview

@@ -115,7 +115,7 @@ export function Handset({ channel, children, className, label }: {
   );
 }
 
-export function PhoneFrame({ channel, title, subtitle, children, footer, footerClassName, className, live = false }: {
+export function PhoneFrame({ channel, title, subtitle, children, footer, footerClassName, className, live = false, compact = false }: {
   channel: PhoneChannel;
   /** The business name in the chat header. */
   title: string;
@@ -128,12 +128,17 @@ export function PhoneFrame({ channel, title, subtitle, children, footer, footerC
   className?: string;
   /** Announce new messages (the interactive Preview); static phones stay quiet. */
   live?: boolean;
+  /**
+   * The smaller handset beside a dialog's form (Inbox send dialogs): narrower and as tall as a short
+   * window allows, with a thinner bezel; the header keeps only the call button so the name has room.
+   */
+  compact?: boolean;
 }) {
   const t = useTranslations('PhoneFrame');
   const skin = PHONE_SKIN[channel];
   const wa = channel === 'whatsapp';
   return (
-    <Handset channel={channel} className={className}>
+    <Handset channel={channel} className={cn(compact && 'h-[min(500px,calc(100dvh-12rem))] w-[260px] rounded-[38px] border-[8px]', className)}>
       {/* The chat's header: back, avatar and name, call buttons. */}
       <div className={cn('flex shrink-0 items-center gap-2 border-b px-2 pt-1 pb-2', skin.bar, skin.line)}>
         <ChevronLeft aria-hidden className={cn('size-6 shrink-0', skin.icon)} />
@@ -143,9 +148,9 @@ export function PhoneFrame({ channel, title, subtitle, children, footer, footerC
           <p className={cn('truncate text-[11px]', skin.muted)}>{subtitle}</p>
         </div>
         <span aria-hidden className={cn('flex shrink-0 items-center gap-3 pr-1', skin.icon)}>
-          <Video className="size-[18px]" />
+          {!compact && <Video className="size-[18px]" />}
           <Phone className="size-4" />
-          {wa && <EllipsisVertical className="-ml-1 size-[18px]" />}
+          {wa && !compact && <EllipsisVertical className="-ml-1 size-[18px]" />}
         </span>
       </div>
 

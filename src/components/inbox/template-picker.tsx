@@ -154,7 +154,7 @@ function localDateTimeMs(raw: string): number | null {
 }
 
 const inputClass =
-  "!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] text-foreground placeholder:text-muted-foreground h-9 rounded-xl border-transparent text-[13px]";
+  "!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] text-foreground placeholder:text-muted-foreground h-9 rounded-xl border-transparent text-[13px] focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-primary/45";
 /** Apple-style field label: small, uppercase, muted. */
 const labelClass = "text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase";
 
@@ -611,9 +611,9 @@ export function TemplatePicker({
 
         {previewTpl && (
           // The phone, as in the other send dialogs: the template as the customer will see it.
-          <div className="hidden shrink-0 justify-center @2xl:flex @2xl:w-[252px]">
+          <div className="hidden shrink-0 justify-center @2xl:flex @2xl:w-[264px]">
             <PhoneFrame channel="whatsapp" title={account?.name || tI("phoneBusiness")} subtitle={tI("phoneSubtitle")}
-              className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]">
+              compact>
               <TemplateBubble
                 template={previewTpl}
                 header={selected ? headerText : undefined}
