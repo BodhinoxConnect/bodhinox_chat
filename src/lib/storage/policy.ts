@@ -24,3 +24,22 @@ export function validateUpload(bucket: string, contentType: string, size: number
   const ceiling = bucket === 'avatars' || type.startsWith('image/') ? 5 * 1024 * 1024 : 16 * 1024 * 1024;
   if (!Number.isSafeInteger(size) || size <= 0 || size > ceiling) throw new Error('Media exceeds the permitted size');
 }
+
+/**
+ * Khaga Support files (plan §3): a logical bucket of its own, deliberately NOT in `buckets` above, so
+ * the generic media routes (/api/media/*) can neither read nor write it. Objects live under the
+ * workspace prefix (`<account id>/support-files/account-<id>/support/...`), so deleteWorkspaceObjects
+ * removes them with the workspace. Only src/lib/support/attachments.ts stores and reads them.
+ */
+export const SUPPORT_FILES_BUCKET = 'support-files';
+/** The object path of a member's draft upload: account-<id>/support/drafts/<user id>/<attachment id>. */
+export function supportDraftPath(accountId: string, userId: string, attachmentId: string): string {
+  if (![accountId, userId, attachmentId].every((v) => uuid.test(v))) throw new Error('Invalid support object identity');
+  return `account-${accountId}/support/drafts/${userId.toLowerCase()}/${attachmentId.toLowerCase()}`;
+}
+/** The storage key of a support object path, refused unless it is under the workspace's support prefix. */
+export function supportStorageKey(accountId: string, path: string): string {
+  if (!uuid.test(accountId) || !path.startsWith(`account-${accountId}/support/`) || path.length > 300
+    || path.split('/').some((p) => !p || p === '.' || p === '..') || /[%\\\x00-\x1f]/.test(path)) throw new Error('Invalid support object path');
+  return `${accountId}/${SUPPORT_FILES_BUCKET}/${path}`;
+}

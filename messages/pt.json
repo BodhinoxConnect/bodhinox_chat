@@ -13673,6 +13673,10 @@
     "usage_limit": {
       "label": "Limites do plano",
       "description": "Seu espaço de trabalho chega a 80% ou 100% de um limite do plano."
+    },
+    "support_update": {
+      "label": "Khaga Support",
+      "description": "A equipe de suporte da Bodhinox atualiza ou responde um dos seus tickets de suporte."
     }
   },
   "TimeZonePicker": {
