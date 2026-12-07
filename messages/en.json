@@ -4327,7 +4327,7 @@
       "asContact": "As {name} {phone}",
       "ended": "End of dry run",
       "walking": "Walking the flow…",
-      "tapHint": "Tap a button in the message to answer.",
+      "wouldTitle": "What would happen",
       "inputRejected": "A choice no longer fits the flow; the walk stopped there.",
       "issuesTitle": "{count, plural, =0 {Nothing blocks publishing} one {# issue blocks publishing} other {# issues block publishing}}",
       "would": {

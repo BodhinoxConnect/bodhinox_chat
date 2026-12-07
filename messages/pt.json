@@ -4327,7 +4327,7 @@
       "asContact": "Como {name} {phone}",
       "ended": "Fim do teste",
       "walking": "Percorrendo o fluxo…",
-      "tapHint": "Toque em um botão da mensagem para responder.",
+      "wouldTitle": "O que aconteceria",
       "inputRejected": "Uma escolha não se encaixa mais no fluxo; o percurso parou ali.",
       "issuesTitle": "{count, plural, =0 {Nada impede a publicação} one {# problema impede a publicação} other {# problemas impedem a publicação}}",
       "would": {

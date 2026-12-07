@@ -16,17 +16,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CircleCheck, FlaskConical, Loader2, Play, RotateCcw, SendHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
+import { FlaskConical, Loader2, Play, RotateCcw, SendHorizontal, TriangleAlert, Undo2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { OptionSelect } from '@/components/ui/option-select';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
 import { authFetch } from '@/lib/auth/client';
-import type { DryRunInput, DryRunResult, WouldNote } from '@/lib/flows/dry-run';
+import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
 import { cn } from '@/lib/utils';
-import { Bubble, branchLabel } from './flow-preview';
+import { PhoneThread, branchLabel } from './flow-preview';
+import { PHONE_SKIN, PhoneFrame, type PhoneChannel } from './phone-frame';
+import { useAuth } from '@/hooks/use-auth';
 import { useFlowEditor } from './flow-editor-state';
 
 interface VersionOption { id: string; version: number }
@@ -34,12 +35,15 @@ interface VersionOption { id: string; version: number }
 /** A small label over a field. */
 const LABEL = 'text-muted-foreground text-xs font-medium';
 /** The answers below the chat: chips like the Preview's. */
-const CHIP = 'border-border bg-card text-foreground hover:bg-muted rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50';
+const chip = (channel: PhoneChannel) => cn('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50', PHONE_SKIN[channel].choice);
 
 export function DryRunPanel() {
   const t = useTranslations('Flows.dryRun');
   const tPreview = useTranslations('Flows.builder.preview');
-  const { flow, state, dirty } = useFlowEditor();
+  const { flow, state, dirty, channelScope } = useFlowEditor();
+  const { account } = useAuth();
+  const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
+  const skin = PHONE_SKIN[phone];
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState('draft');
   const [versions, setVersions] = useState<VersionOption[]>([]);
@@ -102,16 +106,11 @@ export function DryRunPanel() {
     void run([...inputs, input]);
   };
 
-  // Keep the newest step in view, and the "walking" row while a step runs.
+  // Keep the newest step in view inside the phone (only the chat scrolls, not the panel).
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+    const chat = endRef.current?.parentElement;
+    if (chat) chat.scrollTo?.({ top: chat.scrollHeight, behavior: 'smooth' });
   }, [result, busy]);
-
-  const notesByMessage = useMemo(() => {
-    const map = new Map<number, WouldNote[]>();
-    for (const note of result?.notes ?? []) map.set(note.message_id, [...(map.get(note.message_id) ?? []), note]);
-    return map;
-  }, [result]);
 
   const waiting = result?.waiting ?? null;
   // The message being answered: the newest one from the step the walk waits on. Only its buttons and list are live.
@@ -201,110 +200,121 @@ export function DryRunPanel() {
             {error && <p className="text-destructive text-xs" role="alert">{error}</p>}
           </div>
 
-          {/* The walk, as the chat would read. */}
-          <div className="slim-scroll bg-muted/60 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-4" aria-live="polite" aria-busy={busy} data-testid="dry-run-trace">
-            {!result && !busy && (
-              <div className="m-auto flex max-w-[16rem] flex-col items-center gap-2 py-8 text-center">
-                <span aria-hidden className="bg-card text-muted-foreground flex size-11 items-center justify-center rounded-full shadow-sm">
-                  <FlaskConical className="size-5" />
-                </span>
-                <p className="text-muted-foreground text-[13px]">{t('empty')}</p>
-              </div>
-            )}
+          {/* The walk in the same phone as the Preview; what would happen behind the scenes and what blocks publishing under it. */}
+          <div className="slim-scroll bg-card-2 flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-4 py-5" data-testid="dry-run-trace">
             {result?.contact && (
-              <p className="bg-card/80 text-muted-foreground mx-auto rounded-full px-2.5 py-1 text-center text-[11px]">
+              <p className="bg-card text-muted-foreground rounded-full px-3 py-1 text-center text-[11px] shadow-sm">
                 {t('asContact', { name: result.contact.name || t('unnamedContact'), phone: result.contact.phone ?? '' })}
               </p>
             )}
-            {result?.trace.map((m) => (
-              <div key={m.id} className="flex flex-col gap-1">
-                <Bubble message={m} active={m.id === activeId} listOpen={openList === m.id}
-                  onToggleList={() => setOpenList((v) => (v === m.id ? null : m.id))}
+            <PhoneFrame
+              channel={phone}
+              title={account?.name || tPreview('phoneBusiness')}
+              subtitle={phone === 'instagram' ? tPreview('phoneSubtitleInstagram') : tPreview('phoneSubtitleWhatsapp')}
+              className="h-full max-h-[632px] min-h-[320px] shrink-0"
+              live
+              footer={answerBar ? (
+                <div className="flex flex-col gap-2">
+                  {waiting?.kind === 'branch' && (
+                    <>
+                      <p className={cn('text-xs', skin.muted)}>{tPreview('chooseBranch')}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {waiting.options.map((o) => (
+                          <button key={o.id} type="button" className={chip(phone)} disabled={busy} onClick={() => step({ option_id: o.id })}>
+                            {branchLabel(o.id, o.label, tPreview)}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {/* A wait whose message isn't in the chat still answers from here. */}
+                  {waiting && waiting.kind !== 'branch' && waiting.kind !== 'text' && liveId === undefined && waiting.options.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {waiting.options.map((o) => (
+                        <button key={o.id} type="button" className={chip(phone)} disabled={busy} onClick={() => step({ option_id: o.id })}>{o.label}</button>
+                      ))}
+                    </div>
+                  )}
+                  {waiting && waiting.simulate.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {waiting.simulate.map((o) => (
+                        <button key={o.id} type="button" className={cn(chip(phone), 'border-dashed')} disabled={busy} onClick={() => step({ option_id: o.id })}>
+                          {tPreview(o.id === 'share' ? 'simulate.shareMedia' : o.id === 'submit' ? 'simulate.submitForm' : o.id === 'timeout' ? 'simulate.timeout' : 'simulate.exhausted')}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {waiting?.kind === 'text' && (
+                    <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) step({ option_id: 'text', text: answer }); }}>
+                      <input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder={tPreview('answerPlaceholder')} aria-label={tPreview('answerPlaceholder')}
+                        className={cn('h-9 min-w-0 flex-1 rounded-full px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary', skin.field)} />
+                      <button type="submit" disabled={busy || !answer.trim()} aria-label={tPreview('send')}
+                        className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40', phone === 'whatsapp' ? 'bg-[#00a884]' : 'bg-[#3797f0]')}>
+                        <SendHorizontal className="h-4 w-4" />
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : undefined}
+            >
+              {!result && !busy && <p className={cn('px-4 py-8 text-center text-xs', skin.muted)}>{t('empty')}</p>}
+              {result && (
+                <PhoneThread
+                  messages={result.trace}
+                  channel={phone}
+                  t={tPreview}
+                  activeId={activeId}
+                  openList={openList}
+                  onToggleList={(id) => setOpenList((v) => (v === id ? null : id))}
                   // Buttons line up with waiting.options; list rows carry their own ids.
                   onPickButton={(i) => { const option = waiting?.options[i]; if (option) step({ option_id: option.id }); }}
                   onPickRow={(id) => step({ option_id: id })}
-                  t={tPreview} />
-                {(notesByMessage.get(m.id) ?? []).map((note, i) => (
-                  <span key={i} data-testid="dry-run-would" className={cn('self-start rounded-full border border-dashed border-sky-600/40 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-800 dark:text-sky-300', m.from === 'customer' && 'self-end')}>
-                    {t(`would.${note.code}`, { ...note.params })}
-                  </span>
-                ))}
-              </div>
-            ))}
-            {busy && (
-              <p className="text-muted-foreground flex items-center justify-center gap-1.5 py-2 text-xs">
-                <Loader2 aria-hidden className="size-3.5 animate-spin" />{t('walking')}
-              </p>
+                />
+              )}
+              {busy && (
+                <p className={cn('flex items-center justify-center gap-1.5 py-2 text-[11px]', skin.muted)}>
+                  <Loader2 aria-hidden className="size-3.5 animate-spin" />{t('walking')}
+                </p>
+              )}
+              {result?.ended && !busy && <p className={cn('pt-2 text-center text-[11px]', skin.muted)}>{t('ended')}</p>}
+              {result && result.rejected_input !== null && !busy && (
+                <p className="text-center text-[11px] text-amber-700 dark:text-amber-300">{t('inputRejected')}</p>
+              )}
+              <div ref={endRef} />
+            </PhoneFrame>
+
+            {/* Behind the scenes: every action the walk would take, in order. */}
+            {result && result.notes.length > 0 && (
+              <section className="bg-card w-full max-w-[304px] rounded-2xl px-3.5 py-3 shadow-sm">
+                <h3 className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{t('wouldTitle')}</h3>
+                <ol className="flex flex-col gap-1.5">
+                  {result.notes.map((note, i) => (
+                    <li key={i} data-testid="dry-run-would" className="flex items-start gap-2 text-xs text-foreground">
+                      <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full bg-sky-500" />
+                      <span className="min-w-0 flex-1">{t(`would.${note.code}`, { ...note.params })}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             )}
-            {result?.ended && !busy && (
-              <p className="mx-auto mt-1 flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-                <CircleCheck aria-hidden className="size-3.5" />{t('ended')}
-              </p>
+
+            {result && (errors.length > 0 || warnings.length > 0) && (
+              <section className="bg-card w-full max-w-[304px] rounded-2xl px-3.5 py-3 text-xs shadow-sm" data-testid="dry-run-issues">
+                <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
+                  <TriangleAlert aria-hidden className={cn('size-3.5', errors.length > 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-400')} />
+                  {t('issuesTitle', { count: errors.length })}
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {[...errors, ...warnings].map((issue, i) => (
+                    <li key={i} className={issue.severity === 'error' ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'}>
+                      {issue.node_key ? <code className="bg-muted mr-1 rounded px-1 text-[10px]">{issue.node_key}</code> : null}
+                      {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-            {result && result.rejected_input !== null && !busy && (
-              <p className="text-center text-xs text-amber-800 dark:text-amber-300">{t('inputRejected')}</p>
-            )}
-            <div ref={endRef} />
           </div>
-
-          {/* How the customer answers, when not by tapping the message. */}
-          {waiting && (
-            <div className="border-border flex flex-col gap-2 border-t px-3 py-3">
-              {!answerBar && <p className="text-muted-foreground text-center text-xs">{t('tapHint')}</p>}
-              {waiting.kind === 'branch' && (
-                <>
-                  <p className="text-muted-foreground text-xs">{tPreview('chooseBranch')}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {waiting.options.map((o) => (
-                      <button key={o.id} type="button" className={CHIP} disabled={busy} onClick={() => step({ option_id: o.id })}>
-                        {branchLabel(o.id, o.label, tPreview)}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {/* A bubble that can't be shown live still answers from here. */}
-              {waiting.kind !== 'branch' && waiting.kind !== 'text' && liveId === undefined && waiting.options.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {waiting.options.map((o) => (
-                    <button key={o.id} type="button" className={CHIP} disabled={busy} onClick={() => step({ option_id: o.id })}>{o.label}</button>
-                  ))}
-                </div>
-              )}
-              {waiting.simulate.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {waiting.simulate.map((o) => (
-                    <button key={o.id} type="button" className={cn(CHIP, 'border-dashed')} disabled={busy} onClick={() => step({ option_id: o.id })}>
-                      {tPreview(o.id === 'share' ? 'simulate.shareMedia' : o.id === 'submit' ? 'simulate.submitForm' : o.id === 'timeout' ? 'simulate.timeout' : 'simulate.exhausted')}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {waiting.kind === 'text' && (
-                <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) step({ option_id: 'text', text: answer }); }}>
-                  <Input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder={tPreview('answerPlaceholder')} aria-label={tPreview('answerPlaceholder')} className="rounded-full" />
-                  <Button type="submit" size="icon" className="shrink-0 rounded-full" disabled={busy || !answer.trim()} aria-label={tPreview('send')}><SendHorizontal className="size-4" /></Button>
-                </form>
-              )}
-            </div>
-          )}
-
-          {result && (errors.length > 0 || warnings.length > 0) && (
-            <div className="border-border slim-scroll max-h-40 overflow-y-auto border-t px-4 py-3 text-xs" data-testid="dry-run-issues">
-              <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
-                <TriangleAlert aria-hidden className={cn('size-3.5', errors.length > 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-400')} />
-                {t('issuesTitle', { count: errors.length })}
-              </p>
-              <ul className="flex flex-col gap-1">
-                {[...errors, ...warnings].map((issue, i) => (
-                  <li key={i} className={issue.severity === 'error' ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'}>
-                    {issue.node_key ? <code className="bg-muted mr-1 rounded px-1 text-[10px]">{issue.node_key}</code> : null}
-                    {issue.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </SheetContent>
       </Sheet>
     </>
