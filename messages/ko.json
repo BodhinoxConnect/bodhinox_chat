@@ -7125,7 +7125,8 @@
       "instagram_account_health": "Instagram 계정",
       "automation_notice": "자동화 알림",
       "webhook_disabled": "웹훅 꺼짐",
-      "appointment_no_show": "No-show"
+      "appointment_no_show": "No-show",
+      "support_update": "Khaga 지원"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
