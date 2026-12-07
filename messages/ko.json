@@ -563,6 +563,8 @@
       "resolveFailed": "대화를 업데이트할 수 없습니다. 다시 시도해 주세요.",
       "senderAi": "Khaga AI",
       "senderAutomation": "자동화",
+      "senderBroadcast": "브로드캐스트",
+      "senderBroadcastNamed": "브로드캐스트 · {name}",
       "senderTeam": "우리 팀",
       "senderFormerMember": "이전 멤버",
       "steppedIn": "{by} 님이 개입함 · {owner} 님이 담당 중인 채팅",

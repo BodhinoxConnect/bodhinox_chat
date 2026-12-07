@@ -563,6 +563,8 @@
       "resolveFailed": "No se pudo actualizar la conversación. Inténtalo de nuevo.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automatización",
+      "senderBroadcast": "Difusión",
+      "senderBroadcastNamed": "Difusión · {name}",
       "senderTeam": "Tu equipo",
       "senderFormerMember": "Antiguo miembro",
       "steppedIn": "{by} intervino · {owner} atiende este chat",
