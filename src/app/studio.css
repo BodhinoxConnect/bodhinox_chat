@@ -311,7 +311,7 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 /* In the corner: no light sweeping across his face and no warm glow behind him, just Khaga and his eyes
    (the lean, tilt, look, eyes and spin come from khaga-reactions.ts). */
 .khaga-orb-fly .khaga-orb { will-change: transform; transform-style: preserve-3d; }
-.khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow, .khaga-mood-pick .khaga-sun-sweep { display: none; }
+.khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow { display: none; }
 @media (min-width: 1024px) {
   .khaga-panel-pop, .khaga-panel-leave { transform-origin: calc(100% - 32px) calc(100% + 44px); }
   .khaga-panel-pop {
@@ -357,17 +357,6 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 }
 @keyframes khaga-mood-twinkle { 0%, 100% { opacity: 0.15; scale: 0.5; } 50% { opacity: 1; scale: 1.1; } }
 
-/* The mood picker beside Khaga: a pill that springs out of him, its faces popping in one after another. */
-.khaga-mood-pick { transform-origin: right center; animation: khaga-mood-pick 380ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.khaga-mood-pick > * { animation: khaga-mood-pick-face 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-.khaga-mood-pick > :nth-child(1) { animation-delay: 60ms; }
-.khaga-mood-pick > :nth-child(2) { animation-delay: 100ms; }
-.khaga-mood-pick > :nth-child(3) { animation-delay: 140ms; }
-.khaga-mood-pick > :nth-child(4) { animation-delay: 180ms; }
-.khaga-mood-pick > :nth-child(5) { animation-delay: 220ms; }
-@keyframes khaga-mood-pick { from { opacity: 0; transform: translateX(14px) scale(0.6); } }
-@keyframes khaga-mood-pick-face { from { opacity: 0; scale: 0.4; } }
 @media (prefers-reduced-motion: reduce) {
-  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle,
-  .khaga-mood-pick, .khaga-mood-pick > * { animation: none; }
+  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle { animation: none; }
 }

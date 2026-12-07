@@ -10,9 +10,9 @@
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
 // The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
 // On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
-// Support button to the bottom-right corner, and the panel opens just above him. Clicking him opens a
-// picker of his moods (happy, angry, funny, lovely, shining; kept in this browser); right-clicking him
-// closes Support, and he flies back home to the button.
+// Support button to the bottom-right corner, and the panel opens just above him. He arrives in a random
+// mood (happy, angry, funny, lovely or shining) and each click on him spins him into another one;
+// right-clicking him closes Support, and he flies back home to the button.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -54,13 +54,10 @@ const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 const ORB = { size: 64, inset: 24, gap: 12 };
 /** The panel shrinks back into Khaga this fast on close (studio.css .khaga-panel-leave); he leaves as it ends. */
 const PANEL_LEAVE_MS = 180;
-/** The mood the member picked for Khaga, kept in this browser. */
-const MOOD_KEY = "bodhinox:khaga-mood";
-const readMood = (): KhagaMood => {
-  try {
-    const stored = typeof window === "undefined" ? null : window.localStorage.getItem(MOOD_KEY);
-    return (KHAGA_MOODS as readonly string[]).includes(stored ?? "") ? (stored as KhagaMood) : "happy";
-  } catch { return "happy"; }
+/** A random mood for Khaga, never the one he has now. */
+const randomMood = (now: KhagaMood): KhagaMood => {
+  const others = KHAGA_MOODS.filter((m) => m !== now);
+  return others[Math.floor(Math.random() * others.length)];
 };
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -139,6 +136,8 @@ export function KhagaSupport() {
 
   // Share the counts with the Support button.
   useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
+  // Khaga's mood (khaga-sun-3d.tsx): random each time he arrives, and on each click.
+  const [mood, setMood] = useState<KhagaMood>("happy");
   // Each time the panel opens it starts on Home. On desktop it sits above Khaga in the bottom-right corner;
   // fx/fy: how far the Support button is from him, the start (and end) of his flight.
   const [anchor, setAnchor] = useState<{ right: number; bottom: number; fx: number; fy: number } | null>(null);
@@ -146,6 +145,8 @@ export function KhagaSupport() {
     if (!open) return;
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- reset on open; the anchor below reads the button's layout */
     setView({ kind: "home" });
+    // He arrives in a surprise mood each time.
+    setMood((m) => randomMood(m));
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
     const r = button?.getBoundingClientRect();
     if (!r || r.width === 0 || window.innerWidth < 1024) { setAnchor(null); return; }
@@ -163,16 +164,11 @@ export function KhagaSupport() {
   const [robot, setRobot] = useState<"in" | "out" | null>(null);
   // While he lands, the panel's rows come in one after another (studio.css .khaga-panel-intro).
   const [intro, setIntro] = useState(false);
-  // His mood, and whether its picker is open beside him.
-  const [mood, setMood] = useState<KhagaMood>(readMood);
-  const [moodOpen, setMoodOpen] = useState(false);
-  const moodRef = useRef<HTMLDivElement>(null);
   const [robotFor, setRobotFor] = useState(open);
   if (robotFor !== open) {
     setRobotFor(open);
     setRobot(open ? "in" : robot && !prefersReducedMotion() ? "out" : null);
     setIntro(open);
-    setMoodOpen(false);
   }
   useEffect(() => {
     if (!intro) return;
@@ -201,26 +197,14 @@ export function KhagaSupport() {
   // Desktop only: on a phone the panel fills the screen.
   const showRobot = robot !== null && anchor !== null;
 
-  // The mood picker: focus on his current mood; a click anywhere else closes it.
-  useEffect(() => {
-    if (!moodOpen) return;
-    moodRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!moodRef.current?.contains(target) && !orbRef.current?.contains(target)) setMoodOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [moodOpen]);
-  const pickMood = (next: KhagaMood) => {
-    setMood(next);
-    setMoodOpen(false);
-    try { window.localStorage.setItem(MOOD_KEY, next); } catch { /* storage off: this visit only */ }
-    // A quick happy pop as his face changes (the scale property, so his float carries on).
+  // A click on him: a spin and a pop into another random mood (rotate and scale properties, so his
+  // float carries on underneath).
+  const shuffleMood = () => {
+    setMood((m) => randomMood(m));
     if (!prefersReducedMotion())
-      orbRef.current?.querySelector("svg")?.animate([{ scale: "1" }, { scale: "1.22" }, { scale: "1" }],
-        { duration: 420, easing: "cubic-bezier(0.3, 1.6, 0.5, 1)" });
-    orbRef.current?.focus();
+      orbRef.current?.querySelector("svg")?.animate(
+        [{ rotate: "0deg", scale: "1" }, { rotate: "200deg", scale: "1.22" }, { rotate: "360deg", scale: "1" }],
+        { duration: 560, easing: "cubic-bezier(0.3, 1.3, 0.5, 1)" });
   };
 
   // Shared so the button can tell while notes are being pinned.
@@ -323,12 +307,9 @@ export function KhagaSupport() {
           {...{ [OWN]: "" }}
           data-testid="khaga-robot"
           data-state={robot}
-          onClick={() => setMoodOpen((v) => !v)}
+          onClick={shuffleMood}
           onContextMenu={(e) => { e.preventDefault(); close(); }}
-          aria-label={t("mood.label")}
-          aria-haspopup="true"
-          aria-expanded={moodOpen}
-          aria-controls="khaga-mood-pick"
+          aria-label={`${t("mood.label")}: ${t(`mood.${mood}`)}`}
           title={t("mood.hint")}
           tabIndex={robot === "in" ? 0 : -1}
           style={{ right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size }}
@@ -340,44 +321,6 @@ export function KhagaSupport() {
             <KhagaSun3D mood={mood} className="relative size-full" />
           </span>
         </button>,
-        document.body,
-      )}
-
-      {showRobot && robot === "in" && moodOpen && createPortal(
-        // His moods, as little Khagas wearing each one, in a pill that springs out of him to the left.
-        <div
-          ref={moodRef}
-          {...{ [OWN]: "" }}
-          id="khaga-mood-pick"
-          role="radiogroup"
-          aria-label={t("mood.label")}
-          data-testid="khaga-mood-pick"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") { e.preventDefault(); setMoodOpen(false); orbRef.current?.focus(); }
-          }}
-          style={{ right: ORB.inset + ORB.size + 10, bottom: ORB.inset + (ORB.size - 56) / 2 }}
-          className="khaga-mood-pick bg-card/95 fixed z-50 hidden h-14 items-center gap-1 rounded-full p-1.5 shadow-[0_12px_32px_-10px_rgb(0_0_0/0.35),0_2px_6px_-2px_rgb(0_0_0/0.12)] ring-1 ring-black/[0.06] backdrop-blur-md lg:flex dark:ring-white/10"
-        >
-          {KHAGA_MOODS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={m === mood}
-              aria-label={t(`mood.${m}`)}
-              title={t(`mood.${m}`)}
-              data-testid={`khaga-mood-${m}`}
-              onClick={() => pickMood(m)}
-              className={cn(
-                "grid size-11 place-items-center rounded-full transition-[background-color,scale] duration-200 ease-out hover:scale-110 hover:bg-muted active:scale-95 motion-reduce:transition-none",
-                m === mood && "bg-primary/10 ring-primary/40 ring-2",
-                FOCUS,
-              )}
-            >
-              <KhagaSun3D mood={m} className="pointer-events-none size-9" />
-            </button>
-          ))}
-        </div>,
         document.body,
       )}
 
