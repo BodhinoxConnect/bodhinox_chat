@@ -1,6 +1,6 @@
-import { AutomationList } from '@/components/automations/automation-list';
+import { redirect } from 'next/navigation';
 
-// WhatsApp › Automations: only WhatsApp automations (the whatsapp layout gates the section).
+// WhatsApp › Automations is the one Automation list, filtered to WhatsApp; a rule still opens at /whatsapp/automations/[id]/edit.
 export default function WhatsAppAutomationsPage() {
-  return <AutomationList channel="whatsapp" />;
+  redirect('/automation?channel=whatsapp');
 }
