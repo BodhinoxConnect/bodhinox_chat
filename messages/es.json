@@ -141,7 +141,9 @@
     "groupGrow": "Crecer",
     "groupSell": "Vender",
     "groupInsights": "Análisis",
-    "breadcrumb": "Ruta de navegación"
+    "breadcrumb": "Ruta de navegación",
+    "lists": "Listas",
+    "tags": "Etiquetas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -458,6 +460,7 @@
       "slaOverdue": "Vencido hace {value}{unit, select, m {min} h {h} other {d}}",
       "filterMyTeam": "Mi equipo",
       "addFilter": "Filtro",
+      "saveView": "Guardar",
       "filterSearch": "Buscar filtros",
       "noFilterMatches": "No hay filtros que coincidan",
       "title": "Bandeja de entrada",
@@ -1405,10 +1408,10 @@
         "activity": "Actividad",
         "notes": "Notas",
         "custom": "Campos personalizados",
-        "deals": "Negocios",
+        "deals": "Leads",
         "tags": "Etiquetas",
         "noTags": "Sin etiquetas",
-        "noDeals": "Sin negocios",
+        "noDeals": "Sin leads",
         "addNotePlaceholder": "Agregar una nota..."
       },
       "actions": {
@@ -1439,7 +1442,7 @@
         "noNotes": "Aún no hay notas."
       },
       "dealsTab": {
-        "noDeals": "Aún no hay negocios"
+        "noDeals": "Aún no hay leads"
       },
       "tagsTab": {
         "clickTagDesc": "Haz clic en una etiqueta para agregarla o quitarla de este contacto.",
@@ -1773,6 +1776,9 @@
         "owner": "Responsable",
         "city": "Ciudad",
         "lastSeen": "Última actividad",
+        "created": "Fecha de alta",
+        "picker": "Columnas",
+        "saveFailed": "No se pudieron guardar tus columnas. Inténtalo de nuevo.",
         "actions": "Acciones"
       },
       "badges": {
@@ -1788,7 +1794,8 @@
         "optedOut": "Dado de baja",
         "clear": "Borrar",
         "clearAll": "Borrar búsqueda y filtros",
-        "title": "Filtros"
+        "title": "Filtros",
+        "saveSegment": "Guardar como segmento"
       },
       "sort": {
         "label": "Ordenar: {order}",
@@ -1801,7 +1808,9 @@
       },
       "bulk": {
         "assignOwner": "Asignar responsable",
-        "export": "Exportar"
+        "export": "Exportar",
+        "more": "Más",
+        "moreLabel": "Más acciones"
       },
       "row": {
         "open": "Abrir",
@@ -1856,7 +1865,7 @@
         "orders": "Pedidos",
         "noOrders": "Aún no hay pedidos.",
         "orderName": "Pedido {ref}",
-        "deals": "Oportunidades",
+        "deals": "Leads",
         "ok": "Entendido",
         "notFoundTitle": "No se encontró el contacto",
         "notFoundText": "Puede que se haya eliminado o que pertenezca a otro espacio de trabajo.",
@@ -1958,6 +1967,10 @@
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
         "unsubscribed": "dado de baja"
+      },
+      "listsTab": {
+        "emptyTitle": "Aún no hay listas",
+        "emptyText": "Elige contactos a mano para una lista y luego envíale mensajes o expórtala."
       },
       "fieldsTab": {
         "hint": "Los campos personalizados aparecen en cada contacto y se pueden usar en segmentos.",
@@ -2081,9 +2094,9 @@
         "payment_received": "Pago recibido",
         "payment_received_amount": "Pagó {amount}",
         "form_submitted": "Completó un formulario",
-        "deal_stage_changed": "Negocio movido",
-        "deal_stage_changed_named": "Negocio movido a {stage}",
-        "deal_stage_changed_value": "Negocio movido a {stage} ({value})",
+        "deal_stage_changed": "Lead movido",
+        "deal_stage_changed_named": "Lead movido a {stage}",
+        "deal_stage_changed_value": "Lead movido a {stage} ({value})",
         "cart_abandoned": "Dejó productos en el carrito",
         "appointment_booked": "Reserva hecha",
         "appointment_booked_named": "Reservó {service}",
@@ -2150,7 +2163,7 @@
         "tags": "Etiquetas",
         "notes": "Notas",
         "orders": "Pedidos",
-        "deals": "Oportunidades",
+        "deals": "Leads",
         "appointments": "Citas",
         "payments": "Enlaces de pago",
         "formAnswers": "Respuestas de formularios",
@@ -2168,8 +2181,8 @@
       "noPipelinesYet": "Aún no hay pipelines",
       "managePipelines": "Administrar pipelines",
       "addPipeline": "Agregar pipeline",
-      "addDeal": "Agregar negocio",
-      "createToStartTracking": "Crea un pipeline para empezar a dar seguimiento a los negocios",
+      "addDeal": "Agregar lead",
+      "createToStartTracking": "Crea un pipeline para empezar a dar seguimiento a los leads",
       "createPipeline": "Crear pipeline",
       "newPipeline": "Nuevo pipeline",
       "pipelineName": "Nombre del pipeline",
@@ -2179,8 +2192,8 @@
       "creating": "Creando...",
       "createPipelineBtn": "Crear pipeline",
       "toastFailedLoadPipelines": "Error al cargar los pipelines",
-      "toastFailedLoadDeals": "Error al cargar los negocios",
-      "toastFailedMoveDeal": "Error al mover el negocio",
+      "toastFailedLoadDeals": "Error al cargar los leads",
+      "toastFailedMoveDeal": "Error al mover el lead",
       "toastFailedCreatePipeline": "Error al crear el pipeline",
       "toastPipelineCreated": "Pipeline creado",
       "toastNotLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
@@ -2194,8 +2207,8 @@
       }
     },
     "board": {
-      "dropDealHere": "Suelta un negocio aquí",
-      "addDeal": "Agregar negocio",
+      "dropDealHere": "Suelta un lead aquí",
+      "addDeal": "Agregar lead",
       "loadMore": "Mostrar {count} más"
     },
     "card": {
@@ -2204,10 +2217,10 @@
       "lost": "Perdido"
     },
     "form": {
-      "editDeal": "Editar negocio",
-      "newDeal": "Nuevo negocio",
+      "editDeal": "Editar lead",
+      "newDeal": "Nuevo lead",
       "title": "Título",
-      "titlePlaceholder": "Título del negocio",
+      "titlePlaceholder": "Título del lead",
       "contact": "Contacto",
       "selectContact": "Selecciona un contacto",
       "linkToConversation": "Vincular a una conversación",
@@ -2222,33 +2235,33 @@
       "status": "Estado",
       "markAsWon": "Marcar como ganado",
       "markAsLost": "Marcar como perdido",
-      "reopenDeal": "Reabrir negocio",
+      "reopenDeal": "Reabrir lead",
       "cancel": "Cancelar",
       "saving": "Guardando...",
       "saveChanges": "Guardar cambios",
-      "createDeal": "Crear negocio",
-      "deletePrompt": "¿Eliminar este negocio?",
+      "createDeal": "Crear lead",
+      "deletePrompt": "¿Eliminar este lead?",
       "confirm": "Confirmar",
       "deleting": "Eliminando...",
-      "deleteDeal": "Eliminar negocio",
+      "deleteDeal": "Eliminar lead",
       "toastRequired": "Título, contacto y etapa son obligatorios",
-      "toastFailedSave": "Error al guardar el negocio",
+      "toastFailedSave": "Error al guardar el lead",
       "toastNotSignedIn": "No has iniciado sesión",
       "toastNotLinked": "Tu perfil no está vinculado a una cuenta.",
-      "toastFailedCreate": "Error al crear el negocio",
-      "toastUpdated": "Negocio actualizado",
-      "toastCreated": "Negocio creado",
-      "toastFailedStatus": "Error al actualizar el estado del negocio",
+      "toastFailedCreate": "Error al crear el lead",
+      "toastUpdated": "Lead actualizado",
+      "toastCreated": "Lead creado",
+      "toastFailedStatus": "Error al actualizar el estado del lead",
       "toastMarkedWon": "Marcado como ganado",
       "toastMarkedLost": "Marcado como perdido",
-      "toastReopened": "Negocio reabierto",
-      "toastFailedDelete": "Error al eliminar el negocio",
-      "toastDeleted": "Negocio eliminado"
+      "toastReopened": "Lead reabierto",
+      "toastFailedDelete": "Error al eliminar el lead",
+      "toastDeleted": "Lead eliminado"
     },
     "settings": {
       "managePipeline": "Administrar pipeline",
       "deletePipeline": "Eliminar pipeline",
-      "deletePipelineDesc": "Esto elimina de forma permanente el pipeline y todos sus negocios, incluidos los ganados. No se puede deshacer.",
+      "deletePipelineDesc": "Esto elimina de forma permanente el pipeline y todos sus leads, incluidos los ganados. No se puede deshacer.",
       "cancel": "Cancelar",
       "deleting": "Eliminando...",
       "deletePipelineBtn": "Eliminar definitivamente",
@@ -2264,7 +2277,7 @@
       "toastFailedSave": "Error al guardar el pipeline",
       "toastSaved": "Pipeline guardado",
       "toastFailedAddStage": "Error al agregar la etapa",
-      "toastMoveOrDeleteDeals": "Primero mueve o elimina los negocios de esta etapa",
+      "toastMoveOrDeleteDeals": "Primero mueve o elimina los leads de esta etapa",
       "toastFailedDeleteStage": "Error al eliminar la etapa",
       "toastFailedDeletePipeline": "Error al eliminar el pipeline",
       "toastDeleted": "Pipeline eliminado",
@@ -2272,18 +2285,18 @@
       "removeStage": "Quitar etapa"
     },
     "analytics": {
-      "totalDeals": "Total de negocios",
-      "totalDealsTooltip": "Cantidad de negocios de este pipeline que no están marcados como perdidos. Los negocios ganados siguen incluidos.",
+      "totalDeals": "Total de leads",
+      "totalDealsTooltip": "Cantidad de leads de este pipeline que no están marcados como perdidos. Los leads ganados siguen incluidos.",
       "pipelineValue": "Valor del pipeline",
-      "pipelineValueTooltip": "Suma de los valores de todos los negocios de este pipeline, excluyendo los marcados como perdidos.",
+      "pipelineValueTooltip": "Suma de los valores de todos los leads de este pipeline, excluyendo los marcados como perdidos.",
       "avgDealSize": "Ticket promedio",
-      "avgDealSizeTooltip": "Valor del pipeline dividido por el total de negocios: el valor promedio de un solo negocio no perdido.",
+      "avgDealSizeTooltip": "Valor del pipeline dividido por el total de leads: el valor promedio de un solo lead no perdido.",
       "weightedValue": "Valor ponderado",
-      "weightedValueTooltip": "Ingresos esperados: el valor de cada negocio abierto × la probabilidad de su etapa. Primera etapa ≈ 10%, las etapas avanzan hasta 90%, Ganado = 100%. Los negocios perdidos se excluyen.",
+      "weightedValueTooltip": "Ingresos esperados: el valor de cada lead abierto × la probabilidad de su etapa. Primera etapa ≈ 10%, las etapas avanzan hasta 90%, Ganado = 100%. Los leads perdidos se excluyen.",
       "wonThisMonth": "Ganados este mes",
-      "wonThisMonthTooltip": "Negocios marcados como ganados desde el primer día del mes actual.",
+      "wonThisMonthTooltip": "Leads marcados como ganados desde el primer día del mes actual.",
       "lostThisMonth": "Perdidos este mes",
-      "lostThisMonthTooltip": "Negocios marcados como perdidos desde el primer día del mes actual.",
+      "lostThisMonthTooltip": "Leads marcados como perdidos desde el primer día del mes actual.",
       "howCalculated": "Cómo se calcula {label}"
     }
   },
@@ -19722,37 +19735,38 @@
   },
   "Sales": {
     "pipeline": {
-      "openDeals": "Negocios abiertos",
+      "openDeals": "Leads abiertos",
       "won": "Ganados",
       "winRate": "Tasa de éxito",
-      "dealsCount": "{count, plural, one {# negocio} other {# negocios}}",
+      "dealsCount": "{count, plural, one {# lead} other {# leads}}",
       "lostCount": "{count} perdidos",
       "dealActions": "Acciones de {title}",
-      "openDeal": "Abrir negocio",
+      "openDeal": "Abrir lead",
       "moveTo": "Mover a {stage}",
-      "deleteDeal": "Eliminar negocio",
+      "deleteDeal": "Eliminar lead",
       "moved": "Movido a {stage}",
       "allOwners": "Todos los responsables",
       "unassigned": "Sin asignar",
       "owner": "Filtrar por responsable",
       "manageStages": "Gestionar etapas",
-      "searchDeals": "Buscar negocios",
+      "searchDeals": "Buscar leads",
       "moreStats": "Más estadísticas",
       "fewerStats": "Menos estadísticas",
-      "noMatches": "Ningún negocio coincide",
-      "deleteTitle": "¿Eliminar este negocio?",
+      "noMatches": "Ningún lead coincide",
+      "deleteTitle": "¿Eliminar este lead?",
       "deleteBody": "«{title}» se quitará del embudo.",
-      "deleted": "Negocio eliminado",
-      "deleteFailed": "No se pudo eliminar el negocio",
-      "viewLabel": "Tratos a mostrar",
+      "deleted": "Lead eliminado",
+      "deleteFailed": "No se pudo eliminar el lead",
+      "viewLabel": "Leads a mostrar",
       "viewOpen": "Abiertos",
       "viewWon": "Ganados",
       "viewLost": "Perdidos",
-      "loadFailed": "No se pudieron cargar los tratos.",
+      "loadFailed": "No se pudieron cargar los leads.",
       "retry": "Reintentar",
-      "dealNotFound": "No se encontró ese trato en este espacio de trabajo"
+      "dealNotFound": "No se encontró ese lead en este espacio de trabajo"
     },
     "deal": {
+      "clearDate": "Borrar fecha",
       "saving": "Guardando…",
       "saved": "Guardado",
       "autosaveHint": "Los cambios se guardan al momento.",
@@ -19778,8 +19792,8 @@
       "closedWon": "Ganado",
       "closedLost": "Perdido",
       "lostReasonShown": "Motivo: {reason}",
-      "lostTitle": "¿Marcar este trato como perdido?",
-      "lostBody": "Añade un motivo si quieres. Puedes reabrir el trato más tarde.",
+      "lostTitle": "¿Marcar este lead como perdido?",
+      "lostBody": "Añade un motivo si quieres. Puedes reabrir el lead más tarde.",
       "lostReason": "Motivo (opcional)",
       "lostReasonPlaceholder": "Por ejemplo, eligió otro proveedor",
       "contactSearchPlaceholder": "Buscar por nombre o teléfono",

@@ -54,6 +54,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },
+        { href: '/contacts/lists', labelKey: 'lists' },
+        { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields' },
       ],
     },
