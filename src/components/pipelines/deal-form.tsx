@@ -814,7 +814,7 @@ export function DealForm({
 export function CloseDateField({ label, clearLabel, value, readOnly, onChange, defaultOpen = false }: {
   label: string;
   clearLabel: string;
-  /** YYYY-MM-DD, or "" for none. */
+  /** YYYY-MM-DD, or "" for none: a calendar day, shown in UTC so no time zone moves it. */
   value: string;
   readOnly: boolean;
   onChange: (day: string) => void;
@@ -840,7 +840,7 @@ export function CloseDateField({ label, clearLabel, value, readOnly, onChange, d
           >
             <CalendarDays className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">
-              {value ? format.dateTime(new Date(`${value}T00:00:00`), { day: "numeric", month: "short", year: "numeric" }) : "—"}
+              {value ? format.dateTime(new Date(`${value}T12:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"}
             </span>
           </button>
           {value && !readOnly && (

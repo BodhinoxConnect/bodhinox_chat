@@ -8,9 +8,9 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ defaultCurrency: 'USD' })
 
 import { CloseDateField } from './deal-form';
 
-const field = (props: Partial<React.ComponentProps<typeof CloseDateField>>) =>
+const field = (props: Partial<React.ComponentProps<typeof CloseDateField>>, timeZone = 'UTC') =>
   renderToStaticMarkup(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{}} onError={() => {}}>
+    <NextIntlClientProvider locale="en" timeZone={timeZone} messages={{}} onError={() => {}}>
       <CloseDateField label="Expected close date" clearLabel="Clear date" value="" readOnly={false} onChange={() => {}} {...props} />
     </NextIntlClientProvider>
   );
@@ -21,6 +21,11 @@ describe('lead close date', () => {
     expect(html).toContain('Mar 9, 2027');
     expect(html).toContain('aria-label="Clear date"');
     expect(html).not.toContain('type="date"');
+  });
+
+  it('shows the same day whatever the workspace time zone', () => {
+    expect(field({ value: '2027-03-09' }, 'America/Los_Angeles')).toContain('Mar 9, 2027');
+    expect(field({ value: '2027-03-09' }, 'Pacific/Kiritimati')).toContain('Mar 9, 2027');
   });
 
   it('shows a dash and no clear button without a day', () => {
