@@ -284,8 +284,8 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
       {unpublished && (
         <>
           <span aria-hidden className="text-muted-foreground/50">·</span>
-          <span className="inline-flex min-w-0 items-center gap-1 text-amber-700 dark:text-amber-300">
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" /><span className="truncate">{t('unpublishedChanges')}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-300">
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" /><span>{t('unpublishedChanges')}</span>
           </span>
         </>
       )}

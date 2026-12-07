@@ -211,10 +211,14 @@ const PORT_LABELS: Record<string, string> = { skip: 'ports.skip', exhausted: 'po
   // If / else: "Yes" / "No", never the raw true / false.
   true: 'ports.yes', false: 'ports.no' };
 
+/** Deletes a step from its card's trash button; null while the canvas is locked. */
+const DeleteStepContext = createContext<((key: string) => void) | null>(null);
+
 function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const t = useTranslations('Flows.builder');
   const { node, isEntry, isFlashed, stat, open = [] } = data as NodeData;
   const openPreviewAt = useOpenPreviewAt();
+  const deleteStep = useContext(DeleteStepContext);
   const tCanvas = useTranslations('Flows.canvas');
   const { channelScope, issues } = useFlowEditor();
   // Content steps show the channel they send on as its small logo beside the step's name.
@@ -306,6 +310,15 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
               isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Eye className="size-4" aria-hidden />
+          </button>
+        )}
+        {deleteStep && (
+          // Delete in one click, beside the eye; Undo in the toolbar (or Ctrl+Z) brings it back.
+          <button type="button" onClick={(event) => { event.stopPropagation(); deleteStep(node.node_key); }}
+            aria-label={t('deleteNode')} title={t('deleteNode')}
+            className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:hover:text-red-400',
+              !openPreviewAt && !isEntry && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+            <Trash2 className="size-4" aria-hidden />
           </button>
         )}
       </div>
@@ -1134,6 +1147,12 @@ function FlowCanvasInner() {
     [selectedNodeKey, updateNodeConfig]
   );
 
+  // A card's trash button: the same removal as the Delete key.
+  const deleteStep = useCallback((key: string) => {
+    removeNode(key);
+    if (selectedNodeKey === key) setSelectedNodeKey(null);
+  }, [removeNode, selectedNodeKey, setSelectedNodeKey]);
+
   const handleDeleteSelected = useCallback(() => {
     if (!selectedNodeKey) return;
     removeNode(selectedNodeKey);
@@ -1198,6 +1217,7 @@ function FlowCanvasInner() {
           <FlowSummaryPanel onCollapse={() => setSummaryOpen(false)} steps={builderNodes.length} triggers={triggers.length} />
         )}
         <NextStepContext.Provider value={locked ? null : openNextStep}>
+        <DeleteStepContext.Provider value={locked ? null : deleteStep}>
         <EdgeActionsContext.Provider value={edgeActions}>
         <ReactFlow
           nodes={rfNodes}
@@ -1309,6 +1329,7 @@ function FlowCanvasInner() {
           </button>
         </div>
         </EdgeActionsContext.Provider>
+        </DeleteStepContext.Provider>
         </NextStepContext.Provider>
         {!panelOpen && !summaryOpen && (
           <button type="button" onClick={() => setSummaryOpen(true)} aria-label={tc('showDetails')} title={tc('showDetails')}

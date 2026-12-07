@@ -108,9 +108,10 @@ export function ChannelOffState({ state, onRetry }: { state: WorkspaceChannel; o
 
 /**
  * The slim banner for an enabled channel that is not connected yet or needs attention; nothing otherwise.
- * `compact`: a small amber pill for a toolbar (the flow editor's header), the full sentence as its tooltip.
+ * `compact`: a small amber pill for a toolbar, the full sentence as its tooltip.
+ * `inline`: one line of small text for a status line (the flow editor's, under the name): what is wrong, then Fix it.
  */
-export function ChannelStatusBanner({ state, compact = false }: { state: WorkspaceChannel; compact?: boolean }) {
+export function ChannelStatusBanner({ state, compact = false, inline = false }: { state: WorkspaceChannel; compact?: boolean; inline?: boolean }) {
   const t = useTranslations('ChannelGate');
   const canEdit = useCan('edit-settings');
   if (state.state !== 'setup' && state.state !== 'attention') return null;
@@ -120,6 +121,26 @@ export function ChannelStatusBanner({ state, compact = false }: { state: Workspa
     ? t(instagram ? 'setupInstagram' : 'setupWhatsapp')
     : t(instagram ? 'attentionInstagram' : 'attentionWhatsapp');
   const Icon = setup ? PlugZap : AlertTriangle;
+  if (inline) {
+    const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
+    return (
+      <span data-channel-banner={state.state} title={message} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-400">
+        <Icon className="size-3 shrink-0" aria-hidden />
+        <span className="sr-only">{message}</span>
+        {/* The channel's name where room is short (the full sentence is the tooltip), the short sentence where there is room. */}
+        <span aria-hidden className="@[100rem]:hidden">{instagram ? 'Instagram' : 'WhatsApp'}</span>
+        <span aria-hidden className="hidden @[100rem]:inline">{short}</span>
+        {canEdit ? (
+          <Link href={channelSettingsPath(state.channel)}
+            className="ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
+            {setup ? t('connect') : t('fix')}
+          </Link>
+        ) : (
+          <span className="ml-1 shrink-0">{t('askAdmin')}</span>
+        )}
+      </span>
+    );
+  }
   if (compact) {
     const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
     return (

@@ -288,10 +288,15 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             )}
             {saveView && <span aria-hidden className="text-muted-foreground/50">·</span>}
             <span ref={setStatusEl} className="flex min-w-0 items-center gap-2" />
+            {/* The channel needs setting up or attention: said on this line, with Fix it, not as a pill beside the name. */}
+            {section && channelData?.channels?.[section] && (channelData.channels[section].state === "setup" || channelData.channels[section].state === "attention") && (
+              <>
+                <span aria-hidden className="text-muted-foreground/50">·</span>
+                <ChannelStatusBanner state={channelData.channels[section]} inline />
+              </>
+            )}
           </div>
         </div>
-        {/* The channel needs setting up or attention: a small amber pill here, not a full-width bar over the canvas. */}
-        {section && channelData?.channels?.[section] && <ChannelStatusBanner state={channelData.channels[section]} compact />}
       </div>
 
       {/* ---- right: undo · redo | view · preview · settings | dry run · ⋯ · Update live ---- */}
