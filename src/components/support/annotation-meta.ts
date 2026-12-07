@@ -105,7 +105,7 @@ export function viewportNow(): SupportViewport {
 }
 
 /** A saved page note as the report reads it. */
-export interface ReportNote { path: string; element: SupportElement; note: string; selector: string }
+export interface ReportNote { path: string; element: SupportElement; note: string; selector: string; details?: { location?: { crumbs: string[] } } }
 
 /** The plain-text report a member can copy: page, element and note for each saved note. */
 export function buildReport(list: readonly ReportNote[], heading: string,
@@ -113,6 +113,8 @@ export function buildReport(list: readonly ReportNote[], heading: string,
   const lines = [heading, `${env.now.toISOString()} · ${env.width}×${env.height}`, ""];
   list.forEach((a, i) => {
     lines.push(`${i + 1}. ${a.path} — ${elementChip(a.element)}${a.element.label ? ` “${a.element.label}”` : ""}`);
+    const crumbs = a.details?.location?.crumbs ?? [];
+    if (crumbs.length) lines.push(`   ${crumbs.join(" › ")}`);
     lines.push(`   ${a.note.replace(/\n/g, "\n   ")}`);
     lines.push(`   (${a.selector})`);
     lines.push("");

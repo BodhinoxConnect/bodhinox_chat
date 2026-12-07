@@ -1019,7 +1019,7 @@ export function AutomationBuilder({
   }
 
   return (
-    <div
+    <div data-support-area="automation.rule-builder"
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
@@ -1029,7 +1029,7 @@ export function AutomationBuilder({
       {/* Top bar. At sub-sm widths the "Active" label is hidden and the
           switch moves to the right of the save button, so the name input
           gets maximum width. */}
-      <header className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
         <button
           type="button"
           // Back to the one Automation list, on its Rules tab.
@@ -1072,7 +1072,7 @@ export function AutomationBuilder({
 
       {/* Canvas, with the rule in a phone beside it on wide screens (as the flow editor). */}
       <div className="flex min-h-0 flex-1">
-      <div className="relative min-w-0 flex-1 overflow-y-auto">
+      <div data-support-area="automation.rule-builder.canvas" className="relative min-w-0 flex-1 overflow-y-auto">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]" />
         <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10">
           {channel === 'instagram' && (

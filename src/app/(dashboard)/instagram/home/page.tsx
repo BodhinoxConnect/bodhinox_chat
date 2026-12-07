@@ -86,12 +86,12 @@ export default function InstagramHomePage() {
   const movesDone = summary?.nextMoves.filter((move) => move.done).length ?? 0;
 
   return (
-    <div className="space-y-8" data-testid="instagram-home">
+    <div data-support-area="instagram.home" className="space-y-8" data-testid="instagram-home">
       <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
         {accounts.length >= 2 && <InstagramAccountFilter accounts={accounts} value={filter} onChange={setChosenAccount} />}
       </PageHeader>
 
-      <section className="space-y-3" aria-labelledby="ig-home-start">
+      <section data-support-area="instagram.home.start-here" className="space-y-3" aria-labelledby="ig-home-start">
         <h2 id="ig-home-start" className="text-sm font-semibold text-foreground">{t('startHere')}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {START_HERE.map(({ wizard, key, icon: Icon }) => (
@@ -116,7 +116,7 @@ export default function InstagramHomePage() {
       {!summary && !failed && <PageLoading rows={4} />}
 
       {days && (
-        <section className="space-y-3" aria-labelledby="ig-home-week">
+        <section data-support-area="instagram.home.last-7-days" className="space-y-3" aria-labelledby="ig-home-week">
           <h2 id="ig-home-week" className="text-sm font-semibold text-foreground">{t('last7Days')}</h2>
           {empty ? (
             <EmptyState icon={Clock} title={t('empty')} />
@@ -159,7 +159,7 @@ export default function InstagramHomePage() {
 
       {summary && (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="space-y-3" aria-labelledby="ig-home-defaults">
+          <section data-support-area="instagram.home.defaults" className="space-y-3" aria-labelledby="ig-home-defaults">
             <h2 id="ig-home-defaults" className="text-sm font-semibold text-foreground">{t('defaults')}</h2>
             <GroupedList>
               {summary.defaults.map((item) => (
@@ -180,7 +180,7 @@ export default function InstagramHomePage() {
             </GroupedList>
           </section>
 
-          <section className="space-y-3" aria-labelledby="ig-home-moves">
+          <section data-support-area="instagram.home.next-moves" className="space-y-3" aria-labelledby="ig-home-moves">
             <div className="flex items-baseline justify-between">
               <h2 id="ig-home-moves" className="text-sm font-semibold text-foreground">{tMoves('title')}</h2>
               <span className="text-xs text-muted-foreground">{tMoves('progress', { done: movesDone, total: summary.nextMoves.length })}</span>

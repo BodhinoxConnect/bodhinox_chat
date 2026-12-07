@@ -86,7 +86,7 @@ export function LeadFormsPanel({ canCreate, onViewLeads }: {
   ) : undefined;
 
   return (
-    <div className="space-y-3" data-testid="ads-forms">
+    <div data-support-area="ads.lead-forms" className="space-y-3" data-testid="ads-forms">
       {failed ? (
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       ) : forms === null ? (

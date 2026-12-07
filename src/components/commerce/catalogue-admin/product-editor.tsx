@@ -21,7 +21,7 @@ export function ProductEditor({ id }: { id: string }) {
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-support-area="commerce.catalogue.product">
       <Link href="/commerce/catalogue" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
         onClick={(e) => { if (dirty) { e.preventDefault(); setAsking(true); } }}>
         <ArrowLeft className="h-4 w-4" />{t("back")}

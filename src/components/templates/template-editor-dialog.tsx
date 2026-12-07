@@ -332,7 +332,7 @@ export function TemplateEditorDialog({
   return (
     <>
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
-      <DialogContent className="bg-popover border-border sm:max-w-6xl max-h-[94vh] overflow-y-auto">
+      <DialogContent data-support-area="campaigns.templates.editor" className="bg-popover border-border sm:max-w-6xl max-h-[94vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
             {isEdit ? t('dialogEditTitle') : draftId ? t('dialogDraftTitle') : t('dialogNewTitle')}
@@ -343,7 +343,7 @@ export function TemplateEditorDialog({
         </DialogHeader>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_288px]">
-          <div className="space-y-4 py-2 min-w-0">
+          <div data-support-area="campaigns.templates.editor.form" className="space-y-4 py-2 min-w-0">
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('templateKind')}</Label>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('templateKind')}>
@@ -665,7 +665,7 @@ export function TemplateEditorDialog({
           </div>
 
           {/* The shared phone preview, in view while the form scrolls. */}
-          <aside aria-label={t('preview')} className="lg:sticky lg:top-0 lg:self-start">
+          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="lg:sticky lg:top-0 lg:self-start">
             <TemplatePhonePreview template={preview} />
           </aside>
         </div>

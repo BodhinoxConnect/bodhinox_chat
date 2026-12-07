@@ -140,7 +140,7 @@ export function QuickRepliesManager() {
     : items;
 
   return (
-    <div>
+    <div data-support-area="settings.quick-replies">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}

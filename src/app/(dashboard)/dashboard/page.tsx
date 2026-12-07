@@ -191,7 +191,7 @@ export default function DashboardPage() {
     setupOpen(progress) && !!metrics && !failed.metrics && metricsEmpty(metrics);
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5">
+    <div className="mx-auto w-full max-w-[1440px] space-y-5" data-support-area="home.page">
       {/* One large title, one line, and the one primary action. */}
       <PageHeader
         className="mb-0"
@@ -213,7 +213,7 @@ export default function DashboardPage() {
 
       {/* Metric cards; while a channel is being set up and there is nothing
           to count yet, the checklist above takes their place. */}
-      <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', tilesEmptyDuringSetup && 'hidden')}>
+      <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', tilesEmptyDuringSetup && 'hidden')} data-support-area="home.metrics">
         {failed.metrics ? (
           <WidgetError className="col-span-2 lg:col-span-4" onRetry={retry} />
         ) : metricsLoading || !metrics ? (
@@ -288,7 +288,7 @@ export default function DashboardPage() {
           this, the pipeline card rendered at its natural (shorter)
           height while the line chart drove the row height. */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="h-full min-w-0 lg:col-span-7">
+        <div className="h-full min-w-0 lg:col-span-7" data-support-area="home.conversations-chart">
           {failed.charts ? (
             <WidgetError onRetry={retry} />
           ) : (
@@ -300,7 +300,7 @@ export default function DashboardPage() {
             />
           )}
         </div>
-        <div className="h-full min-w-0 lg:col-span-5">
+        <div className="h-full min-w-0 lg:col-span-5" data-support-area="home.pipeline">
           {failed.pipeline ? (
             <WidgetError onRetry={retry} />
           ) : (
@@ -315,7 +315,7 @@ export default function DashboardPage() {
 
       {/* Response time beside the most recent activity */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7" data-support-area="home.response-time">
           {failed.charts ? (
             <WidgetError onRetry={retry} />
           ) : (
@@ -326,7 +326,7 @@ export default function DashboardPage() {
             />
           )}
         </div>
-        <div className="min-w-0 lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5" data-support-area="home.activity">
           {failed.activity ? (
             <WidgetError onRetry={retry} />
           ) : (

@@ -220,7 +220,7 @@ export function BillingSection() {
     );
 
   return (
-    <div className="space-y-4" data-testid="billing-section">
+    <div className="space-y-4" data-testid="billing-section" data-support-area="settings.plan.billing">
       <h2 className="text-lg font-semibold text-foreground">{t('title')}</h2>
       <SubscriptionCard overview={overview} prices={prices} busy={busyAction} onCancel={cancel} onPay={pay} />
       {payLink && (

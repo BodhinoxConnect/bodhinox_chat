@@ -313,7 +313,7 @@ export function Step2SelectAudience({
     (audience.type === 'list' && !!audience.listId);
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.audience" className="space-y-6">
       <h2 className="text-base font-semibold text-foreground">{t('selectAudience.title')}</h2>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

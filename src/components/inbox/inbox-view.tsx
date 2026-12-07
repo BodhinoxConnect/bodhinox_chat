@@ -958,6 +958,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   return (
     <div
       data-inbox-scope={scope}
+      data-support-area="inbox.page"
       className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
     >
       {statusBanners.map((state) => (
@@ -1013,6 +1014,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             'flex h-full min-w-0 flex-1 lg:flex-none',
             hasActiveConv ? 'hidden lg:flex' : 'flex'
           )}
+          data-support-area="inbox.conversation-list"
         >
           <ConversationList
             activeConversationId={activeConversation?.id ?? null}
@@ -1068,6 +1070,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             'flex h-full min-w-0 flex-1 lg:flex',
             hasActiveConv ? 'flex' : 'hidden lg:flex'
           )}
+          data-support-area="inbox.thread"
         >
           <MessageThread
             conversation={activeConversation}
@@ -1152,7 +1155,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-[52rem]"
         >
           <DialogTitle className="sr-only">{tSearch('placeholder')}</DialogTitle>
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1" data-support-area="inbox.search">
             <InboxSearch
               key={searchSeed}
               initialQuery={searchSeed}

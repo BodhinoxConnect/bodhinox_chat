@@ -219,7 +219,7 @@ export function WorkspaceSection() {
   };
 
   return (
-    <section className="max-w-3xl animate-in fade-in-50 duration-200">
+    <section className="max-w-3xl animate-in fade-in-50 duration-200" data-support-area="settings.workspace">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {loadFailed ? (
         <InlineError message={t('loadFailed')} />

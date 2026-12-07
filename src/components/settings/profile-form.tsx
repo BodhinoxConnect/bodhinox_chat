@@ -271,7 +271,7 @@ export function ProfileForm() {
     : tProfile('languageDefault');
 
   return (
-    <section className="animate-in fade-in-50 max-w-2xl duration-200">
+    <section className="animate-in fade-in-50 max-w-2xl duration-200" data-support-area="settings.profile">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
         {/* Photo: one action (change), removing it sits in the group's more menu. */}

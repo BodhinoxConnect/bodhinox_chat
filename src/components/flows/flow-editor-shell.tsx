@@ -139,7 +139,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
         </div>
 
         {/* ---- validation / activate-readiness bar ---- */}
-        <div className="flow-studio-validation shrink-0 border-t border-border px-3 py-1">
+        <div data-support-area="automation.flow-builder.validation" className="flow-studio-validation shrink-0 border-t border-border px-3 py-1">
           <ValidationPanel />
         </div>
       </div>

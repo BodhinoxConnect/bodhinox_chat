@@ -161,7 +161,7 @@ export function CampaignCostCard({ broadcastId }: { broadcastId: string }) {
   const money = (minor: number | null) => (minor === null || !cur ? t('rateNotConfigured') : formatMinor(minor, cur, locale));
 
   return (
-    <div className="rounded-xl border border-border bg-card" data-testid="campaign-cost-card">
+    <div data-support-area="campaigns.broadcast-detail.cost" className="rounded-xl border border-border bg-card" data-testid="campaign-cost-card">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
         <div>
           <h2 className="text-sm font-semibold text-foreground">{t('title')}</h2>

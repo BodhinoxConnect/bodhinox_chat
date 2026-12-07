@@ -16,6 +16,7 @@ import {
   CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
 import { DemoNotCounted, RevenueSection } from './overview-revenue';
+import { SupportTicketsCard } from '../_components/support-tickets-summary';
 
 const list = (query: string) => `/platform/tenants?${query}`;
 
@@ -36,7 +37,7 @@ export default function PlatformHome() {
   const share = (n: number) => (planTotal ? n / planTotal : 0);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8" data-support-area="platform.overview">
       <ConsolePageHeader title={t('overview.title')} description={t('overview.description')} />
       {failed && <ConsoleError message={t('overview.loadFailed')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />}
       {!overview && !failed && (
@@ -70,6 +71,8 @@ export default function PlatformHome() {
           </section>
 
           <RevenueSection />
+
+          <SupportTicketsCard />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ConsoleSection title={t('overview.activity')} bodyClassName="flex-1">

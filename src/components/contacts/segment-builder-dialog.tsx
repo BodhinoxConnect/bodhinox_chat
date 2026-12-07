@@ -195,7 +195,7 @@ export function SegmentBuilderDialog({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="xl" className="gap-0 p-0">
+      <SheetContent side="right" size="xl" className="gap-0 p-0" data-support-area="contacts.segments.builder">
         <SheetHeader className="border-b border-border/50 pr-12">
           <SheetTitle>{segment ? t('editTitle') : t('newTitle')}</SheetTitle>
           <SheetDescription>{t('builderDesc')}</SheetDescription>

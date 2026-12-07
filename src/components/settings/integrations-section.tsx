@@ -105,7 +105,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
     state === 'ok' ? t('connected') : state === 'attention' ? t('attention') : state === 'disconnected' ? t('disconnected') : t('notConnected');
 
   return (
-    <div key={accountId} className="space-y-10">
+    <div key={accountId} className="space-y-10" data-support-area="settings.integrations">
       <section>
         <SettingsPanelHead title={t('title')} description={t('description')} />
         {/* The app grid: each card's button opens its settings below (or its own section). */}

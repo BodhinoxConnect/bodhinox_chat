@@ -182,9 +182,9 @@ export function FlowBuilder() {
   return (
     // Sized by its own width (the shell's Preview panel can sit beside it), not the window's.
     <div className="@container h-full">
-    <div className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
+    <div data-support-area="automation.flow-builder.simple" className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
       {/* Left: the steps, as the customer meets them. */}
-      <nav aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
+      <nav data-support-area="automation.flow-builder.simple.steps" aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
         <StepGroup title={tb('whenCaption')}>
           <button type="button" onClick={() => setPicked(null)} aria-current={selected ? undefined : 'true'}
             className={cn(STEP_ROW, 'w-full text-left', !selected && STEP_ROW_ACTIVE)}>
@@ -208,7 +208,7 @@ export function FlowBuilder() {
       </nav>
 
       {/* Middle: the selected trigger's or step's settings. */}
-      <div ref={editorRef} className="min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
+      <div data-support-area="automation.flow-builder.simple.editor" ref={editorRef} className="min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
         <div className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
@@ -327,7 +327,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   const channel = instagram ? 'instagram' : 'whatsapp';
   const hint = 'm-auto px-4 text-center text-xs ' + (instagram ? 'text-black/50' : 'text-white/60');
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
+    <aside data-support-area="automation.flow-builder.simple.phone" aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 @6xl:flex @6xl:w-[340px] @6xl:overflow-y-auto">
       <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div data-testid="step-phone" className="contents">

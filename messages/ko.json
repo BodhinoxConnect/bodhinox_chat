@@ -431,6 +431,7 @@
       "noConversations": "대화를 찾을 수 없습니다",
       "noMessagesYet": "아직 메시지가 없습니다",
       "unknown": "알 수 없음",
+      "instagramUser": "Instagram 사용자",
       "studioEyebrow": "01 / 대화 스튜디오",
       "studioTitle": "모든 대화를 세심하게.",
       "filterWaiting": "대기 중",
@@ -17003,6 +17004,7 @@
   },
   "AiAssist": {
     "summarize": "Khaga에게 요약 요청",
+    "summaryBelow": "요약은 대화 아래에 있습니다.",
     "summarizing": "Khaga가 채팅을 읽는 중…",
     "summaryTitle": "Khaga 요약",
     "openQuestions": "답변하지 않은 질문",
@@ -17656,7 +17658,8 @@
       "announcements": "공지",
       "ai": "AI 키",
       "aiUsage": "AI 사용량과 비용",
-      "aiPrices": "AI 가격"
+      "aiPrices": "AI 가격",
+      "tickets": "고객 티켓"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -18681,6 +18684,75 @@
       "failed": "내보내지 못했습니다. 다시 시도하세요.",
       "rateLimited": "내보내기가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
       "truncated": "파일에는 최신 워크스페이스 10,000개가 들어 있습니다. 나머지는 필터를 좁혀 내보내세요."
+    },
+    "tickets": {
+      "title": "고객 티켓",
+      "intro": "모든 워크스페이스의 Khaga Support 티켓입니다(읽기 전용). 배정과 답변은 Bodhinox Support 앱에서 합니다.",
+      "cardHint": "Bodhinox Support 앱의 실시간 수치입니다.",
+      "viewAll": "티켓 보기",
+      "headline": "오늘 한눈에 보기",
+      "loadFailed": "고객 티켓을 불러오지 못했습니다.",
+      "liveUnavailable": "실시간 통계를 사용할 수 없어 Bodhinox Connect 자체 사본을 표시합니다(SLA·첫 응답 수치 없음).",
+      "minutes": "분",
+      "counts": {
+        "newUnassigned": "새 티켓(미배정)",
+        "open": "열림",
+        "pending": "고객 응답 대기",
+        "onHold": "보류",
+        "breaching": "SLA 위반",
+        "solvedToday": "오늘 해결",
+        "medianFirstResponse": "첫 응답 중앙값(7일)",
+        "csat": "만족도(30일)"
+      },
+      "list": "티켓",
+      "empty": "아직 고객 티켓이 없습니다",
+      "emptyHelp": "멤버가 Khaga Support에서 상담원 연결을 요청하면 여기에 티켓이 표시됩니다.",
+      "columns": {
+        "key": "티켓",
+        "workspace": "워크스페이스",
+        "status": "상태",
+        "assignee": "담당자",
+        "age": "열린 시각",
+        "open": "Support에서 열기"
+      },
+      "status": {
+        "new": "새 티켓",
+        "open": "열림",
+        "pending": "고객 응답 대기",
+        "on_hold": "보류",
+        "solved": "해결됨",
+        "closed": "닫힘"
+      },
+      "unassigned": "미배정",
+      "openInSupport": "Support에서 열기",
+      "byWorkspace": "워크스페이스별 열린 티켓",
+      "workspaceOpen": "{count, plural, other {#개 열림}}",
+      "workspaceBreaching": "{count, plural, other {#개 위반}}",
+      "assignInSupport": "배정, 답변, 상태 변경은 Bodhinox Support 앱에서만 할 수 있습니다.",
+      "link": {
+        "title": "Support 연결",
+        "hint": "Bodhinox Support 앱과의 서명된 연결입니다. 실패한 이벤트는 자동으로 지워지지 않습니다.",
+        "state": {
+          "ok": "정상",
+          "failed": "확인 필요",
+          "off": "꺼짐"
+        },
+        "directions": "수신 {inbound} · 발신 {outbound}",
+        "on": "켜짐",
+        "off": "꺼짐",
+        "pending": "전송 대기",
+        "failed": "실패",
+        "lastDelivered": "마지막 전송",
+        "lastReceived": "마지막 수신",
+        "attempts": "{count, plural, other {#회 시도}}",
+        "retry": "다시 시도",
+        "retried": "다시 보내도록 대기열에 넣었습니다.",
+        "errors": {
+          "not_found": "해당 이벤트가 더 이상 없습니다.",
+          "not_failed": "해당 이벤트는 이미 대기 중이거나 전송되었습니다.",
+          "failed": "이벤트를 다시 시도하지 못했습니다."
+        }
+      }
     }
   },
   "Marketing": {
@@ -21714,7 +21786,20 @@
       "note": "메모",
       "selector": "선택자",
       "viewport": "창 크기",
-      "captured": "캡처 시각"
+      "captured": "캡처 시각",
+      "page": "페이지"
+    },
+    "report": {
+      "kindLabel": "종류",
+      "kinds": {
+        "bug": "버그",
+        "idea": "아이디어",
+        "question": "질문"
+      },
+      "did": "무엇을 하고 있었나요?",
+      "expected": "무엇을 기대했나요?",
+      "happened": "대신 무슨 일이 있었나요?",
+      "noPersonal": "이메일과 전화번호는 빼 주세요"
     },
     "screenshotOf": "메모 {number} 스크린샷",
     "noScreenshot": "스크린샷 없음",
@@ -21755,6 +21840,15 @@
     "sendErrors": {
       "too_large": "이 메시지의 파일이 합계 25MB를 넘습니다.",
       "invalid": "메시지와 첨부 파일을 확인한 뒤 다시 보내세요."
+    }
+  },
+  "SupportLink": {
+    "notifications": {
+      "queued": "티켓 {key}이(가) 대기열에 있습니다",
+      "assigned": "{name}님이 {key}을(를) 처리하고 있습니다",
+      "reply": "{key}에 새 답변",
+      "pending": "{key}에 회신이 필요합니다",
+      "resolved": "{key} 해결됨"
     }
   }
 }

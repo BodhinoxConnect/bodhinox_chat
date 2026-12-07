@@ -481,7 +481,7 @@ function PipelinesBoard() {
   if (loading) return <BoardSkeleton />;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="sales.pipelines">
       <PageHeader
         title={tNav("pipelines")}
         className="mb-0"
@@ -500,7 +500,7 @@ function PipelinesBoard() {
       />
 
       {pipelines.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2" data-support-area="sales.pipelines.toolbar">
           <DropdownMenu>
             <DropdownMenuTrigger
               className="inline-flex h-8 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm text-foreground transition-colors duration-150 hover:bg-muted data-[popup-open]:bg-muted"

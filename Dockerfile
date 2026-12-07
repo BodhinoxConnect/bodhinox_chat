@@ -13,6 +13,8 @@ COPY . .
 # "Connect with Facebook" (Embedded Signup) button stays hidden, as before.
 ARG NEXT_PUBLIC_META_APP_ID
 ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
+# The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
+ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

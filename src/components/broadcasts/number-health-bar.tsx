@@ -33,7 +33,7 @@ export function NumberHealthBar() {
   const remaining = limit?.kind === 'tier' && used !== null ? Math.max(0, limit.perDay - used) : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-muted px-4 py-2.5 text-sm" data-testid="number-health">
+    <div data-support-area="campaigns.broadcasts.number-health" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-muted px-4 py-2.5 text-sm" data-testid="number-health">
       <span className="flex items-center gap-2">
         <span className="text-muted-foreground">{t('quality')}</span>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${QUALITY_CLASSES[health.quality] ?? QUALITY_CLASSES.UNKNOWN}`}>

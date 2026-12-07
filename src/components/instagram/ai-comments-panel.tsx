@@ -136,7 +136,7 @@ export function AiCommentsPanel() {
   const capValid = Number.isInteger(capValue) && capValue >= 1 && capValue <= MAX_DAILY_CAP;
 
   return (
-    <div className="space-y-8">
+    <div data-support-area="instagram.comments.ai" className="space-y-8">
       <section className="space-y-2" aria-labelledby="ai-comments-title">
         <div className="px-1">
           <h2 id="ai-comments-title" className="text-foreground text-base font-semibold">{t('title')}</h2>

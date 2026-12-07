@@ -70,7 +70,7 @@ export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="md" className="w-full overflow-y-auto">
+      <SheetContent data-support-area="campaigns.broadcasts.api-campaign" side="right" size="md" className="w-full overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{t('title')}</SheetTitle>
           <SheetDescription>{t('description')}</SheetDescription>

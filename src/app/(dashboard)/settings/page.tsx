@@ -213,13 +213,13 @@ function SettingsPageInner() {
     fields: <FieldsAndTagsPanel />,
     deals: <DealsSettings />,
     inbox: (
-      <div key={accountId} className="space-y-10">
+      <div key={accountId} className="space-y-10" data-support-area="settings.inbox">
         {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
         <InboxPanelHead />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
-        <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
+        <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
         <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
-        <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
+        <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
@@ -232,10 +232,10 @@ function SettingsPageInner() {
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (
-      <div className="space-y-10">
+      <div className="space-y-10" data-support-area="settings.api">
         {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
-        <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
+        <div id="webhooks" className="scroll-mt-4" data-support-area="settings.api.webhooks"><WebhooksSettings /></div>
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
@@ -244,13 +244,13 @@ function SettingsPageInner() {
     connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
-      <div className="space-y-10">
+      <div className="space-y-10" data-support-area="settings.ads">
         {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
         <MetaAdsCard key={accountId} />
       </div>
     ),
     plan: (
-      <div className="space-y-10">
+      <div className="space-y-10" data-support-area="settings.plan">
         <PlanPanel />
         <BillingSection key={accountId} />
         <RateCardEditor />
@@ -274,7 +274,7 @@ function SettingsPageInner() {
         <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
           <RelatedSettings section={extra ?? section} canOpen={canOpen} onOpen={openEntry} />
           {showAi ? (
-            <div key={accountId} className="space-y-10">
+            <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />
               <AiQuality />
             </div>

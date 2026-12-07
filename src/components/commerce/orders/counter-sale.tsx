@@ -185,7 +185,7 @@ export function CounterSale() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5 p-4 pb-28">
+    <div className="mx-auto w-full max-w-2xl space-y-5 p-4 pb-28" data-support-area="commerce.orders.counter">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
 
       <section className="space-y-2" aria-label={t("customer")}>

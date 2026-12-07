@@ -39,7 +39,7 @@ export default function WorkspacesPage() {
     );
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="mx-auto w-full max-w-5xl" data-support-area="workspaces.page">
       <PageHeader
         title={t('title')}
         subtitle={t('subtitle')}
@@ -50,7 +50,7 @@ export default function WorkspacesPage() {
           </Button>
         }
       />
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="workspaces-grid">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="workspaces-grid" data-support-area="workspaces.list">
         {workspaces.map((w) => (
           <li key={w.accountId}>
             <WorkspaceCard workspace={w} switching={switcher.switching} onOpen={() => void switcher.open(w.accountId)} />

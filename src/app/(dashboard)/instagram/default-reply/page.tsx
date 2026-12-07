@@ -96,7 +96,7 @@ export default function InstagramDefaultReplyPage() {
   ) : undefined;
 
   return (
-    <div>
+    <div data-support-area="instagram.default-reply">
       <PageHeader title={t('title')} subtitle={t('description')} />
       {accounts.length >= 2 && (
         <div className="mb-4 flex flex-col gap-1.5 text-xs font-medium sm:max-w-xs">

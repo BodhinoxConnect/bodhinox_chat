@@ -113,7 +113,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
 
   return (
     // A handset beside the builder; on a phone it covers the editor.
-    <aside
+    <aside data-support-area="automation.flow-builder.preview"
       className={cn('absolute inset-0 z-30 flex items-center justify-center gap-3 bg-background/70 p-4 backdrop-blur-sm sm:items-start sm:p-0 sm:backdrop-blur-none',
         floating ? 'sm:inset-auto sm:bottom-4 sm:right-20 sm:top-4 sm:bg-transparent'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}

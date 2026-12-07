@@ -96,7 +96,7 @@ export function FormResponses({
   }
 
   return (
-    <div className="space-y-3">
+    <div data-support-area="forms.builder.responses" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t("summary", { count: rows.length, more: cursor ? "yes" : "no" })}</p>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

@@ -102,7 +102,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
 
   return (
     <Sheet open={!!pair} onOpenChange={onOpenChange}>
-      <SheetContent size="md" className="flex w-full flex-col gap-0">
+      <SheetContent size="md" className="flex w-full flex-col gap-0" data-support-area="contacts.duplicates.merge">
         <SheetHeader>
           <SheetTitle>{t('mergeTitle')}</SheetTitle>
           <SheetDescription>{t('mergeDescription')}</SheetDescription>

@@ -171,7 +171,7 @@ function FilteredGallery({ templates, creating, onUse }: { templates: TemplateSu
   const same = (a: GalleryFilter, b: GalleryFilter) => a.kind === b.kind && (a.kind === "all" || (a as { value: string }).value === (b as { value: string }).value);
 
   return (
-    <div className="flex flex-col gap-4 md:flex-row">
+    <div data-support-area="automation.new.template-gallery" className="flex flex-col gap-4 md:flex-row">
       <nav aria-label={t("galleryTitle")} className="shrink-0 space-y-3 md:w-48">
         {railButton("all", t("allTemplates"), filter.kind === "all", { kind: "all" })}
         <div>

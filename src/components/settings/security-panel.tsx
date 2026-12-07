@@ -23,7 +23,7 @@ export function SecurityPanel() {
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailResult, setEmailResult] = useState('');
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
+    <section className="max-w-2xl animate-in fade-in-50 duration-200" data-support-area="settings.security">
       <SettingsPanelHead
         title={t('title')}
         description={t('description')}

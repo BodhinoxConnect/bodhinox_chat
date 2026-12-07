@@ -125,7 +125,7 @@ export default function ContactDuplicatesPage() {
   };
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-support-area="contacts.duplicates">
       <Link href="/contacts" className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-primary">
         <ChevronLeft className="size-4" />
         {t('back')}
@@ -143,7 +143,7 @@ export default function ContactDuplicatesPage() {
           action={<Link href="/contacts" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{t('back')}</Link>}
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6" data-support-area="contacts.duplicates.groups">
           {load === 'loading'
             ? [0, 1, 2].map((i) => <PlaceholderGroup key={i} />)
             : pairs.map((pair) => (

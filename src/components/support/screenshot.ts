@@ -1,16 +1,26 @@
 // Khaga Support element screenshots (plan §4): the element a page note is pinned to plus 48 px
-// around it, with every customer-content region masked before anything is drawn.
+// around it, with customer content kept out before anything is drawn.
 //
-// Masked: anything marked data-support-redact, password fields, [data-private] and iframes. Two
-// layers: nothing inside a masked element is copied into the picture at all (the renderer's filter),
-// and every masked box is painted solid grey over the result. The member sees the exact image before
-// it is attached and can remove it. modern-screenshot is loaded only when a note is pinned.
+// Two kinds of masking:
+// - Redacted regions (data-support-redact: inbox, contacts, orders, ...) keep their layout so the
+//   member and the support team can see what the note points at, but every character of text in
+//   them is replaced with a grey bar, form values are emptied and pictures are blanked in the copy
+//   the renderer draws. The original text never reaches the canvas.
+// - Hidden regions (password fields, [data-private], iframes): nothing inside is copied at all and
+//   the box is painted solid grey over the result.
+// The member sees the exact image before it is attached and can remove it. modern-screenshot is
+// loaded only when a note is pinned.
 
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
 import { REDACT_ATTR } from "./annotation-meta";
 
-export const MASK_SELECTOR = `[${REDACT_ATTR}], input[type="password"], [data-private], iframe`;
+/** Regions painted solid grey, with nothing inside them drawn. */
+export const MASK_SELECTOR = `input[type="password"], [data-private], iframe`;
 export const MASK_FILL = "#8e8e93";
+/** The colour of the bars that replace text inside a redacted region. */
+export const REDACT_FILL = "#d1d1d6";
+/** Each character of redacted text is drawn as this bar. */
+export const REDACT_CHAR = "█";
 export const CROP_PADDING = 48;
 /** Khaga Support's own layers (panel, picker, toolbar) are never in a screenshot. */
 const OWN_ATTR = "data-khaga-support";
@@ -19,18 +29,25 @@ type Node_ = { nodeType: number; parentElement: El | null };
 type El = Node_ & { tagName: string; getAttribute(name: string): string | null };
 
 const ELEMENT = 1;
+const TEXT = 3;
 const isEl = (n: Node_): n is El => n.nodeType === ELEMENT;
 
 /** An element whose box is greyed out and whose content is never drawn. */
 export function isMasked(el: El): boolean {
-  if (el.getAttribute(REDACT_ATTR) !== null || el.getAttribute("data-private") !== null) return true;
+  if (el.getAttribute("data-private") !== null) return true;
   const tag = el.tagName.toUpperCase();
   return tag === "IFRAME" || (tag === "INPUT" && (el.getAttribute("type") ?? "").toLowerCase() === "password");
 }
 
+/** An element that starts a redacted region: drawn, but with its text and pictures scrubbed. */
+export function isRedactRoot(el: El): boolean {
+  return el.getAttribute(REDACT_ATTR) !== null;
+}
+
 /**
  * The renderer's filter: keeps a node unless it sits inside a masked element (the masked element
- * itself stays, empty, so the layout keeps its shape) or belongs to Khaga Support.
+ * itself stays, empty, so the layout keeps its shape) or belongs to Khaga Support. Redacted regions
+ * are kept; their copy is scrubbed by scrubClone.
  */
 export function keepNode(node: Node_): boolean {
   if (isEl(node) && node.getAttribute(OWN_ATTR) !== null) return false;
@@ -40,10 +57,66 @@ export function keepNode(node: Node_): boolean {
   return true;
 }
 
-/** Greys a masked element in the copy the renderer draws, and drops any value it holds. */
-export function greyClone(cloned: unknown): void {
-  const el = cloned as (El & { style?: CSSStyleDeclaration; value?: string; removeAttribute?: (n: string) => void }) | null;
-  if (!el || el.nodeType !== ELEMENT || !isMasked(el) || !el.style) return;
+type Clone = {
+  nodeType: number; tagName?: string; data?: string; value?: string; childNodes?: ArrayLike<Clone>;
+  style?: Partial<CSSStyleDeclaration> & Record<string, unknown>;
+  getAttribute?: (name: string) => string | null; removeAttribute?: (name: string) => void;
+};
+
+/** Pictures and media whose pixels could show a customer (avatars, attachments, video frames). */
+const MEDIA = new Set(["IMG", "IMAGE", "VIDEO", "CANVAS", "PICTURE", "SOURCE", "OBJECT", "EMBED", "AUDIO"]);
+const MEDIA_ATTRS = ["src", "srcset", "poster", "href", "xlink:href", "data"];
+const VALUE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
+
+/** Replaces every visible character with a bar, keeping spaces so lines wrap the same way. */
+export function redactText(text: string): string {
+  return text.replace(/\S/gu, REDACT_CHAR);
+}
+
+/**
+ * Sets a style on a copied node with !important: the renderer copies the page's own priorities, so a
+ * plain assignment could lose to an !important rule and let the original colour through.
+ */
+function setStyle(node: Clone, css: string, prop: string, value: string): void {
+  const style = node.style as (Clone["style"] & { setProperty?: (n: string, v: string, p?: string) => void }) | undefined;
+  if (!style) return;
+  if (typeof style.setProperty === "function") style.setProperty(css, value, "important");
+  else (style as Record<string, unknown>)[prop] = value;
+}
+
+/** Scrubs one copied node inside a redacted region: text to bars, values emptied, pictures blanked. */
+function scrubNode(node: Clone): void {
+  if (node.nodeType === TEXT) {
+    if (typeof node.data === "string") node.data = redactText(node.data);
+    return;
+  }
+  if (node.nodeType !== ELEMENT) return;
+  const tag = (node.tagName ?? "").toUpperCase();
+  setStyle(node, "color", "color", REDACT_FILL);
+  setStyle(node, "-webkit-text-fill-color", "webkitTextFillColor", REDACT_FILL);
+  setStyle(node, "text-shadow", "textShadow", "none");
+  setStyle(node, "background-image", "backgroundImage", "none");
+  if (MEDIA.has(tag)) {
+    for (const a of MEDIA_ATTRS) node.removeAttribute?.(a);
+    setStyle(node, "background", "background", REDACT_FILL);
+  }
+  if (VALUE_TAGS.has(tag)) {
+    if (typeof node.value === "string") node.value = "";
+    node.removeAttribute?.("value");
+  }
+  const kids = node.childNodes;
+  if (kids) for (let i = 0; i < kids.length; i++) scrubNode(kids[i]!);
+}
+
+/**
+ * The renderer's per-node hook. A copied redacted region (its children are already copied when this
+ * runs) has all its text, values and pictures scrubbed; a copied masked element is filled grey.
+ */
+export function scrubClone(cloned: unknown): void {
+  const el = cloned as (Clone & El) | null;
+  if (!el || el.nodeType !== ELEMENT || typeof el.getAttribute !== "function") return;
+  if (isRedactRoot(el)) scrubNode(el);
+  if (!isMasked(el) || !el.style) return;
   el.style.background = MASK_FILL;
   el.style.backgroundImage = "none";
   el.style.color = "transparent";
@@ -107,7 +180,7 @@ export async function captureElement(target: Element): Promise<Screenshot | null
       scale: 1,
       backgroundColor,
       filter: (node) => keepNode(node as unknown as Node_),
-      onCloneEachNode: greyClone,
+      onCloneEachNode: scrubClone,
       timeout: 8_000,
       // Scrolled panes are drawn where the member sees them, so the crop matches the screen.
       features: { restoreScrollPosition: true },

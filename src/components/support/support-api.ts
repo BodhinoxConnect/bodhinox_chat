@@ -5,6 +5,7 @@
 // through the session-checked attachment route, never from storage directly.
 
 import { authFetch } from "@/lib/auth/client";
+import type { AnnotationDetails } from "@/lib/support/annotation-location";
 import type { SupportDraftView } from "@/lib/support/drafts";
 import type { SupportAttachmentView, SupportConversationView, SupportThread } from "@/lib/support/support";
 import type { SupportElement, SupportRect, SupportTopic, SupportViewport } from "@/lib/support/support-input";
@@ -15,7 +16,8 @@ export type {
   SupportAttachmentView, SupportConversationView, SupportMessageView, SupportThread,
 } from "@/lib/support/support";
 
-export interface NewDraft {
+/** A new page note, with its location fields at the top level (the server cleans them). */
+export interface NewDraft extends AnnotationDetails {
   path: string; selector: string; element: SupportElement; note: string;
   rect: SupportRect | null; viewport: SupportViewport | null; screenshotId: string | null;
 }

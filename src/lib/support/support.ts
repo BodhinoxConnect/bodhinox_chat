@@ -19,7 +19,9 @@ import { AuthError } from '@/lib/auth/errors';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { SUPPORT_FILE_LIMITS } from './file-sniff';
+import { cleanDetails, fitAnnotations } from './annotation-location';
 import { helpArticle } from './help';
+import { messageCreatedData, queueLinkEvent, ticketCreatedData, type HandoffContext } from './link/outbox';
 import {
   subjectOf, type CsatInput, type KhagaNotice, type MemberMessageInput, type SupportAnnotation, type SupportAuthor,
   type SupportStatus, type SupportTicketStatus, type SupportTopic,
@@ -72,7 +74,7 @@ export interface SupportMessageView {
   author: SupportAuthor;
   body: string;
   notice: KhagaNotice | null;
-  /** Staff only: the first name shown as "Asha · Bodhinox Support". */
+  /** Staff replies: the first name shown as "Asha · Bodhinox Support"; assignment system lines: who took the ticket. */
   staffName: string | null;
   /** System status lines only: the event the messenger translates (e.g. ticket_queued). */
   systemEvent: string | null;
@@ -191,7 +193,7 @@ export const toAttachmentView = (r: AttachmentRow): SupportAttachmentView => ({
 
 function toMessage(r: MessageRow, files: (AttachmentRow & { message_id: string })[]): SupportMessageView {
   return {
-    id: r.id, author: r.author, body: r.body, notice: r.notice, staffName: r.author === 'staff' ? r.staff_name : null,
+    id: r.id, author: r.author, body: r.body, notice: r.notice, staffName: r.author === 'staff' || r.author === 'system' ? r.staff_name : null,
     systemEvent: r.system_event,
     annotations: Array.isArray(r.annotations) ? (r.annotations as SupportAnnotation[]) : null,
     attachments: files.filter((f) => f.message_id === r.id).map(toAttachmentView),
@@ -239,20 +241,33 @@ export async function khagaHistory(ctx: SupportCtx, id: string, limit = 8): Prom
 interface DraftRow {
   id: string; path: string; selector: string; element: SupportAnnotation['element']; note: string;
   rect: SupportAnnotation['rect']; viewport: SupportAnnotation['viewport']; screenshot_id: string | null; created_at: Date;
+  details: unknown;
 }
 
 /** The member's own page notes as annotations (locked until the message commits); invalid when one is not theirs. */
 async function draftAnnotations(tx: TenantTransaction, ctx: SupportCtx, ids: string[]): Promise<SupportAnnotation[]> {
   if (!ids.length) return [];
   const rows = await tx.$queryRaw<DraftRow[]>`SELECT id::text, path, selector, element, note, rect, viewport,
-      screenshot_id::text, created_at FROM support_drafts
+      screenshot_id::text, created_at, details FROM support_drafts
     WHERE account_id = ${ctx.accountId}::uuid AND user_id = ${ctx.userId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY created_at, id FOR UPDATE`;
   if (rows.length !== ids.length) throw new SupportError('invalid');
   return rows.map((d) => ({
     id: d.id, path: d.path, element: d.element, note: d.note, selector: d.selector, rect: d.rect ?? null,
     viewport: d.viewport ?? null, screenshot_id: d.screenshot_id, captured_at: iso(d.created_at),
+    ...(d.details && typeof d.details === 'object' ? cleanDetails(d.details as Record<string, unknown>) : {}),
   }));
+}
+
+/**
+ * A message's annotations: those in the body, then the page notes it takes. Kept within the 96,000-byte
+ * limit of the DB check and the support link (fitAnnotations drops location fields first); invalid when
+ * even the plain notes are over it.
+ */
+async function messageAnnotations(tx: TenantTransaction, ctx: SupportCtx, input: MemberMessageInput): Promise<SupportAnnotation[]> {
+  const fitted = fitAnnotations([...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)]);
+  if (!fitted) throw new SupportError('invalid');
+  return fitted;
 }
 
 /**
@@ -303,7 +318,7 @@ export async function startSupportConversation(ctx: SupportCtx, input: MemberMes
         LIMIT 1`;
       if (found) return { id: found.id, duplicate: true };
     }
-    const annotations = [...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)];
+    const annotations = await messageAnnotations(tx, ctx, input);
     const [conversation] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_conversations(account_id, user_id, subject)
       VALUES (${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${subjectOf(input.message)}) RETURNING id::text`;
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
@@ -325,13 +340,19 @@ export async function addSupportMessage(ctx: SupportCtx, id: string, input: Memb
       handed_off_at FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
-    const annotations = [...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)];
+    const annotations = await messageAnnotations(tx, ctx, input);
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
       VALUES (${ctx.accountId}::uuid, ${id}::uuid, 'member', ${ctx.userId}::uuid, ${input.message},
         ${annotationsJson(annotations)}::jsonb, ${input.clientRef}::uuid)
       ON CONFLICT (conversation_id, client_ref) WHERE client_ref IS NOT NULL DO NOTHING RETURNING id::text`;
     if (!message) return { status: c.status, duplicate: true };
     await attachDrafts(tx, ctx, id, message.id, input, annotations);
+    // Once handed off, the support app gets the message in the same transaction (it reopens a pending or
+    // solved ticket there, or opens a follow-up after a closed one).
+    if (c.handed_off_at) {
+      const data = await messageCreatedData(tx, ctx.accountId, id, message.id);
+      if (data) await queueLinkEvent(tx, ctx.accountId, id, 'message.created', data);
+    }
     // A resolved thread opens again: with the team when it was handed off, else with Khaga.
     const status: SupportStatus = c.status !== 'resolved' ? c.status : c.handed_off_at ? 'open' : 'bot';
     await tx.$executeRaw`UPDATE support_conversations SET status = ${status}, resolved_at = NULL, last_author = 'member',
@@ -364,10 +385,12 @@ export const HANDED_OFF_BODY = 'I have passed this conversation to the Bodhinox 
  * except a topic the member had not chosen yet). Works from any state, including a thread whose
  * Khaga answer never arrived (the request died after the member's message committed).
  */
-export async function handOffSupportConversation(ctx: SupportCtx, id: string, topic: SupportTopic | null = null): Promise<{ changed: boolean }> {
+export async function handOffSupportConversation(ctx: SupportCtx, id: string, topic: SupportTopic | null = null,
+  context: HandoffContext | null = null): Promise<{ changed: boolean }> {
   return withTenant(tenant(ctx), async (tx) => {
-    const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null; topic: SupportTopic | null }[]>`
-      SELECT user_id::text, status, handed_off_at, topic FROM support_conversations
+    const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null; topic: SupportTopic | null;
+      subject: string }[]>`
+      SELECT user_id::text, status, handed_off_at, topic, subject FROM support_conversations
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
@@ -382,6 +405,14 @@ export async function handOffSupportConversation(ctx: SupportCtx, id: string, to
     await tx.$executeRaw`UPDATE support_conversations SET status = 'open', resolved_at = NULL, topic = COALESCE(${topic}, topic),
       handed_off_at = COALESCE(handed_off_at, now()), last_author = 'member', last_message_at = now(), member_seen_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid`;
+    // The support app learns of it in the same transaction: the first hand-off opens a ticket (with the
+    // Khaga transcript); a later one reopens it (or starts a follow-up after a closed ticket).
+    if (!c.handed_off_at) {
+      await queueLinkEvent(tx, ctx.accountId, id, 'ticket.created',
+        await ticketCreatedData(tx, ctx, { id, subject: c.subject, topic: topic ?? c.topic }, context));
+    } else {
+      await queueLinkEvent(tx, ctx.accountId, id, 'conversation.reopened', {});
+    }
     return { changed: true };
   });
 }
@@ -389,14 +420,16 @@ export async function handOffSupportConversation(ctx: SupportCtx, id: string, to
 /** The author marks their own thread resolved. */
 export async function resolveSupportConversation(ctx: SupportCtx, id: string): Promise<void> {
   await withTenant(tenant(ctx), async (tx) => {
-    const [c] = await tx.$queryRaw<{ user_id: string }[]>`SELECT user_id::text
+    const [c] = await tx.$queryRaw<{ user_id: string; handed_off_at: Date | null }[]>`SELECT user_id::text, handed_off_at
       FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
     // A thread Khaga alone answered is simply closed; it never reaches the support team.
-    await tx.$executeRaw`UPDATE support_conversations SET status = 'resolved', resolved_at = now()
+    const changed = await tx.$executeRaw`UPDATE support_conversations SET status = 'resolved', resolved_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid
       AND status <> 'resolved'`;
+    // A handed-off ticket is set Solved in the support app (which does not echo it back).
+    if (changed && c.handed_off_at) await queueLinkEvent(tx, ctx.accountId, id, 'conversation.resolved', {});
   });
 }
 
@@ -420,7 +453,8 @@ export async function markSupportSeen(ctx: SupportCtx, id: string): Promise<void
 export async function rateSupportConversation(ctx: SupportCtx, id: string, input: CsatInput): Promise<void> {
   await withTenant(tenant(ctx), async (tx) => {
     const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null;
-      ticket_status: SupportTicketStatus | null; csat: string | null }[]>`SELECT user_id::text, status, handed_off_at, ticket_status, csat
+      ticket_status: SupportTicketStatus | null; csat: string | null; ticket_key: string | null }[]>`SELECT user_id::text, status,
+      handed_off_at, ticket_status, csat, ticket_key
       FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
@@ -429,5 +463,8 @@ export async function rateSupportConversation(ctx: SupportCtx, id: string, input
     if (c.csat) throw new SupportError('csat_exists');
     await tx.$executeRaw`UPDATE support_conversations SET csat = ${input.rating}, csat_comment = ${input.comment}, csat_at = now()
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid`;
+    await queueLinkEvent(tx, ctx.accountId, id, 'csat.submitted', {
+      ...(c.ticket_key ? { ticket_key: c.ticket_key } : {}), rating: input.rating, ...(input.comment ? { comment: input.comment } : {}),
+    });
   });
 }

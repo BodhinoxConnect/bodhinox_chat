@@ -1,4 +1,5 @@
 'use client';
+import { AiSummaryDock } from '@/components/inbox/ai-assist/ai-summary-panel';
 import {
   historyAfterNewestPage,
   isNearBottom,
@@ -1458,6 +1459,7 @@ export function MessageThread({
           'studio-thread-empty flex flex-1 flex-col items-center justify-center px-6 text-center',
           THREAD_BG_CLASSES
         )}
+        data-support-area="inbox.thread.empty"
       >
         <div className="studio-empty-icon bg-muted text-muted-foreground flex size-14 items-center justify-center rounded-2xl">
           <MessageSquare
@@ -1542,7 +1544,7 @@ export function MessageThread({
           the room the thread actually has (the list and contact panel take their
           share), not on the window: the name and Resolve / assignee / ⋯ always fit;
           the handle row's extras appear as space allows. */}
-      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4">
+      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
         <div className="flex min-w-0 flex-1 items-center gap-2 @md:gap-3">
           {/* Back to the list — below lg, where the list and thread take turns. */}
           {onBack && (
@@ -1910,7 +1912,7 @@ export function MessageThread({
       </div>
 
       {/* Banners at the top of the chat: blocked, the follow-up reminder, automation paused. */}
-      <div className="flex shrink-0 flex-col" data-thread-banners>
+      <div className="flex shrink-0 flex-col" data-thread-banners data-support-area="inbox.thread.banners">
         {contactBlocked && (
           <div role="status" data-blocked-banner className="border-border flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-red-500/5 px-3 py-2 text-[13px] @md:px-4">
             <Ban className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
@@ -2000,6 +2002,7 @@ export function MessageThread({
           followBottomRef.current = isNearBottom(e.currentTarget);
         }}
         className="studio-messages flex-1 overflow-y-auto px-3 py-5 @2xl:px-6"
+        data-support-area="inbox.thread.messages"
       >
         {loading ? (
           <div className="flex items-center justify-center py-12">
@@ -2171,6 +2174,9 @@ export function MessageThread({
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && <OptedOutBanner contact={contact} />}
 
+      {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
+      <AiSummaryDock conversationId={conversation.id} />
+
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
@@ -2213,6 +2219,7 @@ export function MessageThread({
         <aside
           aria-label={t('notes')}
           className="border-border bg-card w-full min-w-0 overflow-y-auto border-l p-4 sm:w-[300px] sm:shrink-0"
+          data-support-area="inbox.thread.notes"
         >
           <NotesPanel
             key={conversation.id}

@@ -125,7 +125,7 @@ export function DryRunPanel() {
         <span className="hidden @[96rem]:inline">{t('open')}</span>
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" size="md" className="flex w-full flex-col gap-0 overflow-hidden p-0" data-testid="dry-run-panel">
+        <SheetContent data-support-area="automation.flow-builder.test-run" side="right" size="md" className="flex w-full flex-col gap-0 overflow-hidden p-0" data-testid="dry-run-panel">
           <SheetHeader className="border-border border-b px-4 py-3">
             <SheetTitle>{t('title')}</SheetTitle>
             <SheetDescription>{t('subtitle')}</SheetDescription>

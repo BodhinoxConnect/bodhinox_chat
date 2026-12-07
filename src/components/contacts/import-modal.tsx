@@ -383,7 +383,7 @@ export function ImportModal({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" size="xl" className="gap-0 p-0">
+      <SheetContent side="right" size="xl" className="gap-0 p-0" data-support-area="contacts.import">
         <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pr-12 pb-4 pl-4 sm:pl-6">
           <SheetHeader className="gap-1.5 p-0">
             <SheetTitle>{t('title')}</SheetTitle>

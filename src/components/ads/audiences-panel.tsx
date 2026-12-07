@@ -87,7 +87,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
   const accountName = (id: string) => accounts.find((a) => a.adAccountId === id)?.name ?? id;
 
   return (
-    <section aria-labelledby="audiences-title" className="space-y-3" data-testid="ads-audiences">
+    <section data-support-area="ads.audiences" aria-labelledby="audiences-title" className="space-y-3" data-testid="ads-audiences">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="audiences-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>

@@ -67,7 +67,7 @@ function AuditTrail() {
   const detailValue = useDetailValue();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.audit">
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={false}>
         {accountId && (
           <Link href="/platform/audit" className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-9 gap-1.5' })}>

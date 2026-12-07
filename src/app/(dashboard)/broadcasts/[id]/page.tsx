@@ -367,9 +367,9 @@ export default function BroadcastDetailPage() {
     && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.broadcast-detail" className="space-y-6">
       {/* Header */}
-      <div>
+      <div data-support-area="campaigns.broadcast-detail.header">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -588,7 +588,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
-      <section aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+      <section data-support-area="campaigns.broadcast-detail.funnel" aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
         <div className="flex flex-col gap-1 bg-card p-4">
           <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Users className="size-3.5" aria-hidden />
@@ -613,7 +613,7 @@ export default function BroadcastDetailPage() {
       </section>
 
       {broadcastStarted(broadcast.status) && sales && (
-        <div className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
+        <div data-support-area="campaigns.broadcast-detail.sales" className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2 font-medium text-foreground">
               <ShoppingBag className="h-4 w-4 text-primary" />
@@ -631,7 +631,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.tracked_url && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
+        <div data-support-area="campaigns.broadcast-detail.clicks" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
           <div className="flex items-center gap-2">
             <MousePointerClick className="h-4 w-4 text-primary" />
             <span className="font-medium text-foreground">
@@ -645,7 +645,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.kind === 'api' && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
+        <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-xl border border-border bg-card p-4">
           <p className="text-sm font-medium text-foreground">{t('apiTitle')}</p>
           <p className="text-xs text-muted-foreground">{t('apiHint')}</p>
           <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs text-foreground">{`curl -X POST ${origin}/api/v1/broadcasts/${broadcast.id}/recipients \\
@@ -661,7 +661,7 @@ export default function BroadcastDetailPage() {
       </div>
 
       {/* Recipients Table */}
-      <div className="rounded-xl border border-border bg-card">
+      <div data-support-area="campaigns.broadcast-detail.recipients" className="rounded-xl border border-border bg-card">
         <div className="space-y-3 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-foreground">

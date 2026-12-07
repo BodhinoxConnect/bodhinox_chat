@@ -120,7 +120,7 @@ function AnnouncementsContent() {
   const planOptions = useMemo(() => plans ?? [], [plans]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.announcements">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {!ending && <NoticeMessage notice={message} />}
       <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_26rem]">

@@ -157,7 +157,7 @@ export function WindowStrip({
   if (open.length === 0) return null;
 
   return (
-    <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-1.5">
+    <div data-window-strip data-support-area="inbox.conversation-list.window-strip" role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-1.5">
       {edges.overflow && arrow(-1)}
       <ul
         ref={listRef}

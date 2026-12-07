@@ -11,14 +11,17 @@
 // The header then shows the ticket (CS-0042 · In queue / Assigned / Waiting on you / Resolved), the
 // team's status lines appear in the thread, and a solved ticket asks for a rating.
 // The panel polls while it is open (no realtime channel); the Support row's badge shows unseen replies.
+// A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
 // masked screenshot (screenshot.ts) the member sees before saving. Notes are saved on the server as
 // the member's private drafts (plan §8) until a message takes them. A note names its element only
-// by { tag, role, safe label } (annotation-meta.ts), never by customer content.
+// by { tag, role, safe label } (annotation-meta.ts), never by customer content. It also says where the
+// element is (location.ts: breadcrumb, area, source files, route, page state), the error codes of the
+// last 5 minutes (support-errors.ts) and the member's kind and three short answers (note-report.tsx).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
   ArrowLeft, BookOpen, Check, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, ThumbsDown, ThumbsUp,
@@ -30,8 +33,11 @@ import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
 import { SUPPORT_LIMITS, SUPPORT_TOPICS, type SupportTopic } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
-import { setSupport, useSupport } from "./support-store";
+import { openSupportThread, setSupport, useSupport } from "./support-store";
 import { buildReport, describeElement, findElement, notePath, rectOf, selectorFor, viewportNow } from "./annotation-meta";
+import { captureLocation, pageNow, type CapturedLocation } from "./location";
+import { recentErrors, startSupportErrors } from "./support-errors";
+import { NoteKindPicker, NoteReportFields, emptyReport, reportOf, reportBlocked, type ReportDraft } from "./note-report";
 import { captureElement, type Screenshot } from "./screenshot";
 import {
   supportApi, SupportApiError, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportDraftView,
@@ -105,7 +111,8 @@ function useNotes(enabled: boolean) {
           toast.message(t("screenshotNotSaved"));
         }
       }
-      const saved = (await supportApi.addDraft({ ...draft, screenshotId })).draft;
+      const { details, ...note } = draft;
+      const saved = (await supportApi.addDraft({ ...note, ...details, screenshotId })).draft;
       setNotes((prev) => prev.map((n) => (n.id === id ? { ...saved, preview: saved.screenshotId ? preview : undefined } : n)));
     })().catch(() => {
       if (screenshotId) supportApi.removeFile(screenshotId).catch(() => undefined);
@@ -132,8 +139,10 @@ function useNotes(enabled: boolean) {
 export function KhagaSupport() {
   const t = useTranslations("KhagaSupport");
   const pathname = usePathname();
-  const { user } = useAuth();
-  const { open, enabled } = useSupport();
+  const { user, accountRole } = useAuth();
+  const { open, enabled, thread } = useSupport();
+  // Error codes are recorded from the first render, so a note can show what failed just before it.
+  useEffect(() => { startSupportErrors(); }, []);
   const { notes, add: addNote, remove: removeNotes } = useNotes(enabled === true);
   const setOpen = useCallback((value: boolean) => setSupport({ open: value }), []);
   const [annotating, setAnnotating] = useState(false);
@@ -181,6 +190,13 @@ export function KhagaSupport() {
       : null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
+  // A notification asked for one conversation: after the open effect above put the panel on Home.
+  useEffect(() => {
+    if (!open || !thread) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the conversation the notification names
+    setView({ kind: "thread", id: thread });
+    setSupport({ thread: null });
+  }, [open, thread]);
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
   useEffect(() => () => setSupport({ open: false, annotating: false }), []);
 
@@ -199,12 +215,13 @@ export function KhagaSupport() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  if (enabled !== true) return null;
+  if (enabled !== true) return <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>;
   const startAnnotating = () => { setOpen(false); setAnnotating(true); };
   const savedNotes = notes.filter((n) => !n.pending);
 
   return (
     <>
+      <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>
       {open && (
         <div
           ref={panelRef}
@@ -276,12 +293,35 @@ export function KhagaSupport() {
           numberOf={(id) => notes.findIndex((a) => a.id === id) + 1}
           full={notes.length >= MAX_NOTES}
           onAdd={addNote}
+          role={accountRole}
           onRemove={(id) => removeNotes([id])}
           onDone={() => { setAnnotating(false); setView({ kind: "home" }); setOpen(true); }}
         />
       )}
     </>
   );
+}
+
+const SUPPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A support_update notification links to ?support=<conversation id> on the current page: open the panel
+ * on that conversation (once Khaga Support is known to be on), then drop the parameter from the URL.
+ */
+export function SupportLinkOpener({ enabled }: { enabled: boolean | null }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const id = params.get("support");
+  useEffect(() => {
+    if (id === null || enabled === null) return;
+    if (enabled && SUPPORT_ID.test(id)) openSupportThread(id.toLowerCase());
+    const rest = new URLSearchParams(params.toString());
+    rest.delete("support");
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [id, enabled, params, pathname, router]);
+  return null;
 }
 
 function CloseButton({ onClose, light = false }: { onClose: () => void; light?: boolean }) {
@@ -964,8 +1004,9 @@ function pickAt(x: number, y: number): Element | null {
 
 type Shot = { state: "capturing" } | { state: "ready"; shot: Screenshot; url: string } | { state: "none" };
 
-function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDone }: {
+function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDone, role }: {
   pathname: string;
+  role: string | null;
   notes: Note[];
   numberOf: (id: string) => number;
   full: boolean;
@@ -975,7 +1016,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
 }) {
   const t = useTranslations("KhagaSupport");
   const [hover, setHover] = useState<{ el: Element; box: Box } | null>(null);
-  const [draft, setDraft] = useState<{ el: Element; box: Box; note: string } | null>(null);
+  const [draft, setDraft] = useState<{ el: Element; box: Box; note: string; where: CapturedLocation; report: ReportDraft } | null>(null);
   const [shot, setShot] = useState<Shot>({ state: "none" });
   const [zoom, setZoom] = useState(false);
   // Re-measures pins and outlines when the page scrolls or resizes.
@@ -1020,7 +1061,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
   }, [draft, onDone, cancel, zoom]);
 
   const begin = (el: Element) => {
-    setDraft({ el, box: boxOf(el), note: "" });
+    setDraft({ el, box: boxOf(el), note: "", where: captureLocation(el), report: emptyReport() });
     setHover(null);
     // The masked screenshot is taken now, while the page shows what the member picked.
     const run = ++capture.current;
@@ -1032,7 +1073,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
   };
 
   const save = () => {
-    if (!draft || !draft.note.trim() || shot.state === "capturing") return;
+    if (!draft || !draft.note.trim() || shot.state === "capturing" || reportBlocked(draft.report)) return;
     onAdd({
       path: notePath(pathname),
       selector: selectorFor(draft.el),
@@ -1040,6 +1081,12 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
       note: draft.note.trim().slice(0, SUPPORT_LIMITS.annotationNote),
       rect: rectOf(draft.el),
       viewport: viewportNow(),
+      details: {
+        ...draft.where,
+        page: pageNow(role),
+        errors: recentErrors(),
+        report: reportOf(draft.report),
+      },
     }, shot.state === "ready" ? shot.shot : null);
     // The note keeps the screenshot; this layer lets go of its preview URL only.
     capture.current += 1;
@@ -1052,7 +1099,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
     const width = Math.min(320, window.innerWidth - 24);
     const left = Math.min(Math.max(12, draft.box.left), window.innerWidth - width - 12);
     const below = draft.box.top + draft.box.height + 10;
-    const top = below + 290 < window.innerHeight ? below : Math.max(12, draft.box.top - 300);
+    const top = below + 470 < window.innerHeight ? below : Math.max(12, draft.box.top - 480);
     return { width, left, top };
   })();
   const element = draft ? describeElement(draft.el) : null;
@@ -1128,6 +1175,11 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
             <KhagaIcon character="support" className="size-5" />
             <span className="min-w-0 flex-1"><ElementChip element={element} /></span>
           </div>
+          {/* What the note will say about where it is. */}
+          <p data-testid="khaga-note-crumbs" title={draft.where.location.crumbs.join(" › ")}
+            className="text-muted-foreground -mt-1 mb-2 truncate pl-7 text-[11px]">
+            {draft.where.location.crumbs.slice(1, -1).join(" › ")}
+          </p>
           <div className="mb-2" data-testid="khaga-shot-preview">
             {shot.state === "capturing" ? (
               <p className="bg-muted text-muted-foreground flex h-[72px] items-center justify-center gap-2 rounded-xl text-[12px]">
@@ -1150,9 +1202,10 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
               <p className="text-muted-foreground text-[11px]">{t("noScreenshotSaved")}</p>
             )}
           </div>
+          <NoteKindPicker value={draft.report.kind} onChange={(kind) => setDraft({ ...draft, report: { ...draft.report, kind } })} />
           <textarea
             autoFocus
-            rows={3}
+            rows={2}
             value={draft.note}
             maxLength={SUPPORT_LIMITS.annotationNote}
             placeholder={t("notePlaceholder")}
@@ -1161,12 +1214,13 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } }}
             className={cn("bg-muted placeholder:text-muted-foreground block w-full resize-none rounded-xl px-3 py-2 text-[13px] leading-snug", FOCUS)}
           />
+          <NoteReportFields value={draft.report} onChange={(report) => setDraft({ ...draft, report })} />
           <div className="mt-2 flex items-center justify-end gap-1.5">
             <button type="button" onClick={cancel}
               className={cn("hover:bg-muted h-8 rounded-lg px-3 text-[13px] font-medium transition-colors", FOCUS)}>
               {t("cancel")}
             </button>
-            <button type="submit" disabled={!draft.note.trim() || shot.state === "capturing"}
+            <button type="submit" disabled={!draft.note.trim() || shot.state === "capturing" || reportBlocked(draft.report)}
               className={cn("bg-primary text-primary-foreground hover:bg-primary/90 h-8 rounded-lg px-3 text-[13px] font-semibold transition-colors disabled:opacity-50", FOCUS)}>
               {t("save")}
             </button>

@@ -117,7 +117,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
   };
 
   return (
-    <section className={className} aria-labelledby="ct-activity">
+    <section className={className} aria-labelledby="ct-activity" data-support-area="contacts.profile.activity">
       <h2 id="ct-activity" className={cn(titleClassName, 'mb-3')}>{t('title')}</h2>
       {failed && !events ? (
         <div role="alert" className="text-[13px] text-muted-foreground">

@@ -197,7 +197,7 @@ export function SegmentsTab() {
   }
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-5" data-support-area="contacts.segments">
       <ContactsHeader
         primaryAction={canEdit && (
           <Button onClick={() => { setEditing(null); setBuilderOpen(true); }}>

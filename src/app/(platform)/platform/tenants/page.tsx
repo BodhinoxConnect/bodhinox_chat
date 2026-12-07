@@ -118,7 +118,7 @@ function Subscribers() {
   const deleted = params.get('deleted') === '1';
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.tenants">
       <ConsolePageHeader title={t('title')} description={owners ? to('description') : t('description')}
         // The owners view's search reads differently, so it exports every workspace.
         actions={<ExportButton search={owners ? '' : query} state={owners ? '' : state} plan={owners ? '' : plan} />}>
