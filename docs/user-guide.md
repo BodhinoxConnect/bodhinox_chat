@@ -52,6 +52,8 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 
 Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team members** page is for human agents; the **Agents** page is for AI configuration. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
 
+**Quick chats in the inbox.** A row of up to ten avatars sits above the chat list (in the top bar on a computer) so you can jump to a chat in one click. Your pinned chats always come first, marked with a pin. Use the menu beside the row to choose who fills the rest: **Expiring soon** (chats waiting for your reply, the 24-hour window closing soonest first; the default), **Most recent**, **Unread**, **Assigned to me** or **Pinned only**. Your choice is yours alone and follows you to every device. Five avatars show at a time: use the arrows on a computer, or swipe on a phone or tablet. The ring around an avatar drains as the customer's 24-hour window runs out (green, then amber under 2 hours, red under 30 minutes); a thin grey ring means the window has closed. Hover an avatar to see the name and time left. With the keyboard, Tab reaches the row once, then the arrow keys, Home and End move between avatars and Enter opens the chat.
+
 ## 4. Connect the official WhatsApp Cloud API
 
 The browser app does not connect directly to WhatsApp. Meta sends events to Bodhinox's webhook; the server verifies them and stores work; the worker processes them. Bodhinox sends outbound messages through Meta's Cloud API.
