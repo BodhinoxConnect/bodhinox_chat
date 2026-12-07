@@ -15102,9 +15102,6 @@
     "loadFailed": "Could not load ads data.",
     "retry": "Retry",
     "notEnabled": {
-      "title": "Ads are not enabled",
-      "flagOff": "Meta has not yet approved this app for ads. An administrator turns ads on once the approval is in place.",
-      "notConfigured": "Ads are switched on but not fully configured. An administrator must add the Meta app and Login for Business settings.",
       "adClicks": "{count, plural, =0 {No conversations started from ads in the last 30 days.} one {# conversation started from an ad in the last 30 days.} other {# conversations started from ads in the last 30 days.}}"
     },
     "tabs": {
@@ -15115,7 +15112,8 @@
       "overview": "Overview",
       "audiences": "Audiences",
       "rules": "Rules",
-      "automation": "Automation"
+      "automation": "Automation",
+      "forms": "Forms"
     },
     "table": {
       "level": "Show",
@@ -15250,7 +15248,6 @@
       "loadMore": "Load more",
       "emptyBody": "When a chat from an ad becomes a lead or a purchase, it is sent to Meta and listed here."
     },
-    "notConnected": "No Meta ad account is connected yet. An administrator connects one in Settings > Ads.",
     "tokenInvalid": "Meta access expired, so results are no longer updated. An administrator must reconnect in Settings > Ads.",
     "openSettings": "Open Settings > Ads",
     "manage": {
@@ -15421,7 +15418,6 @@
       "title": "Create an ad",
       "description": "Make a new ad on Meta from Bodhinox.",
       "descriptionPage": "Make a new ad that runs from your Page {page}.",
-      "progress": "Steps",
       "steps": {
         "goal": "Goal",
         "audience": "Audience & budget",
@@ -15496,7 +15492,6 @@
       "noEnd": "no end date",
       "audience": "Audience",
       "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Create paused” makes it without spending; turn it on later in Campaigns.",
-      "back": "Back",
       "next": "Next",
       "createPaused": "Create paused",
       "publish": "Publish",
@@ -15587,7 +15582,7 @@
         "size": "{size} people"
       },
       "ai": {
-        "writeCopy": "Write the ad with AI",
+        "writeCopy": "Write the ad with Khaga",
         "brief": "What are you promoting?",
         "briefPlaceholder": "e.g. Diwali sale on brass lamps, 20% off until Sunday, free delivery in Pune",
         "generate": "Write 3 options",
@@ -15595,7 +15590,7 @@
         "close": "Close",
         "use": "Use this",
         "copyHelp": "AI suggestions follow Meta ad rules. Check the facts before you publish.",
-        "makeImage": "Make an image with AI",
+        "makeImage": "Make an image with Khaga",
         "imagePrompt": "Image description",
         "imagePromptPlaceholder": "e.g. Brass diya lamps on a festive table with marigolds",
         "generateImage": "Generate image",
@@ -15622,7 +15617,9 @@
       "bidCapPlain": "Cost cap per result",
       "bidCapHelp": "Meta tries to keep the average cost per result at or under this. Leave empty for the lowest cost.",
       "bidCapInvalid": "Enter an amount above zero and no higher than the daily budget.",
-      "newForm": "New form"
+      "newForm": "New form",
+      "sectionDone": "Done",
+      "finishSections": "Complete steps 1–3 to create the ad."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -15886,27 +15883,44 @@
       "hide": "Hide setup",
       "done": "Done",
       "todo": "To do",
-      "fix": "Fix this",
+      "blocked": "Needs an earlier step",
+      "askAdmin": "Ask an admin",
+      "waiting": "Pending approval",
       "steps": {
+        "enable": {
+          "title": "Ads switched on",
+          "hint": "Bodhinox turns ads on once Meta approves the app.",
+          "flag_off": "Meta has not yet approved this app for ads. An administrator turns ads on once the approval is in place.",
+          "not_configured": "Ads are switched on but not fully configured. An administrator must add the Meta app and Login for Business settings."
+        },
+        "whatsapp": {
+          "title": "Connect a WhatsApp number",
+          "hint": "Chats from click-to-WhatsApp ads arrive on this number.",
+          "action": "Connect"
+        },
         "connect": {
           "title": "Connect Meta",
-          "body": "Sign in with Facebook so Bodhinox can read your ads."
+          "hint": "Sign in with Facebook so Bodhinox can read your ads.",
+          "action": "Connect"
         },
         "adAccount": {
           "title": "Link an ad account",
-          "body": "Choose the ad accounts to report on."
+          "hint": "Choose the ad accounts to report on.",
+          "action": "Choose"
         },
         "page": {
           "title": "Choose a Facebook Page",
-          "body": "New ads run from this Page."
+          "hint": "New ads run from this Page.",
+          "action": "Choose"
         },
         "manage": {
           "title": "Ad creation on",
-          "body": "Creating and pausing ads here is not switched on for Bodhinox yet."
+          "hint": "Creating and pausing ads here is not switched on for Bodhinox yet."
         },
         "permissions": {
           "title": "Allow ad creation",
-          "body": "Reconnect Meta and allow managing ads and the Page's ads."
+          "hint": "Reconnect Meta and allow managing ads and the Page's ads.",
+          "action": "Reconnect"
         }
       }
     },
@@ -15949,20 +15963,20 @@
     },
     "quality": {
       "title": "From ad to customer",
-      "blurb": "What happened after each ad click, from your own chats and deals in Bodhinox.",
+      "blurb": "What happened after each ad click, from your own chats and leads in Bodhinox.",
       "ad": "Ad",
       "spend": "Spend",
       "chats": "Chats",
       "replied": "Answered",
-      "deals": "Deals",
+      "deals": "Leads",
       "won": "Won",
       "costPerChat": "Cost per chat",
-      "costPerWon": "Cost per won deal",
+      "costPerWon": "Cost per won lead",
       "empty": "No chats from ads in this range yet.",
       "help": {
         "chats": "Chats that started from this ad in Bodhinox.",
         "replied": "Chats your team or a bot answered.",
-        "deals": "Deals opened for these contacts after they clicked the ad."
+        "deals": "Leads opened for these contacts after they clicked the ad."
       }
     },
     "setups": {
@@ -16012,6 +16026,14 @@
         "token_invalid": "The Meta login has expired. Reconnect in Settings > Ads.",
         "generic": "Meta did not create the form. Try again."
       }
+    },
+    "forms": {
+      "new": "New form",
+      "loadFailed": "Could not load forms.",
+      "empty": "No instant forms yet.",
+      "unnamed": "Untitled form",
+      "viewLeads": "View leads",
+      "viewLeadsNamed": "View leads from {form}"
     }
   },
   "Appointments": {
