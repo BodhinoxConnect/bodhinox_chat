@@ -3046,6 +3046,9 @@
         "no": "Não"
       },
       "addStep": "Adicionar etapa",
+      "stepSearch": "Buscar etapas…",
+      "stepNoResults": "Nenhuma etapa encontrada.",
+      "messageTile": "Enviar uma mensagem",
       "moveUp": "Mover para cima",
       "moveDown": "Mover para baixo",
       "kindCondition": "Condição",

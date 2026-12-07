@@ -3046,6 +3046,9 @@
         "no": "No"
       },
       "addStep": "Agregar paso",
+      "stepSearch": "Buscar pasos…",
+      "stepNoResults": "No hay pasos que coincidan.",
+      "messageTile": "Enviar un mensaje",
       "moveUp": "Subir",
       "moveDown": "Bajar",
       "kindCondition": "Condición",

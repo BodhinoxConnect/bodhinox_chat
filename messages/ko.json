@@ -3046,6 +3046,9 @@
         "no": "아니요"
       },
       "addStep": "단계 추가",
+      "stepSearch": "단계 검색…",
+      "stepNoResults": "일치하는 단계가 없습니다.",
+      "messageTile": "메시지 보내기",
       "moveUp": "위로 이동",
       "moveDown": "아래로 이동",
       "kindCondition": "조건",

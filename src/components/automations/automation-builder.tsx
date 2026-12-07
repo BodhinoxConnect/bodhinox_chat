@@ -24,6 +24,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Search,
   Plus,
   Trash2,
   GripVertical,
@@ -86,6 +89,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { OptionSelect } from '@/components/ui/option-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -2050,60 +2054,144 @@ function BranchColumn({
   );
 }
 
-/** The add-step menu's groups, in order, each with its tint; a step in none of them goes under Logic. */
-const STEP_GROUPS: { key: 'message' | 'contact' | 'conversation' | 'leads' | 'logic'; tone: string; steps: AutomationStepType[] }[] = [
-  { key: 'message', tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400', steps: ['send_message', 'send_buttons', 'send_list', 'send_template'] },
-  { key: 'contact', tone: 'bg-amber-500/14 text-amber-600 dark:text-amber-400', steps: ['add_tag', 'remove_tag', 'update_contact_field'] },
-  { key: 'conversation', tone: 'bg-rose-500/12 text-rose-600 dark:text-rose-400', steps: ['assign_conversation', 'close_conversation', 'notify_team'] },
-  { key: 'leads', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', steps: ['create_deal', 'move_deal_stage'] },
-  { key: 'logic', tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400', steps: ['wait', 'condition', 'start_flow', 'send_webhook'] },
+type StepGroupKey = 'message' | 'contact' | 'conversation' | 'leads' | 'logic';
+
+/** The add-step menu's groups, in order, each with its hue (as the flow editor's + menu); a step in none of them goes under Logic. */
+const STEP_GROUPS: { key: StepGroupKey; hue: { l: number; c: number; h: number }; steps: AutomationStepType[] }[] = [
+  { key: 'message', hue: { l: 0.62, c: 0.17, h: 352 }, steps: ['send_message', 'send_buttons', 'send_list', 'send_template'] },
+  { key: 'contact', hue: { l: 0.72, c: 0.15, h: 70 }, steps: ['add_tag', 'remove_tag', 'update_contact_field'] },
+  { key: 'conversation', hue: { l: 0.62, c: 0.14, h: 240 }, steps: ['assign_conversation', 'close_conversation', 'notify_team'] },
+  { key: 'leads', hue: { l: 0.62, c: 0.13, h: 162 }, steps: ['create_deal', 'move_deal_stage'] },
+  { key: 'logic', hue: { l: 0.6, c: 0.17, h: 295 }, steps: ['wait', 'condition', 'start_flow', 'send_webhook'] },
 ];
 
+/** A group's solid and soft colours, readable in both themes. */
+const stepGroupColors = ({ l, c, h }: { l: number; c: number; h: number }) => ({
+  solid: `oklch(${l} ${c} ${h})`,
+  soft: `oklch(${l} ${c} ${h} / 0.16)`,
+});
+
+/**
+ * The + between steps opens the same picker as the flow editor's + menu: a search field, a big
+ * "Send a message" tile that opens every message kind, then each other group as two columns of
+ * tiles under a coloured heading. Searching lists every group with a match.
+ */
 function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
   const t = useTranslations('Automations.builder');
   const channel = useContext(BuilderChannelContext);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<'home' | 'message'>('home');
   const addable = addableStepsFor(channel);
   const grouped = new Set(STEP_GROUPS.flatMap((g) => g.steps));
+  const q = query.trim().toLocaleLowerCase();
+  const label = (tp: AutomationStepType) => t(`steps.${STEP_META[tp].label}`);
   // Every step the channel offers, by group (empty groups dropped); anything unplaced joins Logic.
   const groups = STEP_GROUPS.map((g) => ({
     ...g,
-    steps: [...g.steps.filter((s) => addable.includes(s)), ...(g.key === 'logic' ? addable.filter((s) => !grouped.has(s)) : [])],
+    colors: stepGroupColors(g.hue),
+    steps: [...g.steps.filter((s) => addable.includes(s)), ...(g.key === 'logic' ? addable.filter((s) => !grouped.has(s)) : [])]
+      .filter((s) => !q || label(s).toLocaleLowerCase().includes(q) || t(`stepGroups.${g.key}`).toLocaleLowerCase().includes(q)),
   })).filter((g) => g.steps.length > 0);
+  const message = groups.find((g) => g.key === 'message');
+  // One message kind needs no folder of its own: it sits with the other groups.
+  const folder = message && message.steps.length > 1 ? message : null;
+
+  const pick = (tp: AutomationStepType) => {
+    setOpen(false);
+    onPick(tp);
+  };
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    // Each time it opens it starts fresh: no search, the home tiles.
+    if (next) { setQuery(''); setView('home'); }
+  };
+
+  const tile = 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl bg-muted/50 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
+  const chip = (colors: { solid: string; soft: string }, Icon: React.ElementType, big = false) => (
+    <span aria-hidden className="flex shrink-0 items-center justify-center rounded-lg"
+      style={{ width: big ? 34 : 28, height: big ? 34 : 28, background: colors.soft, color: colors.solid }}>
+      <Icon size={big ? 17 : 15} />
+    </span>
+  );
+  const stepTile = (tp: AutomationStepType, colors: { solid: string; soft: string }) => (
+    <button key={tp} type="button" data-step-type={tp} onClick={() => pick(tp)} className={tile}>
+      {chip(colors, STEP_META[tp].icon)}
+      <span className="line-clamp-2 min-w-0 leading-snug">{label(tp)}</span>
+    </button>
+  );
+  const section = (g: (typeof groups)[number]) => (
+    <section key={g.key} data-group={g.key}>
+      <h3 className="text-muted-foreground flex items-center gap-1.5 px-1 pt-3 pb-1.5 text-xs font-semibold">
+        <span className="size-2 rounded-full" style={{ background: g.colors.solid }} aria-hidden />
+        {t(`stepGroups.${g.key}`)}
+      </h3>
+      <div className="grid grid-cols-2 gap-2">{g.steps.map((tp) => stepTile(tp, g.colors))}</div>
+    </section>
+  );
+
+  let body: React.ReactNode;
+  if (!groups.length) {
+    body = <p className="text-muted-foreground px-2 py-6 text-center text-xs">{t('stepNoResults')}</p>;
+  } else if (q) {
+    body = groups.map(section);
+  } else if (view === 'message' && folder) {
+    body = (
+      <section data-group="message">
+        <button type="button" onClick={() => setView('home')} data-step-back
+          className="text-foreground hover:text-primary mt-1 flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary">
+          <ChevronLeft className="size-4" aria-hidden />
+          {t('messageTile')}
+        </button>
+        <div className="grid grid-cols-2 gap-2">{folder.steps.map((tp) => stepTile(tp, folder.colors))}</div>
+      </section>
+    );
+  } else {
+    body = (
+      <>
+        {folder && (
+          <div className="pt-2">
+            <button type="button" onClick={() => setView('message')} data-step-tile="message" className={cn(tile, 'min-h-[60px]')}>
+              {chip(folder.colors, MessageSquare, true)}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{t('messageTile')}</span>
+                <span className="text-muted-foreground truncate text-[11px] font-normal">
+                  {folder.steps.map(label).join(' · ')}
+                </span>
+              </span>
+              <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            </button>
+          </div>
+        )}
+        {groups.filter((g) => g !== folder).map(section)}
+      </>
+    );
+  }
+
   return (
     <div className="relative flex flex-col items-center">
       <div className="bg-border h-4 w-[2px]" aria-hidden />
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger
           className="border-border bg-background text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary data-[popup-open]:border-primary data-[popup-open]:bg-primary/20 data-[popup-open]:text-primary flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed transition-colors"
           aria-label={t('addStep')}
+          title={t('addStep')}
         >
           <Plus className="h-4 w-4" />
-        </DropdownMenuTrigger>
-        {/* Every step at once, grouped in two columns (one on narrow screens): no scrolling to find one. */}
-        <DropdownMenuContent
-          align="center"
-          className="border-border bg-popover slim-scroll w-[min(34rem,calc(100vw-2rem))] p-2"
-        >
-          <div className="grid gap-x-2 gap-y-1 sm:grid-cols-2">
-            {groups.map((g) => (
-              <DropdownMenuGroup key={g.key} className="flex flex-col">
-                <DropdownMenuLabel>{t(`stepGroups.${g.key}`)}</DropdownMenuLabel>
-                {g.steps.map((tp) => {
-                  const Icon = STEP_META[tp].icon;
-                  return (
-                    <DropdownMenuItem key={tp} onClick={() => onPick(tp)} className="gap-3 py-1.5">
-                      <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', g.tone)}>
-                        <Icon className="size-4" />
-                      </span>
-                      {t(`steps.${STEP_META[tp].label}`)}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuGroup>
-            ))}
+        </PopoverTrigger>
+        <PopoverContent align="center" className="flex max-h-[min(75vh,36rem)] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0">
+          <div className="border-border border-b p-2">
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-3.5" aria-hidden />
+              <Input autoFocus aria-label={t('stepSearch')} placeholder={t('stepSearch')} value={query}
+                onChange={(e) => setQuery(e.target.value)} className="bg-muted! h-9 rounded-xl border-transparent pl-8 text-[13px] shadow-none" />
+            </div>
           </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3" data-testid="rule-add-step-list" data-view={q ? 'search' : view}>
+            {body}
+          </div>
+        </PopoverContent>
+      </Popover>
       <div className="bg-border h-4 w-[2px]" aria-hidden />
     </div>
   );

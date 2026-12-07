@@ -3046,6 +3046,9 @@
         "no": "No"
       },
       "addStep": "Add step",
+      "stepSearch": "Search steps…",
+      "stepNoResults": "No matching steps.",
+      "messageTile": "Send a message",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "kindCondition": "Condition",
