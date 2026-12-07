@@ -59,7 +59,7 @@ import {
   BackgroundVariant,
   BaseEdge,
   EdgeLabelRenderer,
-  getSmoothStepPath,
+  getBezierPath,
   Handle,
   MiniMap,
   MarkerType,
@@ -436,7 +436,7 @@ function DeletableEdge({
   const tc = useTranslations('Flows.canvas');
   const actions = useContext(EdgeActionsContext);
   // Rounded right-angle lines (as n8n and ManyChat draw them), not loose curves.
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 16, offset: 24 });
+  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
   const hovered = !!actions && actions.hoveredId === id;
   const show = !!actions && !actions.locked && !!sourceHandleId && (selected || hovered);
   // No "+" where a step can't go: the When line of a flow whose first step is fixed (a comment flow's private reply).

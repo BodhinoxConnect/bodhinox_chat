@@ -13,7 +13,7 @@
  * highlighted sample value, as ManyChat's preview does; any other placeholder is shown as written.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
 import { CheckCheck, ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
 
@@ -50,6 +50,8 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const fitScale = useFitScale(asideRef, floating);
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [run.messages.length]);
@@ -114,33 +116,39 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
   return (
     // A handset beside the builder; on a phone it covers the editor.
     <aside
-      // The phone keeps its size; a short window scrolls this column instead.
+      ref={asideRef}
+      // Beside the builder a short window scrolls this column; on the canvas the phone fits instead (fitScale).
       className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
         // Clear of the canvas's "+ Add step" (31–75px from the right, panel margin included), with a 25px gap.
-        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:bg-transparent sm:pl-14'
+        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:overflow-visible sm:bg-transparent sm:pl-14'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
       aria-label={t('title')}
       data-preview-channel={phone}
     >
-      {/* The preview's own small bar above the phone, in the app's look: its name, Restart and Close. */}
-      <div className="flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur">
+      {/* The preview's own small bar above the phone: its name, Restart and Close. On the canvas these sit left of the phone instead. */}
+      <div className={cn('flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur', floating && 'sm:hidden')}>
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{t('title')}</span>
-        {/* On the canvas, Restart sits left of the phone instead (below). */}
-        <button type="button" onClick={restart} title={t('restart')} className={cn(PREVIEW_TOOL, floating && 'sm:hidden')}>
+        <button type="button" onClick={restart} title={t('restart')} className={PREVIEW_TOOL}>
           <RotateCcw className="size-3.5" aria-hidden />{t('restart')}
         </button>
         <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={cn(PREVIEW_TOOL, 'w-8 justify-center px-0')}>
           <X className="size-4" aria-hidden />
         </button>
       </div>
-      <div className="relative">
+      {/* The phone takes the scaled room, so nothing below it scrolls. */}
+      <div className="relative shrink-0" style={fitScale < 1 ? { width: PHONE_W * fitScale, height: PHONE_H * fitScale } : undefined}>
       {floating && (
-        // Restart beside the phone, at its top-left edge, on the canvas.
-        <button type="button" onClick={restart} aria-label={t('restart')} title={t('restart')}
-          className="absolute top-3 -left-14 hidden size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:inline-flex">
-          <RotateCcw className="size-4" aria-hidden />
-        </button>
+        // On the canvas: Close and Restart as round buttons beside the phone's top-left edge.
+        <div className="absolute top-0 -left-14 hidden flex-col gap-2 sm:flex">
+          <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={SIDE_TOOL}>
+            <X className="size-4" aria-hidden />
+          </button>
+          <button type="button" onClick={restart} aria-label={t('restart')} title={t('restart')} className={SIDE_TOOL}>
+            <RotateCcw className="size-4" aria-hidden />
+          </button>
+        </div>
       )}
+      <div style={fitScale < 1 ? { transform: `scale(${fitScale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
       <PhoneFrame
         channel={phone}
         title={account?.name || t('phoneBusiness')}
@@ -167,8 +175,35 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         <div ref={endRef} />
       </PhoneFrame>
       </div>
+      </div>
     </aside>
   );
+}
+
+/** The handset's size (phone-frame.tsx); on the canvas it scales down as a whole to fit a short window. */
+const PHONE_W = 304;
+const PHONE_H = 632;
+/** Close and Restart beside the phone on the canvas. */
+const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary';
+
+/**
+ * On the canvas (640px and wider) the whole phone scales to the room it has, so the column never scrolls.
+ * Its proportions stay the same; at full height it is its normal size.
+ */
+function useFitScale(ref: RefObject<HTMLElement | null>, on: boolean): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const wide = window.matchMedia('(min-width: 640px)');
+    const update = () => setScale(wide.matches ? Math.min(1, el.clientHeight / PHONE_H) : 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    wide.addEventListener('change', update);
+    return () => { observer.disconnect(); wide.removeEventListener('change', update); };
+  }, [ref, on]);
+  return on ? scale : 1;
 }
 
 /** Restart and Close in the preview's bar: small soft buttons, 44px tall on touch phones. */
@@ -374,8 +409,8 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
             <div className="flex gap-2 overflow-x-auto pb-1">
               {m.cards.map((card, i) => (
                 <div key={i} className="w-48 shrink-0 overflow-hidden rounded-2xl border border-black/10 bg-white text-black dark:border-white/10 dark:bg-[#262626] dark:text-white">
-                  {/* The picture's place, even before one is added. */}
-                  <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40 dark:bg-[#363636] dark:text-white/40"><ImageIcon className="h-6 w-6" /></div>
+                  {/* The picture's place, only when the card has one. */}
+                  {card.hasImage && <div className="flex h-24 items-center justify-center bg-[#efefef] text-black/40 dark:bg-[#363636] dark:text-white/40"><ImageIcon className="h-6 w-6" /></div>}
                   <div className="px-3 py-2">
                     <p className="break-words text-sm font-semibold">{card.title || <span className="italic opacity-50">{t('emptyMessage')}</span>}</p>
                     {card.subtitle && <p className={cn('break-words text-xs', skin.muted)}>{card.subtitle}</p>}
