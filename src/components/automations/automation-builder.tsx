@@ -45,6 +45,29 @@ import {
   MousePointerClick,
   List,
   Bell,
+  MessageSquarePlus,
+  TextSearch,
+  Megaphone,
+  UserPlus,
+  TagX,
+  PenLine,
+  TrendingUp,
+  ClipboardList,
+  Clock,
+  CalendarPlus,
+  CalendarX,
+  CalendarClock,
+  CalendarCheck,
+  CalendarX2,
+  ShoppingBag,
+  CreditCard,
+  Truck,
+  PackageCheck,
+  Undo2,
+  Wallet,
+  ShoppingCart,
+  Check,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -260,6 +283,110 @@ const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: 'deal_stage_changed' },
   { value: 'cart_abandoned' },
 ];
+
+/** Each trigger's icon in the trigger picker. */
+const TRIGGER_ICON: Record<AutomationTriggerType, LucideIcon> = {
+  new_message_received: MessageSquare,
+  first_inbound_message: MessageSquarePlus,
+  keyword_match: TextSearch,
+  interactive_reply: MousePointerClick,
+  ad_click: Megaphone,
+  new_contact_created: UserPlus,
+  conversation_assigned: UserCheck,
+  tag_added: Tag,
+  tag_removed: TagX,
+  field_changed: PenLine,
+  deal_stage_changed: TrendingUp,
+  form_submitted: ClipboardList,
+  time_based: Clock,
+  appointment_booked: CalendarPlus,
+  appointment_cancelled: CalendarX,
+  appointment_rescheduled: CalendarClock,
+  appointment_completed: CalendarCheck,
+  appointment_no_show: CalendarX2,
+  order_created: ShoppingBag,
+  order_paid: CreditCard,
+  order_shipped: Truck,
+  order_delivered: PackageCheck,
+  order_returned: Undo2,
+  payment_received: Wallet,
+  cart_abandoned: ShoppingCart,
+};
+
+/** The trigger picker's groups, in order, each with its tint; a trigger in none of them goes under the last. */
+const TRIGGER_GROUPS: { key: 'messages' | 'contacts' | 'schedule' | 'orders'; tone: string; triggers: AutomationTriggerType[] }[] = [
+  { key: 'messages', tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400', triggers: ['new_message_received', 'first_inbound_message', 'keyword_match', 'interactive_reply', 'ad_click'] },
+  { key: 'contacts', tone: 'bg-amber-500/14 text-amber-600 dark:text-amber-400', triggers: ['new_contact_created', 'conversation_assigned', 'tag_added', 'tag_removed', 'field_changed', 'deal_stage_changed', 'form_submitted'] },
+  { key: 'schedule', tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400', triggers: ['time_based', 'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show'] },
+  { key: 'orders', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', triggers: ['order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'cart_abandoned'] },
+];
+
+/**
+ * What starts the rule: a field showing the chosen trigger, opening every trigger the channel offers
+ * at once, grouped over two columns (one on a phone), the chosen one ticked.
+ */
+function TriggerPicker({
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  value: AutomationTriggerType;
+  options: AutomationTriggerType[];
+  label: (value: AutomationTriggerType) => string;
+  onChange: (value: AutomationTriggerType) => void;
+}) {
+  const t = useTranslations('Automations.builder');
+  const placed = new Set(TRIGGER_GROUPS.flatMap((g) => g.triggers));
+  const last = TRIGGER_GROUPS[TRIGGER_GROUPS.length - 1].key;
+  const groups = TRIGGER_GROUPS.map((g) => ({
+    ...g,
+    triggers: [...g.triggers.filter((v) => options.includes(v)), ...(g.key === last ? options.filter((v) => !placed.has(v)) : [])],
+  })).filter((g) => g.triggers.length > 0);
+  const toneOf = (v: AutomationTriggerType) => groups.find((g) => g.triggers.includes(v))?.tone ?? TRIGGER_GROUPS[0].tone;
+  const Current = TRIGGER_ICON[value] ?? Zap;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${t('triggerType')}: ${label(value)}`}
+        className="border-input hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-ring/50 data-[popup-open]:border-ring dark:bg-input/30 dark:hover:bg-input/50 flex h-10 w-full items-center gap-2.5 rounded-lg border bg-transparent pr-2 pl-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-3 pointer-coarse:h-11"
+      >
+        <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-md', toneOf(value))}>
+          <Current className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{label(value)}</span>
+        <ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover slim-scroll w-[min(34rem,calc(100vw-2rem))] p-2">
+        <div className="grid gap-x-2 gap-y-1 sm:grid-cols-2">
+          {groups.map((g) => (
+            <DropdownMenuGroup key={g.key} className="flex flex-col">
+              <DropdownMenuLabel>{t(`triggerGroups.${g.key}`)}</DropdownMenuLabel>
+              {g.triggers.map((v) => {
+                const Icon = TRIGGER_ICON[v] ?? Zap;
+                const chosen = v === value;
+                return (
+                  <DropdownMenuItem
+                    key={v}
+                    onClick={() => { if (!chosen) onChange(v); }}
+                    aria-current={chosen || undefined}
+                    className={cn('gap-3 py-1.5', chosen && 'bg-accent/60 font-medium')}
+                  >
+                    <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', g.tone)}>
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">{label(v)}</span>
+                    {chosen && <Check aria-hidden className="text-primary size-4 shrink-0" />}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 /** The steps a channel's builder offers, in menu order. */
 export function addableStepsFor(channel: Channel): AutomationStepType[] {
@@ -1199,19 +1326,14 @@ function TriggerCard({
         {open && (
           <div className="border-border space-y-3 border-t px-4 py-3">
             <div>
-              <label className="text-muted-foreground mb-1 block text-xs font-medium">
+              <div aria-hidden className="text-muted-foreground mb-1 block text-xs font-medium">
                 {t('triggerType')}
-              </label>
-              <OptionSelect
+              </div>
+              <TriggerPicker
                 value={type}
-                aria-label={t('triggerType')}
-                onValueChange={(next) =>
-                  onTypeChange(next as AutomationTriggerType)
-                }
-                options={triggerOptionsFor(channel, type, instagramScheduled).map((value) => ({
-                  value,
-                  label: triggerLabel(value),
-                }))}
+                options={triggerOptionsFor(channel, type, instagramScheduled)}
+                label={triggerLabel}
+                onChange={onTypeChange}
               />
               <p className="text-muted-foreground mt-1 text-[11px]">
                 {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}

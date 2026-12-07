@@ -302,3 +302,21 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 }
 /* A full-screen overlay (the automation editor) makes the page behind it inert: the orb steps aside with it. */
 .khaga-orb-dock:is([inert], [inert] *) { display: none; }
+
+/* Khaga flies in from the right edge to beside the Support panel (--khaga-fly: how far), overshoots a
+   touch and settles, then floats; it flies back out the same way. Reduced motion: it simply appears. */
+.khaga-orb-fly .khaga-orb { animation: none; }
+.khaga-orb-fly[data-state="in"] { animation: khaga-fly-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.khaga-orb-fly[data-state="out"] { animation: khaga-fly-out 280ms cubic-bezier(0.7, 0, 0.84, 0) both; pointer-events: none; }
+@keyframes khaga-fly-in {
+  0% { opacity: 0; transform: translateX(var(--khaga-fly, 100vw)) rotate(160deg) scale(0.7); }
+  15% { opacity: 1; }
+  75% { transform: translateX(-6px) rotate(-8deg) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes khaga-fly-out {
+  to { opacity: 0; transform: translateX(var(--khaga-fly, 100vw)) rotate(160deg) scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .khaga-orb-fly[data-state="in"], .khaga-orb-fly[data-state="out"] { animation: none; }
+}

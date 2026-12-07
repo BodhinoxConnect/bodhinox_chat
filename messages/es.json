@@ -2977,6 +2977,12 @@
           "hint": "Un cliente deja un carrito sin pedir"
         }
       },
+      "triggerGroups": {
+        "messages": "Mensajes",
+        "contacts": "Contactos y leads",
+        "schedule": "Horarios y citas",
+        "orders": "Pedidos y pagos"
+      },
       "trigger": "Disparador",
       "triggerType": "Tipo de disparador",
       "keywords": "Palabras clave",
@@ -21950,6 +21956,7 @@
     "openUnread": "{count, plural, one {Soporte Khaga, # respuesta nueva} other {Soporte Khaga, # respuestas nuevas}}",
     "close": "Cerrar",
     "hideOrb": "Ocultar a Khaga",
+    "hideOrbHint": "Clic derecho para ocultar a Khaga",
     "tabsLabel": "Soporte Khaga",
     "tabs": {
       "home": "Inicio",

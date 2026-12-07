@@ -2977,6 +2977,12 @@
           "hint": "고객이 주문 없이 장바구니를 떠날 때"
         }
       },
+      "triggerGroups": {
+        "messages": "메시지",
+        "contacts": "연락처 및 리드",
+        "schedule": "일정 및 예약",
+        "orders": "주문 및 결제"
+      },
       "trigger": "트리거",
       "triggerType": "트리거 유형",
       "keywords": "키워드",
@@ -21950,6 +21956,7 @@
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
     "close": "닫기",
     "hideOrb": "Khaga 숨기기",
+    "hideOrbHint": "마우스 오른쪽 버튼을 클릭해 Khaga 숨기기",
     "tabsLabel": "Khaga 지원",
     "tabs": {
       "home": "홈",
