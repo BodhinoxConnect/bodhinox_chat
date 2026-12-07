@@ -304,7 +304,7 @@ export function PaymentLinksList() {
                 <TableHead className="text-right">{t("colActions")}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {links.map((link) => {
                 const live = LIVE_LINK.has(link.status);
                 const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";

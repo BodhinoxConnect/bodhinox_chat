@@ -166,7 +166,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
 
         {items && items.length > 0 && <NotificationFilters notifications={items} value={filter} onChange={setFilter} className="mx-3 mb-2.5" />}
 
-        <div className="max-h-[min(460px,calc(100dvh-140px))] overflow-y-auto px-2 pb-2 slim-scroll">
+        <div className="max-h-[min(460px,calc(100dvh-140px))] overflow-y-auto px-2 pb-2 slim-scroll" data-support-redact="">
           {items === null ? (
             failed ? (
               <p className="text-muted-foreground px-2 py-10 text-center text-[13px]">{t("loadFailed")}</p>

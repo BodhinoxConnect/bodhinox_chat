@@ -1537,7 +1537,7 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
-    <div className={cn('flex min-w-0 flex-1 flex-col', THREAD_BG_CLASSES)} data-thread-channel={threadChannel}>
+    <div className={cn('flex min-w-0 flex-1 flex-col', THREAD_BG_CLASSES)} data-thread-channel={threadChannel} data-support-redact="">
       {/* One-line header. The thread is a size container, so what shows depends on
           the room the thread actually has (the list and contact panel take their
           share), not on the window: the name and Resolve / assignee / ⋯ always fit;

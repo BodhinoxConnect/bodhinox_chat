@@ -110,7 +110,7 @@ export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNew
               <TableHead><span className="sr-only">{t("quotes.colActions")}</span></TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody data-support-redact="">
             {quotes.map((q) => (
               <TableRow key={q.id}>
                 <TableCell className="max-w-[14rem]">

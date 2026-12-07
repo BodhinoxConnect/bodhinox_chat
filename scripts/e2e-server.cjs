@@ -33,6 +33,10 @@ process.env.PLATFORM_AI_CHAT_BASE_URL = `http://127.0.0.1:${aiPort}/v1`;
 process.env.PLATFORM_AI_CHAT_MODEL = 'e2e-managed-model';
 process.env.PLATFORM_AI_CHAT_KEY = 'e2e-only-platform-chat-key';
 process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS = '127.0.0.1';
+// Khaga Support is off by default; e2e/khaga-support.spec.ts needs it on (no file storage here, so
+// uploads answer storage_unavailable and page notes are saved without their screenshot).
+process.env.KHAGA_SUPPORT_ENABLED = 'true';
+delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 require('node:http').createServer((req, res) => {
   req.resume();
   req.on('end', () => {

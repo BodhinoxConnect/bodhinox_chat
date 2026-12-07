@@ -469,7 +469,8 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const hasInstagram = overview?.has_instagram ?? false;
 
   return (
-    <div className="min-w-0 space-y-5">
+    // data-support-redact: the contact's details stay out of Khaga Support notes and screenshots.
+    <div className="min-w-0 space-y-5" data-support-redact="">
       <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <ArrowLeft className="size-4" aria-hidden />
         {t('profile.backToPeople')}

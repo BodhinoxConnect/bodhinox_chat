@@ -1260,7 +1260,8 @@ function ContactsPeople() {
               <TableHead className="w-12"><span className="sr-only">{tr('columns.actions')}</span></TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          {/* Contact rows: kept out of Khaga Support notes and screenshots. */}
+          <TableBody data-support-redact="">
             {loading ? (
               <TableRow className="border-border hover:bg-transparent">
                 <TableCell colSpan={columnCount} className="p-0">

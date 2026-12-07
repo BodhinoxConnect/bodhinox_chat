@@ -615,7 +615,7 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
         onClick={toggleInfo}
         className={cn(
