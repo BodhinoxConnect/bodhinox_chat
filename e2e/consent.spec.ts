@@ -86,12 +86,15 @@ test.describe('inbox consent', () => {
     const consent = page.locator('[data-consent-section]');
     await expect(consent).toHaveAttribute('data-consent-section', 'none');
 
-    await consent.getByRole('button', { name: 'Record opt-in' }).click();
+    // The state chip is the menu for changing it (V1 inbox); recording an opt-in still asks first.
+    await consent.getByRole('button', { name: /^Consent:/ }).click();
+    await page.getByRole('menuitem', { name: 'Record opt-in' }).click();
     await consent.getByRole('button', { name: 'Yes, they agreed' }).click();
     await expect(consent).toHaveAttribute('data-consent-section', 'opted_in');
     await expect(consent.getByText(/recorded by a teammate/)).toBeVisible();
 
-    await consent.getByRole('button', { name: 'Opt out' }).click();
+    await consent.getByRole('button', { name: /^Consent:/ }).click();
+    await page.getByRole('menuitem', { name: 'Opt out' }).click();
     await expect(consent).toHaveAttribute('data-consent-section', 'opted_out');
     await expect(page.locator('[data-opted-out-banner]')).toBeVisible();
 

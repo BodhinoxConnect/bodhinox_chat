@@ -10,21 +10,14 @@
 // (the default one first): its conversation opens, or the template starts one there,
 // and the template picker lists only that number's templates (its WABA).
 import { useEffect, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { Check, Loader2, Phone, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { NumberSelect, pickableNumbers } from "@/components/settings/numbers/number-select";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { NO_NUMBER, numberSelectOptions, pickableNumbers } from "@/components/settings/numbers/number-select";
+import { FilterPill, PILL, PILL_ON } from "./search/inbox-search";
 import { useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
@@ -58,6 +51,10 @@ export function pickWhatsAppConversation<T extends object>(
   return rows.find((row) => numberOf(row) === numberId)
     ?? (numberId === defaultId ? rows.find((row) => numberOf(row) === null) : undefined)
     ?? null;
+}
+
+function initialsOf(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 }
 
 /** A contact search term made safe for an ilike pattern. */
@@ -226,115 +223,147 @@ export function NewMessageDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
-          </DialogHeader>
+        {/* The same shape as message search: one large field, a row of pills, then the list. */}
+        <DialogContent
+          showCloseButton={false}
+          className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
+        >
+          <DialogTitle className="sr-only">{t("title")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("description")}</DialogDescription>
           <form
-            className="flex min-w-0 flex-col gap-3"
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
             onSubmit={(event) => {
               event.preventDefault();
               void start();
             }}
           >
-            <label className="flex flex-col gap-1.5 text-xs font-medium">
-              {t("contact")}
-              <span className="relative">
-                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
-                <Input
-                  type="search"
-                  value={search}
-                  autoFocus
-                  placeholder={t("searchPlaceholder")}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setError("");
-                  }}
-                  className="pl-9"
-                />
-              </span>
-            </label>
-            <div role="listbox" aria-label={t("contact")} className="border-border max-h-52 min-w-0 overflow-y-auto rounded-lg border p-1">
-              {searching && contacts.length === 0 ? (
-                <p className="text-muted-foreground flex items-center gap-2 px-2 py-2 text-xs">
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  {t("searching")}
-                </p>
-              ) : contacts.length === 0 ? (
-                <p className="text-muted-foreground px-2 py-2 text-xs">{t("noContacts")}</p>
+            <div className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
+              {searching ? (
+                <Loader2 className="text-primary size-5 shrink-0 animate-spin" aria-hidden />
               ) : (
-                contacts.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="option"
-                    aria-selected={c.id === contactId}
-                    onClick={() => {
-                      setContactId(c.id);
-                      setError("");
-                      if (!c.phone && channels.includes("instagram")) setChannel("instagram");
-                    }}
-                    className={cn(
-                      "flex w-full min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm focus-visible:outline-2",
-                      c.id === contactId ? "bg-primary/10 text-primary" : "hover:bg-muted"
-                    )}
-                  >
-                    <span className="min-w-0 truncate font-medium">{c.name || c.phone || t("unnamed")}</span>
-                    {c.phone && <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{c.phone}</span>}
-                  </button>
-                ))
+                <Search className="text-muted-foreground size-5 shrink-0" aria-hidden />
               )}
+              <input
+                type="search"
+                value={search}
+                autoFocus
+                placeholder={t("searchPlaceholder")}
+                aria-label={t("contact")}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setError("");
+                }}
+                className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none! [&::-webkit-search-cancel-button]:hidden"
+              />
+              <kbd className="border-border text-muted-foreground hidden shrink-0 rounded-md border px-1.5 py-0.5 font-sans text-[11px] sm:inline">Esc</kbd>
             </div>
-            {channels.length > 1 && (
-              <div className="flex flex-col gap-1.5 text-xs font-medium">
-                <span id="new-message-channel">{t("channel")}</span>
-                <div role="radiogroup" aria-labelledby="new-message-channel" className="bg-muted grid grid-cols-2 gap-0.5 rounded-lg p-0.5">
-                  {channels.map((value) => (
+
+            {(channels.length > 1 || (activeChannel === "whatsapp" && sendable.length > 1)) && (
+              <div className="border-border flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2.5">
+                {channels.length > 1 && (
+                  <div role="radiogroup" aria-label={t("channel")} className="flex items-center gap-1.5">
+                    {channels.map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={activeChannel === value}
+                        onClick={() => {
+                          setChannel(value);
+                          setError("");
+                        }}
+                        className={cn(PILL, activeChannel === value && PILL_ON)}
+                      >
+                        <span
+                          aria-hidden
+                          className={cn("size-2 shrink-0 rounded-full", value === "instagram" ? "bg-pink-500" : "bg-green-500")}
+                        />
+                        {tc(value)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {activeChannel === "whatsapp" && sendable.length > 1 && (
+                  <FilterPill<string>
+                    label={tn("picker.sendFrom")}
+                    icon={Phone}
+                    value={fromNumber ?? ""}
+                    highlight={false}
+                    wide
+                    onChange={(value) => {
+                      setChosenNumber(value || null);
+                      setError("");
+                    }}
+                    options={numberSelectOptions(
+                      sendable,
+                      fromNumber,
+                      tn("picker.defaultNumberUnset"),
+                      tn as unknown as Parameters<typeof numberSelectOptions>[3]
+                    )
+                      .filter((option) => option.value !== NO_NUMBER)
+                      .map((option) => ({ value: option.value, label: option.label }))}
+                  />
+                )}
+              </div>
+            )}
+
+            <div role="listbox" aria-label={t("contact")} className="min-h-0 flex-1 overflow-y-auto p-2 slim-scroll">
+              {searching && contacts.length === 0 ? (
+                <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">{t("searching")}</p>
+              ) : contacts.length === 0 ? (
+                <p className="text-muted-foreground py-10 text-center text-sm">{t("noContacts")}</p>
+              ) : (
+                contacts.map((c) => {
+                  const selected = c.id === contactId;
+                  const name = c.name || c.phone || t("unnamed");
+                  return (
                     <button
-                      key={value}
+                      key={c.id}
                       type="button"
-                      role="radio"
-                      aria-checked={activeChannel === value}
+                      role="option"
+                      aria-selected={selected}
                       onClick={() => {
-                        setChannel(value);
+                        setContactId(c.id);
                         setError("");
+                        if (!c.phone && channels.includes("instagram")) setChannel("instagram");
                       }}
+                      onDoubleClick={() => void start()}
                       className={cn(
-                        "h-8 rounded-md text-xs font-medium focus-visible:outline-2",
-                        activeChannel === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        "flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-2",
+                        selected ? "bg-primary/10" : "hover:bg-muted"
                       )}
                     >
-                      {tc(value)}
+                      <span
+                        aria-hidden
+                        className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold"
+                      >
+                        {initialsOf(name)}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className={cn("truncate text-sm font-medium", selected && "text-primary")}>{name}</span>
+                        {c.phone && c.name && <span className="text-muted-foreground truncate text-xs tabular-nums">{c.phone}</span>}
+                      </span>
+                      <Check className={cn("size-4 shrink-0", selected ? "text-primary" : "invisible")} aria-hidden />
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {activeChannel === "whatsapp" && sendable.length > 1 && (
-              <div className="flex flex-col gap-1.5 text-xs font-medium">
-                <label htmlFor="new-message-number">{tn("picker.sendFrom")}</label>
-                <NumberSelect
-                  id="new-message-number"
-                  numbers={sendable}
-                  value={fromNumber}
-                  onChange={(value) => {
-                    setChosenNumber(value);
-                    setError("");
-                  }}
-                  emptyLabel={tn("picker.defaultNumberUnset")}
-                />
-              </div>
-            )}
-            {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-            {error && <p role="alert" className="text-destructive text-xs font-medium">{error}</p>}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => close(false)}>{t("cancel")}</Button>
-              <Button type="submit" disabled={busy}>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="border-border flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t px-4 py-3">
+              {/* Phones put the hint on its own line so it is not squeezed beside the buttons. */}
+              <p
+                role={error ? "alert" : undefined}
+                className={cn("line-clamp-2 min-w-0 basis-full text-xs sm:basis-0 sm:flex-1", error ? "text-destructive font-medium" : "text-muted-foreground")}
+              >
+                {error || hint}
+              </p>
+              <Button type="button" variant="ghost" size="sm" onClick={() => close(false)}>{t("cancel")}</Button>
+              <Button type="submit" size="sm" disabled={busy || !picked}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t("start")}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </DialogContent>
       </Dialog>

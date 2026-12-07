@@ -7,7 +7,8 @@
 // changes, so an assignment made in the thread appears here.
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, RotateCcw, UserMinus, UserPlus } from "lucide-react";
+import { ChevronDown, CheckCircle2, History, RotateCcw, UserMinus, UserPlus } from "lucide-react";
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { useTranslations } from "next-intl";
 
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -16,6 +17,13 @@ import type { HandlingEvent } from "@/lib/inbox/handling-history";
 import { cn } from "@/lib/utils";
 
 const ICON = { assigned: UserPlus, unassigned: UserMinus, resolved: CheckCircle2, reopened: RotateCcw } as const;
+/** A colour per kind of event: assigned blue, unassigned grey, resolved green, reopened amber. */
+const TONE = {
+  assigned: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+  unassigned: "bg-muted text-muted-foreground",
+  resolved: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  reopened: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+} as const;
 /** How many events show before "Show all". */
 const COLLAPSED = 5;
 
@@ -72,8 +80,14 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
 
   const shown = events ? (showAll ? events : events.slice(0, COLLAPSED)) : [];
   return (
-    <section className={className} aria-labelledby={`handling-${conversationId}`}>
-      <h3 id={`handling-${conversationId}`} className="text-[13px] font-semibold">{t("title")}</h3>
+    <details className={className} aria-labelledby={`handling-${conversationId}`}>
+      <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+        <PanelIcon icon={History} tone="slate" />
+        <h3 id={`handling-${conversationId}`}>{t("title")}</h3>
+        {events && events.length > 0 && (
+          <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
+        )}
+      </summary>
       {failed ? (
         <p className="text-muted-foreground mt-2 text-xs">{t("loadFailed")}</p>
       ) : events === null ? (
@@ -81,28 +95,39 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
       ) : events.length === 0 ? (
         <p className="text-muted-foreground mt-2 text-xs">{t("empty")}</p>
       ) : (
-        <>
-          <ol className="mt-2 space-y-2">
-            {shown.map((event) => {
+        // A timeline in an inset card: a coloured tile per event joined by a thin line, the
+        // sentence with its time below; "Show all" is the card's last row.
+        <div data-panel-card className="bg-card ring-border/80 mt-1.5 overflow-hidden rounded-xl ring-1">
+          <ol className="px-3 pt-3 pb-1">
+            {shown.map((event, i) => {
               const Icon = ICON[event.kind];
+              const at = new Date(event.at);
+              const today = at.toDateString() === new Date().toDateString();
               return (
-                <li key={event.id} className="flex gap-2 text-xs" data-handling={event.kind}>
-                  <Icon className={cn("mt-0.5 size-3.5 shrink-0", event.kind === "resolved" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} aria-hidden />
-                  <div className="min-w-0">
-                    <p className="text-foreground break-words">{handlingSentence(event, t)}</p>
-                    <time dateTime={event.at} className="text-muted-foreground text-[11px]">{formatWith(event.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</time>
+                <li key={event.id} className="relative flex gap-2.5 pb-3" data-handling={event.kind}>
+                  {i < shown.length - 1 && <span aria-hidden className="bg-border absolute top-7 bottom-0.5 left-[11.5px] w-px" />}
+                  <span aria-hidden className={cn("relative grid size-6 shrink-0 place-items-center rounded-full", TONE[event.kind])}>
+                    <Icon className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 pt-px">
+                    <p className="text-foreground text-[12.5px] leading-[18px] font-medium break-words">{handlingSentence(event, t)}</p>
+                    <time dateTime={event.at} className="text-muted-foreground text-[11px] tabular-nums">
+                      {formatWith(event.at, today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                    </time>
                   </div>
                 </li>
               );
             })}
           </ol>
           {events.length > COLLAPSED && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="text-primary mt-2 text-xs font-medium hover:underline">
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}
+              className="text-primary hover:bg-muted/50 border-border/70 flex h-9 w-full items-center justify-center gap-1 border-t text-[12.5px] font-medium transition-colors">
               {showAll ? t("showLess") : t("showAll", { count: String(events.length) })}
+              <ChevronDown className={cn("size-3.5 transition-transform", showAll && "rotate-180")} aria-hidden />
             </button>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </details>
   );
 }
