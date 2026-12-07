@@ -9,7 +9,7 @@
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
 // The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
-// On desktop, Khaga himself (the 3D robot, /brand/khaga-warm-avatar.webp) stands beside the panel for
+// On desktop, the 3D Khaga orb (khaga-sun-3d.tsx) floats beside the panel for
 // 30 seconds each time it opens; he is decorative only.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
@@ -30,6 +30,7 @@ import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { setSupport, useSupport } from "./support-store";
 import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
+import { KhagaSun3D } from "./khaga-sun-3d";
 import {
   MAX_ANNOTATIONS, buildReport, describeElement, findElement, loadAnnotations, saveAnnotations, selectorFor, storageKey,
   toSupportAnnotations, type Annotation,
@@ -46,8 +47,8 @@ const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom +
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 /** The panel's desktop width (lg:w-[360px] below). */
 const PANEL_W = 360;
-/** Khaga, the 3D robot, beside the panel: how big, how far from it, and how long he stays. */
-const ROBOT = { size: 168, gap: 16, ms: 30_000, fadeMs: 400 };
+/** Khaga, the 3D orb, beside the panel: how big, how far from it, and how long it stays. */
+const ROBOT = { size: 72, gap: 16, ms: 30_000, fadeMs: 400 };
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -246,23 +247,20 @@ export function KhagaSupport() {
 
       {showRobot && anchor && (
         // Decorative: hidden from screen readers and never catches a click, so the page beside it still works.
-        /* eslint-disable-next-line @next/next/no-img-element -- one fixed-size decorative image, no optimizer needed */
-        <img
-          src="/brand/khaga-warm-avatar.webp"
-          alt=""
+        // The 3D Khaga orb (khaga-sun-3d.tsx, studio.css .khaga-orb): it rises in, floats, glows and blinks.
+        <div
           aria-hidden="true"
-          draggable={false}
-          width={ROBOT.size}
-          height={ROBOT.size}
           data-testid="khaga-robot"
           style={{ left: robotLeft, bottom: anchor.bottom, width: ROBOT.size, height: ROBOT.size }}
           className={cn(
-            "pointer-events-none fixed z-50 hidden select-none lg:block",
-            "drop-shadow-[0_18px_28px_rgb(0_0_0/0.22)] transition-opacity ease-out",
-            "animate-in fade-in-0 zoom-in-75 slide-in-from-left-6 duration-500 motion-reduce:animate-none",
-            robot === "out" ? "opacity-0 duration-[400ms]" : "opacity-100",
+            "khaga-orb pointer-events-none fixed z-50 hidden select-none transition-opacity duration-[400ms] ease-out lg:block",
+            robot === "out" ? "opacity-0" : "opacity-100",
           )}
-        />
+        >
+          <span className="khaga-orb-glow" />
+          <span className="khaga-orb-shadow" />
+          <KhagaSun3D className="relative size-full" />
+        </div>
       )}
 
       {annotating && (
