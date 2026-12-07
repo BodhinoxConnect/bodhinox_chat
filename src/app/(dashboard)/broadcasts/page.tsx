@@ -6,7 +6,7 @@ import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Code, Plus, Radio, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
 import {
   CampaignEmpty,
   IconTile,
@@ -21,6 +21,7 @@ import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { ApiCampaignDialog } from '@/components/broadcasts/api-campaign-dialog';
+import { NewBroadcastMenu } from '@/components/broadcasts/new-broadcast-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { useCan } from '@/hooks/use-can';
@@ -61,6 +62,8 @@ export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const { timeZone } = useWorkspaceTime();
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
@@ -202,21 +205,23 @@ export default function BroadcastsPage() {
     <div className="space-y-6">
       <PageHeader
         className="mb-0"
-        title={tc('title')}
+        title={tSection('broadcasts')}
         subtitle={tc('blurbs.broadcasts')}
-        moreActions={canCreate ? [{ label: t('newApiCampaign'), icon: Code, disabled: !canApi, onSelect: () => setApiOpen(true) }] : undefined}
         primaryAction={
-          <>
-            {canCreate && !canApi && <UpgradeBadge />}
+          canCreate ? (
+            <>
+              {!canApi && <UpgradeBadge />}
+              <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} />
+            </>
+          ) : (
             <GatedButton
-              canAct={canCreate}
+              canAct={false}
               gateReason={tGate('reasons.createBroadcasts')}
-              onClick={() => router.push('/broadcasts/new')}
             >
               <Plus className="h-4 w-4" />
               {t('newBroadcast')}
             </GatedButton>
-          </>
+          )
         }
       />
 

@@ -33,7 +33,6 @@ import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CampaignHeader } from '@/components/broadcasts/campaign-ui';
 import { TemplatePreview } from '@/components/templates/template-preview';
-import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import {
   Dialog,
   DialogContent,
@@ -117,6 +116,8 @@ type CategoryFilter = (typeof CATEGORIES)[number];
 export function TemplateManager({ variant = 'settings' }: { variant?: 'settings' | 'campaigns' } = {}) {
   const t = useTranslations('Settings.templates');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const canSend = useCan('send-messages');
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
@@ -355,7 +356,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     <section className="animate-in fade-in-50 space-y-4 duration-200">
       <HeaderFor
         variant={variant}
-        title={variant === 'campaigns' ? tc('title') : t('title')}
+        title={variant === 'campaigns' ? tSection('templates') : t('title')}
         description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
         action={
           canEdit ? (
@@ -412,6 +413,12 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             <p className="text-muted-foreground text-xs mt-1">
               {t('createFirst')}
             </p>
+            {canEdit && (
+              <Button className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
+                <BookOpen className="size-4" />
+                {t('browseLibrary')}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -623,10 +630,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           </div>
                         )}
                       </div>
-                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                        <small className="text-xs text-muted-foreground">
-                          {tc('templates.counts', { variables: extractVariableIndices(template.body_text ?? '').length, buttons: (template.buttons ?? []).length })}
-                        </small>
+                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                         <div className="flex flex-wrap items-center justify-end gap-1">
                         {rowActions}
                         {statusKey === 'APPROVED' && canSend ? (

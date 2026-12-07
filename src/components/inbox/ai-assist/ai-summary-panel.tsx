@@ -75,7 +75,15 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
     <div className={embedded ? "pt-1 pb-1" : "border-border border-t px-4 py-2"} data-ai-summary>
       {state.kind !== "done" && (
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" disabled={state.kind === "loading"} onClick={onRun}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={embedded
+              ? "h-8 w-full gap-1.5 rounded-lg bg-transparent text-[12px] font-medium text-orange-800 ring-1 ring-orange-200/80 hover:bg-orange-100 hover:text-orange-900 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/25 dark:hover:bg-orange-500/15"
+              : "h-7 gap-1.5 px-2 text-xs"}
+            disabled={state.kind === "loading"}
+            onClick={onRun}
+          >
             {state.kind === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
             {state.kind === "loading" ? t("summarizing") : t("summarize")}
           </Button>
@@ -83,7 +91,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
         </div>
       )}
       {state.kind === "done" && (
-        <section aria-label={t("summaryTitle")} className="bg-muted/40 relative rounded-lg p-3 text-sm">
+        <section aria-label={t("summaryTitle")} className="khaga-reveal relative rounded-2xl rounded-tl-sm bg-orange-50/60 p-3 text-sm ring-1 ring-orange-200/70 dark:bg-orange-500/5 dark:ring-orange-500/20">
           <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 right-2">
             <X className="h-4 w-4" />
           </button>

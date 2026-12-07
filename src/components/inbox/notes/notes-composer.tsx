@@ -7,7 +7,7 @@
  * are sent as mentions. Ctrl/Cmd+Enter saves.
  */
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -73,6 +73,16 @@ export function NotesComposer({
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? body.length);
 
+  /** Where the caret goes once a picked mention's text is in the textarea. */
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null || !ref.current) return;
+    pendingCaret.current = null;
+    ref.current.focus();
+    ref.current.setSelectionRange(at, at);
+  }, [body]);
+
   const pick = (member: MentionMember) => {
     if (!mention) return;
     const next = insertMention(body, mention.start, caret, member.name);
@@ -80,10 +90,10 @@ export function NotesComposer({
     setCaret(next.caret);
     setPicked((prev) => new Map(prev).set(member.id, member.name));
     setHighlight(0);
-    requestAnimationFrame(() => {
-      ref.current?.focus();
-      ref.current?.setSelectionRange(next.caret, next.caret);
-    });
+    // Put the caret after the mention in the same commit as the new text (layout effect below),
+    // never a frame later: on a busy page a deferred move lands after the next keystrokes and
+    // scatters what the user typed after the mention.
+    pendingCaret.current = next.caret;
   };
 
   const save = async () => {

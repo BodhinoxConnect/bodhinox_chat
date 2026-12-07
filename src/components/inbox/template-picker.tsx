@@ -15,13 +15,31 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
-  ChevronRight,
+  Copy,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
   LayoutTemplate,
+  ListChecks,
   Loader2,
+  MapPin,
+  Phone,
+  Reply,
+  Search,
+  Video,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
+import { PhoneFrame } from "@/components/flows/phone-frame";
+
+/** A template category's pill colour (Marketing, Utility, Authentication). */
+const CATEGORY_TONE: Record<string, string> = {
+  MARKETING: "bg-violet-500/12 text-violet-700 dark:text-violet-300",
+  UTILITY: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
+  AUTHENTICATION: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+};
 import {
   COUPON_CODE_MAX_LENGTH,
   templateSendNeeds,
@@ -50,6 +68,44 @@ function renderBodyPreview(body: string, params: string[]): string {
     const value = params[idx];
     return value && value.trim().length > 0 ? value : `{{${raw}}}`;
   });
+}
+
+const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks } as const;
+const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText, location: MapPin } as const;
+
+/**
+ * The template as WhatsApp draws it on the customer's phone: the header (text,
+ * or a tile for media), the body with the values typed so far, the footer and
+ * the buttons as full-width rows. Shown in the phone beside the list.
+ */
+function TemplateBubble({ template, body, header }: { template: MessageTemplate; body: string; header?: string }) {
+  const media = template.header_type && template.header_type !== "text" ? template.header_type : null;
+  const MediaIcon = media ? MEDIA_ICON[media] : null;
+  return (
+    <div data-template-bubble className="bg-card text-foreground w-full max-w-[220px] overflow-hidden rounded-lg rounded-tl-sm shadow-sm">
+      {MediaIcon && (
+        <div className="bg-muted text-muted-foreground m-1 mb-0 grid h-24 place-items-center rounded-md">
+          <MediaIcon className="size-7" aria-hidden />
+        </div>
+      )}
+      <div className="px-2.5 py-2">
+        {template.header_type === "text" && template.header_content && (
+          <p className="mb-1 text-[12px] font-semibold break-words">{header || template.header_content}</p>
+        )}
+        <p className="text-[12px] leading-[17px] break-words whitespace-pre-wrap">{body}</p>
+        {template.footer_text && <p className="text-muted-foreground mt-1 text-[10px]">{template.footer_text}</p>}
+      </div>
+      {(template.buttons ?? []).map((b, i) => {
+        const Icon = BUTTON_ICON[b.type] ?? Reply;
+        return (
+          <div key={i} className="border-border text-primary flex items-center justify-center gap-1.5 border-t px-2 py-1.5 text-[12px] font-medium">
+            <Icon className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">{b.text}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -98,7 +154,9 @@ function localDateTimeMs(raw: string): number | null {
 }
 
 const inputClass =
-  "border-border bg-muted text-foreground placeholder:text-muted-foreground";
+  "!bg-muted ring-1 ring-black/[0.05] !shadow-none dark:!bg-muted/60 dark:ring-white/[0.06] text-foreground placeholder:text-muted-foreground h-9 rounded-xl border-transparent text-[13px]";
+/** Apple-style field label: small, uppercase, muted. */
+const labelClass = "text-muted-foreground px-1 text-[11px] font-semibold tracking-wide uppercase";
 
 export function TemplatePicker({
   open,
@@ -112,6 +170,12 @@ export function TemplatePicker({
   const templates = useMemo(() => loaded.filter((tpl) => templateOnNumber(tpl, numberWabaId)), [loaded, numberWabaId]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
+  const [search, setSearch] = useState("");
+  // The list's category filter and the row the pointer or keyboard is on (its template fills the phone).
+  const [category, setCategory] = useState("ALL");
+  const [hovered, setHovered] = useState<string | null>(null);
+  const { account } = useAuth();
+  const tI = useTranslations("Interactive");
   const [params, setParams] = useState<string[]>([]);
   const [headerText, setHeaderText] = useState<string>("");
   const [buttonParams, setButtonParams] = useState<Record<number, string>>({});
@@ -256,85 +320,100 @@ export function TemplatePicker({
     setCards((prev) => prev.map((c, i) => (i === ci ? patch(c) : c)));
   }
 
+  const categories = [...new Set(templates.map((tpl) => String(tpl.category).toUpperCase()))];
+  const query = search.trim().toLowerCase();
+  const shown = templates.filter((tpl) =>
+    (category === "ALL" || String(tpl.category).toUpperCase() === category) &&
+    (!query || `${tpl.name} ${tpl.body_text ?? ""}`.toLowerCase().includes(query)));
+  const previewTpl = selected ?? shown.find((tpl) => tpl.id === hovered) ?? shown[0] ?? null;
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="border-border bg-popover sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-popover-foreground">
-            <LayoutTemplate className="h-4 w-4 text-primary" />
-            {selected ? selected.name : t("sendTemplate")}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            {selected
-              ? t("fillPlaceholders")
-              : t("pickTemplate")}
-          </DialogDescription>
+      <DialogContent className="gap-3 sm:max-w-3xl">
+        <DialogHeader className="flex-row items-center gap-3 pr-8">
+          <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
+            <LayoutTemplate className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle className="truncate text-[15px] font-semibold text-popover-foreground">
+              {selected ? selected.name : t("sendTemplate")}
+            </DialogTitle>
+            <DialogDescription className="text-[12px] leading-4 text-muted-foreground">
+              {selected ? t("fillPlaceholders") : t("pickTemplate")}
+            </DialogDescription>
+          </div>
         </DialogHeader>
 
+        <div className="@container">
+        <div className="flex flex-col gap-4 @2xl:flex-row">
+        <div className="min-w-0 flex-1">
         {!selected ? (
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchTemplates")}
+                aria-label={t("searchTemplates")} className={cn(inputClass, "pl-9")} />
+            </div>
+            {categories.length > 1 && (
+              <div role="group" aria-label={t("category")} className="bg-muted flex gap-0.5 rounded-[10px] p-0.5">
+                {["ALL", ...categories].map((c) => (
+                  <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+                    className={cn("h-7 min-w-0 flex-auto truncate rounded-lg px-2 text-[12px] font-medium capitalize transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
+                      category === c ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                    {c === "ALL" ? t("allCategories") : c.toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            )}
+          <div className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] divide-border/70 slim-scroll h-[min(340px,calc(64vh-96px))] divide-y overflow-y-auto overscroll-contain rounded-2xl">
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
             ) : templates.length === 0 ? (
-              <div className="rounded-md border border-border bg-background/50 p-6 text-center">
+              <div className="p-6 text-center">
                 <p className="text-sm text-popover-foreground">{t("noApprovedTemplates")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("noApprovedTemplatesHint")}
                 </p>
               </div>
+            ) : shown.length === 0 ? (
+              <p className="text-muted-foreground p-6 text-center text-[13px]">{t("noTemplateMatches")}</p>
             ) : (
-              templates.map((t) => (
+              shown.map((tpl) => (
                 <button
-                  key={t.id}
+                  key={tpl.id}
                   type="button"
-                  onClick={() => pickTemplate(t)}
-                  className="w-full rounded-md border border-border bg-background/50 p-3 text-left transition-colors hover:border-primary/40 hover:bg-popover"
+                  data-template-row
+                  data-active={previewTpl?.id === tpl.id ? "" : undefined}
+                  onClick={() => pickTemplate(tpl)}
+                  onMouseEnter={() => setHovered(tpl.id)}
+                  onFocus={() => setHovered(tpl.id)}
+                  className="group hover:bg-black/[0.04] data-active:bg-black/[0.04] focus-visible:bg-black/[0.04] dark:hover:bg-white/[0.05] dark:data-active:bg-white/[0.05] dark:focus-visible:bg-white/[0.05] flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors duration-100 outline-none"
                 >
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-medium text-popover-foreground">
-                          {t.name}
-                        </p>
-                        <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
-                          {t.category}
-                        </Badge>
-                        {t.language && (
-                          <span className="text-[10px] uppercase text-muted-foreground">
-                            {t.language}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                        {t.body_text}
-                      </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <p className="truncate text-[13px] font-medium text-popover-foreground">{tpl.name}</p>
+                      <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold capitalize", CATEGORY_TONE[String(tpl.category).toUpperCase()] ?? "bg-muted text-muted-foreground")}>
+                        {String(tpl.category).toLowerCase()}
+                      </span>
+                      {tpl.language && (
+                        <span className="text-muted-foreground shrink-0 text-[10px] font-medium uppercase">{tpl.language.replace("_", "-")}</span>
+                      )}
                     </div>
-                    <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                    <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>
                   </div>
+                  <span className="text-primary shrink-0 text-[12px] font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{t("use")}</span>
                 </button>
               ))
             )}
           </div>
+          </div>
         ) : (
-          <div className="space-y-3">
-            <div className="rounded-md border border-border bg-background/50 p-3">
-              <p className="mb-1 text-xs text-muted-foreground">{t("preview")}</p>
-              <p className="whitespace-pre-wrap text-sm text-popover-foreground">
-                {needs?.authCode
-                  ? t("authPreview")
-                  : renderBodyPreview(selected.body_text, params)}
-              </p>
-              {selected.footer_text && (
-                <p className="mt-2 text-xs italic text-muted-foreground">
-                  {selected.footer_text}
-                </p>
-              )}
-            </div>
+          <div className="slim-scroll -mx-1 max-h-[min(400px,64vh)] space-y-3 overflow-y-auto overscroll-contain px-1">
             {needs?.authCode && (
               <div className="space-y-1">
-                <Label htmlFor="tpl-auth-code" className="text-xs text-popover-foreground">
+                <Label htmlFor="tpl-auth-code" className={labelClass}>
                   {t("authCodeLabel")}
                 </Label>
                 <Input
@@ -352,11 +431,11 @@ export function TemplatePicker({
               </div>
             )}
             {needs?.location && (
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <p className="text-xs font-medium text-popover-foreground">{t("locationTitle")}</p>
+              <div className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] space-y-2 rounded-2xl p-2.5">
+                <p className={labelClass}>{t("locationTitle")}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label htmlFor="tpl-loc-lat" className="text-xs text-popover-foreground">{t("latitude")}</Label>
+                    <Label htmlFor="tpl-loc-lat" className={labelClass}>{t("latitude")}</Label>
                     <Input
                       id="tpl-loc-lat"
                       inputMode="decimal"
@@ -368,7 +447,7 @@ export function TemplatePicker({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="tpl-loc-lng" className="text-xs text-popover-foreground">{t("longitude")}</Label>
+                    <Label htmlFor="tpl-loc-lng" className={labelClass}>{t("longitude")}</Label>
                     <Input
                       id="tpl-loc-lng"
                       inputMode="decimal"
@@ -401,7 +480,7 @@ export function TemplatePicker({
             )}
             {needs?.offerExpiration && (
               <div className="space-y-1">
-                <Label htmlFor="tpl-offer-ends" className="text-xs text-popover-foreground">
+                <Label htmlFor="tpl-offer-ends" className={labelClass}>
                   {t("offerEndsLabel")}
                 </Label>
                 <Input
@@ -419,7 +498,7 @@ export function TemplatePicker({
             )}
             {needs?.couponButtons.map((b) => (
               <div key={`coupon-${b.index}`} className="space-y-1">
-                <Label htmlFor="tpl-coupon" className="text-xs text-popover-foreground">
+                <Label htmlFor="tpl-coupon" className={labelClass}>
                   {t("couponLabel", { text: b.text })}
                 </Label>
                 <Input
@@ -435,20 +514,20 @@ export function TemplatePicker({
             ))}
             {needs && needs.headerVarCount > 0 && (
               <div className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
+                <Label className={labelClass}>
                   {t("headerVarLabel", { var: "{{1}}" })}
                 </Label>
                 <Input
                   value={headerText}
                   onChange={(e) => setHeaderText(e.target.value)}
                   placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className={inputClass}
                 />
               </div>
             )}
             {needs?.bodyVars.map((v, i) => (
               <div key={v} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">{t("bodyVarLabel", { var: `{{${v}}}` })}</Label>
+                <Label className={labelClass}>{t("bodyVarLabel", { var: `{{${v}}}` })}</Label>
                 <Input
                   value={params[i] ?? ""}
                   onChange={(e) => {
@@ -457,13 +536,13 @@ export function TemplatePicker({
                     setParams(next);
                   }}
                   placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className={inputClass}
                 />
               </div>
             ))}
             {needs?.urlButtons.map((slot) => (
               <div key={slot.index} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
+                <Label className={labelClass}>
                   {t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
                 </Label>
                 <Input
@@ -475,7 +554,7 @@ export function TemplatePicker({
                     }))
                   }
                   placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className={inputClass}
                 />
                 <p className="text-[10px] text-muted-foreground break-all">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}
@@ -485,8 +564,8 @@ export function TemplatePicker({
             {needs?.cards
               .filter((c) => c.bodyVars.length > 0 || c.urlButtons.length > 0)
               .map((c) => (
-                <div key={`card-${c.index}`} className="space-y-2 rounded-md border border-border p-3">
-                  <p className="text-xs font-medium text-popover-foreground">
+                <div key={`card-${c.index}`} className="bg-muted ring-1 ring-black/[0.05] dark:bg-muted/60 dark:ring-white/[0.06] space-y-2 rounded-2xl p-2.5">
+                  <p className={labelClass}>
                     {t("cardTitle", { n: c.index + 1 })}
                   </p>
                   {selected.cards?.[c.index]?.body_text && (
@@ -528,6 +607,23 @@ export function TemplatePicker({
               ))}
           </div>
         )}
+        </div>
+
+        {previewTpl && (
+          // The phone, as in the other send dialogs: the template as the customer will see it.
+          <div className="hidden shrink-0 justify-center @2xl:flex @2xl:w-[252px]">
+            <PhoneFrame channel="whatsapp" title={account?.name || tI("phoneBusiness")} subtitle={tI("phoneSubtitle")}
+              className="h-[min(430px,calc(64vh-4px))] w-[248px] rounded-[34px] border-[8px]">
+              <TemplateBubble
+                template={previewTpl}
+                header={selected ? headerText : undefined}
+                body={selected && needs?.authCode ? t("authPreview") : renderBodyPreview(previewTpl.body_text, selected ? params : [])}
+              />
+            </PhoneFrame>
+          </div>
+        )}
+        </div>
+        </div>
 
         <DialogFooter className="gap-2">
           {selected ? (
@@ -535,7 +631,7 @@ export function TemplatePicker({
               <Button
                 variant="outline"
                 onClick={resetSelection}
-                className="border-border text-popover-foreground hover:bg-muted"
+                className="rounded-full"
               >
                 <ArrowLeft className="h-4 w-4" />
                 {t("back")}
@@ -543,7 +639,7 @@ export function TemplatePicker({
               <Button
                 disabled={!canConfirm}
                 onClick={confirm}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                className="rounded-full"
               >
                 {t("send")}
               </Button>
@@ -552,7 +648,7 @@ export function TemplatePicker({
             <Button
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              className="border-border text-popover-foreground hover:bg-muted"
+              className="rounded-full"
             >
               {t("cancel")}
             </Button>

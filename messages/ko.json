@@ -440,23 +440,47 @@
       "slaOverdue": "{value}{unit, select, m {분} h {시간} other {일}} 지연",
       "filterMyTeam": "내 팀",
       "addFilter": "필터",
+      "filterStatus": "상태",
+      "saveAsView": "보기로 저장",
+      "saveView": "저장",
       "filterSearch": "필터 검색",
       "noFilterMatches": "일치하는 필터가 없습니다",
       "title": "받은편지함",
       "newMessage": "새 메시지",
       "moreViews": "보기 더보기",
+      "needsAttention": "확인 필요",
       "views": "보기",
       "clearFilters": "필터 지우기",
+      "resetFilters": "초기화",
       "reminderTag": "{when}에 후속 조치",
       "activeChip": "활성",
       "windowLeft": "24시간 창 {time} 남음",
-      "windowStrip": "열린 창",
+      "lastMessageAt": "마지막 메시지 {time}",
+      "windowStrip": "답장 대기 중",
+      "searchInMessages": "메시지에서 검색",
+      "channelAttention": "{channel} 확인 필요",
       "windowStripItem": "{name}, {time} 남음",
-      "windowStripPrev": "이전",
-      "windowStripNext": "더 보기",
+      "pinned": "고정됨",
+      "pinLimit": "채팅은 최대 {count}개까지 고정할 수 있습니다. 먼저 하나를 고정 해제하세요.",
+      "pinFailed": "고정한 채팅을 업데이트하지 못했습니다. 다시 시도하세요.",
+      "windowStripPinned": "{name}, 고정됨",
+      "windowStripPinnedItem": "{name}, 고정됨, {time} 남음",
+      "windowStripPrevious": "이전 채팅",
+      "windowStripNext": "채팅 더 보기",
       "tabActive": "활성",
       "tabRequesting": "요청 중",
       "tabIntervened": "개입됨",
+      "statusOpen": "열린 채팅",
+      "statusClosed": "닫힌 채팅",
+      "statusAll": "모든 채팅",
+      "stages": "단계",
+      "assignedToMe": "나에게 배정됨",
+      "everyone": "전체",
+      "team": "팀",
+      "railCollapse": "폴더 접기",
+      "railExpand": "폴더 펼치기",
+      "reminderDue": "{when} 마감",
+      "unreadCount": "{count, plural, other {읽지 않은 메시지 #개}}",
       "loadFailed": "대화를 불러오지 못했습니다.",
       "select": "선택",
       "done": "완료",
@@ -478,7 +502,8 @@
       "bulkConfirmTitle": "{action}: {count, plural, other {대화 #개}}?",
       "bulkConfirmMatching": "아직 불러오지 않은 대화를 포함해 필터와 일치하는 모든 대화가 변경됩니다.",
       "bulkConfirmResolve": "해결된 대화는 열림 보기에서 빠집니다.",
-      "loadingMore": "더 불러오는 중"
+      "loadingMore": "더 불러오는 중",
+      "windowStripPrev": "이전"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -495,6 +520,7 @@
       "assign": "담당자 지정",
       "assigned": "담당자 지정됨",
       "unassign": "담당자 해제",
+      "unassigned": "미배정",
       "noTeammates": "지정 가능한 팀원이 없습니다",
       "me": " (나)",
       "noMessagesYet": "아직 메시지가 없습니다",
@@ -522,10 +548,11 @@
       "resolve": "해결",
       "reopen": "다시 열기",
       "resolveFailed": "대화를 업데이트할 수 없습니다. 다시 시도해 주세요.",
-      "senderAi": "AI 어시스턴트",
+      "senderAi": "Khaga AI",
       "senderAutomation": "자동화",
       "senderTeam": "우리 팀",
       "senderFormerMember": "이전 멤버",
+      "steppedIn": "{by} 님이 개입함 · {owner} 님이 담당 중인 채팅",
       "moreActions": "더 보기",
       "newMessage": "새 메시지",
       "markedUnread": "읽지 않음으로 표시했습니다",
@@ -537,8 +564,19 @@
       "blockedToast": "{name}님을 차단했습니다",
       "unblockedToast": "{name}님의 차단을 해제했습니다",
       "markUnread": "읽지 않음으로 표시",
+      "label": "라벨",
+      "labelFailed": "라벨을 업데이트하지 못했습니다.",
+      "hideSystemEvents": "시스템 이벤트 숨기기",
+      "showSystemEvents": "시스템 이벤트 표시",
       "resumeAutomation": "자동화 다시 시작",
       "pauseAutomation": "자동화 일시 중지",
+      "tileFavourite": "별표",
+      "tileUnread": "읽지 않음",
+      "tileRemind": "알림",
+      "tilePause": "일시 중지",
+      "tileResume": "재개",
+      "menuView": "보기",
+      "menuContact": "연락처",
       "exportChat": "채팅 내보내기",
       "unblockContact": "연락처 차단 해제",
       "blockContact": "연락처 차단",
@@ -569,7 +607,7 @@
       "sessionExpiredHint": "24시간 세션이 만료되었습니다. 다시 연결하려면 템플릿을 사용하세요.",
       "templates": "템플릿",
       "readOnlyPlaceholder": "읽기 전용 — 뷰어는 열람만 가능하고 답장할 수 없습니다",
-      "sessionExpiredPlaceholder": "세션 만료 - 템플릿을 사용하세요",
+      "sessionExpiredPlaceholder": "창 닫힘: 템플릿을 보내 연락하세요",
       "typeMessagePlaceholder": "메시지를 입력하거나 /로 빠른 답장을 찾으세요",
       "readOnlyTitle": "읽기 전용 — 현재 역할로는 메시지를 보낼 수 없습니다",
       "recording": "녹음 중… {current} / {max}",
@@ -581,19 +619,33 @@
       "document": "문서",
       "voiceNote": "음성 메모",
       "sendTemplate": "템플릿 보내기",
+      "menuSend": "보내기",
+      "menuCompose": "작성",
+      "menuFollowUp": "후속 조치",
+      "menuCreate": "만들기",
+      "createOrder": "주문",
+      "createQuote": "견적",
+      "createDeal": "리드",
+      "createBooking": "예약",
       "aiNotConfigured": "AI가 아직 설정되지 않았습니다 — 설정 → AI 어시스턴트에서 활성화하세요.",
       "draftFailed": "답장 초안을 작성하지 못했습니다.",
       "draftEmpty": "어시스턴트가 답장을 반환하지 않았습니다.",
-      "aiUnreachable": "AI 어시스턴트에 연결할 수 없습니다.",
+      "aiUnreachable": "Khaga에 연결할 수 없어요. 잠시 후 다시 시도하세요.",
       "recordingTooLong": "녹음이 너무 깁니다 (16MB 초과).",
       "recordingUnsupported": "이 브라우저에서는 음성 녹음을 지원하지 않습니다.",
       "microphoneDenied": "마이크 접근이 거부되었거나 사용할 수 없습니다.",
-      "draftWithAI": "AI로 답장 초안 작성",
+      "draftWithAI": "Khaga에게 초안 요청",
       "addCaption": "캡션 추가…",
       "removeAttachment": "첨부 파일 제거",
       "moreActions": "더보기",
       "interactiveMessage": "인터랙티브 메시지",
       "quickReplies": "빠른 답장",
+      "quickRepliesMove": "이동",
+      "quickRepliesInsert": "삽입",
+      "quickRepliesSearch": "빠른 답장 검색",
+      "quickRepliesNoMatch": "일치하는 빠른 답장이 없습니다.",
+      "quickRepliesFavourites": "즐겨찾기",
+      "quickRepliesAll": "모든 답장",
       "quickRepliesEmpty": "아직 빠른 답장이 없습니다. 설정 → 빠른 답장에서 추가하세요.",
       "saveAsQuickReply": "빠른 답장으로 저장",
       "send": "보내기",
@@ -627,7 +679,12 @@
       "addNote": "메모 추가",
       "newOrder": "새 주문",
       "newQuote": "새 견적",
-      "newDeal": "새 거래"
+      "newDeal": "새 리드",
+      "windowClosedShort": "24시간 창이 지났습니다",
+      "useTemplate": "템플릿 사용",
+      "windowOpen": "24시간 창 {time} 남음",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "빠른 답장 (또는 / 입력)"
     },
     "bubble": {
       "photo": "사진",
@@ -640,14 +697,23 @@
       "buttonReply": "버튼 응답",
       "interactiveReply": "[인터랙티브 응답]",
       "unsupported": "[지원되지 않는 메시지 형식]",
-      "aiBadge": "AI",
-      "aiBadgeTitle": "AI 어시스턴트가 자동으로 전송함",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Khaga AI가 자동으로 보냄",
       "notDelivered": "전송 실패",
       "download": "다운로드",
       "downloadFailed": "첨부파일을 다운로드할 수 없습니다",
       "viewImage": "이미지 보기",
       "expandVideo": "동영상 확대",
       "imageAlt": "공유된 이미지",
+      "info": {
+        "received": "받음",
+        "sending": "보내는 중",
+        "sent": "보냄",
+        "delivered": "전달됨",
+        "read": "읽음",
+        "failed": "전달되지 않음",
+        "unknown": "전달 확인 안 됨"
+      },
       "igReceipt": {
         "sending": "보내는 중…",
         "sent": "보냄",
@@ -689,6 +755,11 @@
       "cancelReply": "답장 취소"
     },
     "templatePicker": {
+      "allCategories": "전체",
+      "category": "템플릿 카테고리",
+      "noTemplateMatches": "일치하는 템플릿이 없습니다.",
+      "use": "사용",
+      "searchTemplates": "템플릿 검색",
       "sendTemplate": "템플릿 보내기",
       "fillPlaceholders": "이 템플릿을 렌더링하려면 자리표시자를 채워주세요. Meta는 모든 변수 값을 요구합니다.",
       "pickTemplate": "이 연락처에 보낼 승인된 WhatsApp 템플릿을 선택하세요.",
@@ -726,9 +797,26 @@
       "contactInfo": "연락처 정보",
       "tags": "태그",
       "notes": "메모",
-      "deals": "딜",
+      "deals": "리드",
       "noTags": "태그 없음",
-      "noDeals": "딜 없음",
+      "noDeals": "리드 없음",
+      "leadStage": "리드 단계",
+      "stageOf": "{total}단계 중 {n}",
+      "leadStageEmpty": "이 연락처에는 아직 진행 중인 리드이 없습니다.",
+      "status": "상태",
+      "copyValue": "{field} 복사",
+      "moreFields": "{count}개 필드 더 보기",
+      "fewerFields": "간단히 보기",
+      "you": "나",
+      "emptyTags": "아직 태그가 없습니다",
+      "emptyLabels": "아직 라벨이 없습니다",
+      "emptyNotes": "아직 메모가 없습니다",
+      "emptyAdd": "추가",
+      "emptyOrders": "아직 주문이 없습니다",
+      "emptyPayments": "아직 결제가 없습니다",
+      "emptyDeals": "아직 리드가 없습니다",
+      "leadStageMoved": "{stage}(으)로 이동했습니다",
+      "leadStageFailed": "단계를 변경하지 못했습니다",
       "addNotePlaceholder": "메모 추가...",
       "contactDetails": "연락처 정보",
       "refresh": "연락처 새로고침",
@@ -771,13 +859,46 @@
       "activeText": "AI 어시스턴트가 자동으로 응답 중입니다",
       "humanOwned": "담당자가 이 대화를 관리하고 있습니다. AI 재개는 담당 배정을 해제하고 다음 적격 고객 메시지를 AI가 처리하도록 합니다.",
       "takeOver": "직접 처리",
+      "chipOn": "AI 켜짐",
+      "chipPaused": "AI 일시정지",
+      "activeDetail": "새 고객 메시지에 답합니다.",
+      "pausedDetail": "팀이 답하고 있습니다.",
+      "ownedShort": "팀원이 담당 중입니다.",
+      "menuOn": "AI가 답하는 중",
+      "menuPaused": "AI 일시 중지됨",
       "resume": "AI 재개",
       "tookOver": "이 대화를 직접 처리하기 시작했습니다.",
       "resumed": "AI가 재개되었습니다.",
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
     },
+    "khaga": {
+      "name": "Khaga AI",
+      "shortcut": "채팅 어디서나 Khaga 열기",
+      "statusOn": "대신 답하는 중",
+      "statusPaused": "물러나 있음",
+      "statusOwned": "듣는 중",
+      "lineOn": "이 채팅의 새 메시지에 제가 답하고 있어요.",
+      "linePaused": "잠시 물러났어요. 이 채팅은 팀이 맡고 있어요.",
+      "lineOwned": "팀원이 이 채팅을 맡고 있어서 조용히 있을게요.",
+      "lineHandoff": "이 채팅을 팀에 넘겼어요: {summary}",
+      "suggest": "답장 제안",
+      "catchUp": "요약해 줘",
+      "translate": "고객 메시지 번역",
+      "takeOver": "제가 맡을게요",
+      "handBack": "Khaga에게 돌려주기",
+      "reading": "채팅을 읽는 중…",
+      "summaryFailed": "지금은 이 채팅을 요약할 수 없어요.",
+      "nextStep": "다음: {step}",
+      "staffOnly": "팀에게만 보여요."
+    },
     "sendForm": {
+      "buttonShort": "버튼",
+      "preview": "메시지",
+      "headerShort": "머리글(선택)",
+      "bodyShort": "메시지를 입력하세요…",
+      "footerShort": "바닥글(선택)",
+      "cancel": "취소",
       "title": "양식 보내기",
       "form": "양식",
       "pickForm": "게시된 양식 선택",
@@ -881,7 +1002,13 @@
       "all": "모든 채널",
       "windowOpen": "{time} 후 답장 가능 시간이 끝납니다",
       "windowHumanAgent": "상담원 답장만 가능({time} 남음)",
+      "expiresIn": "{time} 후 만료",
+      "windowExplainWhatsapp": "{at}까지 자유롭게 답장할 수 있습니다. 그 이후에는 승인된 템플릿만 고객에게 보낼 수 있습니다. 고객이 새 메시지를 보내면 24시간이 다시 시작됩니다.",
+      "windowExplainInstagram": "{at}까지 답장할 수 있습니다. 고객이 새 메시지를 보내면 24시간이 다시 시작됩니다.",
+      "windowExplainHumanAgent": "24시간이 지나도 {at}까지는 팀원(자동화 제외)이 답장할 수 있습니다.",
       "windowClosed": "답장할 수 없습니다: 답장 가능 시간이 지났습니다",
+      "windowClosedChip": "창 닫힘",
+      "windowClosedExplain": "고객의 마지막 메시지가 24시간이 지났습니다. 지금은 승인된 템플릿만 보낼 수 있으며, 고객이 다시 메시지를 보내면 창이 열립니다.",
       "storyReply": "회원님의 스토리에 답장함",
       "share": "게시물을 공유함",
       "unsupported": "아직 지원되지 않는 Instagram 메시지 유형입니다",
@@ -909,6 +1036,12 @@
       "note": "메모(선택)",
       "notePlaceholder": "다시 확인할 내용",
       "noteTooLong": "메모는 {max}자 이내로 작성하세요.",
+      "clock": {
+        "date": "날짜",
+        "time": "시간",
+        "hour": "시",
+        "minute": "분"
+      },
       "presets": {
         "oneHour": "1시간 후",
         "threeHours": "3시간 후",
@@ -994,6 +1127,8 @@
       }
     },
     "pause": {
+      "running": "플로우와 AI 답장이 켜져 있습니다",
+      "pauseShort": "일시 중지",
       "pause": "자동화 일시 중지",
       "resume": "다시 시작",
       "pausedBy": "{name}님이 일시 중지함",
@@ -1011,7 +1146,8 @@
       },
       "allConversations": "이 연락처의 모든 대화",
       "failed": "일시 중지를 변경하지 못했습니다. 다시 시도하세요.",
-      "paused": "자동화 일시 중지됨"
+      "paused": "자동화 일시 중지됨",
+      "pausedShort": "일시 중지됨"
     },
     "labels": {
       "title": "라벨",
@@ -1050,7 +1186,8 @@
       "favourites": "즐겨찾기",
       "reminders": "리마인더",
       "labels": "라벨",
-      "failed": "실패"
+      "failed": "실패",
+      "title": "폴더"
     },
     "history": {
       "title": "채팅 기록",
@@ -1184,6 +1321,8 @@
     },
     "rowMenu": {
       "label": "대화 작업",
+      "pin": "맨 위에 고정",
+      "unpin": "고정 해제",
       "markRead": "읽음으로 표시",
       "markUnread": "읽지 않음으로 표시",
       "assignToMe": "나에게 배정",
@@ -1214,7 +1353,9 @@
       "send": "위치 보내기"
     },
     "contactPanel": {
-      "aiSummary": "AI 요약",
+      "aiSummary": "Khaga 요약",
+      "khaga": "Khaga AI",
+      "khagaSummary": "요약",
       "automation": "자동화",
       "automationHint": "이 채팅의 플로우와 AI 답장을 일시 중지합니다. 선택한 시간까지 또는 다시 시작할 때까지 꺼져 있습니다."
     },
@@ -1755,6 +1896,8 @@
         "owner": "담당자",
         "city": "도시",
         "lastSeen": "최근 활동",
+        "created": "추가한 날짜",
+        "picker": "열",
         "actions": "작업"
       },
       "badges": {
@@ -1770,7 +1913,8 @@
         "optedOut": "수신 거부",
         "clear": "지우기",
         "clearAll": "검색어와 필터 지우기",
-        "title": "필터"
+        "title": "필터",
+        "saveSegment": "세그먼트로 저장"
       },
       "sort": {
         "label": "정렬: {order}",
@@ -1783,7 +1927,9 @@
       },
       "bulk": {
         "assignOwner": "담당자 지정",
-        "export": "내보내기"
+        "export": "내보내기",
+        "more": "더보기",
+        "moreLabel": "추가 작업"
       },
       "row": {
         "open": "열기",
@@ -1940,6 +2086,10 @@
         "deletedItem": "삭제된 항목",
         "subscribed": "구독 중",
         "unsubscribed": "구독 취소"
+      },
+      "listsTab": {
+        "emptyTitle": "아직 목록이 없습니다",
+        "emptyText": "연락처를 직접 골라 목록에 담은 뒤 메시지를 보내거나 내보내세요."
       },
       "fieldsTab": {
         "hint": "사용자 지정 필드는 모든 연락처에 표시되며 세그먼트에서 사용할 수 있습니다.",
@@ -2298,7 +2448,12 @@
       "previousPage": "이전 페이지",
       "nextPage": "다음 페이지",
       "newApiCampaign": "새 API 캠페인",
-      "moreStatuses": "기타 상태"
+      "moreStatuses": "기타 상태",
+      "launch": {
+        "broadcast": "브로드캐스트",
+        "csv": "CSV 파일에서",
+        "api": "API 캠페인"
+      }
     },
     "status": {
       "draft": "초안",
@@ -2411,7 +2566,9 @@
       "toastFailedDraft": "초안 저장 실패: {error}",
       "toastDraftSaved": "초안이 저장되었습니다",
       "broadcastFailed": "브로드캐스트 실패",
-      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요."
+      "csvValueTooLong": "변수에 쓰이는 CSV 값이 1,024자를 넘습니다. 줄인 뒤 다시 업로드하세요.",
+      "recipients": "{count, plural, other {수신자}}",
+      "previewPick": "템플릿을 선택하면 여기에 표시됩니다."
     },
     "wizard": {
       "next": "다음",
@@ -2421,9 +2578,13 @@
         "title": "템플릿 선택",
         "subtitle": "브로드캐스트에 사용할 승인된 메시지 템플릿을 선택하세요.",
         "noTemplates": "사용 가능한 템플릿이 없습니다.",
-        "createFirst": "먼저 설정에서 템플릿을 만드세요.",
+        "createFirst": "템플릿 만들기",
         "errorLoad": "템플릿을 불러오지 못했습니다",
-        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요."
+        "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요.",
+        "newTemplate": "새 템플릿",
+        "waitingTitle": "승인 대기 중",
+        "checkStatus": "상태 확인",
+        "waitingHint": "Meta가 새 템플릿을 검토하며 보통 몇 분 안에 끝납니다. 승인되면 아래 목록에서 선택할 수 있습니다."
       },
       "selectAudience": {
         "title": "대상 선택",
@@ -4769,7 +4930,11 @@
       "fieldsCount": "커스텀 필드 {count}개",
       "appearance": "{mode} 모드 · {theme} 색상",
       "yourAccount": "내 계정",
-      "loading": "불러오는 중…"
+      "loading": "불러오는 중…",
+      "integrationsConnected": "{count}개 연결됨",
+      "integrationsAttention": "{count}개 확인 필요",
+      "noIntegrations": "아직 연결된 도구가 없습니다",
+      "integrationsHint": "Shopify, Razorpay, Zoom 등"
     },
     "members": {
       "title": "팀원",
@@ -5096,7 +5261,7 @@
       "noMatches": "이 필터와 일치하는 템플릿이 없습니다.",
       "issueLabel": "문제",
       "fromLibrary": "라이브러리에서 시작",
-      "writeWithAi": "AI로 작성",
+      "writeWithAi": "Khaga AI로 작성",
       "editDraft": "편집",
       "editDraftTitle": "이 초안을 편집하거나 승인 요청을 보냅니다",
       "duplicate": "복제",
@@ -5120,7 +5285,8 @@
       "discardTitle": "변경 사항을 버릴까요?",
       "discardBody": "이 템플릿에 저장하지 않은 변경 사항이 있습니다. 닫으면 사라집니다.",
       "keepEditing": "계속 편집",
-      "discardChanges": "버리기"
+      "discardChanges": "버리기",
+      "browseLibrary": "기본 템플릿 둘러보기"
     },
     "roles": {
       "admin": "관리자",
@@ -5454,24 +5620,6 @@
       "saveFailed": "기본 통화를 저장하지 못했습니다",
       "saveSuccess": "기본 통화가 업데이트되었습니다"
     },
-    "openRouterPicker": {
-      "title": "OpenRouter 모델",
-      "hint": "가격은 OpenRouter 기준 100만 토큰당 미국 달러(입력 / 출력)입니다. 무료 모델은 사용량이 많을 때 느리거나 실패할 수 있습니다. 목록에 없나요? 모델 칸에 ID를 입력하세요.",
-      "loading": "OpenRouter 모델을 불러오는 중…",
-      "unavailable": "지금은 모델 목록을 사용할 수 없습니다. 자동 무료 모델을 쓰거나 모델 ID를 입력하세요. 저장할 때 테스트 호출로 확인합니다.",
-      "search": "모델 검색",
-      "freeOnly": "무료만",
-      "free": "무료",
-      "automaticFree": "자동 무료 모델",
-      "mayBeSlow": "느리거나 실패할 수 있음",
-      "price": "100만당 입력 {input} · 출력 {output}",
-      "context": "컨텍스트 {tokens} 토큰",
-      "copyId": "모델 ID {id} 복사",
-      "copied": "모델 ID를 복사했습니다.",
-      "copyFailed": "모델 ID를 복사하지 못했습니다.",
-      "noMatches": "일치하는 모델이 없습니다.",
-      "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
-    },
     "aiConfig": {
       "title": "에이전트 설정",
       "description": "OpenAI, Anthropic, OpenAI 호환 API 또는 Google Gemini를 선택하세요. Gemini는 서버의 GEMINI_API_KEY를 사용하고 다른 공급자는 암호화된 계정 키를 사용합니다. AI 초안, 자동 응답 및 Playground에 적용됩니다.",
@@ -5489,7 +5637,6 @@
       "testSuccess": "키가 정상 작동합니다 — 공급자가 응답했습니다.",
       "testRejected": "공급자가 요청을 거부했습니다.",
       "testNetworkError": "공급자에 연결할 수 없습니다.",
-      "behaviour": "동작 방식",
       "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요 — 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
       "businessContext": "비즈니스 맥락 & 지침",
       "promptPlaceholder": "예: 저희는 커피 장비 매장 Acme입니다. 따뜻하고 간결하게 응대해주세요. 가격이나 배송일은 절대 언급하지 말고 사람에게 인계하세요.",
@@ -5521,6 +5668,21 @@
         "unavailable": "이 기능을 켜려면 Instagram을 연결하세요."
       },
       "loading": "AI 설정을 불러오는 중…",
+      "connectStep": "1단계 · 제공업체 연결",
+      "connectedKeySaved": "연결됨 · 키 저장됨",
+      "notConnected": "아직 연결되지 않았습니다. 제공업체를 선택하고 키를 추가한 뒤 연결을 테스트하세요.",
+      "recommendedModel": "{model} (추천)",
+      "otherModel": "기타…",
+      "modelId": "모델 ID",
+      "testFailed": "연결할 수 없습니다: {reason}",
+      "removeConfirmTitle": "AI 설정을 삭제할까요?",
+      "removeConfirmBody": "저장된 키가 삭제되고 어시스턴트와 자동 응답이 꺼집니다. 나중에 다시 설정할 수 있습니다.",
+      "removeConfirmAction": "삭제",
+      "showKey": "키 보기",
+      "hideKey": "키 숨기기",
+      "repliesTitle": "답장",
+      "advanced": "고급",
+      "advancedTitle": "모델, 키 및 한도",
       "setup": {
         "choiceTitle": "AI 응답 방식",
         "managedTitle": "Bodhinox AI",
@@ -5542,18 +5704,7 @@
         "helpersTitle": "도우미",
         "helpersFooter": "받은편지함에서 팀을 돕는 기능입니다. AI가 이 내용을 고객에게 스스로 보내지 않습니다."
       },
-      "connectStep": "1단계 · 제공업체 연결",
-      "connectedKeySaved": "연결됨 · 키 저장됨",
-      "notConnected": "아직 연결되지 않았습니다. 제공업체를 선택하고 키를 추가한 뒤 연결을 테스트하세요.",
-      "recommendedModel": "{model} (추천)",
-      "otherModel": "기타…",
-      "modelId": "모델 ID",
-      "testFailed": "연결할 수 없습니다: {reason}",
-      "removeConfirmTitle": "AI 설정을 삭제할까요?",
-      "removeConfirmBody": "저장된 키가 삭제되고 어시스턴트와 자동 응답이 꺼집니다. 나중에 다시 설정할 수 있습니다.",
-      "removeConfirmAction": "삭제",
-      "showKey": "키 보기",
-      "hideKey": "키 숨기기"
+      "behaviour": "동작 방식"
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -6767,6 +6918,24 @@
       "disconnected": "연결을 해제했습니다.",
       "disconnectFailed": "연결을 해제하지 못했습니다.",
       "adminOnly": "관리자만 택배사 연결을 변경할 수 있습니다."
+    },
+    "openRouterPicker": {
+      "title": "OpenRouter 모델",
+      "hint": "가격은 OpenRouter 기준 100만 토큰당 미국 달러(입력 / 출력)입니다. 무료 모델은 사용량이 많을 때 느리거나 실패할 수 있습니다. 목록에 없나요? 모델 칸에 ID를 입력하세요.",
+      "loading": "OpenRouter 모델을 불러오는 중…",
+      "unavailable": "지금은 모델 목록을 사용할 수 없습니다. 자동 무료 모델을 쓰거나 모델 ID를 입력하세요. 저장할 때 테스트 호출로 확인합니다.",
+      "search": "모델 검색",
+      "freeOnly": "무료만",
+      "free": "무료",
+      "automaticFree": "자동 무료 모델",
+      "mayBeSlow": "느리거나 실패할 수 있음",
+      "price": "100만당 입력 {input} · 출력 {output}",
+      "context": "컨텍스트 {tokens} 토큰",
+      "copyId": "모델 ID {id} 복사",
+      "copied": "모델 ID를 복사했습니다.",
+      "copyFailed": "모델 ID를 복사하지 못했습니다.",
+      "noMatches": "일치하는 모델이 없습니다.",
+      "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
     }
   },
   "SignupPage": {
@@ -9339,6 +9508,16 @@
       "saved": "공개 범위를 저장했습니다.",
       "saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
       "loadFailed": "공개 범위 설정을 불러오지 못했습니다."
+    },
+    "pageDescription": "운영 시간, 부재 응답, 응답 시간, 채팅 배정을 설정합니다.",
+    "targetTitle": "응답 시간",
+    "jump": {
+      "label": "받은 편지함 설정",
+      "hours": "운영 시간",
+      "away": "부재 응답",
+      "replyTime": "응답 시간",
+      "routing": "라우팅",
+      "assignment": "배정"
     }
   },
   "Plan": {
@@ -9703,6 +9882,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "반짝 세일",
+      "description": "할인율과 종료 시간을 담아 짧은 세일을 알립니다.",
+      "header": "반짝 세일: 오늘 하루만",
+      "body": "안녕하세요, {v1}님. 반짝 세일이 시작되었습니다! {v3}까지 일부 상품을 {v2} 할인된 가격에 만나보세요. 품절되기 전에 서둘러 주세요.",
+      "buttons": {
+        "b1": "홍보 메시지 중단",
+        "b2": "지금 쇼핑하기"
+      },
+      "samples": "김민지|30%|오늘 자정"
+    },
+    "cart_offer": {
+      "title": "할인 쿠폰 장바구니 알림",
+      "description": "할인 코드로 고객을 장바구니로 다시 불러옵니다.",
+      "body": "안녕하세요, {v1}님. 장바구니에 담긴 상품이 빠르게 판매되고 있습니다. 오늘 주문을 완료하고 코드 {v2}을(를) 입력해 {v3} 할인을 받으세요.",
+      "buttons": {
+        "b1": "주문 완료하기"
+      },
+      "samples": "강도윤|SAVE10|10%"
+    },
+    "festival_greeting": {
+      "title": "명절 인사",
+      "description": "명절이나 기념일에 따뜻한 인사를 전합니다.",
+      "header": "따뜻한 인사를 전합니다",
+      "body": "안녕하세요, {v1}님. 가족과 함께 즐거운 {v2} 보내세요! {v3}을(를) 아껴 주셔서 감사합니다. 앞으로도 함께하겠습니다.",
+      "buttons": {
+        "b1": "홍보 메시지 중단"
+      },
+      "samples": "이서준|추석|한빛제과"
     }
   },
   "Templates": {
@@ -9753,8 +9962,6 @@
         "search": "템플릿 검색",
         "industry": "업종",
         "allIndustries": "모든 업종",
-        "category": "카테고리",
-        "allCategories": "모든 카테고리",
         "categories": {
           "Marketing": "마케팅",
           "Utility": "유틸리티"
@@ -9764,10 +9971,24 @@
         "retry": "다시 시도",
         "noMatch": "이 필터와 일치하는 템플릿이 없습니다.",
         "use": "사용하기",
-        "useNamed": "{title} 템플릿 사용"
+        "useNamed": "{title} 템플릿 사용",
+        "useCase": "용도",
+        "allUseCases": "전체",
+        "useCases": {
+          "offers": "세일 및 혜택",
+          "festivals": "명절 및 시즌",
+          "cart": "장바구니 알림",
+          "orders": "주문 업데이트",
+          "appointments": "예약",
+          "payments": "결제 및 갱신",
+          "engagement": "환영 및 피드백"
+        },
+        "preview": "미리 보기",
+        "previewNamed": "{title} 템플릿 미리 보기",
+        "previewOf": "{title} 미리 보기"
       },
       "ai": {
-        "title": "AI로 템플릿 작성",
+        "title": "Khaga AI로 템플릿 작성",
         "description": "메시지의 목적을 설명해 주세요. 저장하거나 제출하기 전에 초안을 검토할 수 있습니다.",
         "goal": "이 메시지의 목적은 무엇인가요?",
         "goalPlaceholder": "예: 고객에게 내일 예약을 알리고 확인할 수 있게 하기",
@@ -9793,10 +10014,10 @@
         "emptyPreview": "초안이 여기에 표시됩니다.",
         "draftName": "템플릿 이름: {name}",
         "reviewHint": "제출하기 전에 문구와 예시 값을 확인하세요.",
-        "notConfiguredTitle": "AI가 아직 설정되지 않았습니다",
-        "notConfiguredHint": "AI가 템플릿을 작성하려면 관리자가 에이전트 → 에이전트 설정에서 제공업체를 선택해야 합니다.",
+        "notConfiguredTitle": "Khaga AI가 아직 설정되지 않았습니다",
+        "notConfiguredHint": "Khaga AI가 템플릿을 작성하려면 관리자가 에이전트 → 에이전트 설정에서 제공업체를 선택해야 합니다.",
         "openAgentSetup": "에이전트 설정 열기",
-        "invalidDraft": "AI가 올바른 템플릿을 만들지 못했습니다. 목적을 다르게 표현해 보세요.",
+        "invalidDraft": "Khaga AI가 올바른 템플릿을 만들지 못했습니다. 목적을 다르게 표현해 보세요.",
         "failed": "초안을 작성하지 못했습니다. 다시 시도해 주세요.",
         "cancel": "취소",
         "useDraft": "이 초안 사용"
@@ -10125,6 +10346,14 @@
         "numberHelp": "대화의 WhatsApp 번호에서 해당 번호에 연결된 카탈로그로 보냅니다. 24시간 대화 창이 열려 있어야 합니다."
       },
       "sendDialog": {
+        "messageLabel": "메시지",
+        "sections": "섹션",
+        "headerShort": "머리글",
+        "bodyShort": "메시지를 입력하세요…",
+        "bodyOptionalShort": "메시지 추가(선택)…",
+        "footerShort": "바닥글(선택)",
+        "sectionShort": "섹션 {n} 제목",
+        "removeProduct": "{name} 제거",
         "title": "상품 보내기",
         "description": "상품은 이 대화의 WhatsApp 번호에 연결된 카탈로그에서 가져옵니다.",
         "kindLabel": "보낼 내용",
@@ -11444,7 +11673,10 @@
         "waiting": "{count, plural, other {#명이 이 상품을 기다리고 있습니다}}",
         "madeToOrder": "주문 제작",
         "sku": "SKU",
-        "price": "가격 ({currency})"
+        "price": "가격 ({currency})",
+        "previewTitle": "채팅 미리보기",
+        "previewName": "상품 이름",
+        "previewView": "보기"
       },
       "list": {
         "selected": "{count, plural, other {#개 선택됨}}",
@@ -13532,6 +13764,13 @@
     "noResults": "검색과 일치하는 메시지가 없습니다.",
     "unknownContact": "알 수 없는 연락처",
     "loadMore": "더 보기",
+    "clearQuery": "검색어 지우기",
+    "date": "날짜",
+    "anyTime": "전체 기간",
+    "today": "오늘",
+    "last7Days": "최근 7일",
+    "last30Days": "최근 30일",
+    "customRange": "기간 지정",
     "jumpNotFound": "이 메시지는 기록에서 너무 오래되어 여기에 표시할 수 없습니다."
   },
   "Billing": {
@@ -15885,8 +16124,8 @@
       "meeting_sync_failed": "Zoom 회의를 준비하지 못함",
       "meeting_joined_provider": "Zoom이 참가를 기록함",
       "attendance_confirmed": "Customer confirmed",
-      "deal_linked": "Deal linked",
-      "deal_unlinked": "Deal unlinked",
+      "deal_linked": "Lead linked",
+      "deal_unlinked": "Lead unlinked",
       "refund_requested": "Refund requested"
     },
     "actors": {
@@ -16185,6 +16424,7 @@
       "upcoming": "Upcoming",
       "past": "Past and cancelled",
       "newBooking": "New booking",
+      "book": "예약",
       "empty": "No bookings yet",
       "loadFailed": "Couldn't load bookings.",
       "showMore": "Show more",
@@ -16205,7 +16445,7 @@
       "noBookingsToday": "No bookings today",
       "noBookings": "No bookings in these dates",
       "settingsMessages": "Messages and reminders",
-      "settingsDeals": "Deals"
+      "settingsDeals": "Leads"
     },
     "payment": {
       "title": "Payment",
@@ -16226,20 +16466,20 @@
       "adNoName": "Ad click"
     },
     "deal": {
-      "title": "Deal",
-      "none": "No deal linked",
-      "link": "Link a deal",
+      "title": "Lead",
+      "none": "No lead linked",
+      "link": "Link a lead",
       "unlink": "Unlink",
-      "unlinkConfirm": "Unlink this deal from the booking?",
-      "open": "Open deal",
-      "search": "Search deals",
-      "empty": "No open deals for this customer",
+      "unlinkConfirm": "Unlink this lead from the booking?",
+      "open": "Open lead",
+      "search": "Search leads",
+      "empty": "No open leads for this customer",
       "loadMore": "Load more",
-      "linked": "Deal linked",
-      "unlinked": "Deal unlinked",
-      "stageLabel": "When a booking is completed, move its deal to",
-      "stageNone": "Leave deals where they are",
-      "stageHelp": "Only open deals move, and only to a stage in the deal's own pipeline.",
+      "linked": "Lead linked",
+      "unlinked": "Lead unlinked",
+      "stageLabel": "When a booking is completed, move its lead to",
+      "stageNone": "Leave leads where they are",
+      "stageHelp": "Only open leads move, and only to a stage in the lead's own pipeline.",
       "stageSaved": "Saved"
     },
     "intake": {
@@ -16722,26 +16962,26 @@
   },
   "AiFallback": {
     "deployment_off": "이 배포에서 AI가 꺼져 있습니다.",
-    "not_configured": "이 워크스페이스에는 아직 AI가 설정되지 않았습니다.",
+    "not_configured": "이 워크스페이스에는 아직 Khaga가 설정되지 않았어요.",
     "feature_off": "이 AI 기능은 워크스페이스에서 꺼져 있습니다.",
     "no_permission": "현재 역할로는 이 AI 기능을 사용할 수 없습니다.",
-    "quota": "이번 달 AI 사용 한도에 도달했습니다.",
-    "timeout": "AI 제공자의 응답이 너무 늦었습니다. 다시 시도하세요.",
-    "provider_error": "AI 제공자가 응답하지 못했습니다. 나중에 다시 시도하세요.",
-    "invalid_output": "AI 응답을 사용할 수 없습니다. 다시 시도하세요.",
+    "quota": "Khaga가 이번 달 한도를 다 썼어요.",
+    "timeout": "Khaga가 생각하는 데 너무 오래 걸렸어요. 다시 시도하세요.",
+    "provider_error": "Khaga가 지금 답을 받지 못했어요. 잠시 후 다시 시도하세요.",
+    "invalid_output": "Khaga의 답을 사용할 수 없어요. 다시 시도하세요.",
     "guard_blocked": "안전을 위해 AI 응답이 보류되었습니다. 직접 답장하거나 자격 있는 직원에게 넘기세요."
   },
   "AiAssist": {
-    "summarize": "AI로 요약",
-    "summarizing": "요약 중…",
-    "summaryTitle": "AI 요약",
+    "summarize": "Khaga에게 요약 요청",
+    "summarizing": "Khaga가 채팅을 읽는 중…",
+    "summaryTitle": "Khaga 요약",
     "openQuestions": "답변하지 않은 질문",
     "nextSteps": "다음 단계",
-    "reviewNote": "직원용 AI 생성 내용입니다. 조치하기 전에 기록을 확인하세요.",
+    "reviewNote": "팀을 위해 Khaga가 작성했어요. 조치 전에 기록을 확인하세요.",
     "dataAsOf": "{time} 기준 기록입니다.",
     "close": "닫기",
     "sensitiveBanner": "최근 메시지가 건강 또는 기타 민감한 주제를 다룹니다. 자격을 갖춘 직원에게 넘기세요.",
-    "suggestReplies": "AI로 답장 제안",
+    "suggestReplies": "Khaga 답장 제안",
     "suggestionsTitle": "제안된 답장",
     "loadingSuggestions": "답장을 찾는 중…",
     "use": "사용",
@@ -16756,11 +16996,11 @@
     "errors": {
       "notFound": "이 대화를 사용할 수 없습니다.",
       "noMessages": "아직 참고할 고객 메시지가 없습니다.",
-      "failed": "AI 도우미에 연결할 수 없습니다. 다시 시도하세요."
+      "failed": "Khaga에 연결할 수 없어요. 다시 시도하세요."
     }
   },
   "AiAssessment": {
-    "title": "AI 평가",
+    "title": "Khaga 리드 점수",
     "refresh": "평가 새로 고침",
     "empty": "아직 평가가 없습니다. 고객의 다음 메시지 후에 평가합니다.",
     "queued": "평가가 대기열에 추가되었습니다. 1분 후에 다시 확인하세요.",
@@ -16771,9 +17011,19 @@
     "routeToStaff": "건강 관련 주제: 자격을 갖춘 직원이 답변해야 합니다. 이 대화를 배정하고 AI로 답장하지 마세요.",
     "confidence": "신뢰도 {value}%",
     "leadScore": "리드 점수",
+    "temperature": {
+      "hot": "뜨거운 리드",
+      "warm": "따뜻한 리드",
+      "cold": "차가운 리드"
+    },
+    "temperatureShort": {
+      "hot": "뜨거움",
+      "warm": "따뜻함",
+      "cold": "차가움"
+    },
     "noScore": "점수 없음(키워드 일치만)",
     "leadScoreTitle": "리드 점수 {score}/100 · {intent}",
-    "sourceModel": "AI 평가",
+    "sourceModel": "Khaga가 평가함",
     "sourceKeywords": "키워드 일치",
     "assessedAt": "{at, date, medium} {at, time, short}에 평가",
     "advisory": "참고용입니다. 조치하기 전에 확인하세요. 자동으로 변경되거나 전송되는 것은 없습니다.",
@@ -19329,7 +19579,9 @@
           "company": "회사",
           "text": "텍스트"
         }
-      }
+      },
+      "messageColumn": "메시지",
+      "messageMenu": "메시지 {number} 옵션"
     },
     "subscription": {
       "title": "구독 및 구독 취소",
@@ -19681,6 +19933,7 @@
       "dealNotFound": "이 워크스페이스에서 해당 거래를 찾을 수 없습니다"
     },
     "deal": {
+      "clearDate": "날짜 지우기",
       "saving": "저장 중…",
       "saved": "저장됨",
       "autosaveHint": "변경 사항은 바로 저장됩니다.",
@@ -19935,71 +20188,12 @@
     }
   },
   "AiStudio": {
-    "where": {
-      "title": "AI가 답변하는 곳",
-      "intro": "WhatsApp 번호와 Instagram 계정마다 AI를 켜거나 끄고, 그곳에서 답변할 에이전트를 고르세요.",
-      "agentTitle": "이 에이전트가 답변하는 곳",
-      "whatsapp": "WhatsApp",
-      "instagram": "Instagram",
-      "noWhatsapp": "연결된 WhatsApp 번호가 없습니다.",
-      "noInstagram": "연결된 Instagram 계정이 없습니다.",
-      "connect": "연결",
-      "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다.",
-      "seePlans": "요금제 보기",
-      "defaultNote": "나중에 연결하는 번호와 계정은 기본적으로 답변됩니다.",
-      "agentDefaultNote": "나중에 연결하는 번호와 계정은 이 에이전트가 답변합니다.",
-      "pickAgent": "{name}에서 답변하는 에이전트",
-      "toggle": "{name}에서 AI 답변",
-      "needsPage": "여기서 메시지를 받으려면 Instagram에 연결된 Facebook 페이지가 필요할 수 있습니다.",
-      "needsPageLink": "채널 설정 열기",
-      "openSetup": "설정 열기",
-      "saved": "저장했습니다.",
-      "failed": "저장하지 못했습니다. 다시 시도하세요.",
-      "loadFailed": "AI가 답변하는 곳을 불러오지 못했습니다.",
-      "newAgentHint": "에이전트를 만든 뒤 답변할 번호와 계정을 정확히 고르세요.",
-      "blocked": {
-        "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
-        "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
-        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
-        "paused": "워크스페이스 전체에서 AI가 일시 중지되었습니다."
-      },
-      "state": {
-        "on": "{agent}이(가) 여기서 AI로 답변합니다",
-        "onMore": "{agent}이(가) 여기서 답변하며, 시간대별로 {count}개 더 있습니다",
-        "off": "꺼짐: 메시지는 팀에게 갑니다",
-        "noAgent": "켜져 있지만 에이전트가 에이전트 탭에서 꺼져 있습니다",
-        "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요",
-        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다",
-        "paused": "일시 중지: 워크스페이스 전체에서 AI가 꺼져 있습니다",
-        "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다",
-        "disconnected": "연결 끊김. 다시 연결해야 사용할 수 있습니다.",
-        "agentOn": "이 에이전트가 여기서 답변합니다",
-        "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
-        "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
-        "agentOffElse": "{agent}이(가) 여기서 답변합니다"
-      }
-    },
-    "master": {
-      "line": "고객에게 AI 답변: {state}",
-      "on": "켜짐",
-      "off": "꺼짐",
-      "hintOn": "채널 탭에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
-      "hintOff": "일시 중지: 메시지는 팀에게 갑니다.",
-      "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요.",
-      "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
-      "openSetup": "설정 열기",
-      "toastOn": "AI가 고객에게 답변하고 있습니다.",
-      "toastOff": "AI가 일시 중지되었습니다.",
-      "failed": "AI 스위치를 바꾸지 못했습니다. 다시 시도하세요."
-    },
-    "setupHelpers": "도우미",
     "title": "AI",
     "description": "대신 답장하는 에이전트, 에이전트가 아는 내용, 그리고 얼마나 잘하고 있는지 확인하세요.",
     "newAgent": "새 에이전트",
     "addSource": "소스 추가",
     "sectionsLabel": "AI 섹션",
     "tabs": {
-      "channels": "채널",
       "agents": "에이전트",
       "knowledge": "지식",
       "features": "어시스턴트 기능",
@@ -20007,7 +20201,8 @@
       "setup": "설정",
       "learnings": "학습",
       "usage": "사용량",
-      "activity": "활동"
+      "activity": "활동",
+      "channels": "채널"
     },
     "common": {
       "cancel": "취소",
@@ -20017,7 +20212,6 @@
       "failed": "실패했습니다. 다시 시도하세요."
     },
     "agents": {
-      "count": "{channel} {total}개 중 {on}개",
       "filterAll": "전체",
       "filterOn": "켜짐",
       "filterOff": "꺼짐",
@@ -20060,8 +20254,6 @@
       "solved": "사람 없이 해결",
       "newLabel": "신규",
       "noChats": "아직 대화 없음",
-      "statusOn": "켜짐",
-      "statusOff": "꺼짐",
       "test": "에이전트 테스트",
       "edit": "편집",
       "more": "{name} 더 보기",
@@ -20096,7 +20288,10 @@
         "limit_reached": "워크스페이스에는 에이전트를 최대 20개까지 둘 수 있습니다.",
         "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요."
       },
-      "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다."
+      "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다.",
+      "count": "{channel} {total}개 중 {on}개",
+      "statusOn": "켜짐",
+      "statusOff": "꺼짐"
     },
     "editor": {
       "newTitle": "새 에이전트",
@@ -20136,6 +20331,15 @@
       "overnightHint": "시작 시간은 종료 시간보다 빨라야 합니다. 야간 운영(예: 22:00~06:00)은 \"이 시간 외에만\"을 선택하고 06:00~22:00을 입력하세요.",
       "noKnowledge": "지식에 답이 없을 때",
       "noKnowledgeHint": "지식 없이 답하는 대신 인계합니다.",
+      "sentence": {
+        "label": "한 문장으로 시작",
+        "hint": "비즈니스나 에이전트의 목표를 설명하세요. 역할, 이름, 지침을 채워 드리니 검토하세요.",
+        "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
+        "apply": "채우기",
+        "filled": "채웠습니다. 검토 후 만드세요.",
+        "name": "{role} 도우미",
+        "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
+      },
       "igQuickReplies": {
         "legend": "Instagram 빠른 답장",
         "hint": "Instagram에서 AI 답변마다 아래에 버튼을 3개까지 표시합니다. 고객이 버튼을 누르면 AI가 고객의 메시지로 읽습니다.",
@@ -20174,7 +20378,8 @@
         "general1": "영업시간이 어떻게 되나요?",
         "general2": "가격이 얼마인가요?",
         "general3": "급한 일이에요"
-      }
+      },
+      "phoneSubtitle": "테스트 채팅"
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -20531,7 +20736,65 @@
       "replaced": "답장을 번역했습니다. 확인한 뒤 보내세요.",
       "failed": "번역하지 못했습니다. 다시 시도하세요."
     },
-    "activityLog": "활동 기록"
+    "activityLog": "활동 기록",
+    "where": {
+      "title": "AI가 답변하는 곳",
+      "intro": "WhatsApp 번호와 Instagram 계정마다 AI를 켜거나 끄고, 그곳에서 답변할 에이전트를 고르세요.",
+      "agentTitle": "이 에이전트가 답변하는 곳",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "연결된 WhatsApp 번호가 없습니다.",
+      "noInstagram": "연결된 Instagram 계정이 없습니다.",
+      "connect": "연결",
+      "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다.",
+      "seePlans": "요금제 보기",
+      "defaultNote": "나중에 연결하는 번호와 계정은 기본적으로 답변됩니다.",
+      "agentDefaultNote": "나중에 연결하는 번호와 계정은 이 에이전트가 답변합니다.",
+      "pickAgent": "{name}에서 답변하는 에이전트",
+      "toggle": "{name}에서 AI 답변",
+      "needsPage": "여기서 메시지를 받으려면 Instagram에 연결된 Facebook 페이지가 필요할 수 있습니다.",
+      "needsPageLink": "채널 설정 열기",
+      "openSetup": "설정 열기",
+      "saved": "저장했습니다.",
+      "failed": "저장하지 못했습니다. 다시 시도하세요.",
+      "loadFailed": "AI가 답변하는 곳을 불러오지 못했습니다.",
+      "newAgentHint": "에이전트를 만든 뒤 답변할 번호와 계정을 정확히 고르세요.",
+      "blocked": {
+        "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
+        "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
+        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
+        "paused": "워크스페이스 전체에서 AI가 일시 중지되었습니다."
+      },
+      "state": {
+        "on": "{agent}이(가) 여기서 AI로 답변합니다",
+        "onMore": "{agent}이(가) 여기서 답변하며, 시간대별로 {count}개 더 있습니다",
+        "off": "꺼짐: 메시지는 팀에게 갑니다",
+        "noAgent": "켜져 있지만 에이전트가 에이전트 탭에서 꺼져 있습니다",
+        "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요",
+        "plan": "요금제에 AI 답변이 포함되어 있지 않습니다",
+        "paused": "일시 중지: 워크스페이스 전체에서 AI가 꺼져 있습니다",
+        "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다",
+        "disconnected": "연결 끊김. 다시 연결해야 사용할 수 있습니다.",
+        "agentOn": "이 에이전트가 여기서 답변합니다",
+        "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
+        "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
+        "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+      }
+    },
+    "master": {
+      "line": "고객에게 AI 답변: {state}",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "hintOn": "채널 탭에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
+      "hintOff": "일시 중지: 메시지는 팀에게 갑니다.",
+      "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요.",
+      "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
+      "openSetup": "설정 열기",
+      "toastOn": "AI가 고객에게 답변하고 있습니다.",
+      "toastOff": "AI가 일시 중지되었습니다.",
+      "failed": "AI 스위치를 바꾸지 못했습니다. 다시 시도하세요."
+    },
+    "setupHelpers": "도우미"
   },
   "SettingsRedesign": {
     "saveBar": {

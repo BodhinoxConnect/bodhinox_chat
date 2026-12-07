@@ -71,16 +71,16 @@ export function ProductPicker({
   return (
     <div className={cn("space-y-2", className)}>
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t("search")}
           aria-label={t("search")}
-          className="pl-8"
+          className="bg-muted/60 h-9 rounded-xl border-transparent pl-9 text-[13px]"
         />
       </div>
-      <div className="max-h-64 overflow-y-auto rounded-md border border-border" role="listbox" aria-multiselectable="true" aria-label={t("label")}>
+      <div className="bg-card ring-border/60 max-h-64 overflow-y-auto overscroll-contain rounded-xl p-1 ring-1" role="listbox" aria-multiselectable="true" aria-label={t("label")}>
         {products === null ? (
           <div className="flex items-center justify-center p-4">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={t("loading")} />
@@ -101,23 +101,25 @@ export function ProductPicker({
                 disabled={disabled && !isSelected}
                 onClick={() => onToggle(product)}
                 className={cn(
-                  "flex w-full items-center gap-3 border-b border-border px-3 py-2 text-left last:border-b-0 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
-                  isSelected && "bg-primary/10",
+                  "flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
+                  isSelected && "bg-primary/10 hover:bg-primary/15",
                 )}
               >
                 {product.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element -- catalogue images are on Meta's CDN, not optimisable here
-                  <img src={product.image_url} alt="" className="h-9 w-9 shrink-0 rounded object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                  <img src={product.image_url} alt="" className="size-9 shrink-0 rounded-lg object-cover" loading="lazy" referrerPolicy="no-referrer" />
                 ) : (
-                  <span className="h-9 w-9 shrink-0 rounded bg-muted" aria-hidden />
+                  <span className="size-9 shrink-0 rounded-lg bg-muted" aria-hidden />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-foreground">{product.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block truncate text-[13px] font-medium text-foreground">{product.name}</span>
+                  <span className="block truncate text-[12px] text-muted-foreground">
                     {[price, product.retailer_id].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
+                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full", isSelected ? "bg-primary text-primary-foreground" : "ring-1 ring-border")} aria-hidden>
+                  {isSelected && <Check className="size-3" strokeWidth={3} />}
+                </span>
               </button>
             );
           })
