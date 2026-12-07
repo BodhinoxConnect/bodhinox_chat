@@ -618,7 +618,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
           <label htmlFor={searchId} className="sr-only">{t("searchLabel")}</label>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input id={searchId} type="search" value={filters.query} autoFocus={!!initialQuery} onChange={(e) => set({ query: e.target.value })}
-            placeholder={t("searchPlaceholder")} className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none" />
+            placeholder={t("searchPlaceholder")} className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none focus-visible:border-primary/40 focus-visible:bg-background focus-visible:ring-0" />
         </div>
         {goals.length + categories.length > 0 && (
           <OptionSelect size="sm" fit aria-label={tNew("goalFilter")} value={filters.goal} onValueChange={(goal) => set({ goal })}
@@ -639,25 +639,28 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
       {unfiltered && featured.length + recommendedEntries.length > 0 && (
         <section aria-label={tStarter("recommended")} className="space-y-2" data-testid="gallery-recommended">
           <h3 className="text-[13px] font-semibold text-foreground">{tStarter("recommended")}</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Wide rows, two side by side; a single one spans the width instead of leaving a gap beside it. */}
+          <div className={cn("grid grid-cols-1 gap-3", featured.length + recommendedEntries.length > 1 && "lg:grid-cols-2",
+            (featured.length + recommendedEntries.length) % 2 === 1 && "lg:[&>*:last-child]:col-span-full")}>
             {featured.map((card) => (
-              <GalleryCard key={`featured:${card.id}`} creating={creating} onUse={onUse} onDetails={setDetail} guided
+              <GalleryCard key={`featured:${card.id}`} creating={creating} onUse={onUse} onDetails={setDetail} guided wide
                 entry={{ type: "quick", key: `featured:${card.id}`, name: card.name, description: card.description, kind: "quick", trigger: card.trigger, goals: card.goals, category: null, card }} />
             ))}
             {recommendedEntries.map((entry) => (
-              <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} />
+              <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} wide />
             ))}
           </div>
         </section>
       )}
 
-      {unfiltered && featured.length + recommendedEntries.length > 0 && (
-        <h3 className="text-[13px] font-semibold text-foreground">{tStarter("more")}</h3>
-      )}
+      <h3 className="flex items-baseline gap-1.5 pt-1 text-[13px] font-semibold text-foreground">
+        {unfiltered && featured.length + recommendedEntries.length > 0 ? tStarter("more") : tStarter("allTemplates")}
+        <span className="text-xs font-normal tabular-nums text-muted-foreground">{rest.length}</span>
+      </h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="automation-gallery">
         {leading}
         {rest.map((entry) => (
-          <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} />
+          <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} tag={triggerLabel(entry.trigger)} />
         ))}
       </div>
       {visible.length === 0 && <NoResults />}
@@ -691,42 +694,84 @@ export function PopularTemplates({ templates, quick, featured = [], creating, on
  * One template card: its icon, name and one or two lines, and Use this. When the template has
  * details (story, phone preview), a click anywhere else on the card opens them.
  */
-export function GalleryCard({ entry, creating, onUse, onDetails, guided = false, compact = false }: {
+export function GalleryCard({ entry, creating, onUse, onDetails, guided = false, compact = false, wide = false, tag }: {
   entry: GalleryEntry; creating: boolean; onUse: (slug: string) => void; onDetails: (template: TemplateSummary) => void;
   /** A guided setup: a few questions, then it is ready (its button says so). */
   guided?: boolean;
   /** The start screen's Popular row: one line of description. */
   compact?: boolean;
+  /** The gallery's Recommended row: one row, icon on the left and the button on the right. */
+  wide?: boolean;
+  /** What starts it (the trigger), shown at the foot of the card. */
+  tag?: string;
 }) {
   const t = useTranslations("Flows.gallery");
   const tStarter = useTranslations("StarterFlows.instagram5");
   const Icon = entry.type === "quick" ? entry.card.icon : ICONS[entry.template.icon] ?? FileText;
   const template = entry.type === "template" ? entry.template : null;
   const hasDetails = !!template && !!(template.meta || template.preview?.length);
-  return (
-    <div data-gallery-card={entry.key} data-kind={entry.kind}
-      className={cn("group/gcard relative flex flex-col gap-1.5 rounded-2xl border border-border bg-card text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.35)] motion-reduce:hover:translate-y-0",
-        compact ? "p-3" : "p-3.5")}>
-      <span className={cn("inline-flex shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary", compact ? "mb-0.5 size-8" : "mb-1 size-[34px]")}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-popover-foreground">
-        {hasDetails ? (
-          // The name opens the details; its stretched area covers the whole card.
-          <button type="button" onClick={() => onDetails(template!)} aria-label={`${t("details")}: ${entry.name}`}
-            className="line-clamp-2 text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
-            {entry.name}
-          </button>
-        ) : <span className="line-clamp-2">{entry.name}</span>}
-        {template?.meta?.uses_ai && <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-label={tStarter("usesAi")} />}
-      </span>
-      <span className={cn("text-xs leading-relaxed text-muted-foreground", compact ? "line-clamp-1" : "line-clamp-2")}>{entry.description}</span>
-      <div className="relative z-10 mt-auto flex items-center justify-end pt-1.5">
-        <Button size="sm" variant={guided ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
-          onClick={() => (entry.type === "quick" ? entry.card.onUse() : onUse(entry.template.slug))}>
-          {guided ? tStarter("startGuided") : t("useThis")}
-        </Button>
+  const name = (
+    <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-popover-foreground">
+      {hasDetails ? (
+        // The name opens the details; its stretched area covers the whole card.
+        <button type="button" onClick={() => onDetails(template!)} aria-label={`${t("details")}: ${entry.name}`}
+          className="line-clamp-2 text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
+          {entry.name}
+        </button>
+      ) : <span className="line-clamp-2">{entry.name}</span>}
+      {template?.meta?.uses_ai && <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-label={tStarter("usesAi")} />}
+    </span>
+  );
+  const use = (
+    <Button size="sm" variant={guided ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
+      className="relative z-10 shrink-0"
+      onClick={() => (entry.type === "quick" ? entry.card.onUse() : onUse(entry.template.slug))}>
+      {guided ? tStarter("startGuided") : t("useThis")}
+    </Button>
+  );
+  const frame = "group/gcard relative rounded-2xl border border-border bg-card text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.35)] motion-reduce:hover:translate-y-0";
+  const tile = (size: string) => (
+    <span className={cn("inline-flex shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary", size)} aria-hidden>
+      <Icon className="h-4 w-4" />
+    </span>
+  );
+
+  if (wide) {
+    // A soft tint marks the row as the place to start.
+    return (
+      // On a narrow window the button drops under the text (right-aligned) instead of squeezing the name.
+      <div data-gallery-card={entry.key} data-kind={entry.kind} className={cn(frame, "flex flex-wrap items-center gap-3 bg-gradient-to-br from-primary/[0.06] to-card p-3.5 [&>button]:ml-auto")}>
+        {tile("size-10")}
+        <span className="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
+          {name}
+          <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
+        </span>
+        {use}
       </div>
+    );
+  }
+  if (!compact) {
+    // The gallery grid: icon beside the name, two lines, then what starts it and the button on one line.
+    return (
+      <div data-gallery-card={entry.key} data-kind={entry.kind} className={cn(frame, "flex flex-col gap-2 p-3.5")}>
+        <div className="flex items-start gap-2.5">
+          {tile("size-[34px]")}
+          <span className="min-w-0 pt-2">{name}</span>
+        </div>
+        <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+          {tag ? <span className="truncate rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{tag}</span> : <span />}
+          {use}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-gallery-card={entry.key} data-kind={entry.kind} className={cn(frame, "flex flex-col gap-1.5 p-3")}>
+      {tile("mb-0.5 size-8")}
+      {name}
+      <span className="line-clamp-1 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
+      <div className="mt-auto flex items-center justify-end pt-1.5">{use}</div>
     </div>
   );
 }
