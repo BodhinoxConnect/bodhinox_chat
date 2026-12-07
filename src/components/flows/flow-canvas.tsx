@@ -425,6 +425,8 @@ const NODE_TYPES = { flow: FlowNodeCard, when: WhenCard, note: NoteCard, firstSt
 interface EdgeActions {
   locked: boolean;
   hoveredId: string | null;
+  /** The line last clicked: its tools stay until a click elsewhere. */
+  pickedId: string | null;
   hover: (id: string | null) => void;
   clearSlot: (source: string, sourceHandle: string) => void;
   /** "+" on a line: pick a step to put between its two ends. */
@@ -460,7 +462,7 @@ function DeletableEdge({
   const actions = useContext(EdgeActionsContext);
   // Rounded right-angle lines (as n8n and ManyChat draw them), not loose curves.
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const hovered = !!actions && actions.hoveredId === id;
+  const hovered = !!actions && (actions.hoveredId === id || actions.pickedId === id);
   const show = !!actions && !actions.locked && !!sourceHandleId && (selected || hovered);
   // No "+" where a step can't go: the When line of a flow whose first step is fixed (a comment flow's private reply).
   const canInsert = !(data as { noInsert?: boolean } | undefined)?.noInsert;
@@ -933,6 +935,8 @@ function FlowCanvasInner() {
   // Edge hover drives the × button. Clearing waits a beat so moving
   // the pointer from the edge onto the button doesn't hide it first.
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  // A click on a line keeps its + and × up (the edges are controlled, so React Flow's own selection doesn't stick).
+  const [pickedEdgeId, setPickedEdgeId] = useState<string | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverEdge = useCallback((id: string | null) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
@@ -950,6 +954,7 @@ function FlowCanvasInner() {
   if (hoverEdgesSeen !== rfEdges) {
     setHoverEdgesSeen(rfEdges);
     if (hoveredEdgeId && !rfEdges.some((e) => e.id === hoveredEdgeId)) setHoveredEdgeId(null);
+    if (pickedEdgeId && !rfEdges.some((e) => e.id === pickedEdgeId)) setPickedEdgeId(null);
   }
   // Drop-to-create: a handle drag released on empty canvas opens a
   // step picker at the drop point. Picking creates the step there and
@@ -976,8 +981,8 @@ function FlowCanvasInner() {
     });
   }, [locked, reactFlow]);
   const edgeActions = useMemo<EdgeActions>(
-    () => ({ locked, hoveredId: hoveredEdgeId, hover: hoverEdge, clearSlot, insert: insertOnEdge }),
-    [locked, hoveredEdgeId, hoverEdge, clearSlot, insertOnEdge]
+    () => ({ locked, hoveredId: hoveredEdgeId, pickedId: pickedEdgeId, hover: hoverEdge, clearSlot, insert: insertOnEdge }),
+    [locked, hoveredEdgeId, pickedEdgeId, hoverEdge, clearSlot, insertOnEdge]
   );
 
 
@@ -1204,9 +1209,10 @@ function FlowCanvasInner() {
           proOptions={{ hideAttribution: true }}
           onNodesChange={handleNodesChange}
           onNodeDragStop={handleNodeDragStop}
-          onNodeClick={handleNodeClick}
-          // A click on empty canvas closes the side panel.
-          onPaneClick={() => { setSelectedNodeKey(null); setSelectedTrigger(null); }}
+          onNodeClick={(event, node) => { setPickedEdgeId(null); handleNodeClick(event, node); }}
+          onEdgeClick={(_event, edge) => setPickedEdgeId(edge.id)}
+          // A click on empty canvas closes the side panel and lets go of a picked line.
+          onPaneClick={() => { setSelectedNodeKey(null); setSelectedTrigger(null); setPickedEdgeId(null); }}
           onConnect={handleConnect}
           onConnectEnd={handleConnectEnd}
           onNodesDelete={handleNodesDelete}
