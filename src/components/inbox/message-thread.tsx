@@ -1,4 +1,5 @@
 'use client';
+import { AiSummaryDock } from '@/components/inbox/ai-assist/ai-summary-panel';
 import {
   historyAfterNewestPage,
   isNearBottom,
@@ -2172,6 +2173,9 @@ export function MessageThread({
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && <OptedOutBanner contact={contact} />}
+
+      {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
+      <AiSummaryDock conversationId={conversation.id} />
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer

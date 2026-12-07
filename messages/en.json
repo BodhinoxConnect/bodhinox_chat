@@ -17004,6 +17004,7 @@
   },
   "AiAssist": {
     "summarize": "Ask Khaga to summarise",
+    "summaryBelow": "The summary is below the conversation.",
     "summarizing": "Khaga is reading the chat…",
     "summaryTitle": "Khaga summary",
     "openQuestions": "Open questions",
