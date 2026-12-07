@@ -17003,6 +17003,7 @@
   },
   "AiAssist": {
     "summarize": "Pedir a Khaga un resumen",
+    "summaryBelow": "El resumen está debajo de la conversación.",
     "summarizing": "Khaga está leyendo el chat…",
     "summaryTitle": "Resumen de Khaga",
     "openQuestions": "Preguntas pendientes",

@@ -17003,6 +17003,7 @@
   },
   "AiAssist": {
     "summarize": "Khaga에게 요약 요청",
+    "summaryBelow": "요약은 대화 아래에 있습니다.",
     "summarizing": "Khaga가 채팅을 읽는 중…",
     "summaryTitle": "Khaga 요약",
     "openQuestions": "답변하지 않은 질문",
