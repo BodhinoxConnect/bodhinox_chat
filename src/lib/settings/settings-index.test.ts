@@ -54,7 +54,11 @@ describe('settings index', () => {
   });
 
   it('scrolls only to anchors the settings page renders', () => {
-    const page = readFileSync(join(process.cwd(), 'src', 'app', '(dashboard)', 'settings', 'page.tsx'), 'utf8');
+    // The page itself, plus cards that carry their own anchor (the channel pages' keywords card).
+    const page = [
+      join(process.cwd(), 'src', 'app', '(dashboard)', 'settings', 'page.tsx'),
+      join(process.cwd(), 'src', 'components', 'settings', 'consent-keywords-card.tsx'),
+    ].map((file) => readFileSync(file, 'utf8')).join('\n');
     for (const entry of SETTINGS_INDEX) if (entry.anchor) expect(page, entry.anchor).toContain(`id="${entry.anchor}"`);
   });
 

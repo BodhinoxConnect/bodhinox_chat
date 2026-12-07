@@ -239,9 +239,9 @@ function SettingsPageInner() {
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
-    integrations: <IntegrationsSection onOpenApi={openWebhooks} />,
-    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} />,
-    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} />,
+    integrations: <IntegrationsSection onOpenApi={openWebhooks} onOpenSection={select} />,
+    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} onOpenSection={select} />,
+    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
       <div className="space-y-10">

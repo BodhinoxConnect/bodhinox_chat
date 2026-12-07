@@ -45,7 +45,7 @@ describe('AI activity labels', () => {
 
   it('renders the filters and a loading state before the first page arrives', () => {
     const html = render(<AiActivity />);
-    expect(html).toContain('AI activity');
+    expect(html).toContain('Khaga activity');
     expect(html).toContain('Any outcome');
     expect(html).toContain('Any reason');
     expect(html).toContain('Last 7 days');

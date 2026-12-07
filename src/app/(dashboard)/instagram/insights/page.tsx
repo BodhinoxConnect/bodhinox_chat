@@ -63,7 +63,7 @@ export default function InstagramInsightsPage() {
     ...(by === 'flow' ? [t('ctr')] : []), t('leads'), t('follows')];
   return (
     <div className="studio-dashboard space-y-6">
-      <PageHeader className="mb-0" title={t('title')} subtitle={<span className="block max-w-xl">{t('description')}</span>}>
+      <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
         <RangePicker value={range} onChange={setRange} today={range.preset === 'custom' ? undefined : report.data?.range.endDay} />
         <SegmentedControl aria-label={t('range')} value={by} onValueChange={setBy}
           options={[{ value: 'post', label: t('byPost') }, { value: 'flow', label: t('byFlow') }]} />

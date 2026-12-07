@@ -76,7 +76,7 @@ export function DealsSettings() {
       />
       <SettingsGroup
         title={<><Coins className="size-4 text-primary" />{t("defaultCurrency")}</>}
-        footer={<>{t("defaultCurrencyDesc")}{!canEditSettings && <> {t("adminOnlyHint")}</>}</>}
+        footer={canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}
         action={canEditSettings ? (
           <Button size="sm" className="min-h-11 sm:min-h-8" onClick={handleSave} disabled={saving || !dirty}>
             {saving ? (

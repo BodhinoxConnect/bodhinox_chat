@@ -99,7 +99,7 @@ export default function AgentsPage() {
       <PageHeader
         className="mb-0"
         title={t('title')}
-        subtitle={<span className="block max-w-3xl leading-relaxed">{t('description')}</span>}
+        subtitle={t('description')}
         primaryAction={decided && headerAction ? (
           <Button type="button" className="min-h-11 sm:min-h-8" onClick={headerAction.run}><Plus aria-hidden />{headerAction.label}</Button>
         ) : undefined}
@@ -150,7 +150,8 @@ export default function AgentsPage() {
           )}
 
           <TabsContent value="setup" className="mt-5 space-y-6">
-            {/* Step 1: connect the provider (provider, model, key, Test connection), then behaviour and limits. */}
+            {/* Step 1: connect the provider (provider, key, Test connection), then replies; model ids, base URL,
+                embeddings key and limits are under Advanced. */}
             <div ref={providerRef} className="scroll-mt-4">
               <AiConfig />
             </div>

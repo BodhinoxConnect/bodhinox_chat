@@ -64,6 +64,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('channels', 'Channels', ['whatsapp', 'instagram', 'connect']),
   section('whatsapp', 'WhatsApp', ['phone number', 'waba', 'meta', 'business account', 'cloud api']),
   setting('whatsapp-numbers', 'Phone numbers', 'whatsapp', ['number', 'sender', 'phone', 'display name']),
+  setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in'], 'consent-keywords'),
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig']),
   section('members', 'Team members', ['users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),

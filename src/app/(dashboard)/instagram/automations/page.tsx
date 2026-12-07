@@ -1,6 +1,6 @@
-import { AutomationList } from '@/components/automations/automation-list';
+import { redirect } from 'next/navigation';
 
-// Instagram › Automations: only Instagram automations (the instagram layout gates the section).
+// Instagram › Automations is the one Automation list, filtered to Instagram; a rule still opens at /instagram/automations/[id]/edit.
 export default function InstagramAutomationsPage() {
-  return <AutomationList channel="instagram" />;
+  redirect('/automation?channel=instagram');
 }

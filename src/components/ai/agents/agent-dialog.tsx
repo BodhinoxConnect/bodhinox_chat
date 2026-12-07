@@ -9,13 +9,14 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
 import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
 import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import {
-  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, formFrom, formToBody,
+  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode,
 } from './agent-view';
 
@@ -74,6 +75,28 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
     }
   };
 
+  // A new agent can start from one sentence: role, channels, a name and the
+  // instructions are filled in here (no AI call) for the admin to review.
+  const [sentence, setSentence] = useState('');
+  const [filled, setFilled] = useState(false);
+  const fillFromSentence = () => {
+    const draft = draftFromSentence(sentence);
+    if (!draft) return;
+    const base = t('editor.sentence.name', { role: t(`agents.roles.${draft.role}`) });
+    const taken = new Set(takenNames.map((n) => n.toLowerCase()));
+    let name = base;
+    for (let i = 2; taken.has(name.toLowerCase()) && i < 100; i += 1) name = `${base} ${i}`;
+    setForm((f) => ({
+      ...f,
+      name: f.name.trim() ? f.name : name,
+      role: draft.role,
+      channels: draft.channels,
+      instructions: t('editor.sentence.instructions', { goal: draft.goal }),
+    }));
+    setErrors({});
+    setFilled(true);
+  };
+
   // Quick replies are an Instagram feature: shown only when this agent answers there.
   const onInstagram = (agent ? agent.channels : form.channels).includes('instagram');
   const setQuickReply = (index: number, value: string) =>
@@ -91,6 +114,23 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
         </SheetHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
          <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          {!agent && (
+            <div className="space-y-1.5 rounded-xl bg-muted/60 p-3">
+              <div className="flex items-center gap-1">
+                <Label htmlFor="agent-sentence" className="gap-1.5"><Wand2 className="size-4 text-primary" aria-hidden />{t('editor.sentence.label')}</Label>
+                <InfoHint text={t('editor.sentence.hint')} />
+              </div>
+              <div className="flex gap-2">
+                <Input id="agent-sentence" value={sentence} maxLength={300} placeholder={t('editor.sentence.placeholder')}
+                  onChange={(e) => { setSentence(e.target.value); setFilled(false); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); fillFromSentence(); } }} />
+                <Button type="button" variant="outline" className="min-h-11 shrink-0 sm:min-h-9" disabled={!sentence.trim()} onClick={fillFromSentence}>
+                  {t('editor.sentence.apply')}
+                </Button>
+              </div>
+              {filled && <p role="status" className="text-xs text-muted-foreground">{t('editor.sentence.filled')}</p>}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="agent-name">{t('editor.name')}</Label>
