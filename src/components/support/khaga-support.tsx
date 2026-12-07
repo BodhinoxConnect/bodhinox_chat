@@ -9,8 +9,8 @@
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
 // The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
-// On desktop, the 3D Khaga orb (khaga-sun-3d.tsx) floats beside the panel for
-// 30 seconds each time it opens; he is decorative only.
+// The 3D Khaga orb (khaga-sun-3d.tsx) sits in the bottom-right corner and opens the panel above it;
+// its x hides it for this browser session (the sidebar's Support button still opens the panel).
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -45,10 +45,10 @@ const POLL_MS = 8_000;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-/** The panel's desktop width (lg:w-[360px] below). */
-const PANEL_W = 360;
-/** Khaga, the 3D orb, beside the panel: how big, how far from it, and how long it stays. */
-const ROBOT = { size: 72, gap: 16, ms: 30_000, fadeMs: 400 };
+/** The orb's corner gap and size, so the panel it opens sits just above it. */
+const ORB = { gap: 20, size: 56 };
+/** Set when the member hides the orb; cleared with the browser session. */
+const ORB_HIDDEN_KEY = "bodhinox:khaga-orb-hidden";
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -106,6 +106,17 @@ export function KhagaSupport() {
   const [list, setList] = useState<SupportConversationView[] | null>(null);
   const [listError, setListError] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  // Whether the orb (not the sidebar's Support button) opened the panel: it then opens above the orb.
+  const fromOrb = useRef(false);
+  const [orbHidden, setOrbHidden] = useState(false);
+  useEffect(() => {
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- read the session's choice once after hydration */
+    try { setOrbHidden(window.sessionStorage.getItem(ORB_HIDDEN_KEY) === "1"); } catch { /* storage off: show it */ }
+  }, []);
+  const hideOrb = () => {
+    setOrbHidden(true);
+    try { window.sessionStorage.setItem(ORB_HIDDEN_KEY, "1"); } catch { /* storage off: hidden until reload */ }
+  };
 
   const firstName = (user?.user_metadata?.full_name ?? "").trim().split(/\s+/)[0] ?? "";
 
@@ -127,11 +138,16 @@ export function KhagaSupport() {
   // Share the counts with the Support button.
   useEffect(() => { setSupport({ unread, notes: notes.length }); }, [unread, notes.length]);
   // Each time the panel opens it starts on Home, beside the sidebar's Khaga button on desktop.
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ left?: number; right?: number; bottom: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the button opens it */
     setView({ kind: "home" });
+    // Opened from the orb: above it, in the bottom-right corner.
+    if (fromOrb.current) {
+      setAnchor(window.innerWidth >= 1024 ? { right: ORB.gap, bottom: ORB.gap + ORB.size + 12 } : null);
+      return;
+    }
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
     const r = button?.getBoundingClientRect();
     // Beside the sidebar (expanded or rail), level with the bottom of the button.
@@ -141,29 +157,13 @@ export function KhagaSupport() {
       : null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
-  // Khaga himself (the 3D robot render) comes out beside the panel each time it opens and leaves after
-  // 30 seconds, or when the panel closes. Opening it again brings him back for another 30 seconds.
-  const [robot, setRobot] = useState<"in" | "out" | null>(null);
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- the robot follows the panel opening and a timer */
-    if (!open) { setRobot(null); return; }
-    setRobot("in");
-    /* eslint-enable react-hooks/set-state-in-effect */
-    const leave = window.setTimeout(() => setRobot("out"), ROBOT.ms);
-    const gone = window.setTimeout(() => setRobot(null), ROBOT.ms + ROBOT.fadeMs);
-    return () => { window.clearTimeout(leave); window.clearTimeout(gone); };
-  }, [open]);
-  // Beside the panel on desktop only (on a phone the panel fills the screen), and only where he fits.
-  const robotLeft = anchor ? anchor.left + PANEL_W + ROBOT.gap : 0;
-  const showRobot = open && robot !== null && anchor !== null
-    && typeof window !== "undefined" && robotLeft + ROBOT.size <= window.innerWidth - 8;
-
   // Shared so the button can tell while notes are being pinned.
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
   useEffect(() => () => setSupport({ open: false, annotating: false }), []);
 
   const close = useCallback(() => {
     setOpen(false);
+    fromOrb.current = false;
     // Back to the launcher when it is on screen (on phones the drawer has closed).
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
     if (button && button.getBoundingClientRect().width > 0) button.focus();
@@ -186,7 +186,7 @@ export function KhagaSupport() {
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
-          style={anchor ? { left: anchor.left, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
+          style={anchor ? { ...(anchor.right !== undefined ? { left: "auto", right: anchor.right } : { left: anchor.left }), bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
@@ -245,21 +245,49 @@ export function KhagaSupport() {
         </div>
       )}
 
-      {showRobot && anchor && (
-        // Decorative: hidden from screen readers and never catches a click, so the page beside it still works.
-        // The 3D Khaga orb (khaga-sun-3d.tsx, studio.css .khaga-orb): it rises in, floats, glows and blinks.
-        <div
-          aria-hidden="true"
-          data-testid="khaga-robot"
-          style={{ left: robotLeft, bottom: anchor.bottom, width: ROBOT.size, height: ROBOT.size }}
-          className={cn(
-            "khaga-orb pointer-events-none fixed z-50 hidden select-none transition-opacity duration-[400ms] ease-out lg:block",
-            robot === "out" ? "opacity-0" : "opacity-100",
+      {/* The 3D Khaga orb in the bottom-right corner (khaga-sun-3d.tsx, studio.css .khaga-orb): it floats,
+          glows and blinks, and its eyes become a chevron while the panel is open. Its x hides it. */}
+      {!orbHidden && !annotating && (
+        <div {...{ [OWN]: "" }} className={cn("group/orb fixed z-[51]", open && "max-lg:hidden")} style={{ right: ORB.gap, bottom: ORB.gap }}>
+          <button
+            type="button"
+            aria-label={unread ? t("openUnread", { count: unread }) : t("open")}
+            aria-expanded={open}
+            onClick={() => { if (open) { close(); return; } fromOrb.current = true; setOpen(true); }}
+            data-testid="khaga-orb"
+            className={cn(
+              "khaga-orb relative grid size-14 place-items-center rounded-full",
+              "transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none",
+              FOCUS,
+            )}
+          >
+            <span aria-hidden className="khaga-orb-glow" />
+            <span aria-hidden className="khaga-orb-shadow" />
+            <KhagaSun3D open={open} className="relative size-[54px]" />
+            {!open && (unread > 0 || notes.length > 0) && (
+              <span className={cn("ring-background absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2",
+                unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground")}>
+                {unread > 0 ? unread : notes.length}
+              </span>
+            )}
+          </button>
+          {/* Hide the orb: on hover or focus (always on touch). */}
+          {!open && (
+            <button
+              type="button"
+              onClick={hideOrb}
+              aria-label={t("hideOrb")}
+              title={t("hideOrb")}
+              data-testid="khaga-orb-hide"
+              className={cn(
+                "bg-background text-muted-foreground hover:text-foreground absolute -top-1.5 -left-1.5 grid size-6 place-items-center rounded-full shadow-sm ring-1 ring-black/10 dark:ring-white/15",
+                "opacity-0 transition-opacity group-hover/orb:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                FOCUS,
+              )}
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
           )}
-        >
-          <span className="khaga-orb-glow" />
-          <span className="khaga-orb-shadow" />
-          <KhagaSun3D className="relative size-full" />
         </div>
       )}
 

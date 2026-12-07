@@ -21942,6 +21942,7 @@
     "button": "Suporte",
     "openUnread": "{count, plural, one {Suporte Khaga, # resposta nova} other {Suporte Khaga, # respostas novas}}",
     "close": "Fechar",
+    "hideOrb": "Ocultar o Khaga",
     "tabsLabel": "Suporte Khaga",
     "tabs": {
       "home": "Início",

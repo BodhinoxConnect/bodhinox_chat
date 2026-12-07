@@ -21942,6 +21942,7 @@
     "button": "지원",
     "openUnread": "{count, plural, other {Khaga 지원, 새 답변 #개}}",
     "close": "닫기",
+    "hideOrb": "Khaga 숨기기",
     "tabsLabel": "Khaga 지원",
     "tabs": {
       "home": "홈",
