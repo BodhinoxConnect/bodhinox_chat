@@ -162,7 +162,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language, template_variables, whatsapp_config_id')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -276,6 +276,8 @@ export async function planBroadcastResume(
     phoneNumberId: config.phone_number_id,
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
+    whatsappConfigId: config.id || null,
+    broadcastName: (broadcast as { name?: string | null }).name ?? null,
     // Location, offer end and coupon chosen when the campaign was created.
     sendExtras: storedCampaignSendExtras(
       (broadcast.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY]

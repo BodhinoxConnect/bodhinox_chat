@@ -553,6 +553,8 @@
       "resolveFailed": "Couldn't update the conversation. Try again.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automation",
+      "senderBroadcast": "Broadcast",
+      "senderBroadcastNamed": "Broadcast · {name}",
       "senderTeam": "Your team",
       "senderFormerMember": "Former member",
       "steppedIn": "{by} stepped in · {owner} is handling this chat",
