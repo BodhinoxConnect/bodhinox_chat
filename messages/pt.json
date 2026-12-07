@@ -4798,7 +4798,11 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · destaque {theme}",
       "yourAccount": "Sua conta",
-      "loading": "Carregando…"
+      "loading": "Carregando…",
+      "integrationsConnected": "{count, plural, =1 {# conectada} other {# conectadas}}",
+      "integrationsAttention": "{count, plural, =1 {# precisa de atenção} other {# precisam de atenção}}",
+      "noIntegrations": "Nenhuma conectada ainda",
+      "integrationsHint": "Shopify, Razorpay, Zoom e mais"
     },
     "members": {
       "title": "Membros da equipe",
@@ -5283,7 +5287,7 @@
       "templates": "Modelos",
       "quick-replies": "Respostas rápidas",
       "fields": "Campos e tags",
-      "deals": "Negócios e moeda",
+      "deals": "Leads e moeda",
       "members": "Membros da equipe",
       "api": "API e webhooks",
       "inbox": "Caixa de entrada",
@@ -5473,10 +5477,10 @@
       "networkError": "Não foi possível conectar ao servidor"
     },
     "deals": {
-      "title": "Negócios e moeda",
-      "description": "A moeda usada em novos negócios e nos totais do pipeline e do painel.",
+      "title": "Leads e moeda",
+      "description": "A moeda usada em novos leads e nos totais do pipeline e do painel.",
       "defaultCurrency": "Moeda padrão",
-      "defaultCurrencyDesc": "Novos negócios usam esta moeda por padrão, e os totais do pipeline e do painel são exibidos nela. Negócios existentes mantêm a moeda com que foram salvos.",
+      "defaultCurrencyDesc": "Novos leads usam esta moeda por padrão, e os totais do pipeline e do painel são exibidos nela. Leads existentes mantêm a moeda com que foram salvos.",
       "currencyLabel": "Moeda",
       "adminOnlyHint": "Somente administradores da conta podem alterar a moeda padrão.",
       "save": "Salvar",
@@ -6285,7 +6289,7 @@
         "dataset": "Conjunto de dados {id}",
         "saved": "Configurações da API de Conversões salvas",
         "saveNumber": "Salvar número",
-        "dealEvents": "Enviar etapas de negócios: um negócio aberto conta como Lead e um ganho como Compra (seu valor), para contatos vindos de um anúncio."
+        "dealEvents": "Enviar etapas de leads: um lead aberto conta como Lead e um ganho como Compra (seu valor), para contatos vindos de um anúncio."
       },
       "disconnect": "Desconectar",
       "disconnectConfirm": "Desconectar os anúncios da Meta? Os leads deixam de chegar e nenhuma conversão será enviada. Os resultados e leads salvos são mantidos.",
@@ -6657,7 +6661,7 @@
       },
       "export": {
         "title": "Exportar dados do espaço de trabalho",
-        "description": "Baixe um arquivo zip com os contatos, conversas, mensagens, negócios, fluxos, automações, modelos, pedidos, agendamentos, faturas e mais do espaço de trabalho.",
+        "description": "Baixe um arquivo zip com os contatos, conversas, mensagens, leads, fluxos, automações, modelos, pedidos, agendamentos, faturas e mais do espaço de trabalho.",
         "notConfigured": "As exportações não estão disponíveis porque o armazenamento de arquivos não está configurado neste servidor.",
         "request": "Solicitar exportação",
         "inProgress": "Preparando exportação...",
@@ -6988,7 +6992,7 @@
     "loadFailed": "Não foi possível carregar as notificações."
   },
   "Agents": {
-    "title": "Agentes de IA",
+    "title": "Khaga AI",
     "description": "Seu agente de IA com chave própria — configure-o e teste no playground antes que ele responda aos clientes na caixa de entrada.",
     "tabPlayground": "Playground",
     "tabSetup": "Configuração",
@@ -7017,7 +7021,7 @@
     "tabLearnings": "Aprendizados",
     "tabActivity": "Atividade",
     "activity": {
-      "title": "Atividade da IA",
+      "title": "Atividade do Khaga",
       "description": "O que o agente de resposta automática fez com cada mensagem de cliente: respondeu, transferiu, ignorou ou falhou, e por quê. Mantido por 90 dias.",
       "outcome": "Resultado",
       "anyOutcome": "Qualquer resultado",
@@ -13854,8 +13858,8 @@
     }
   },
   "AiFlowGenerator": {
-    "button": "Gerar com IA",
-    "title": "Gerar um fluxo com IA",
+    "button": "Criar com Khaga",
+    "title": "Criar um fluxo com Khaga",
     "description": "Descreva o que o chatbot deve fazer. Criamos um rascunho de fluxo que você pode revisar e editar antes de ativar.",
     "goalLabel": "Objetivo",
     "goalPlaceholder": "ex.: cumprimentar clientes que dizem oi, perguntar se querem rastrear um pedido ou falar com alguém e coletar o número do pedido.",
@@ -13868,7 +13872,7 @@
     "failed": "Não foi possível gerar um fluxo. Tente novamente."
   },
   "AiCampaignAssistant": {
-    "title": "Planejar com IA",
+    "title": "Planejar com Khaga",
     "description": "Descreva a campanha e para quem ela é. O assistente sugere um modelo aprovado, variáveis, um público e um horário de envio. Nada é enviado.",
     "goalLabel": "Objetivo da campanha",
     "goalPlaceholder": "ex.: anunciar nossa promoção de fim de semana com 20% de desconto",
@@ -14282,7 +14286,7 @@
       "dropOffHint": "A última etapa alcançada pelas execuções que não foram concluídas."
     },
     "ai": {
-      "title": "Agente de IA",
+      "title": "Khaga AI",
       "description": "Conversas em que o agente de IA respondeu e quantas resolveu sem uma pessoa.",
       "resolutionRate": "Taxa de resolução da IA",
       "resolvedByAi": "{count, plural, =1 {# conversa resolvida} other {# conversas resolvidas}} pela IA",
@@ -16885,7 +16889,7 @@
     }
   },
   "AiInsights": {
-    "title": "Insights com IA",
+    "title": "Insights do Khaga",
     "description": "Resumos curtos dos seus números para o período selecionado. Os números vêm dos mesmos relatórios desta página; a IA só escreve o resumo quando está disponível.",
     "loading": "Carregando insights",
     "loadFailed": "Não foi possível carregar os insights.",
@@ -16896,7 +16900,7 @@
     "rangeHint": "Usa o período selecionado acima.",
     "empty": "Ainda não há insights. Escolha um e gere.",
     "range": "{from} a {to}",
-    "narrativeModel": "Escrito por IA",
+    "narrativeModel": "Escrito pelo Khaga",
     "narrativeTemplate": "Resumo a partir dos números",
     "modelNote": "Cada número deste resumo foi verificado com os dados abaixo. Confira o relatório de origem antes de agir.",
     "rowLabel": "Nome",
@@ -17020,8 +17024,8 @@
     }
   },
   "AiAssistantSettings": {
-    "railLabel": "Assistente de IA",
-    "title": "Assistente de IA",
+    "railLabel": "Khaga AI",
+    "title": "Assistente Khaga AI",
     "description": "Escolha quais recursos do assistente de IA sua equipe pode usar. Todos ficam desativados até você ativá-los aqui.",
     "loading": "Carregando as configurações do assistente de IA",
     "loadFailed": "Não foi possível carregar as configurações do assistente de IA.",
@@ -17047,7 +17051,7 @@
     "saveFailed": "Não foi possível salvar as configurações do assistente de IA."
   },
   "AiQuality": {
-    "title": "Qualidade da IA",
+    "title": "Qualidade do Khaga",
     "description": "Como sua equipe usou as sugestões da IA nos últimos {days} dias.",
     "loading": "Carregando a qualidade da IA",
     "loadFailed": "Não foi possível carregar a qualidade da IA.",
@@ -18401,7 +18405,7 @@
       "empty": "Nenhum espaço de trabalho está perto de um limite agora.",
       "loadFailed": "Não foi possível carregar os espaços de trabalho perto de um limite.",
       "usedOf": "{used} de {cap}"
-        },
+    },
     "overviewInsights": {
       "demoNotCounted": "O espaço de demonstração não entra nestes números.",
       "revenue": {
@@ -20074,7 +20078,7 @@
       "channels": "Canais",
       "agents": "Agentes",
       "knowledge": "Conhecimento",
-      "features": "Recursos do assistente",
+      "features": "Comportamento",
       "quality": "Qualidade",
       "setup": "Configuração",
       "learnings": "Aprendizados",
@@ -20132,8 +20136,6 @@
       "solved": "resolvidas sem uma pessoa",
       "newLabel": "Novo",
       "noChats": "ainda sem conversas",
-      "statusOn": "Ativado",
-      "statusOff": "Desativado",
       "test": "Testar agente",
       "edit": "Editar",
       "more": "Mais opções de {name}",
@@ -20208,6 +20210,15 @@
       "overnightHint": "O início deve ser antes do fim. Para cobrir a noite (por exemplo, das 22:00 às 06:00), escolha \"Somente fora deste horário\" e informe das 06:00 às 22:00.",
       "noKnowledge": "Quando o conhecimento não tem resposta",
       "noKnowledgeHint": "Transfere a conversa em vez de responder sem o seu conhecimento.",
+      "sentence": {
+        "label": "Comece com uma frase",
+        "hint": "Descreva seu negócio ou o objetivo do agente. Preenchemos a função, o nome e as instruções para você revisar.",
+        "placeholder": "ex.: Temos um salão e recebemos reservas pelo WhatsApp",
+        "apply": "Preencher",
+        "filled": "Pronto. Revise e crie.",
+        "name": "Assistente de {role}",
+        "instructions": "{goal}\n\nResponda com a base de conhecimento em mensagens curtas e simpáticas. Nunca invente preços, datas ou políticas. Na dúvida, passe para um colega."
+      },
       "igQuickReplies": {
         "legend": "Respostas rápidas no Instagram",
         "hint": "Até 3 botões abaixo de cada resposta da IA no Instagram. Quando um cliente toca em um, a IA lê como a mensagem dele.",
@@ -20246,7 +20257,8 @@
         "general1": "Qual é o horário de atendimento?",
         "general2": "Quanto custa?",
         "general3": "É urgente"
-      }
+      },
+      "phoneSubtitle": "Chat de teste"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -20730,7 +20742,8 @@
       "tabs": "Canais",
       "overview": "Visão geral",
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "shortcuts": "Atalhos"
     },
     "integrations": {
       "title": "Integrações",
@@ -20740,7 +20753,6 @@
       "disconnected": "Desconectado",
       "notConnected": "Não conectado",
       "manage": "Gerenciar",
-      "setUp": "Configurar",
       "apps": {
         "shopify": {
           "name": "Shopify",
@@ -20769,8 +20781,16 @@
         "webhooks": {
           "name": "Webhooks",
           "text": "Envie eventos para seus sistemas assim que acontecem."
+        },
+        "metaAds": {
+          "name": "Anúncios da Meta"
+        },
+        "apiKeys": {
+          "name": "Chaves de API",
+          "text": "Permita que seus apps enviem mensagens e leiam dados."
         }
-      }
+      },
+      "connect": "Conectar"
     },
     "quickReplies": {
       "search": "Buscar respostas rápidas",
@@ -20783,6 +20803,14 @@
       "es": "Espanhol (Español)",
       "ko": "Coreano (한국어)",
       "pt": "Português"
+    },
+    "consentKeywords": {
+      "title": "Palavras para cancelar e reativar",
+      "optOut": "Cancelar (STOP)",
+      "optIn": "Reativar (START)",
+      "whatsappNote": "Uma mensagem que seja exatamente uma dessas palavras cancela o contato de campanhas e marketing, ou o reativa. Já incluídas no WhatsApp; sua equipe ainda pode responder manualmente.",
+      "instagramNote": "Palavras incluídas em cinza, as suas em cor. Um contato cancelado não recebe mensagens automáticas no Instagram; sua equipe ainda pode responder manualmente.",
+      "edit": "Editar palavras e respostas do Instagram"
     }
   },
   "ShopPublic": {
@@ -21253,7 +21281,7 @@
       "quick-replies": "Respostas rápidas",
       "fields": "Campos e etiquetas",
       "conversion-events": "Eventos de conversão",
-      "deals": "Negócios e moeda",
+      "deals": "Leads e moeda",
       "ai": "Assistente de IA",
       "ai-setup": "Provedor e modelo de IA",
       "ai-knowledge": "Conhecimento da IA",
@@ -21271,7 +21299,8 @@
       "contact-fields": "Campos de contato",
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
-      "needs-review": "Para revisar"
+      "needs-review": "Para revisar",
+      "consent-keywords": "Palavras de cancelamento"
     }
   },
   "Workspaces": {

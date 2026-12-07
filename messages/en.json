@@ -4798,7 +4798,11 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "integrationsConnected": "{count} connected",
+      "integrationsAttention": "{count, plural, =1 {# needs attention} other {# need attention}}",
+      "noIntegrations": "None connected yet",
+      "integrationsHint": "Shopify, Razorpay, Zoom and more"
     },
     "members": {
       "title": "Team members",
@@ -5283,7 +5287,7 @@
       "templates": "Templates",
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
-      "deals": "Deals & currency",
+      "deals": "Leads & currency",
       "members": "Team members",
       "api": "API & webhooks",
       "inbox": "Inbox",
@@ -5473,10 +5477,10 @@
       "networkError": "Could not reach the server"
     },
     "deals": {
-      "title": "Deals & currency",
-      "description": "The currency used for new deals and for pipeline and dashboard totals.",
+      "title": "Leads & currency",
+      "description": "The currency used for new leads and for pipeline and dashboard totals.",
       "defaultCurrency": "Default currency",
-      "defaultCurrencyDesc": "New deals default to this currency, and pipeline and dashboard totals are shown in it. Existing deals keep the currency they were saved with.",
+      "defaultCurrencyDesc": "New leads default to this currency, and pipeline and dashboard totals are shown in it. Existing leads keep the currency they were saved with.",
       "currencyLabel": "Currency",
       "adminOnlyHint": "Only account admins can change the default currency.",
       "save": "Save",
@@ -6285,7 +6289,7 @@
         "dataset": "Dataset {id}",
         "saved": "Conversions API settings saved",
         "saveNumber": "Save number",
-        "dealEvents": "Send deal stages: a deal opened counts as a qualified lead and a deal won as a Purchase (its value), for contacts who came from an ad."
+        "dealEvents": "Send lead stages: a lead opened counts as a qualified lead and a lead won as a Purchase (its value), for contacts who came from an ad."
       },
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect Meta ads? Lead ads stop arriving and no more conversions are sent. Stored results and leads are kept.",
@@ -6657,7 +6661,7 @@
       },
       "export": {
         "title": "Export workspace data",
-        "description": "Download a zip file with the workspace's contacts, conversations, messages, deals, flows, automations, templates, orders, appointments, invoices and more.",
+        "description": "Download a zip file with the workspace's contacts, conversations, messages, leads, flows, automations, templates, orders, appointments, invoices and more.",
         "notConfigured": "Exports are not available because file storage is not set up on this server.",
         "request": "Request export",
         "inProgress": "Preparing export...",
@@ -6988,7 +6992,7 @@
     "loadFailed": "Couldn't load notifications."
   },
   "Agents": {
-    "title": "AI Agents",
+    "title": "Khaga AI",
     "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
@@ -7017,7 +7021,7 @@
     "tabLearnings": "Learnings",
     "tabActivity": "Activity",
     "activity": {
-      "title": "AI activity",
+      "title": "Khaga activity",
       "description": "What the auto-reply agent did with each customer message: replied, handed off, skipped or failed, and why. Kept for 90 days.",
       "outcome": "Outcome",
       "anyOutcome": "Any outcome",
@@ -13854,8 +13858,8 @@
     }
   },
   "AiFlowGenerator": {
-    "button": "Generate with AI",
-    "title": "Generate a flow with AI",
+    "button": "Build with Khaga",
+    "title": "Build a flow with Khaga",
     "description": "Describe what the chatbot should do. We build a draft flow you can review and edit before activating it.",
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
@@ -13868,7 +13872,7 @@
     "failed": "Could not generate a flow. Try again."
   },
   "AiCampaignAssistant": {
-    "title": "Plan with AI",
+    "title": "Plan with Khaga",
     "description": "Describe the campaign and who it is for. The assistant suggests an approved template, variables, an audience and a send time. Nothing is sent.",
     "goalLabel": "Campaign goal",
     "goalPlaceholder": "e.g. Announce our weekend sale with 20% off",
@@ -14282,7 +14286,7 @@
       "dropOffHint": "The last step reached by runs that did not complete."
     },
     "ai": {
-      "title": "AI agent",
+      "title": "Khaga AI",
       "description": "Conversations the AI agent replied in, and how many it resolved without a person.",
       "resolutionRate": "AI resolution rate",
       "resolvedByAi": "{count, plural, =1 {# conversation} other {# conversations}} resolved by AI",
@@ -16885,7 +16889,7 @@
     }
   },
   "AiInsights": {
-    "title": "AI insights",
+    "title": "Khaga insights",
     "description": "Short summaries of your reporting numbers for the selected range. The numbers come from the same reports as this page; AI only writes the summary when it is available.",
     "loading": "Loading insights",
     "loadFailed": "Could not load insights.",
@@ -16896,7 +16900,7 @@
     "rangeHint": "Uses the date range selected above.",
     "empty": "No insights yet. Choose one and generate it.",
     "range": "{from} to {to}",
-    "narrativeModel": "Written by AI",
+    "narrativeModel": "Written by Khaga",
     "narrativeTemplate": "Summary from the numbers",
     "modelNote": "Every number in this summary was checked against the data below. Check the source report before acting on it.",
     "rowLabel": "Name",
@@ -17020,8 +17024,8 @@
     }
   },
   "AiAssistantSettings": {
-    "railLabel": "AI assistant",
-    "title": "AI assistant",
+    "railLabel": "Khaga AI",
+    "title": "Khaga AI assistant",
     "description": "Choose which AI assistant features your team can use. Every feature is off until you turn it on here.",
     "loading": "Loading AI assistant settings",
     "loadFailed": "Could not load the AI assistant settings.",
@@ -17047,7 +17051,7 @@
     "saveFailed": "Could not save the AI assistant settings."
   },
   "AiQuality": {
-    "title": "AI quality",
+    "title": "Khaga quality",
     "description": "How your team used the AI suggestions over the last {days} days.",
     "loading": "Loading AI quality",
     "loadFailed": "Could not load AI quality.",
@@ -20074,7 +20078,7 @@
       "channels": "Channels",
       "agents": "Agents",
       "knowledge": "Knowledge",
-      "features": "Assistant features",
+      "features": "Behaviour",
       "quality": "Quality",
       "setup": "Setup",
       "learnings": "Learnings",
@@ -20132,8 +20136,6 @@
       "solved": "solved without a person",
       "newLabel": "New",
       "noChats": "no chats yet",
-      "statusOn": "On",
-      "statusOff": "Off",
       "test": "Test agent",
       "edit": "Edit",
       "more": "More for {name}",
@@ -20208,6 +20210,15 @@
       "overnightHint": "The start must be before the end. For overnight cover (for example 22:00 to 06:00), choose \"Only outside these hours\" and enter 06:00 to 22:00.",
       "noKnowledge": "When knowledge has no answer",
       "noKnowledgeHint": "Hands over instead of replying without your knowledge.",
+      "sentence": {
+        "label": "Start from one sentence",
+        "hint": "Describe your business or the agent’s goal. We fill in the role, name and instructions for you to review.",
+        "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
+        "apply": "Fill in",
+        "filled": "Filled in. Review and create.",
+        "name": "{role} assistant",
+        "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
+      },
       "igQuickReplies": {
         "legend": "Quick replies on Instagram",
         "hint": "Up to 3 buttons under each AI answer on Instagram. When a customer taps one, the AI reads it as their message.",
@@ -20246,7 +20257,8 @@
         "general1": "What are your working hours?",
         "general2": "How much is it?",
         "general3": "This is urgent"
-      }
+      },
+      "phoneSubtitle": "Test chat"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -20730,7 +20742,8 @@
       "tabs": "Channels",
       "overview": "Overview",
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "shortcuts": "Shortcuts"
     },
     "integrations": {
       "title": "Integrations",
@@ -20740,7 +20753,6 @@
       "disconnected": "Disconnected",
       "notConnected": "Not connected",
       "manage": "Manage",
-      "setUp": "Set up",
       "apps": {
         "shopify": {
           "name": "Shopify",
@@ -20769,8 +20781,16 @@
         "webhooks": {
           "name": "Webhooks",
           "text": "Send events to your own systems as they happen."
+        },
+        "metaAds": {
+          "name": "Meta ads"
+        },
+        "apiKeys": {
+          "name": "API keys",
+          "text": "Let your own apps send messages and read data."
         }
-      }
+      },
+      "connect": "Connect"
     },
     "quickReplies": {
       "search": "Search quick replies",
@@ -20783,6 +20803,14 @@
       "es": "Spanish (Español)",
       "ko": "Korean (한국어)",
       "pt": "Portuguese (Português)"
+    },
+    "consentKeywords": {
+      "title": "Opt-out and opt-in keywords",
+      "optOut": "Opt out (STOP)",
+      "optIn": "Opt back in (START)",
+      "whatsappNote": "A message that is exactly one of these words opts the contact out of campaigns and marketing, or back in. Built in on WhatsApp; your team can still reply by hand.",
+      "instagramNote": "Built-in words in grey, your own in colour. An opted-out contact gets no automated Instagram messages; your team can still reply by hand.",
+      "edit": "Edit Instagram keywords and replies"
     }
   },
   "ShopPublic": {
@@ -21253,7 +21281,7 @@
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
       "conversion-events": "Conversion events",
-      "deals": "Deals & currency",
+      "deals": "Leads & currency",
       "ai": "AI assistant",
       "ai-setup": "AI provider and model",
       "ai-knowledge": "AI knowledge",
@@ -21271,7 +21299,8 @@
       "contact-fields": "Contact fields",
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
-      "needs-review": "Needs review"
+      "needs-review": "Needs review",
+      "consent-keywords": "Opt-out keywords"
     }
   },
   "Workspaces": {
