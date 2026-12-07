@@ -3538,6 +3538,23 @@
         "validationDate": "Fecha",
         "validationBoolean": "Sí / No",
         "validationNumberHelp": "Guarda el número. Deja vacío el mínimo o el máximo para no limitar.",
+        "dateAnswer": {
+          "title": "Cómo eligen la fecha",
+          "recommended": "Recomendado",
+          "quickLabel": "Botones rápidos",
+          "today": "Hoy",
+          "tomorrow": "Mañana",
+          "calendar": "Dejar que elijan en un calendario",
+          "calendarHelp": "Un botón \"Elegir fecha\" abre un calendario dentro de WhatsApp.",
+          "calendarInstagram": "Instagram no tiene calendario: \"Otra fecha\" pide escribirla.",
+          "daysLabel": "Qué días",
+          "future": "Desde hoy",
+          "anyDay": "Cualquier día",
+          "upTo": "Hasta",
+          "daysAhead": "días por delante",
+          "skipClosed": "Saltar los días que cerramos",
+          "previewOnly": "Pruébalos ya en la vista previa. Los chats reales tendrán los botones y el calendario con la próxima actualización; hasta entonces, el cliente escribe la fecha."
+        },
         "validationDateHelp": "Acepta 2026-11-02 o 02/11/2026 (día primero) y guarda AAAA-MM-DD.",
         "validationBooleanHelp": "Acepta sí/no (también s/n, true/false) y guarda true o false.",
         "minLabel": "Mínimo",
@@ -3971,7 +3988,12 @@
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "Esta plantilla empieza esperando al cliente.",
         "publicReply": "Respuesta pública",
-        "quickReplies": "Respuestas rápidas"
+        "quickReplies": "Respuestas rápidas",
+        "pickDate": "Elegir fecha",
+        "otherDate": "Otra fecha",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "calendarLabel": "Elige un día"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -4153,7 +4175,11 @@
       "unit_days": "días",
       "sheets_insert_row": "Añadir una fila",
       "sheets_get_row": "Buscar una fila",
-      "sheets_update_row": "Actualizar una fila"
+      "sheets_update_row": "Actualizar una fila",
+      "dateTaps": "Fecha · {choices}",
+      "dateCalendar": "Calendario",
+      "dateToday": "Hoy",
+      "dateTomorrow": "Mañana"
     },
     "header": {
       "backToFlows": "Volver a flujos",

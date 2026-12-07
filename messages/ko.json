@@ -3538,6 +3538,23 @@
         "validationDate": "날짜",
         "validationBoolean": "예 / 아니요",
         "validationNumberHelp": "숫자를 저장합니다. 최솟값이나 최댓값을 비우면 제한이 없습니다.",
+        "dateAnswer": {
+          "title": "날짜를 고르는 방법",
+          "recommended": "추천",
+          "quickLabel": "빠른 버튼",
+          "today": "오늘",
+          "tomorrow": "내일",
+          "calendar": "달력에서 고르게 하기",
+          "calendarHelp": "\"날짜 선택\" 버튼을 누르면 WhatsApp 안에서 달력이 열립니다.",
+          "calendarInstagram": "Instagram에는 달력이 없어요: \"다른 날짜\"를 누르면 직접 입력하게 합니다.",
+          "daysLabel": "고를 수 있는 날",
+          "future": "오늘부터",
+          "anyDay": "아무 날",
+          "upTo": "최대",
+          "daysAhead": "일 후까지",
+          "skipClosed": "휴무일 제외",
+          "previewOnly": "지금 미리보기에서 사용해 보세요. 실제 대화에는 다음 업데이트 후 버튼과 달력이 나타나며, 그 전까지는 고객이 날짜를 입력합니다."
+        },
         "validationDateHelp": "2026-11-02 또는 02/11/2026(일 먼저)을 받아 YYYY-MM-DD로 저장합니다.",
         "validationBooleanHelp": "예/아니요(y/n, true/false 포함)를 받아 true 또는 false로 저장합니다.",
         "minLabel": "최솟값",
@@ -3971,7 +3988,12 @@
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "이 템플릿은 고객의 메시지를 기다리며 시작합니다.",
         "publicReply": "공개 답글",
-        "quickReplies": "빠른 답장"
+        "quickReplies": "빠른 답장",
+        "pickDate": "날짜 선택",
+        "otherDate": "다른 날짜",
+        "today": "오늘",
+        "tomorrow": "내일",
+        "calendarLabel": "날짜를 고르세요"
       },
       "studioLockedHint": "캔버스가 잠겨 있습니다. 이 단계를 편집하려면 잠금을 해제하세요.",
       "triggerOrderReceivedTitle": "고객이 카탈로그에서 장바구니를 보냄",
@@ -4153,7 +4175,11 @@
       "unit_days": "일",
       "sheets_insert_row": "행 추가",
       "sheets_get_row": "행 찾기",
-      "sheets_update_row": "행 업데이트"
+      "sheets_update_row": "행 업데이트",
+      "dateTaps": "날짜 · {choices}",
+      "dateCalendar": "달력",
+      "dateToday": "오늘",
+      "dateTomorrow": "내일"
     },
     "header": {
       "backToFlows": "플로우로 돌아가기",

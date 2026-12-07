@@ -3538,6 +3538,23 @@
         "validationDate": "Date",
         "validationBoolean": "Yes / No",
         "validationNumberHelp": "Stores the number. Leave minimum or maximum empty for no limit.",
+        "dateAnswer": {
+          "title": "How they pick the date",
+          "recommended": "Recommended",
+          "quickLabel": "Quick buttons",
+          "today": "Today",
+          "tomorrow": "Tomorrow",
+          "calendar": "Let them pick from a calendar",
+          "calendarHelp": "A \"Pick a date\" button opens a calendar inside WhatsApp.",
+          "calendarInstagram": "Instagram has no calendar: \"Other date\" asks them to type it.",
+          "daysLabel": "Which days",
+          "future": "Today onwards",
+          "anyDay": "Any day",
+          "upTo": "Up to",
+          "daysAhead": "days ahead",
+          "skipClosed": "Skip days we're closed",
+          "previewOnly": "Try these in Preview now. Live chats get the buttons and calendar with the next update; until then customers type the date."
+        },
         "validationDateHelp": "Accepts 2026-11-02 or 02/11/2026 (day first) and stores YYYY-MM-DD.",
         "validationBooleanHelp": "Accepts yes/no (also y/n, true/false) and stores true or false.",
         "minLabel": "Minimum",
@@ -3971,7 +3988,12 @@
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "This template starts by waiting for the customer.",
         "publicReply": "Public reply",
-        "quickReplies": "Quick replies"
+        "quickReplies": "Quick replies",
+        "pickDate": "Pick a date",
+        "otherDate": "Other date",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "calendarLabel": "Choose a day"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -4153,7 +4175,11 @@
       "unit_days": "days",
       "sheets_insert_row": "Add a row",
       "sheets_get_row": "Find a row",
-      "sheets_update_row": "Update a row"
+      "sheets_update_row": "Update a row",
+      "dateTaps": "Date · {choices}",
+      "dateCalendar": "Calendar",
+      "dateToday": "Today",
+      "dateTomorrow": "Tomorrow"
     },
     "header": {
       "backToFlows": "Back to Flows",
