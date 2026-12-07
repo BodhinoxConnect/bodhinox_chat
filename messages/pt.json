@@ -7521,6 +7521,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "other": "Outra data",
+      "typeDate": "Claro! Digite a data como dia/mês/ano, assim: DD/MM/AAAA."
+    },
     "welcome_menu": {
       "name": "Menu de boas-vindas",
       "description": "Cumprimente clientes que digitam uma palavra-chave e encaminhe-os ao agente certo conforme sejam novos ou já clientes.",
@@ -7624,16 +7630,16 @@
       "keywords": "reservar mesa,reserva de mesa,mesa para",
       "askGuests": "Será um prazer reservar uma mesa! Para quantas pessoas?",
       "guestsError": "Envie um número entre 1 e 20. Para grupos maiores, responda 20 e entraremos em contato.",
-      "askDate": "Para qual data? Por exemplo 2026-12-24 ou 24/12/2026.",
-      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-24.",
+      "askDate": "Que dia você gostaria de vir?",
+      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
       "slotText": "Qual horário fica melhor para você?",
       "slotButton": "Escolher horário",
       "lunchRow": "Almoço (12h–15h)",
       "earlyRow": "Jantar cedo (18h–20h)",
       "lateRow": "Jantar tarde (20h–22h)",
       "askName": "Em nome de quem fica a reserva?",
-      "confirm": "Obrigado, {name}! Recebemos seu pedido para {guests} pessoas em {date}, {slot}. Confirmaremos aqui em breve.",
-      "handoffNote": "Pedido de mesa: {guests} pessoas em {date}, {slot}, em nome de {name}. Confirmar disponibilidade."
+      "confirm": "Obrigado, {name}! Recebemos seu pedido: {guests} pessoas, {date}, {slot}. Confirmaremos aqui em breve.",
+      "handoffNote": "Pedido de mesa: {guests} pessoas. Dia: {date}, {slot}. Nome: {name}. Confirme a disponibilidade."
     },
     "food_order": {
       "name": "Cardápio, horário e delivery",
@@ -7665,14 +7671,14 @@
       "dentalRow": "Odontologia",
       "skinRow": "Dermatologia",
       "askName": "Qual é o nome completo do paciente?",
-      "askDate": "Qual data você prefere? Por exemplo 2026-12-05.",
-      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-05.",
+      "askDate": "Que dia é melhor para você?",
+      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
       "timeText": "Qual período do dia fica melhor?",
       "morningButton": "Manhã",
       "afternoonButton": "Tarde",
       "eveningButton": "Noite",
       "ack": "Obrigado. A recepção vai confirmar o horário exato aqui em breve.",
-      "handoffNote": "Pedido de consulta: {department} para {name} em {date}, {time}."
+      "handoffNote": "Pedido de consulta: {department} para {name}. Dia: {date}, {time}."
     },
     "clinic_triage": {
       "name": "Triagem de pacientes",
@@ -7756,16 +7762,16 @@
       "description": "Agende a visita a um imóvel com o anúncio, a data, o período do dia e um telefone de contato para o corretor.",
       "keywords": "agendar visita,visitar o imóvel,conhecer o imóvel",
       "askProperty": "Qual imóvel você gostaria de visitar? Envie o nome do anúncio ou o código.",
-      "askDate": "Qual data fica boa para você? Por exemplo 2026-12-10.",
-      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-10.",
+      "askDate": "Que dia funciona para sua visita?",
+      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
       "slotText": "Qual período do dia é melhor?",
       "morningButton": "Manhã",
       "afternoonButton": "Tarde",
       "eveningButton": "Noite",
       "askPhone": "Em qual número o corretor deve ligar no dia?",
       "phoneError": "Esse número não parece certo. Inclua o código do país.",
-      "ack": "Obrigado! Anotamos {date}, {slot}. Um corretor vai confirmar o horário exato com você.",
-      "handoffNote": "Visita: {property} em {date}, {slot}. Telefone: {phone}"
+      "ack": "Obrigado! Anotamos sua visita: {date}, {slot}. Um agente vai confirmar o horário exato.",
+      "handoffNote": "Visita: {property}. Dia: {date}, {slot}. Telefone: {phone}"
     },
     "tour_package": {
       "name": "Pacote de viagem",
@@ -7849,12 +7855,12 @@
       "nailsRow": "Manicure ou pedicure",
       "facialRow": "Limpeza de pele",
       "bridalRow": "Noivas e eventos",
-      "askDate": "Para qual data? Por exemplo 2026-12-18.",
-      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-18.",
+      "askDate": "Que dia você gostaria de vir?",
+      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
       "askTime": "Que horário fica bom para você? Por exemplo \"por volta das 16h\".",
       "askName": "E o seu nome, por favor?",
-      "ack": "Perfeito! Anotamos {service} em {date}. Vamos confirmar o horário exato aqui.",
-      "handoffNote": "Agendamento no salão: {service} em {date} por volta de {time} para {name}."
+      "ack": "Ótimo! Anotamos {service}, {date}. Confirmaremos o horário exato aqui.",
+      "handoffNote": "Reserva no salão: {service}. Dia: {date}, por volta de {time}. Nome: {name}."
     },
     "spa_packages": {
       "name": "Pacotes de spa",
@@ -7873,10 +7879,10 @@
       "nextText": "Ótima escolha! O que você quer fazer agora?",
       "bookButton": "Reservar",
       "questionButton": "Tirar uma dúvida",
-      "askDate": "Para qual data? Por exemplo 2026-12-20.",
-      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-20.",
+      "askDate": "Que dia você gostaria de reservar?",
+      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
       "bookAck": "Obrigado! Vamos confirmar aqui a disponibilidade e o horário em breve.",
-      "bookNote": "Reserva de spa: {package} em {date}.",
+      "bookNote": "Reserva no spa: {package}. Dia: {date}.",
       "questionNote": "Dúvida sobre o pacote {package}."
     },
     "event_rsvp": {
