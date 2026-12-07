@@ -19248,7 +19248,8 @@
           "emailPrompt": "¡Casi listo! ¿A qué correo te enviamos novedades?",
           "emailError": "Eso no parece un correo. Inténtalo de nuevo, por ejemplo nombre@ejemplo.com.",
           "followPrompt": "Último paso: este enlace es para nuestros seguidores. Síguenos y luego toca abajo.",
-          "followedButton": "Ya te sigo"
+          "followedButton": "Ya te sigo",
+          "followUp": "¿Sigues interesado? Toca el enlace de arriba para abrirlo 👆"
         },
         "growFollowers": {
           "publicReply": "Revisa tus DM 🎁",
@@ -19472,7 +19473,18 @@
       "editNote": "Al guardar se crea un borrador nuevo con estas respuestas. «{name}» se queda como está.",
       "openEditor": "Abrir editor completo",
       "saveAsNew": "Guardar como borrador nuevo",
-      "savedAsNew": "Guardado como borrador nuevo. Actívalo desde Automatizaciones cuando quieras."
+      "savedAsNew": "Guardado como borrador nuevo. Actívalo desde Automatizaciones cuando quieras.",
+      "afterLink": "Si no abren el enlace",
+      "followUp": "Enviar un seguimiento",
+      "followUpHelp": "Un recordatorio, solo si aún no abrieron el enlace.",
+      "followUpText": "Mensaje de seguimiento",
+      "followUpAfter": "Enviarlo después de",
+      "followUpHours": "{count, plural, one {# hora} other {# horas}}",
+      "followUpNote": "Instagram permite escribir hasta 24 horas después del último mensaje de la persona, así que la espera máxima es de 23 horas.",
+      "storyWhen": "Cuando alguien responde a tu historia",
+      "storyAsk": "Pide su correo",
+      "storyThen": "Luego dale las gracias",
+      "postsChosen": "{count, plural, one {# publicación elegida} other {# publicaciones elegidas}}"
     },
     "live": {
       "title": "Comentarios en directo",

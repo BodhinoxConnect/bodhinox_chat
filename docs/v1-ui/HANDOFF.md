@@ -59,7 +59,7 @@ launcher; the 3D sun is removed. Details: SYSTEM_A_GUIDE §5.
 ### P3 update (2026-12-07): second P3 snapshot
 
 P3 got a second snapshot commit on top of `b70ab511`. `git diff b70ab511 origin/V1_UI_Change_P3` shows only this
-update. It is System B's `ui/overhaul-shell-cleanup` at `adea65b4`, plus these two docs. Frontend only: no migration.
+update. A third snapshot followed: System B's `ui/overhaul-shell-cleanup` at `11d9e414`, which adds the Guided setup follow-up below, plus these two docs. No migration.
 
 | Area | What changed (UI) | Backend it needs |
 |---|---|---|
@@ -71,6 +71,7 @@ update. It is System B's `ui/overhaul-shell-cleanup` at `adea65b4`, plus these t
 | Date answer | Ask question › Answer: Date settings | Engine, validation, calendar: `DATE_ANSWER_SYSTEM_A_HANDOVER.md` |
 | Booking templates | Ask the day with Today / Tomorrow / Other date buttons (`src/lib/flows/templates.ts`) | Template data only; check the template tests |
 | Instagram Guided setup | No separate Quick automations page: guided setups open as a side sheet over My Automations (`/automation?wizard=…`, `?edit=<flow id>`). `src/components/instagram/guided-setup-sheet.tsx`, `src/lib/instagram/wizard-form.ts`; `instagram/quick-automations/page.tsx` now only redirects old links. Post / Comments / DM preview tabs sit in the sheet's top bar on wide screens, and the phone fills the side | None: it still creates ordinary draft flows through the existing APIs |
+| Guided setup follow-up (built end to end, commit `f2678488`, merged in the third P3 snapshot) | Auto-DM links from comments can send one reminder 1, 3, 6, 12 or 22 hours after the link, only if no link on the card was opened. The form is now a timeline of steps, each with an icon and a summary | **Built here, port with its tests:** `ask_follow_up`, `follow_up_text` and `follow_up_hours` on `POST /api/instagram/wizards` (strict; when off, the graph is the same as before). `src/lib/instagram/wizards.ts` builds a tracked card, `smart_delay`, a `link_click` condition and `send_message`; `wizard-form.ts` reads it back. Tests: `wizards.test.ts`, `wizard-form.test.ts`. Feature inventory row in `docs/architecture/bodhinox-functionality.md` |
 | Khaga Support launcher | **Supersedes P2's "no floating launcher".** The Support sidebar row stays. Opening it sends the 3D Khaga (`khaga-sun-3d.tsx`) flying from the row to the bottom-right corner (`khaga-flight.ts`, Web Animations), and the panel pops out above him. He reacts to the pointer (`khaga-reactions.ts`), arrives in a random mood (happy, angry, funny, lovely, shining) and changes mood on each click; right-click closes Support. He is portaled to `body`, decorative and `aria`-labelled, and simply appears for reduced motion. CSS `khaga-*` rules are in `studio.css`; locale `KhagaSupport.mood.*` | None: UI only |
 | Shared UI kit (P1 areas) | New `ui/choice-list.tsx` (grouped choice list with drawn radio rings, used by Guided setup, Store › Who can see the shop, Ads › New audience and Create ad goal); one handset in `ui/phone-frame.tsx` for every preview; small changes in `select`, `option-select`, `switch`, `gated-button`; `layout/header-slot.tsx` puts the builder's bar in the app header; page search tweaks | None |
 

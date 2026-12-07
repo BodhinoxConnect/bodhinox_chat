@@ -10,14 +10,19 @@
 // whose Post, Comments and DM tabs sit in the sheet's top bar (the tab follows the field being edited),
 // so the phone gets the side's full height; stacked on phones. Message
 // fields count down Instagram's 1,000-byte limit. The comment setups choose which posts, which words and
-// up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link.
+// up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link, and
+// send a follow-up some hours later when the link was not opened.
+//
+// The form reads top to bottom as the conversation runs: each step sits on a timeline with its own icon and a
+// short summary of what is chosen, and its choices or boxes in one card beside it.
 
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Clapperboard, Image as ImageIcon, MessageCircle, Phone, Plus, Sparkles, UserPlus, Video, X,
+  ArrowLeft, AtSign, Clapperboard, Clock, Gift, Heart, Image as ImageIcon, Link2, ListChecks, MessageCircle, Phone, Plus,
+  Send, Sparkles, UserPlus, Video, X, type LucideIcon,
 } from 'lucide-react';
 
 import { IgPostPicker, useInstagramAccounts } from '@/components/flows/triggers/ig-post-picker';
@@ -37,7 +42,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { InstagramMedia } from '@/lib/instagram/graph';
 import {
-  formFieldFor, keywordList, previewHandle, wizardAnswersFromFlow, wizardBody, wizardFormProblem,
+  DEFAULT_FOLLOW_UP_HOURS, FOLLOW_UP_HOURS, formFieldFor, keywordList, previewHandle, wizardAnswersFromFlow, wizardBody, wizardFormProblem,
   type CommentChoices, type FieldProblem, type LinkRow, type WizardAnswers, type WizardId as Wizard,
 } from '@/lib/instagram/wizard-form';
 import { cn } from '@/lib/utils';
@@ -63,6 +68,7 @@ const isWizard = (value: string | null): value is Wizard => WIZARDS.some((w) => 
 
 const freshChoices = (reply: string): CommentChoices => ({
   postScope: 'any', mediaIds: [], words: 'any', replyOn: true, replies: [reply], askEmail: false, askFollow: false, moreLinks: [],
+  followUp: false, followUpHours: DEFAULT_FOLLOW_UP_HOURS,
 });
 
 /** One request to open the sheet: a setup to start or a flow to read back; `n` is new for every open. */
@@ -148,7 +154,7 @@ export function GuidedSetupSheet({ request, onClose }: {
       comment_links: () => ({
         keywords: '', message: d('message'), opt_in_label: d('optInLabel'),
         email_prompt: d('emailPrompt'), email_error: d('emailError'), follow_prompt: d('followPrompt'), followed_label: d('followedButton'),
-        card_title: d('cardTitle'), link_label: d('linkLabel'), link_url: '',
+        card_title: d('cardTitle'), link_label: d('linkLabel'), link_url: '', follow_up_text: d('followUp'),
       }),
       grow_followers: () => ({
         keywords: '', message: d('message'), opt_in_label: d('optInLabel'),
@@ -273,21 +279,36 @@ export function GuidedSetupSheet({ request, onClose }: {
 }
 
 
-/** A numbered step of the setup: a small step badge, its title, then its boxes. */
-function Section({ step, title, children }: { step?: number; title: string; children: ReactNode }) {
+/** The setup's steps, in the order the conversation runs: a timeline down the left. */
+function Steps({ children }: { children: ReactNode }) {
+  return <ol className="space-y-0">{children}</ol>;
+}
+
+/**
+ * One step on the timeline: its icon on the rail (a line runs on to the next step), its title and a short
+ * summary of what is chosen, then its choices or boxes.
+ */
+function Section({ icon: Icon, title, summary, children }: { icon: LucideIcon; title: string; summary?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2.5">
-      <h3 className="text-foreground flex items-center gap-2 text-sm font-semibold">
-        {step !== undefined && (
-          <span className="bg-primary/10 text-primary inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums" aria-hidden>
-            {step}
-          </span>
-        )}
-        {title}
-      </h3>
-      {children}
-    </section>
+    <li className="group/step relative pb-7 pl-11 last:pb-0">
+      <span aria-hidden className="bg-border absolute top-9 bottom-1 left-4 w-px group-last/step:hidden" />
+      <span aria-hidden className="bg-primary/10 text-primary ring-background absolute top-0 left-0 inline-flex size-8 items-center justify-center rounded-full ring-4">
+        <Icon className="size-4" />
+      </span>
+      <section className="space-y-2.5">
+        <div className="flex min-h-8 flex-col justify-center">
+          <h3 className="text-foreground text-sm font-semibold">{title}</h3>
+          {summary && <p className="text-muted-foreground truncate text-xs">{summary}</p>}
+        </div>
+        {children}
+      </section>
+    </li>
   );
+}
+
+/** Boxes of one step together in a card, as the choice lists and switch rows are. */
+function Card({ children }: { children: ReactNode }) {
+  return <div className="border-border/70 bg-background space-y-3 rounded-xl border px-3.5 py-3">{children}</div>;
 }
 
 /** An on/off row; what it switches on opens below it. */
@@ -326,6 +347,7 @@ function WizardFields({
 }) {
   const t = useTranslations('Instagram.quickAutomations');
   const accounts = useInstagramAccounts();
+  const hoursLabelId = useId();
   const pickerAccount = postsAccount ?? accounts[0]?.id ?? null;
   const errorFor = (name: string) => (error?.field === name ? t(`errors.${error.problem}`) : undefined);
   const field = (name: string, label: string, options: { help?: string; long?: boolean; type?: string; required?: boolean } = {}) => (
@@ -353,16 +375,26 @@ function WizardFields({
 
   if (wizard === 'story_leads') {
     return (
-      <div className="space-y-3">
-        {field('keywords', t('storyKeyword'), { help: t('storyKeywordHelp') })}
-        <label className="text-foreground flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-          <Checkbox checked={reactions} onCheckedChange={(checked) => onReactions(checked === true)} />
-          {t('reactions')}
-        </label>
-        {field('email_prompt', t('emailPrompt'), { long: true, required: true })}
-        {field('email_error', t('emailError'), { long: true })}
-        {field('thanks', t('thanks'), { long: true, required: true })}
-      </div>
+      <Steps>
+        <Section icon={Sparkles} title={t('storyWhen')} summary={keywordList(values.keywords ?? '').join(', ') || t('wordsAny')}>
+          <Card>
+            {field('keywords', t('storyKeyword'), { help: t('storyKeywordHelp') })}
+            <label className="text-foreground flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={reactions} onCheckedChange={(checked) => onReactions(checked === true)} />
+              {t('reactions')}
+            </label>
+          </Card>
+        </Section>
+        <Section icon={AtSign} title={t('storyAsk')}>
+          <Card>
+            {field('email_prompt', t('emailPrompt'), { long: true, required: true })}
+            {field('email_error', t('emailError'), { long: true })}
+          </Card>
+        </Section>
+        <Section icon={Heart} title={t('storyThen')}>
+          <Card>{field('thanks', t('thanks'), { long: true, required: true })}</Card>
+        </Section>
+      </Steps>
     );
   }
 
@@ -377,9 +409,15 @@ function WizardFields({
   const setLink = (i: number, patch: Partial<LinkRow>) =>
     onChoices({ moreLinks: choices.moreLinks.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
 
+  const scopeSummary = choices.postScope === 'specific'
+    ? (choices.mediaIds.length ? t('postsChosen', { count: choices.mediaIds.length }) : t('scopeSpecific'))
+    : t(choices.postScope === 'any' ? 'scopeAny' : 'scopeNext');
+  const words = keywordList(values.keywords ?? '');
+  const wordsSummary = choices.words === 'any' ? t('wordsAny') : words.join(', ') || t('wordsSpecific');
+
   return (
-    <div className="space-y-7">
-      <Section step={1} title={t('whenComments')}>
+    <Steps>
+      <Section icon={Clapperboard} title={t('whenComments')} summary={scopeSummary}>
         <ChoiceList label={t('whenComments')} field="media_ids">
           <ChoiceRow name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
             onChoose={() => onChoices({ postScope: 'specific' })}>
@@ -415,7 +453,7 @@ function WizardFields({
         </ChoiceList>
       </Section>
 
-      <Section step={2} title={t('commentHas')}>
+      <Section icon={MessageCircle} title={t('commentHas')} summary={wordsSummary}>
         <ChoiceList label={t('commentHas')}>
           <ChoiceRow name="words" value="specific" checked={choices.words === 'specific'} label={t('wordsSpecific')}
             onChoose={() => onChoices({ words: 'specific' })}>
@@ -459,15 +497,17 @@ function WizardFields({
         </SwitchRow>
       </Section>
 
-      <Section step={3} title={t('theyGetDm')}>
-        {field('message', t('message'), { long: true, required: true })}
-        {field('opt_in_label', t('optInLabel'), { help: t('optInHelp') })}
+      <Section icon={Send} title={t('theyGetDm')}>
+        <Card>
+          {field('message', t('message'), { long: true, required: true })}
+          {field('opt_in_label', t('optInLabel'), { help: t('optInHelp') })}
+        </Card>
       </Section>
 
       {wizard === 'comment_links' ? (
         <>
           {/* In the order the DM asks: the email, then the follow. */}
-          <Section step={4} title={t('beforeLink')}>
+          <Section icon={ListChecks} title={t('beforeLink')}>
             <SwitchRow label={t('askEmail')} help={t('askEmailHelp')} checked={choices.askEmail}
               onChange={(askEmail) => onChoices({ askEmail })}>
               {field('email_prompt', t('emailPrompt'), { long: true })}
@@ -479,48 +519,78 @@ function WizardFields({
               {field('followed_label', t('followedButtonLabel'))}
             </SwitchRow>
           </Section>
-          <Section step={5} title={t('theLink')}>
-            {field('card_title', t('cardTitle'))}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {field('link_label', t('linkLabel'))}
-              {field('link_url', t('link'), { type: 'url', required: true })}
-            </div>
-            {choices.moreLinks.map((row, i) => (
-              <div key={i} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]" data-field="more_links">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('linkLabelN', { n: i + 2 })}</Label>
-                  <Input value={row.label} onChange={(e) => setLink(i, { label: e.target.value })} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('linkN', { n: i + 2 })}</Label>
-                  <Input type="url" value={row.url} onChange={(e) => setLink(i, { url: e.target.value })} />
-                </div>
-                <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t('removeLink', { n: i + 2 })}
-                  onClick={() => onChoices({ moreLinks: choices.moreLinks.filter((_, j) => j !== i) })}>
-                  <X className="size-4" />
-                </Button>
+          <Section icon={Link2} title={t('theLink')} summary={values.link_url?.trim() || undefined}>
+            <Card>
+              {field('card_title', t('cardTitle'))}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {field('link_label', t('linkLabel'))}
+                {field('link_url', t('link'), { type: 'url', required: true })}
               </div>
-            ))}
-            {choices.moreLinks.length < MAX_MORE_LINKS && (
-              <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-7"
-                onClick={() => onChoices({ moreLinks: [...choices.moreLinks, { label: '', url: '' }] })}>
-                <Plus className="size-3.5" />{t('addLink')}
-              </Button>
-            )}
-            {errorFor('more_links') && <p className="text-destructive text-xs" role="alert">{errorFor('more_links')}</p>}
+              {choices.moreLinks.map((row, i) => (
+                <div key={i} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]" data-field="more_links">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">{t('linkLabelN', { n: i + 2 })}</Label>
+                    <Input value={row.label} onChange={(e) => setLink(i, { label: e.target.value })} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">{t('linkN', { n: i + 2 })}</Label>
+                    <Input type="url" value={row.url} onChange={(e) => setLink(i, { url: e.target.value })} />
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t('removeLink', { n: i + 2 })}
+                    onClick={() => onChoices({ moreLinks: choices.moreLinks.filter((_, j) => j !== i) })}>
+                    <X className="size-4" />
+                  </Button>
+                </div>
+              ))}
+              {choices.moreLinks.length < MAX_MORE_LINKS && (
+                <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-7"
+                  onClick={() => onChoices({ moreLinks: [...choices.moreLinks, { label: '', url: '' }] })}>
+                  <Plus className="size-3.5" />{t('addLink')}
+                </Button>
+              )}
+              {errorFor('more_links') && <p className="text-destructive text-xs" role="alert">{errorFor('more_links')}</p>}
+            </Card>
+          </Section>
+          <Section icon={Clock} title={t('afterLink')}
+            summary={choices.followUp ? t('followUpHours', { count: choices.followUpHours }) : undefined}>
+            <SwitchRow label={t('followUp')} help={t('followUpHelp')} checked={choices.followUp} onChange={(followUp) => onChoices({ followUp })}>
+              <div className="space-y-1.5" data-field="follow_up_hours">
+                <p className="text-foreground text-sm font-medium" id={hoursLabelId}>{t('followUpAfter')}</p>
+                {/* The delays as one row of choices, all in view (no dropdown). */}
+                <div role="radiogroup" aria-labelledby={hoursLabelId} className="flex flex-wrap gap-1.5">
+                  {FOLLOW_UP_HOURS.map((hours) => {
+                    const on = choices.followUpHours === hours;
+                    return (
+                      <button key={hours} type="button" role="radio" aria-checked={on} onClick={() => onChoices({ followUpHours: hours })}
+                        className={cn('min-h-11 rounded-full border px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-8',
+                          on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground hover:bg-muted')}>
+                        {t('followUpHours', { count: hours })}
+                      </button>
+                    );
+                  })}
+                </div>
+                {errorFor('follow_up_hours') && <p className="text-destructive text-xs" role="alert">{errorFor('follow_up_hours')}</p>}
+              </div>
+              {field('follow_up_text', t('followUpText'), { long: true })}
+              <p className="text-muted-foreground text-xs">{t('followUpNote')}</p>
+            </SwitchRow>
           </Section>
         </>
       ) : (
-        <Section step={4} title={t('beforeReward')}>
-          {field('follow_prompt', t('followPrompt'), { long: true })}
-          {field('followed_label', t('followedButtonLabel'))}
-          <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
-          {field('reward_title', t('rewardTitle'))}
-          {field('reward_label', t('rewardButton'))}
-          {field('reward_url', t('reward'), { type: 'url', required: true })}
+        <Section icon={Gift} title={t('beforeReward')} summary={values.reward_url?.trim() || undefined}>
+          <Card>
+            {field('follow_prompt', t('followPrompt'), { long: true })}
+            {field('followed_label', t('followedButtonLabel'))}
+            <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
+          </Card>
+          <Card>
+            {field('reward_title', t('rewardTitle'))}
+            {field('reward_label', t('rewardButton'))}
+            {field('reward_url', t('reward'), { type: 'url', required: true })}
+          </Card>
         </Section>
       )}
-    </div>
+    </Steps>
   );
 }
 

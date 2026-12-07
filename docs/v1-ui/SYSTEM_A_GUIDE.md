@@ -240,7 +240,7 @@ locales `Automations`, `Flows`, `AutomationList`, `AutomationBasics`, `Automatio
 - Shared UI kit pieces: `ui/choice-list.tsx`, `ui/phone-frame.tsx` and `layout/header-slot.tsx`. Port these with row 1 if P1.1 has not taken them yet.
 - The Khaga launcher follow-up described in §5.
 
-The full table is in HANDOFF under "P3 update". Rows 11 and 12 below are new.
+The full table is in HANDOFF under "P3 update". Rows 11 to 13 below are new.
 
 | Order | Branch | DB / backend / tests | UI part |
 |---|---|---|---|
@@ -256,6 +256,7 @@ The full table is in HANDOFF under "P3 update". Rows 11 and 12 below are new.
 | 10 | `feat/v1-p3-rules-into-flows` | **STOP — confirm with the user first.** Flow triggers `tag_removed`, `field_changed`, `conversation_assigned`, date-field (birthday/reminder, time zone, yearly); event flows run alongside an active chat run; not from bulk actions; once per 30 s per contact | Hide Rules for workspaces with none; banner "Rules are moving into Flows" for the rest. Later (separate, ask): Convert-to-flow, then retire Rules |
 | 11 | `feat/v1-p3-date-answer` | Date answer: the step-config fields, validation, engine (time zone, closed days), WhatsApp calendar. See `DATE_ANSWER_SYSTEM_A_HANDOVER.md` | Ask question › Answer: Date (built) |
 | 12 | `feat/v1-p3-ai-instagram` | `POST /api/ai/generate-flow` takes a channel and drafts Instagram flows. See `KHAGA_AI_INSTAGRAM_HANDOVER.md` | Khaga card on Instagram's start screen |
+| 13 | `feat/v1-p3-guided-setup-follow-up` | Already built with tests on P3: `ask_follow_up`, `follow_up_text`, `follow_up_hours` on `POST /api/instagram/wizards` (`src/lib/instagram/wizards.ts`, `wizard-form.ts`, their tests). Run the tests and review the reminder graph (tracked card, `smart_delay`, `link_click`, `send_message`) | Timeline form and the follow-up step in the Guided setup sheet |
 
 ---
 
@@ -275,7 +276,7 @@ The full table is in HANDOFF under "P3 update". Rows 11 and 12 below are new.
 | P2 | Gap report | docs/v1-p2-gap-report | | – | – | |
 | P2 | Khaga Support | feat/v1-p2-khaga-support | | khaga_support | | |
 | P3 | Gap report | docs/v1-p3-gap-report | | – | – | |
-| P3 | (rows 1–12 of section 6) | | | | | |
+| P3 | (rows 1–13 of section 6) | | | | | |
 | P2 | Khaga orb follow-up (from P3) | feat/v1-p2-khaga-orb | | – | | |
 
 ## 8. Checklist for every PR

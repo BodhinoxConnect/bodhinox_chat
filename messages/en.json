@@ -19248,7 +19248,8 @@
           "emailPrompt": "Almost there! What email should we send updates to?",
           "emailError": "That doesn't look like an email. Try again, like name@example.com.",
           "followPrompt": "One last step: this link is for our followers. Follow us, then tap below.",
-          "followedButton": "I followed"
+          "followedButton": "I followed",
+          "followUp": "Still interested? Tap the link above to open it 👆"
         },
         "growFollowers": {
           "publicReply": "Check your DMs 🎁",
@@ -19472,7 +19473,18 @@
       "editNote": "Saving makes a new draft with these answers. “{name}” stays as it is.",
       "openEditor": "Open full editor",
       "saveAsNew": "Save as new draft",
-      "savedAsNew": "Saved as a new draft. Turn it on from Automations when ready."
+      "savedAsNew": "Saved as a new draft. Turn it on from Automations when ready.",
+      "afterLink": "If they don’t open the link",
+      "followUp": "Send a follow-up",
+      "followUpHelp": "A reminder, only if they haven’t opened the link yet.",
+      "followUpText": "Follow-up message",
+      "followUpAfter": "Send it after",
+      "followUpHours": "{count, plural, one {# hour} other {# hours}}",
+      "followUpNote": "Instagram lets you message people up to 24 hours after their last message, so the longest wait is 23 hours.",
+      "storyWhen": "When someone replies to your story",
+      "storyAsk": "Ask for their email",
+      "storyThen": "Then thank them",
+      "postsChosen": "{count, plural, one {# post chosen} other {# posts chosen}}"
     },
     "live": {
       "title": "Live comments",

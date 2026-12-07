@@ -1323,12 +1323,17 @@ export interface CommentLinkCopy {
   email?: { prompt: string; error: string };
   /** Ask the person to follow before the link; the profile is re-read on each "I followed" tap. */
   follow?: { prompt: string; followedLabel: string };
+  /**
+   * A reminder `hours` after the link (1–23, inside the 24-hour messaging window), sent only when no
+   * button on the card was opened. The card's clicks are tracked for it.
+   */
+  followUp?: { text: string; hours: number };
 }
 
 /**
  * Comment → private reply with an opening-DM button → (email) → (follow gate)
- * → the link card. The opening button opens the messaging window, so the
- * optional steps run inside it.
+ * → the link card → (wait, then a reminder if the link was not opened). The
+ * opening button opens the messaging window, so the optional steps run inside it.
  */
 export function commentLinkNodes(copy: CommentLinkCopy): FlowTemplateNode[] {
   const afterEmail = copy.follow ? "check_follow" : "link";
@@ -1350,8 +1355,17 @@ export function commentLinkNodes(copy: CommentLinkCopy): FlowTemplateNode[] {
         buttons: [{ label: copy.buttonLabel, url: copy.url }, ...(copy.moreLinks ?? [])]
           .map((b) => ({ type: "web_url", title: b.label, url: b.url })),
       },
-      next_node_key: "end",
+      ...(copy.followUp ? { track_clicks: true } : {}),
+      next_node_key: copy.followUp ? "wait" : "end",
     } as SendCardNodeConfig),
+    // Built inline: the waitHours/trackedLinkCard helpers are declared further down this file.
+    ...(copy.followUp ? [
+      node("wait", "smart_delay", { mode: "duration", amount: copy.followUp.hours, unit: "hours", next_node_key: "clicked" } as SmartDelayNodeConfig),
+      node("clicked", "condition", {
+        subject: "link_click", subject_key: "link", operator: "equals", value: "true", true_next: "end", false_next: "reminder",
+      } as ConditionNodeConfig),
+      say("reminder", copy.followUp.text, "end"),
+    ] : []),
     END,
   ];
 }
