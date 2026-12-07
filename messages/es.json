@@ -4074,7 +4074,8 @@
       "triggerAppointmentRescheduledTitle": "Cita reprogramada",
       "triggerAppointmentCompletedTitle": "Cita completada",
       "triggerAppointmentNoShowTitle": "Cita no presentada",
-      "triggerAdClickInstagramTitle": "Anuncio de clic a Instagram"
+      "triggerAdClickInstagramTitle": "Anuncio de clic a Instagram",
+      "previewFromHere": "Vista previa desde este paso"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",

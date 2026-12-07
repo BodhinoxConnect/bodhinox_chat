@@ -4074,7 +4074,8 @@
       "triggerAppointmentRescheduledTitle": "Agendamento remarcado",
       "triggerAppointmentCompletedTitle": "Agendamento concluído",
       "triggerAppointmentNoShowTitle": "Não comparecimento",
-      "triggerAdClickInstagramTitle": "Anúncio de clique para Instagram"
+      "triggerAdClickInstagramTitle": "Anúncio de clique para Instagram",
+      "previewFromHere": "Prévia a partir deste passo"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",

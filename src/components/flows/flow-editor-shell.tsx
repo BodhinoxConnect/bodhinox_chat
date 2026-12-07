@@ -23,7 +23,7 @@
  * feedback was that the list shape made flows "hard to understand".
  */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { useEditorSlot } from "@/components/layout/header-slot";
@@ -35,6 +35,7 @@ import { FlowEditorProvider } from "./flow-editor-state";
 import { EditorHeader } from "./header";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
+import { PreviewFromContext } from "./preview-context";
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 import type { Channel } from "@/types";
@@ -89,6 +90,9 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   const isMobile = useMatchMedia(MOBILE_BREAKPOINT);
   // WhatsApp-style preview beside either view; local only, never sends.
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The step the Preview starts at when opened from a card's eye; null starts at the first step.
+  const [previewFrom, setPreviewFrom] = useState<string | null>(null);
+  const openPreviewAt = useCallback((nodeKey: string) => { setPreviewFrom(nodeKey); setPreviewOpen(true); }, []);
   const effectiveView: View = isMobile ? "list" : view;
   // Desktop: the bar sits in the app header (one bar of chrome); phones and tablets keep it here.
   const editorSlot = useEditorSlot();
@@ -117,7 +121,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           view={isMobile ? undefined : effectiveView}
           onViewChange={isMobile ? undefined : choose}
           previewOpen={previewOpen}
-          onTogglePreview={() => setPreviewOpen((open) => !open)}
+          onTogglePreview={() => { setPreviewFrom(null); setPreviewOpen((open) => !open); }}
           settings={
             <Popover>
               <PopoverTrigger aria-label={t("studioSettings")} title={t("studioSettings")}
@@ -138,14 +142,16 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           <div className="flex h-full min-h-0">
             <div className="relative h-full min-w-0 flex-1">
               {effectiveView === "canvas" ? (
-                <FlowCanvas />
+                <PreviewFromContext.Provider value={openPreviewAt}>
+                  <FlowCanvas />
+                </PreviewFromContext.Provider>
               ) : (
                 <div className="absolute inset-0 overflow-y-auto">
                   <FlowBuilder />
                 </div>
               )}
             </div>
-            {previewOpen && <FlowPreview onClose={() => setPreviewOpen(false)} floating={effectiveView === "canvas"} />}
+            {previewOpen && <FlowPreview key={previewFrom ?? ""} startAt={previewFrom} onClose={() => setPreviewOpen(false)} floating={effectiveView === "canvas"} />}
           </div>
         </div>
 

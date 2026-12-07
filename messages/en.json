@@ -4074,7 +4074,8 @@
       "triggerAppointmentRescheduledTitle": "Appointment rescheduled",
       "triggerAppointmentCompletedTitle": "Appointment completed",
       "triggerAppointmentNoShowTitle": "Appointment no-show",
-      "triggerAdClickInstagramTitle": "Click-to-Instagram ad"
+      "triggerAdClickInstagramTitle": "Click-to-Instagram ad",
+      "previewFromHere": "Preview from this step"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",

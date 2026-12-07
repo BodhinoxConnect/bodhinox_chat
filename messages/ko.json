@@ -4074,7 +4074,8 @@
       "triggerAppointmentRescheduledTitle": "예약 변경",
       "triggerAppointmentCompletedTitle": "예약 완료",
       "triggerAppointmentNoShowTitle": "예약 노쇼",
-      "triggerAdClickInstagramTitle": "Instagram 클릭 광고"
+      "triggerAdClickInstagramTitle": "Instagram 클릭 광고",
+      "previewFromHere": "이 단계부터 미리보기"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",

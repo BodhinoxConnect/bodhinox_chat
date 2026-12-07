@@ -82,7 +82,9 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   ChevronLeft, ChevronRight, CircleHelp, Clock, Ellipsis, Flag, Hand, ListOrdered, LayoutGrid, Lock, LockOpen, Map as MapIcon, Maximize, MousePointerClick, Plus, Trash2, Undo2, X, Zap, ZoomIn, ZoomOut,
+  Eye,
 } from 'lucide-react';
+import { useOpenPreviewAt } from './preview-context';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -211,6 +213,7 @@ const PORT_LABELS: Record<string, string> = { skip: 'ports.skip', exhausted: 'po
 function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
   const t = useTranslations('Flows.builder');
   const { node, isEntry, isFlashed, stat, open = [] } = data as NodeData;
+  const openPreviewAt = useOpenPreviewAt();
   const tCanvas = useTranslations('Flows.canvas');
   const { channelScope, issues } = useFlowEditor();
   // Content steps show the channel they send on as its small logo beside the step's name.
@@ -250,7 +253,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         } as React.CSSProperties
       }
       className={cn(
-        'flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color,transform] duration-200',
+        'group/card flow-studio-card bg-card relative w-[280px] rounded-2xl border px-4 pb-3.5 pt-0 text-left transition-[box-shadow,border-color,transform] duration-200',
         selected
           ? '-translate-y-0.5 border-primary'
           : 'border-border/80 hover:border-foreground/20',
@@ -294,6 +297,15 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
             {t('badgeEntry')}
           </span>
+        )}
+        {openPreviewAt && (
+          // The eye: this step in the phone Preview, starting here. Shown on hover and while selected (always on touch).
+          <button type="button" onClick={(event) => { event.stopPropagation(); openPreviewAt(node.node_key); }}
+            aria-label={t('previewFromHere')} title={t('previewFromHere')}
+            className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
+              isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+            <Eye className="size-4" aria-hidden />
+          </button>
         )}
       </div>
       {body && (

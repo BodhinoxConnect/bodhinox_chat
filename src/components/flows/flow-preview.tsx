@@ -27,7 +27,7 @@ import { PHONE_SKIN, PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-
  * `floating`: over the canvas, left of its tools. Otherwise (the Simple
  * builder, whose settings must stay usable) a column beside the view.
  */
-export function FlowPreview({ onClose, floating = true }: { onClose: () => void; floating?: boolean }) {
+export function FlowPreview({ onClose, floating = true, startAt = null }: { onClose: () => void; floating?: boolean; startAt?: string | null }) {
   const t = useTranslations('Flows.builder.preview');
   const { account } = useAuth();
   const { state, channelScope } = useFlowEditor();
@@ -39,13 +39,15 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
     () => JSON.stringify([state.entry_node_id, state.nodes.map((n) => [n.node_key, n.node_type, n.config])]),
     [state.entry_node_id, state.nodes]
   );
-  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, state.entry_node_id));
+  // Opened from a card's eye: start at that step while it exists; Restart goes back to it.
+  const from = startAt && state.nodes.some((n) => n.node_key === startAt) ? startAt : state.entry_node_id;
+  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from));
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
-    setRun(startPreview(state.nodes, state.entry_node_id));
+    setRun(startPreview(state.nodes, from));
   }
-  const restart = () => setRun(startPreview(state.nodes, state.entry_node_id));
+  const restart = () => setRun(startPreview(state.nodes, from));
 
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);
