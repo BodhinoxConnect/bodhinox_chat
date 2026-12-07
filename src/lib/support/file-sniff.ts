@@ -105,7 +105,7 @@ function isPlainText(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
-  // eslint-disable-next-line no-control-regex -- the point is to find control characters
+   
   return /[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text) ? null : text;
 }
 
@@ -140,7 +140,7 @@ export interface CheckedFile { mime: SupportMime; name: string }
 
 /** A safe display name: no path, no control characters, at most 200 characters, keeping the extension. */
 export function cleanFileName(name: string, mime: SupportMime): string {
-  // eslint-disable-next-line no-control-regex -- strip control characters from a user-supplied name
+   
   const base = (name.split(/[\\/]/).pop() ?? '').replace(/[\x00-\x1f\x7f"<>|*?:]/g, '').replace(/\s+/g, ' ').trim();
   const fallback = `file.${Object.entries(BY_EXTENSION).find(([, m]) => m === mime)?.[0] ?? 'bin'}`;
   const clean = base || fallback;

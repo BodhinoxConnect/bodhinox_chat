@@ -77,7 +77,7 @@ export interface SupportFileStream {
 
 /** RFC 6266 filename: an ASCII fallback plus the UTF-8 name. */
 function contentDisposition(inline: boolean, name: string): string {
-  // eslint-disable-next-line no-control-regex -- header-safe ASCII fallback
+   
   const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
   return `${inline ? 'inline' : 'attachment'}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
