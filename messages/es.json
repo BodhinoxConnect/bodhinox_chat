@@ -4326,6 +4326,8 @@
       "empty": "Inicia la prueba para ver cada paso.",
       "asContact": "Como {name} {phone}",
       "ended": "Fin de la prueba",
+      "walking": "Recorriendo el flujo…",
+      "tapHint": "Toca un botón del mensaje para responder.",
       "inputRejected": "Una elección ya no encaja con el flujo; el recorrido se detuvo ahí.",
       "issuesTitle": "{count, plural, =0 {Nada impide publicar} one {# problema impide publicar} other {# problemas impiden publicar}}",
       "would": {
