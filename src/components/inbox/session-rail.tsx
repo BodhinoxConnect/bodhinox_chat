@@ -126,7 +126,11 @@ export function WindowStrip({
   useEffect(() => {
     const parent = rootRef.current?.parentElement;
     if (!parent) return;
-    const observer = new ResizeObserver(() => setRoom(parent.clientWidth));
+    // The width inside the parent's padding (the list head pads its rows).
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(parent);
+      setRoom(parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    });
     observer.observe(parent);
     return () => observer.disconnect();
   }, []);
