@@ -9,6 +9,8 @@
 //   Messages  the member's support conversations; each opens its chat.
 // In a chat, "Talk to a person" hands it to the Bodhinox team, who answer from the platform console.
 // The panel polls while it is open (no realtime channel); the launcher's badge shows unseen replies.
+// On desktop, Khaga himself (the 3D robot, /brand/khaga-warm-avatar.webp) stands beside the panel for
+// 30 seconds each time it opens; he is decorative only.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a numbered note to it.
 // Notes stay in this browser for the signed-in member until they attach them to a message. A note
@@ -42,6 +44,10 @@ const POLL_MS = 8_000;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+/** The panel's desktop width (lg:w-[360px] below). */
+const PANEL_W = 360;
+/** Khaga, the 3D robot, beside the panel: how big, how far from it, and how long he stays. */
+const ROBOT = { size: 168, gap: 16, ms: 30_000, fadeMs: 400 };
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -134,6 +140,23 @@ export function KhagaSupport() {
       : null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
+  // Khaga himself (the 3D robot render) comes out beside the panel each time it opens and leaves after
+  // 30 seconds, or when the panel closes. Opening it again brings him back for another 30 seconds.
+  const [robot, setRobot] = useState<"in" | "out" | null>(null);
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- the robot follows the panel opening and a timer */
+    if (!open) { setRobot(null); return; }
+    setRobot("in");
+    /* eslint-enable react-hooks/set-state-in-effect */
+    const leave = window.setTimeout(() => setRobot("out"), ROBOT.ms);
+    const gone = window.setTimeout(() => setRobot(null), ROBOT.ms + ROBOT.fadeMs);
+    return () => { window.clearTimeout(leave); window.clearTimeout(gone); };
+  }, [open]);
+  // Beside the panel on desktop only (on a phone the panel fills the screen), and only where he fits.
+  const robotLeft = anchor ? anchor.left + PANEL_W + ROBOT.gap : 0;
+  const showRobot = open && robot !== null && anchor !== null
+    && typeof window !== "undefined" && robotLeft + ROBOT.size <= window.innerWidth - 8;
+
   // Shared so the button can tell while notes are being pinned.
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
   useEffect(() => () => setSupport({ open: false, annotating: false }), []);
@@ -219,6 +242,27 @@ export function KhagaSupport() {
             </nav>
           )}
         </div>
+      )}
+
+      {showRobot && anchor && (
+        // Decorative: hidden from screen readers and never catches a click, so the page beside it still works.
+        /* eslint-disable-next-line @next/next/no-img-element -- one fixed-size decorative image, no optimizer needed */
+        <img
+          src="/brand/khaga-warm-avatar.webp"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          width={ROBOT.size}
+          height={ROBOT.size}
+          data-testid="khaga-robot"
+          style={{ left: robotLeft, bottom: anchor.bottom, width: ROBOT.size, height: ROBOT.size }}
+          className={cn(
+            "pointer-events-none fixed z-50 hidden select-none lg:block",
+            "drop-shadow-[0_18px_28px_rgb(0_0_0/0.22)] transition-opacity ease-out",
+            "animate-in fade-in-0 zoom-in-75 slide-in-from-left-6 duration-500 motion-reduce:animate-none",
+            robot === "out" ? "opacity-0 duration-[400ms]" : "opacity-100",
+          )}
+        />
       )}
 
       {annotating && (
