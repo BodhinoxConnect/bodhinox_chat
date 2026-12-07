@@ -338,8 +338,9 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
   animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-shake 2.6s ease-in-out infinite;
 }
 .khaga-sun.khaga-mood-funny {
-  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-wobble 2.2s ease-in-out infinite;
+  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-giggle 1.6s ease-in-out infinite;
 }
+.khaga-mood-tear { transform-box: fill-box; transform-origin: center top; animation: khaga-mood-tear 1.4s ease-in infinite both; }
 .khaga-sun.khaga-mood-shining { filter: brightness(1.1) saturate(1.25); }
 .khaga-mood-float, .khaga-mood-twinkle { transform-box: fill-box; transform-origin: center; }
 .khaga-mood-float { animation: khaga-mood-float 2.4s ease-out infinite both; }
@@ -349,7 +350,14 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
   0%, 70%, 100% { translate: 0 0; }
   74% { translate: -1.4px 0; } 78% { translate: 1.4px 0; } 82% { translate: -1px 0; } 86% { translate: 1px 0; } 90% { translate: 0 0; }
 }
-@keyframes khaga-mood-wobble { 0%, 100% { rotate: 0deg; } 25% { rotate: -7deg; } 75% { rotate: 7deg; } }
+/* Funny: a giggle - quick little hops with a tilt, then a breath. */
+@keyframes khaga-mood-giggle {
+  0%, 60%, 100% { translate: 0 0; rotate: 0deg; }
+  8% { translate: 0 -1.6px; rotate: -4deg; } 16% { translate: 0 0; rotate: 2deg; }
+  24% { translate: 0 -1.4px; rotate: -3deg; } 32% { translate: 0 0; rotate: 2deg; }
+  40% { translate: 0 -1px; rotate: -2deg; } 48% { translate: 0 0; rotate: 0deg; }
+}
+@keyframes khaga-mood-tear { 0% { opacity: 0; translate: 0 -1px; scale: 0.6; } 25% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: 0 3.5px; } }
 @keyframes khaga-mood-float {
   0% { opacity: 0; translate: 0 4px; scale: 0.6; }
   25% { opacity: 1; }
@@ -358,5 +366,5 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 @keyframes khaga-mood-twinkle { 0%, 100% { opacity: 0.15; scale: 0.5; } 50% { opacity: 1; scale: 1.1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle { animation: none; }
+  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle, .khaga-mood-tear { animation: none; }
 }

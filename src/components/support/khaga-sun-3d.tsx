@@ -7,8 +7,9 @@
 // The whole sun floats and tilts in perspective, the petals breathe, a light sweeps across the
 // face and the mic light glows.
 // `mood` changes his face (khaga-support.tsx lets the member pick it in the corner): happy (the usual
-// eyes), angry (frowning brows, a redder sun, a little shake), funny (a wink and a tongue-out grin, a
-// wobble), lovely (heart eyes, blushing cheeks, hearts floating up) and shining (star eyes, a brighter
+// eyes), angry (frowning brows, a redder sun, a little shake), funny (eyes squeezed shut laughing, a big
+// open grin with a tongue, tears of joy, a
+// giggle), lovely (heart eyes, blushing cheeks, hearts floating up) and shining (star eyes, a brighter
 // sun, twinkling sparkles).
 // The motion lives in studio.css (.khaga-sun-*, .khaga-mood-*) and stops for reduced-motion users.
 
@@ -56,13 +57,15 @@ function MoodFace({ mood }: { mood: Exclude<KhagaMood, "happy"> }) {
   if (mood === "funny")
     return (
       <>
+        {/* Laughing: eyes squeezed shut (> <), a big open grin with a tongue, tears of joy. */}
         <g className="khaga-sun-eyes">
-          <path d="M17.6 23.6Q20 20.6 22.4 23.6" {...line} strokeWidth={1.9} fill="none" />
-          <rect x="26.2" y="18.8" width="3.6" height="9.4" rx="1.8" fill={CREAM} />
+          <path d="M17.4 19.6 21.6 22.1 17.4 24.6M30.6 19.6 26.4 22.1 30.6 24.6" {...line} strokeWidth={1.9} fill="none" />
         </g>
         <g className="khaga-sun-look">
-          <path d="M19.6 28.4Q24 33.8 28.4 28.4Z" fill={CREAM} />
-          <ellipse cx="25.4" cy="31.3" rx="1.7" ry="1.5" fill="#FF6B8A" />
+          <path d="M18.6 26.2H29.4Q29.4 32.9 24 32.9Q18.6 32.9 18.6 26.2Z" fill={CREAM} />
+          <path d="M20.9 31.1Q24 29.4 27.1 31.1Q25.9 32.7 24 32.7Q22.1 32.7 20.9 31.1Z" fill="#FF6B8A" />
+          <path className="khaga-mood-tear" d="M15.4 22.9C16.6 24.4 16.6 25.8 15.4 25.8C14.2 25.8 14.2 24.4 15.4 22.9Z" fill="#7CC8FF" />
+          <path className="khaga-mood-tear" style={{ animationDelay: "0.45s" }} d="M32.6 22.9C33.8 24.4 33.8 25.8 32.6 25.8C31.4 25.8 31.4 24.4 32.6 22.9Z" fill="#7CC8FF" />
         </g>
       </>
     );
