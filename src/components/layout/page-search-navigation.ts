@@ -41,7 +41,6 @@ function channelPages(channel: Channel): NavPage[] {
     { href: channelPath('instagram', 'comments'), labelKey: 'comments', group: channel },
     { href: channelPath('instagram', 'conversationStarters'), labelKey: 'conversationStarters', group: channel },
     { href: channelPath('instagram', 'defaultReply'), labelKey: 'defaultReply', group: channel },
-    { href: channelPath('instagram', 'quickAutomations'), labelKey: 'quickAutomations', group: channel },
     { href: channelPath('instagram', 'refLinks'), labelKey: 'refLinks', group: channel },
     { href: channelPath('instagram', 'menu'), labelKey: 'menu', group: channel },
     { href: channelPath('instagram', 'insights'), labelKey: 'insights', group: channel },

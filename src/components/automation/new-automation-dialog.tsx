@@ -38,7 +38,7 @@ const RULE_GOALS: Record<TemplateSlug, TemplateGoal[]> = {
   welcome_message: ['engage_audience'], out_of_office: ['engage_audience'], lead_qualifier: ['drive_traffic'], follow_up_reminder: ['engage_audience'],
 };
 
-/** Instagram's guided setups (src/app/(dashboard)/instagram/quick-automations), opened with ?wizard=. */
+/** Instagram's guided setups (src/components/instagram/guided-setup-sheet.tsx), opened over My Automations with ?wizard=. */
 const GUIDED: Array<{ id: string; key: 'commentLinks' | 'growFollowers' | 'storyLeads'; icon: typeof Zap; trigger: string; goal: TemplateGoal }> = [
   { id: 'comment_links', key: 'commentLinks', icon: MessageCircle, trigger: 'ig_comment', goal: 'drive_traffic' },
   { id: 'grow_followers', key: 'growFollowers', icon: UserPlus, trigger: 'ig_comment', goal: 'grow_followers' },
@@ -85,7 +85,7 @@ function rememberChannel(channel: Channel) {
 }
 
 export function NewAutomationDialog({
-  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onlyKind, preferLastChannel,
+  open, onOpenChange, channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onGuidedSetup, onlyKind, preferLastChannel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,6 +100,8 @@ export function NewAutomationDialog({
   onUseFlowTemplate: (slug: string, channel: Channel) => void;
   onCreate: (input: NewAutomationInput) => Promise<void>;
   onAiCreated: (flowId: string) => void;
+  /** Opens an Instagram guided setup (its side sheet over My Automations). */
+  onGuidedSetup: (wizard: string) => void;
   /** The Rules or Sequences tab: name it, pick the channel, create; no template gallery. */
   onlyKind?: 'rule' | 'sequence';
   /** No channel filter is on: open on the channel last picked here, when it is still offered. */
@@ -118,7 +120,7 @@ export function NewAutomationDialog({
         {open && (
           <DialogBody key={initialChannel} onlyKind={onlyKind} preferLastChannel={preferLastChannel} channels={offered.length ? offered : channels}
             initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
-            sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated}
+            sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated} onGuidedSetup={onGuidedSetup}
             onCancel={() => onOpenChange(false)} onBusyChange={setLocked} />
         )}
       </DialogContent>
@@ -126,7 +128,7 @@ export function NewAutomationDialog({
   );
 }
 
-function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onCancel, onlyKind, onBusyChange, preferLastChannel }: {
+function DialogBody({ channels, initialChannel, templates, creating, sequencesOn, onUseFlowTemplate, onCreate, onAiCreated, onGuidedSetup, onCancel, onlyKind, onBusyChange, preferLastChannel }: {
   onlyKind?: 'rule' | 'sequence';
   preferLastChannel?: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -138,6 +140,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   onUseFlowTemplate: (slug: string, channel: Channel) => void;
   onCreate: (input: NewAutomationInput) => Promise<void>;
   onAiCreated: (flowId: string) => void;
+  onGuidedSetup: (wizard: string) => void;
   onCancel: () => void;
 }) {
   const t = useTranslations('AutomationList.dialog');
@@ -152,7 +155,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     return channels.find((c) => c === last) ?? initialChannel;
   });
   const setChannel = (next: Channel) => { setChannelState(next); rememberChannel(next); };
-  const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai'>(onlyKind ? 'scratch' : 'gallery');
+  const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai' | 'guided'>(onlyKind ? 'scratch' : 'gallery');
   const [inDetail, setInDetail] = useState(false);
   // The start screen ("How do you want to start?") or the full template gallery, with what was picked on the start screen.
   const [screen, setScreen] = useState<'home' | 'templates'>('home');
@@ -179,7 +182,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const tQuick = useTranslations('Instagram.quickAutomations');
   const guided: QuickCard[] = channel === 'instagram' ? GUIDED.map(({ id, key, icon, trigger, goal }) => ({
     id, name: tQuick(`${key}.title`), description: tQuick(`${key}.description`), icon, trigger, goals: [goal],
-    onUse: () => router.push(`${channelPath('instagram', 'quickAutomations')}?wizard=${id}`),
+    onUse: () => onGuidedSetup(id),
   })) : [];
   const create = async (kind: AutomationKind) => {
     const trimmed = name.trim();
@@ -240,6 +243,37 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     );
   }
 
+  if (mode === 'guided') {
+    // Instagram's guided setups, here in the window: each opens its short form as a side sheet over My Automations.
+    return (
+      <div className="flex flex-col gap-5" data-start-screen data-guided-view>
+        <button type="button" onClick={() => setMode('gallery')}
+          className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+        </button>
+        <DialogHeader>
+          <DialogTitle>{t('guidedSetup')}</DialogTitle>
+          <DialogDescription className="text-muted-foreground">{t('guidedSetupHint')}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {guided.map((card, i) => (
+            <button key={card.id} type="button" disabled={creating} onClick={card.onUse}
+              style={{ animationDelay: `${i * 40}ms` }}
+              className="group/start flex min-w-0 animate-in items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left sm:flex-col sm:items-start sm:gap-1 sm:p-4 fill-mode-both fade-in-0 slide-in-from-bottom-1 duration-300 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_12px_28px_-16px_rgb(15_23_42/0.4)] active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 motion-reduce:animate-none motion-reduce:hover:translate-y-0">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 transition-transform duration-200 group-hover/start:scale-105 sm:mb-2 dark:text-emerald-300 motion-reduce:group-hover/start:scale-100" aria-hidden>
+                <card.icon className="size-5" />
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-semibold text-foreground">{card.name}</span>
+                <span className="text-[13px] leading-snug text-muted-foreground">{card.description}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (mode === 'ai') {
     return (
       <form className="flex min-h-0 flex-1 flex-col gap-5" data-ai-view onSubmit={(event) => { event.preventDefault(); void ai.generate(); }}>
@@ -291,7 +325,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     // AI drafts WhatsApp flows; on Instagram the first way in is a guided setup (a few questions, then it is ready).
     channel === 'whatsapp'
       ? { key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }
-      : { key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => router.push(channelPath('instagram', 'quickAutomations')) },
+      : { key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => setMode('guided') },
     { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
     { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },
   ];

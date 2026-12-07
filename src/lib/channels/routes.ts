@@ -115,3 +115,13 @@ export function sectionForFlowScope(scope: FlowChannelScope | null | undefined, 
   if (scope === 'whatsapp' || scope === 'instagram') return scope;
   return scope === 'any' ? firstEnabledChannel(enabled) : 'whatsapp';
 }
+
+/** An Instagram guided setup, opened as a side sheet over My Automations (comment_links, grow_followers, story_leads). */
+export function guidedSetupPath(wizard: string): string {
+  return `/automation?wizard=${encodeURIComponent(wizard)}`;
+}
+
+/** A flow opened in its guided setup's form (My Automations reads it back, or opens the flow builder). */
+export function guidedEditPath(flowId: string): string {
+  return `/automation?edit=${encodeURIComponent(flowId)}`;
+}
