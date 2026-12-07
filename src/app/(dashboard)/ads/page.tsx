@@ -1,30 +1,33 @@
 'use client';
 
-// The Ads page. It asks GET /api/meta-ads/status first: while Meta ads are off
-// or not configured it shows the not-enabled state (with the count of
-// conversations started from ads, which needs no Meta approval). Otherwise it
-// shows the setup card (admins, until every step is done), the shared
-// controls (ad account, date range) and five tabs: Overview, Campaigns
-// (Performance numbers, or Manage: the ads created here and the campaign
-// tree), Audiences, Leads (with the conversions sent to Meta) and Automation
-// (rules). The last tab, date range and ad account are kept in this browser.
-// Without a connection it points admins to Settings > Ads. Admins create ads from "Create ad" once ad management is on
-// and the grant has the permissions. No Facebook code loads on this page.
+// The Ads page. It asks GET /api/meta-ads/status first. Until ads can report
+// (Meta ads off or not configured on this deployment, or Meta not connected)
+// the page is the setup checklist: each step with its status and, for admins,
+// a button to where it is done, plus the count of conversations started from
+// ads (needs no Meta approval). Once ads report it shows the checklist above
+// the tabs (admins, until every step is done), the shared controls (ad
+// account, date range) and six tabs: Overview, Campaigns (Performance
+// numbers, or Manage: the ads created here and the campaign tree), Leads
+// (with the conversions sent to Meta), Forms (instant forms, each opening its
+// leads), Audiences and Automation (rules). The last tab, date range and ad
+// account are kept in this browser. Admins create ads from "Create ad" once
+// ad management is on and the grant has the permissions. No Facebook code
+// loads on this page.
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Megaphone, Plus } from 'lucide-react';
+import { ExternalLink, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { AdsSetupChecklist, setupSteps } from '@/components/ads/ads-setup-checklist';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AdsNotEnabled } from '@/components/ads/ads-not-enabled';
+import { AdsReferralCount } from '@/components/ads/ads-referral-count';
 import { AdsOverview } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
 import { AdsToolbar } from '@/components/ads/ads-toolbar';
@@ -34,8 +37,10 @@ import { RulesPanel } from '@/components/ads/rules-panel';
 import { CampaignsPanel } from '@/components/ads/campaigns-panel';
 import { CreateAdDialog } from '@/components/ads/create-ad-dialog';
 import { LeadsTable } from '@/components/ads/leads-table';
+import { LeadFormsPanel } from '@/components/ads/lead-forms-panel';
 import { ConversionsPanel } from '@/components/ads/conversions-panel';
 import { customRange, presetRange, type AdsRange } from '@/components/ads/ads-shared';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -44,9 +49,9 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean };
 
-const TABS = ['overview', 'campaigns', 'audiences', 'leads', 'automation'] as const;
+const TABS = ['overview', 'campaigns', 'leads', 'forms', 'audiences', 'automation'] as const;
 type Tab = (typeof TABS)[number];
 type CampaignView = 'performance' | 'manage';
 const PREFS_KEY = 'bodhinox.ads.prefs';
@@ -82,6 +87,8 @@ const adsManagerUrl = (account: string) =>
 export default function AdsPage() {
   const t = useTranslations('Ads');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Ads), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const { accountRole } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
@@ -94,6 +101,9 @@ export default function AdsPage() {
   const [create, setCreate] = useState<CreateState | null>(null);
   const [creating, setCreating] = useState(false);
   const [draftsKey, setDraftsKey] = useState(0);
+  // Forms > View leads opens Leads filtered to that form (a fresh table per form).
+  const [leadsForm, setLeadsForm] = useState<string | undefined>(undefined);
+  const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -142,11 +152,22 @@ export default function AdsPage() {
   const canCreate = isAdmin && active && !!create?.manageEnabled && create.createMissingScopes.length === 0 && accounts.length > 0;
   const primary = accounts.find((a) => a.isPrimary)?.adAccountId ?? connection?.adAccountId ?? null;
   const managerAccount = adAccountId ?? primary;
+  const steps = setupSteps({
+    enabled: !!status?.enabled,
+    whatsappNumbers: numbers.filter((n) => !n.removed).length,
+    connected: active,
+    adAccounts: accounts.length,
+    pageId: connection?.pageId ?? null,
+    manageEnabled: create?.manageEnabled ?? (status?.enabled ? !!status.manageEnabled : false),
+    missingScopes: create?.createMissingScopes ?? [],
+  });
+  // Nothing to report on yet: the checklist is the page.
+  const settingUp = !!status && (!status.enabled || (!active && connection?.status !== 'token_invalid'));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={tc('title')}
+        title={tSection('ads')}
         subtitle={tc('blurbs.ads')}
         primaryAction={canCreate ? (
           <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
@@ -166,22 +187,17 @@ export default function AdsPage() {
           onSelect: () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); },
         }] : undefined}
       />
-      {isAdmin && status?.enabled && (connection === null || active) && (connection === null || create !== null) && (
-        <AdsSetupChecklist steps={setupSteps({
-          connected: active, adAccounts: accounts.length, pageId: connection?.pageId ?? null,
-          manageEnabled: !!create?.manageEnabled, missingScopes: create?.createMissingScopes ?? [],
-        })} />
-      )}
+      {isAdmin && active && create !== null && !numbersLoading && <AdsSetupChecklist steps={steps} canFix />}
 
-      {!status && !failed && <PageLoading />}
+      {(!status || (settingUp && numbersLoading)) && !failed && <PageLoading />}
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
-      {status && !status.enabled && <AdsNotEnabled reason={status.reason} />}
-      {status?.enabled && !active && connection?.status !== 'token_invalid' && (
-        <EmptyState
-          icon={Megaphone}
-          title={t('notConnected')}
-          className="rounded-group border border-separator bg-grouped-surface py-12"
-          action={isAdmin ? <Button variant="outline" render={<Link href="/settings?tab=ads" />} nativeButton={false}>{t('openSettings')}</Button> : undefined}
+      {settingUp && !numbersLoading && (
+        <AdsSetupChecklist
+          steps={steps}
+          canFix={isAdmin}
+          dismissible={false}
+          disabledReason={status && !status.enabled ? status.reason : undefined}
+          footer={<AdsReferralCount />}
         />
       )}
       {reporting && (
@@ -216,18 +232,24 @@ export default function AdsPage() {
                   </>
                 )}
             </TabsContent>
-            <TabsContent value="audiences" className="pt-4">
-              <AudiencesPanel canManage={isAdmin && active && !!create?.manageEnabled} accounts={accounts} />
-            </TabsContent>
             <TabsContent value="leads" className="space-y-8 pt-4">
-              <LeadsTable canManage={isAdmin} />
+              <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} />
               <section className="space-y-3" aria-labelledby="ads-conversions-title">
-                <div>
+                <div className="flex items-center gap-0.5">
                   <h2 id="ads-conversions-title" className="text-sm font-semibold text-foreground">{t('conversionsTitle')}</h2>
-                  <p className="text-xs text-muted-foreground">{t('conversionsBlurb')}</p>
+                  <InfoHint text={t('conversionsBlurb')} />
                 </div>
                 <ConversionsPanel canResolve={isAdmin} />
               </section>
+            </TabsContent>
+            <TabsContent value="forms" className="pt-4">
+              <LeadFormsPanel
+                canCreate={isAdmin && active && !!create?.manageEnabled}
+                onViewLeads={(formId) => { setLeadsForm(formId); setTab('leads'); }}
+              />
+            </TabsContent>
+            <TabsContent value="audiences" className="pt-4">
+              <AudiencesPanel canManage={isAdmin && active && !!create?.manageEnabled} accounts={accounts} />
             </TabsContent>
             <TabsContent value="automation" className="pt-4">
               <RulesPanel canManage={isAdmin && active} canPause={!!create?.manageEnabled} />

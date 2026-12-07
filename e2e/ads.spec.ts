@@ -13,12 +13,19 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('the Ads page shows the not-enabled state', async ({ page }) => {
+  test('the Ads page shows the setup checklist, waiting on ads being switched on', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/ads');
-    // Ads is a Campaigns tab: the page heading is "Campaigns" (the dashboard header also has an h1, so look in the page content only).
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Campaigns', exact: true })).toBeVisible();
-    await expect(page.getByText('Ads are not enabled')).toBeVisible();
+    // The page is named after its own tab, "Ads" (the dashboard header also has an h1, so look in the page content only).
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Ads', exact: true })).toBeVisible();
+    const setup = page.getByTestId('ads-setup');
+    await expect(setup).toBeVisible();
+    await expect(setup.getByText('Ads switched on')).toBeVisible();
+    await expect(page.getByTestId('ads-setup-enable')).toHaveAttribute('data-status', 'todo');
+    // Connecting Meta waits on ads being switched on, so it offers no button yet; the checklist cannot be hidden.
+    await expect(page.getByTestId('ads-setup-connect')).toHaveAttribute('data-status', 'blocked');
+    await expect(page.getByTestId('ads-setup-connect').getByRole('link')).toHaveCount(0);
+    await expect(setup.getByRole('button', { name: 'Hide setup' })).toHaveCount(0);
   });
 
   test('Settings > Ads shows not configured', async ({ page }) => {
