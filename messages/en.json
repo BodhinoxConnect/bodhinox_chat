@@ -8323,7 +8323,8 @@
         "flow": "Flow: several steps on a canvas you can change.",
         "guided": "Answer a few questions and it's ready, with a live preview."
       },
-      "startGuided": "Start"
+      "startGuided": "Start",
+      "guidedTag": "Guided"
     },
     "whatsapp5": {
       "templates": {

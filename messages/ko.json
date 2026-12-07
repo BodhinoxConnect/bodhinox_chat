@@ -8323,7 +8323,8 @@
         "flow": "플로우: 바꿀 수 있는 캔버스 위 여러 단계입니다.",
         "guided": "몇 가지 질문에 답하면 실시간 미리보기와 함께 준비됩니다."
       },
-      "startGuided": "시작"
+      "startGuided": "시작",
+      "guidedTag": "가이드"
     },
     "whatsapp5": {
       "templates": {

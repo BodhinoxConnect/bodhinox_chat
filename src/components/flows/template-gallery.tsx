@@ -574,10 +574,17 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
     ? visible.filter((entry) => entry.type === "template" && entry.template.meta?.recommended).slice(0, Math.max(0, 3 - featured.length))
     : [];
   const rest = visible.filter((entry) => !recommendedEntries.includes(entry));
+  // A card's tag: its goal when it has one (more telling than the trigger most cards share), else what starts it.
+  // When every card would show the same tag (a trigger filter, say), the tags say nothing and are left off.
+  const tagOf = (entry: GalleryEntry) => {
+    const goal = entry.goals.find((g) => tStarter.has(`goals.${g}`));
+    return goal ? tStarter(`goals.${goal}`) : triggerLabel(entry.trigger);
+  };
+  const showTags = new Set(rest.map(tagOf)).size > 1;
   const railButton = (key: string, label: string, on: boolean, onClick: () => void) => (
     <button key={key} type="button" aria-pressed={on} onClick={onClick}
       className={cn("flex h-8 w-full items-center truncate rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
-        on ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
+        on ? "bg-muted font-semibold text-foreground" : "text-foreground/75 hover:bg-muted/60 hover:text-foreground")}>
       {label}
     </button>
   );
@@ -588,19 +595,19 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
         {railButton("all", tStarter("allTemplates"), filters.goal === "all" && filters.trigger === "all", () => pick({}))}
         {goals.length > 0 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tStarter("byGoal")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-foreground/65">{tStarter("byGoal")}</p>
             {goals.map((goal) => railButton(`goal:${goal}`, tStarter(`goals.${goal}`), filters.goal === `goal:${goal}`, () => pick({ goal: `goal:${goal}` })))}
           </div>
         )}
         {triggers.length > 1 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tStarter("byTrigger")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-foreground/65">{tStarter("byTrigger")}</p>
             {triggers.map((type) => railButton(`trigger:${type}`, triggerLabel(type), filters.trigger === type, () => pick({ trigger: type })))}
           </div>
         )}
         {categories.length > 0 && (
           <div>
-            <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{tNew("useCases")}</p>
+            <p className="px-2.5 pb-1 text-xs font-medium text-foreground/65">{tNew("useCases")}</p>
             {categories.map((category) => railButton(`category:${category}`, t(`categories.${category}`), filters.goal === `category:${category}`, () => pick({ goal: `category:${category}` })))}
           </div>
         )}
@@ -660,7 +667,7 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="automation-gallery">
         {leading}
         {rest.map((entry) => (
-          <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} tag={triggerLabel(entry.trigger)} />
+          <GalleryCard key={entry.key} entry={entry} creating={creating} onUse={onUse} onDetails={setDetail} tag={showTags ? tagOf(entry) : undefined} />
         ))}
       </div>
       {visible.length === 0 && <NoResults />}
@@ -698,7 +705,7 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
   entry: GalleryEntry; creating: boolean; onUse: (slug: string) => void; onDetails: (template: TemplateSummary) => void;
   /** A guided setup: a few questions, then it is ready (its button says so). */
   guided?: boolean;
-  /** The start screen's Popular row: one line of description. */
+  /** The start screen's Popular row: smaller, and one quiet button style (a guided setup gets a label). */
   compact?: boolean;
   /** The gallery's Recommended row: one row, icon on the left and the button on the right. */
   wide?: boolean;
@@ -710,20 +717,27 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
   const Icon = entry.type === "quick" ? entry.card.icon : ICONS[entry.template.icon] ?? FileText;
   const template = entry.type === "template" ? entry.template : null;
   const hasDetails = !!template && !!(template.meta || template.preview?.length);
+  // The AI mark sits inline after the last word, so a name that wraps keeps it beside the text.
+  const label = (
+    <>
+      {entry.name}
+      {template?.meta?.uses_ai && <Sparkles className="ml-1 inline h-3.5 w-3.5 align-[-2px] text-primary" role="img" aria-label={tStarter("usesAi")} />}
+    </>
+  );
   const name = (
     <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-popover-foreground">
       {hasDetails ? (
         // The name opens the details; its stretched area covers the whole card.
         <button type="button" onClick={() => onDetails(template!)} aria-label={`${t("details")}: ${entry.name}`}
           className="line-clamp-2 text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
-          {entry.name}
+          {label}
         </button>
-      ) : <span className="line-clamp-2">{entry.name}</span>}
-      {template?.meta?.uses_ai && <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-label={tStarter("usesAi")} />}
+      ) : <span className="line-clamp-2">{label}</span>}
     </span>
   );
+  // On the start screen every card has the same quiet button; a guided setup says so with a small label instead.
   const use = (
-    <Button size="sm" variant={guided ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
+    <Button size="sm" variant={guided && !compact ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
       className="relative z-10 shrink-0"
       onClick={() => (entry.type === "quick" ? entry.card.onUse() : onUse(entry.template.slug))}>
       {guided ? tStarter("startGuided") : t("useThis")}
@@ -760,7 +774,7 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
         </div>
         <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
         <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-          {tag ? <span className="truncate rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{tag}</span> : <span />}
+          {tag ? <span className="truncate rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground/75">{tag}</span> : <span />}
           {use}
         </div>
       </div>
@@ -770,8 +784,11 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
     <div data-gallery-card={entry.key} data-kind={entry.kind} className={cn(frame, "flex flex-col gap-1.5 p-3")}>
       {tile("mb-0.5 size-8")}
       {name}
-      <span className="line-clamp-1 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
-      <div className="mt-auto flex items-center justify-end pt-1.5">{use}</div>
+      <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
+      <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
+        {guided ? <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200">{tStarter("guidedTag")}</span> : <span />}
+        {use}
+      </div>
     </div>
   );
 }

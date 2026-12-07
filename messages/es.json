@@ -8323,7 +8323,8 @@
         "flow": "Flujo: varios pasos en un lienzo que puedes cambiar.",
         "guided": "Responde unas preguntas y queda lista, con vista previa en vivo."
       },
-      "startGuided": "Empezar"
+      "startGuided": "Empezar",
+      "guidedTag": "Guiada"
     },
     "whatsapp5": {
       "templates": {
