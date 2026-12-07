@@ -23,6 +23,7 @@ import { IgPostPicker, useInstagramAccounts } from '@/components/flows/triggers/
 import { AndroidPhone } from '@/components/instagram/android-phone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -284,43 +285,6 @@ function Section({ step, title, children }: { step?: number; title: string; chil
   );
 }
 
-/** The choices of one question, as one grouped list (rows divided by hairlines, as iOS Settings). */
-function ChoiceGroup({ label, field, children }: { label: string; field?: string; children: ReactNode }) {
-  return (
-    <div role="radiogroup" aria-label={label} data-field={field}
-      className="divide-border/60 border-border/70 bg-background divide-y overflow-hidden rounded-xl border">
-      {children}
-    </div>
-  );
-}
-
-/** One choice row: a round radio, its label and help; what it reveals opens under it while chosen. */
-function ChoiceCard({ name, value, checked, label, help, onChoose, children }: {
-  name: string; value: string; checked: boolean; label: string; help?: string; onChoose: () => void; children?: ReactNode;
-}) {
-  const id = `${useId()}-${value}`;
-  return (
-    <div className={cn('transition-colors', checked && 'bg-primary/[0.04]')}>
-      <label htmlFor={id} className="hover:bg-muted/40 flex min-h-12 cursor-pointer items-start gap-3 px-3.5 py-3 text-sm transition-colors">
-        <input id={id} type="radio" name={name} value={value} checked={checked} onChange={onChoose} className="peer sr-only" />
-        {/* The radio drawn here: a ring, filled with a white dot when chosen; the one focus ring follows the keyboard. */}
-        <span aria-hidden className={cn(
-          'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          'peer-focus-visible:outline-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2',
-          checked ? 'border-primary bg-primary' : 'border-muted-foreground/40 bg-background',
-        )}>
-          {checked && <span className="size-1.5 rounded-full bg-white" />}
-        </span>
-        <span className="min-w-0">
-          <span className="text-foreground font-medium">{label}</span>
-          {help && <span className="text-muted-foreground mt-0.5 block text-xs">{help}</span>}
-        </span>
-      </label>
-      {checked && children && <div className="px-3.5 pb-3.5">{children}</div>}
-    </div>
-  );
-}
-
 /** An on/off row; what it switches on opens below it. */
 function SwitchRow({ label, help, checked, onChange, children }: {
   label: string; help?: string; checked: boolean; onChange: (value: boolean) => void; children?: ReactNode;
@@ -411,8 +375,8 @@ function WizardFields({
   return (
     <div className="space-y-7">
       <Section step={1} title={t('whenComments')}>
-        <ChoiceGroup label={t('whenComments')} field="media_ids">
-          <ChoiceCard name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
+        <ChoiceList label={t('whenComments')} field="media_ids">
+          <ChoiceRow name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
             onChoose={() => onChoices({ postScope: 'specific' })}>
             <div className="space-y-2">
               {accounts.length > 1 && (
@@ -438,17 +402,17 @@ function WizardFields({
               )}
               {errorFor('media_ids') && <p className="text-destructive text-xs" role="alert">{errorFor('media_ids')}</p>}
             </div>
-          </ChoiceCard>
-          <ChoiceCard name="post_scope" value="any" checked={choices.postScope === 'any'} label={t('scopeAny')} help={t('scopeAnyHelp')}
+          </ChoiceRow>
+          <ChoiceRow name="post_scope" value="any" checked={choices.postScope === 'any'} label={t('scopeAny')} help={t('scopeAnyHelp')}
             onChoose={() => onChoices({ postScope: 'any' })} />
-          <ChoiceCard name="post_scope" value="next" checked={choices.postScope === 'next'} label={t('scopeNext')} help={t('scopeNextHelp')}
+          <ChoiceRow name="post_scope" value="next" checked={choices.postScope === 'next'} label={t('scopeNext')} help={t('scopeNextHelp')}
             onChoose={() => onChoices({ postScope: 'next' })} />
-        </ChoiceGroup>
+        </ChoiceList>
       </Section>
 
       <Section step={2} title={t('commentHas')}>
-        <ChoiceGroup label={t('commentHas')}>
-          <ChoiceCard name="words" value="specific" checked={choices.words === 'specific'} label={t('wordsSpecific')}
+        <ChoiceList label={t('commentHas')}>
+          <ChoiceRow name="words" value="specific" checked={choices.words === 'specific'} label={t('wordsSpecific')}
             onChoose={() => onChoices({ words: 'specific' })}>
             <div className="space-y-2">
               {field('keywords', t('keyword'), { help: t('wordsHelp') })}
@@ -462,10 +426,10 @@ function WizardFields({
                 ))}
               </div>
             </div>
-          </ChoiceCard>
-          <ChoiceCard name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
+          </ChoiceRow>
+          <ChoiceRow name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
             onChoose={() => onChoices({ words: 'any' })} />
-        </ChoiceGroup>
+        </ChoiceList>
         <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp')} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
           <div className="space-y-2" data-field="public_reply">
             {replies.map((reply, i) => (

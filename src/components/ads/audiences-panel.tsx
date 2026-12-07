@@ -23,6 +23,7 @@ import { fetchSegments, type SegmentSummary } from '@/lib/audience/client';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AudienceDto } from '@/lib/meta-ads/audiences';
+import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import { formatNumber } from './ads-shared';
 
 const POLL_MS = 5_000;
@@ -260,15 +261,13 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
         </SheetHeader>
         <div className="space-y-4 px-4">
           {!lookalike && (
-            <div role="radiogroup" aria-label={t('source')} className="grid gap-2 sm:grid-cols-2" data-testid="audience-source">
-              {(['contacts', 'page', 'instagram', 'pixel'] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => setSource(k)}
-                  className={cn('rounded-xl border p-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    source === k ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/60')}>
-                  <span className="block font-medium text-foreground">{t(`sources.${k}.title`)}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{t(`sources.${k}.body`)}</span>
-                </button>
-              ))}
+            <div data-testid="audience-source">
+              <ChoiceList label={t('source')}>
+                {(['contacts', 'page', 'instagram', 'pixel'] as const).map((k) => (
+                  <ChoiceRow key={k} name="audience-source" value={k} checked={source === k} onChoose={() => setSource(k)}
+                    label={t(`sources.${k}.title`)} help={t(`sources.${k}.body`)} />
+                ))}
+              </ChoiceList>
             </div>
           )}
           {!lookalike && source !== 'contacts' && (

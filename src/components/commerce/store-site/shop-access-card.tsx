@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SHOP_ACCESS_MODES, type ShopAccessMode } from "@/lib/commerce/selling-rules";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ChoiceList, ChoiceRow } from "@/components/ui/choice-list";
 
 interface Access { mode: ShopAccessMode; passwordSet: boolean; comingSoonMessage: string | null; shopSaved: boolean }
 
@@ -70,34 +70,30 @@ export function ShopAccessCard({ canEdit }: { canEdit: boolean }) {
       </CardHeader>
       <CardContent className="space-y-4">
         {!access.shopSaved && <p className="text-sm text-muted-foreground">{t("needsShop")}</p>}
-        <RadioGroup aria-label={t("title")} className="gap-3" value={mode} disabled={!canEdit || !access.shopSaved}
-          onValueChange={(v) => setMode(v as typeof mode)}>
+        {/* One grouped list; the password or the coming-soon message opens inside its own row. */}
+        <ChoiceList label={t("title")}>
           {SHOP_ACCESS_MODES.map((m) => (
-            <label key={m} className="flex min-h-11 items-start gap-2 text-sm sm:min-h-0">
-              <RadioGroupItem value={m} className="mt-0.5" />
-              <span>
-                <span className="block font-medium text-foreground">{t(`modes.${m}`)}</span>
-                <span className="block text-xs text-muted-foreground">{t(`modeHints.${m}`)}</span>
-              </span>
-            </label>
+            <ChoiceRow key={m} name="shop-access" value={m} checked={mode === m} label={t(`modes.${m}`)} help={t(`modeHints.${m}`)}
+              disabled={!canEdit || !access.shopSaved} onChoose={() => setMode(m)}>
+              {m === "password" && (
+                <div className="space-y-1.5 sm:max-w-sm">
+                  <Label htmlFor="shop-access-password">{access.passwordSet ? t("newPassword") : t("password")}</Label>
+                  <Input id="shop-access-password" type="password" autoComplete="new-password" maxLength={72} disabled={!canEdit}
+                    value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <p className="text-xs text-muted-foreground">{access.passwordSet ? t("passwordKept") : t("passwordHint")}</p>
+                  {!passwordOk && <p className="text-xs text-destructive" role="alert">{t("passwordLength")}</p>}
+                </div>
+              )}
+              {m === "coming_soon" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="shop-access-message">{t("message")}</Label>
+                  <Textarea id="shop-access-message" rows={3} maxLength={500} disabled={!canEdit} value={message} onChange={(e) => setMessage(e.target.value)} />
+                  <p className="text-xs text-muted-foreground">{t("messageHint")}</p>
+                </div>
+              )}
+            </ChoiceRow>
           ))}
-        </RadioGroup>
-        {mode === "password" && (
-          <div className="space-y-1.5 sm:max-w-sm">
-            <Label htmlFor="shop-access-password">{access.passwordSet ? t("newPassword") : t("password")}</Label>
-            <Input id="shop-access-password" type="password" autoComplete="new-password" maxLength={72} disabled={!canEdit}
-              value={password} onChange={(e) => setPassword(e.target.value)} />
-            <p className="text-xs text-muted-foreground">{access.passwordSet ? t("passwordKept") : t("passwordHint")}</p>
-            {!passwordOk && <p className="text-xs text-destructive" role="alert">{t("passwordLength")}</p>}
-          </div>
-        )}
-        {mode === "coming_soon" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-access-message">{t("message")}</Label>
-            <Textarea id="shop-access-message" rows={3} maxLength={500} disabled={!canEdit} value={message} onChange={(e) => setMessage(e.target.value)} />
-            <p className="text-xs text-muted-foreground">{t("messageHint")}</p>
-          </div>
-        )}
+        </ChoiceList>
         <p className="text-xs text-muted-foreground">{t("previewNote")}</p>
         {canEdit && (
           <Button type="button" onClick={save} disabled={busy || !access.shopSaved || !passwordOk || needsPassword}>
