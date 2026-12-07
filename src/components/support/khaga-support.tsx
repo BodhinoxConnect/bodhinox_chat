@@ -11,14 +11,15 @@
 // The header then shows the ticket (CS-0042 · In queue / Assigned / Waiting on you / Resolved), the
 // team's status lines appear in the thread, and a solved ticket asks for a rating.
 // The panel polls while it is open (no realtime channel); the Support row's badge shows unseen replies.
+// A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
 // masked screenshot (screenshot.ts) the member sees before saving. Notes are saved on the server as
 // the member's private drafts (plan §8) until a message takes them. A note names its element only
 // by { tag, role, safe label } (annotation-meta.ts), never by customer content.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
   ArrowLeft, BookOpen, Check, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, ThumbsDown, ThumbsUp,
@@ -30,7 +31,7 @@ import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
 import { SUPPORT_LIMITS, SUPPORT_TOPICS, type SupportTopic } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
-import { setSupport, useSupport } from "./support-store";
+import { openSupportThread, setSupport, useSupport } from "./support-store";
 import { buildReport, describeElement, findElement, notePath, rectOf, selectorFor, viewportNow } from "./annotation-meta";
 import { captureElement, type Screenshot } from "./screenshot";
 import {
@@ -133,7 +134,7 @@ export function KhagaSupport() {
   const t = useTranslations("KhagaSupport");
   const pathname = usePathname();
   const { user } = useAuth();
-  const { open, enabled } = useSupport();
+  const { open, enabled, thread } = useSupport();
   const { notes, add: addNote, remove: removeNotes } = useNotes(enabled === true);
   const setOpen = useCallback((value: boolean) => setSupport({ open: value }), []);
   const [annotating, setAnnotating] = useState(false);
@@ -181,6 +182,13 @@ export function KhagaSupport() {
       : null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
+  // A notification asked for one conversation: after the open effect above put the panel on Home.
+  useEffect(() => {
+    if (!open || !thread) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the conversation the notification names
+    setView({ kind: "thread", id: thread });
+    setSupport({ thread: null });
+  }, [open, thread]);
   useEffect(() => { setSupport({ annotating }); }, [annotating]);
   useEffect(() => () => setSupport({ open: false, annotating: false }), []);
 
@@ -199,12 +207,13 @@ export function KhagaSupport() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  if (enabled !== true) return null;
+  if (enabled !== true) return <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>;
   const startAnnotating = () => { setOpen(false); setAnnotating(true); };
   const savedNotes = notes.filter((n) => !n.pending);
 
   return (
     <>
+      <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>
       {open && (
         <div
           ref={panelRef}
@@ -282,6 +291,28 @@ export function KhagaSupport() {
       )}
     </>
   );
+}
+
+const SUPPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A support_update notification links to ?support=<conversation id> on the current page: open the panel
+ * on that conversation (once Khaga Support is known to be on), then drop the parameter from the URL.
+ */
+export function SupportLinkOpener({ enabled }: { enabled: boolean | null }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const id = params.get("support");
+  useEffect(() => {
+    if (id === null || enabled === null) return;
+    if (enabled && SUPPORT_ID.test(id)) openSupportThread(id.toLowerCase());
+    const rest = new URLSearchParams(params.toString());
+    rest.delete("support");
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [id, enabled, params, pathname, router]);
+  return null;
 }
 
 function CloseButton({ onClose, light = false }: { onClose: () => void; light?: boolean }) {
