@@ -101,12 +101,16 @@ export async function captureElement(target: Element): Promise<Screenshot | null
     const { domToCanvas } = await import("modern-screenshot");
     const root = document.body;
     const origin = root.getBoundingClientRect();
+    const backgroundColor = [root, document.documentElement].map((e) => getComputedStyle(e).backgroundColor)
+      .find((c) => c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") ?? "#ffffff";
     const page = await domToCanvas(root, {
       scale: 1,
-      backgroundColor: getComputedStyle(document.documentElement).backgroundColor || "#ffffff",
+      backgroundColor,
       filter: (node) => keepNode(node as unknown as Node_),
       onCloneEachNode: greyClone,
       timeout: 8_000,
+      // Scrolled panes are drawn where the member sees them, so the crop matches the screen.
+      features: { restoreScrollPosition: true },
     });
     // Cut the crop out of the page, then paint every masked box on top.
     const size = fitSize(crop.width, crop.height);

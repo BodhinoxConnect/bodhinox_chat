@@ -9,6 +9,7 @@
 // by the browser itself (the route answers no-store).
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { Download, FileText, FileVideo, Image as ImageIcon, X } from "lucide-react";
 import type { SupportAnnotation } from "@/lib/support/support-input";
@@ -40,7 +41,7 @@ export function useSupportFile(id: string | null): string | null {
   return id ? url : null;
 }
 
-/** A full-size image over the page; Escape or a click closes it. */
+/** A full-size image over the page (portalled to the body, outside the panel); Escape or a click closes it. */
 export function Lightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const t = useTranslations("KhagaSupport");
   useEffect(() => {
@@ -53,7 +54,7 @@ export function Lightbox({ src, alt, onClose }: { src: string; alt: string; onCl
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
-  return (
+  return createPortal(
     <div data-khaga-support="" role="dialog" aria-modal="true" aria-label={alt} onClick={onClose}
       className="animate-in fade-in-0 fixed inset-0 z-[100] grid place-items-center bg-black/75 p-6 backdrop-blur-sm duration-150 motion-reduce:animate-none">
       {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the member's own screenshot */}
@@ -62,7 +63,8 @@ export function Lightbox({ src, alt, onClose }: { src: string; alt: string; onCl
         className={cn("absolute top-4 right-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25", FOCUS)}>
         <X className="size-5" />
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
