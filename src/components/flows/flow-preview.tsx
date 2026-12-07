@@ -117,7 +117,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
       // The phone keeps its size; a short window scrolls this column instead.
       className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
         // Clear of the canvas's "+ Add step" (31–75px from the right, panel margin included), with a 25px gap.
-        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:bg-transparent'
+        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:bg-transparent sm:pl-14'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
       aria-label={t('title')}
       data-preview-channel={phone}
@@ -125,13 +125,22 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
       {/* The preview's own small bar above the phone, in the app's look: its name, Restart and Close. */}
       <div className="flex w-[304px] max-w-full shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card/95 py-1 pr-1 pl-3.5 shadow-sm backdrop-blur">
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{t('title')}</span>
-        <button type="button" onClick={restart} title={t('restart')} className={PREVIEW_TOOL}>
+        {/* On the canvas, Restart sits left of the phone instead (below). */}
+        <button type="button" onClick={restart} title={t('restart')} className={cn(PREVIEW_TOOL, floating && 'sm:hidden')}>
           <RotateCcw className="size-3.5" aria-hidden />{t('restart')}
         </button>
         <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} className={cn(PREVIEW_TOOL, 'w-8 justify-center px-0')}>
           <X className="size-4" aria-hidden />
         </button>
       </div>
+      <div className="relative">
+      {floating && (
+        // Restart beside the phone, at its top-left edge, on the canvas.
+        <button type="button" onClick={restart} aria-label={t('restart')} title={t('restart')}
+          className="absolute top-3 -left-14 hidden size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:inline-flex">
+          <RotateCcw className="size-4" aria-hidden />
+        </button>
+      )}
       <PhoneFrame
         channel={phone}
         title={account?.name || t('phoneBusiness')}
@@ -157,6 +166,7 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
         {run.ended && run.messages.length > 0 && <p className={cn('pt-2 text-center text-[11px]', skin.muted)}>{t('ended')}</p>}
         <div ref={endRef} />
       </PhoneFrame>
+      </div>
     </aside>
   );
 }

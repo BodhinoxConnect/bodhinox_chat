@@ -230,7 +230,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 }
 /* Preview open with a step panel: the phone moves left of the panel and the "+ Add step" button (never off the left edge on a narrow screen). */
 @media (min-width: 640px) {
-  .flow-studio:has([data-testid="step-panel"], [data-testid="trigger-panel"]) aside[data-preview-channel] { right: min(476px, calc(100% - 330px)); }
+  .flow-studio:has([data-testid="step-panel"], [data-testid="trigger-panel"]) aside[data-preview-channel] { right: min(476px, calc(100% - 386px)); }
 }
 
 /* Keyboard focus on a step card: the same accent edge as a selected card, plus a soft ring (Tab moves card to card). */
