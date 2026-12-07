@@ -19867,10 +19867,10 @@
     },
     "dialog": {
       "scratch": "Start from scratch",
-      "scratchHint": "Name it and build it your way.",
+      "scratchHint": "An empty flow, rule or sequence.",
       "scratchTitle": "Start from scratch",
       "scratchDesc": "Name it and choose where it runs.",
-      "backToTemplates": "Templates",
+      "backToTemplates": "Back",
       "name": "Name",
       "nameRequired": "Give it a name.",
       "channel": "Channel",
@@ -19883,7 +19883,16 @@
       "create": "Create",
       "aiBannerTitle": "Save time with AI",
       "aiBannerHint": "Describe what you want and AI drafts the flow. It stays a draft until you set it live.",
-      "aiBannerAction": "Start with AI"
+      "aiBannerAction": "Start with AI",
+      "startTitle": "How do you want to start?",
+      "describeIt": "Describe it",
+      "describeItHint": "AI drafts the flow for you.",
+      "guidedSetup": "Guided setup",
+      "guidedSetupHint": "Answer a few questions, then it is ready.",
+      "useTemplate": "Use a template",
+      "useTemplateHint": "Ready-made flows you can edit.",
+      "popular": "Popular",
+      "seeAll": "See all"
     },
     "clearKind": "Clear filter: {kind}",
     "statusColumn": "Status",
@@ -19922,7 +19931,8 @@
       "anyGoal": "Any goal",
       "goals": "Goals",
       "useCases": "Use cases",
-      "triggerFilter": "Trigger"
+      "triggerFilter": "Trigger",
+      "back": "Back"
     },
     "pages": {
       "flow": {

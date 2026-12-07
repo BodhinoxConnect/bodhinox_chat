@@ -19867,10 +19867,10 @@
     },
     "dialog": {
       "scratch": "Começar do zero",
-      "scratchHint": "Dê um nome e monte do seu jeito.",
+      "scratchHint": "Um fluxo, regra ou sequência vazios.",
       "scratchTitle": "Começar do zero",
       "scratchDesc": "Dê um nome e escolha onde ela roda.",
-      "backToTemplates": "Modelos",
+      "backToTemplates": "Voltar",
       "name": "Nome",
       "nameRequired": "Dê um nome.",
       "channel": "Canal",
@@ -19883,7 +19883,16 @@
       "create": "Criar",
       "aiBannerTitle": "Economize tempo com IA",
       "aiBannerHint": "Descreva o que você quer e a IA cria o fluxo. Ele fica como rascunho até você ativá-lo.",
-      "aiBannerAction": "Começar com IA"
+      "aiBannerAction": "Começar com IA",
+      "startTitle": "Como você quer começar?",
+      "describeIt": "Descreva",
+      "describeItHint": "A IA cria o rascunho do fluxo.",
+      "guidedSetup": "Configuração guiada",
+      "guidedSetupHint": "Responda algumas perguntas e pronto.",
+      "useTemplate": "Usar um modelo",
+      "useTemplateHint": "Fluxos prontos que você pode editar.",
+      "popular": "Populares",
+      "seeAll": "Ver todos"
     },
     "clearKind": "Limpar filtro: {kind}",
     "statusColumn": "Status",
@@ -19922,7 +19931,8 @@
       "anyGoal": "Qualquer objetivo",
       "goals": "Objetivos",
       "useCases": "Casos de uso",
-      "triggerFilter": "Gatilho"
+      "triggerFilter": "Gatilho",
+      "back": "Voltar"
     },
     "pages": {
       "flow": {

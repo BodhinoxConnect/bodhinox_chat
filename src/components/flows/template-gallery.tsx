@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
+  ArrowLeft,
   ChevronLeft,
   AtSign,
   BellRing,
@@ -522,12 +523,19 @@ export function entryMatches(entry: GalleryEntry, filters: GalleryFilters): bool
  * always comes first in the grid. On a phone the rail folds into two dropdowns. A template with
  * gallery details opens its detail view (story and phone preview) before it is used.
  */
-export function AutomationGallery({ templates, quick, creating, onUse, leading, featured = [], onDetailChange }: {
+export function AutomationGallery({ templates, quick, creating, onUse, leading, featured = [], onDetailChange, onBack, initialQuery = "", initialDetail = null }: {
   templates: TemplateSummary[];
   quick: QuickCard[];
   creating: boolean;
   onUse: (slug: string) => void;
-  leading: ReactNode;
+  /** A card shown first in the grid (the old "Start from scratch" card); the start screen has its own now. */
+  leading?: ReactNode;
+  /** A Back link above the search, to the New automation start screen. */
+  onBack?: () => void;
+  /** The search typed on the start screen, carried over. */
+  initialQuery?: string;
+  /** A template picked on the start screen: open straight on its details. */
+  initialDetail?: TemplateSummary | null;
   /** Guided setups shown first under Recommended (Instagram's step-by-step setups). */
   featured?: QuickCard[];
   /** The detail view opened (true) or closed: the dialog hides its own extras meanwhile. */
@@ -539,14 +547,16 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
   const tRow = useTranslations("Flows.listRow");
   const tRules = useTranslations("Automations.builder.triggers");
   const searchId = useId();
-  const [filters, setFilters] = useState<GalleryFilters>({ goal: "all", trigger: "all", query: "" });
-  const [detail, setDetailState] = useState<TemplateSummary | null>(null);
+  const [filters, setFilters] = useState<GalleryFilters>({ goal: "all", trigger: "all", query: initialQuery });
+  const [detail, setDetailState] = useState<TemplateSummary | null>(initialDetail);
   const setDetail = (next: TemplateSummary | null) => { setDetailState(next); onDetailChange?.(next !== null); };
   const entries = useMemo(() => galleryEntries(templates, quick), [templates, quick]);
   const visible = useMemo(() => entries.filter((entry) => entryMatches(entry, filters)), [entries, filters]);
 
   if (detail) {
-    return <TemplateDetail template={detail} creating={creating} onBack={() => setDetail(null)} onUse={() => onUse(detail.slug)} />;
+    // Opened from the start screen: Back returns there, not to the full list.
+    const back = initialDetail && detail === initialDetail && onBack ? onBack : () => setDetail(null);
+    return <TemplateDetail template={detail} creating={creating} onBack={back} onUse={() => onUse(detail.slug)} />;
   }
 
   const goals = GOALS.filter((goal) => entries.some((entry) => entry.goals.includes(goal)));
@@ -598,10 +608,16 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
 
     <div className="slim-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-1 pb-1">
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-popover px-1 pb-1">
+        {onBack && (
+          <button type="button" onClick={onBack}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{tNew("back")}
+          </button>
+        )}
         <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor={searchId} className="sr-only">{t("searchLabel")}</label>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id={searchId} type="search" value={filters.query} onChange={(e) => set({ query: e.target.value })}
+          <Input id={searchId} type="search" value={filters.query} autoFocus={!!initialQuery} onChange={(e) => set({ query: e.target.value })}
             placeholder={t("searchPlaceholder")} className="h-9 rounded-xl border-transparent bg-muted pl-9 shadow-none" />
         </div>
         {goals.length + categories.length > 0 && (
@@ -650,41 +666,62 @@ export function AutomationGallery({ templates, quick, creating, onUse, leading, 
   );
 }
 
-function GalleryCard({ entry, creating, onUse, onDetails, guided = false }: {
+/** The start screen's Popular row: the guided setups first, then the recommended starters and the rest, `limit` cards. */
+export function PopularTemplates({ templates, quick, featured = [], creating, onUse, onDetails, limit = 4 }: {
+  templates: TemplateSummary[]; quick: QuickCard[]; featured?: QuickCard[]; creating: boolean;
+  onUse: (slug: string) => void; onDetails: (template: TemplateSummary) => void; limit?: number;
+}) {
+  const entries = useMemo(() => galleryEntries(templates, quick), [templates, quick]);
+  const picks: Array<{ entry: GalleryEntry; guided: boolean }> = [
+    ...featured.map((card) => ({ guided: true, entry: { type: "quick" as const, key: `featured:${card.id}`, name: card.name, description: card.description, kind: "quick" as const, trigger: card.trigger, goals: card.goals, category: null, card } })),
+    ...entries.map((entry) => ({ entry, guided: false })),
+  ].slice(0, limit);
+  return (
+    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4" data-testid="gallery-popular">
+      {picks.map(({ entry, guided }, i) => (
+        <div key={entry.key} className="flex animate-in fade-in-0 slide-in-from-bottom-1 fill-mode-both duration-300 motion-reduce:animate-none" style={{ animationDelay: `${120 + i * 40}ms` }}>
+          <div className="flex w-full"><GalleryCard entry={entry} guided={guided} compact creating={creating} onUse={onUse} onDetails={onDetails} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One template card: its icon, name and one or two lines, and Use this. When the template has
+ * details (story, phone preview), a click anywhere else on the card opens them.
+ */
+export function GalleryCard({ entry, creating, onUse, onDetails, guided = false, compact = false }: {
   entry: GalleryEntry; creating: boolean; onUse: (slug: string) => void; onDetails: (template: TemplateSummary) => void;
-  /** A guided setup: a few questions, then it is ready (labelled so). */
+  /** A guided setup: a few questions, then it is ready (its button says so). */
   guided?: boolean;
+  /** The start screen's Popular row: one line of description. */
+  compact?: boolean;
 }) {
   const t = useTranslations("Flows.gallery");
   const tStarter = useTranslations("StarterFlows.instagram5");
   const Icon = entry.type === "quick" ? entry.card.icon : ICONS[entry.template.icon] ?? FileText;
-  const KindIcon = entry.kind === "quick" ? Zap : Workflow;
   const template = entry.type === "template" ? entry.template : null;
+  const hasDetails = !!template && !!(template.meta || template.preview?.length);
   return (
     <div data-gallery-card={entry.key} data-kind={entry.kind}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-left transition-colors duration-150 hover:border-primary">
-      <div className="flex items-start justify-between gap-2">
-        <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
-          <Icon className="h-4 w-4" />
-        </span>
-        <span title={guided ? tStarter("kindHints.guided") : tStarter(`kindHints.${entry.kind}`)} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-          guided ? "bg-emerald-500/14 text-emerald-700 dark:text-emerald-300"
-            : entry.kind === "quick" ? "bg-amber-500/14 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary")}>
-          <KindIcon className="h-3 w-3" aria-hidden />
-          {guided ? tStarter("kinds.guided") : tStarter(`kinds.${entry.kind}`)}
-        </span>
-      </div>
+      className={cn("group/gcard relative flex flex-col gap-1.5 rounded-2xl border border-border bg-card text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.35)] motion-reduce:hover:translate-y-0",
+        compact ? "p-3" : "p-3.5")}>
+      <span className={cn("inline-flex shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary", compact ? "mb-0.5 size-8" : "mb-1 size-[34px]")}>
+        <Icon className="h-4 w-4" />
+      </span>
       <span className="flex items-center gap-1.5 text-sm font-semibold text-popover-foreground">
-        <span className="line-clamp-2">{entry.name}</span>
+        {hasDetails ? (
+          // The name opens the details; its stretched area covers the whole card.
+          <button type="button" onClick={() => onDetails(template!)} aria-label={`${t("details")}: ${entry.name}`}
+            className="line-clamp-2 text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
+            {entry.name}
+          </button>
+        ) : <span className="line-clamp-2">{entry.name}</span>}
         {template?.meta?.uses_ai && <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" aria-label={tStarter("usesAi")} />}
       </span>
-      <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-        {template?.meta || template?.preview?.length ? (
-          <Button size="sm" variant="ghost" className="-ml-2" onClick={() => onDetails(template)} aria-label={`${t("details")}: ${entry.name}`}>
-            {t("details")}
-          </Button>
-        ) : <span />}
+      <span className={cn("text-xs leading-relaxed text-muted-foreground", compact ? "line-clamp-1" : "line-clamp-2")}>{entry.description}</span>
+      <div className="relative z-10 mt-auto flex items-center justify-end pt-1.5">
         <Button size="sm" variant={guided ? "default" : "outline"} disabled={creating} aria-label={`${t("useThis")}: ${entry.name}`}
           onClick={() => (entry.type === "quick" ? entry.card.onUse() : onUse(entry.template.slug))}>
           {guided ? tStarter("startGuided") : t("useThis")}

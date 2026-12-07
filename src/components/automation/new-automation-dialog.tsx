@@ -13,12 +13,12 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Clock, Loader2, MessageCircle, PhoneCall, Plus, Sparkles, UserPlus, Users, Workflow, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, LayoutGrid, Loader2, MessageCircle, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { AutomationGallery, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
+import { AutomationGallery, PopularTemplates, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
 import { AiGenerateButton, AiGoalField, useAiGenerate } from '@/components/flows/ai-generate-dialog';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
@@ -114,7 +114,7 @@ export function NewAutomationDialog({
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
       <DialogContent className={cn('bg-popover text-popover-foreground', onlyKind
         ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
-        : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl')}>
+        : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl has-[[data-start-screen]]:h-auto has-[[data-start-screen]]:max-h-[calc(100dvh-2rem)]')}>
         {open && (
           <DialogBody key={initialChannel} onlyKind={onlyKind} preferLastChannel={preferLastChannel} channels={offered.length ? offered : channels}
             initialChannel={offered.includes(initialChannel) ? initialChannel : (offered[0] ?? initialChannel)} templates={templates} creating={creating}
@@ -154,9 +154,15 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const setChannel = (next: Channel) => { setChannelState(next); rememberChannel(next); };
   const [mode, setMode] = useState<'gallery' | 'scratch' | 'ai'>(onlyKind ? 'scratch' : 'gallery');
   const [inDetail, setInDetail] = useState(false);
+  // The start screen ("How do you want to start?") or the full template gallery, with what was picked on the start screen.
+  const [screen, setScreen] = useState<'home' | 'templates'>('home');
+  const [startQuery, setStartQuery] = useState('');
+  const [startDetail, setStartDetail] = useState<TemplateSummary | null>(null);
+  const openTemplates = (query = '', detail: TemplateSummary | null = null) => { setStartQuery(query); setStartDetail(detail); setScreen('templates'); };
   const ai = useAiGenerate(onAiCreated);
   useEffect(() => { onBusyChange(ai.busy); }, [ai.busy, onBusyChange]);
   const tAi = useTranslations('AiFlowGenerator');
+  const tGallery = useTranslations('Flows.gallery');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
   const sequenceAllowed = channel === 'whatsapp' || (sequencesOn && channel === 'instagram');
@@ -256,47 +262,85 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     );
   }
 
+  if (screen === 'templates') {
+    // The full gallery: categories, search and every template, with Back to the start screen.
+    return (
+      <>
+        <DialogHeader className={cn(inDetail && 'sr-only')}>
+          <DialogTitle>{t('useTemplate')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('useTemplateHint')}</DialogDescription>
+        </DialogHeader>
+        <AutomationGallery
+          key={channel}
+          templates={flowTemplates}
+          quick={quickCards}
+          featured={guided}
+          creating={creating}
+          onUse={(slug) => onUseFlowTemplate(slug, channel)}
+          onDetailChange={setInDetail}
+          onBack={() => { setInDetail(false); setScreen('home'); }}
+          initialQuery={startQuery}
+          initialDetail={startDetail}
+        />
+      </>
+    );
+  }
+
+  // The start screen: one question, three ways to start, and a short Popular row.
+  const startCards: Array<{ key: string; icon: typeof Zap; title: string; hint: string; tone: string; dashed?: boolean; onClick: () => void; data?: Record<string, string> }> = [
+    // AI drafts WhatsApp flows; on Instagram the first way in is a guided setup (a few questions, then it is ready).
+    channel === 'whatsapp'
+      ? { key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }
+      : { key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => router.push(channelPath('instagram', 'quickAutomations')) },
+    { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
+    { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },
+  ];
   return (
     <>
-      <DialogHeader className={cn(inDetail && 'sr-only')}>
-        <DialogTitle>{tList('createTitle')}</DialogTitle>
-        <DialogDescription className="text-muted-foreground">{tList('createDesc')}</DialogDescription>
-      </DialogHeader>
-      {!inDetail && channelTabs('create-channel')}
-      {/* ManyChat's "Save time with AI": the AI builder makes WhatsApp flows, so it is offered on WhatsApp. */}
-      {channel === 'whatsapp' && !inDetail && (
-        <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-primary/5 to-transparent p-3 sm:p-4" data-ai-banner>
-          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 sm:inline-flex dark:text-violet-300" aria-hidden>
-            <Sparkles className="size-5" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm font-semibold text-foreground">{t('aiBannerTitle')}</span>
-            <span className="hidden text-[13px] text-muted-foreground sm:block">{t('aiBannerHint')}</span>
-          </span>
-          <Button type="button" onClick={() => setMode('ai')} disabled={creating} className="shrink-0">
-            <Sparkles className="size-4" aria-hidden />{t('aiBannerAction')}
-          </Button>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:pr-8">
+        <DialogHeader className="min-w-0 flex-1 basis-56">
+          <DialogTitle>{tList('createTitle')}</DialogTitle>
+          <DialogDescription className="text-muted-foreground">{t('startTitle')}</DialogDescription>
+        </DialogHeader>
+        {channelTabs('create-channel')}
+      </div>
+      <div data-start-screen className="slim-scroll -mx-1 min-h-0 flex-1 space-y-6 overflow-y-auto px-1 pb-1" key={channel}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {startCards.map((card, i) => (
+            <button key={card.key} type="button" disabled={creating} onClick={card.onClick} {...card.data}
+              style={{ animationDelay: `${i * 40}ms` }}
+              className={cn('group/start flex min-w-0 animate-in items-center gap-3 rounded-2xl border bg-card p-3 text-left sm:flex-col sm:items-start sm:gap-1 sm:p-4 fill-mode-both fade-in-0 slide-in-from-bottom-1 duration-300 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-[0_12px_28px_-16px_rgb(15_23_42/0.4)] active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 motion-reduce:animate-none motion-reduce:hover:translate-y-0',
+                card.dashed ? 'border-dashed border-border' : 'border-border')}>
+              <span className={cn('inline-flex size-10 shrink-0 items-center sm:mb-2 justify-center rounded-xl transition-transform duration-200 group-hover/start:scale-105 motion-reduce:group-hover/start:scale-100', card.tone)} aria-hidden>
+                <card.icon className="size-5" />
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-semibold text-foreground">{card.title}</span>
+                <span className="text-[13px] leading-snug text-muted-foreground">{card.hint}</span>
+              </span>
+            </button>
+          ))}
         </div>
-      )}
-      <AutomationGallery
-        key={channel}
-        templates={flowTemplates}
-        quick={quickCards}
-        featured={guided}
-        creating={creating}
-        onUse={(slug) => onUseFlowTemplate(slug, channel)}
-        onDetailChange={setInDetail}
-        leading={(
-          <button type="button" disabled={creating} onClick={() => setMode('scratch')}
-            className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-dashed border-border bg-card p-3.5 text-left transition-[border-color,background-color,transform] duration-150 hover:border-primary hover:bg-muted/50 active:scale-[.985] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-            <span className="mb-1 inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-              <Plus className="h-4 w-4" />
-            </span>
-            <span className="text-sm font-semibold text-foreground">{t('scratch')}</span>
-            <span className="text-[13px] text-muted-foreground">{t('scratchHint')}</span>
-          </button>
-        )}
-      />
+        <section aria-label={t('popular')} className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="flex-1 text-[13px] font-semibold text-foreground">{t('popular')}</h3>
+            <div className="relative w-full min-[420px]:w-72">
+              <label htmlFor="new-automation-search" className="sr-only">{tGallery('searchLabel')}</label>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              {/* Typing here opens the full gallery with the search already in it. */}
+              <Input id="new-automation-search" type="search" value="" placeholder={tGallery('searchPlaceholder')}
+                onChange={(e) => { if (e.target.value) openTemplates(e.target.value); }}
+                className="h-8 rounded-xl border-transparent bg-muted pl-9 text-[13px] shadow-none" />
+            </div>
+            <button type="button" onClick={() => openTemplates()}
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
+              {t('seeAll')}<ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+          <PopularTemplates templates={flowTemplates} quick={quickCards} featured={guided} creating={creating}
+            onUse={(slug) => onUseFlowTemplate(slug, channel)} onDetails={(template) => openTemplates('', template)} />
+        </section>
+      </div>
     </>
   );
 }

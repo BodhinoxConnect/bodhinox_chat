@@ -19867,10 +19867,10 @@
     },
     "dialog": {
       "scratch": "Empezar desde cero",
-      "scratchHint": "Ponle nombre y créala a tu manera.",
+      "scratchHint": "Un flujo, regla o secuencia vacíos.",
       "scratchTitle": "Empezar desde cero",
       "scratchDesc": "Ponle nombre y elige dónde se ejecuta.",
-      "backToTemplates": "Plantillas",
+      "backToTemplates": "Atrás",
       "name": "Nombre",
       "nameRequired": "Ponle un nombre.",
       "channel": "Canal",
@@ -19883,7 +19883,16 @@
       "create": "Crear",
       "aiBannerTitle": "Ahorra tiempo con IA",
       "aiBannerHint": "Describe lo que quieres y la IA crea el flujo. Queda como borrador hasta que lo actives.",
-      "aiBannerAction": "Empezar con IA"
+      "aiBannerAction": "Empezar con IA",
+      "startTitle": "¿Cómo quieres empezar?",
+      "describeIt": "Descríbela",
+      "describeItHint": "La IA crea el borrador del flujo.",
+      "guidedSetup": "Configuración guiada",
+      "guidedSetupHint": "Responde unas preguntas y queda lista.",
+      "useTemplate": "Usar una plantilla",
+      "useTemplateHint": "Flujos listos que puedes editar.",
+      "popular": "Populares",
+      "seeAll": "Ver todas"
     },
     "clearKind": "Quitar filtro: {kind}",
     "statusColumn": "Estado",
@@ -19922,7 +19931,8 @@
       "anyGoal": "Cualquier objetivo",
       "goals": "Objetivos",
       "useCases": "Casos de uso",
-      "triggerFilter": "Disparador"
+      "triggerFilter": "Disparador",
+      "back": "Atrás"
     },
     "pages": {
       "flow": {
