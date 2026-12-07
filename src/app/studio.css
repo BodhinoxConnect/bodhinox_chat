@@ -308,10 +308,10 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
    shrinks back into him first. Reduced motion: no spring, no stagger. */
 .khaga-orb-fly .khaga-orb { animation: none; }
 .khaga-orb-fly { will-change: transform, opacity; }
-/* In the corner: no light sweeping across his face, just his eyes (the lean, tilt, look, eyes and spin
-   come from khaga-reactions.ts). */
+/* In the corner: no light sweeping across his face and no warm glow behind him, just Khaga and his eyes
+   (the lean, tilt, look, eyes and spin come from khaga-reactions.ts). */
 .khaga-orb-fly .khaga-orb { will-change: transform; transform-style: preserve-3d; }
-.khaga-orb-fly .khaga-sun-sweep { display: none; }
+.khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow { display: none; }
 @media (min-width: 1024px) {
   .khaga-panel-pop, .khaga-panel-leave { transform-origin: calc(100% - 32px) calc(100% + 44px); }
   .khaga-panel-pop {
