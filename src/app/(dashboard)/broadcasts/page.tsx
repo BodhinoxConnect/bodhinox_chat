@@ -202,7 +202,7 @@ export default function BroadcastsPage() {
 
   // Each row shows its own real sent progress; there is no page-wide bar.
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.broadcasts" className="space-y-6">
       <PageHeader
         className="mb-0"
         title={tSection('broadcasts')}
@@ -230,7 +230,7 @@ export default function BroadcastsPage() {
       <ApiCampaignDialog open={apiOpen} onOpenChange={setApiOpen} onCreated={(id) => router.push(`/broadcasts/${id}`)} />
 
       {/* Status filter (segmented, plus a menu for the end states) + name search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div data-support-area="campaigns.broadcasts.filters" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           <SegmentedControl
             // Six tabs can be wider than a tablet row: shrink and scroll instead of pushing the search off-screen.
@@ -297,7 +297,7 @@ export default function BroadcastsPage() {
         />
       ) : (
         <GroupedList>
-        <ul className="@container" aria-label={t('title')}>
+        <ul data-support-area="campaigns.broadcasts.list" className="@container" aria-label={t('title')}>
           {broadcasts.map((broadcast) => {
             const status = getBroadcastStatus(broadcast.status);
             const started = broadcastStarted(broadcast.status);

@@ -137,7 +137,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
   const day = (value: string) => format.dateTime(new Date(`${value}T00:00:00`), { dateStyle: "medium" });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.reports.files">
       <Card>
         <CardHeader>
           <CardTitle className="text-foreground">{t("title")}</CardTitle>

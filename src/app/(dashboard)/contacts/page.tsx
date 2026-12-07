@@ -869,7 +869,7 @@ function ContactsPeople() {
   const exportQuery = segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-5" data-support-area="contacts.page">
       <ContactsHeader
         primaryAction={
           <>
@@ -902,7 +902,7 @@ function ContactsPeople() {
 
       {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
           The filters in use show underneath as chips, each removable on its own. */}
-      <div className="space-y-2">
+      <div className="space-y-2" data-support-area="contacts.toolbar">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1023,7 +1023,7 @@ function ContactsPeople() {
 
         {/* The filters from the Filters menu that are in use, each removable on its own. */}
         {moreFilters > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" data-active-filters>
+          <div className="flex flex-wrap items-center gap-1.5" data-active-filters data-support-area="contacts.toolbar.active-filters">
             {ownerFilter && (
               <FilterChip
                 label={`${tr('filters.owner')}: ${ownerName(ownerFilter)}`}
@@ -1079,6 +1079,7 @@ function ContactsPeople() {
         <div
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
+          data-support-area="contacts.bulk-actions"
           className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 py-1.5 pl-2 pr-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
         >
           <Button
@@ -1234,7 +1235,7 @@ function ContactsPeople() {
       )}
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)]" data-support-area="contacts.table">
         <div className="overflow-x-auto">
         <Table className="table-fixed">
           <TableHeader>
@@ -1616,7 +1617,7 @@ function ContactsPeople() {
 
       {/* Set a custom field on the selection (checked against the field's type) */}
       <Dialog open={setFieldOpen} onOpenChange={setSetFieldOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
+        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm" data-support-area="contacts.bulk-actions.set-field">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{tb('setField')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">

@@ -76,7 +76,7 @@ function DemoContent() {
 
   const working = demo?.seed_status === 'pending' || demo?.seed_status === 'running';
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.demo">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       <NoticeMessage notice={message} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}

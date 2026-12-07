@@ -54,7 +54,7 @@ function PlatformPlansPageContent() {
   }, [load]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.plans">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => void load()} />}
       {!catalogue && !failed && <CardSkeleton count={3} lines={5} />}

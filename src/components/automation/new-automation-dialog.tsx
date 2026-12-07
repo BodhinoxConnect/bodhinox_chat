@@ -83,7 +83,7 @@ export function NewAutomationDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
-      <DialogContent className="max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-5xl">
+      <DialogContent data-support-area="automation.new" className="max-h-[90vh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-5xl">
         {open && (
           <DialogBody key={initialChannel} channels={channels} initialChannel={initialChannel} templates={templates} creating={creating}
             sequencesOn={sequencesOn} onUseFlowTemplate={onUseFlowTemplate} onCreate={onCreate} onAiCreated={onAiCreated}

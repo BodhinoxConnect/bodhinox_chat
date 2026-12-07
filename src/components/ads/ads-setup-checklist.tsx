@@ -86,7 +86,7 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
   const hint = (key: SetupStepKey) => (key === 'enable' && disabledReason ? t(`steps.enable.${disabledReason}`) : t(`steps.${key}.hint`));
 
   return (
-    <section className="rounded-group border border-separator bg-grouped-surface" aria-labelledby="ads-setup-title" data-testid="ads-setup">
+    <section data-support-area="ads.setup" className="rounded-group border border-separator bg-grouped-surface" aria-labelledby="ads-setup-title" data-testid="ads-setup">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
         <div className="min-w-0">
           <h2 id="ads-setup-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>

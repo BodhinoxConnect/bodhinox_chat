@@ -77,7 +77,7 @@ export function ProductsView() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-support-area="commerce.products">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
 
       <CatalogManager canManage={canManage} onChanged={setCatalogs} />

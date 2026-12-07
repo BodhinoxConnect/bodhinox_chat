@@ -80,7 +80,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
 
   const shown = events ? (showAll ? events : events.slice(0, COLLAPSED)) : [];
   return (
-    <details className={className} aria-labelledby={`handling-${conversationId}`}>
+    <details className={className} aria-labelledby={`handling-${conversationId}`} data-support-area="inbox.contact-sidebar.handling-history">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={History} tone="slate" />
         <h3 id={`handling-${conversationId}`}>{t("title")}</h3>

@@ -199,7 +199,7 @@ export function PipelineSettings({
   return (
     <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="md" className="gap-0 bg-popover border-border p-0">
+      <SheetContent side="right" size="md" className="gap-0 bg-popover border-border p-0" data-support-area="sales.pipelines.settings">
         <SheetHeader className="border-b border-border/50 pr-12">
           <SheetTitle className="text-popover-foreground">{t("managePipeline")}</SheetTitle>
         </SheetHeader>

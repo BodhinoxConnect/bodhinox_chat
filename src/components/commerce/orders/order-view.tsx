@@ -396,7 +396,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   return (
     // data-support-redact: the customer and order details stay out of Khaga Support notes and screenshots.
-    <div className={cn("space-y-6", variant === "sheet" && "px-5 pb-6")} data-support-redact="">
+    <div className={cn("space-y-6", variant === "sheet" && "px-5 pb-6")} data-support-redact="" data-support-area="commerce.orders.detail">
       {back}
       {variant === "sheet" ? (
         <SheetHeader className="-mx-5 border-b border-border/60 px-5 pt-4 pb-4 pr-12">

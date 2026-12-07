@@ -138,7 +138,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.template" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
         {canCreate && templates.length > 0 && (

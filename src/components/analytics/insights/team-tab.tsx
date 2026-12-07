@@ -111,7 +111,7 @@ export function TeamTab() {
     members.map((m) => [name(m), role(m.role), m.handled, m.msgs, m.resolved, m.frtMedian ?? '', t(`presence.${m.presence}`)]));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.team">
       <StatRow stats={stats} loading={team.loading} />
       <Grid>
         <InsightCard title={t('resolvedTitle')} sub={t('resolvedSub')}>

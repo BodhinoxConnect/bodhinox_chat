@@ -321,7 +321,7 @@ export function MembersTab() {
   }
 
   return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
+    <section className="animate-in fade-in-50 space-y-6 duration-200" data-support-area="settings.team.members">
       <SettingsPanelHead
         title={t('title')}
         description={t('description')}

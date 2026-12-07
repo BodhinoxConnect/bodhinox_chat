@@ -95,7 +95,7 @@ function CreateWorkspaceDialogBody({ onOpenChange }: { onOpenChange: (open: bool
   };
   return (
     <DialogContent className="sm:max-w-lg" data-testid="create-workspace-dialog">
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submit} className="grid gap-4" data-support-area="workspaces.create">
         <DialogHeader>
           <DialogTitle>{tw('create')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>

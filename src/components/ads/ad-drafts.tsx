@@ -80,7 +80,7 @@ export function AdDrafts({ canManage, refreshKey }: { canManage: boolean; refres
   const budget = (d: AdDraftDto) => (d.currency && isCurrencyCode(d.currency) ? formatMoney(d.dailyBudget, d.currency, { locale: 'en' }) : formatMoneyValue(d.dailyBudget / 100, null));
 
   return (
-    <section aria-labelledby="ad-drafts-title" className="rounded-xl border border-border bg-card p-4" data-testid="ad-drafts">
+    <section data-support-area="ads.campaigns.drafts" aria-labelledby="ad-drafts-title" className="rounded-xl border border-border bg-card p-4" data-testid="ad-drafts">
       <h2 id="ad-drafts-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
       <ul className="mt-3 divide-y divide-border/70">
         {drafts.map((d) => (

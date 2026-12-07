@@ -85,7 +85,7 @@ export function CollectionsPanel({ canManage }: { canManage: boolean }) {
 
   if (items === null) return <PageLoading rows={3} />;
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" data-support-area="commerce.catalogue.collections">
       <div className="flex flex-wrap items-center gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">{t("description")}</p>
         {canManage && <Button className="ml-auto" onClick={() => setEditing("new")}><Plus className="h-4 w-4" />{t("new")}</Button>}

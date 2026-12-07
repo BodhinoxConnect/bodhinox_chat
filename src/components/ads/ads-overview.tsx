@@ -103,7 +103,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   const platforms = PLATFORM_ORDER.map((key) => data.platforms.find((p) => p.platform === key)).filter((p): p is Overview['platforms'][number] => !!p);
 
   return (
-    <div className="space-y-6" data-testid="ads-overview">
+    <div data-support-area="ads.overview" className="space-y-6" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">

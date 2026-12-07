@@ -35,7 +35,7 @@ export function ChannelsSection({ active, hidden, onSelect }: {
     { id: 'instagram', label: t('instagram') },
   ] as { id: ChannelTab; label: string }[]).filter((tab) => tab.id === 'channels' || !hidden.has(tab.id));
   return (
-    <div>
+    <div data-support-area="settings.channels">
       {tabs.length > 1 && <SectionTabsBar label={t('tabs')} tabs={tabs} active={active} onSelect={onSelect} idPrefix="channels-tab" />}
       <div role="tabpanel" aria-labelledby={`channels-tab-${active}`}>
         {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} /> : <ChannelsCard key={accountId} />}

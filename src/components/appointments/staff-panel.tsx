@@ -98,7 +98,7 @@ export function StaffPanel({ config, canEdit, onChanged }: { config: Appointment
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="appointments.team.staff" className="space-y-6">
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold tracking-tight">{t('staff.title')}</h2>

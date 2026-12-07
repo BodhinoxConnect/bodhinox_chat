@@ -329,7 +329,7 @@ export function TemplatePicker({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-3 sm:max-w-3xl">
+      <DialogContent className="gap-3 sm:max-w-3xl" data-support-area="inbox.composer.template-picker">
         <DialogHeader className="flex-row items-center gap-3 pr-8">
           <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
             <LayoutTemplate className="size-[18px]" />

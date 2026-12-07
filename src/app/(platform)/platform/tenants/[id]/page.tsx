@@ -65,7 +65,7 @@ function BackLink() {
 function WorkspaceTabs({ id, current, tabs }: { id: string; current: WorkspaceTab; tabs: readonly WorkspaceTab[] }) {
   const t = useTranslations('Platform.workspace');
   return (
-    <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+    <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]" data-support-area="platform.tenants.detail.tabs">
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
         {tabs.map((tab) => (
           <li key={tab}>
@@ -219,7 +219,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const members = Object.entries(tenant.members);
   const memberTotal = members.reduce((sum, [, n]) => sum + n, 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.tenants.detail">
       <BackLink />
       <ConsolePageHeader
         title={tenant.name}

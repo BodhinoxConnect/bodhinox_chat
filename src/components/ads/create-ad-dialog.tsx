@@ -493,7 +493,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <SheetContent side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
+      <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
         <SheetHeader className="border-b border-border/50 pr-12">
           <SheetTitle>{t('title')}</SheetTitle>
           <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
@@ -903,7 +903,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           </dl>
         ))}
         </Accordion>
-        <aside className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
+        <aside data-support-area="ads.create-ad.preview" className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
         </div>
         <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
           {!ready && <span className="mr-auto text-xs text-muted-foreground">{t('finishSections')}</span>}

@@ -147,7 +147,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
     // every pixel below it belongs to the canvas.
-    <div className="@container flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
+    <div data-support-area="automation.flow-builder.header" className="@container flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
       {/* ---- left: back · breadcrumb › name · save state ---- */}
       <div className="flex min-w-[10rem] flex-1 items-center gap-1">
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}

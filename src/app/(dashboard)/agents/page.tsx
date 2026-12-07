@@ -95,7 +95,7 @@ export default function AgentsPage() {
       : null;
 
   return (
-    <div className="mx-auto max-w-6xl min-w-0">
+    <div className="mx-auto max-w-6xl min-w-0" data-support-area="khaga-ai.page">
       <PageHeader
         className="mb-0"
         title={t('title')}
@@ -123,18 +123,18 @@ export default function AgentsPage() {
             })}
           </TabsList>
 
-          <TabsContent value="agents" className="mt-5">
+          <TabsContent value="agents" className="mt-5" data-support-area="khaga-ai.agents">
             <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={() => setTab('setup')} />
           </TabsContent>
 
-          <TabsContent value="knowledge" className="mt-5">
+          <TabsContent value="knowledge" className="mt-5" data-support-area="khaga-ai.knowledge">
             {/* Websites, sitemaps, files, Q&A and text with sync status, plus "Ask the knowledge base".
                 "Reindex all" (a repair action) is under the panel's More menu. */}
             <KnowledgePanel canEdit={canEdit} canAsk={canSend} addRequest={addSource} />
           </TabsContent>
 
           {/* Where the AI answers: one row per number and Instagram account (the agent editor shows the same list). */}
-          <TabsContent value="channels" className="mt-5 space-y-3">
+          <TabsContent value="channels" className="mt-5 space-y-3" data-support-area="khaga-ai.channels">
             <div className="px-4">
               <h2 className="text-headline font-semibold">{t('where.title')}</h2>
               <p className="text-subhead text-muted-foreground">{t('where.intro')}</p>
@@ -144,20 +144,20 @@ export default function AgentsPage() {
 
           {/* What the AI used this month (admins: the usage log's read policy). */}
           {visible.includes('usage') && (
-            <TabsContent value="usage" className="mt-5">
+            <TabsContent value="usage" className="mt-5" data-support-area="khaga-ai.usage">
               <AiUsageCard />
             </TabsContent>
           )}
 
-          <TabsContent value="setup" className="mt-5 space-y-6">
+          <TabsContent value="setup" className="mt-5 space-y-6" data-support-area="khaga-ai.setup">
             {/* Step 1: connect the provider (provider, key, Test connection), then replies; model ids, base URL,
                 embeddings key and limits are under Advanced. */}
-            <div ref={providerRef} className="scroll-mt-4">
+            <div ref={providerRef} className="scroll-mt-4" data-support-area="khaga-ai.setup.provider">
               <AiConfig />
             </div>
             {/* Helpers: the assistant switches, the token budget and the Instagram goals (admins). */}
             {canEdit && (
-              <section aria-labelledby="ai-helpers-title" className="space-y-3">
+              <section aria-labelledby="ai-helpers-title" className="space-y-3" data-support-area="khaga-ai.setup.helpers">
                 <h2 id="ai-helpers-title" className="px-4 text-headline font-semibold">{t('setupHelpers')}</h2>
                 <FeaturesPanel />
               </section>
@@ -173,7 +173,7 @@ export default function AgentsPage() {
 
           {/* The records, one at a time: Quality and the log hold customer text (admins). */}
           {visible.includes('activity') && activity && (
-            <TabsContent value="activity" className="mt-5 space-y-5">
+            <TabsContent value="activity" className="mt-5 space-y-5" data-support-area="khaga-ai.activity">
               {activitySections.length > 1 && (
                 <SegmentedControl
                   aria-label={t('tabs.activity')}
