@@ -418,9 +418,16 @@ async function resolveThread(owner: Owner, auditUserId: string, igsid: string): 
   return tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, igsid);
     let contactCreated = false;
-    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string }[]>`
-      SELECT id::text AS id, contact_id::text AS contact_id FROM contact_channel_identities
+    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string; nameless?: boolean }[]>`
+      SELECT id::text AS id, contact_id::text AS contact_id, (username IS NULL AND display_name IS NULL) AS nameless
+      FROM contact_channel_identities
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND external_id=${igsid}`;
+    if (identity?.nameless) {
+      // Meta refused the first profile read (or it failed): ask again on a later message, at most once a day.
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${INSTAGRAM_PROFILE_FETCH_JOB},${owner.accountId}::uuid,${JSON.stringify({ accountId: owner.accountId, identityId: identity.id })}::jsonb,
+          ${`igprofile:${identity.id}:${new Date().toISOString().slice(0, 10)}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
     if (!identity) {
       // A new IGSID always gets its own phone-less contact (CRM-02: never matched to an existing one).
       const [contact] = await tx.$queryRaw<{ id: string }[]>`

@@ -1932,7 +1932,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t('unknown') }),
+                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(conversationChannel(conv) === 'instagram' ? 'instagramUser' : 'unknown') }),
                       }
                     : undefined
                 }
@@ -2286,7 +2286,8 @@ function ConversationItem({
   const channel = conversationChannel(conversation);
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
-  const displayName = contact?.name || contact?.phone || t('unknown');
+  // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
+  const displayName = contact?.name || contact?.phone || t(channel === 'instagram' ? 'instagramUser' : 'unknown');
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
   const avatarText = initials(avatarSeed);
