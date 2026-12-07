@@ -21784,7 +21784,20 @@
       "note": "메모",
       "selector": "선택자",
       "viewport": "창 크기",
-      "captured": "캡처 시각"
+      "captured": "캡처 시각",
+      "page": "페이지"
+    },
+    "report": {
+      "kindLabel": "종류",
+      "kinds": {
+        "bug": "버그",
+        "idea": "아이디어",
+        "question": "질문"
+      },
+      "did": "무엇을 하고 있었나요?",
+      "expected": "무엇을 기대했나요?",
+      "happened": "대신 무슨 일이 있었나요?",
+      "noPersonal": "이메일과 전화번호는 빼 주세요"
     },
     "screenshotOf": "메모 {number} 스크린샷",
     "noScreenshot": "스크린샷 없음",

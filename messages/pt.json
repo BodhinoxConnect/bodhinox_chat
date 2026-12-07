@@ -21784,7 +21784,20 @@
       "note": "Nota",
       "selector": "Seletor",
       "viewport": "Janela",
-      "captured": "Capturada"
+      "captured": "Capturada",
+      "page": "Página"
+    },
+    "report": {
+      "kindLabel": "Tipo",
+      "kinds": {
+        "bug": "Erro",
+        "idea": "Ideia",
+        "question": "Pergunta"
+      },
+      "did": "O que você estava fazendo?",
+      "expected": "O que você esperava?",
+      "happened": "O que aconteceu em vez disso?",
+      "noPersonal": "Não inclua e-mails nem telefones"
     },
     "screenshotOf": "Captura da nota {number}",
     "noScreenshot": "Sem captura",
