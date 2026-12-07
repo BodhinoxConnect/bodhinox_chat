@@ -44,6 +44,7 @@ const entry = (over: Partial<LibraryEntry>): LibraryEntry => ({
   industry: 'retail',
   industry_label: 'Retail',
   category: 'Marketing',
+  use_case: 'offers',
   title: 'Sale',
   description: 'desc',
   name: 'sale',
@@ -63,6 +64,15 @@ describe('filterLibrary', () => {
     expect(filterLibrary(list, { ...none, query: 'TABLE' }).map((e) => e.slug)).toEqual(['b']);
     expect(filterLibrary(list, { ...none, industry: 'retail' }).map((e) => e.slug)).toEqual(['a']);
     expect(filterLibrary(list, { ...none, category: 'Utility', query: 'flash' })).toEqual([]);
+  });
+
+  it('filters by use case, alone or with the other filters', () => {
+    const none = { query: '', industry: null, category: null };
+    const withCase = [...list, entry({ slug: 'c', use_case: 'festivals', title: 'Diwali wishes' })];
+    expect(filterLibrary(withCase, { ...none, useCase: 'festivals' }).map((e) => e.slug)).toEqual(['c']);
+    expect(filterLibrary(withCase, { ...none, useCase: 'festivals', industry: 'food' }).map((e) => e.slug)).toEqual([]);
+    expect(filterLibrary(withCase, { ...none, useCase: 'offers', industry: 'food' }).map((e) => e.slug)).toEqual(['b']);
+    expect(filterLibrary(withCase, { ...none, useCase: null })).toHaveLength(3);
   });
 });
 

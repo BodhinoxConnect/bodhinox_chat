@@ -2466,7 +2466,12 @@
       "previousPage": "Previous page",
       "nextPage": "Next page",
       "newApiCampaign": "New API campaign",
-      "moreStatuses": "More statuses"
+      "moreStatuses": "More statuses",
+      "launch": {
+        "broadcast": "Broadcast",
+        "csv": "From a CSV file",
+        "api": "API campaign"
+      }
     },
     "status": {
       "draft": "Draft",
@@ -2579,7 +2584,9 @@
       "toastFailedDraft": "Failed to save draft: {error}",
       "toastDraftSaved": "Draft saved",
       "broadcastFailed": "Broadcast failed",
-      "csvValueTooLong": "A CSV value used in a variable is longer than 1,024 characters. Shorten it and upload again."
+      "csvValueTooLong": "A CSV value used in a variable is longer than 1,024 characters. Shorten it and upload again.",
+      "recipients": "{count, plural, one {recipient} other {recipients}}",
+      "previewPick": "Pick a template to see it here."
     },
     "wizard": {
       "next": "Next",
@@ -2589,9 +2596,13 @@
         "title": "Choose a Template",
         "subtitle": "Select an approved message template for your broadcast.",
         "noTemplates": "No templates available.",
-        "createFirst": "Create a template in Settings first.",
+        "createFirst": "Create a template",
         "errorLoad": "Failed to load templates",
-        "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API."
+        "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API.",
+        "newTemplate": "New template",
+        "waitingTitle": "Waiting for approval",
+        "checkStatus": "Check status",
+        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick."
       },
       "selectAudience": {
         "title": "Select Audience",
@@ -5268,7 +5279,7 @@
       "noMatches": "No templates match this filter.",
       "issueLabel": "Problem",
       "fromLibrary": "Start from library",
-      "writeWithAi": "Write with AI",
+      "writeWithAi": "Write with Khaga AI",
       "editDraft": "Edit",
       "editDraftTitle": "Edit this draft or submit it for approval",
       "duplicate": "Duplicate",
@@ -9889,6 +9900,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "Flash sale",
+      "description": "Announce a short sale with a discount and end time.",
+      "header": "Flash sale: today only",
+      "body": "Hi {v1}, our flash sale is on! Get {v2} off selected items until {v3}. Grab your favourites before they sell out.",
+      "buttons": {
+        "b1": "Stop promotions",
+        "b2": "Shop now"
+      },
+      "samples": "Priya|30%|midnight tonight"
+    },
+    "cart_offer": {
+      "title": "Cart reminder with offer",
+      "description": "Bring shoppers back to their cart with a discount code.",
+      "body": "Hi {v1}, the items in your cart are selling fast. Complete your order today and use code {v2} for {v3} off.",
+      "buttons": {
+        "b1": "Finish my order"
+      },
+      "samples": "Sam|SAVE10|10%"
+    },
+    "festival_greeting": {
+      "title": "Festival greeting",
+      "description": "Send warm wishes for a festival or holiday.",
+      "header": "Warm wishes from us",
+      "body": "Hi {v1}, wishing you and your family a joyful {v2}! Thank you for being part of {v3}. We look forward to celebrating with you.",
+      "buttons": {
+        "b1": "Stop promotions"
+      },
+      "samples": "Arjun|Diwali|Sharma Sweets"
     }
   },
   "Templates": {
@@ -9939,8 +9980,6 @@
         "search": "Search templates",
         "industry": "Industry",
         "allIndustries": "All industries",
-        "category": "Category",
-        "allCategories": "All categories",
         "categories": {
           "Marketing": "Marketing",
           "Utility": "Utility"
@@ -9950,10 +9989,24 @@
         "retry": "Retry",
         "noMatch": "No templates match these filters.",
         "use": "Use this",
-        "useNamed": "Use the {title} template"
+        "useNamed": "Use the {title} template",
+        "useCase": "Use case",
+        "allUseCases": "All",
+        "useCases": {
+          "offers": "Sales & offers",
+          "festivals": "Festivals & seasons",
+          "cart": "Cart reminders",
+          "orders": "Order updates",
+          "appointments": "Appointments & bookings",
+          "payments": "Payments & renewals",
+          "engagement": "Welcome & feedback"
+        },
+        "preview": "Preview",
+        "previewNamed": "Preview the {title} template",
+        "previewOf": "Preview of {title}"
       },
       "ai": {
-        "title": "Write a template with AI",
+        "title": "Write a template with Khaga AI",
         "description": "Describe what the message should do. You review the draft before anything is saved or submitted.",
         "goal": "What should this message do?",
         "goalPlaceholder": "For example: remind customers that their appointment is tomorrow and let them confirm",
@@ -9979,10 +10032,10 @@
         "emptyPreview": "Your draft will appear here.",
         "draftName": "Template name: {name}",
         "reviewHint": "Check the wording and sample values before you submit.",
-        "notConfiguredTitle": "AI is not set up yet",
-        "notConfiguredHint": "An admin needs to choose a provider in Agents → Agent setup before AI can write templates.",
+        "notConfiguredTitle": "Khaga AI is not set up yet",
+        "notConfiguredHint": "An admin needs to choose a provider in Agents → Agent setup before Khaga AI can write templates.",
         "openAgentSetup": "Open Agent setup",
-        "invalidDraft": "The AI could not produce a valid template. Try rewording your goal.",
+        "invalidDraft": "Khaga AI could not produce a valid template. Try rewording your goal.",
         "failed": "Could not write a draft. Please try again.",
         "cancel": "Cancel",
         "useDraft": "Use this draft"

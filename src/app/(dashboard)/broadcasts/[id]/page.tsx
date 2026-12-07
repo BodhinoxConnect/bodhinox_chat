@@ -23,11 +23,6 @@ import {
   ArrowLeft,
   Loader2,
   Users,
-  Send,
-  CheckCheck,
-  Eye,
-  AlertCircle,
-  MessageCircle,
   Download,
   Radio,
   PlayCircle,
@@ -49,77 +44,10 @@ import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
-import { ChannelDot, broadcastStarted } from '@/components/broadcasts/broadcast-display';
+import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
-
-interface StatCardProps {
-  label: string;
-  value: number;
-  total: number;
-  icon: React.ReactNode;
-  color: string;
-}
-
-function StatCard({ label, value, total, icon, color }: StatCardProps) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <span className={`shrink-0 ${color}`}>{icon}</span>
-          <span className="truncate">{label}</span>
-        </span>
-        <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
-      </div>
-      <p className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{value.toLocaleString()}</p>
-    </div>
-  );
-}
-
-interface FunnelStep {
-  label: string;
-  value: number;
-  color: string;
-}
-
-/**
- * Pure-CSS funnel chart: decreasing-width rounded bars.
- * Width is relative to the largest step (typically Sent) so we
- * always render a full bar at the top and proportional tails.
- */
-function FunnelChart({ steps }: { steps: FunnelStep[] }) {
-  const t = useTranslations('Broadcasts.detail');
-  const max = Math.max(...steps.map((s) => s.value), 1);
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <h3 className="mb-4 text-base font-semibold text-foreground">{t('funnel')}</h3>
-      <div className="space-y-3">
-        {steps.map((step) => {
-          const pctOfMax = Math.max(1, Math.round((step.value / max) * 100));
-          const pctOfSent =
-            steps[0].value > 0
-              ? Math.round((step.value / steps[0].value) * 100)
-              : 0;
-          return (
-            <div key={step.label} className="grid grid-cols-[4.5rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-3 text-[13px]">
-              <span className="truncate text-muted-foreground">{step.label}</span>
-              <div className="h-[22px] overflow-hidden rounded-md bg-muted">
-                <div
-                  className={`h-full rounded-md ${step.color} transition-[width] duration-500`}
-                  style={{ width: `${pctOfMax}%` }}
-                />
-              </div>
-              <b className="text-right font-semibold tabular-nums text-foreground">{step.value.toLocaleString()}</b>
-              <small className="text-right text-xs tabular-nums text-muted-foreground">{pctOfSent}%</small>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -438,13 +366,6 @@ export default function BroadcastDetailPage() {
   const heldForPlan = !planAllows(plan, 'broadcasts')
     && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
-  const funnelSteps: FunnelStep[] = [
-    { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
-    { label: t('stats.delivered'), value: broadcast.delivered_count, color: 'bg-primary/85' },
-    { label: t('stats.read'), value: broadcast.read_count, color: 'bg-primary/70' },
-    { label: t('stats.replied'), value: broadcast.replied_count, color: 'bg-primary/55' },
-  ];
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -666,51 +587,30 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard
-          label={t('stats.totalRecipients')}
-          value={broadcast.total_recipients}
-          total={broadcast.total_recipients}
-          icon={<Users className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.sent')}
-          value={broadcast.sent_count}
-          total={broadcast.total_recipients}
-          icon={<Send className="h-4 w-4" />}
-          color="text-primary"
-        />
-        <StatCard
-          label={t('stats.delivered')}
-          value={broadcast.delivered_count}
-          total={broadcast.total_recipients}
-          icon={<CheckCheck className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.read')}
-          value={broadcast.read_count}
-          total={broadcast.total_recipients}
-          icon={<Eye className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.replied')}
-          value={broadcast.replied_count}
-          total={broadcast.total_recipients}
-          icon={<MessageCircle className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.failed')}
-          value={broadcast.failed_count}
-          total={broadcast.total_recipients}
-          icon={<AlertCircle className="h-4 w-4" />}
-          color="text-red-600 dark:text-red-400"
-        />
-      </div>
+      {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
+      <section aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+        <div className="flex flex-col gap-1 bg-card p-4">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Users className="size-3.5" aria-hidden />
+            {t('stats.totalRecipients')}
+          </span>
+          <b className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{broadcast.total_recipients.toLocaleString()}</b>
+        </div>
+        {campaignFunnel(broadcast).map((step) => (
+          <div key={step.key} className="flex flex-col gap-1 bg-card p-4">
+            <span className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span className="truncate">{t(`stats.${step.key}`)}</span>
+              <span className="tabular-nums">{step.percent}%</span>
+            </span>
+            <b className={cn('text-2xl font-bold tracking-tight tabular-nums', step.key === 'failed' && step.value > 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
+              {step.value.toLocaleString()}
+            </b>
+            <span className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span className={cn('block h-full rounded-full transition-[width] duration-500', step.key === 'failed' ? 'bg-red-500' : 'bg-primary')} style={{ width: `${step.percent}%` }} />
+            </span>
+          </div>
+        ))}
+      </section>
 
       {broadcastStarted(broadcast.status) && sales && (
         <div className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
@@ -756,11 +656,9 @@ export default function BroadcastDetailPage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <FunnelChart steps={funnelSteps} />
+        <CampaignCostCard broadcastId={broadcast.id} />
         <BroadcastMessageCard broadcast={broadcast} />
       </div>
-
-      <CampaignCostCard broadcastId={broadcast.id} />
 
       {/* Recipients Table */}
       <div className="rounded-xl border border-border bg-card">

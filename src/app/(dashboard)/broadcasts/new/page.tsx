@@ -22,9 +22,15 @@ import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
 import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
-import { Check } from 'lucide-react';
+import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-display';
+import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
+import { previewTemplate } from '@/components/broadcasts/wizard-preview';
+import { campaignSelectable } from '@/components/broadcasts/template-selectable';
+import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
+import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
@@ -50,11 +56,14 @@ function NewBroadcastWizard() {
   const params = useSearchParams();
   const presetSegmentId = params.get('segmentId');
   const presetTemplateId = params.get('templateId');
+  // ?audience=csv (the New menu's "From a CSV file") opens the audience step on CSV upload.
+  const presetCsv = params.get('audience') === 'csv';
   const fromId = params.get('from');
   // ?from=<id>&draft=1 edits that draft (it is removed once the campaign is created); ?from alone duplicates.
   const editingDraft = params.get('draft') === '1';
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
+  const { account } = useAuth();
   const locale = useLocale();
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const { data: channelState } = useWorkspaceChannels();
@@ -66,7 +75,10 @@ function NewBroadcastWizard() {
   const [channel, setChannel] = useState<CampaignChannel>('whatsapp');
   const [stepKey, setStepKey] = useState<StepKey | null>(null);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
-  const [audience, setAudience] = useState<AudienceConfig>({ type: 'all' });
+  const [audience, setAudience] = useState<AudienceConfig>(() => ({ type: presetCsv ? 'csv' : 'all' }));
+  // The audience step's matching count, shown beside the preview; cleared when the audience changes.
+  const [audienceCount, setAudienceCount] = useState<number | null>(null);
+  const sample = useSampleContact();
   const [variables, setVariables] = useState<Record<string, VariableMapping>>({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [trackedUrl, setTrackedUrl] = useState('');
@@ -133,7 +145,7 @@ function NewBroadcastWizard() {
     createClient().from('message_templates').select('*').eq('id', presetTemplateId).maybeSingle()
       .then(({ data }: { data: MessageTemplate | null }) => {
         if (cancelled || !data) return;
-        if (data.status !== 'APPROVED') { toast.error(tc('wizard.templateNotApproved')); return; }
+        if (!campaignSelectable(data)) { toast.error(tc('wizard.templateNotApproved')); return; }
         setChannel('whatsapp');
         setTemplate(data);
       }, () => undefined);
@@ -163,7 +175,7 @@ function NewBroadcastWizard() {
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).eq('status', 'APPROVED').maybeSingle();
         if (cancelled) return;
-        if (data) setTemplate(data as MessageTemplate);
+        if (data && campaignSelectable(data as MessageTemplate)) setTemplate(data as MessageTemplate);
         else toast.error(tc('wizard.templateGone'));
       }
     })().catch(() => toast.error(tc('wizard.loadFailed')));
@@ -202,6 +214,22 @@ function NewBroadcastWizard() {
   async function retireDraft() {
     if (draftId) await deleteCampaignDraft(draftId);
   }
+
+  // A change to what the count depends on (the same fields step 2 counts by) clears it until step 2 recounts.
+  useEffect(() => setAudienceCount(null), [
+    channel, audience.type, audience.tagIds, audience.customField, audience.csvContacts, audience.excludeTagIds,
+    audience.segmentId, audience.listId, audience.allowDuplicates, audience.skipRecentDays,
+  ]);
+  // Instagram campaigns cannot use a CSV (?audience=csv in an Instagram-only workspace).
+  useEffect(() => {
+    if (channel === 'instagram' && audience.type === 'csv') setAudience({ type: 'all' });
+  }, [channel, audience.type]);
+
+  const csvSample = audience.type === 'csv' ? audience.csvContacts?.[0]?.values : undefined;
+  const preview = useMemo(
+    () => (template ? previewTemplate(template, variables, { contact: sample.contact, customValues: sample.customValues, csv: csvSample }) : null),
+    [template, variables, sample.contact, sample.customValues, csvSample],
+  );
 
   const audienceLabel = useMemo(() => {
     const key = audience.type === 'custom_field' ? 'customField' : audience.type;
@@ -308,7 +336,7 @@ function NewBroadcastWizard() {
     : t(`steps.${key}`));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
 
@@ -352,8 +380,9 @@ function NewBroadcastWizard() {
         })}
       </ol>
 
-      {/* Step Content */}
-      <div className="relative min-h-[400px] rounded-xl border border-border bg-card p-4 sm:p-6">
+      {/* Step content on the left; the phone preview stays in view on the right. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
         <div
           className="transition-all duration-300 ease-in-out"
           style={{
@@ -403,6 +432,7 @@ function NewBroadcastWizard() {
               channel={channel}
               audience={audience}
               onUpdate={setAudience}
+              onCountChange={setAudienceCount}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}
               onBack={() => (channel === 'instagram' ? backToStart() : go('template'))}
             />
@@ -415,7 +445,6 @@ function NewBroadcastWizard() {
               headerMediaUrl={headerMediaUrl}
               onHeaderMediaUrlChange={setHeaderMediaUrl}
               csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
-              csvSample={audience.type === 'csv' ? audience.csvContacts?.[0]?.values : undefined}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
               sendExtras={sendExtras}
@@ -454,7 +483,6 @@ function NewBroadcastWizard() {
             <InstagramReviewStep
               name={name}
               onNameChange={changeName}
-              text={text}
               audience={audience}
               audienceLabel={audienceLabel}
               sending={igSending}
@@ -463,6 +491,27 @@ function NewBroadcastWizard() {
             />
           )}
         </div>
+      </div>
+
+      <aside aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+        {audienceCount !== null && (
+          <p className="flex items-baseline justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3" aria-live="polite">
+            <Users className="size-4 self-center text-primary" aria-hidden />
+            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
+            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
+          </p>
+        )}
+        {channel === 'instagram' ? (
+          <PhoneFrame who={account?.name || tc('message.yourBusiness')}>
+            <TextBubble text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
+          </PhoneFrame>
+        ) : (
+          <TemplatePhonePreview
+            template={preview}
+            empty={<p className="m-auto px-4 text-center text-xs text-muted-foreground">{t('previewPick')}</p>}
+          />
+        )}
+      </aside>
       </div>
     </div>
   );

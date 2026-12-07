@@ -2466,7 +2466,12 @@
       "previousPage": "Página anterior",
       "nextPage": "Página siguiente",
       "newApiCampaign": "Nueva campaña por API",
-      "moreStatuses": "Más estados"
+      "moreStatuses": "Más estados",
+      "launch": {
+        "broadcast": "Difusión",
+        "csv": "Desde un archivo CSV",
+        "api": "Campaña por API"
+      }
     },
     "status": {
       "draft": "Borrador",
@@ -2579,7 +2584,9 @@
       "toastFailedDraft": "Error al guardar el borrador: {error}",
       "toastDraftSaved": "Borrador guardado",
       "broadcastFailed": "Falló la difusión",
-      "csvValueTooLong": "Un valor del CSV usado en una variable supera los 1.024 caracteres. Acórtalo y vuelve a subirlo."
+      "csvValueTooLong": "Un valor del CSV usado en una variable supera los 1.024 caracteres. Acórtalo y vuelve a subirlo.",
+      "recipients": "{count, plural, one {destinatario} other {destinatarios}}",
+      "previewPick": "Elige una plantilla para verla aquí."
     },
     "wizard": {
       "next": "Siguiente",
@@ -2589,9 +2596,13 @@
         "title": "Elige una plantilla",
         "subtitle": "Selecciona una plantilla de mensaje aprobada para tu difusión.",
         "noTemplates": "No hay plantillas disponibles.",
-        "createFirst": "Primero crea una plantilla en Configuración.",
+        "createFirst": "Crear una plantilla",
         "errorLoad": "Error al cargar las plantillas",
-        "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API."
+        "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API.",
+        "newTemplate": "Nueva plantilla",
+        "waitingTitle": "Esperando aprobación",
+        "checkStatus": "Ver estado",
+        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla."
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",
@@ -5268,7 +5279,7 @@
       "noMatches": "Ninguna plantilla coincide con este filtro.",
       "issueLabel": "Problema",
       "fromLibrary": "Usar la biblioteca",
-      "writeWithAi": "Escribir con IA",
+      "writeWithAi": "Escribir con Khaga AI",
       "editDraft": "Editar",
       "editDraftTitle": "Edita este borrador o envíalo para aprobación",
       "duplicate": "Duplicar",
@@ -9889,6 +9900,36 @@
         "b1": "Book now"
       },
       "samples": "Priya|a hair spa"
+    },
+    "flash_sale": {
+      "title": "Venta relámpago",
+      "description": "Anuncia una venta corta con descuento y hora de fin.",
+      "header": "Venta relámpago: solo hoy",
+      "body": "Hola {v1}, ¡empezó nuestra venta relámpago! Obtén {v2} de descuento en productos seleccionados hasta {v3}. Consigue tus favoritos antes de que se agoten.",
+      "buttons": {
+        "b1": "No más promociones",
+        "b2": "Comprar ahora"
+      },
+      "samples": "Lucía|30%|la medianoche de hoy"
+    },
+    "cart_offer": {
+      "title": "Recordatorio de carrito con oferta",
+      "description": "Haz que los compradores vuelvan a su carrito con un código de descuento.",
+      "body": "Hola {v1}, los productos de tu carrito se están agotando. Completa tu pedido hoy y usa el código {v2} para obtener {v3} de descuento.",
+      "buttons": {
+        "b1": "Terminar mi pedido"
+      },
+      "samples": "Sergio|AHORRA10|10%"
+    },
+    "festival_greeting": {
+      "title": "Saludo festivo",
+      "description": "Envía buenos deseos por una fiesta o festividad.",
+      "header": "Felices fiestas",
+      "body": "Hola {v1}, ¡te deseamos a ti y a tu familia un feliz {v2}! Gracias por ser parte de {v3}. Esperamos celebrar contigo.",
+      "buttons": {
+        "b1": "No más promociones"
+      },
+      "samples": "Andrés|Navidad|Dulces Sánchez"
     }
   },
   "Templates": {
@@ -9939,8 +9980,6 @@
         "search": "Buscar plantillas",
         "industry": "Sector",
         "allIndustries": "Todos los sectores",
-        "category": "Categoría",
-        "allCategories": "Todas las categorías",
         "categories": {
           "Marketing": "Marketing",
           "Utility": "Utilidad"
@@ -9950,10 +9989,24 @@
         "retry": "Reintentar",
         "noMatch": "Ninguna plantilla coincide con estos filtros.",
         "use": "Usar esta",
-        "useNamed": "Usar la plantilla {title}"
+        "useNamed": "Usar la plantilla {title}",
+        "useCase": "Uso",
+        "allUseCases": "Todas",
+        "useCases": {
+          "offers": "Ofertas y rebajas",
+          "festivals": "Fiestas y temporadas",
+          "cart": "Recordatorios de carrito",
+          "orders": "Novedades de pedidos",
+          "appointments": "Citas y reservas",
+          "payments": "Pagos y renovaciones",
+          "engagement": "Bienvenida y opiniones"
+        },
+        "preview": "Vista previa",
+        "previewNamed": "Vista previa de la plantilla {title}",
+        "previewOf": "Vista previa de {title}"
       },
       "ai": {
-        "title": "Redactar una plantilla con IA",
+        "title": "Redactar una plantilla con Khaga AI",
         "description": "Describe qué debe lograr el mensaje. Revisarás el borrador antes de guardar o enviar nada.",
         "goal": "¿Qué debe lograr este mensaje?",
         "goalPlaceholder": "Por ejemplo: recordar a los clientes que su cita es mañana y permitirles confirmarla",
@@ -9979,10 +10032,10 @@
         "emptyPreview": "Tu borrador aparecerá aquí.",
         "draftName": "Nombre de la plantilla: {name}",
         "reviewHint": "Revisa la redacción y los valores de ejemplo antes de enviarla.",
-        "notConfiguredTitle": "La IA aún no está configurada",
-        "notConfiguredHint": "Un administrador debe elegir un proveedor en Agentes → Configuración del agente para que la IA pueda redactar plantillas.",
+        "notConfiguredTitle": "Khaga AI aún no está configurada",
+        "notConfiguredHint": "Un administrador debe elegir un proveedor en Agentes → Configuración del agente para que Khaga AI pueda redactar plantillas.",
         "openAgentSetup": "Abrir configuración del agente",
-        "invalidDraft": "La IA no pudo generar una plantilla válida. Prueba a redactar tu objetivo de otra forma.",
+        "invalidDraft": "Khaga AI no pudo generar una plantilla válida. Prueba a redactar tu objetivo de otra forma.",
         "failed": "No se pudo redactar un borrador. Inténtalo de nuevo.",
         "cancel": "Cancelar",
         "useDraft": "Usar este borrador"

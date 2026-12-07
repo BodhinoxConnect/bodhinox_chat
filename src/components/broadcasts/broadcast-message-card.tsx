@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 import type { Broadcast, MessageTemplate } from '@/types';
 import { createClient } from '@/lib/data/client';
 import { TemplatePreview } from '@/components/templates/template-preview';
@@ -38,6 +39,7 @@ export function bodySamples(variables: Record<string, unknown> | undefined, labe
 
 export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
   const t = useTranslations('Campaigns.message');
+  const { account } = useAuth();
   const instagram = broadcast.channel === 'instagram';
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>(instagram ? 'ready' : 'loading');
@@ -69,7 +71,7 @@ export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
         <small className="truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : broadcast.template_name}</small>
       </div>
       {instagram ? (
-        <PhoneFrame who={t('yourBusiness')}>
+        <PhoneFrame who={account?.name || t('yourBusiness')}>
           <TextBubble text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
         </PhoneFrame>
       ) : state === 'loading' ? (
