@@ -120,7 +120,7 @@ const EVENT_COLOR: Record<string, string> = {
 const KNOWN_EVENTS = new Set(Object.keys(EVENT_COLOR));
 
 /** "ask_order" → "Ask order": a step key read aloud, when the step is no longer in the flow. */
-function readKey(key: string): string {
+export function readKey(key: string): string {
   const s = key.replace(/[_-]+/g, " ").trim();
   return s ? s[0].toUpperCase() + s.slice(1) : key;
 }

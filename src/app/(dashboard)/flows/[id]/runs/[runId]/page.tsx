@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
-import { EventLine, STATUS_META, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "../run-shared";
+import { EventLine, STATUS_META, readKey, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "../run-shared";
 
 interface Intent {
   kind: "flow" | "flow-api" | "flow-ai" | "flow-fallback";
@@ -164,7 +164,7 @@ export default function FlowRunDetailPage() {
             </div>
             <p className="text-xs">
               {t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}
-              {run.end_reason ? ` · ${tRun("endReason", { reason: run.end_reason })}` : ""}
+              {run.end_reason ? ` · ${tRun("endReason", { reason: readKey(run.end_reason) })}` : ""}
               {detail.failed_node ? ` · ${tRun("failedAt", { node: detail.failed_node })}` : ""}
             </p>
           </div>
@@ -216,8 +216,8 @@ export default function FlowRunDetailPage() {
                     <td className="px-3 py-1.5"><span className="text-xs">{intent.node_key ? stepName(intent.node_key) : "—"}{intent.part ? ` (${intent.part})` : ""}</span></td>
                     <td className="px-3 py-1.5 text-muted-foreground">{tRun(`kind.${intent.kind}`)}</td>
                     <td className="px-3 py-1.5 text-muted-foreground">{intent.seq ?? "—"}{intent.attempt !== null ? ` / ${intent.attempt}` : ""}</td>
-                    <td className={cn("px-3 py-1.5 font-mono", INTENT_COLOR[intent.status] ?? "text-muted-foreground")}>
-                      {intent.status}{intent.last_error ? ` · ${intent.last_error}` : ""}
+                    <td className={cn("px-3 py-1.5", INTENT_COLOR[intent.status] ?? "text-muted-foreground")}>
+                      {readKey(intent.status)}{intent.last_error ? ` · ${intent.last_error}` : ""}
                     </td>
                     <td className="px-3 py-1.5 text-muted-foreground">{formatWith(intent.updated_at, { dateStyle: "medium", timeStyle: "medium", hourCycle: "h23" })}</td>
                   </tr>

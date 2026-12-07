@@ -7,7 +7,33 @@ import { cn } from "@/lib/utils"
 import { menuItemClassName, menuPopupClassName } from "@/components/ui/dropdown-menu"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+/** Each item's label, read from the items written inside this select (through fragments and groups). */
+function collectItemLabels(children: React.ReactNode, out: Record<string, React.ReactNode>) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return
+    const props = child.props as { value?: unknown; children?: React.ReactNode }
+    if (child.type === SelectItem) {
+      if (typeof props.value === "string") out[props.value] = props.children
+      return
+    }
+    if (props.children) collectItemLabels(props.children, out)
+  })
+}
+
+/**
+ * The closed select shows the picked item's label ("Phone number"), never its raw value ("phone"):
+ * without `items`, Base UI prints the value. An explicit `items`, or `SelectValue` children, still win.
+ */
+function Select<Value, Multiple extends boolean | undefined = false>(props: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const { items, children } = props
+  const labels = React.useMemo(() => {
+    if (items) return items
+    const out: Record<string, React.ReactNode> = {}
+    collectItemLabels(children, out)
+    return Object.keys(out).length > 0 ? out : undefined
+  }, [items, children])
+  return <SelectPrimitive.Root {...props} items={labels} />
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

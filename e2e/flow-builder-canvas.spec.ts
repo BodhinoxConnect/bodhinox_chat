@@ -115,7 +115,7 @@ test('clicking a step output opens the next-step menu; help and the automation p
   await page.screenshot({ path: 'test-results/add-menu-logic-open.png' });
   await logic.click();
   await expect(logic).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('textbox', { name: 'Search blocks…' }).fill('message');
+  await page.getByRole('textbox', { name: 'Search steps…' }).fill('message');
   await expect(content).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');

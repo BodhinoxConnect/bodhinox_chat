@@ -96,7 +96,8 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
   const sendWindow = readWindow(cfg.send_window);
   const id = (s: string) => `delay-${node.node_key}-${s}`;
   // Selects show names, never the raw "__none__" or a field id.
-  const fieldName = (v: string, none: string) => (v === NONE ? none : fields.find((f) => f.id === v)?.field_name ?? none);
+  // A picked field whose name hasn't loaded yet shows "…", never a wrong "none".
+  const fieldName = (v: string, none: string) => (v === NONE ? none : fields.find((f) => f.id === v)?.field_name ?? "…");
   const tab = (value: "duration" | "until_date", text: string) => (
     <button type="button" role="tab" aria-selected={mode === value} onClick={() => onUpdateConfig(value === "duration"
       ? { mode: value, date: undefined, date_field_id: undefined, offset_minutes: undefined, amount: typeof cfg.amount === "number" ? cfg.amount : 1, unit }

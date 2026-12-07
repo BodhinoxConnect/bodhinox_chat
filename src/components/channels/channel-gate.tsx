@@ -129,7 +129,7 @@ export function ChannelStatusBanner({ state, compact = false }: { state: Workspa
         <ChannelGlyph channel={state.channel} />
         <Icon className="size-3.5 shrink-0" aria-hidden />
         <span className="sr-only">{message}</span>
-        <span aria-hidden className="hidden truncate @5xl:inline">{short}</span>
+        <span aria-hidden className="hidden truncate @7xl:inline">{short}</span>
         {canEdit ? (
           <Link href={channelSettingsPath(state.channel)}
             className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 transition-colors hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-200">

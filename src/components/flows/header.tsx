@@ -196,12 +196,10 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
   const menuTop = (
     <>
-      {/* Autosave does the saving; "Save now" shows only after a save failed, to try again at once. */}
-      {saveStatus.kind === "error" && (
-        <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
-          <Save className="h-4 w-4" />{tAuto("saveNow")}
-        </DropdownMenuItem>
-      )}
+      {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
+      <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
+        <Save className="h-4 w-4" />{tAuto("saveNow")}
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
         <Copy className="h-4 w-4" />{t("duplicate")}
       </DropdownMenuItem>

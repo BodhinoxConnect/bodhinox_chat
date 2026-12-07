@@ -194,14 +194,15 @@ export function KeywordList() {
                               )}
                             </span>
                             <span className="truncate text-[13px] text-muted-foreground lg:hidden">
-                              {t(`match.${row.match}`)} · {t(`place.${row.place}`)} · {t(row.item.kind === 'rule' ? 'startsRule' : 'startsFlow', { name: row.item.name })}
+                              {t(`match.${row.match}`)} · {t(`place.${row.place}`)} · {row.item.name}{row.item.kind === 'rule' && <> · {t('rulePill')}</>}
                             </span>
                           </span>
                         </span>
                         <span className="hidden text-[13px] text-muted-foreground lg:block">{t(`match.${row.match}`)}</span>
                         <span className="hidden text-[13px] text-muted-foreground lg:block">{t(`place.${row.place}`)}</span>
-                        <span className="hidden min-w-0 items-center gap-1.5 text-[13px] text-foreground lg:flex">
-                          <span className="truncate">{row.item.name}</span>
+                        <span className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-[13px] text-foreground lg:flex">
+                          {/* min-w-0 on the name so a long one truncates inside the column. */}
+                          <span className="min-w-0 truncate">{row.item.name}</span>
                           {/* A rule gets a small pill, not a "(rule)" suffix. */}
                           {row.item.kind === 'rule' && <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">{t('rulePill')}</span>}
                         </span>

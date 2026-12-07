@@ -116,8 +116,8 @@ export function FlowPreview({ onClose, floating = true }: { onClose: () => void;
     <aside
       // The phone keeps its size; a short window scrolls this column instead.
       className={cn('absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
-        // Clear of the canvas's "+ Add step" (right 16–60px), with room to breathe.
-        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[88px] sm:top-4 sm:bg-transparent'
+        // Clear of the canvas's "+ Add step" (31–75px from the right, panel margin included), with a 25px gap.
+        floating ? 'sm:inset-auto sm:bottom-4 sm:right-[100px] sm:top-4 sm:bg-transparent'
           : 'sm:static sm:shrink-0 sm:border-l sm:border-border sm:bg-card-2 sm:px-4 sm:py-4')}
       aria-label={t('title')}
       data-preview-channel={phone}
