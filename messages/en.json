@@ -7125,7 +7125,8 @@
       "instagram_account_health": "Instagram account",
       "automation_notice": "Automation notice",
       "webhook_disabled": "Webhook switched off",
-      "appointment_no_show": "No-show"
+      "appointment_no_show": "No-show",
+      "support_update": "Khaga Support"
     },
     "loadFailed": "Couldn't load notifications."
   },
