@@ -19058,7 +19058,8 @@
           "emailPrompt": "Quase lá! Para qual e-mail enviamos as novidades?",
           "emailError": "Isso não parece um e-mail. Tente de novo, por exemplo nome@exemplo.com.",
           "followPrompt": "Último passo: este link é para nossos seguidores. Siga a gente e depois toque abaixo.",
-          "followedButton": "Já sigo"
+          "followedButton": "Já sigo",
+          "followUp": "Ainda tem interesse? Toque no link acima para abrir 👆"
         },
         "growFollowers": {
           "publicReply": "Confira suas DMs 🎁",

@@ -19058,7 +19058,8 @@
           "emailPrompt": "Almost there! What email should we send updates to?",
           "emailError": "That doesn't look like an email. Try again, like name@example.com.",
           "followPrompt": "One last step: this link is for our followers. Follow us, then tap below.",
-          "followedButton": "I followed"
+          "followedButton": "I followed",
+          "followUp": "Still interested? Tap the link above to open it 👆"
         },
         "growFollowers": {
           "publicReply": "Check your DMs 🎁",
