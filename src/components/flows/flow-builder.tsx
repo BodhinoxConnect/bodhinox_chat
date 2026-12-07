@@ -423,8 +423,8 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
  * beside those actions (the dry-run panel mounts there).
  */
 /** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
-export function FlowVersionBar({ menuTop, menuBottom }: { menuTop?: ReactNode; menuBottom?: ReactNode } = {}) {
-  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} />;
+export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
+  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
 }
 
 // ============================================================

@@ -131,7 +131,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
               <PopoverContent align="end" className="w-96 rounded-2xl"><FlowSettings /></PopoverContent>
             </Popover>
           }
-          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} />}
+          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} statusEl={menu.statusEl} />}
         />
           );
           return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;
