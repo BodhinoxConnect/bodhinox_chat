@@ -11,7 +11,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Plus } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
+import { PanelCard, PanelRow, StatusPill, type PillTone } from '@/components/inbox/panel-records';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
@@ -96,11 +98,22 @@ export function ContactAppointmentsCard({ contactId, compact = false, contactNam
 }
 
 /** What the card shows for a state (presentational; rendered in tests). Nothing when the plan has no appointments. */
+/** Booking statuses as panel pill colours (the same hues as the schedule's badges). */
+const BOOKING_TONE: Record<ContactBooking['status'], PillTone> = {
+  held: 'amber',
+  confirmed: 'green',
+  completed: 'blue',
+  no_show: 'red',
+  cancelled: 'grey',
+  expired: 'grey',
+};
+
 export function ContactAppointmentsView({ card, compact = false, canBook, onRetry, onNew, onMore }: {
   card: CardState; compact?: boolean; canBook: boolean;
   onRetry: () => void; onNew: () => void; onMore: (kind: 'upcoming' | 'past') => void;
 }) {
   const t = useTranslations('Appointments.contactCard');
+  const tStatus = useTranslations('Appointments.status');
   const locale = useLocale();
   if (card.state === 'unavailable') return null;
 
@@ -133,6 +146,75 @@ export function ContactAppointmentsView({ card, compact = false, canBook, onRetr
       {rows(state.items)}
     </GroupedList>
   );
+
+  // The chat side panel: the same inset card as Orders / Payments / Leads (service and
+  // status pill, the date on the right), upcoming first under a small heading.
+  const panelRows = (kind: 'upcoming' | 'past', state: ListState): ReactNode => state.items.length === 0 ? null : (
+    <div>
+      <p className="text-muted-foreground pb-1 text-[11px] font-semibold tracking-wide uppercase">{t(kind)}</p>
+      <PanelCard>
+        {state.items.map((b) => {
+          const waiting = b.payment_status === 'pending' && b.status === 'held';
+          return (
+            <PanelRow
+              key={b.id}
+              href={`/appointments?id=${b.id}`}
+              title={b.service_name}
+              pill={<StatusPill tone={waiting ? 'amber' : BOOKING_TONE[b.status]}>{waiting ? t('waitingForPayment') : tStatus(b.status)}</StatusPill>}
+              meta={formatDate(b.start_at, { style: 'datetime', timeZone: b.timezone, locale })}
+            />
+          );
+        })}
+      </PanelCard>
+    </div>
+  );
+
+  // The chat side panel: one collapsed row like Orders / Payments / Deals, opening
+  // to the same lists (or "New booking" when there are none).
+  if (compact) {
+    const count = card.state === 'ready' ? card.upcoming.items.length + card.past.items.length : 0;
+    return (
+      <details data-testid="contact-appointments-card">
+        <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
+          <PanelIcon icon={CalendarDays} tone="pink" />
+          <h3>{t('title')}</h3>
+          {card.state === 'ready' && count > 0 ? (
+            <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{count}</span>
+          ) : null}
+          <span className="flex-1" />
+          {canBook ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('newBooking')}
+              title={t('newBooking')}
+              onClick={(event) => { event.preventDefault(); onNew(); }}
+              className="text-muted-foreground"
+            >
+              <Plus className="size-4" aria-hidden />
+            </Button>
+          ) : null}
+        </summary>
+        <div className="flex flex-col gap-2">
+          {card.state === 'loading' ? <PageLoading rows={2} /> : null}
+          {card.state === 'failed' ? <InlineError message={t('loadFailed')} onRetry={onRetry} /> : null}
+          {card.state === 'ready' && count === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {t('empty')}
+              {canBook ? (
+                <>
+                  {' · '}
+                  <button type="button" onClick={onNew} className="text-primary font-medium hover:underline">{t('book')}</button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {card.state === 'ready' ? <>{panelRows('upcoming', card.upcoming)}{panelRows('past', card.past)}</> : null}
+        </div>
+      </details>
+    );
+  }
 
   return (
     <section data-testid="contact-appointments-card" className="flex flex-col gap-3">

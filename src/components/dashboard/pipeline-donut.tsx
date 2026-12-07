@@ -21,9 +21,6 @@ export function PipelineDonut({ data, loading, currency }: PipelineDonutProps) {
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
       <header className="px-5 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {t('description')}
-        </p>
       </header>
 
       <div className="flex flex-1 flex-col px-5 pt-4 pb-5">
@@ -33,7 +30,7 @@ export function PipelineDonut({ data, loading, currency }: PipelineDonutProps) {
           <EmptyState
             icon={GitBranch}
             title={t('noOpenDeals')}
-            className="h-full min-h-40" body={t('noOpenDealsHint')}
+            className="h-full min-h-40"
           />
         ) : (
           <>

@@ -9,7 +9,8 @@ import { useTranslations } from "next-intl";
 import { CalendarPlus, FileText, Handshake, ShoppingCart } from "lucide-react";
 import { useEffect } from "react";
 
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { PanelIcon } from "./panel-icon";
 import { NewOrderDialog } from "@/components/commerce/orders/new-order-dialog";
 import { NewDealSheet } from "@/components/pipelines/new-deal-sheet";
 import { useNewBookingDialog } from "@/components/appointments/contact-appointments-card";
@@ -28,22 +29,48 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => onOpen("order")}>
-        <ShoppingCart className="mr-2 h-4 w-4" />
-        {t("newOrder")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("quote")}>
-        <FileText className="mr-2 h-4 w-4" />
-        {t("newQuote")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("deal")}>
-        <Handshake className="mr-2 h-4 w-4" />
-        {t("newDeal")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onOpen("booking")}>
-        <CalendarPlus className="mr-2 h-4 w-4" />
-        {tb("newBooking")}
-      </DropdownMenuItem>
+      <DropdownMenuGroup>
+      <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCreate")}</DropdownMenuLabel>
+      {/* Four records side by side as tiles: the menu stays short enough not to scroll. */}
+      <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+        <DropdownMenuItem
+          onClick={() => onOpen("order")}
+          aria-label={t("newOrder")}
+          title={t("newOrder")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={ShoppingCart} tone="green" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createOrder")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("quote")}
+          aria-label={t("newQuote")}
+          title={t("newQuote")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={FileText} tone="blue" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createQuote")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("deal")}
+          aria-label={t("newDeal")}
+          title={t("newDeal")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={Handshake} tone="orange" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createDeal")}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onOpen("booking")}
+          aria-label={tb("newBooking")}
+          title={tb("newBooking")}
+          className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+        >
+          <PanelIcon icon={CalendarPlus} tone="pink" className="size-8 rounded-lg" />
+          <span className="w-full truncate text-center">{t("createBooking")}</span>
+        </DropdownMenuItem>
+      </div>
+      </DropdownMenuGroup>
     </>
   );
 }

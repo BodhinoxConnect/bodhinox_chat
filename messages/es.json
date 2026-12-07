@@ -207,14 +207,13 @@
   "Dashboard": {
     "page": {
       "title": "Panel",
-      "description": "Métricas en vivo de conversaciones, contactos, negocios, difusiones y automatizaciones.",
       "activeConversations": "Conversaciones activas",
       "newContactsToday": "Contactos nuevos hoy",
-      "openDealsValue": "Valor de negocios abiertos",
+      "openDealsValue": "Valor de leads abiertos",
       "messagesSentToday": "Mensajes enviados hoy",
       "newTodayVsYesterday": "nuevos hoy vs. ayer",
       "vsYesterday": "vs. ayer",
-      "openDeals": "{count} {count, plural, =1 {negocio abierto} other {negocios abiertos}}",
+      "openDeals": "{count} {count, plural, =1 {lead abierto} other {leads abiertos}}",
       "noChange": "Sin cambios {suffix}",
       "workspaceLabel": "01 / Resumen del espacio de trabajo",
       "heroTitle": "Menos tareas repetitivas.",
@@ -222,13 +221,11 @@
       "heroDescription": "Tus conversaciones, relaciones y oportunidades, en un solo lugar.",
       "openInbox": "Abrir bandeja",
       "aiLabel": "BODHINOX / INTELIGENCIA",
-      "aiTitle": "Conoce KHAGA.",
-      "aiDescription": "Un poco más de claridad en cada conversación. Explora tu espacio de IA.",
-      "openAi": "Explorar KHAGA"
+      "greeting": "Hola, {name}"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
-      "newDeal": "Nuevo negocio",
+      "newDeal": "Nuevo lead",
       "newBroadcast": "Nueva difusión",
       "newAutomation": "Nueva automatización",
       "instagramHome": "Inicio de Instagram"
@@ -237,7 +234,6 @@
       "title": "Actividad reciente",
       "viewAll": "Ver todo →",
       "noActivity": "Aún no hay actividad",
-      "noActivityHint": "La actividad de mensajes, negocios, difusiones y automatizaciones aparecerá aquí.",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
       "timeS": "hace {sec}s",
@@ -247,8 +243,8 @@
       "items": {
         "newMessage": "Nuevo mensaje de {who}",
         "newContact": "Nuevo contacto: {name}",
-        "dealInStage": "Negocio \"{title}\" en {stage}",
-        "dealUpdated": "Negocio \"{title}\" actualizado",
+        "dealInStage": "Lead \"{title}\" en {stage}",
+        "dealUpdated": "Lead \"{title}\" actualizado",
         "broadcastSent": "Difusión \"{name}\" enviada a {count} contactos",
         "broadcastStatus": "Difusión \"{name}\" {status} ({count} destinatarios)",
         "broadcastStatusNames": {
@@ -267,11 +263,9 @@
     },
     "conversationsChart": {
       "title": "Conversaciones a lo largo del tiempo",
-      "description": "Volumen diario de mensajes por dirección",
       "days": "{count} días",
       "rangeLabel": "Rango de fechas",
       "noActivity": "No hay actividad de mensajes en este rango",
-      "noActivityHint": "Envía o recibe mensajes para empezar a llenar este gráfico.",
       "incoming": "Entrantes",
       "outgoing": "Salientes",
       "tooltipIncoming": "{count} entrantes",
@@ -280,21 +274,17 @@
     },
     "pipelineDonut": {
       "title": "Valor del pipeline",
-      "description": "Negocios abiertos por etapa",
-      "noOpenDeals": "Aún no hay negocios abiertos",
-      "noOpenDealsHint": "Crea negocios en Pipelines para ver aquí el desglose por etapa.",
-      "dealCount": "{count} {count, plural, =1 {negocio} other {negocios}}",
+      "noOpenDeals": "Aún no hay leads abiertos",
+      "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
       "ariaLabel": "Valor del pipeline por etapa"
     },
     "responseTimeChart": {
       "title": "Tiempo promedio de primera respuesta",
-      "description": "Minutos para responder al primer mensaje sin respuesta de un cliente, por día de la semana",
       "target": "objetivo {minutes}min",
       "thisWeek": "Esta semana:",
       "lastWeek": "Semana pasada:",
       "noReplies": "Aún no hay respuestas registradas",
-      "noRepliesHint": "Este gráfico se llena a medida que respondes a los mensajes de los clientes.",
       "avgMinutes": "Promedio en minutos"
     },
     "emptyState": {
@@ -302,7 +292,6 @@
     },
     "operations": {
       "title": "Operaciones",
-      "description": "Los recuentos y las colas son actuales; las respuestas y campañas corresponden al período seleccionado.",
       "range": "Período",
       "days": "Últimos {count} días",
       "error": "No se pudieron actualizar las operaciones. Los datos anteriores pueden estar desactualizados.",
@@ -321,7 +310,6 @@
       "closesAt": "La sesión cierra {time}",
       "handedOff": "Transferido",
       "failures": "Detalle de mensajes fallidos",
-      "failuresHint": "Fallos recientes del período seleccionado. Abre la conversación para revisar la entrega.",
       "failuresEmpty": "No hay mensajes fallidos en este período.",
       "mediaMessage": "Mensaje multimedia o plantilla",
       "team": "Respuestas del equipo",
@@ -354,17 +342,6 @@
       "read": "Leídos",
       "replied": "Respondidos",
       "broadcastEmpty": "Aún no hay difusiones.",
-      "setup": "Configuración del espacio",
-      "setupHint": "WhatsApp indica configuración guardada. Revisa su conexión en los ajustes.",
-      "done": "Hecho",
-      "pending": "Por hacer",
-      "setupItems": {
-        "whatsapp": "Configurar WhatsApp",
-        "contacts": "Añadir contactos",
-        "template": "Aprobar una plantilla",
-        "teammate": "Invitar a un compañero",
-        "conversation": "Iniciar una conversación"
-      },
       "health": {
         "connected": "Conectado",
         "disconnected": "Desconectado",
@@ -400,7 +377,8 @@
         "connect": "Conecta tu cuenta de Instagram",
         "allowMessages": "Activa \"Permitir acceso a los mensajes\" en Instagram",
         "firstCommentAutomation": "Crea tu primera automatización de comentarios"
-      }
+      },
+      "channel": "Canal"
     },
     "nextMoves": {
       "title": "Próximos pasos",
@@ -409,7 +387,7 @@
       "menu": "Configurar el menú del chat",
       "defaultReply": "Activar una respuesta predeterminada",
       "refLink": "Crear un enlace ref",
-      "aiComments": "Responder comentarios con IA",
+      "aiComments": "Responder comentarios con Khaga AI",
       "leadCapture": "Captar contactos con una automatización",
       "open": "Abrir"
     },
@@ -421,9 +399,13 @@
       "adSpend": "Gasto en anuncios, 7 días",
       "adSpendSub": "De Meta ads{more, plural, =0 {} other { + # monedas más}}",
       "adSpendNone": "Conecta Meta ads para ver el gasto",
-      "aiHandled": "Resuelto por IA hoy",
+      "aiHandled": "Resuelto por Khaga AI hoy",
       "aiHandledSub": "{week} en 7 días, cerradas sin una persona",
       "failed": "No se cargaron las cifras del negocio."
+    },
+    "templates": {
+      "seeAll": "Ver todas",
+      "title": "Empieza con una plantilla"
     }
   },
   "Inbox": {
@@ -460,24 +442,47 @@
       "slaOverdue": "Vencido hace {value}{unit, select, m {min} h {h} other {d}}",
       "filterMyTeam": "Mi equipo",
       "addFilter": "Filtro",
+      "filterStatus": "Estado",
+      "saveAsView": "Guardar como vista",
       "saveView": "Guardar",
       "filterSearch": "Buscar filtros",
       "noFilterMatches": "No hay filtros que coincidan",
       "title": "Bandeja de entrada",
       "newMessage": "Nuevo mensaje",
       "moreViews": "Más vistas",
+      "needsAttention": "Requieren atención",
       "views": "Vistas",
       "clearFilters": "Quitar filtros",
+      "resetFilters": "Restablecer",
       "reminderTag": "Seguimiento: {when}",
       "activeChip": "Activos",
       "windowLeft": "Quedan {time} en la ventana de 24 horas",
-      "windowStrip": "Ventanas abiertas",
+      "lastMessageAt": "Último mensaje: {time}",
+      "windowStrip": "Esperan tu respuesta",
+      "searchInMessages": "Buscar en los mensajes",
+      "channelAttention": "{channel} requiere atención",
       "windowStripItem": "{name}, quedan {time}",
-      "windowStripPrev": "Anteriores",
-      "windowStripNext": "Más",
+      "pinned": "Fijada",
+      "pinLimit": "Puedes fijar hasta {count} chats. Desfija uno primero.",
+      "pinFailed": "No se pudieron actualizar tus chats fijados. Inténtalo de nuevo.",
+      "windowStripPinned": "{name}, fijada",
+      "windowStripPinnedItem": "{name}, fijada, quedan {time}",
+      "windowStripPrevious": "Chats anteriores",
+      "windowStripNext": "Más chats",
       "tabActive": "Activos",
       "tabRequesting": "Solicitando",
       "tabIntervened": "Intervenidos",
+      "statusOpen": "Chats abiertos",
+      "statusClosed": "Chats cerrados",
+      "statusAll": "Todos los chats",
+      "stages": "Etapas",
+      "assignedToMe": "Asignados a mí",
+      "everyone": "Todos",
+      "team": "Equipo",
+      "railCollapse": "Contraer carpetas",
+      "railExpand": "Expandir carpetas",
+      "reminderDue": "Vence {when}",
+      "unreadCount": "{count, plural, one {# mensaje sin leer} other {# mensajes sin leer}}",
       "loadFailed": "No se pudieron cargar las conversaciones.",
       "select": "Seleccionar",
       "done": "Listo",
@@ -499,7 +504,8 @@
       "bulkConfirmTitle": "¿{action} {count, plural, one {# conversación} other {# conversaciones}}?",
       "bulkConfirmMatching": "Esto cambia todas las conversaciones que coinciden con el filtro, incluidas las que aún no se han cargado.",
       "bulkConfirmResolve": "Las conversaciones resueltas salen de la vista Abiertas.",
-      "loadingMore": "Cargando más"
+      "loadingMore": "Cargando más",
+      "windowStripPrev": "Anteriores"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -516,6 +522,7 @@
       "assign": "Asignar",
       "assigned": "Asignada",
       "unassign": "Quitar asignación",
+      "unassigned": "Sin asignar",
       "noTeammates": "No hay compañeros disponibles",
       "me": " (yo)",
       "noMessagesYet": "Aún no hay mensajes",
@@ -543,10 +550,11 @@
       "resolve": "Resolver",
       "reopen": "Reabrir",
       "resolveFailed": "No se pudo actualizar la conversación. Inténtalo de nuevo.",
-      "senderAi": "Asistente de IA",
+      "senderAi": "Khaga AI",
       "senderAutomation": "Automatización",
       "senderTeam": "Tu equipo",
       "senderFormerMember": "Antiguo miembro",
+      "steppedIn": "{by} intervino · {owner} atiende este chat",
       "moreActions": "Más acciones",
       "newMessage": "Nuevo mensaje",
       "markedUnread": "Marcada como no leída",
@@ -558,8 +566,19 @@
       "blockedToast": "{name} bloqueado",
       "unblockedToast": "{name} desbloqueado",
       "markUnread": "Marcar como no leída",
+      "label": "Etiqueta",
+      "labelFailed": "No se pudo actualizar la etiqueta.",
+      "hideSystemEvents": "Ocultar eventos del sistema",
+      "showSystemEvents": "Mostrar eventos del sistema",
       "resumeAutomation": "Reanudar automatización",
       "pauseAutomation": "Pausar automatización",
+      "tileFavourite": "Destacar",
+      "tileUnread": "No leído",
+      "tileRemind": "Recordar",
+      "tilePause": "Pausar",
+      "tileResume": "Reanudar",
+      "menuView": "Vista",
+      "menuContact": "Contacto",
       "exportChat": "Exportar chat",
       "unblockContact": "Desbloquear contacto",
       "blockContact": "Bloquear contacto",
@@ -590,7 +609,7 @@
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
-      "sessionExpiredPlaceholder": "Sesión expirada - usa una plantilla",
+      "sessionExpiredPlaceholder": "Ventana cerrada: envía una plantilla para contactarle",
       "typeMessagePlaceholder": "Escribe un mensaje, o / para respuestas rápidas",
       "readOnlyTitle": "Solo lectura: tu rol no puede enviar mensajes",
       "recording": "Grabando… {current} / {max}",
@@ -602,19 +621,33 @@
       "document": "Documento",
       "voiceNote": "Nota de voz",
       "sendTemplate": "Enviar plantilla",
+      "menuSend": "Enviar",
+      "menuCompose": "Redactar",
+      "menuFollowUp": "Seguimiento",
+      "menuCreate": "Crear",
+      "createOrder": "Pedido",
+      "createQuote": "Presupuesto",
+      "createDeal": "Lead",
+      "createBooking": "Reserva",
       "aiNotConfigured": "La IA aún no está configurada; actívala en Configuración → Asistente de IA.",
       "draftFailed": "No se pudo redactar una respuesta.",
       "draftEmpty": "El asistente no devolvió una respuesta.",
-      "aiUnreachable": "No se pudo conectar con el asistente de IA.",
+      "aiUnreachable": "No se pudo contactar con Khaga. Inténtalo en un momento.",
       "recordingTooLong": "La grabación es demasiado larga (más de 16 MB).",
       "recordingUnsupported": "Este navegador no admite la grabación de voz.",
       "microphoneDenied": "Acceso al micrófono denegado o no disponible.",
-      "draftWithAI": "Redactar una respuesta con IA",
+      "draftWithAI": "Pedir a Khaga un borrador",
       "addCaption": "Agregar una descripción…",
       "removeAttachment": "Quitar adjunto",
       "moreActions": "Más",
       "interactiveMessage": "Mensaje interactivo",
       "quickReplies": "Respuestas rápidas",
+      "quickRepliesMove": "Mover",
+      "quickRepliesInsert": "Insertar",
+      "quickRepliesSearch": "Buscar respuestas rápidas",
+      "quickRepliesNoMatch": "Ninguna respuesta rápida coincide.",
+      "quickRepliesFavourites": "Favoritas",
+      "quickRepliesAll": "Todas las respuestas",
       "quickRepliesEmpty": "Aún no hay respuestas rápidas. Agrega algunas en Configuración → Respuestas rápidas.",
       "saveAsQuickReply": "Guardar como respuesta rápida",
       "send": "Enviar",
@@ -648,7 +681,12 @@
       "addNote": "Añadir nota",
       "newOrder": "Nuevo pedido",
       "newQuote": "Nuevo presupuesto",
-      "newDeal": "Nuevo negocio"
+      "newDeal": "Nuevo lead",
+      "windowClosedShort": "Fuera de la ventana de 24 horas",
+      "useTemplate": "Usar plantilla",
+      "windowOpen": "Quedan {time} de la ventana de 24 horas",
+      "charCounter": "{used}/{max}",
+      "quickRepliesHint": "Respuestas rápidas (o escribe /)"
     },
     "bubble": {
       "photo": "Foto",
@@ -661,14 +699,23 @@
       "buttonReply": "Respuesta de botón",
       "interactiveReply": "[Respuesta interactiva]",
       "unsupported": "[Tipo de mensaje no compatible]",
-      "aiBadge": "IA",
-      "aiBadgeTitle": "Enviado automáticamente por el asistente de IA",
+      "aiBadge": "Khaga",
+      "aiBadgeTitle": "Enviado automáticamente por Khaga AI",
       "notDelivered": "No entregado",
       "download": "Descargar",
       "downloadFailed": "No se pudo descargar el adjunto",
       "viewImage": "Ver imagen",
       "expandVideo": "Ampliar video",
       "imageAlt": "Imagen compartida",
+      "info": {
+        "received": "Recibido",
+        "sending": "Enviando",
+        "sent": "Enviado",
+        "delivered": "Entregado",
+        "read": "Leído",
+        "failed": "No entregado",
+        "unknown": "Entrega no confirmada"
+      },
       "igReceipt": {
         "sending": "Enviando…",
         "sent": "Enviado",
@@ -710,6 +757,11 @@
       "cancelReply": "Cancelar respuesta"
     },
     "templatePicker": {
+      "allCategories": "Todas",
+      "category": "Categoría de la plantilla",
+      "noTemplateMatches": "Ninguna plantilla coincide.",
+      "use": "Usar",
+      "searchTemplates": "Buscar plantillas",
       "sendTemplate": "Enviar plantilla",
       "fillPlaceholders": "Completa las variables para renderizar esta plantilla. Meta exige que todas las variables estén definidas.",
       "pickTemplate": "Elige una plantilla aprobada de WhatsApp para enviar a este contacto.",
@@ -747,9 +799,26 @@
       "contactInfo": "Información del contacto",
       "tags": "Etiquetas",
       "notes": "Notas",
-      "deals": "Negocios",
+      "deals": "Leads",
       "noTags": "Sin etiquetas",
-      "noDeals": "Sin negocios",
+      "noDeals": "Sin leads",
+      "leadStage": "Etapa del lead",
+      "stageOf": "{n} de {total}",
+      "leadStageEmpty": "Este contacto aún no tiene un lead abierto.",
+      "status": "Estado",
+      "copyValue": "Copiar {field}",
+      "moreFields": "{count, plural, one {# campo más} other {# campos más}}",
+      "fewerFields": "Mostrar menos",
+      "you": "Tú",
+      "emptyTags": "Aún no hay etiquetas",
+      "emptyLabels": "Aún no hay rótulos",
+      "emptyNotes": "Aún no hay notas",
+      "emptyAdd": "Añadir",
+      "emptyOrders": "Aún no hay pedidos",
+      "emptyPayments": "Aún no hay pagos",
+      "emptyDeals": "Aún no hay leads",
+      "leadStageMoved": "Movido a {stage}",
+      "leadStageFailed": "No se pudo cambiar la etapa",
       "addNotePlaceholder": "Agregar una nota...",
       "contactDetails": "Detalles del contacto",
       "refresh": "Actualizar contacto",
@@ -792,13 +861,46 @@
       "activeText": "El asistente de IA está respondiendo automáticamente",
       "humanOwned": "Un agente humano tiene este chat. Reanudar IA libera la asignación para el próximo mensaje elegible del cliente.",
       "takeOver": "Tomar el control",
+      "chipOn": "IA activa",
+      "chipPaused": "IA en pausa",
+      "activeDetail": "Responde los nuevos mensajes.",
+      "pausedDetail": "Tu equipo está respondiendo.",
+      "ownedShort": "Un compañero lleva este chat.",
+      "menuOn": "La IA está respondiendo",
+      "menuPaused": "La IA está en pausa",
       "resume": "Reanudar IA",
       "tookOver": "Tomaste el control de este chat.",
       "resumed": "IA reanudada.",
       "updateError": "No se pudo actualizar el asistente de IA.",
       "networkError": "No se pudo conectar con el servidor."
     },
+    "khaga": {
+      "name": "Khaga AI",
+      "shortcut": "Abre Khaga desde cualquier parte del chat",
+      "statusOn": "Respondiendo por ti",
+      "statusPaused": "En pausa",
+      "statusOwned": "Escuchando",
+      "lineOn": "Estoy respondiendo los nuevos mensajes de este chat.",
+      "linePaused": "Me he hecho a un lado. Tu equipo lleva este chat.",
+      "lineOwned": "Un compañero lleva este chat, así que me quedo en silencio.",
+      "lineHandoff": "Pasé este chat al equipo: {summary}",
+      "suggest": "Sugerir una respuesta",
+      "catchUp": "Ponme al día",
+      "translate": "Traducir su mensaje",
+      "takeOver": "Yo me encargo",
+      "handBack": "Devolver a Khaga",
+      "reading": "Leyendo el chat…",
+      "summaryFailed": "No pude resumir este chat ahora.",
+      "nextStep": "Siguiente: {step}",
+      "staffOnly": "Solo tu equipo ve esto."
+    },
     "sendForm": {
+      "buttonShort": "Botón",
+      "preview": "Mensaje",
+      "headerShort": "Encabezado (opcional)",
+      "bodyShort": "Escribe el mensaje…",
+      "footerShort": "Pie (opcional)",
+      "cancel": "Cancelar",
       "title": "Enviar un formulario",
       "form": "Formulario",
       "pickForm": "Elige un formulario publicado",
@@ -902,7 +1004,13 @@
       "all": "Todos los canales",
       "windowOpen": "La ventana de respuesta se cierra en {time}",
       "windowHumanAgent": "Solo respuesta de agente humano (quedan {time})",
+      "expiresIn": "Caduca en {time}",
+      "windowExplainWhatsapp": "Puedes responder libremente hasta {at}. Después, solo una plantilla aprobada llega al cliente. Cada mensaje nuevo suyo reinicia las 24 horas.",
+      "windowExplainInstagram": "Puedes responder hasta {at}. Cada mensaje nuevo del cliente reinicia las 24 horas.",
+      "windowExplainHumanAgent": "Pasadas las 24 horas, una persona de tu equipo (no la automatización) aún puede responder hasta {at}.",
       "windowClosed": "No se puede responder: la ventana está cerrada",
+      "windowClosedChip": "Ventana cerrada",
+      "windowClosedExplain": "El último mensaje del cliente fue hace más de 24 horas. Ahora solo una plantilla aprobada puede llegarle; su próximo mensaje vuelve a abrir la ventana.",
       "storyReply": "Respondió a tu historia",
       "share": "Compartió una publicación",
       "unsupported": "Este tipo de mensaje de Instagram aún no es compatible",
@@ -930,6 +1038,12 @@
       "note": "Nota (opcional)",
       "notePlaceholder": "Qué debes retomar",
       "noteTooLong": "Mantén la nota por debajo de {max} caracteres.",
+      "clock": {
+        "date": "Fecha",
+        "time": "Hora",
+        "hour": "Hora",
+        "minute": "Minuto"
+      },
       "presets": {
         "oneHour": "En 1 hora",
         "threeHours": "En 3 horas",
@@ -1015,6 +1129,8 @@
       }
     },
     "pause": {
+      "running": "Flujos y respuestas de IA activos",
+      "pauseShort": "Pausar",
       "pause": "Pausar automatizaciones",
       "resume": "Reanudar",
       "pausedBy": "Pausado por {name}",
@@ -1032,7 +1148,8 @@
       },
       "allConversations": "Todas las conversaciones de este contacto",
       "failed": "No se pudo cambiar la pausa. Inténtalo de nuevo.",
-      "paused": "Automatizaciones en pausa"
+      "paused": "Automatizaciones en pausa",
+      "pausedShort": "En pausa"
     },
     "labels": {
       "title": "Etiquetas",
@@ -1071,7 +1188,8 @@
       "favourites": "Favoritas",
       "reminders": "Recordatorios",
       "labels": "Etiquetas",
-      "failed": "Fallidos"
+      "failed": "Fallidos",
+      "title": "Carpetas"
     },
     "history": {
       "title": "Historial del chat",
@@ -1205,6 +1323,8 @@
     },
     "rowMenu": {
       "label": "Acciones de la conversación",
+      "pin": "Fijar arriba",
+      "unpin": "Desfijar",
       "markRead": "Marcar como leída",
       "markUnread": "Marcar como no leída",
       "assignToMe": "Asignarme",
@@ -1235,7 +1355,9 @@
       "send": "Enviar ubicación"
     },
     "contactPanel": {
-      "aiSummary": "Resumen de IA",
+      "aiSummary": "Resumen de Khaga",
+      "khaga": "Khaga AI",
+      "khagaSummary": "Resumen",
       "automation": "Automatización",
       "automationHint": "Pausa los flujos y las respuestas de IA de este chat; siguen apagados hasta la hora elegida o hasta que los reanudes."
     },
@@ -4811,7 +4933,11 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · acento {theme}",
       "yourAccount": "Tu cuenta",
-      "loading": "Cargando…"
+      "loading": "Cargando…",
+      "integrationsConnected": "{count, plural, =1 {# conectada} other {# conectadas}}",
+      "integrationsAttention": "{count, plural, =1 {# requiere atención} other {# requieren atención}}",
+      "noIntegrations": "Ninguna conectada todavía",
+      "integrationsHint": "Shopify, Razorpay, Zoom y más"
     },
     "members": {
       "title": "Miembros del equipo",
@@ -5497,24 +5623,6 @@
       "saveFailed": "Error al guardar la moneda predeterminada",
       "saveSuccess": "Moneda predeterminada actualizada"
     },
-    "openRouterPicker": {
-      "title": "Modelos de OpenRouter",
-      "hint": "Los precios son dólares estadounidenses por millón de tokens, entrada / salida, según OpenRouter. Los modelos gratuitos pueden ser lentos o fallar en horas de mucho uso. ¿No aparece? Escribe su ID en el campo del modelo.",
-      "loading": "Cargando modelos de OpenRouter…",
-      "unavailable": "La lista de modelos no está disponible ahora. Puedes usar el modelo gratuito automático o escribir un ID de modelo; se comprueba con una llamada de prueba al guardar.",
-      "search": "Buscar modelos",
-      "freeOnly": "Solo gratuitos",
-      "free": "Gratis",
-      "automaticFree": "Modelo gratuito automático",
-      "mayBeSlow": "Puede ser lento o fallar",
-      "price": "{input} entrada · {output} salida por 1M",
-      "context": "Contexto de {tokens} tokens",
-      "copyId": "Copiar ID del modelo {id}",
-      "copied": "ID del modelo copiado.",
-      "copyFailed": "No se pudo copiar el ID del modelo.",
-      "noMatches": "Ningún modelo coincide.",
-      "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
-    },
     "aiConfig": {
       "title": "Configuración del agente",
       "description": "Elige OpenAI, Anthropic, una API compatible con OpenAI o Google Gemini. Gemini usa GEMINI_API_KEY del servidor; los otros proveedores usan la clave cifrada de la cuenta. Esto impulsa los borradores, las respuestas automáticas y el Playground.",
@@ -5532,7 +5640,6 @@
       "testSuccess": "La clave funciona: el proveedor respondió.",
       "testRejected": "El proveedor rechazó la solicitud.",
       "testNetworkError": "No se pudo conectar con el proveedor.",
-      "behaviour": "Comportamiento",
       "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
       "businessContext": "Contexto del negocio e instrucciones",
       "promptPlaceholder": "p. ej. Somos Acme, una tienda de equipos para café. Sé cálido y conciso. Nunca des precios ni fechas de entrega; deriva a una persona para eso.",
@@ -5564,6 +5671,21 @@
         "unavailable": "Conecta Instagram para activarlo."
       },
       "loading": "Cargando la configuración de IA…",
+      "connectStep": "Paso 1 · Conecta el proveedor",
+      "connectedKeySaved": "Conectado · clave guardada",
+      "notConnected": "Aún no está conectado. Elige un proveedor, añade la clave y prueba la conexión.",
+      "recommendedModel": "{model} (recomendado)",
+      "otherModel": "Otro…",
+      "modelId": "ID del modelo",
+      "testFailed": "No se pudo conectar: {reason}",
+      "removeConfirmTitle": "¿Quitar la configuración de IA?",
+      "removeConfirmBody": "Se borra la clave guardada y se desactivan el asistente y las respuestas automáticas. Puedes configurarlo de nuevo más tarde.",
+      "removeConfirmAction": "Quitar",
+      "showKey": "Mostrar clave",
+      "hideKey": "Ocultar clave",
+      "repliesTitle": "Respuestas",
+      "advanced": "Avanzado",
+      "advancedTitle": "Modelo, claves y límites",
       "setup": {
         "choiceTitle": "Cómo responde la IA",
         "managedTitle": "Bodhinox AI",
@@ -5585,18 +5707,7 @@
         "helpersTitle": "Ayudantes",
         "helpersFooter": "Ayuda para tu equipo dentro de la bandeja. La IA nunca los envía a los clientes por su cuenta."
       },
-      "connectStep": "Paso 1 · Conecta el proveedor",
-      "connectedKeySaved": "Conectado · clave guardada",
-      "notConnected": "Aún no está conectado. Elige un proveedor, añade la clave y prueba la conexión.",
-      "recommendedModel": "{model} (recomendado)",
-      "otherModel": "Otro…",
-      "modelId": "ID del modelo",
-      "testFailed": "No se pudo conectar: {reason}",
-      "removeConfirmTitle": "¿Quitar la configuración de IA?",
-      "removeConfirmBody": "Se borra la clave guardada y se desactivan el asistente y las respuestas automáticas. Puedes configurarlo de nuevo más tarde.",
-      "removeConfirmAction": "Quitar",
-      "showKey": "Mostrar clave",
-      "hideKey": "Ocultar clave"
+      "behaviour": "Comportamiento"
     },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
@@ -6810,6 +6921,24 @@
       "disconnected": "Desconectado.",
       "disconnectFailed": "No se pudo desconectar.",
       "adminOnly": "Solo los administradores pueden cambiar las conexiones de transportistas."
+    },
+    "openRouterPicker": {
+      "title": "Modelos de OpenRouter",
+      "hint": "Los precios son dólares estadounidenses por millón de tokens, entrada / salida, según OpenRouter. Los modelos gratuitos pueden ser lentos o fallar en horas de mucho uso. ¿No aparece? Escribe su ID en el campo del modelo.",
+      "loading": "Cargando modelos de OpenRouter…",
+      "unavailable": "La lista de modelos no está disponible ahora. Puedes usar el modelo gratuito automático o escribir un ID de modelo; se comprueba con una llamada de prueba al guardar.",
+      "search": "Buscar modelos",
+      "freeOnly": "Solo gratuitos",
+      "free": "Gratis",
+      "automaticFree": "Modelo gratuito automático",
+      "mayBeSlow": "Puede ser lento o fallar",
+      "price": "{input} entrada · {output} salida por 1M",
+      "context": "Contexto de {tokens} tokens",
+      "copyId": "Copiar ID del modelo {id}",
+      "copied": "ID del modelo copiado.",
+      "copyFailed": "No se pudo copiar el ID del modelo.",
+      "noMatches": "Ningún modelo coincide.",
+      "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
     }
   },
   "SignupPage": {
@@ -9382,6 +9511,16 @@
       "saved": "Visibilidad guardada.",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar la configuración de visibilidad."
+    },
+    "pageDescription": "Horario, respuesta de ausencia, tiempo de respuesta y quién recibe cada chat.",
+    "targetTitle": "Tiempo de respuesta",
+    "jump": {
+      "label": "Ajustes de la bandeja",
+      "hours": "Horario",
+      "away": "Respuesta de ausencia",
+      "replyTime": "Tiempo de respuesta",
+      "routing": "Enrutamiento",
+      "assignment": "Asignación"
     }
   },
   "Plan": {
@@ -10210,6 +10349,14 @@
         "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta."
       },
       "sendDialog": {
+        "messageLabel": "Mensaje",
+        "sections": "Secciones",
+        "headerShort": "Encabezado",
+        "bodyShort": "Escribe el mensaje…",
+        "bodyOptionalShort": "Añade un mensaje (opcional)…",
+        "footerShort": "Pie (opcional)",
+        "sectionShort": "Título de la sección {n}",
+        "removeProduct": "Quitar {name}",
         "title": "Enviar productos",
         "description": "Los productos vienen del catálogo vinculado al número de WhatsApp de este chat.",
         "kindLabel": "Qué enviar",
@@ -11529,7 +11676,10 @@
         "waiting": "{count, plural, one {# persona está esperando esto} other {# personas están esperando esto}}",
         "madeToOrder": "Bajo pedido",
         "sku": "SKU",
-        "price": "Precio ({currency})"
+        "price": "Precio ({currency})",
+        "previewTitle": "Vista previa en el chat",
+        "previewName": "Nombre del producto",
+        "previewView": "Ver"
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
@@ -13617,6 +13767,13 @@
     "noResults": "Ningún mensaje coincide con tu búsqueda.",
     "unknownContact": "Contacto desconocido",
     "loadMore": "Cargar más",
+    "clearQuery": "Borrar búsqueda",
+    "date": "Fecha",
+    "anyTime": "Cualquier fecha",
+    "today": "Hoy",
+    "last7Days": "Últimos 7 días",
+    "last30Days": "Últimos 30 días",
+    "customRange": "Rango personalizado",
     "jumpNotFound": "Ese mensaje está demasiado atrás en el historial para mostrarlo aquí."
   },
   "Billing": {
@@ -15970,8 +16127,8 @@
       "meeting_sync_failed": "No se pudo preparar la reunión de Zoom",
       "meeting_joined_provider": "Zoom registró una conexión",
       "attendance_confirmed": "Customer confirmed",
-      "deal_linked": "Deal linked",
-      "deal_unlinked": "Deal unlinked",
+      "deal_linked": "Lead linked",
+      "deal_unlinked": "Lead unlinked",
       "refund_requested": "Refund requested"
     },
     "actors": {
@@ -16270,6 +16427,7 @@
       "upcoming": "Upcoming",
       "past": "Past and cancelled",
       "newBooking": "New booking",
+      "book": "Reservar",
       "empty": "No bookings yet",
       "loadFailed": "Couldn't load bookings.",
       "showMore": "Show more",
@@ -16290,7 +16448,7 @@
       "noBookingsToday": "No bookings today",
       "noBookings": "No bookings in these dates",
       "settingsMessages": "Messages and reminders",
-      "settingsDeals": "Deals"
+      "settingsDeals": "Leads"
     },
     "payment": {
       "title": "Payment",
@@ -16311,20 +16469,20 @@
       "adNoName": "Ad click"
     },
     "deal": {
-      "title": "Deal",
-      "none": "No deal linked",
-      "link": "Link a deal",
+      "title": "Lead",
+      "none": "No lead linked",
+      "link": "Link a lead",
       "unlink": "Unlink",
-      "unlinkConfirm": "Unlink this deal from the booking?",
-      "open": "Open deal",
-      "search": "Search deals",
-      "empty": "No open deals for this customer",
+      "unlinkConfirm": "Unlink this lead from the booking?",
+      "open": "Open lead",
+      "search": "Search leads",
+      "empty": "No open leads for this customer",
       "loadMore": "Load more",
-      "linked": "Deal linked",
-      "unlinked": "Deal unlinked",
-      "stageLabel": "When a booking is completed, move its deal to",
-      "stageNone": "Leave deals where they are",
-      "stageHelp": "Only open deals move, and only to a stage in the deal's own pipeline.",
+      "linked": "Lead linked",
+      "unlinked": "Lead unlinked",
+      "stageLabel": "When a booking is completed, move its lead to",
+      "stageNone": "Leave leads where they are",
+      "stageHelp": "Only open leads move, and only to a stage in the lead's own pipeline.",
       "stageSaved": "Saved"
     },
     "intake": {
@@ -16807,26 +16965,26 @@
   },
   "AiFallback": {
     "deployment_off": "La IA está desactivada en esta implementación.",
-    "not_configured": "La IA aún no está configurada para este espacio de trabajo.",
+    "not_configured": "Khaga aún no está configurado para este espacio.",
     "feature_off": "Esta función de IA está desactivada para tu espacio de trabajo.",
     "no_permission": "Tu rol no puede usar esta función de IA.",
-    "quota": "Se alcanzó el límite de uso de IA de este mes.",
-    "timeout": "El proveedor de IA tardó demasiado. Inténtalo de nuevo.",
-    "provider_error": "El proveedor de IA no pudo responder. Inténtalo más tarde.",
-    "invalid_output": "No se pudo usar la respuesta de la IA. Inténtalo de nuevo.",
+    "quota": "Khaga usó el límite de este mes.",
+    "timeout": "Khaga tardó demasiado en pensar. Inténtalo de nuevo.",
+    "provider_error": "Khaga no pudo obtener una respuesta ahora. Inténtalo en un minuto.",
+    "invalid_output": "La respuesta de Khaga no se pudo usar. Inténtalo de nuevo.",
     "guard_blocked": "La respuesta de la IA se retuvo por seguridad. Responde tú o deriva a personal calificado."
   },
   "AiAssist": {
-    "summarize": "Resumir con IA",
-    "summarizing": "Resumiendo…",
-    "summaryTitle": "Resumen de IA",
+    "summarize": "Pedir a Khaga un resumen",
+    "summarizing": "Khaga está leyendo el chat…",
+    "summaryTitle": "Resumen de Khaga",
     "openQuestions": "Preguntas pendientes",
     "nextSteps": "Próximos pasos",
-    "reviewNote": "Generado por IA para el equipo. Revisa los registros antes de actuar.",
+    "reviewNote": "Escrito por Khaga para tu equipo. Revisa los registros antes de actuar.",
     "dataAsOf": "Registros a fecha de {time}.",
     "close": "Cerrar",
     "sensitiveBanner": "El último mensaje trata un tema de salud u otro tema delicado. Derívalo a personal cualificado.",
-    "suggestReplies": "Sugerir respuestas con IA",
+    "suggestReplies": "Khaga, sugiere respuestas",
     "suggestionsTitle": "Respuestas sugeridas",
     "loadingSuggestions": "Buscando respuestas…",
     "use": "Usar",
@@ -16841,11 +16999,11 @@
     "errors": {
       "notFound": "Esta conversación no está disponible.",
       "noMessages": "Todavía no hay ningún mensaje del cliente con el que trabajar.",
-      "failed": "No se pudo contactar con el asistente de IA. Inténtalo de nuevo."
+      "failed": "No se pudo contactar con Khaga. Inténtalo de nuevo."
     }
   },
   "AiAssessment": {
-    "title": "Evaluación con IA",
+    "title": "Puntuación de Khaga",
     "refresh": "Actualizar evaluación",
     "empty": "Todavía no hay evaluación. Se hará después del próximo mensaje del cliente.",
     "queued": "Evaluación en cola. Vuelve a mirar en un minuto.",
@@ -16856,9 +17014,19 @@
     "routeToStaff": "Tema de salud: debe responder un miembro del personal cualificado. Asigna esta conversación y no respondas con IA.",
     "confidence": "{value}% de confianza",
     "leadScore": "Puntuación del cliente potencial",
+    "temperature": {
+      "hot": "Cliente caliente",
+      "warm": "Cliente tibio",
+      "cold": "Cliente frío"
+    },
+    "temperatureShort": {
+      "hot": "Caliente",
+      "warm": "Tibio",
+      "cold": "Frío"
+    },
     "noScore": "Sin puntuación (solo coincidencia de palabras clave)",
     "leadScoreTitle": "Puntuación {score}/100 · {intent}",
-    "sourceModel": "Evaluación con IA",
+    "sourceModel": "Puntuado por Khaga",
     "sourceKeywords": "Coincidencia de palabras clave",
     "assessedAt": "evaluado {at, date, medium} {at, time, short}",
     "advisory": "Solo orientativo. Revísalo antes de actuar; nada se cambia ni se envía automáticamente.",
@@ -19414,7 +19582,9 @@
           "company": "Empresa",
           "text": "Texto"
         }
-      }
+      },
+      "messageColumn": "Mensaje",
+      "messageMenu": "Opciones del mensaje {number}"
     },
     "subscription": {
       "title": "Suscribirse y cancelar",
@@ -20021,71 +20191,12 @@
     }
   },
   "AiStudio": {
-    "where": {
-      "title": "Dónde responde la IA",
-      "intro": "Activa o desactiva la IA en cada número de WhatsApp y cuenta de Instagram, y elige el agente que responde allí.",
-      "agentTitle": "Dónde responde este agente",
-      "whatsapp": "WhatsApp",
-      "instagram": "Instagram",
-      "noWhatsapp": "No hay ningún número de WhatsApp conectado.",
-      "noInstagram": "No hay ninguna cuenta de Instagram conectada.",
-      "connect": "Conectar",
-      "instagramPlan": "Instagram no está incluido en tu plan.",
-      "seePlans": "Ver planes",
-      "defaultNote": "Los números y cuentas que conectes más adelante se responden de forma predeterminada.",
-      "agentDefaultNote": "Los números y cuentas que conectes más adelante los responde este agente.",
-      "pickAgent": "Agente que responde en {name}",
-      "toggle": "La IA responde en {name}",
-      "needsPage": "Instagram puede necesitar su página de Facebook vinculada para entregar los mensajes aquí.",
-      "needsPageLink": "Abrir ajustes de canales",
-      "openSetup": "Abrir Configuración",
-      "saved": "Guardado.",
-      "failed": "No se pudo guardar. Inténtalo de nuevo.",
-      "loadFailed": "No se pudo cargar dónde responde la IA.",
-      "newAgentHint": "Cuando crees el agente, elige los números y cuentas exactos en los que responde.",
-      "blocked": {
-        "read_only": "Solo los administradores pueden cambiar dónde responde la IA.",
-        "not_set_up": "Sin configurar: primero añade un modelo en Configuración.",
-        "plan": "Tu plan no incluye respuestas de IA.",
-        "paused": "La IA está en pausa para todo el espacio de trabajo."
-      },
-      "state": {
-        "on": "La IA responde aquí con {agent}",
-        "onMore": "La IA responde aquí con {agent} y {count} más según el horario",
-        "off": "Desactivada: los mensajes van a tu equipo",
-        "noAgent": "Activada, pero su agente está desactivado en Agentes",
-        "notSetUp": "Sin configurar: añade un modelo en Configuración",
-        "plan": "Tu plan no incluye respuestas de IA",
-        "paused": "En pausa: la IA está desactivada en todo el espacio de trabajo",
-        "instagramPlan": "Instagram no está incluido en tu plan",
-        "disconnected": "Desconectada. Vuelve a conectarla para usarla.",
-        "agentOn": "Este agente responde aquí",
-        "agentOnButOff": "Elegido, pero este agente está desactivado",
-        "agentOff": "Este agente no responde aquí",
-        "agentOffElse": "Aquí responde {agent}"
-      }
-    },
-    "master": {
-      "line": "La IA responde a los clientes: {state}",
-      "on": "Activada",
-      "off": "Desactivada",
-      "hintOn": "La IA responde en los números y cuentas activados en Canales.",
-      "hintOff": "En pausa: los mensajes van a tu equipo.",
-      "notSetUp": "Sin configurar: añade un modelo en Configuración.",
-      "plan": "Tu plan no incluye respuestas de IA.",
-      "openSetup": "Abrir Configuración",
-      "toastOn": "La IA está respondiendo a los clientes.",
-      "toastOff": "La IA está en pausa.",
-      "failed": "No se pudo cambiar el interruptor de la IA. Inténtalo de nuevo."
-    },
-    "setupHelpers": "Ayudantes",
     "title": "IA",
     "description": "Agentes que responden por ti, lo que saben y qué tan bien lo están haciendo.",
     "newAgent": "Nuevo agente",
     "addSource": "Añadir fuente",
     "sectionsLabel": "Secciones de IA",
     "tabs": {
-      "channels": "Canales",
       "agents": "Agentes",
       "knowledge": "Conocimiento",
       "features": "Funciones del asistente",
@@ -20093,7 +20204,8 @@
       "setup": "Configuración",
       "learnings": "Aprendizajes",
       "usage": "Uso",
-      "activity": "Actividad"
+      "activity": "Actividad",
+      "channels": "Canales"
     },
     "common": {
       "cancel": "Cancelar",
@@ -20103,7 +20215,6 @@
       "failed": "No funcionó. Inténtalo de nuevo."
     },
     "agents": {
-      "count": "{channel} {on} de {total}",
       "filterAll": "Todos",
       "filterOn": "Activados",
       "filterOff": "Desactivados",
@@ -20146,8 +20257,6 @@
       "solved": "resueltas sin una persona",
       "newLabel": "Nuevo",
       "noChats": "aún sin chats",
-      "statusOn": "Activado",
-      "statusOff": "Desactivado",
       "test": "Probar agente",
       "edit": "Editar",
       "more": "Más opciones de {name}",
@@ -20182,7 +20291,10 @@
         "limit_reached": "Un espacio de trabajo puede tener hasta 20 agentes.",
         "default_agent": "El agente predeterminado no se puede eliminar. Desactívalo en su lugar."
       },
-      "legacyHint": "Este es el agente que responde hoy a tus clientes, en todos los canales y a cualquier hora. Un administrador puede convertirlo en un agente editable al abrir esta página."
+      "legacyHint": "Este es el agente que responde hoy a tus clientes, en todos los canales y a cualquier hora. Un administrador puede convertirlo en un agente editable al abrir esta página.",
+      "count": "{channel} {on} de {total}",
+      "statusOn": "Activado",
+      "statusOff": "Desactivado"
     },
     "editor": {
       "newTitle": "Nuevo agente",
@@ -20222,6 +20334,15 @@
       "overnightHint": "El inicio debe ser anterior al fin. Para cubrir la noche (por ejemplo, de 22:00 a 06:00), elige \"Solo fuera de este horario\" e introduce de 06:00 a 22:00.",
       "noKnowledge": "Cuando el conocimiento no tiene respuesta",
       "noKnowledgeHint": "Pasa la conversación en lugar de responder sin tu conocimiento.",
+      "sentence": {
+        "label": "Empieza con una frase",
+        "hint": "Describe tu negocio o el objetivo del agente. Rellenamos el rol, el nombre y las instrucciones para que los revises.",
+        "placeholder": "p. ej. Tenemos un salón y aceptamos reservas por WhatsApp",
+        "apply": "Rellenar",
+        "filled": "Listo. Revísalo y créalo.",
+        "name": "Asistente de {role}",
+        "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
+      },
       "igQuickReplies": {
         "legend": "Respuestas rápidas en Instagram",
         "hint": "Hasta 3 botones debajo de cada respuesta de la IA en Instagram. Cuando un cliente toca uno, la IA lo lee como su mensaje.",
@@ -20260,7 +20381,8 @@
         "general1": "¿Cuál es su horario?",
         "general2": "¿Cuánto cuesta?",
         "general3": "Es urgente"
-      }
+      },
+      "phoneSubtitle": "Chat de prueba"
     },
     "knowledge": {
       "askTitle": "Pregunta a la base de conocimiento",
@@ -20617,7 +20739,65 @@
       "replaced": "Respuesta traducida. Revísala y luego envíala.",
       "failed": "La traducción no funcionó. Inténtalo de nuevo."
     },
-    "activityLog": "Registro de actividad"
+    "activityLog": "Registro de actividad",
+    "where": {
+      "title": "Dónde responde la IA",
+      "intro": "Activa o desactiva la IA en cada número de WhatsApp y cuenta de Instagram, y elige el agente que responde allí.",
+      "agentTitle": "Dónde responde este agente",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "noWhatsapp": "No hay ningún número de WhatsApp conectado.",
+      "noInstagram": "No hay ninguna cuenta de Instagram conectada.",
+      "connect": "Conectar",
+      "instagramPlan": "Instagram no está incluido en tu plan.",
+      "seePlans": "Ver planes",
+      "defaultNote": "Los números y cuentas que conectes más adelante se responden de forma predeterminada.",
+      "agentDefaultNote": "Los números y cuentas que conectes más adelante los responde este agente.",
+      "pickAgent": "Agente que responde en {name}",
+      "toggle": "La IA responde en {name}",
+      "needsPage": "Instagram puede necesitar su página de Facebook vinculada para entregar los mensajes aquí.",
+      "needsPageLink": "Abrir ajustes de canales",
+      "openSetup": "Abrir Configuración",
+      "saved": "Guardado.",
+      "failed": "No se pudo guardar. Inténtalo de nuevo.",
+      "loadFailed": "No se pudo cargar dónde responde la IA.",
+      "newAgentHint": "Cuando crees el agente, elige los números y cuentas exactos en los que responde.",
+      "blocked": {
+        "read_only": "Solo los administradores pueden cambiar dónde responde la IA.",
+        "not_set_up": "Sin configurar: primero añade un modelo en Configuración.",
+        "plan": "Tu plan no incluye respuestas de IA.",
+        "paused": "La IA está en pausa para todo el espacio de trabajo."
+      },
+      "state": {
+        "on": "La IA responde aquí con {agent}",
+        "onMore": "La IA responde aquí con {agent} y {count} más según el horario",
+        "off": "Desactivada: los mensajes van a tu equipo",
+        "noAgent": "Activada, pero su agente está desactivado en Agentes",
+        "notSetUp": "Sin configurar: añade un modelo en Configuración",
+        "plan": "Tu plan no incluye respuestas de IA",
+        "paused": "En pausa: la IA está desactivada en todo el espacio de trabajo",
+        "instagramPlan": "Instagram no está incluido en tu plan",
+        "disconnected": "Desconectada. Vuelve a conectarla para usarla.",
+        "agentOn": "Este agente responde aquí",
+        "agentOnButOff": "Elegido, pero este agente está desactivado",
+        "agentOff": "Este agente no responde aquí",
+        "agentOffElse": "Aquí responde {agent}"
+      }
+    },
+    "master": {
+      "line": "La IA responde a los clientes: {state}",
+      "on": "Activada",
+      "off": "Desactivada",
+      "hintOn": "La IA responde en los números y cuentas activados en Canales.",
+      "hintOff": "En pausa: los mensajes van a tu equipo.",
+      "notSetUp": "Sin configurar: añade un modelo en Configuración.",
+      "plan": "Tu plan no incluye respuestas de IA.",
+      "openSetup": "Abrir Configuración",
+      "toastOn": "La IA está respondiendo a los clientes.",
+      "toastOff": "La IA está en pausa.",
+      "failed": "No se pudo cambiar el interruptor de la IA. Inténtalo de nuevo."
+    },
+    "setupHelpers": "Ayudantes"
   },
   "SettingsRedesign": {
     "saveBar": {

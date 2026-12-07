@@ -10,18 +10,16 @@
  */
 
 import { useEffect, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { IndianRupee, Link2, Loader2, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
+import { cn } from "@/lib/utils";
 
 const MESSAGE_MAX = 900;
 const DESCRIPTION_MAX = 200;
@@ -154,54 +152,76 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
 
   const ready = !busy && Boolean(requestId) && (link ? true : amount.trim().length > 0 && /^[A-Z]{3}$/.test(currency));
 
+  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+      <DialogContent className="gap-3 sm:max-w-md">
+        <DialogHeader className="flex-row items-center gap-3 pr-8">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400" aria-hidden>
+            <IndianRupee className="size-[18px]" />
+          </span>
+          <DialogTitle className="text-[15px] font-semibold">{t("title")}</DialogTitle>
         </DialogHeader>
         {link ? (
-          <div className="space-y-2 text-sm">
-            <p>{t("linkCreated")}</p>
-            {link.short_url && <p className="break-all font-mono text-xs text-muted-foreground">{link.short_url}</p>}
-            {lastSend?.status === "uncertain" && <p className="text-xs text-amber-600 dark:text-amber-400">{t("uncertainHelp")}</p>}
+          <div className="bg-muted/60 space-y-1.5 rounded-2xl p-3 text-[13px]">
+            <p className="font-medium">{t("linkCreated")}</p>
+            {link.short_url && <p className="text-muted-foreground font-mono text-[12px] break-all">{link.short_url}</p>}
+            {lastSend?.status === "uncertain" && <p className="text-[12px] text-amber-600 dark:text-amber-400">{t("uncertainHelp")}</p>}
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-[1fr_96px] gap-2">
-              <div>
-                <Label htmlFor="pay-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount")}</Label>
-                <Input id="pay-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)} />
+            {/* The amount, large, with its currency beside it (Apple Pay style). */}
+            <div className="bg-muted/60 focus-within:ring-primary/35 flex items-center gap-2 rounded-2xl px-4 py-3 ring-1 ring-transparent transition-shadow">
+              <div className="min-w-0 flex-1">
+                <label htmlFor="pay-amount" className="text-muted-foreground block text-[11px] font-semibold tracking-wide uppercase">{t("amount")}</label>
+                <input id="pay-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)}
+                  className="placeholder:text-muted-foreground/50 w-full bg-transparent text-[26px] leading-9 font-semibold tracking-tight tabular-nums outline-none" />
               </div>
-              <div>
-                <Label htmlFor="pay-currency" className="mb-1 block text-xs text-muted-foreground">{t("currency")}</Label>
-                <Input id="pay-currency" value={currency} maxLength={3} className="font-mono uppercase"
-                  onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
+              <div className="shrink-0">
+                <label htmlFor="pay-currency" className="sr-only">{t("currency")}</label>
+                <input id="pay-currency" value={currency} maxLength={3} aria-label={t("currency")}
+                  onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                  className="bg-card ring-border/60 h-8 w-16 rounded-full text-center font-mono text-[13px] font-semibold uppercase ring-1 outline-none focus:ring-primary/50" />
               </div>
             </div>
             <div>
-              <Label htmlFor="pay-description" className="mb-1 block text-xs text-muted-foreground">{t("description")}</Label>
-              <Input id="pay-description" value={description} maxLength={DESCRIPTION_MAX} onChange={(e) => setDescription(e.target.value)} />
+              <label htmlFor="pay-description" className={label}>{t("description")}</label>
+              <Input id="pay-description" value={description} maxLength={DESCRIPTION_MAX} onChange={(e) => setDescription(e.target.value)}
+                className="bg-muted/60 h-9 rounded-xl border-transparent text-[13px]" />
             </div>
             <div>
-              <Label htmlFor="pay-expiry" className="mb-1 block text-xs text-muted-foreground">{t("expiry")}</Label>
-              <Select value={expiry} onValueChange={(v) => setExpiry((v ?? "1440") as (typeof EXPIRY_CHOICES)[number])}>
-                <SelectTrigger id="pay-expiry" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {EXPIRY_CHOICES.map((c) => <SelectItem key={c} value={c}>{t(`expiry_${c}`)}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <span id="pay-expiry" className={label}>{t("expiry")}</span>
+              <div role="radiogroup" aria-labelledby="pay-expiry" className="bg-muted grid grid-cols-2 gap-0.5 rounded-xl p-1 sm:grid-cols-4">
+                {EXPIRY_CHOICES.map((c) => (
+                  <button key={c} type="button" role="radio" aria-checked={expiry === c} onClick={() => setExpiry(c)}
+                    className={cn("h-8 min-w-0 truncate rounded-lg px-2 text-[12px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      expiry === c ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                    {t(`expiry_${c}`)}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
+        {/* The message as the customer sees it: the text, then the payment link under it. */}
         <div>
-          <Label htmlFor="pay-message" className="mb-1 block text-xs text-muted-foreground">{t("message", { max: MESSAGE_MAX })}</Label>
-          <Textarea id="pay-message" value={message} maxLength={MESSAGE_MAX} rows={3} onChange={(e) => setMessage(e.target.value)} />
-          <p className="mt-1 text-xs text-muted-foreground">{t("windowHelp")}</p>
+          <label htmlFor="pay-message" className={label}>{t("message", { max: MESSAGE_MAX })}</label>
+          <div className="bg-muted/60 rounded-2xl p-2">
+            <div className="bg-card ring-border/60 focus-within:ring-primary/35 rounded-xl px-3 pt-2 pb-2.5 ring-1 transition-shadow">
+              <textarea id="pay-message" value={message} maxLength={MESSAGE_MAX} rows={2} onChange={(e) => setMessage(e.target.value)}
+                className="field-sizing-content max-h-32 min-h-10 w-full resize-none bg-transparent text-[13px] leading-5 outline-none" />
+              <p className="text-primary flex items-center gap-1.5 text-[12px] font-medium" aria-hidden>
+                <Link2 className="size-3.5" />
+                {link?.short_url ?? "rzp.io/…"}
+              </p>
+            </div>
+          </div>
+          <p className="text-muted-foreground px-1 pt-1 text-[11px] leading-4">{t("windowHelp")}</p>
         </div>
         <DialogFooter>
-          <Button onClick={() => void (link ? resend() : create())} disabled={!ready}>
-            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+          <Button className="rounded-full" onClick={() => void (link ? resend() : create())} disabled={!ready}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
             {link ? t("sendAgain") : t("send")}
           </Button>
         </DialogFooter>

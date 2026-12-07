@@ -11,15 +11,15 @@ import {
   MapPin,
   LayoutTemplate,
   CornerDownLeft,
-  Sparkles,
   CircleHelp,
   ImageOff,
   Link2,
   FileText,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -31,7 +31,7 @@ import {
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 interface MessageBubbleProps {
   message: Message;
@@ -512,6 +512,66 @@ export function MessageBubble({
   const { formatWith } = useWorkspaceTime();
   const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const failure = isAgent ? failureReason(message) : null;
+  const formatter = useFormatter();
+  // Tap the bubble for a small card with its delivery state and full date
+  // (AiSensy's message info); a tap elsewhere or Escape closes it.
+  const [infoOpen, setInfoOpen] = useState(false);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const toggleInfo = (event: React.MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest('a, button, video, audio, [role="button"]')) return;
+    if (window.getSelection()?.toString()) return;
+    setInfoOpen((open) => !open);
+  };
+  useEffect(() => {
+    if (!infoOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!bubbleRef.current?.contains(event.target as Node)) setInfoOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setInfoOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [infoOpen]);
+  const fullTime = formatter.dateTime(new Date(message.created_at), { dateStyle: 'medium', timeStyle: 'short' });
+  // Hover (with a short delay) or tap opens the card; leaving the message closes it.
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHover = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = null; };
+  useEffect(() => clearHover, []);
+  const hoverIn = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    hoverTimer.current = setTimeout(() => setInfoOpen(true), 250);
+  };
+  const hoverOut = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    setInfoOpen(false);
+  };
+  // The delivery steps: each one reached is lit, with the time WhatsApp reported it.
+  const stepTime = (iso: string | null | undefined) =>
+    iso ? formatter.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
+  const stepTimes = { sent: stepTime(message.sent_at) ?? fullTime, delivered: stepTime(message.delivered_at), read: stepTime(message.read_at) };
+  const STEPS = ['sent', 'delivered', 'read'] as const;
+  const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
+  const infoRows: { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean }[] = !isAgent
+    ? [{ key: 'received', icon: <CheckCheck className="h-3 w-3" />, label: t('info.received'), time: fullTime, lit: true }]
+    : message.status === 'sending' || message.status === 'unknown'
+      ? [{ key: message.status, icon: <StatusIcon status={message.status} />, label: t(`info.${message.status}`), time: fullTime, lit: true }]
+      : [
+          ...STEPS.map((step, index) => ({
+            key: step,
+            icon: step === 'sent' ? <Check className="h-3 w-3" /> : <CheckCheck className={cn('h-3 w-3', step === 'read' && index <= reached && 'text-blue-500')} />,
+            label: t(`info.${step}`),
+            time: stepTimes[step],
+            lit: index <= reached,
+          })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          ...(message.status === 'failed'
+            ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
+            : []),
+        ];
 
   if (channel === 'instagram') {
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
@@ -530,9 +590,9 @@ export function MessageBubble({
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
-              <span className="ig-message-badge inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
-                title={t('aiBadgeTitle')}>
-                <Sparkles className="h-2.5 w-2.5" />
+              <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+                data-khaga-badge title={t('aiBadgeTitle')}>
+                <KhagaIcon className="size-3.5" />
                 {t('aiBadge')}
               </span>
             )}
@@ -555,10 +615,12 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
+        onClick={toggleInfo}
         className={cn(
-          'studio-message relative rounded-[18px] px-3 py-2 leading-relaxed',
+          'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
+          infoOpen && 'scale-[1.02]',
           isAgent
             ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-br-md'
             : 'bg-muted text-foreground rounded-bl-md'
@@ -576,26 +638,45 @@ export function MessageBubble({
           onOpenMedia={onOpenMedia}
           channel={channel}
         />
-        <div
-          className={cn(
-            'mt-1 flex items-center gap-1',
-            isAgent ? 'justify-end' : 'justify-start'
-          )}
-        >
-          {/* Identify replies generated by the auto-reply bot. */}
-          {message.ai_generated && (
+        {/* Identify replies generated by the auto-reply bot. */}
+        {message.ai_generated && (
+          <div className={cn('mt-1 flex items-center gap-1', isAgent ? 'justify-end' : 'justify-start')}>
             <span
-              className="studio-message-badge bg-primary/10 text-primary inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
+              className="studio-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+              data-khaga-badge
               title={t('aiBadgeTitle')}
             >
-              <Sparkles className="h-2.5 w-2.5" />
+              <KhagaIcon className="size-3.5" />
               {t('aiBadge')}
             </span>
+          </div>
+        )}
+        <span className="sr-only">{time}</span>
+      </div>
+      <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+        <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
+        {isAgent && (
+          <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
+        )}
+        <div
+          data-message-info
+          role="status"
+          aria-hidden={!infoOpen}
+          className={cn(
+            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
+            isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
+            infoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-75 opacity-0'
           )}
-          <span className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
-          {isAgent && (
-            <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
-          )}
+        >
+          <ul className="space-y-1.5">
+            {infoRows.map((row) => (
+              <li key={row.key} data-info-step={row.key} className={cn('flex items-center gap-2', !row.lit && 'opacity-40')}>
+                <span className="text-muted-foreground inline-flex w-3 justify-center">{row.icon}</span>
+                <span className="font-semibold">{row.label}</span>
+                {row.time && <span className="text-muted-foreground ml-auto pl-3 tabular-nums">{row.time}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
       {failure && (

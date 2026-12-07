@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { conversationChannel } from '@/components/inbox/channel-badge';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
@@ -42,18 +43,25 @@ export function rowWindow(lastCustomerMessageAt: string | null | undefined, now:
   return { remainingMs, urgency: windowUrgency(remainingMs), left: shortTimeLeft(remainingMs), share: Math.min(1, remainingMs / DAY_MS) };
 }
 
+/** The most open windows the strip shows. */
+export const WINDOW_STRIP_MAX = 10;
+
 /**
- * A strip: one bordered box of avatars for the chats whose window is
- * open, closing soonest first, with ‹ › to page through. Hidden when none are open.
+ * A strip of avatars: the member's pinned chats first (with a pin), then the chats waiting
+ * on a reply while their window is open, the ten closest to closing first. Hidden when
+ * there are neither.
  */
 export function WindowStrip({
   conversations,
+  pinned = [],
   now,
   activeConversationId,
   onSelect,
   compact = false,
 }: {
   conversations: Conversation[];
+  /** The member's pinned chats, in pin order; always shown first. */
+  pinned?: Conversation[];
   now: number;
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
@@ -61,33 +69,111 @@ export function WindowStrip({
   compact?: boolean;
 }) {
   const t = useTranslations('Inbox.conversationList');
-  const scroller = useRef<HTMLUListElement>(null);
-  const open = useMemo(
+  const waiting = useMemo(
     () =>
       conversations
         .map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now) }))
         .filter((x): x is { conversation: Conversation; w: NonNullable<ReturnType<typeof rowWindow>> } => x.w !== null)
-        .sort((a, b) => a.w.remainingMs - b.w.remainingMs),
+        // Only chats waiting on your reply (the customer wrote last), the window closing soonest first:
+        // the ones you are about to lose, not the ones you already answered.
+        .filter(({ conversation }) => {
+          const customerAt = conversation.last_customer_message_at;
+          const replyAt = conversation.last_reply_at;
+          return !!customerAt && (!replyAt || new Date(replyAt).getTime() < new Date(customerAt).getTime());
+        })
+        .sort((a, b) => a.w.remainingMs - b.w.remainingMs)
+        .slice(0, WINDOW_STRIP_MAX),
     [conversations, now]
   );
+  // Pinned first (a closed window shows a plain ring), then the waiting chats not already pinned.
+  const open = useMemo(() => {
+    const pinnedIds = new Set(pinned.map((c) => c.id));
+    return [
+      ...pinned.map((conversation) => ({ conversation, w: rowWindow(conversation.last_customer_message_at, now), pinned: true })),
+      ...waiting.filter(({ conversation }) => !pinnedIds.has(conversation.id)).map((x) => ({ ...x, pinned: false })),
+    ];
+  }, [pinned, waiting, now]);
+  // Arrows at both ends when the avatars do not all fit: nothing is cut or faded,
+  // and each arrow is dimmed once that end is reached.
+  const listRef = useRef<HTMLUListElement>(null);
+  const [edges, setEdges] = useState({ overflow: false, start: true, end: true });
+  // The list is sized to whole avatars, so none shows cut in half beside an arrow.
+  const stride = (compact ? 48 : 56) + 6;
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const overflow = el.scrollWidth > el.clientWidth + 1;
+    setEdges({ overflow, start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+  }, []);
+  const fit = useCallback(() => {
+    const room = listRef.current?.parentElement?.parentElement?.clientWidth;
+    if (!room) return;
+    const all = open.length * stride - 6;
+    // Room for every avatar: no arrows, natural width. Otherwise leave room for two arrows.
+    const slots = all <= room ? open.length : Math.max(1, Math.floor((room - 2 * (28 + 6) + 6) / stride));
+    setFitWidth(slots >= open.length ? null : slots * stride - 6);
+  }, [open.length, stride]);
+  useEffect(() => {
+    const el = listRef.current;
+    const room = el?.parentElement?.parentElement;
+    if (!el || !room) return;
+    // The observer reports both sizes once on observe, so this also takes the first measure.
+    const observer = new ResizeObserver(() => {
+      fit();
+      measure();
+    });
+    observer.observe(room);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fit, measure, open.length]);
+  const scrollBy = (direction: 1 | -1) => {
+    const el = listRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // A page of whole avatars at a time.
+    const page = Math.max(stride, Math.floor((el.clientWidth + 6) / stride) * stride);
+    el.scrollBy({ left: direction * page, behavior: reduce ? 'auto' : 'smooth' });
+  };
+  const arrow = (direction: 1 | -1) => {
+    const Icon = direction === 1 ? ChevronRight : ChevronLeft;
+    const disabled = direction === 1 ? edges.end : edges.start;
+    const label = t(direction === 1 ? 'windowStripNext' : 'windowStripPrevious');
+    return (
+      <button
+        type="button"
+        onClick={() => scrollBy(direction)}
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        data-window-strip-arrow={direction === 1 ? 'next' : 'previous'}
+        className="border-border bg-card text-foreground hover:bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-full border shadow-sm transition-[background-color,opacity] duration-150 disabled:pointer-events-none disabled:opacity-35"
+      >
+        <Icon className="size-4" aria-hidden />
+      </button>
+    );
+  };
+
   if (open.length === 0) return null;
-  const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * 180, behavior: 'smooth' });
-  const arrow =
-    'text-muted-foreground hover:bg-muted hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150';
 
   return (
-    <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-0.5">
-      <button type="button" onClick={() => page(-1)} aria-label={t('windowStripPrev')} className={arrow}>
-        <ChevronLeft className="size-4" aria-hidden />
-      </button>
-      <ul ref={scroller} className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]">
-        {open.map(({ conversation, w }) => {
+    <div data-window-strip role="group" aria-label={t('windowStrip')} data-compact={compact ? '' : undefined} className="flex max-w-full min-w-0 items-center gap-1.5">
+      {edges.overflow && arrow(-1)}
+      <ul
+        ref={listRef}
+        onScroll={measure}
+        style={fitWidth === null ? undefined : { width: fitWidth }}
+        className="flex min-w-0 shrink-0 snap-x snap-mandatory gap-1.5 overflow-x-auto [scrollbar-width:none]"
+      >
+        {open.map(({ conversation, w, pinned: isPinned }) => {
           const contact = conversation.contact;
           const name = contact?.name || (contact ? contactHandle(contact) : '') || '?';
-          const label = t('windowStripItem', { name, time: w.left });
+          const label = isPinned
+            ? w ? t('windowStripPinnedItem', { name, time: w.left }) : t('windowStripPinned', { name })
+            : t('windowStripItem', { name, time: w!.left });
           const isActive = conversation.id === activeConversationId;
           return (
-            <li key={conversation.id} className="shrink-0">
+            <li key={conversation.id} data-strip-pinned={isPinned ? '' : undefined} className="shrink-0 snap-start">
               <button
                 type="button"
                 onClick={() => onSelect(conversation)}
@@ -99,17 +185,19 @@ export function WindowStrip({
                 <span className="relative flex size-10 items-center justify-center">
                   <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
                     <circle cx="22" cy="22" r="20" fill="none" strokeWidth="3" className="stroke-border" />
-                    <circle
-                      cx="22"
-                      cy="22"
-                      r="20"
-                      fill="none"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      pathLength={100}
-                      strokeDasharray={`${Math.max(2, w.share * 100)} 100`}
-                      className={RING[w.urgency]}
-                    />
+                    {w && (
+                      <circle
+                        cx="22"
+                        cy="22"
+                        r="20"
+                        fill="none"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        pathLength={100}
+                        strokeDasharray={`${Math.max(2, w.share * 100)} 100`}
+                        className={RING[w.urgency]}
+                      />
+                    )}
                   </svg>
                   <span
                     className={cn(
@@ -120,16 +208,17 @@ export function WindowStrip({
                   >
                     {initials(name)}
                   </span>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'ring-background absolute top-0 right-0 size-2.5 rounded-full ring-2',
-                      conversationChannel(conversation) === 'instagram' ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : 'bg-emerald-500'
-                    )}
-                  />
-                  <span className={cn('bg-background absolute -bottom-1 rounded-full px-1 text-[9px] leading-[12px] font-semibold tabular-nums shadow-xs', WINDOW_TEXT[w.urgency])}>
-                    {w.left}
-                  </span>
+                  <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -right-0.5 size-3.5 ring-2" />
+                  {isPinned && (
+                    // A light badge at the bottom-left (the channel sits top-right): the accent pin on white.
+                    <span
+                      aria-hidden
+                      data-strip-pin
+                      className="bg-card text-primary ring-background absolute -bottom-0.5 -left-0.5 grid size-4 place-items-center rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.18)] ring-2"
+                    >
+                      <Pin className="size-2.5 rotate-45 fill-current" strokeWidth={2.25} />
+                    </span>
+                  )}
                 </span>
                 {!compact && <span className="text-foreground mt-0.5 w-full truncate text-center text-[11px] leading-none">{name.split(' ')[0]}</span>}
               </button>
@@ -137,9 +226,7 @@ export function WindowStrip({
           );
         })}
       </ul>
-      <button type="button" onClick={() => page(1)} aria-label={t('windowStripNext')} className={arrow}>
-        <ChevronRight className="size-4" aria-hidden />
-      </button>
+      {edges.overflow && arrow(1)}
     </div>
   );
 }
