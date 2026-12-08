@@ -4139,7 +4139,11 @@
         "more": "더보기"
       },
       "triggerAdClickInstagramTitle": "Instagram 클릭 광고",
-      "previewFromHere": "이 단계부터 미리보기"
+      "previewFromHere": "이 단계부터 미리보기",
+      "triggerTagRemovedTitle": "태그가 제거됨",
+      "triggerFieldChangedTitle": "연락처 필드가 변경됨",
+      "triggerConversationAssignedTitle": "채팅이 배정됨",
+      "triggerContactDateTitle": "연락처 필드의 날짜"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",
@@ -8763,7 +8767,14 @@
       "invalidDateQuick": "빠른 버튼은 오늘과 내일만 쓸 수 있습니다.",
       "invalidDateMaxDays": "앞으로의 일수는 1에서 {max} 사이의 정수여야 합니다.",
       "invalidDateOptions": "일부 날짜 옵션이 올바르지 않습니다. 다시 선택하세요.",
-      "dateCalendarNotReady": "이 번호에서 달력이 아직 준비되지 않았습니다. 준비될 때까지 고객이 날짜를 입력합니다."
+      "dateCalendarNotReady": "이 번호에서 달력이 아직 준비되지 않았습니다. 준비될 때까지 고객이 날짜를 입력합니다.",
+      "triggerFieldRequired": "이 플로우를 시작할 연락처 필드를 선택하세요.",
+      "triggerAgentInvalid": "팀원을 선택하거나 누구나로 두세요.",
+      "triggerDateFieldRequired": "이 플로우를 시작할 날짜 필드를 선택하세요.",
+      "triggerDateHourInvalid": "0부터 23 사이의 시간을 선택하세요.",
+      "eventFlowWaits": "{key} 단계는 고객을 기다립니다. 연락처 이벤트로 시작된 플로우는 보내고 끝낼 수만 있습니다.",
+      "eventFlowNeedsTemplate": "날짜 플로우는 24시간 창 밖에서 메시지를 보내므로 템플릿 단계가 필요합니다.",
+      "eventFlowTemplateHint": "24시간 창 밖에서는 템플릿만 전달됩니다. 최근에 메시지를 보내지 않은 사람에게 닿으려면 템플릿 단계를 추가하세요."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",
@@ -9380,7 +9391,8 @@
         "alreadySent": "이 단계의 메시지는 이미 전송되었습니다. 다시 실행하면 두 번 전송됩니다.",
         "conversationBusy": "이 대화에서 다른 플로우가 실행 중입니다. 끝난 후 다시 시도하세요.",
         "contactOptedOut": "이 실행이 실패한 후 연락처가 수신을 거부(STOP)했으므로 다시 실행할 수 없습니다."
-      }
+      },
+      "triggerNotEnabled": "이 트리거는 아직 이 워크스페이스에서 켜져 있지 않습니다."
     },
     "quickReplies": {
       "kindInvalid": "종류는 \"text\" 또는 \"interactive\"여야 합니다",

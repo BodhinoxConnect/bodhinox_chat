@@ -36,6 +36,7 @@ import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeCo
 import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, resumePaymentLinkRun, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { contactEventOptions } from "./contact-event-origin";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
@@ -50,8 +51,8 @@ export { flowListensOnConversation, flowListensOnNumber, loadRunGraph } from "./
 export { CONNECT_HOPS_VAR, MAX_CONNECT_HOPS, formAnswerVars, igProfileValue } from "./engine/crm";
 export { errorDetail, paymentPortFor, resumePaymentLinkRun } from "./engine/commerce";
 export { handleFlowTimer } from "./engine/control";
-export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startFlowById, startTagAddedFlows } from "./engine/start";
-export type { CommentFlowStart, TagAddedFlowStart } from "./engine/start";
+export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
+export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
 export async function advanceFromNodeKey(
   db: AdminClient,
@@ -541,7 +542,8 @@ export async function advanceFromNodeKey(
             .eq("status", "active");
           if (error) throw new Error("Run variable write failed");
           run.vars = vars;
-        } else if (!(await writeContactField(db, run.account_id, run.contact_id!, cfg.target === "custom_field" ? `custom:${cfg.key}` : cfg.key, value))) {
+        } else if (!(await writeContactField(db, run.account_id, run.contact_id!, cfg.target === "custom_field" ? `custom:${cfg.key}` : cfg.key, value,
+          contactEventOptions(run.vars)))) {
           throw new Error(`field ${cfg.key} is not writable`);
         }
         // The value itself may be customer input, so only its size is logged.
@@ -593,7 +595,7 @@ export async function advanceFromNodeKey(
               vars: run.vars,
             },
           });
-        } else if (await removeTag({ db, accountId: run.account_id, contactId: run.contact_id!, tagId: cfg.tag_id }) === "not_found") {
+        } else if (await removeTag({ db, accountId: run.account_id, contactId: run.contact_id!, tagId: cfg.tag_id, ...contactEventOptions(run.vars) }) === "not_found") {
           throw new Error("tag not found");
         }
       } catch (err) {
@@ -1533,6 +1535,8 @@ export async function startNewRun(
   nodes: Map<string, FlowNodeRow>,
   /** Variables carried over by Connect Flow. */
   vars: Record<string, unknown> = {},
+  /** P3 row 10a: an event run (send and end, alongside a chat run) and its unique start key. */
+  event?: { startKey: string },
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1557,6 +1561,8 @@ export async function startNewRun(
       vars,
       // Pinned to the version it starts on (Phase 12); a draft test run has none.
       ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
+      // An event run is outside idx_one_active_chat_run_per_conversation; flow_runs_event_start_key_idx makes its start key unique.
+      ...(event ? { run_kind: "event", start_key: event.startKey } : {}),
     })
     .select("*")
     .maybeSingle();

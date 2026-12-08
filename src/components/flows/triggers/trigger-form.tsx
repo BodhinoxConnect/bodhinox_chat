@@ -57,6 +57,10 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   appointment_rescheduled: "triggerAppointmentRescheduledTitle",
   appointment_completed: "triggerAppointmentCompletedTitle",
   appointment_no_show: "triggerAppointmentNoShowTitle",
+  tag_removed: "triggerTagRemovedTitle",
+  field_changed: "triggerFieldChangedTitle",
+  conversation_assigned: "triggerConversationAssignedTitle",
+  contact_date: "triggerContactDateTitle",
 };
 
 /**

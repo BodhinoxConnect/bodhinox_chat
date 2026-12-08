@@ -40,7 +40,7 @@ import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./ans
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isEventTriggerType } from "@/lib/events/types";
 import { eventFilterProblems } from "@/lib/events/trigger-filters";
-import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
+import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
 import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
@@ -222,6 +222,7 @@ export function validateFlowForActivation(
   }
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
+  issues.push(...eventFlowIssues(flow, nodes));
 
   // Warn rather than block: explicit starts may supply variables externally.
   if (flow.entry_node_id && keys.has(flow.entry_node_id)) {
@@ -601,6 +602,25 @@ function validateTrigger(
   } else if (trigger_type === "tag_added") {
     // Which tag starts it: a tag id of this workspace (the editor lists only those).
     if (typeof trigger_config.tag_id !== "string" || !UUID.test(trigger_config.tag_id)) at("trigger_config.tag_id", "triggerTagRequired");
+  } else if (trigger_type === "tag_removed") {
+    // P3 row 10a: as tag_added.
+    if (typeof trigger_config.tag_id !== "string" || !UUID.test(trigger_config.tag_id)) at("trigger_config.tag_id", "triggerTagRequired");
+  } else if (trigger_type === "field_changed") {
+    // A built-in contact field or `custom:<custom field id>`, as the rule trigger.
+    const field = trigger_config.field;
+    if (typeof field !== "string" || !((WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field)
+      || (field.startsWith("custom:") && UUID.test(field.slice("custom:".length))))) at("trigger_config.field", "triggerFieldRequired");
+  } else if (trigger_type === "conversation_assigned") {
+    // Optional: only assignments to this member.
+    const agent = trigger_config.agent_id;
+    if (agent !== undefined && agent !== null && agent !== "" && (typeof agent !== "string" || !UUID.test(agent))) at("trigger_config.agent_id", "triggerAgentInvalid");
+  } else if (trigger_type === "contact_date") {
+    if (typeof trigger_config.field_id !== "string" || !UUID.test(trigger_config.field_id)) at("trigger_config.field_id", "triggerDateFieldRequired");
+    const hour = trigger_config.hour;
+    if (hour !== undefined && hour !== null && (typeof hour !== "number" || !Number.isInteger(hour) || hour < 0 || hour > 23)) {
+      at("trigger_config.hour", "triggerDateHourInvalid");
+    }
+    if (trigger_config.yearly !== undefined && typeof trigger_config.yearly !== "boolean") at("trigger_config.yearly", "triggerDateFieldRequired");
   } else if (isEventTriggerType(trigger_type)) {
     // Batch 5: the event feed's optional filters (src/lib/events/trigger-filters.ts).
     for (const field of eventFilterProblems(trigger_type, trigger_config)) at(`trigger_config.${field}`, "triggerEventFilterInvalid");
@@ -1476,6 +1496,30 @@ export function dateAnswerIssues(node: NodeInput, calendarReady?: boolean): Vali
   }
   if (cfg.validation === "date" && cfg.date_calendar === true && calendarReady === false) {
     at("date_calendar", t("dateCalendarNotReady"), "warning");
+  }
+  return issues;
+}
+
+/**
+ * P3 row 10a: a flow started by a contact event (EVENT_RUN_TRIGGERS) runs as an event run alongside
+ * a chat run on the conversation, so it may only send and end: a step that waits for the customer (a
+ * question, buttons, a list, a form, a payment or booking, a multi-turn AI reply) or a Smart delay
+ * would fight the chat run over the next message, and is an error. On WhatsApp these starts are
+ * business-initiated and usually outside the 24-hour window, where only a template is delivered: a
+ * date flow without a template step is an error, the other event flows get a warning.
+ */
+export function eventFlowIssues(flow: Pick<FlowInput, "trigger_type" | "channel_scope">, nodes: NodeInput[]): ValidationIssue[] {
+  if (!isEventRunTrigger(flow.trigger_type)) return [];
+  const issues: ValidationIssue[] = [];
+  for (const n of nodes) {
+    if (waitsForReply(n) || n.node_type === "smart_delay") {
+      issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("eventFlowWaits", { key: n.node_key }) });
+    }
+  }
+  if (scopeChannels(flow.channel_scope).includes("whatsapp") && !nodes.some((n) => n.node_type === "send_template")) {
+    issues.push(flow.trigger_type === "contact_date"
+      ? { severity: "error", scope: "flow", message: t("eventFlowNeedsTemplate") }
+      : { severity: "warning", scope: "flow", message: t("eventFlowTemplateHint") });
   }
   return issues;
 }

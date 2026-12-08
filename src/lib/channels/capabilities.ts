@@ -250,6 +250,13 @@ const FLOW_TRIGGER_CHANNELS = {
   appointment_rescheduled: ['whatsapp'],
   appointment_completed: ['whatsapp'],
   appointment_no_show: ['whatsapp'],
+  // P3 row 10a (Rules into Flows): only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on (API create refuses and the
+  // event path ignores them while off; this map is pure). Each starts an event run (src/lib/flows/contact-event-start.ts).
+  tag_removed: ['whatsapp', 'instagram'],
+  field_changed: ['whatsapp', 'instagram'],
+  conversation_assigned: ['whatsapp', 'instagram'],
+  // Business-initiated on a date, nearly always outside the messaging window: WhatsApp (a template) only.
+  contact_date: ['whatsapp'],
 } as const satisfies Record<TriggerType, readonly Channel[]>;
 
 const triggersOn = (channel: Channel): readonly TriggerType[] =>

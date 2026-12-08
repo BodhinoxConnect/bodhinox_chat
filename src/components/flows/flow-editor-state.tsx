@@ -58,7 +58,7 @@ import {
 import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
-import { startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
+import { isEventRunTrigger, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
@@ -282,8 +282,10 @@ const BUILDER_TRIGGER_ORDER = {
   first_inbound_message: 8, contact_created: 9, tag_added: 10, outside_hours: 11, order_received: 12, ad_click: 13, default_reply: 14,
   manual: 15, ig_share_to_story: 16,
   order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
+  tag_removed: 31, field_changed: 32, conversation_assigned: 33, contact_date: 34,
 } satisfies Record<FlowTriggerType, number>;
-const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[])
+// The Rules-into-Flows triggers (P3 row 10a) are engine-only until the picker gains their forms (row 10b).
+const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[]).filter((trigger) => !isEventRunTrigger(trigger))
   .sort((a, b) => BUILDER_TRIGGER_ORDER[a] - BUILDER_TRIGGER_ORDER[b]);
 
 /**

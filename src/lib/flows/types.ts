@@ -1186,6 +1186,39 @@ export interface DealStageChangedTriggerConfig { pipeline_id?: string; to_stage_
 export interface AppointmentEventTriggerConfig { service_ids?: string[] }
 export type NoFilterEventTriggerConfig = Record<string, never>;
 
+// ------------------------------------------------------------ Rules-into-Flows triggers (P3 row 10a)
+
+/**
+ * The rule-only contact events that flows can start on (behind
+ * AUTOMATION_RULES_INTO_FLOWS_ENABLED, src/lib/flows/contact-event-start.ts).
+ * They start an *event run* (flow_runs.run_kind 'event'): it runs alongside a
+ * chat run on the conversation, may only send and end (the publish validator
+ * refuses waiting steps), starts at most once per 30 s per contact and flow,
+ * and never from a bulk action. Not an inbound message: a queued job starts it.
+ */
+/** A tag was removed from the contact (as the rule trigger tag_removed). */
+export interface TagRemovedTriggerConfig { tag_id: string }
+/** A contact field changed: `name` | `email` | `company` | `custom:<custom field id>` (as the rule trigger field_changed). */
+export interface FieldChangedFlowTriggerConfig { field: string }
+/** A member assigned the conversation; `agent_id` limits it to assignments to that member. */
+export interface ConversationAssignedTriggerConfig { agent_id?: string }
+/**
+ * The date in a contact's date custom field (`field_id`) is today in the
+ * workspace time zone; `yearly` matches the day and month every year
+ * (birthdays), else the exact date once. `hour` (0-23, default 9) is the local
+ * hour from which the day's runs start. WhatsApp only.
+ */
+export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number }
+
+/** The Rules-into-Flows triggers; each starts an event run. */
+export const EVENT_RUN_TRIGGERS = ["tag_removed", "field_changed", "conversation_assigned", "contact_date"] as const;
+export type EventRunTriggerType = (typeof EVENT_RUN_TRIGGERS)[number];
+
+/** Whether a trigger starts an event run (run_kind 'event'), so its flow may only send and end. */
+export function isEventRunTrigger(trigger: unknown): trigger is EventRunTriggerType {
+  return typeof trigger === "string" && (EVENT_RUN_TRIGGERS as readonly string[]).includes(trigger);
+}
+
 export type FlowTriggerConfig =
   | { trigger_type: "order_created"; config: OrderEventTriggerConfig }
   | { trigger_type: "order_paid"; config: OrderEventTriggerConfig }
@@ -1216,7 +1249,11 @@ export type FlowTriggerConfig =
   | { trigger_type: "ig_share_to_story"; config: IgShareToStoryTriggerConfig }
   | { trigger_type: "contact_created"; config: ContactCreatedTriggerConfig }
   | { trigger_type: "tag_added"; config: TagAddedTriggerConfig }
-  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig };
+  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig }
+  | { trigger_type: "tag_removed"; config: TagRemovedTriggerConfig }
+  | { trigger_type: "field_changed"; config: FieldChangedFlowTriggerConfig }
+  | { trigger_type: "conversation_assigned"; config: ConversationAssignedTriggerConfig }
+  | { trigger_type: "contact_date"; config: ContactDateTriggerConfig };
 
 export type FlowTriggerType = FlowTriggerConfig["trigger_type"];
 
@@ -1252,6 +1289,10 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   appointment_rescheduled: true,
   appointment_completed: true,
   appointment_no_show: true,
+  tag_removed: true,
+  field_changed: true,
+  conversation_assigned: true,
+  contact_date: true,
 } satisfies Record<FlowTriggerType, true>) as FlowTriggerType[];
 
 /**
@@ -1434,6 +1475,10 @@ export interface FlowRunRow {
    * 12 still type-check; the engine treats absent as null.
    */
   flow_version_id?: string | null;
+  /** P3 row 10a: 'event' for a run started by a contact event (send and end, alongside a chat run); absent means 'chat'. */
+  run_kind?: "chat" | "event";
+  /** P3 row 10a: an event run's unique start key (flow_runs_event_start_key_idx). */
+  start_key?: string | null;
 }
 
 // ============================================================

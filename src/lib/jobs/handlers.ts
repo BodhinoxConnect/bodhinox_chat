@@ -163,6 +163,9 @@ export async function scheduleWork() {
   // Khaga Support link: pending events whose job ran while the link was off; nothing while it is off.
   await import('@/lib/support/link/deliver').then((m) => m.sweepSupportLink())
     .catch(() => console.error('[worker] support link sweep failed'));
+  // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
+  await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
+    .catch(() => console.error('[worker] flow date sweep scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -454,6 +457,15 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         throw new Error('Invalid flow replay contract');
       await handleFlowReplay({ accountId, runId: uuid(job.payload.runId), seq: seq as number | undefined, nodeKey: nodeKey as string | undefined });
     }
+    else if (job.type === 'flow.contact_event')
+      // P3 row 10a: a tag removal, field change or assignment for the workspace's event flows (nothing while the flag is off).
+      await (await import('@/lib/flows/contact-event-start')).handleFlowContactEvent(accountId, job.payload);
+    else if (job.type === 'flow.date_sweep')
+      // P3 row 10a: today's contact_date matches, recorded and queued in one transaction.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateSweep(accountId);
+    else if (job.type === 'flow.date_start')
+      // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);
     else if (job.type === 'webhook.delivery')
       await deliverQueuedWebhook(db, accountId, job.payload, job.attempts);
     else if (job.type === HEALTH_SYNC_JOB)

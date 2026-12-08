@@ -87,6 +87,9 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
       let changedIds: string[];
       switch (action.type) {
         case 'assign':
+          // P3 row 10a: a bulk assignment of several chats starts no conversation_assigned flow (the
+          // conversations trigger skips while app.bulk_action is on for this transaction).
+          if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           changedIds = await assignConversations(tx, ctx.accountId, chunk, action.agentId);
           break;
         case 'resolve':
