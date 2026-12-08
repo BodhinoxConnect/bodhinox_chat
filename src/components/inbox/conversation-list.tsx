@@ -4,6 +4,7 @@ import './inbox.css';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { WindowRing, WindowStrip, WINDOW_TEXT, rowWindow } from './session-rail';
 import { PIN_LIMIT, usePinnedChats, usePinnedConversations } from './pinned-chats';
+import { useStripMode } from './strip-mode';
 import { createPortal } from 'react-dom';
 import { useHeaderSlot } from '@/components/layout/header-slot';
 import { useMatchMedia } from '@/hooks/use-match-media';
@@ -612,6 +613,8 @@ export function ConversationList({
   // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
   const pins = usePinnedChats(accountId, user?.id);
   const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
+  // Who the quick-chat strip shows after the pins: the member's own choice, saved on the server.
+  const [stripMode, setStripMode] = useStripMode(accountId, user?.id);
   const confirm = useConfirm();
   const tLabels = useTranslations('Inbox.labels');
   const tTags = useTranslations('Settings.tagsAndFields');
@@ -1093,7 +1096,7 @@ export function ConversationList({
     return map;
   }, [folders?.reminders]);
 
-  // Desktop: the open-window avatars sit in the app header's middle; phones and tablets keep them in the list.
+  // Desktop: the quick-chat avatars sit in the app header's middle; phones and tablets keep them in the list.
   const headerSlot = useHeaderSlot();
   const desktop = useMatchMedia('(min-width: 1024px)');
   const stripInHeader = desktop && headerSlot !== null;
@@ -1105,6 +1108,13 @@ export function ConversationList({
       activeConversationId={activeConversationId}
       onSelect={handleSelect}
       compact={stripInHeader}
+      mode={stripMode}
+      onModeChange={(mode) => {
+        void setStripMode(mode).then((saved) => {
+          if (!saved) toast.error(t('windowStripSaveFailed'));
+        });
+      }}
+      userId={user?.id}
     />
   );
 

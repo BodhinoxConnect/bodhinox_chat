@@ -19706,6 +19706,14 @@
         "default": null,
         "reference": null,
         "definition": "contacts_columns jsonb CONSTRAINT member_preferences_contacts_columns_check CHECK (contacts_columns IS NULL OR (jsonb_typeof(contacts_columns) = 'array' AND jsonb_array_length(contacts_columns) <= 32 AND pg_column_size(contacts_columns) <= 1024))"
+      },
+      {
+        "name": "inbox_strip_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "inbox_strip_mode text CONSTRAINT member_preferences_inbox_strip_mode_check CHECK (inbox_strip_mode IS NULL OR char_length(inbox_strip_mode) <= 24)"
       }
     ],
     "push_subscriptions": [
