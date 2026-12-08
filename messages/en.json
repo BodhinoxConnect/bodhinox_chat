@@ -4641,6 +4641,7 @@
         "timezone": "Time zone",
         "max": "Wait at most 365 days.",
         "instagramWarning": "Instagram allows automated messages only within 24 hours of the person's last message. A longer wait usually ends with the window closed, and the message is then not sent.",
+        "whatsappWarning": "WhatsApp allows free-form messages only within 24 hours of the person's last message. After a longer wait, send an approved template first: any other message is refused and the automation stops.",
         "invalid": "Set how long to wait, or the date to wait until."
       },
       "googleSheets": {

@@ -82,6 +82,16 @@ describe("Smart delay form", () => {
     expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("instagramWarning");
   });
 
+  it("on WhatsApp, says a long wait needs an approved template", () => {
+    const long = node("smart_delay", { mode: "duration", amount: 2, unit: "days" });
+    const wa = renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />);
+    expect(wa).toContain("whatsappWarning");
+    expect(wa).not.toContain("instagramWarning");
+    expect(renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("whatsappWarning");
+    const short = node("smart_delay", { mode: "duration", amount: 2, unit: "hours" });
+    expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />)).not.toContain("whatsappWarning");
+  });
+
   it("the date tab says a past date stops the automation", () => {
     const html = renderToStaticMarkup(<SmartDelayForm node={node("smart_delay", { mode: "until_date" })} allNodes={[]} onUpdateConfig={noop} instagram />);
     expect(html).toContain("Flows.nodes.smartDelay.pastDate");
