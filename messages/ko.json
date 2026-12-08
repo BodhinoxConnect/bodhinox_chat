@@ -4198,7 +4198,10 @@
       "triggerTagRemovedTitle": "태그가 제거됨",
       "triggerFieldChangedTitle": "연락처 필드가 변경됨",
       "triggerConversationAssignedTitle": "채팅이 배정됨",
-      "triggerContactDateTitle": "연락처 필드의 날짜"
+      "triggerContactDateTitle": "연락처 필드의 날짜",
+      "triggerMessageReceivedTitle": "메시지를 받을 때마다",
+      "triggerButtonReplyTitle": "버튼 또는 목록 옵션을 누름",
+      "triggerScheduleTitle": "일정에 따라"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",
@@ -8829,7 +8832,12 @@
       "triggerDateHourInvalid": "0부터 23 사이의 시간을 선택하세요.",
       "eventFlowWaits": "{key} 단계는 고객을 기다립니다. 연락처 이벤트로 시작된 플로우는 보내고 끝낼 수만 있습니다.",
       "eventFlowNeedsTemplate": "날짜 플로우는 24시간 창 밖에서 메시지를 보내므로 템플릿 단계가 필요합니다.",
-      "eventFlowTemplateHint": "24시간 창 밖에서는 템플릿만 전달됩니다. 최근에 메시지를 보내지 않은 사람에게 닿으려면 템플릿 단계를 추가하세요."
+      "eventFlowTemplateHint": "24시간 창 밖에서는 템플릿만 전달됩니다. 최근에 메시지를 보내지 않은 사람에게 닿으려면 템플릿 단계를 추가하세요.",
+      "triggerReplyIdsRequired": "이 플로우를 시작할 버튼 또는 목록 옵션 ID를 추가하세요(최대 20개).",
+      "triggerScheduleInvalid": "일정을 다섯 개의 cron 필드로 입력하세요. 예: 0 9 * * 1",
+      "triggerScheduleTimezoneInvalid": "올바른 시간대를 선택하세요.",
+      "triggerScheduleAudienceInvalid": "이 예약 플로우가 메시지를 보낼 대상을 선택하세요.",
+      "eventFlowScheduleNeedsTemplate": "예약 플로우는 24시간 창 밖에서 메시지를 보내므로 템플릿 단계가 필요합니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",

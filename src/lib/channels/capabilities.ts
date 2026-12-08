@@ -257,6 +257,10 @@ const FLOW_TRIGGER_CHANNELS = {
   conversation_assigned: ['whatsapp', 'instagram'],
   // Business-initiated on a date, nearly always outside the messaging window: WhatsApp (a template) only.
   contact_date: ['whatsapp'],
+  message_received: ['whatsapp', 'instagram'],
+  button_reply: ['whatsapp', 'instagram'],
+  // On Instagram only while INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (checked at each occurrence, like the rules).
+  schedule: ['whatsapp', 'instagram'],
 } as const satisfies Record<TriggerType, readonly Channel[]>;
 
 const triggersOn = (channel: Channel): readonly TriggerType[] =>

@@ -61,6 +61,9 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   field_changed: "triggerFieldChangedTitle",
   conversation_assigned: "triggerConversationAssignedTitle",
   contact_date: "triggerContactDateTitle",
+  message_received: "triggerMessageReceivedTitle",
+  button_reply: "triggerButtonReplyTitle",
+  schedule: "triggerScheduleTitle",
 };
 
 /**

@@ -4198,7 +4198,10 @@
       "triggerTagRemovedTitle": "Uma etiqueta é removida",
       "triggerFieldChangedTitle": "Um campo do contato muda",
       "triggerConversationAssignedTitle": "A conversa é atribuída",
-      "triggerContactDateTitle": "Data em um campo do contato"
+      "triggerContactDateTitle": "Data em um campo do contato",
+      "triggerMessageReceivedTitle": "Qualquer mensagem é recebida",
+      "triggerButtonReplyTitle": "Um botão ou opção de lista é tocado",
+      "triggerScheduleTitle": "Em um horário"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -8829,7 +8832,12 @@
       "triggerDateHourInvalid": "Escolha uma hora de 0 a 23.",
       "eventFlowWaits": "A etapa {key} espera o cliente. Um fluxo iniciado por um evento do contato só pode enviar e terminar.",
       "eventFlowNeedsTemplate": "Um fluxo de data escreve fora da janela de 24 horas, então precisa de uma etapa de modelo.",
-      "eventFlowTemplateHint": "Fora da janela de 24 horas só um modelo é entregue. Adicione uma etapa de modelo para alcançar quem não escreveu recentemente."
+      "eventFlowTemplateHint": "Fora da janela de 24 horas só um modelo é entregue. Adicione uma etapa de modelo para alcançar quem não escreveu recentemente.",
+      "triggerReplyIdsRequired": "Adicione os ids de botão ou opção de lista que iniciam este fluxo (até 20).",
+      "triggerScheduleInvalid": "Informe o horário como cinco campos cron, por exemplo 0 9 * * 1.",
+      "triggerScheduleTimezoneInvalid": "Escolha um fuso horário válido.",
+      "triggerScheduleAudienceInvalid": "Escolha para quem este fluxo agendado escreve.",
+      "eventFlowScheduleNeedsTemplate": "Um fluxo agendado escreve fora da janela de 24 horas, então precisa de uma etapa de modelo."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",

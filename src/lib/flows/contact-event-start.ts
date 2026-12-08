@@ -23,6 +23,7 @@
 // 30-second throttle bounds anything else.
 //
 // No customer content is queued or logged: ids, a field key and a date only.
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -32,7 +33,7 @@ import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
 import { effectiveFlow, loadPublishedVersions } from './versions';
-import { isEventRunTrigger, type FlowRow } from './types';
+import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
 
 /** The Rules-into-Flows switch (docs/release/feature-flags.md). Default off. */
 export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -44,7 +45,7 @@ export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = 
  * (create, template override and a switch to it are refused; a stored flow stays stored and never fires).
  */
 export function flowTriggerGatedOff(triggerType: unknown, env: Record<string, string | undefined> = process.env): boolean {
-  return isEventRunTrigger(triggerType) && !rulesIntoFlowsEnabled(env);
+  return typeof triggerType === 'string' && (RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(triggerType) && !rulesIntoFlowsEnabled(env);
 }
 
 export const FLOW_CONTACT_EVENT_JOB = 'flow.contact_event';
@@ -65,7 +66,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A contact event the tag and field writers raise (as the rules' ContactEvent, without values). */
 export type FlowContactEvent = { type: 'tag_removed'; tagId: string } | { type: 'field_changed'; field: string };
 
-const KINDS = ['tag_removed', 'field_changed', 'conversation_assigned'] as const;
+const KINDS = ['tag_removed', 'field_changed', 'conversation_assigned', 'message_received'] as const;
 type Kind = (typeof KINDS)[number];
 
 /** The start key of a contact-event run: one per contact, flow and 30-second bucket of the event. */
@@ -103,6 +104,28 @@ export async function queueFlowContactEvent(tx: TenantTransaction, input: {
     ON CONFLICT (dedupe_key) DO NOTHING`);
 }
 
+/**
+ * Queues a message_received event for an inbound message (called from dispatchInboundToFlows, inside
+ * the inbound job, before the message goes to any chat run). One job per conversation and message id,
+ * so a retried inbound job queues nothing new; the job's time is fixed when it is queued, so its start
+ * key (and the 30-second throttle) is the same on every retry. Nothing while the flag is off or while
+ * no live published version starts on message_received. Ids only.
+ */
+export async function queueFlowMessageEvent(input: {
+  accountId: string; contactId: string; conversationId: string; messageId: string;
+}): Promise<void> {
+  if (!rulesIntoFlowsEnabled() || !input.messageId) return;
+  const payload = { kind: 'message_received', contactId: input.contactId, conversationId: input.conversationId,
+    eventId: randomUUID(), at: Date.now() };
+  await withTenant({ accountId: input.accountId, role: 'owner' }, (tx) => tx.$executeRaw(Prisma.sql`
+    INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
+    SELECT ${FLOW_CONTACT_EVENT_JOB}, ${input.accountId}::uuid, ${JSON.stringify(payload)}::jsonb,
+      ${`flow-message-event:${input.conversationId}:${input.messageId.slice(0, 200)}`}, ${defaultMaxAttempts(FLOW_CONTACT_EVENT_JOB)}
+    WHERE EXISTS (SELECT 1 FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id
+      WHERE f.account_id=${input.accountId}::uuid AND f.status='active' AND v.trigger_type='message_received')
+    ON CONFLICT (dedupe_key) DO NOTHING`), getWorkerPrisma());
+}
+
 const uuid = (value: unknown): string => {
   if (typeof value !== 'string' || !UUID.test(value)) throw new Error('Invalid flow event identifier');
   return value.toLowerCase();
@@ -114,6 +137,8 @@ export function contactEventMatches(kind: Kind, config: Record<string, unknown> 
   const cfg = config ?? {};
   if (kind === 'tag_removed') return typeof cfg.tag_id === 'string' && cfg.tag_id.toLowerCase() === subject.tagId;
   if (kind === 'field_changed') return typeof cfg.field === 'string' && cfg.field === subject.field;
+  // message_received: every message.
+  if (kind === 'message_received') return true;
   // conversation_assigned: any member, or only assignments to the chosen one.
   return cfg.agent_id === undefined || cfg.agent_id === null || cfg.agent_id === ''
     || (typeof cfg.agent_id === 'string' && cfg.agent_id.toLowerCase() === subject.agentId);
@@ -155,6 +180,7 @@ export async function handleFlowContactEvent(accountId: string, payload: Record<
   };
   if (kind === 'field_changed' && !subject.field) throw new Error('Invalid flow event field');
   const conversationId = payload.conversationId === undefined ? undefined : uuid(payload.conversationId);
+  if (kind === 'message_received' && !conversationId) throw new Error('Invalid flow event conversation');
 
   const db = databaseAdmin();
   const conversationQuery = db.from('conversations').select('id, channel, whatsapp_config_id').eq('account_id', accountId)

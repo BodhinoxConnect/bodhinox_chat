@@ -28,6 +28,7 @@ import { getT } from "@/lib/i18n/translate";
 import { flowTemplateExtrasIssues, type FlowTemplateExtras } from "@/lib/whatsapp/template-send-params";
 import { isValidTimeZone } from "@/lib/automations/time-of-day";
 import { WRITABLE_CONTACT_FIELDS } from "@/lib/contacts/writable-fields";
+import { parseScheduledAudience, validCronSchedule } from "@/lib/automations/scheduled-contract";
 import { commerceNodeIssues, isCommerceNodeType } from "./commerce-nodes";
 import { FALLBACK_MESSAGE_MAX, resolveFallbackMessage, resolveFallbackPolicy } from "./fallback";
 import { PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
@@ -621,6 +622,24 @@ function validateTrigger(
       at("trigger_config.hour", "triggerDateHourInvalid");
     }
     if (trigger_config.yearly !== undefined && typeof trigger_config.yearly !== "boolean") at("trigger_config.yearly", "triggerDateFieldRequired");
+  } else if (trigger_type === "button_reply") {
+    // The tapped button or list row ids, exact, as the rule trigger interactive_reply.
+    const ids = trigger_config.reply_ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 20
+      || ids.some((id) => typeof id !== "string" || !id.trim() || id.length > 256)) at("trigger_config.reply_ids", "triggerReplyIdsRequired");
+  } else if (trigger_type === "schedule") {
+    // As the rule trigger time_based: five cron fields, an optional time zone and an explicit audience.
+    if (!validCronSchedule(trigger_config.schedule)) at("trigger_config.schedule", "triggerScheduleInvalid");
+    const zone = trigger_config.timezone;
+    if (zone !== undefined && zone !== null && zone !== "" && (typeof zone !== "string" || !isValidTimeZone(zone))) {
+      at("trigger_config.timezone", "triggerScheduleTimezoneInvalid");
+    }
+    let audienceOk = true;
+    try { parseScheduledAudience(trigger_config.audience); } catch { audienceOk = false; }
+    if (!audienceOk) at("trigger_config.audience", "triggerScheduleAudienceInvalid");
+    if (trigger_config.once_per_contact !== undefined && typeof trigger_config.once_per_contact !== "boolean") {
+      at("trigger_config.once_per_contact", "triggerScheduleAudienceInvalid");
+    }
   } else if (isEventTriggerType(trigger_type)) {
     // Batch 5: the event feed's optional filters (src/lib/events/trigger-filters.ts).
     for (const field of eventFilterProblems(trigger_type, trigger_config)) at(`trigger_config.${field}`, "triggerEventFilterInvalid");
@@ -1516,10 +1535,15 @@ export function eventFlowIssues(flow: Pick<FlowInput, "trigger_type" | "channel_
       issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("eventFlowWaits", { key: n.node_key }) });
     }
   }
-  if (scopeChannels(flow.channel_scope).includes("whatsapp") && !nodes.some((n) => n.node_type === "send_template")) {
+  // A message_received run starts on a message just received: the window is open, no template needed.
+  if (flow.trigger_type !== "message_received" && scopeChannels(flow.channel_scope).includes("whatsapp")
+    && !nodes.some((n) => n.node_type === "send_template")) {
+    // Business-initiated on a date or a schedule: nearly always outside the window, so a template is required.
     issues.push(flow.trigger_type === "contact_date"
       ? { severity: "error", scope: "flow", message: t("eventFlowNeedsTemplate") }
-      : { severity: "warning", scope: "flow", message: t("eventFlowTemplateHint") });
+      : flow.trigger_type === "schedule"
+        ? { severity: "error", scope: "flow", message: t("eventFlowScheduleNeedsTemplate") }
+        : { severity: "warning", scope: "flow", message: t("eventFlowTemplateHint") });
   }
   return issues;
 }

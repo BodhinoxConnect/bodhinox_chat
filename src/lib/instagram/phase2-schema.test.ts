@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import inventory from '../../../prisma/schema-inventory.json';
 import checksums from '../../../prisma/migration-checksums.json';
-import { EVENT_RUN_TRIGGERS, FLOW_TRIGGER_TYPES } from '@/lib/flows/types';
+import { FLOW_TRIGGER_TYPES, RULES_INTO_FLOWS_TRIGGERS } from '@/lib/flows/types';
 import { INSTAGRAM_AI_COMMENT_INTENTS, INSTAGRAM_AI_COMMENT_STATUSES, INSTAGRAM_AI_COMMENT_SENTIMENTS } from '@/types';
 import { INSTAGRAM_LIMITS } from './graph-limits';
 
@@ -46,8 +46,8 @@ describe('Stage 3A migration inventory', () => {
     // Stage 4 adds ig_share_to_story in 20261117190300 (the latest check is covered in phase1-schema.test.ts).
     // Later migrations add ig_share_to_story (20261117190300) and the event triggers (20261123014000).
     const later: string[] = ['ig_share_to_story', 'contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES,
-      // P3 row 10a (20270127100000).
-      ...EVENT_RUN_TRIGGERS];
+      // P3 row 10 (20270127100000, 20270127100900).
+      ...RULES_INTO_FLOWS_TRIGGERS];
     expect(values.sort()).toEqual(FLOW_TRIGGER_TYPES.filter((type) => !later.includes(type)).sort());
     expect(values).toEqual(expect.arrayContaining(['ig_live_comment', 'ig_ref']));
   });
