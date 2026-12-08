@@ -9,8 +9,6 @@ import { useTranslations } from "next-intl";
 import { authFetch } from "@/lib/auth/client";
 import { channelPath } from "@/lib/channels/routes";
 import { scopeIncludes } from "@/lib/channels/capabilities";
-import { ChannelStatusBanner } from "@/components/channels/channel-gate";
-import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { FlowEditorShell } from "./flow-editor-shell";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 import type { Channel } from "@/types";
@@ -27,7 +25,6 @@ import type { Channel } from "@/types";
 export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: string }) {
   const router = useRouter();
   const t = useTranslations("Flows.edit");
-  const { data: channels } = useWorkspaceChannels();
 
   const [flow, setFlow] = useState<FlowRow | null>(null);
   const [nodes, setNodes] = useState<FlowNodeRow[]>([]);
@@ -90,11 +87,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
 
   return (
     <div data-support-area="automation.flow-builder" className="flow-studio-page flex h-full min-h-0 flex-col">
-      {channels && (
-        <div className="shrink-0 px-3 pt-2 empty:hidden">
-          <ChannelStatusBanner state={channels.channels[channel]} />
-        </div>
-      )}
+      {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
         <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} />
       </div>

@@ -34,7 +34,7 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   await page.reload();
   await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
   const bar = page.getByTestId('flow-version-bar');
-  await expect(bar.getByText('Live v1')).toBeVisible();
+  await expect(page.getByTestId('flow-status').getByText('Live v1')).toBeVisible();
 
   // Edit the saved draft: rename the first message step's text through the API, as the editor's save does.
   const current = await (await page.request.get(`/api/flows/${flowId}`)).json();
@@ -53,7 +53,7 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   expect(saved.status(), await saved.text()).toBe(200);
   await page.reload();
   await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
-  await expect(bar.getByText('Unpublished changes')).toBeVisible();
+  await expect(page.getByTestId('flow-status').getByText('Unpublished changes')).toBeVisible();
 
   // Dry run: walks the saved draft and shows what would be sent; nothing runs.
   await bar.getByTestId('dry-run-open').click();
@@ -70,6 +70,8 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   expect(versions.versions).toHaveLength(2);
   await page.reload();
   await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
-  await expect(bar.getByText('Live v2')).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Versions (2)' })).toBeVisible();
+  await expect(page.getByTestId('flow-status').getByText('Live v2')).toBeVisible();
+  // Versions sit in the editor's ⋮ menu.
+  await page.getByTestId('editor-more').click();
+  await expect(page.getByRole('menuitem', { name: 'Versions (2)' })).toBeVisible();
 });

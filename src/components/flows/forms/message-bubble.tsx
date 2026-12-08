@@ -12,13 +12,11 @@
  * step can switch to an approved template (and back) in place.
  */
 
-import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, CircleHelp, Plus, Trash2 } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { ChevronDown, CircleHelp, CornerDownRight, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,14 +51,16 @@ export function BubbleInput({ label, value, onChange, placeholder, maxLength, cl
       <span className="sr-only">{label}</span>
       {icon}
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength}
-        className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
+        className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground" />
     </label>
   );
 }
 
 /**
- * One reply button or list option under the bubble. The title is edited in
- * place (centered, like the customer sees it); ">" opens its settings.
+ * One reply button or list option under the bubble: its title edited in
+ * place (centered, like the customer sees it), then "Then -> [step]" right
+ * under it, so every button says where it goes. A button that goes nowhere
+ * yet reads "Choose what happens next".
  */
 export function ReplyRow({ title, onTitle, titleLabel, maxLength, next, onNext, onRemove, replyId, onReplyId, showAdvanced, allNodes, currentKey, removeLabel, extra }: {
   title: string;
@@ -76,46 +76,44 @@ export function ReplyRow({ title, onTitle, titleLabel, maxLength, next, onNext, 
   allNodes: BuilderNode[];
   currentKey: string;
   removeLabel: string;
-  /** More settings in the popover (a list option's description). */
+  /** More settings for the row (a list option's description). */
   extra?: ReactNode;
 }) {
   const tc = useTranslations("Flows.builder.composer");
+  const tb = useTranslations("Flows.builder.basic");
   const target = next ? allNodes.find((n) => n.node_key === next) : undefined;
   const nextId = useId();
-  // Controlled, so removing the row closes its settings instead of leaving them open on the next row.
-  const [open, setOpen] = useState(false);
-  const status = target ? tc("goesTo", { step: target.node_key }) : tc("notConnected");
   return (
-    <div className="flex items-stretch border-t border-border bg-card" data-reply-row="">
-      <input value={title} onChange={(e) => onTitle(e.target.value)} maxLength={maxLength} aria-label={titleLabel} placeholder={titleLabel}
-        className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-center text-sm font-medium text-primary outline-none placeholder:text-primary/40 focus:bg-primary/5" />
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger aria-label={tc("rowSettings", { title: title || titleLabel })} title={status} data-connected={target ? "" : undefined}
-          className={cn("flex w-12 shrink-0 items-center justify-center border-l border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
-            target ? "text-primary" : "text-primary/45")}>
-          <ChevronRight className="h-4 w-4" />
-        </PopoverTrigger>
-        <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3">
-          <div>
-            <label htmlFor={nextId} className="mb-1 block text-xs font-medium">{tc("whenPressed")}</label>
-            <NodeKeySelect id={nextId} value={next || null} nodes={allNodes} excludeKey={currentKey} onChange={(key) => onNext(key ?? "")} />
-          </div>
+    <div className="border-t border-border bg-card" data-reply-row="">
+      <div className="flex items-center">
+        <input value={title} onChange={(e) => onTitle(e.target.value)} maxLength={maxLength} aria-label={titleLabel} placeholder={titleLabel}
+          className="min-w-0 flex-1 bg-transparent px-3 py-2 text-center text-sm font-medium text-primary outline-none placeholder:text-primary/40 focus:bg-primary/5" />
+        {onRemove && (
+          <button type="button" onClick={onRemove} aria-label={removeLabel} title={removeLabel}
+            className="mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-500 focus-visible:outline-2 focus-visible:outline-primary">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      <div className={cn("flex items-center gap-2 px-3 pb-2", !target && "text-amber-700 dark:text-amber-300")} data-connected={target ? "" : undefined}>
+        <label htmlFor={nextId} className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
+          <CornerDownRight aria-hidden className="size-3" />{tb("then")}
+        </label>
+        <NodeKeySelect id={nextId} value={next || null} nodes={allNodes} excludeKey={currentKey} onChange={(key) => onNext(key ?? "")}
+          emptyLabel={tc("notConnected")}
+          className={cn("h-7 min-w-0 flex-1 text-xs", !target && "bg-amber-500/10 text-amber-700 dark:text-amber-300")} />
+      </div>
+      {(extra || showAdvanced) && (
+        <div className="flex flex-col gap-2 px-3 pb-2.5">
           {extra}
           {showAdvanced && (
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">
-                {tc("replyId")}
-                <Input value={replyId} onChange={(e) => onReplyId(slugify(e.target.value, replyId))} className="bg-muted mt-1 font-mono text-xs" />
-              </label>
-            </div>
+            <label className="block text-xs text-muted-foreground">
+              {tc("replyId")}
+              <Input value={replyId} onChange={(e) => onReplyId(slugify(e.target.value, replyId))} className="bg-muted mt-1 font-mono text-xs" />
+            </label>
           )}
-          {onRemove && (
-            <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onRemove(); }} className="self-start text-red-500 hover:bg-red-500/10 hover:text-red-500">
-              <Trash2 className="h-3.5 w-3.5" />{removeLabel}
-            </Button>
-          )}
-        </PopoverContent>
-      </Popover>
+        </div>
+      )}
     </div>
   );
 }
@@ -124,7 +122,7 @@ export function ReplyRow({ title, onTitle, titleLabel, maxLength, next, onNext, 
 export function AddRowButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className="flex w-full items-center justify-center gap-1.5 border-t border-dashed border-border bg-card/40 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-primary/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+      className="flex w-full items-center justify-center gap-1.5 border-t border-dashed border-border bg-card/40 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-primary/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
       <Plus className="h-3.5 w-3.5" />{label}
     </button>
   );
@@ -155,6 +153,8 @@ export function SendWindowLine({ node, onSwitch }: { node: BuilderNode; onSwitch
   const tc = useTranslations("Flows.builder.composer");
   const outside = node.node_type === "send_template";
   const toOther = switchSendWindow(node, !outside);
+  // Buttons, lists and a template with routed replies cannot switch: a choice with both sides greyed is noise.
+  if (!toOther) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm" data-testid="send-window">
       <span>{tc("send")}</span>

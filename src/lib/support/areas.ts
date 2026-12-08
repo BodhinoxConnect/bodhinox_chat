@@ -177,7 +177,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "automation.flow-builder.step-panel": { crumbs: ["Flow builder", "Step settings"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/forms/node-config-form.tsx"] },
   "automation.flow-builder.trigger-panel": { crumbs: ["Flow builder", "Trigger settings"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/triggers/trigger-form.tsx", "src/components/flows/trigger-fields.tsx"] },
   "automation.flow-builder.preview": { crumbs: ["Flow builder", "Phone preview"], files: ["src/components/flows/flow-preview.tsx", "src/components/flows/flow-editor-shell.tsx"] },
-  "automation.flow-builder.validation": { crumbs: ["Flow builder", "Checks"], files: ["src/components/flows/flow-editor-shell.tsx", "src/components/flows/validation-panel.tsx"] },
+  "automation.flow-builder.validation": { crumbs: ["Flow builder", "Checks"], files: ["src/components/flows/flow-canvas.tsx", "src/components/flows/validation-panel.tsx"] },
   "automation.flow-builder.simple": { crumbs: ["Flow builder", "Simple builder"], files: ["src/components/flows/flow-builder.tsx", "src/components/flows/flow-editor-shell.tsx"] },
   "automation.flow-builder.simple.steps": { crumbs: ["Flow builder", "Simple builder", "Steps"], files: ["src/components/flows/flow-builder.tsx"] },
   "automation.flow-builder.simple.editor": { crumbs: ["Flow builder", "Simple builder", "Step editor"], files: ["src/components/flows/flow-builder.tsx", "src/components/flows/forms/node-config-form.tsx"] },

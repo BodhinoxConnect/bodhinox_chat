@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Keyword chips plus a match mode ("contains" / "is exactly") for the
+ * Keyword chips plus a match mode ("is" / "contains", as chips) for the
  * Instagram triggers. Enter, a comma or leaving the field adds what was
  * typed; at most 50 keywords of 100 characters (addKeywords).
  */
@@ -10,9 +10,11 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { IG_TRIGGER_LIMITS, type IgKeywordMode } from "@/lib/flows/types";
 import { addKeywords } from "./ig-trigger-config";
+import { MatchModeChips } from "./match-mode-chips";
+
+const IG_MATCH_MODES: readonly IgKeywordMode[] = ["exact", "contains"];
 
 const chip = "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs";
 
@@ -35,16 +37,7 @@ export function IgKeywordEditor({ id, label, help, keywords, mode, onChange }: {
   };
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-muted-foreground text-xs">{label}</label>
-        <Select value={mode} onValueChange={(m) => onChange({ keywords, mode: m as IgKeywordMode })}>
-          <SelectTrigger className="bg-muted h-7 w-32 text-xs" aria-label={t("matchMode")}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="contains">{t("modeContains")}</SelectItem>
-            <SelectItem value="exact">{t("modeExact")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <label htmlFor={id} className="text-muted-foreground mb-1 block text-xs">{label}</label>
       <div className="border-border bg-muted flex flex-wrap items-center gap-1.5 rounded-md border p-1.5">
         {keywords.map((k) => (
           <span key={k} className={chip}>
@@ -66,6 +59,11 @@ export function IgKeywordEditor({ id, label, help, keywords, mode, onChange }: {
           placeholder={keywords.length ? "" : tb("keywordsPlaceholder")}
           className="min-w-24 flex-1 bg-transparent px-1 text-sm outline-none"
         />
+      </div>
+      <div className="mt-1.5">
+        {/* Instagram's matcher always compares lower-cased text (comment-matching.ts). */}
+        <MatchModeChips modes={IG_MATCH_MODES} value={mode} label={t("matchMode")} ignoresCase
+          onChange={(m) => onChange({ keywords, mode: m })} />
       </div>
       {full ? (
         <p className="mt-1 text-[10px] text-amber-500">{t("tooManyKeywords", { max: IG_TRIGGER_LIMITS.keywords })}</p>

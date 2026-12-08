@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { validHttpsUrl } from "@/lib/instagram/graph-limits";
+import { aiReplyHasGoals } from "@/lib/flows/ai-reply-node";
 import {
   AI_GOAL_LIMITS,
   AI_GOAL_TYPES,
@@ -84,7 +85,7 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
   ];
 
   return (
-    <div className="space-y-4 rounded-md border border-border p-3">
+    <div className="space-y-4 rounded-xl border border-border/70 p-3">
       {/* What the AI should do: goal sentence, task list, context. */}
       <div>
         <label htmlFor={id("goal-text")} className={label}>{t("goalText")}</label>
@@ -95,7 +96,7 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
         <p className="text-xs font-medium text-foreground">{t("tasks")}</p>
         <ol className="space-y-2">
           {tasks.map((task, i) => (
-            <li key={i} className="space-y-2 rounded-md border border-border bg-muted/30 p-2">
+            <li key={i} className="space-y-2 rounded-xl border border-border/70 bg-muted/30 p-2">
               <div className="flex items-start gap-1">
                 <span className="pt-2 text-xs text-muted-foreground">{i + 1}.</span>
                 <Input aria-label={`${t("tasks")} ${i + 1}`} value={task.text} maxLength={AI_GOAL_LIMITS.taskChars}
@@ -139,7 +140,7 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
         <p className="text-xs font-medium text-foreground">{t("title")}</p>
         <ol className="space-y-2">
           {goals.map((goal, i) => (
-            <li key={goal.type} className="space-y-2 rounded-md border border-border bg-muted/30 p-2.5">
+            <li key={goal.type} className="space-y-2 rounded-xl border border-border/70 bg-muted/30 p-2.5">
               <div className="flex items-center gap-1">
                 <span className="flex-1 text-xs font-medium">{i + 1}. {t(`types.${goal.type}`)}</span>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t(`types.${goal.type}`)} ↑`} disabled={i === 0} onClick={() => saveGoals(moveItem(goals, i, -1))}>
@@ -203,7 +204,8 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
         )}
         <p className={help}>{t("limit")}</p>
       </div>
-      {goals.length > 0 && (
+      {/* Goals, or tasks that save to fields (row 8), leave through the finish step. */}
+      {aiReplyHasGoals(cfg) && (
         <NextNodeRow label={t("finish")} value={typeof cfg.finish_next === "string" ? cfg.finish_next : ""} allNodes={allNodes}
           currentKey={node.node_key} onChange={(v) => onUpdateConfig({ finish_next: v })} />
       )}

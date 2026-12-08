@@ -8,7 +8,7 @@
 
 import { useTranslations } from "next-intl";
 
-import type { FlowTriggerType } from "@/lib/flows/types";
+import type { FlowChannelScope, FlowTriggerType } from "@/lib/flows/types";
 import { AdClickTriggerFields, KeywordTriggerFields, OrderReceivedTriggerFields, TemplateReplyTriggerFields } from "../trigger-fields";
 import {
   DefaultReplyTriggerFields,
@@ -58,6 +58,14 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   appointment_completed: "triggerAppointmentCompletedTitle",
   appointment_no_show: "triggerAppointmentNoShowTitle",
 };
+
+/**
+ * The title key of a trigger in a flow of `scope`: the ad trigger names the
+ * ad it listens for (click-to-WhatsApp, or click-to-Instagram on Instagram).
+ */
+export function triggerTitleKey(type: FlowTriggerType, scope?: FlowChannelScope | null): string {
+  return type === "ad_click" && scope === "instagram" ? "triggerAdClickInstagramTitle" : TRIGGER_TITLE_KEYS[type];
+}
 
 export function TriggerForm({ type, config, onChange, instagramOnly, shareToStoryOn }: {
   type: FlowTriggerType;
