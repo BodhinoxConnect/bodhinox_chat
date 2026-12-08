@@ -61,6 +61,6 @@ describe('TriggerSentence', () => {
   });
 
   it('uses the short trigger label when there is no sentence', () => {
-    expect(render(triggerSentence('order_paid', {}))).toContain('Order Paid');
+    expect(render(triggerSentence('order_paid', {}))).toContain('Order paid');
   });
 });

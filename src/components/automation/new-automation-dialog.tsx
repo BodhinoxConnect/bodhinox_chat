@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { AutomationGallery, PopularTemplates, type QuickCard, type TemplateSummary } from '@/components/flows/template-gallery';
 import { AiGenerateButton, GOAL_MAX as AI_GOAL_MAX, useAiGenerate } from '@/components/flows/ai-generate-dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { KhagaIcon } from '@/components/agents/khaga-icon';
+import { KhagaSun3D } from '@/components/support/khaga-sun-3d';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
@@ -295,8 +295,8 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <div className="relative mx-auto my-auto flex w-full max-w-2xl flex-col items-center gap-3.5 pb-2 text-center sm:gap-5">
-          {/* Khaga thinks while he drafts the flow. (The 3D Khaga from the orb PR can replace this mark.) */}
-          <KhagaIcon activity={ai.busy ? 'thinking' : 'idle'} className="size-14 sm:size-20 animate-in fade-in-0 zoom-in-75 duration-500 motion-reduce:animate-none" />
+          {/* Khaga lights up (his shining mood) while he drafts the flow. */}
+          <KhagaSun3D mood={ai.busy ? 'shining' : 'happy'} className="size-14 sm:size-20 animate-in fade-in-0 zoom-in-75 duration-500 motion-reduce:animate-none" />
           <DialogHeader className="items-center gap-1.5 text-center">
             <DialogTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{tAi('title')}</DialogTitle>
             <DialogDescription className="max-w-md text-sm text-muted-foreground">{tAi('description')}</DialogDescription>
