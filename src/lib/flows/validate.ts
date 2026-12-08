@@ -36,6 +36,7 @@ import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai
 import { conversionEdges, conversionIssues } from "./conversion-node";
 import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-validation";
 import { parseDateInput } from "./input-formats";
+import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isEventTriggerType } from "@/lib/events/types";
 import { eventFilterProblems } from "@/lib/events/trigger-filters";
@@ -334,7 +335,8 @@ function isAutoNode(n: NodeInput): boolean {
   const autoTemplate = n.node_type === "send_template" && !(Array.isArray(n.config.buttons) && n.config.buttons.length);
   // A one-turn AI reply answers and moves on without waiting for the customer.
   const autoAiReply = n.node_type === "ai_reply" && aiReplyMaxTurns(n.config) === 1;
-  const timesOut = waitsForReply(n) && Boolean(n.config.timeout_minutes) && typeof n.config.after_timeout === "string";
+  const timesOut = (waitsForReply(n) && Boolean(n.config.timeout_minutes) && typeof n.config.after_timeout === "string") ||
+    answerExpiry(n.node_type, n.config) !== null;
   // Instagram: the comment reply always moves on; a private reply or card does unless it waits for a tap.
   const autoIg = n.node_type === "ig_comment_reply" ||
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
@@ -347,8 +349,9 @@ function isAutoNode(n: NodeInput): boolean {
 
 /** The next nodes an auto node can move to without customer input. */
 function autoSuccessors(node: NodeInput): string[] {
-  // Only the timeout port of a waiting node needs no customer input.
-  return waitsForReply(node) ? [node.config.after_timeout as string] : outgoingEdges(node);
+  // Only the timeout port of a waiting node needs no customer input (an expired answer's port for a question).
+  if (!waitsForReply(node)) return outgoingEdges(node);
+  return node.config.timeout_minutes ? [node.config.after_timeout as string] : [answerExpiry(node.node_type, node.config)?.next ?? ""];
 }
 
 /**
@@ -1121,7 +1124,7 @@ function validateNode(
         if (!knownKeys.has(cfg.exhausted_next)) {
           issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'exhausted_next', message: t('exhaustedMissingNext', { key: cfg.exhausted_next }) });
         }
-        if (cfg.max_attempts === undefined || cfg.max_attempts === null) {
+        if ((cfg.max_attempts === undefined || cfg.max_attempts === null) && !(node.node_type === 'collect_input' && node.config.expire_after_hours != null)) {
           issues.push({ severity: 'warning', scope: 'node', node_key: node.node_key, field: 'exhausted_next', message: t('exhaustedNeedsAttempts') });
         }
       }
@@ -1582,6 +1585,19 @@ function timingIssues(node: NodeInput, knownKeys: Set<string>, runTimeoutHours?:
         at("timeout_minutes", t("timeoutAfterRunTimeout", { hours: runTimeoutHours }), "warning");
       }
       issues.push(...portIssues(node, knownKeys, "after_timeout", "timeoutNeedsNext", "timeoutMissingNext"));
+    }
+  }
+  // Answer expiry (Ask Question only): its port is exhausted_next, checked with the step itself.
+  const expiry = (node.config as { expire_after_hours?: unknown }).expire_after_hours;
+  if (expiry !== undefined && expiry !== null) {
+    if (node.node_type !== "collect_input") at("expire_after_hours", t("expiryNotAllowed"));
+    else if (!isValidExpiryHours(expiry)) at("expire_after_hours", t("invalidExpiry", { max: ANSWER_EXPIRY_MAX_HOURS }));
+    else {
+      if (cfg.timeout_minutes !== undefined && cfg.timeout_minutes !== null) at("expire_after_hours", t("expiryWithTimeout"));
+      if (!node.config.exhausted_next) at("exhausted_next", t("expiryNeedsNext"));
+      if (runTimeoutHours !== undefined && expiry > runTimeoutHours) {
+        at("expire_after_hours", t("timeoutAfterRunTimeout", { hours: runTimeoutHours }), "warning");
+      }
     }
   }
   return issues;

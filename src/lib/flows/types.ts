@@ -181,6 +181,8 @@ export interface CollectInputNodeConfig extends AskRetry {
   /** Adds a Skip button to the prompt; tapping it goes to `skip_next` without capturing. */
   skip_label?: string;
   skip_next?: string;
+  /** Stop waiting after this many hours (1–168) and follow `exhausted_next` (answer-expiry.ts). */
+  expire_after_hours?: number;
   /** Node to advance to after capture. */
   next_node_key: string;
   /**
