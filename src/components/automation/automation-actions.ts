@@ -83,3 +83,39 @@ export async function removeItem(item: AutomationItem): Promise<string | null> {
   if (res.ok) return null;
   return errorOf(await readBody(res)) ?? '';
 }
+
+/** What POST /api/automations/[id]/copy-to-flow answers (V1 P3 row 10b). */
+export interface CopyToFlowResult {
+  flow: { id: string; name: string; status: string; channel_scope: string };
+  mapped: Array<{ kind: 'trigger' | 'step'; from: string; to: string }>;
+  issues: Array<{ code: string; subject: string; node_key?: string; detail?: string }>;
+  publish_issues: Array<{ severity: 'error' | 'warning'; message: string; node_key?: string }>;
+  replay: boolean;
+}
+
+/**
+ * Copies a rule into a draft flow. `requestId` is made once per click and sent
+ * again on a retry, so a retried request finds the same draft. Resolves the
+ * result, or the server's message ('' when it gave none).
+ */
+export async function copyRuleToFlow(ruleId: string, requestId: string): Promise<{ ok: true; result: CopyToFlowResult } | { ok: false; error: string }> {
+  const res = await authFetch(`/api/automations/${encodeURIComponent(ruleId)}/copy-to-flow`, json('POST', { request_id: requestId }));
+  const body = await readBody(res);
+  if (res.ok && body?.flow) return { ok: true, result: body as unknown as CopyToFlowResult };
+  return { ok: false, error: errorOf(body) ?? '' };
+}
+
+/**
+ * "Turn off the rule" after a copy: only once the flow is live (never
+ * automatic). Resolves 'off', 'flowNotLive', or the server's message.
+ */
+export async function turnOffRuleAfterCopy(ruleId: string, flowId: string): Promise<'off' | 'flowNotLive' | { error: string }> {
+  const flowRes = await authFetch(`/api/flows/${encodeURIComponent(flowId)}`, { cache: 'no-store' });
+  const flowBody = await readBody(flowRes);
+  const status = (flowBody?.flow as { status?: string } | undefined)?.status;
+  if (!flowRes.ok) return { error: errorOf(flowBody) ?? '' };
+  if (status !== 'active') return 'flowNotLive';
+  const res = await authFetch(`/api/automations/${encodeURIComponent(ruleId)}`, json('PATCH', { is_active: false }));
+  if (res.ok) return 'off';
+  return { error: errorOf(await readBody(res)) ?? '' };
+}

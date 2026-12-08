@@ -3231,6 +3231,61 @@
         "manual": "Manual",
         "storefront": "Tienda"
       }
+    },
+    "copyToFlow": {
+      "action": "Copiar a un flujo",
+      "title": "Copiar «{name}» a un flujo",
+      "intro": "Esto crea un flujo en borrador con el activador y los pasos de la regla, tal como se guardó. La regla sigue activa y sin cambios.",
+      "cancel": "Cancelar",
+      "copy": "Copiar a un flujo",
+      "copying": "Copiando…",
+      "retry": "Reintentar",
+      "error": "No se pudo copiar la regla. Inténtalo de nuevo.",
+      "doneTitle": "Borrador de flujo listo",
+      "doneIntro": "«{name}» es un borrador: nada se ejecuta hasta que lo actives.",
+      "mappedHeading": "Copiado",
+      "nothingMapped": "Nada se pudo copiar tal cual.",
+      "becomes": "pasa a ser",
+      "attentionHeading": "Necesita tu atención",
+      "noAttention": "Todo se copió tal cual.",
+      "publishReady": "El borrador supera las comprobaciones de publicación.",
+      "publishBlocked": "{count, plural, one {# problema impide} other {# problemas impiden}} activar el borrador. Ábrelo para corregirlos.",
+      "ruleKeepsRunning": "La regla sigue funcionando hasta que la desactives. Desactívala después de activar el flujo, para que los clientes no reciban ambos.",
+      "ruleIsOff": "La regla está desactivada.",
+      "turnOff": "Desactivar la regla",
+      "turnOffHint": "Solo cuando el flujo esté activo",
+      "turnedOff": "«{name}» está desactivada.",
+      "flowNotLive": "Activa primero el flujo y luego desactiva la regla.",
+      "turnOffError": "No se pudo desactivar la regla. Inténtalo de nuevo.",
+      "close": "Cerrar",
+      "openDraft": "Abrir el borrador",
+      "issues": {
+        "triggerUnavailable": "El activador «{subject}» aún no tiene equivalente en flujos aquí, así que el borrador se inicia a mano. Elige un activador en el flujo.",
+        "scheduleNeedsAudience": "Este horario no tiene audiencia. Un flujo programado la necesita: elige a quién escribe.",
+        "stepUnknown": "El paso «{subject}» no tiene equivalente en flujos y no se copió. Añade un paso equivalente a mano.",
+        "buttonsWait": "«{subject}»: en un flujo, el siguiente paso espera a que el cliente toque.",
+        "mediaDropped": "«{subject}»: la imagen o el archivo de este mensaje no se copió. Añádelo de nuevo en el flujo.",
+        "buttonActionDropped": "«{subject}»: las acciones de enlace y de automatización de los botones no se copiaron. Ahora un toque pasa al siguiente paso.",
+        "messageTextPlaceholder": "«{subject}» usa '{{'message.text'}}', que los flujos no tienen. Guarda la respuesta en una variable y úsala.",
+        "noticePlaceholder": "«{subject}»: los marcadores del aviso no se rellenan en un flujo. Edita la nota.",
+        "conditionMessageContent": "Una condición sobre el texto del mensaje no se puede copiar. Usa un activador de palabra clave o una respuesta guardada; la condición queda vacía.",
+        "conditionFieldUnknown": "Una condición sobre el campo «{detail}» no se puede copiar; la condición queda vacía.",
+        "conditionInvalid": "No se pudo leer una condición; queda vacía.",
+        "webhookSecretHeader": "El encabezado «{detail}» parece un secreto, así que su valor no se copió. Vuelve a escribirlo, mejor como valor secreto del espacio de trabajo.",
+        "webhookNoBody": "«{subject}» enviaba los datos del activador como cuerpo. La solicitud API del flujo envía solo el cuerpo que escribas."
+      }
+    },
+    "rulesMoving": {
+      "title": "Las reglas pasan a Flujos",
+      "body": "Los flujos ya pueden hacer lo que hacen las reglas. Copia una regla a un flujo desde su menú; la regla sigue funcionando hasta que la desactives.",
+      "help": "Qué pasa a dónde",
+      "newFlow": "Nuevo flujo",
+      "becomes": "pasa a ser",
+      "helpTitle": "Reglas en Flujos",
+      "helpIntro": "Cada activador y paso de regla, y en qué se convierte en un flujo.",
+      "triggersHeading": "Activadores",
+      "stepsHeading": "Pasos",
+      "helpFootnote": "Un flujo iniciado por un evento del contacto (una etiqueta, un campo, una asignación, un horario) solo puede enviar y terminar: sin esperas ni preguntas. Copiar nunca cambia ni detiene una regla."
     }
   },
   "Flows": {
@@ -9365,7 +9420,10 @@
       "invalidActivateConfig": "No se puede activar la automatización con una configuración no válida",
       "nameTriggerRequired": "El nombre y el disparador son obligatorios",
       "secretNeedsAdmin": "Solo un administrador puede agregar o cambiar un paso de webhook que use un valor secreto del espacio de trabajo.",
-      "automationLoop": "Esta automatización iniciaría un bucle: {chain}. Cambia una etiqueta para que la cadena termine."
+      "automationLoop": "Esta automatización iniciaría un bucle: {chain}. Cambia una etiqueta para que la cadena termine.",
+      "copyToFlowName": "{name} (flujo)",
+      "copyToFlowDescription": "Copiado de la regla «{name}». La regla sigue funcionando hasta que la desactives.",
+      "copyToFlowRequestId": "Envía un id de solicitud (un UUID) con la copia."
     },
     "contacts": {
       "tagIdRequired": "tag_id es obligatorio"

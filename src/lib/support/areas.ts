@@ -158,6 +158,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "automation.list.toolbar": { crumbs: ["Automations", "Filters and search"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
   "automation.list.folders": { crumbs: ["Automations", "Folders"], files: ["src/components/flows/flow-list.tsx"] },
   "automation.list.items": { crumbs: ["Automations", "Automation list"], files: ["src/components/flows/flow-list.tsx", "src/components/automation/trigger-sentence.tsx", "src/components/automation/automation-items.ts"] },
+  "automation.rules-moving": { crumbs: ["Rules", "Rules are moving into Flows"], files: ["src/components/automation/rules-moving-banner.tsx", "src/components/flows/flow-list.tsx", "src/hooks/use-rules-into-flows.ts"] },
+  "automation.copy-to-flow": { crumbs: ["Rules", "Copy to a flow"], files: ["src/components/automation/copy-to-flow-dialog.tsx", "src/app/api/automations/[id]/copy-to-flow/route.ts", "src/lib/automations/copy-to-flow.ts"] },
   "automation.basic": { crumbs: ["Basic"], files: ["src/components/automation/automation-basics.tsx", "src/components/automation/basics.ts", "src/app/(dashboard)/automation/basic/page.tsx"] },
   "automation.keywords": { crumbs: ["Keywords"], files: ["src/components/automation/keyword-list.tsx", "src/components/automation/keyword-rows.ts", "src/app/(dashboard)/automation/keywords/page.tsx"] },
   "automation.keywords.rail": { crumbs: ["Keywords", "Views"], files: ["src/components/automation/keyword-list.tsx", "src/components/flows/flow-list.tsx"] },
