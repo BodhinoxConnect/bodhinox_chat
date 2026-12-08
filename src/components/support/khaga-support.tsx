@@ -37,7 +37,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
-  BookOpen, Check, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, Trash2,
+  BookOpen, Check, ChevronDown, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, SquarePen, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
@@ -61,7 +61,8 @@ import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
 import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
 import { nextMood, useKhagaReactions } from "./khaga-reactions";
 import { CARD, ConversationRow, FOCUS } from "./conversation-row";
-import { ArticleView, CloseButton, POLL_MS, ThreadView, pageView, usePoll, type Note } from "./support-thread";
+import { bucketOf, groupConversations, pickRecent, resolvedNew } from "./support-buckets";
+import { ArticleView, CloseButton, ExpandLink, POLL_MS, SupportPageLink, ThreadView, pageView, usePoll, type Note } from "./support-thread";
 
 // Existing imports of these pieces from this file keep working.
 export { TicketChip } from "./conversation-row";
@@ -151,7 +152,7 @@ export function KhagaSupport() {
   const t = useTranslations("KhagaSupport");
   const pathname = usePathname();
   const { user, accountRole } = useAuth();
-  const { open, enabled, thread } = useSupport();
+  const { open, enabled, thread, tick } = useSupport();
   // Error codes are recorded from the first render, so a note can show what failed just before it.
   useEffect(() => { startSupportErrors(); }, []);
   const { notes, add: addNote, remove: removeNotes, reload: reloadNotes } = useNotes(enabled === true);
@@ -161,6 +162,8 @@ export function KhagaSupport() {
   const [unread, setUnread] = useState(0);
   const [list, setList] = useState<SupportConversationView[] | null>(null);
   const [listError, setListError] = useState(false);
+  // Messages tab: the member opened or closed Resolved (null: it follows whether one has news).
+  const [resolvedOpen, setResolvedOpen] = useState<boolean | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const firstName = (user?.user_metadata?.full_name ?? "").trim().split(/\s+/)[0] ?? "";
@@ -174,7 +177,7 @@ export function KhagaSupport() {
       (error) => { if (live && error instanceof SupportApiError && error.status === 404) setSupport({ enabled: false, open: false }); },
     );
     return () => { live = false; };
-  }, [pathname]);
+  }, [pathname, tick]);
 
   const refreshList = useCallback(() => {
     supportApi.list().then(
@@ -195,6 +198,7 @@ export function KhagaSupport() {
     if (!open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the row opens it */
     setView({ kind: "home" });
+    setResolvedOpen(null);
     // He arrives in a surprise mood each time.
     setMood((m) => nextMood(m));
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
@@ -351,7 +355,8 @@ export function KhagaSupport() {
           )}
           {view.kind === "messages" && (
             <MessagesView list={list} listError={listError} onClose={close} onRetry={refreshList}
-              onOpenThread={(id) => setView({ kind: "thread", id })} onAsk={() => setView({ kind: "thread", id: null })} />
+              onOpenThread={(id) => setView({ kind: "thread", id })} onAsk={() => setView({ kind: "thread", id: null })}
+              resolvedOpen={resolvedOpen} onResolvedOpen={setResolvedOpen} />
           )}
           {view.kind === "thread" && (
             <ThreadView
@@ -500,7 +505,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
   const [results, setResults] = useState<HelpResult[] | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [copied, setCopied] = useState(false);
-  const recent = list?.find((c) => c.own) ?? null;
+  const recent = pickRecent(list ?? []);
   const report = useMemo(() => (notes.length ? buildReport(notes, t("reportHeading")) : ""), [notes, t]);
   const here = notePath(pathname);
 
@@ -548,7 +553,10 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
       <div className="-mt-5 flex flex-col gap-2 px-3 pb-3">
         {recent && (
           <section className={cn(CARD, "p-1")} aria-label={t("recent")}>
-            <h3 className="px-3 pt-1.5 text-[12px] font-semibold">{t("recent")}</h3>
+            <div className="flex items-center gap-2 px-3 pt-1.5">
+              <h3 className="min-w-0 flex-1 text-[12px] font-semibold">{bucketOf(recent) === "waiting" ? t("ticket.waiting") : t("recent")}</h3>
+              <SupportPageLink className="text-primary rounded-md text-[12px] font-semibold">{t("seeAll")}</SupportPageLink>
+            </div>
             <ConversationRow c={recent} onOpen={() => onOpenThread(recent.id)} />
           </section>
         )}
@@ -673,15 +681,42 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
   );
 }
 
-function MessagesView({ list, listError, onClose, onRetry, onOpenThread, onAsk }: {
+/** At most this many resolved conversations in the panel; the rest are on the /support page. */
+const RESOLVED_IN_PANEL = 5;
+
+/**
+ * The Messages tab: Waiting on you, Open, then Resolved closed up behind one row (support-buckets.ts).
+ * Resolved opens by itself while one of them has something new; the member's own choice wins while
+ * the panel stays open (resolvedOpen, kept by the panel).
+ */
+export function MessagesView({ list, listError, onClose, onRetry, onOpenThread, onAsk, resolvedOpen = null, onResolvedOpen }: {
   list: SupportConversationView[] | null; listError: boolean; onClose: () => void; onRetry: () => void;
   onOpenThread: (id: string) => void; onAsk: () => void;
+  resolvedOpen?: boolean | null; onResolvedOpen?: (open: boolean) => void;
 }) {
   const t = useTranslations("KhagaSupport");
+  const groups = useMemo(() => groupConversations(list ?? []), [list]);
+  const fresh = resolvedNew(list ?? []);
+  const showResolved = resolvedOpen ?? fresh > 0;
+  const section = (key: "waiting" | "open", title: string) => groups[key].length > 0 && (
+    <section className="mb-2">
+      <h3 id={`khaga-group-${key}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+        {title}<span className="tabular-nums">{groups[key].length}</span>
+      </h3>
+      <ul className="flex flex-col" aria-labelledby={`khaga-group-${key}`} data-testid={`khaga-group-${key}`}>
+        {groups[key].map((c) => <li key={c.id}><ConversationRow c={c} onOpen={() => onOpenThread(c.id)} /></li>)}
+      </ul>
+    </section>
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-border/70 flex shrink-0 items-center gap-2 border-b px-4 py-3">
+      <header className="border-border/70 flex shrink-0 items-center gap-1 border-b px-2 py-2">
+        <ExpandLink />
         <h2 className="flex-1 text-center text-[16px] font-semibold">{t("tabs.messages")}</h2>
+        <button type="button" onClick={onAsk} aria-label={t("ask")} title={t("ask")} data-testid="khaga-messages-ask"
+          className={cn("hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full transition-colors", FOCUS)}>
+          <SquarePen className="size-[18px]" />
+        </button>
         <CloseButton onClose={onClose} />
       </header>
       <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-2">
@@ -697,24 +732,52 @@ function MessagesView({ list, listError, onClose, onRetry, onOpenThread, onAsk }
             <MessageSquareText className="text-muted-foreground size-8" />
             <p className="text-[14px] font-semibold">{t("noMessages")}</p>
             <p className="text-muted-foreground text-[13px]">{t("noMessagesHint")}</p>
+            <button type="button" onClick={onAsk}
+              className={cn("bg-primary text-primary-foreground hover:bg-primary/90 mt-2 flex h-10 items-center gap-2 rounded-full px-5 text-[14px] font-semibold shadow-sm transition-colors", FOCUS)}>
+              {t("ask")}
+              <Send className="size-4" />
+            </button>
           </div>
         ) : (
-          <ul className="flex flex-col">
-            {list.map((c) => <li key={c.id}><ConversationRow c={c} onOpen={() => onOpenThread(c.id)} /></li>)}
-          </ul>
+          <>
+            {section("waiting", t("ticket.waiting"))}
+            {section("open", t("groups.open"))}
+            {groups.waiting.length === 0 && groups.open.length === 0 && (
+              <p className="text-muted-foreground px-3 py-4 text-center text-[13px]">{t("caughtUp")}</p>
+            )}
+            {groups.resolved.length > 0 && (
+              <section>
+                <h3 id="khaga-group-resolved">
+                  <button type="button" aria-expanded={showResolved} onClick={() => onResolvedOpen?.(!showResolved)} data-testid="khaga-group-resolved"
+                    className={cn("text-muted-foreground hover:bg-muted/60 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold tracking-wide uppercase", FOCUS)}>
+                    <span>{t("ticket.resolved")}</span>
+                    <span className="tabular-nums">{groups.resolved.length}</span>
+                    {fresh > 0 && <span className="text-primary normal-case tracking-normal">· {t("groups.new", { count: fresh })}</span>}
+                    <ChevronDown className={cn("ml-auto size-4 transition-transform", !showResolved && "-rotate-90")} />
+                  </button>
+                </h3>
+                {showResolved && (
+                  <>
+                    <ul className="flex flex-col" aria-labelledby="khaga-group-resolved">
+                      {groups.resolved.slice(0, RESOLVED_IN_PANEL).map((c) => (
+                        <li key={c.id}><ConversationRow c={c} onOpen={() => onOpenThread(c.id)} /></li>
+                      ))}
+                    </ul>
+                    {groups.resolved.length > RESOLVED_IN_PANEL && (
+                      <SupportPageLink className="text-primary mx-auto my-2 block w-fit rounded-md px-2 py-1 text-[13px] font-semibold">
+                        {t("seeAll")}
+                      </SupportPageLink>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </>
         )}
-      </div>
-      <div className="shrink-0 px-4 pb-3">
-        <button type="button" onClick={onAsk}
-          className={cn("bg-primary text-primary-foreground hover:bg-primary/90 mx-auto flex h-10 items-center gap-2 rounded-full px-5 text-[14px] font-semibold shadow-sm transition-colors", FOCUS)}>
-          {t("ask")}
-          <Send className="size-4" />
-        </button>
       </div>
     </div>
   );
 }
-
 
 /** The element under the pointer, skipping Khaga Support's own layers. */
 function pickAt(x: number, y: number): Element | null {

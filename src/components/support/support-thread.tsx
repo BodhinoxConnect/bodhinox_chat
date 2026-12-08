@@ -4,10 +4,11 @@
 // message bubbles, the team's status lines, the rating card and the "Talk to a person about" topics.
 // The panel (khaga-support.tsx) shows them; the thread polls while it is open.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, BookOpen, ChevronRight, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, Info, Maximize2, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
@@ -22,6 +23,7 @@ import {
 import { AnnotationCard, FileCard } from "./support-cards";
 import { SupportComposer, type ComposerSend } from "./support-composer";
 import { CARD, FOCUS, TicketChip } from "./conversation-row";
+import { setSupport } from "./support-store";
 
 export const POLL_MS = 8_000;
 // Right after a hand-off: poll faster until the ticket number arrives, for at most this long.
@@ -57,6 +59,26 @@ export function CloseButton({ onClose, light = false }: { onClose: () => void; l
         light ? "hover:bg-black/5 dark:hover:bg-white/10" : "hover:bg-muted")}>
       <X className="size-5" />
     </button>
+  );
+}
+
+/** Where "See all" and the expand button go; following one closes the panel. */
+export function SupportPageLink({ href = "/support", className, children, ...rest }: {
+  href?: string; className?: string; children: ReactNode; "aria-label"?: string; title?: string; "data-testid"?: string;
+}) {
+  return (
+    <Link href={href} onClick={() => setSupport({ open: false })} className={cn(FOCUS, className)} {...rest}>{children}</Link>
+  );
+}
+
+/** The expand button: opens the /support page (on one conversation when href names it). */
+export function ExpandLink({ href = "/support", testId = "khaga-expand" }: { href?: string; testId?: string }) {
+  const t = useTranslations("KhagaSupport");
+  return (
+    <SupportPageLink href={href} aria-label={t("expand")} title={t("expand")} data-testid={testId}
+      className="hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full transition-colors">
+      <Maximize2 className="size-[18px]" />
+    </SupportPageLink>
   );
 }
 
@@ -198,11 +220,23 @@ export function TopicPicker({ busy, onPick }: { busy: boolean; onPick: (topic: S
   );
 }
 
-export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNotes, onArticle, onSeen }: {
+/**
+ * One conversation. variant "panel" (the default) is the panel's; "page" is the /support page's thread
+ * column: no Close or expand button, Back only on small screens, the subject on up to two lines, and a
+ * Details button below xl. onThread hands the loaded thread to the page's details panel; composerRef wraps
+ * the composer so "Write a reply" can focus it; onMissing reports a thread that answered 404.
+ */
+export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNotes, onArticle, onSeen, variant = "panel", onDetails, onThread,
+  composerRef, onMissing }: {
   id: string | null; initial?: SupportThread; notes: Note[]; onClose: () => void; onBack: () => void;
   onCreated: (id: string, thread: SupportThread) => void;
   onSentNotes: (ids: string[]) => void; onArticle: (id: string) => void; onSeen: () => void;
+  variant?: "panel" | "page"; onDetails?: () => void; onThread?: (thread: SupportThread | null) => void;
+  composerRef?: RefObject<HTMLDivElement | null>;
+  /** The thread answered 404 (gone, or not the viewer's to see). */
+  onMissing?: () => void;
 }) {
+  const page = variant === "page";
   const t = useTranslations("KhagaSupport");
   const pathname = usePathname();
   const [thread, setThread] = useState<SupportThread | null>(initial ?? null);
@@ -230,12 +264,16 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
 
   const refresh = useCallback(() => {
     if (!id) return;
-    supportApi.thread(id).then(accept, () => setLoadError(true));
-  }, [id, accept]);
+    supportApi.thread(id).then(accept, (e) => {
+      setLoadError(true);
+      if (e instanceof SupportApiError && e.status === 404) onMissing?.();
+    });
+  }, [id, accept, onMissing]);
   const creatingTicket = fastWindow && thread?.conversation.handedOff === true && !thread.conversation.ticketKey;
   usePoll(refresh, creatingTicket ? FAST_POLL_MS : POLL_MS, id !== null);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [thread?.messages.length, sending, thread?.conversation.ticketStatus]);
+  useEffect(() => { onThread?.(thread); }, [thread, onThread]);
 
   const conversation = thread?.conversation ?? null;
   const own = id === null || conversation?.own === true;
@@ -304,14 +342,13 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
         <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
-          className={cn("hover:bg-muted grid size-9 place-items-center rounded-full", FOCUS)}>
+          className={cn("hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full", FOCUS, page && "lg:hidden")}>
           <ArrowLeft className="size-5" />
         </button>
-        <span className="bg-muted grid size-9 shrink-0 place-items-center rounded-full">
-          {conversation?.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon character="support" className="size-7" />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold">{conversation?.subject ?? t("newConversation")}</span>
+        <span className={cn("min-w-0 flex-1", page && "lg:pl-2")}>
+          <span title={conversation?.subject} className={cn("block text-[14px] font-semibold", page ? "line-clamp-2 break-words" : "truncate")}>
+            {conversation?.subject ?? t("newConversation")}
+          </span>
           <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]">
             {conversation?.ticketKey ? <TicketChip c={conversation} />
               : <span className="truncate">{conversation?.handedOff ? t("teamReplies") : t("khagaReplies")}</span>}
@@ -323,7 +360,19 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
             {t("resolve")}
           </button>
         )}
-        <CloseButton onClose={onClose} />
+        {page ? (
+          conversation && onDetails && (
+            <button type="button" onClick={onDetails} data-testid="support-details-open"
+              className={cn("hover:bg-muted flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium xl:hidden", FOCUS)}>
+              <Info className="size-4" />{t("ticketDetails.title")}
+            </button>
+          )
+        ) : (
+          <>
+            {id !== null && <ExpandLink href={`/support?c=${id}`} testId="khaga-thread-expand" />}
+            <CloseButton onClose={onClose} />
+          </>
+        )}
       </header>
 
       <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -382,13 +431,15 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
       {error && <p role="alert" className="text-destructive shrink-0 px-4 pb-2 text-[12px]">{error}</p>}
 
       {own ? (
-        <SupportComposer
-          placeholder={status === "bot" ? t("placeholderKhaga") : t("placeholderTeam")}
-          notes={Math.min(notes.length, NOTES_PER_MESSAGE)}
-          defaultAttachNotes={false}
-          sending={!!sending}
-          onSend={send}
-        />
+        <div ref={composerRef} className="contents">
+          <SupportComposer
+            placeholder={status === "bot" ? t("placeholderKhaga") : t("placeholderTeam")}
+            notes={Math.min(notes.length, NOTES_PER_MESSAGE)}
+            defaultAttachNotes={false}
+            sending={!!sending}
+            onSend={send}
+          />
+        </div>
       ) : (
         <p className="text-muted-foreground border-border/70 shrink-0 border-t p-3 text-center text-[12px]">{t("teammateThread")}</p>
       )}

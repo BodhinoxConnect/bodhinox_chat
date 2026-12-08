@@ -143,7 +143,8 @@
     "groupInsights": "인사이트",
     "breadcrumb": "이동 경로",
     "lists": "목록",
-    "tags": "태그"
+    "tags": "태그",
+    "support": "지원"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -21878,6 +21879,52 @@
       "failed": "메모를 보내지 못했어요. 다시 시도해 주세요.",
       "partly": "일부 메모를 보내지 못했어요. 다시 보내면 같은 티켓에 추가돼요.",
       "changed": "메모가 바뀌었어요. 확인한 뒤 다시 보내 주세요."
+    },
+    "groups": {
+      "open": "진행 중",
+      "new": "새 소식 {count}개"
+    },
+    "caughtUp": "모두 확인했어요.",
+    "seeAll": "지원에서 모두 보기",
+    "expand": "지원 페이지 열기",
+    "state": {
+      "needsPerson": "상담원 필요",
+      "answered": "Khaga가 답변함",
+      "withKhaga": "Khaga 확인 중"
+    },
+    "page": {
+      "title": "지원",
+      "subtitle": "Khaga Support와 Bodhinox 팀에 보낸 질문과 티켓이에요.",
+      "search": "대화 검색",
+      "all": "전체",
+      "statusLabel": "상태",
+      "topicAll": "모든 주제",
+      "topicLabel": "주제",
+      "scopeLabel": "대화 범위",
+      "mine": "내 대화",
+      "everyone": "전체 팀",
+      "noMatch": "일치하는 대화가 없어요.",
+      "clear": "필터 지우기",
+      "pick": "대화를 선택하세요",
+      "pickHint": "메시지와 상세 정보가 여기에 표시돼요.",
+      "limit": "최근 대화 50개를 표시하고 있어요.",
+      "off": "이 워크스페이스에서는 지원을 사용할 수 없어요."
+    },
+    "ticketDetails": {
+      "title": "상세 정보",
+      "ticket": "티켓",
+      "noTicket": "팀에 전달되지 않음",
+      "status": "상태",
+      "topic": "주제",
+      "handledBy": "담당자",
+      "startedBy": "시작한 사람",
+      "started": "시작",
+      "updated": "업데이트",
+      "raisedFrom": "작성 위치",
+      "rating": "내 평가",
+      "notes": "페이지 메모 ({count})",
+      "files": "스크린샷 및 파일 ({count})",
+      "reply": "답장 쓰기"
     }
   },
   "SupportLink": {

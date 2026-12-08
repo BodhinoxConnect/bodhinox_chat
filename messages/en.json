@@ -143,7 +143,8 @@
     "groupInsights": "Insights",
     "breadcrumb": "Breadcrumb",
     "lists": "Lists",
-    "tags": "Tags"
+    "tags": "Tags",
+    "support": "Support"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -21878,6 +21879,52 @@
       "failed": "Your notes were not sent. Try again.",
       "partly": "Some notes were not sent. Send again to add them to the same ticket.",
       "changed": "Your notes changed. Check them and send again."
+    },
+    "groups": {
+      "open": "Open",
+      "new": "{count} new"
+    },
+    "caughtUp": "You're all caught up.",
+    "seeAll": "See all in Support",
+    "expand": "Open the Support page",
+    "state": {
+      "needsPerson": "Needs a person",
+      "answered": "Answered by Khaga",
+      "withKhaga": "With Khaga"
+    },
+    "page": {
+      "title": "Support",
+      "subtitle": "Your questions and tickets with Khaga Support and the Bodhinox team.",
+      "search": "Search conversations",
+      "all": "All",
+      "statusLabel": "Status",
+      "topicAll": "All topics",
+      "topicLabel": "Topic",
+      "scopeLabel": "Whose conversations",
+      "mine": "Mine",
+      "everyone": "Everyone",
+      "noMatch": "No conversations match.",
+      "clear": "Clear filters",
+      "pick": "Choose a conversation",
+      "pickHint": "Its messages and details show here.",
+      "limit": "Showing the 50 most recent conversations.",
+      "off": "Support is not available in this workspace."
+    },
+    "ticketDetails": {
+      "title": "Details",
+      "ticket": "Ticket",
+      "noTicket": "Not sent to the team",
+      "status": "Status",
+      "topic": "Topic",
+      "handledBy": "Handled by",
+      "startedBy": "Started by",
+      "started": "Started",
+      "updated": "Updated",
+      "raisedFrom": "Raised from",
+      "rating": "Your rating",
+      "notes": "Page notes ({count})",
+      "files": "Screenshots and files ({count})",
+      "reply": "Write a reply"
     }
   },
   "SupportLink": {
