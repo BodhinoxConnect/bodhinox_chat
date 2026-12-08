@@ -27,12 +27,15 @@ describe('sections', () => {
     expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsConversations', 'analyticsTeam', 'campaignResults', 'reports']);
   });
 
-  it('leaves Campaigns out without WhatsApp, and Instagram tools out without Instagram', () => {
+  it('leaves Campaigns out without WhatsApp, and gives Automation the same five tabs on any channels', () => {
     expect(buildSections(['instagram']).map((s) => s.id)).not.toContain('campaigns');
     const waOnly = buildSections(['whatsapp']);
-    // Rules list with flows and sequences under one Automation tab.
-    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation']);
-    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation', 'instagramTools']);
+    // ManyChat's tabs, both channels in each: My Automations, Basic, Keywords, Sequences, Rules.
+    const five = ['myAutomations', 'basic', 'keywords', 'sequences', 'rules'];
+    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
+    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
+    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.href))
+      .toEqual(['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules']);
     expect(waOnly.find((s) => s.id === 'inbox')!.href).toBe('/whatsapp/inbox');
   });
 
@@ -70,16 +73,24 @@ describe('sections', () => {
     expect(section('/reports/shared/x')).toBe('analytics');
     expect(section('/settings')).toBe('settings');
     expect(section('/notifications')).toBeNull();
+    expect(section('/support')).toBeNull();
   });
 
   it('picks the most specific tab', () => {
-    // A rule, a sequence and the Instagram automation rail open from the Automation list.
-    expect(tab('/whatsapp/automations/new')).toBe('/automation');
-    expect(tab('/instagram/automations')).toBe('/automation');
-    expect(tab('/instagram/sequences/9')).toBe('/automation');
-    expect(tab('/instagram/basics')).toBe('/automation');
-    expect(tab('/instagram/ref-links')).toBe('/instagram/home');
+    // A rule's pages sit under Rules, a sequence's under Sequences, on either channel.
+    expect(tab('/whatsapp/automations/new')).toBe('/automation/rules');
+    expect(tab('/whatsapp/automations/x')).toBe('/automation/rules');
+    expect(tab('/instagram/automations')).toBe('/automation/rules');
+    expect(tab('/instagram/sequences/9')).toBe('/automation/sequences');
+    expect(tab('/whatsapp/sequences/x')).toBe('/automation/sequences');
+    // Instagram's always-on replies are Basic; its other tools and home are My Automations.
+    expect(tab('/instagram/basics')).toBe('/automation/basic');
+    expect(tab('/instagram/default-reply')).toBe('/automation/basic');
+    expect(tab('/instagram/home')).toBe('/automation');
+    expect(tab('/instagram/ref-links')).toBe('/automation');
+    expect(tab('/instagram/inbox')).not.toBe('/automation');
     expect(tab('/whatsapp/flows/abc')).toBe('/automation');
+    expect(tab('/automation/keywords')).toBe('/automation/keywords');
     expect(tab('/commerce/products/9')).toBe('/commerce/products');
     // Contacts: People, Segments, Lists, Tags, Custom fields in the shared tab bar.
     expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields']);
@@ -116,21 +127,23 @@ describe('breadcrumb', () => {
 
   it('names pages outside every section on their own, and nothing for unknown pages', () => {
     expect(crumbs('/notifications')).toEqual([{ labelKey: 'notifications' }]);
+    expect(crumbs('/support')).toEqual([{ labelKey: 'support' }]);
     expect(crumbs('/somewhere-else')).toEqual([]);
   });
 
-  it('does not repeat a tab named like its section, and keeps Instagram tools in the trail', () => {
-    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation' }]);
-    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }]);
-    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'instagramTools' }]);
+  it('names the Automation tab in the trail, and keeps Instagram tools under My Automations', () => {
+    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations' }]);
+    expect(crumbs('/automation/basic')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'basic' }]);
+    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
+    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
     expect(crumbs('/instagram/comments')).toEqual([
       { labelKey: 'automation', href: '/automation' },
-      { labelKey: 'instagramTools', href: '/instagram/home' },
+      { labelKey: 'myAutomations', href: '/automation' },
       { labelKey: 'comments' },
     ]);
     expect(crumbs('/instagram/sequences/9')).toEqual([
       { labelKey: 'automation', href: '/automation' },
-      { labelKey: 'sequences', href: '/instagram/sequences' },
+      { labelKey: 'sequences', href: '/automation/sequences' },
     ]);
   });
 

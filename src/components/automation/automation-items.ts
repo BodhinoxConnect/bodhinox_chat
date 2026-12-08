@@ -86,6 +86,9 @@ export interface SequenceRow {
   status: 'active' | 'paused' | 'archived';
   subscribers: number;
   messages: number;
+  /** Percent (0-100); null until something was sent. */
+  open_rate?: number | null;
+  ctr?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -138,7 +141,7 @@ export function sequenceItem(sequence: SequenceRow): AutomationItem {
   return {
     key: `sequence:${sequence.id}`, kind: 'sequence', id: sequence.id, name: sequence.name, description: null,
     channel: sequence.channel ?? 'instagram', status: sequence.status === 'active' ? 'active' : sequence.status === 'archived' ? 'archived' : 'paused',
-    runs: sequence.subscribers, ctr: null, updatedAt: sequence.updated_at, creatorId: null, folderId: null, sequence,
+    runs: sequence.subscribers, ctr: sequence.ctr ?? null, updatedAt: sequence.updated_at, creatorId: null, folderId: null, sequence,
   };
 }
 
@@ -163,11 +166,41 @@ export function searchText(item: AutomationItem): string {
   return parts.join(' ').toLowerCase();
 }
 
+/** What a sequence offers the trigger filter (it has no trigger of its own). */
+export const SEQUENCE_TRIGGER = 'sequence';
+
+/**
+ * What starts a row, as the trigger filter names it: a flow's trigger types
+ * (all of them), a rule's trigger type, or SEQUENCE_TRIGGER. A flow and a rule
+ * with the same type ('first_inbound_message', 'tag_added') share one entry.
+ */
+export function triggerKeys(item: AutomationItem): string[] {
+  if (item.flow) return [...new Set(effectiveTriggers(item.flow).map((t) => t.trigger_type))];
+  if (item.rule) return [item.rule.trigger_type];
+  return [SEQUENCE_TRIGGER];
+}
+
+/** The trigger filter's options: each channel's trigger keys, sorted (a legacy flow on both channels counts on each). */
+export function triggerOptions(items: AutomationItem[]): Record<Channel, string[]> {
+  const out: Record<Channel, Set<string>> = { whatsapp: new Set(), instagram: new Set() };
+  for (const item of items) {
+    const channels: Channel[] = item.channel === 'any' ? ['whatsapp', 'instagram'] : [item.channel];
+    for (const channel of channels) for (const key of triggerKeys(item)) out[channel].add(key);
+  }
+  return { whatsapp: [...out.whatsapp].sort(), instagram: [...out.instagram].sort() };
+}
+
+/** The channel and trigger key a trigger filter value ('instagram:ig_comment') names; null for 'all' or anything else. */
+export function parseTriggerFilter(value: string): { channel: Channel; key: string } | null {
+  const match = /^(whatsapp|instagram):(.+)$/.exec(value);
+  return match ? { channel: match[1] as Channel, key: match[2] } : null;
+}
+
 export interface ItemFilters {
   kind: KindTab;
   status: StatusFilter;
-  /** Flow trigger type; a rule or sequence never has one, so it is left out while one is chosen. */
-  trigger: FlowTriggerType | 'all';
+  /** A trigger key (triggerKeys): the flows, rules and sequences that start that way. */
+  trigger: FlowTriggerType | string;
   /** 'all', 'none' (top level) or a folder id; folders hold flows only. */
   folder: 'all' | 'none' | string;
   channel: Channel | 'all';
@@ -178,7 +211,7 @@ export function itemMatches(item: AutomationItem, filters: ItemFilters): boolean
   if (filters.kind !== 'all' && item.kind !== filters.kind) return false;
   if (filters.status !== 'all' && item.status !== filters.status) return false;
   if (filters.channel !== 'all' && item.channel !== filters.channel && item.channel !== 'any') return false;
-  if (filters.trigger !== 'all' && !(item.flow && effectiveTriggers(item.flow).some((t) => t.trigger_type === filters.trigger))) return false;
+  if (filters.trigger !== 'all' && !triggerKeys(item).includes(filters.trigger)) return false;
   if (filters.folder === 'none' && item.folderId) return false;
   if (filters.folder !== 'all' && filters.folder !== 'none' && item.folderId !== filters.folder) return false;
   const needle = filters.query.trim().toLowerCase();

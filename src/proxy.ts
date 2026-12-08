@@ -37,6 +37,8 @@ const protectedPaths = [
   '/workspaces',
   '/reports',
   '/settings',
+  // Khaga Support's full page (the API under /api/support checks the session itself).
+  '/support',
   // Channel sections (Stage 1): /whatsapp/... and /instagram/...
   '/whatsapp',
   '/instagram',
