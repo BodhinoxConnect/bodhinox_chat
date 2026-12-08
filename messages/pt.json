@@ -18819,7 +18819,9 @@
         "status": "Status",
         "assignee": "Responsável",
         "age": "Aberto",
-        "open": "Abrir no Support"
+        "open": "Abrir no Support",
+        "retest": "Novo teste",
+        "testCase": "Caso de teste"
       },
       "status": {
         "new": "Novo",
@@ -18858,6 +18860,44 @@
           "not_failed": "Esse evento já está na fila ou foi enviado.",
           "failed": "Não foi possível tentar o evento de novo."
         }
+      },
+      "statusFilter": "Filtrar por status",
+      "allStatuses": "Todos os status",
+      "waitingForRetest": "Aguardando novo teste",
+      "noMatch": "Nenhum ticket corresponde a este filtro",
+      "retest": {
+        "assigned": "Aguardando novo teste",
+        "failed": "Novo teste falhou",
+        "passed": "Novo teste aprovado"
+      },
+      "team": {
+        "title": "Equipe de suporte",
+        "hint": "Ao vivo do app Bodhinox Support. Altere funções e atribuições lá.",
+        "unavailable": "Equipe de suporte indisponível: não foi possível acessar o app Bodhinox Support.",
+        "empty": "Ainda não há membros na equipe de suporte.",
+        "columns": {
+          "name": "Nome",
+          "hubRole": "Função no Quality Hub",
+          "supportRole": "Função no suporte",
+          "mfa": "Duas etapas",
+          "open": "Abertos",
+          "retest": "Para testar",
+          "solvedWeek": "Resolvidos nesta semana"
+        },
+        "hubRole": {
+          "tester": "Testador",
+          "admin": "Admin"
+        },
+        "supportRole": {
+          "agent": "Agente",
+          "lead": "Líder",
+          "admin": "Admin"
+        },
+        "tester": "testador",
+        "mfaOn": "Ativada",
+        "mfaOff": "Não configurada",
+        "inactive": "inativo",
+        "away": "ausente"
       }
     }
   },
