@@ -199,3 +199,132 @@ button:not(:disabled), a { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
+
+/* Khaga beside the Support panel: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
+   behind it. The petals turn slowly; the eyes blink, and look around on hover;
+   it rises in once. Motion stops for reduced-motion users. */
+.khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.khaga-orb-glow {
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 170 60 / 0.9), rgb(242 138 36 / 0.45) 55%, transparent 72%);
+  filter: blur(10px);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: khaga-breathe 4s ease-in-out infinite;
+  transition: opacity 300ms ease-out, inset 300ms ease-out;
+}
+.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -4px; opacity: 0.75; animation-play-state: paused; }
+/* Support Khaga floats and tilts in perspective over a ground shadow that shrinks as it rises. */
+/* One slow 6s cycle shared by the float, ground shadow and petal breath, so they move together.
+   Hover never changes a duration (that makes the motion jump); it grows the glow and the eyes look. */
+.khaga-sun { transform-origin: 50% 50%; animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-orb-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 36px;
+  height: 7px;
+  margin-left: -18px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(110 50 5 / 0.45), transparent);
+  filter: blur(1.5px);
+  pointer-events: none;
+  animation: khaga-shadow 6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.khaga-sun-pulse { transform-origin: 24px 24px; animation: khaga-pulse 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-sun-sweep { animation: khaga-sweep 9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.khaga-sun-led { animation: khaga-led 2.8s ease-in-out infinite; }
+@keyframes khaga-float {
+  0%, 100% { transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-7deg); }
+  50% { transform: perspective(260px) translateY(-3px) rotateX(-4deg) rotateY(7deg); }
+}
+@keyframes khaga-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.75; } 50% { transform: scaleX(0.78); opacity: 0.45; } }
+@keyframes khaga-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes khaga-sweep { 0%, 70% { transform: translateX(-22px); } 90%, 100% { transform: translateX(22px); } }
+@keyframes khaga-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
+.khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
+.khaga-sun-eyes { transform-origin: 24px 24px; animation: khaga-blink 5s ease-in-out infinite; transition: opacity 200ms ease-out; }
+.khaga-orb:hover .khaga-sun-eyes { animation: khaga-look 1.6s ease-in-out infinite; }
+.khaga-sun-chevron { transition: opacity 200ms ease-out, transform 250ms ease-out; }
+.khaga-sun-hide { opacity: 0; }
+path.khaga-sun-hide { transform: translateY(-1.5px); }
+@keyframes khaga-sun-turn { to { transform: rotate(360deg); } }
+@keyframes khaga-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+@keyframes khaga-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+@keyframes khaga-look { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(10px) scale(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .khaga-orb, .khaga-orb-glow, .khaga-sun-petals, .khaga-sun-eyes, .khaga-orb:hover .khaga-sun-eyes,
+  .khaga-sun, .khaga-orb-shadow, .khaga-sun-pulse, .khaga-sun-sweep, .khaga-sun-led { animation: none; }
+}
+/* A full-screen overlay (the automation editor) makes the page behind it inert: the orb steps aside with it. */
+.khaga-orb-dock:is([inert], [inert] *) { display: none; }
+
+/* Khaga's flight itself is drawn in khaga-flight.ts. As he lands (~450 ms in) the panel springs out of him
+   (a real spring curve, so it overshoots and settles), its rows rising in one after another. On close the
+   panel goes at once, as before, while he flies home. Reduced motion: no spring, no stagger. */
+.khaga-orb-fly .khaga-orb { animation: none; }
+.khaga-orb-fly { will-change: transform, opacity; }
+/* On his way home he is out of reach, so he never takes a click meant for the page under him. */
+.khaga-orb-fly[data-state="out"] { pointer-events: none; }
+/* In the corner: no light sweeping across his face and no warm glow behind him, just Khaga and his eyes
+   (the lean, tilt, look, eyes and spin come from khaga-reactions.ts). */
+.khaga-orb-fly .khaga-orb { will-change: transform; transform-style: preserve-3d; }
+.khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow { display: none; }
+@media (min-width: 1024px) {
+  .khaga-panel-pop {
+    transform-origin: calc(100% - 32px) calc(100% + 44px);
+    animation: khaga-panel-pop 620ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938, 1.077 20.4%, 1.121, 1.149 24.3%, 1.159, 1.163 27%, 1.154, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1) 430ms both;
+  }
+  .khaga-panel-intro > * { animation: khaga-panel-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .khaga-panel-intro > :nth-child(1) { animation-delay: 500ms; }
+  .khaga-panel-intro > :nth-child(2) { animation-delay: 570ms; }
+  .khaga-panel-intro > :nth-child(3) { animation-delay: 640ms; }
+  .khaga-panel-intro > :nth-child(n + 4) { animation-delay: 700ms; }
+}
+@keyframes khaga-panel-pop { from { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; } }
+@keyframes khaga-panel-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .khaga-panel-pop, .khaga-panel-intro > * { animation: none; }
+}
+
+/* Khaga's moods (khaga-sun-3d.tsx): each keeps his float and adds its own touch, on separate translate /
+   rotate / scale properties so they add to the float instead of replacing it. */
+.khaga-sun.khaga-mood-angry {
+  filter: hue-rotate(-16deg) saturate(1.45);
+  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-shake 2.6s ease-in-out infinite;
+}
+.khaga-sun.khaga-mood-funny {
+  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-giggle 1.6s ease-in-out infinite;
+}
+.khaga-mood-tear { transform-box: fill-box; transform-origin: center top; animation: khaga-mood-tear 1.4s ease-in infinite both; }
+.khaga-sun.khaga-mood-shining { filter: brightness(1.1) saturate(1.25); }
+.khaga-mood-float, .khaga-mood-twinkle { transform-box: fill-box; transform-origin: center; }
+.khaga-mood-float { animation: khaga-mood-float 2.4s ease-out infinite both; }
+.khaga-mood-twinkle { animation: khaga-mood-twinkle 1.8s ease-in-out infinite both; }
+.khaga-sun-look { transition: opacity 200ms ease-out; }
+@keyframes khaga-mood-shake {
+  0%, 70%, 100% { translate: 0 0; }
+  74% { translate: -1.4px 0; } 78% { translate: 1.4px 0; } 82% { translate: -1px 0; } 86% { translate: 1px 0; } 90% { translate: 0 0; }
+}
+/* Funny: a giggle - quick little hops with a tilt, then a breath. */
+@keyframes khaga-mood-giggle {
+  0%, 60%, 100% { translate: 0 0; rotate: 0deg; }
+  8% { translate: 0 -1.6px; rotate: -4deg; } 16% { translate: 0 0; rotate: 2deg; }
+  24% { translate: 0 -1.4px; rotate: -3deg; } 32% { translate: 0 0; rotate: 2deg; }
+  40% { translate: 0 -1px; rotate: -2deg; } 48% { translate: 0 0; rotate: 0deg; }
+}
+@keyframes khaga-mood-tear { 0% { opacity: 0; translate: 0 -1px; scale: 0.6; } 25% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: 0 3.5px; } }
+@keyframes khaga-mood-float {
+  0% { opacity: 0; translate: 0 4px; scale: 0.6; }
+  25% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -9px; scale: 1.1; }
+}
+@keyframes khaga-mood-twinkle { 0%, 100% { opacity: 0.15; scale: 0.5; } 50% { opacity: 1; scale: 1.1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle, .khaga-mood-tear { animation: none; }
+}
