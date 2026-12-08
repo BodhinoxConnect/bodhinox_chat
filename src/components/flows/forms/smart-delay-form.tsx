@@ -49,8 +49,8 @@ export function delayWithinLimit(cfg: Record<string, unknown>): boolean {
 }
 
 /**
- * Whether the wait can pass 23 hours, so an Instagram send after it may find
- * the messaging window closed: a long duration, a field-driven one, any date,
+ * Whether the wait can pass 23 hours, so a send after it may find the
+ * messaging window closed (Instagram sends nothing, WhatsApp only a template): a long duration, a field-driven one, any date,
  * or a send window that can hold the run over.
  */
 export function mayOutlastWindow(cfg: Record<string, unknown>): boolean {
@@ -75,11 +75,13 @@ export function fromLocalInput(value: string, timeZone: string): string | undefi
   return fromZonedInput(value, timeZone)?.toISOString();
 }
 
-export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
+export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, whatsapp = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   instagram: boolean;
+  /** A WhatsApp flow: a send after a long wait needs an approved template. */
+  whatsapp?: boolean;
 }) {
   const t = useTranslations("Flows.nodes.smartDelay");
   const tf = useTranslations("Flows.builder.form");
@@ -214,6 +216,9 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram }: {
 
       {instagram && mayOutlastWindow(cfg) && (
         <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>
+      )}
+      {whatsapp && mayOutlastWindow(cfg) && (
+        <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">{t("whatsappWarning")}</p>
       )}
       <NextNodeRow value={typeof cfg.next_node_key === "string" ? cfg.next_node_key : ""} allNodes={allNodes} currentKey={node.node_key}
         onChange={(v) => onUpdateConfig({ next_node_key: v })} label={tf("thenAdvanceTo")} />

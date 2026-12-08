@@ -9,7 +9,7 @@ import {
   triggerTypesForScope,
   uniqueNodeKey,
 } from "./flow-editor-state";
-import { ADD_NODE_TYPES } from "./shared";
+import { ADD_NODE_TYPES, STAGE5_ADD_NODE_TYPES } from "./shared";
 import { INSTAGRAM_ONLY_NODE_TYPES } from "@/lib/flows/types";
 import type { BuilderState } from "./flow-editor-state";
 import { aiReplyIssues } from "@/lib/flows/ai-reply-node";
@@ -217,8 +217,8 @@ describe("publishDraft", () => {
 });
 
 describe("channel palettes (Stage 1)", () => {
-  it("offers a WhatsApp flow every step and trigger it offered before", () => {
-    const whatsappSteps = ADD_NODE_TYPES.filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type));
+  it("offers a WhatsApp flow every step and trigger it offered before, plus the Stage 5 logic steps", () => {
+    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type));
     expect(nodeTypesForScope("whatsapp")).toEqual(whatsappSteps);
     expect(nodeTypesForScope(undefined)).toEqual(whatsappSteps);
     // The automation list's event triggers sit after first_inbound_message.
@@ -245,7 +245,9 @@ describe("channel palettes (Stage 1)", () => {
 
   it("offers a legacy flow on both channels only what both run", () => {
     const instagram = nodeTypesForScope("instagram");
-    expect(nodeTypesForScope("any")).toEqual(nodeTypesForScope("whatsapp").filter((type) => instagram.includes(type)));
+    // The Stage 5 steps stay out of a legacy both-channel flow's menu (row 6 opens them per channel only).
+    expect(nodeTypesForScope("any")).toEqual(nodeTypesForScope("whatsapp")
+      .filter((type) => instagram.includes(type) && !STAGE5_ADD_NODE_TYPES.includes(type)));
     for (const instagramOnly of INSTAGRAM_ONLY_NODE_TYPES) expect(nodeTypesForScope("any")).not.toContain(instagramOnly);
     expect(triggerTypesForScope("any")).toEqual(["keyword", "first_inbound_message", "contact_created", "tag_added", "outside_hours",
       "ad_click", "default_reply", "manual"]);

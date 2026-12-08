@@ -4598,6 +4598,7 @@
         "timezone": "Fuso horário",
         "max": "Espere no máximo 365 dias.",
         "instagramWarning": "O Instagram só permite mensagens automáticas até 24 horas após a última mensagem da pessoa. Uma espera maior costuma terminar com a janela fechada, e então a mensagem não é enviada.",
+        "whatsappWarning": "O WhatsApp só permite mensagens livres até 24 horas após a última mensagem da pessoa. Depois de uma espera maior, envie primeiro um modelo aprovado: qualquer outra mensagem é recusada e a automação para.",
         "invalid": "Defina quanto tempo esperar ou até que data."
       },
       "googleSheets": {

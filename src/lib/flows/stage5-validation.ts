@@ -219,7 +219,7 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
   return issues;
 }
 
-/** The delay itself: mode, amount or date, send hours, time zone, and the Instagram 24-hour warning. */
+/** The delay itself: mode, amount or date, send hours, time zone, and the 24-hour window warnings. */
 function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
   const cfg = node.config;
   const issues: Stage5Issue[] = [];
@@ -247,11 +247,12 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   }
   if (cfg.send_window !== undefined && cfg.send_window !== null && !sendWindowOf(cfg.send_window)) at("send_window", tDelay("invalid"));
   if (cfg.timezone !== undefined && cfg.timezone !== "" && !isValidTimeZone(cfg.timezone)) at("timezone", tFlows("conditionBadTimezone"));
-  // Instagram: a long wait usually ends with the 24-hour window closed (a warning, not a block).
-  if (scopeIncludes(scope, "instagram")) {
-    const longest = maxWaitMs(cfg);
-    if (longest === null || longest > INSTAGRAM_LONG_WAIT_MS) at("mode", tDelay("instagramWarning"), "warning");
-  }
+  // A long wait usually ends with the 24-hour window closed (a warning, not a block). Instagram then
+  // sends nothing; WhatsApp refuses any message but an approved template.
+  const longest = maxWaitMs(cfg);
+  const long = longest === null || longest > INSTAGRAM_LONG_WAIT_MS;
+  if (long && scopeIncludes(scope, "instagram")) at("mode", tDelay("instagramWarning"), "warning");
+  if (long && scopeIncludes(scope, "whatsapp")) at("mode", tDelay("whatsappWarning"), "warning");
   return issues;
 }
 

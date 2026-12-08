@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { findCrossFlowLoop, validateFlowForActivation } from './validate';
 import { previewAcceptsText, startPreview, choose } from './preview';
 import type { BuilderNode } from '@/components/flows/shared';
+import { getT } from '@/lib/i18n/translate';
+
+const tDelay = getT('Flows.nodes.smartDelay');
 
 const FLOW_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -117,13 +120,20 @@ describe('new steps', () => {
     expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual(['paths.1.next_node_key']);
   });
 
-  it('Smart delay: a valid wait and next step; on Instagram a long wait is a warning, not a block', () => {
+  it('Smart delay: a valid wait and next step; on Instagram and WhatsApp a long wait is a warning, not a block', () => {
     const delay = (config: Record<string, unknown>, flow: typeof ig | typeof wa = ig) => validateFlowForActivation(flow, via(n('d', 'smart_delay', { next_node_key: 'end', ...config })));
     expect(delay({ mode: 'duration', amount: 2, unit: 'hours' })).toEqual([]);
     const long = delay({ mode: 'duration', amount: 2, unit: 'days' });
     expect(errors(long)).toEqual([]);
     expect(long).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd' })]);
-    expect(delay({ mode: 'duration', amount: 2, unit: 'days' }, wa)).toEqual([]);
+    expect(long[0].message).toBe(tDelay('instagramWarning'));
+    // WhatsApp (row 6): a wait past 24 hours warns that only a template gets through; it still publishes.
+    const waLong = delay({ mode: 'duration', amount: 2, unit: 'days' }, wa);
+    expect(waLong).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd', field: 'mode', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'until_date', date: '2030-01-01T10:00:00Z' }, wa)).toEqual([expect.objectContaining({ severity: 'warning', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'duration', amount: 2, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 23, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 25, unit: 'hours' }, wa)).toEqual([expect.objectContaining({ severity: 'warning' })]);
     expect(fields(delay({ mode: 'duration', amount: 400, unit: 'days' }, wa))).toEqual(['amount']);
     expect(fields(delay({ mode: 'until_date', date: 'soon' }, wa))).toEqual(['date']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', send_window: { from: '25:00', to: '10:00', weekdays: [] } }, wa))).toEqual(['send_window']);
