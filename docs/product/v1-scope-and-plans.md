@@ -4,17 +4,22 @@ Builds on `module-feature-register-v2.csv` and `competitor-gap-report.md`. Every
 
 ## 1. V1 scope (launch 1 January 2027)
 
-**In V1:** every feature marked **Build** in the register (104 features across 17 modules), plus the V1 jobs below.
+**In V1:** every feature marked **Build** in the register (105 features across 17 modules), plus the V1 jobs below.
 
 | # | V1 job | Owner | By |
 |---|---|---|---|
 | 1 | Set plan prices in Razorpay and load them, so `/pricing` shows plans and checkout works | Owner (Razorpay) + System A | 15 Dec |
-| 2 | Confirm production switches in Railway (Instagram, Ads, Zoom, Khaga Support, Sheets) | Owner | 12 Dec |
+| 2 | Confirm production switches and keys in Railway (Instagram, Ads, Zoom, Khaga Support, Sheets; set DELHIVERY_DISABLED and SHIPWAY_DISABLED to true; Google sign-in, AI and Razorpay keys; BILLING_ADDON_PRICES) | Owner | 12 Dec |
 | 3 | Merge the P3 UI work System A is integrating (PRs #173-175 and the rest) | System A | 22 Dec |
 | 4 | Test the paid journey end to end: sign up, trial, pay, invoice, limits | System A + tester | 26 Dec |
 | 5 | Fill in the register's "Verified on live app" column | Tester | 28 Dec |
 | 6 | Finish and test Khaga Support (P2 ticketing), then switch it on | System A + Owner | 20 Dec |
 | 7 | Freeze: only bug fixes from 29 December | Everyone | 29 Dec |
+| 8 | Hide Instagram, Meta Ads and online meetings in the pricing page plan comparison until each is switched on (it reads the plan, not the switches) | System A | 15 Dec |
+| 9 | Fill the message rate card, so campaigns show their cost | Owner + System A | 15 Dec |
+| 10 | Do one production backup restore drill | Owner | 20 Dec |
+| 11 | Add error monitoring, or note that we accept the risk | System A | 20 Dec |
+| 12 | Rename the developer MCP package and the hidden help articles (old names "wacrm" and the original project) | System A | 22 Dec |
 
 **Hidden features in V1 (Decide):**
 - **Instagram (11 features)** and **Meta Ads (2):** switch them on in V1 only if Meta approves them by **20 December**. Otherwise they ship in V1.1 with no code change, just the switch.

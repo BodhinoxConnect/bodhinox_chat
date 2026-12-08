@@ -1,6 +1,6 @@
 # Instagram: Zorcha vs Bodhinox Connect
 
-Checked 8 December 2026 from zorcha.com (pricing, help centre, compare pages) and the Bodhinox code and feature documents on this branch. Zorcha can change at any time.
+Checked 8 December 2026 from zorcha.com (pricing, help centre, compare pages) and the Bodhinox code (main, commit e7b0df49) and feature documents. Rechecked the same day. Zorcha can change at any time.
 
 ## What the status words mean
 
@@ -24,6 +24,8 @@ Checked 8 December 2026 from zorcha.com (pricing, help centre, compare pages) an
 
 "Zorcha plan" below is the cheapest plan that includes the feature. "Not stated" means Zorcha's pages do not say.
 
+Zorcha also shows India prices: Pro ₹1,199, Ultimate ₹2,999, Business ₹8,999 a month; ₹799, ₹1,999 and ₹5,999 a month when paid yearly.
+
 The list is split into one table per area so it is easier to read.
 
 ## Automation: what starts it
@@ -34,9 +36,9 @@ The list is split into one table per area so it is easier to read.
 | Story reply sends a DM | Free | Hidden | `ig_story_reply` trigger | |
 | Story mention starts a flow | Pro (flow builder) | Hidden | `ig_story_mention` trigger | |
 | Keyword DM, and "reply to every DM" | Free | Hidden | Keyword trigger; Instagram › Default reply | |
-| DM from ads (reply to an Instagram ad) | Free | Partly | `ad_click` trigger | DMs from click-to-DM ads are covered (hidden). Comments on one chosen ad: no setting for it. |
+| DM from ads (reply to an Instagram ad) | Free | Partly | `ad_click` trigger | DMs from click-to-DM ads are covered (hidden). Zorcha also covers comments on the ad; we have no setting for one chosen ad. |
 | Someone shares your post into your DM | Not stated | Missing | | Our "share to your story" trigger is a different thing and has its own switch, still off. |
-| Form submitted starts a flow | Pro | Partly | `form_submitted` trigger | Our forms are WhatsApp only. |
+| Form submitted starts a flow | Pro | Missing | | Our form trigger works on WhatsApp only. |
 | Run again on old comments (Re Run) | Pro | Missing | | |
 | Reply only once per person per post | Pro | Hidden | Comment trigger › Start the flow on | |
 | Switch to ignore replies under comments | Pro | Missing | | |
@@ -55,21 +57,23 @@ Bodhinox also has live comment, ref link, conversation starters and menu trigger
 | Text, picture, video, PDF, card, card carousel | Pro (Free: one message) | Hidden | Message, media, card and gallery steps | |
 | Voice or audio message | Pro | Hidden | Media step › Audio | AAC, M4A, MP4, WAV only; no MP3 or OGG. |
 | Personalised DMs (name, username) | Pro | Hidden | `{{contact.*}}` fields in flow text | |
-| DM variations (test different messages) | Pro | Partly | Randomizer step | No one-click "add a variation" in quick automations, no result comparison, no AI-written variations. |
+| DM variations (test different messages) | Pro | Partly | Randomizer step | No one-click variation in quick automations, no A/B report (only counts per step), no AI-written variations. |
 | Follow-up reminder if not opened | Pro | Hidden | Quick automations › Follow-up | |
 | Public reply to the comment, rotating | Not stated | Hidden | Comment trigger public replies | Up to 3. |
-| Cap on number of public replies | Not stated | Missing | | |
+| Cap on number of public replies | Not stated | Missing | | No cap on automation replies. AI comment replies have a daily cap. |
 | Backup public reply when Instagram refuses the DM | Not stated | Missing | | |
-| AI ideas for public replies and DM wording | Not stated (uses AI credits) | Partly | AI comment replies with approval | We draft replies to comments; no wording ideas while setting up. |
+| AI ideas for public replies and DM wording | Not stated (uses AI credits) | Partly | AI comment replies with approval | We draft replies to comments. The server can draft an Instagram flow, but no screen offers it. |
 | Visual flow builder (branches, delays, random split) | Pro; advanced steps Ultimate | Hidden | Automation › Flows | |
 | Condition "follows you" / "blue tick" | Ultimate | Hidden | Condition step (Instagram profile) | |
-| Ready-made template builder | Ultimate ("soon") | Hidden | Flow templates | Ours are ready-made templates, not a builder for your own. |
+| Ready-made template builder | Ultimate ("soon") | Partly | Flow templates | Ours are ready-made templates, not a builder for your own. |
+
+Also built and hidden with Instagram: sequences, saved card and button messages in the inbox, booking and payment-link steps in flows, and AI comment replies with approval.
 
 ## Safety, results and connections
 
 | Feature | Zorcha plan | Bodhinox status | Where in Bodhinox | Notes |
 |---|---|---|---|---|
-| DM queue (extra DMs wait and send later) | Free basic, Pro advanced | Hidden | Automatic | Ours waits above 700 an hour. Zorcha does not explain "advanced". |
+| DM queue (extra DMs wait and send later) | Free basic, Pro advanced | Hidden | Automatic | Ours holds comment replies above 700 an hour per account. |
 | User-set hourly limit (Account Safety) | Not stated | Missing | | Ours is fixed. |
 | Analytics | Free basic, Pro advanced | Hidden | Instagram › Insights | Funnel per post and flow, clicks, revenue. |
 | Short link rotation | Pro | Missing | | We track link clicks but do not rotate links. Zorcha does not explain it. |
@@ -78,9 +82,9 @@ Bodhinox also has live comment, ref link, conversation starters and menu trigger
 | Send events to Meta ads (conversions) | Pro | Partly | Conversion event step | Needs its own Meta switches (`INSTAGRAM_CAPI_ENABLED`, Ads). |
 | Control automations from an AI assistant (MCP) | Ultimate | Partly | `mcp-server/` | Ours works on CRM data; it does not manage Instagram automations. |
 | Team members | Business or Ultimate | Have | Settings › Team | |
-| Several accounts | One per workspace | Hidden | Settings › Instagram | We allow several in one workspace. |
+| Several accounts | One per workspace | Hidden | Settings › Channels › Instagram | We allow several in one workspace. |
 | Facebook Page (Messenger) automations | Not stated | Missing | | Not Instagram, listed for completeness. |
-| Shareable public results report | Not stated | Partly | Reports | Our shared and PDF reports are not an Instagram public page. |
+| Shareable public results report | Not stated | Missing | | Our shared reports need a signed-in team member. |
 | Collabs (creator profile for brands) | Not stated | Missing | | |
 | iPhone app | Not stated | Missing | | Ours is a website that works on phones. |
 
@@ -101,7 +105,7 @@ Bodhinox also has live comment, ref link, conversation starters and menu trigger
 | Export contacts | Free | Have | Contacts › Export | Admins, plan feature. |
 | Send audience to Meta / Google Ads | Free | Partly | Ads › Audiences | Meta only, needs phone or email, Ads is hidden until Meta approval. No Google. |
 | Segments | Pro | Have | Contacts › Segments | Includes Instagram follower count. |
-| Broadcasts / retargeting on Instagram | Ultimate | Hidden | Broadcasts › Instagram | Only to people inside the 24-hour window, sent at once (no scheduling). |
+| Broadcasts / retargeting on Instagram | Ultimate | Hidden | Broadcasts › Instagram | Only inside the 24-hour window, sent at once. Zorcha can also schedule. |
 
 ## Link-in-bio
 
@@ -112,16 +116,16 @@ Our link page belongs to the online shop (`/s/<shop>/links`): logo, short bio, u
 | Link page and links | Free (unlimited) | Partly | Shop marketing | Needs the shop; 12 links. |
 | Templates | Free | Partly | Shop themes | |
 | Buttons | Free | Partly | Link page | Plain links. |
-| Social links | Free | Missing | | Can be added as plain links. |
+| Social links | Free | Partly | | Shop social links show in the footer of the link page. |
 | Media gallery | Free | Missing | | |
 | Embeds (video and so on) | Free | Missing | | |
-| SEO (search engine) basics | Free | Have | Link page | Title, description and social preview come from the shop; no separate settings. |
+| SEO (search engine) basics | Free | Have | Link page | Title "Links - shop name", description from the page bio, preview from the shop. No separate settings. |
 | Changeable QR codes | Pro | Missing | | We have a fixed QR code for the shop. |
 | Password lock | Pro | Partly | Shop password | Locks the whole shop. |
 | Instagram post grid | Pro | Missing | | |
-| Link page analytics | Pro | Missing | | |
+| Link page analytics | Pro | Partly | | Current visitors only, in the shop live view. No history or link clicks. |
 | Several pages | Ultimate | Missing | | |
-| Remove Zorcha / use own branding | Ultimate | Partly | Shop brand settings | Shop logo, name and theme. We did not check for any Bodhinox mention on the page. |
+| Remove Zorcha / use own branding | Ultimate | Partly | Shop brand settings | Shop logo, name and theme. No visible Bodhinox mention found. |
 
 ## Digital products
 
@@ -172,18 +176,18 @@ Effort: S = about a few days, M = one to two weeks, L = several weeks. These are
 
 Not worth building now: short link rotation, country-based pricing, Google Ads sync, Facebook Messenger automations, an iPhone app.
 
-## New register rows (to be merged into module IGAUTO)
+## New register rows (already in register v3, IGAUTO module)
 
-Re-run and DM variations are already in the register as IGAUTO-09, so they have no new row.
+Re-run and DM variations are IGAUTO-09. The IDs below match register v3.
 
 | ID | Feature | Status | Note | Release |
 |---|---|---|---|---|
-| IGAUTO-13 | Backup public reply when the DM is refused | Required | Zorcha gap | V1.1 |
-| IGAUTO-14 | User-set hourly DM limit | Required | Zorcha gap | V1.1 |
-| IGAUTO-15 | Trigger when someone shares your post in DM | Required | Zorcha gap | V1.1 |
-| IGAUTO-16 | Ignore comment-thread replies; cap on public replies | Required | Zorcha gap | V1.1 |
-| IGAUTO-17 | AI writes the FAQ list | Required | Zorcha gap | V1.1 |
-| IGAUTO-18 | Link-in-bio without a shop: social links, Instagram grid, analytics | Required | Zorcha gap | V2 |
-| IGAUTO-19 | Web lead forms sent from a DM | Required | Zorcha gap | V2 |
-| IGAUTO-20 | Digital product delivery on Instagram | Required | Zorcha gap | V2 |
-| IGAUTO-21 | Webinars, events, courses and tips | Required | Zorcha gap | V2 |
+| IGAUTO-10 | Backup public reply when the DM is refused | Required | Zorcha gap | V1.1 |
+| IGAUTO-11 | User-set hourly DM limit | Required | Zorcha gap | V1.1 |
+| IGAUTO-12 | Trigger when someone shares your post in DM | Required | Zorcha gap | V1.1 |
+| IGAUTO-13 | Ignore comment-thread replies; cap on public replies | Required | Zorcha gap | V1.1 |
+| IGAUTO-14 | AI writes the FAQ list | Required | Zorcha gap | V1.1 |
+| IGAUTO-15 | Link-in-bio without a shop: social links, Instagram grid, analytics | Required | Zorcha gap | V2 |
+| IGAUTO-16 | Web lead forms sent from a DM | Required | Zorcha gap | V2 |
+| IGAUTO-17 | Digital product delivery on Instagram | Required | Zorcha gap | V2 |
+| IGAUTO-18 | Webinars, events, courses and tips | Required | Zorcha gap | V2 |
