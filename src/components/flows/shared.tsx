@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { offersDateTaps, readDateAnswer } from '@/lib/flows/date-answer';
 
 // ============================================================
 // Node-type union — single source of truth for every place the UI
@@ -681,6 +682,14 @@ export function summarizeNode(
     case 'ask_address': {
       const prompt = typeof cfg.prompt_text === 'string' ? cfg.prompt_text : '';
       const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
+      // A Date answer with taps: "Date · Today / Tomorrow / Calendar".
+      if (node.node_type === 'collect_input' && cfg.validation === 'date' && t) {
+        const date = readDateAnswer(cfg);
+        if (offersDateTaps(date)) {
+          const choices = [...date.quick.map((q) => t(q === 'today' ? 'dateToday' : 'dateTomorrow')), ...(date.calendar ? [t('dateCalendar')] : [])].join(' / ');
+          return prompt ? `${truncate(prompt, 40)} · ${t('dateTaps', { choices })}` : t('dateTaps', { choices });
+        }
+      }
       if (prompt.length > 0) {
         return varKey
           ? `${truncate(prompt, 50)} → vars.${varKey}`

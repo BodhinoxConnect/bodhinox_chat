@@ -43,6 +43,7 @@ import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CO
 import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
 const tMulti = getT("Flows.multiTrigger");
@@ -119,6 +120,13 @@ export interface FlowValidationContext {
    * without customer input is an error.
    */
   otherFlows?: ReadonlyArray<CrossFlowSnapshot>;
+  /**
+   * When given, whether the number's date calendar form is Ready (GET
+   * /api/whatsapp/numbers/[id]/date-calendar). A Date answer step that offers the calendar while it
+   * is not Ready gets a warning, never an error: the step falls back to typing, so Set live is never
+   * blocked.
+   */
+  dateCalendarReady?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -207,6 +215,7 @@ export function validateFlowForActivation(
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
+    if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
     if (n.node_type === "book_appointment") issues.push(...bookAppointmentPaidIssues(n, context.paidServices));
   }
@@ -1052,7 +1061,8 @@ function validateNode(
         });
       }
       // These prompts go out as interactive messages, which have a shorter body limit.
-      const interactivePrompt = Boolean(cfg.skip_label) || node.node_type === "ask_location" || node.node_type === "ask_address";
+      const interactivePrompt = Boolean(cfg.skip_label) || node.node_type === "ask_location" || node.node_type === "ask_address"
+        || (legacy && usesDateAnswer(node.config) && offersDateTaps(readDateAnswer(node.config)));
       if (interactivePrompt && (cfg.prompt_text?.length ?? 0) > INTERACTIVE_LIMITS.bodyMaxLength) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'prompt_text', message: t('promptTooLongForInteractive', { max: INTERACTIVE_LIMITS.bodyMaxLength }) });
       }
@@ -1437,6 +1447,36 @@ const CONDITION_OPERATORS: unknown[] = ["equals", "not_equals", "contains", "pre
 const MAX_CONDITION_RULES = 10;
 const SET_ATTRIBUTE_MAX = 1000;
 const MAX_API_ROUTES = 5;
+/**
+ * The Date answer options of a collect_input step (src/lib/flows/date-answer.ts). Unknown quick
+ * choices and a max outside 1-365 are errors; the calendar while it is not Ready is a warning.
+ */
+export function dateAnswerIssues(node: NodeInput, calendarReady?: boolean): ValidationIssue[] {
+  const cfg = node.config as { validation?: unknown; date_quick?: unknown; date_calendar?: unknown; date_window?: unknown;
+    date_max_days?: unknown; date_skip_closed?: unknown };
+  const issues: ValidationIssue[] = [];
+  const at = (field: string, message: string, severity: "error" | "warning" = "error") =>
+    issues.push({ severity, scope: "node", node_key: node.node_key, field, message });
+  const set = (v: unknown) => v !== undefined && v !== null;
+  if (set(cfg.date_quick) && !(Array.isArray(cfg.date_quick) && cfg.date_quick.length <= 2
+      && cfg.date_quick.every((q) => q === "today" || q === "tomorrow") && new Set(cfg.date_quick).size === cfg.date_quick.length)) {
+    at("date_quick", t("invalidDateQuick"));
+  }
+  if (set(cfg.date_max_days) && !(typeof cfg.date_max_days === "number" && Number.isInteger(cfg.date_max_days)
+      && cfg.date_max_days >= 1 && cfg.date_max_days <= 365)) {
+    at("date_max_days", t("invalidDateMaxDays", { max: 365 }));
+  }
+  if ((set(cfg.date_calendar) && typeof cfg.date_calendar !== "boolean")
+      || (set(cfg.date_skip_closed) && typeof cfg.date_skip_closed !== "boolean")
+      || (set(cfg.date_window) && cfg.date_window !== "future" && cfg.date_window !== "any")) {
+    at("date_window", t("invalidDateOptions"));
+  }
+  if (cfg.validation === "date" && cfg.date_calendar === true && calendarReady === false) {
+    at("date_calendar", t("dateCalendarNotReady"), "warning");
+  }
+  return issues;
+}
+
 /** Nodes that wait for the customer, so a reply timeout means something. */
 const WAITING_TYPES = ["send_buttons", "send_list", "send_template", "collect_input", "ask_media", "ask_location", "ask_address", "send_form", "payment_link", "book_appointment"];
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1499,7 +1539,8 @@ function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const key = typeof cfg.var_key === "string" ? cfg.var_key : null;
   if (!key) return [];
   switch (node.node_type) {
-    case "collect_input": return [key];
+    // A Date answer step also stores the friendly date (date-answer.ts).
+    case "collect_input": return usesDateAnswer(cfg) ? [key, `${key}_text`] : [key];
     case "ask_media": return [key, `${key}_type`];
     case "ask_location": return [key, `${key}_latitude`, `${key}_longitude`, `${key}_name`, `${key}_address`];
     case "ask_address": return [key, ...["name", "phone_number", "in_pin_code", "house_number", "floor_number", "tower_number",

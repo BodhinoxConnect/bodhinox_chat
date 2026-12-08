@@ -36,6 +36,7 @@ import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeCo
 import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, resumePaymentLinkRun, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -1091,7 +1092,8 @@ async function handleReplyForActiveRun(
   //   2. An answer on a question node — captured into vars.
   //
   // Everything else falls through to the fallback policy below.
-  if (message.kind === "form") {
+  // The date calendar a Date answer step sent comes back as a form: the step itself checks the day.
+  if (message.kind === "form" && !isOwnCalendarSubmission(run, currentNode, message)) {
     // Only the submission of the form this run's current node sent (its
     // own trusted session) resumes the run. Any other submission is
     // stored with its message and changes nothing here.
@@ -1168,6 +1170,8 @@ async function handleReplyForActiveRun(
   }
 
   let matched: string | null = null;
+  // A Date answer step's polite re-ask (a past, closed or too-far day), used as the error message.
+  let dateRefusal: string | undefined;
   if (
     message.kind === "interactive_reply" &&
     (currentNode.node_type === "send_buttons" ||
@@ -1189,7 +1193,16 @@ async function handleReplyForActiveRun(
       const outcome = await advanceFromNodeKey(db, run, cfg.skip_next, nodes);
       return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
     }
-    const captured = await captureAnswer(currentNode, message);
+    // A Date answer step (date-answer.ts): a tap, a typed day or the calendar's day, checked here.
+    const date = await dateReplyFor(run, currentNode, message);
+    if (date?.kind === "pick") {
+      await sendDatePicker(db, run, currentNode, message.meta_message_id);
+      return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    }
+    if (date?.kind === "refused") dateRefusal = date.text;
+    const captured = date
+      ? (date.kind === "answer" && cfg.var_key ? { [cfg.var_key]: date.day, [`${cfg.var_key}_text`]: date.text } : null)
+      : await captureAnswer(currentNode, message);
     if (captured && cfg.var_key) {
       const newVars = { ...run.vars, ...captured };
       if (!(await claimReplyTransition(db, run, cfg.next_node_key, { vars: newVars }))) {
@@ -1216,7 +1229,7 @@ async function handleReplyForActiveRun(
       return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
     }
     if (typeof cfg.max_attempts === "number" && cfg.max_attempts >= 1) {
-      return retryQuestion(db, run, flow, currentNode, nodes);
+      return retryQuestion(db, run, flow, currentNode, nodes, dateRefusal);
     }
   }
 
@@ -1286,8 +1299,8 @@ async function handleReplyForActiveRun(
         await sendCards(db, run, currentNode);
       } else if (isAskNode(currentNode.node_type)) {
         // The customer sent something we couldn't accept. Re-send the
-        // prompt so they try again.
-        await sendAskPrompt(run, currentNode, newReprompts);
+        // prompt so they try again (a refused day says why first).
+        await sendAskPrompt(run, currentNode, newReprompts, dateRefusal);
       } else if (currentNode.node_type === "send_form") {
         // Each re-send issues its own session for this run and node; either submission resumes it.
         await sendFormForNode(run, currentNode, newReprompts);
@@ -1432,6 +1445,8 @@ async function retryQuestion(
   flow: FlowRow,
   node: FlowNodeRow,
   nodes: Map<string, FlowNodeRow>,
+  /** A Date answer step's reason for a refused day; it replaces the error message. */
+  refusal?: string,
 ): Promise<DispatchInboundResult> {
   const cfg = node.config as unknown as AskRetry;
   const attempt = run.reprompt_count + 1;
@@ -1453,7 +1468,7 @@ async function retryQuestion(
     }
     run.reprompt_count = attempt;
     try {
-      await sendAskPrompt(run, node, attempt, cfg.error_text?.trim() ? cfg.error_text : undefined);
+      await sendAskPrompt(run, node, attempt, refusal ?? (cfg.error_text?.trim() ? cfg.error_text : undefined));
     } catch (err) {
       await logEvent(db, run.id, "error", node.node_key, {
         reason: "reprompt_send_failed",
