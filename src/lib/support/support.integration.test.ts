@@ -146,10 +146,17 @@ describe.skipIf(!databases)('Khaga Support on PostgreSQL', { timeout: 120_000 },
       const read = await call(a, role, 'GET', `/api/support/conversations/${agentThread}`);
       expect(read.status).toBe(200);
       expect(read.json.conversation).toMatchObject({ own: false, unread: false });
+      // The /support page's Mine / Everyone filter and its sections lean on these two flags in the list.
+      const listed = (await call(a, role, 'GET', '/api/support/conversations')).json.conversations as { id: string; own: boolean; unread: boolean }[];
+      expect(listed.find((c) => c.id === agentThread)).toMatchObject({ own: false, unread: false });
       expect((await call(a, role, 'POST', `/api/support/conversations/${agentThread}/messages`, { message: 'Taken over' })).status).toBe(404);
       expect((await call(a, role, 'PATCH', `/api/support/conversations/${agentThread}`, { action: 'resolve' })).status).toBe(404);
       expect((await call(a, role, 'POST', `/api/support/conversations/${agentThread}/csat`, { rating: 'bad' })).status).toBe(404);
     }
+    // A plain member's list holds only their own threads.
+    const mine = (await call(a, 'agent', 'GET', '/api/support/conversations')).json.conversations as { id: string; own: boolean }[];
+    expect(mine.map((c) => c.id)).toContain(agentThread);
+    expect(mine.filter((c) => !c.own)).toEqual([]);
     // A viewer can still ask for help in their own thread.
     expect((await call(a, 'viewer', 'POST', '/api/support/conversations', { message: 'Where are broadcasts?' })).status).toBe(201);
   });

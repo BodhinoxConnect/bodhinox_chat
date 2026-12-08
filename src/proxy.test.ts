@@ -62,6 +62,13 @@ describe('proxy cookie protections', () => {
     expect(response.status).toBe(401);
     expect(mocks.mutation).not.toHaveBeenCalled();
   });
+  it('protects the Khaga Support page and its selected conversation', async () => {
+    for (const path of ['/support', '/support?c=3f1c2a8e-1111-4a2b-8c3d-000000000001']) {
+      const response = await proxy(new NextRequest(`https://crm.test${path}`));
+      expect(response.status, path).toBe(307);
+      expect(new URL(response.headers.get('location')!).pathname, path).toBe('/login');
+    }
+  });
   it('protects the staff appointments page', async () => {
     const response = await proxy(new NextRequest('https://crm.test/appointments?tab=services'));
     expect(response.status).toBe(307);
