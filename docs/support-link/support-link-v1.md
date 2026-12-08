@@ -15,6 +15,8 @@ staff emails are never shown to members. Every message keeps the UUID it was wri
 | Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/events` | Events from chat (below) |
 | Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/stats` | Headline ticket counts for chat's platform console (read-only) |
 | Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/test-cases` | Looks up one Quality Hub test case id (read-only, below) |
+| Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/tickets` | Live ticket list for chat's platform console, paged (read-only, below) |
+| Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/team` | The support team with its load (read-only, below) |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/events` | Events from support (below) |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/files/url` | `{ attachment_id, account_id, conversation_id }` → `{ url, expires_at }`: a 5-minute presigned GET for one support object |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/changes` | `{ cursor }` → `{ events: [envelope], next_cursor, has_more }`: catch-up feed of chat's outbox events, oldest first |
@@ -200,6 +202,62 @@ ticket data (the support app builds the brief itself). An unknown id is a 200 `{
 a support app deployed without this endpoint. Logs carry the route and code only, never the id or body. The 17 module
 ids (`quality_hub_modules`), the id pattern with valid and invalid examples (`test_case_ids`) and a signed request with
 its answers (`test_case_lookup`) are in `docs/test-vectors.json`.
+
+## Read endpoints for the platform console (`/link/v1/tickets`, `/link/v1/team`)
+
+Both are signed like an event and checked in the same order as the test case lookup: kill switch 503 `link_disabled`,
+body at most 256 KB (413 `too_large`), `kid` (401 `bad_signature`), `t` within ±300 s (401 `stale`), constant-time
+compare (401 `bad_signature`), then a rate limit of 300 requests a minute per route, counted only for correctly signed
+requests (429 `rate_limited`; the test case lookup, tickets and team each have their own count). Body that is not JSON,
+or has a key not listed below: 422 `invalid`. Answers are 200 with `Cache-Control: no-store`. Read-only: nothing on
+either route assigns, replies to or changes a ticket or a person. Logs carry the route and code only. Chat caches each
+answer for 30 s and falls back to its own copy when the link is unreachable.
+
+### Tickets (`POST /link/v1/tickets`)
+
+Request: `{}` for the first page, then `{ "cursor": "<next_cursor>" }`. `cursor` is opaque (at most 200 characters, a
+`null` cursor is the first page); a cursor this app did not issue is 422 `invalid`.
+
+```json
+{ "tickets": [{ "ticket_key": "CS-0042", "account_id": "uuid", "status": "open", "retest_state": "assigned",
+    "priority": "normal", "queue": "Technical", "assignee_name": "Asha", "retester_name": "Ravi", "test_id": "CON-PPL-01",
+    "created_at": "ISO 8601", "updated_at": "ISO 8601" }],
+  "next_cursor": "opaque string or null" }
+```
+
+- Which tickets: every ticket that is not closed, and those closed in the last 30 days. Newest change first
+  (`updated_at`, then the ticket number, both descending), 100 a page; `next_cursor` is `null` on the last page. A ticket
+  that changes while chat pages moves to the front and may be missed on later pages: the next load shows it.
+- `status`: `new|open|pending|on_hold|solved|closed`. `retest_state`: `assigned|failed|passed|null` (an open retest
+  is `open` + `assigned`; a passed retest is `solved` + `passed`). `priority`: `low|normal|high|urgent`. `queue`: the
+  queue name or `null`. `assignee_name` / `retester_name`: first names only, `null` when nobody. `test_id`: the Quality
+  Hub test case or `null`.
+- Never sent: the subject, any message text, tags, the requester (name, email, id), the conversation id, the page
+  context, internal notes, the retest notes (`retest_note`, `retest_result_note`, staff-only) and CSAT comments.
+
+### Team (`POST /link/v1/team`)
+
+Request: exactly `{}`.
+
+```json
+{ "members": [{ "ref": "uuid", "name": "Asha Rao", "email": "staff email", "hub_role": "tester", "hub_status": "approved",
+    "support_role": "agent", "tester": true, "active": true, "away": false, "mfa": true,
+    "open": 2, "retest": 1, "solved_week": 5 }],
+  "generated_at": "ISO 8601" }
+```
+
+- Every support team row, active or not, sorted by name, at most 500. `ref` is the same opaque id as `agent_ref` in
+  support → chat events. `name` is the display name; `email` is the staff member's sign-in email, for console roles
+  with the support permission only (chat must not show it to members).
+- `hub_role`: `tester|admin` (Quality Hub role). `hub_status`: `pending|approved|rejected|disabled`. `support_role`:
+  `agent|lead|admin`. `tester`: an agent with no queues (on the team to retest). `active`: the support row is on and the
+  Quality Hub user is approved. `mfa`: two-step sign-in is set up.
+- `open`: tickets assigned to them in `new|open|pending|on_hold`. `retest`: open tickets waiting for their retest.
+  `solved_week`: tickets they solved in the last 7 days.
+- Never sent: password hashes, MFA secrets or recovery codes, sessions, queues, sign-in times.
+
+The signed requests, a cursor and its decoded keyset, the exact response keys, the keys that must never appear and
+the invalid bodies are in `docs/test-vectors.json` (`tickets_list`, `team_list`).
 
 ## Attachments
 

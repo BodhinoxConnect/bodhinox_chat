@@ -21,6 +21,8 @@ import { callRoute } from '@/test/tenancy/request-scope';
 import { kidOf, signatureHeader, SIGNATURE_HEADER, verifySignature } from './sign';
 import { deliverOutboxJob, LinkDeliveryError, sweepSupportLink, resetSweepClock } from './deliver';
 import { resetStatsCache } from './stats';
+import { resetTicketsCache } from './tickets';
+import { resetTeamCache } from './team';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/support/khaga', () => ({
@@ -95,6 +97,8 @@ describe.skipIf(!databases)('support link on PostgreSQL', { timeout: 120_000 }, 
     for (const [k, v] of Object.entries(LINK_ENV)) vi.stubEnv(k, v);
     vi.unstubAllGlobals();
     resetStatsCache();
+    resetTicketsCache();
+    resetTeamCache();
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
@@ -324,6 +328,31 @@ describe.skipIf(!databases)('support link on PostgreSQL', { timeout: 120_000 }, 
     expect(data.supportTicketUrl).toBe('https://support.link.test/support/tickets/');
     const text = JSON.stringify(data);
     for (const secret of [SECRET_IN, SECRET_OUT, MEMBER_TEXT, STAFF_TEXT, 'asha-']) expect(text).not.toContain(secret);
+  });
+
+  it.skipIf(!platformUrl)('lists live SOP rows with workspace names from chat data, and staff emails only when asked', async () => {
+    const row = (key: string, accountId: string) => ({ ticket_key: key, account_id: accountId, status: 'open', retest_state: 'assigned',
+      priority: 'normal', queue: null, assignee_name: 'Asha', retester_name: 'Ravi', test_id: 'CON-PPL-01', created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-02T00:00:00Z', subject: MEMBER_TEXT });
+    const member = { ref: randomUUID(), name: 'Asha Rao', email: `asha-${tag}@staff.test`, hub_role: 'tester', hub_status: 'approved',
+      support_role: 'agent', tester: true, active: true, away: false, mfa: true, open: 1, retest: 1, solved_week: 0, password_hash: `pw-${tag}` };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.endsWith('/link/v1/tickets')) return json({ tickets: [row('CS-9001', a.accountId), row('CS-9002', b.accountId)], next_cursor: null });
+      if (url.endsWith('/link/v1/team')) return json({ members: [member], generated_at: '2026-12-02T00:00:00Z' });
+      return new Response('{}', { status: 404 });
+    }));
+    const { rows: [nameB] } = await pool().query<{ name: string }>('SELECT name FROM accounts WHERE id = $1', [b.accountId]);
+    const data = await loadPlatformSupportTickets(LINK_ENV);
+    expect(data.ticketsSource).toBe('live');
+    expect(data.tickets.map((r) => [r.ticketKey, r.accountName, r.retestState, r.testId])).toEqual([
+      ['CS-9001', expect.any(String), 'assigned', 'CON-PPL-01'], ['CS-9002', nameB.name, 'assigned', 'CON-PPL-01']]);
+    expect(data.team?.members[0]).toMatchObject({ name: 'Asha Rao', email: null });
+    const text = JSON.stringify(data);
+    for (const secret of [MEMBER_TEXT, `pw-${tag}`, `asha-${tag}`]) expect(text).not.toContain(secret);
+    resetTicketsCache();
+    resetTeamCache();
+    expect((await loadPlatformSupportTickets(LINK_ENV, { includeEmails: true })).team?.members[0].email).toBe(`asha-${tag}@staff.test`);
   });
 
   it('keeps the link and console functions away from tenant roles', async () => {
