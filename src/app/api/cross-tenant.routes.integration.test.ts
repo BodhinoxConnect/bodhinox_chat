@@ -207,6 +207,8 @@ export const CASES: Case[] = [
   { route: 'flows/[id]/duplicate', method: 'POST', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }) },
   { route: 'flows/[id]/activate', method: 'POST', params: rid('flows'), body: () => ({ status: 'active' }) },
   { route: 'flows/[id]/runs', method: 'GET', params: rid('flows') },
+  // V1 P3 row 9: the step drill-down (counts and run ids) of another workspace's flow.
+  { route: 'flows/[id]/node-stats/[nodeKey]', method: 'GET', params: (b) => ({ id: b.ids.flows, nodeKey: 'start' }) },
   { route: 'flows/[id]/versions', method: 'GET', params: rid('flows') },
   { route: 'automations/[id]', method: 'GET', params: rid('automations') },
   { route: 'automations/[id]', method: 'PATCH', params: rid('automations'), body: () => ({ name: 'p15 tamper' }) },

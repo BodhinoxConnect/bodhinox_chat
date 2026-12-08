@@ -4897,6 +4897,7 @@
     "nodeStats": {
       "waiting": "Esperando",
       "passed": "Pasaron",
+      "stopped": "Se detuvieron",
       "loading": "Cargando cifras…"
     },
     "aiGoals": {

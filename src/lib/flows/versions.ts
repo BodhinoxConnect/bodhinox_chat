@@ -688,27 +688,40 @@ export async function listVersions(tx: TenantTransaction, accountId: string, flo
   return rows.map((r) => ({ ...r, published_at: r.published_at.toISOString() }));
 }
 
-/** Per-step counts for the builder (Stage 5): runs waiting at a step now, and runs that went past it. */
+/**
+ * Per-step counts for the builder (Stage 5): runs waiting at a step now, runs that went past it, and
+ * (P3 row 9) runs that stopped there (failed, cancelled or timed out at that step).
+ */
 export interface NodeStat {
   waiting: number;
   passed: number;
+  stopped: number;
 }
+
+/** Run statuses that count as "stopped at a step": the run ended there without finishing. */
+export const STOPPED_RUN_STATUSES = ['failed', 'cancelled', 'timed_out'] as const;
 
 /**
  * Waiting and passed counts per node_key of one flow, from run state: waiting
  * is the flow's active runs whose current step it is (a smart delay, a
- * question), passed is the runs that entered the step minus those still
- * waiting there. Null when the flow is not this workspace's. Counts only.
+ * question), stopped is the runs that ended there without finishing, and
+ * passed is the runs that entered the step minus those still waiting or
+ * stopped there. Null when the flow is not this workspace's. Counts only.
  */
 export async function readNodeStats(tx: TenantTransaction, accountId: string, flowId: string): Promise<Record<string, NodeStat> | null> {
   if (!isUuid(flowId)) return null;
   const [flow] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text FROM flows
     WHERE account_id=${accountId}::uuid AND id=${flowId}::uuid`);
   if (!flow) return null;
-  const rows = await tx.$queryRaw<{ node_key: string; waiting: number; entered: number }[]>(Prisma.sql`
-    WITH waiting AS (
-      SELECT current_node_key AS node_key, count(*)::int AS n FROM flow_runs
-      WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND status='active' AND current_node_key IS NOT NULL
+  const stoppedStatuses = [...STOPPED_RUN_STATUSES];
+  const rows = await tx.$queryRaw<{ node_key: string; waiting: number; stopped: number; entered: number }[]>(Prisma.sql`
+    WITH here AS (
+      SELECT current_node_key AS node_key,
+        count(*) FILTER (WHERE status='active')::int AS waiting,
+        count(*) FILTER (WHERE status <> 'active')::int AS stopped
+      FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND current_node_key IS NOT NULL
+        AND (status='active' OR status = ANY(${stoppedStatuses}::text[]))
       GROUP BY current_node_key
     ), entered AS (
       SELECT e.node_key, count(DISTINCT e.flow_run_id)::int AS n FROM flow_run_events e
@@ -717,11 +730,14 @@ export async function readNodeStats(tx: TenantTransaction, accountId: string, fl
         AND e.event_type='node_entered' AND e.node_key IS NOT NULL
       GROUP BY e.node_key
     )
-    SELECT COALESCE(w.node_key, x.node_key) AS node_key, COALESCE(w.n, 0) AS waiting, COALESCE(x.n, 0) AS entered
-    FROM waiting w FULL JOIN entered x ON x.node_key=w.node_key
+    SELECT COALESCE(w.node_key, x.node_key) AS node_key, COALESCE(w.waiting, 0) AS waiting,
+      COALESCE(w.stopped, 0) AS stopped, COALESCE(x.n, 0) AS entered
+    FROM here w FULL JOIN entered x ON x.node_key=w.node_key
     LIMIT 500`);
   const stats: Record<string, NodeStat> = {};
-  for (const row of rows) stats[row.node_key] = { waiting: row.waiting, passed: Math.max(0, row.entered - row.waiting) };
+  for (const row of rows) {
+    stats[row.node_key] = { waiting: row.waiting, stopped: row.stopped, passed: Math.max(0, row.entered - row.waiting - row.stopped) };
+  }
   return stats;
 }
 
