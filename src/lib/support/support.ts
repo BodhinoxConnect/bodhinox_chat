@@ -307,16 +307,19 @@ const annotationsJson = (a: SupportAnnotation[]) => (a.length ? JSON.stringify(a
  * found it. Two concurrent first sends with the same clientRef serialize on an advisory lock, so a
  * retry that races the original still finds its thread instead of starting a second one.
  */
-export async function startSupportConversation(ctx: SupportCtx, input: MemberMessageInput): Promise<{ id: string; duplicate: boolean }> {
+export async function startSupportConversation(ctx: SupportCtx, input: MemberMessageInput):
+  Promise<{ id: string; duplicate: boolean; handedOff: boolean }> {
   return withTenant(tenant(ctx), async (tx) => {
     if (input.clientRef) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`support-first:${ctx.userId}:${input.clientRef}`}, 0))`;
-      // A retried first send: the thread its first message created.
-      const [found] = await tx.$queryRaw<{ id: string }[]>`SELECT m.conversation_id::text AS id FROM support_messages m
+      // A retried first send: the thread its first message created, and whether it is with the team yet
+      // (a first send with a hand-off whose second step never ran completes it on the retry).
+      const [found] = await tx.$queryRaw<{ id: string; handed_off: boolean }[]>`SELECT m.conversation_id::text AS id,
+        c.handed_off_at IS NOT NULL AS handed_off FROM support_messages m
         JOIN support_conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
         WHERE m.account_id = ${ctx.accountId}::uuid AND c.user_id = ${ctx.userId}::uuid AND m.client_ref = ${input.clientRef}::uuid
         LIMIT 1`;
-      if (found) return { id: found.id, duplicate: true };
+      if (found) return { id: found.id, duplicate: true, handedOff: found.handed_off };
     }
     const annotations = await messageAnnotations(tx, ctx, input);
     const [conversation] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_conversations(account_id, user_id, subject)
@@ -325,7 +328,7 @@ export async function startSupportConversation(ctx: SupportCtx, input: MemberMes
       VALUES (${ctx.accountId}::uuid, ${conversation.id}::uuid, 'member', ${ctx.userId}::uuid, ${input.message},
         ${annotationsJson(annotations)}::jsonb, ${input.clientRef}::uuid) RETURNING id::text`;
     await attachDrafts(tx, ctx, conversation.id, message.id, input, annotations);
-    return { id: conversation.id, duplicate: false };
+    return { id: conversation.id, duplicate: false, handedOff: false };
   });
 }
 
