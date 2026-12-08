@@ -53,5 +53,17 @@ This is what the code ships with today, from the plan migrations. Your productio
 2. ~~Free plan~~ **Decided 9 Dec:** keep the Free plan, without broadcasting. New sign-ups still get the Growth trial first, then drop to Free.
 3. ~~Instagram and Ads~~ **Status 9 Dec:** not yet approved by Meta. They stay hidden at launch and are planned for V1.1; if Meta approves before 20 Dec, switch them on for V1. The pricing page must not promise Instagram or Meta Ads until then.
 4. ~~Khaga Support~~ **Decided 9 Dec:** in V1. System A must finish the P2 ticketing work and test it by **20 Dec**; then set `KHAGA_SUPPORT_ENABLED=true` (and the `SUPPORT_LINK_*` secrets if the SOP app link is ready) in Railway. If it is not ready by 20 Dec, it moves to V1.1.
-5. **Add-ons:** prices for an extra seat (competitors charge ₹750-1,500), 1,000 AI credits and an extra number.
+5. ~~Add-ons~~ **Decided 9 Dec** (monthly + GST unless said; set in BILLING_ADDON_PRICES):
+
+   | Add-on | Price | Why |
+   |---|---|---|
+   | Extra team seat | ₹499 / month | Starter is ₹1,499 for 3 seats, so about ₹500 a seat; below AiSensy ₹750 and WATI ₹1,299 |
+   | AI credits, 1,000 (one-time, 90 days) | ₹299 | About ₹0.30 a credit; must stay above our AI cost per credit (check Platform → AI usage) |
+   | AI credits, 5,000 (one-time, 90 days) | ₹1,299 | Bulk discount, matches Gallabox's 5,000 packs |
+   | Extra WhatsApp number | ₹999 / month | Below WATI (about ₹2,400) |
+   | Extra appointment staff | ₹199 / month | Small add for clinics and salons |
+   | Extra storage, 10 GB | ₹299 / month | Covers storage cost with margin |
+   | Extra Instagram account | ₹699 / month | Only once Instagram is switched on (V1.1) |
+
+   Quarterly and yearly add-on prices follow the plan discount (about 20% off yearly).
 6. **Who tests** the paid journey and the live app (job 4 and 5).
