@@ -14,15 +14,17 @@ test('an agent adds a location question with a reply timeout to a new flow', asy
 
   // The round + menu adds the step (Content is open; this step is in it).
   await page.getByTestId('add-step-button').click();
+  // Content opens as one Message tile; searching finds a step inside it.
+  await page.getByRole('textbox', { name: 'Search steps…' }).fill('location');
   await page.getByTestId('add-step-list').getByRole('button', { name: 'Ask for location' }).click();
-  await page.getByLabel(/^Variable key/).fill('pickup');
+  await page.getByLabel(/^Save the answer as/).fill('pickup');
   await page.getByText('Timing').click();
   await page.getByLabel('Stop waiting for a reply after (minutes)').fill('30');
 
   // The timeout adds its own port, and the missing target is a validation error.
   await expect(page.getByText('Timeout', { exact: true }).first()).toBeVisible();
-  await page.getByText(/\d+ errors?, \d+ warnings?/).click();
-  await expect(page.getByText('Choose a node for the timeout path.')).toBeVisible();
+  // No standing issues bar: the open step lists its own problems.
+  await expect(page.getByTestId('step-issues').getByText('Choose a step for the timeout path.')).toBeVisible();
 });
 
 test('an agent starts from a gallery template, previews it, duplicates it and finds the copy', async ({ page }) => {
@@ -37,7 +39,7 @@ test('an agent starts from a gallery template, previews it, duplicates it and fi
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
 
   // The preview walks the template like a customer would, without sending anything.
-  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.getByText('Welcome to support', { exact: false }).last()).toBeVisible();
   await page.getByRole('button', { name: 'New customer' }).last().click();
   await expect(page.getByRole('button', { name: 'Restart preview' })).toBeVisible();

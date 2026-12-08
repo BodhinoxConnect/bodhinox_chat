@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * Editor top bar (Stage 5 layout).
+ * Editor top bar (Stage 5 layout, AU9).
  *
  * One row, so the canvas gets everything below it. Left: back, breadcrumb
  * (Automations › inline-editable name) and the autosave state (Saving… /
  * Saved / Not saved with the reason). Right: Undo, Redo, Preview, the Canvas /
- * Simple builder switch, Settings, Save now, the version bar (status pill,
- * Dry run, Versions, Pause, Archive, Publish) and a more menu (Runs, Delete).
- * Labels fold into icons as the editor narrows (container queries). The
- * description lives in Flow settings.
+ * Simple builder switch, Settings, then the version bar: the Draft / Live
+ * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs, Test mode
+ * on a draft,
+ * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
+ * editor narrows (container queries). The description lives in Flow settings.
  *
  * Autosave saves 1.5 s after the last edit (use-autosave.ts); when someone
  * else saved a newer draft the bar opens the Reload / Overwrite choice and
@@ -26,10 +27,12 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   ChevronRight,
   CircleAlert,
   Copy,
+  FlaskConical,
   GitBranch,
   GitFork,
   History,
@@ -56,10 +59,16 @@ import {
 import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { ChannelStatusBanner } from "@/components/channels/channel-gate";
+import { navChannels } from "@/components/layout/page-search-navigation";
+import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { stackTriggers } from "./triggers/trigger-stack";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
+import { TestModeFields } from "./flow-settings";
 import { authFetch } from "@/lib/auth/client";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AutosaveStatus } from "./use-autosave";
 
 /** What the save-state chip says (Flows.autosave keys), or null to show nothing. */
@@ -82,7 +91,9 @@ export function saveStateView(status: AutosaveStatus, dirty: boolean): { key: "s
 
 export type EditorView = "canvas" | "list";
 
-export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle }: {
+export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle, inHeader = false }: {
+  /** Shown inside the app header (desktop): one row that never wraps. */
+  inHeader?: boolean;
   /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
   view?: EditorView;
   onViewChange?: (view: EditorView) => void;
@@ -90,8 +101,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   onTogglePreview?: () => void;
   /** The Settings popover (FlowEditorShell owns it). */
   settings?: ReactNode;
-  /** The version bar: status, dry run, versions and the publish / pause / archive actions. */
-  lifecycle?: ReactNode;
+  /**
+   * The version bar (status, dry run, Set live and the ⋮ menu), given this
+   * header's menu items to put in that menu. Absent: the header shows its own ⋮.
+   */
+  lifecycle?: (menu: { top: ReactNode; bottom: ReactNode; statusEl: HTMLElement | null }) => ReactNode;
 } = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
@@ -114,12 +128,23 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     reloadDraft,
     overwriteDraft,
     flush,
+    reveal,
   } = useFlowEditor();
+  // Set live on a flow without a name brings the author to the name field.
+  const nameRef = useRef<HTMLInputElement>(null);
+  // The spot under the name where the version bar shows Live / Draft and unpublished changes.
+  const [statusEl, setStatusEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (reveal?.target === "flow" && reveal.field === "name") nameRef.current?.focus();
+  }, [reveal]);
   // Runs is another page: save what is pending first, and ask only when that save failed.
   const openRuns = async () => {
     const saved = !dirty || (await flush());
     if (saved || (await confirm({ title: tAuto("leaveWarning"), confirmLabel: tAuto("leave"), destructive: true }))) router.push(`/flows/${flow.id}/runs`);
   };
+  const tTest = useTranslations("Flows.testMode");
+  const [testOpen, setTestOpen] = useState(false);
+  const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
   const [duplicating, setDuplicating] = useState(false);
   // The copy is made from the saved draft, so save what is pending first.
   const duplicate = async () => {
@@ -141,15 +166,75 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       setDuplicating(false);
     }
   };
+  // ManyChat's "Convert channels": a copy of this flow on the other channel, opened in its editor.
+  const { data: channelData } = useWorkspaceChannels();
+  const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
+  // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
+  // when the other channel has this flow's one trigger and every one of its steps.
+  const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel)
+    && stackTriggers(state).length === 1 && triggerAvailableOn(state.trigger_type, otherChannel)
+    && state.nodes.every((node) => (flowNodesFor(otherChannel) as readonly string[]).includes(node.node_type));
+  const convert = async () => {
+    if (!otherChannel || (dirty && !(await flush()))) return;
+    setDuplicating(true);
+    try {
+      const res = await authFetch(`/api/flows/${flow.id}/duplicate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel_scope: otherChannel }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { flow?: { id: string; name: string }; error?: string };
+      if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateFailed"));
+      toast.success(t("converted", { name: json.flow.name }));
+      router.push(channelPath(otherChannel, "flows", json.flow.id));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("duplicateFailed"));
+    } finally {
+      setDuplicating(false);
+    }
+  };
   const saveView = saveStateView(saveStatus, dirty);
   const backHref = channelPath(section, "flows");
+  // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
+  const menuTop = (
+    <>
+      {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
+      <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
+        <Save className="h-4 w-4" />{tAuto("saveNow")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
+        <Copy className="h-4 w-4" />{t("duplicate")}
+      </DropdownMenuItem>
+      {canConvert && (
+        <DropdownMenuItem onClick={() => void convert()} disabled={duplicating}>
+          <ArrowLeftRight className="h-4 w-4" />{t(otherChannel === "instagram" ? "convertToInstagram" : "convertToWhatsapp")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem onClick={() => void openRuns()}>
+        <History className="h-4 w-4" />{t("runs")}
+        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
+      </DropdownMenuItem>
+      {/* AU10: a draft runs only for its test numbers before it goes live. */}
+      {state.status === "draft" && (
+        <DropdownMenuItem onClick={() => setTestOpen(true)}>
+          <FlaskConical className="h-4 w-4" />{tTest("menu")}
+          {testers > 0 && <span className="ml-auto font-mono text-[11px] text-muted-foreground">{testers}</span>}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+  const menuBottom = (
+    <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
+      <Trash2 className="h-4 w-4" />{t("delete")}
+    </DropdownMenuItem>
+  );
 
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
     // every pixel below it belongs to the canvas.
-    <div data-support-area="automation.flow-builder.header" className="@container flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
-      {/* ---- left: back · breadcrumb › name · save state ---- */}
-      <div className="flex min-w-[10rem] flex-1 items-center gap-1">
+    <div data-support-area="automation.flow-builder.header" className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
+      {/* ---- left: back · the name, with what state it is in underneath · the channel's warning ---- */}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}
         <Link
           href={backHref}
@@ -159,46 +244,63 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <nav aria-label={t("breadcrumb")} className="flex min-w-0 flex-1 items-center gap-1">
-          <Link href={backHref} className="hidden shrink-0 rounded px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary @7xl:inline">
-            {t("automations")}
-          </Link>
-          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @7xl:block" aria-hidden />
-          <input
-            value={state.name}
-            onChange={(e) => setState((s) => ({ ...s, name: e.target.value }))}
-            placeholder={t("namePlaceholder")}
-            spellCheck={false}
-            aria-label={t("namePlaceholder")}
-            className="w-full min-w-[6rem] max-w-[22rem] rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)]"
-          />
-        </nav>
-        {saveView && (
-          <span
-            role="status"
-            aria-live="polite"
-            data-save-state={saveView.key}
-            title={saveView.key === "notSavedReason"
-              ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
-              : undefined}
-            className={cn(
-              "inline-flex min-w-0 max-w-[14rem] shrink items-center gap-1.5 text-[11px] font-medium",
-              saveView.key === "saved" || saveView.key === "saving" ? "text-muted-foreground" : "text-amber-500",
+        <div className="flex min-w-0 flex-col justify-center">
+          <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1">
+            <Link href={backHref} className="hidden shrink-0 rounded px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary @7xl:inline">
+              {t("automations")}
+            </Link>
+            <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @7xl:block" aria-hidden />
+            {/* As wide as the name (up to 22rem), so the status line and the warning sit close to it. */}
+            <input
+              ref={nameRef}
+              value={state.name}
+              aria-invalid={!state.name.trim() || undefined}
+              onChange={(e) => setState((s) => ({ ...s, name: e.target.value }))}
+              placeholder={t("namePlaceholder")}
+              spellCheck={false}
+              aria-label={t("namePlaceholder")}
+              className="h-6 min-w-[6rem] max-w-[22rem] rounded-md border border-transparent bg-transparent px-1.5 text-base font-bold leading-tight tracking-tight text-foreground outline-none transition-colors [field-sizing:content] hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)] aria-[invalid=true]:border-red-500/60"
+            />
+          </nav>
+          {/* Saved / Saving… / Not saved, then the version bar's Live / Draft and unpublished changes (portalled in). */}
+          <div data-testid="flow-status" className="flex h-4 min-w-0 items-center gap-2 px-1.5 text-[11px] font-medium leading-none">
+            {saveView && (
+              <span
+                role="status"
+                aria-live="polite"
+                data-save-state={saveView.key}
+                title={saveView.key === "notSavedReason"
+                  ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
+                  : undefined}
+                className={cn(
+                  "inline-flex min-w-0 max-w-[14rem] shrink items-center gap-1",
+                  saveView.key === "saved" || saveView.key === "saving" ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400",
+                )}
+              >
+                {saveView.key === "saving" ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                  : saveView.key === "saved" ? <Check className="h-3 w-3 shrink-0" /> : <CircleAlert className="h-3 w-3 shrink-0" />}
+                <span className="truncate">
+                  {saveView.key === "notSavedReason"
+                    ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
+                    : tAuto(saveView.key)}
+                </span>
+              </span>
             )}
-          >
-            {saveView.key === "saving" ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-              : saveView.key === "saved" ? <Check className="h-3 w-3 shrink-0" /> : <CircleAlert className="h-3 w-3 shrink-0" />}
-            <span className="truncate">
-              {saveView.key === "notSavedReason"
-                ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
-                : tAuto(saveView.key)}
-            </span>
-          </span>
-        )}
+            {saveView && <span aria-hidden className="text-muted-foreground/50">·</span>}
+            <span ref={setStatusEl} className="flex min-w-0 items-center gap-2" />
+            {/* The channel needs setting up or attention: said on this line, with Fix it, not as a pill beside the name. */}
+            {section && channelData?.channels?.[section] && (channelData.channels[section].state === "setup" || channelData.channels[section].state === "attention") && (
+              <>
+                <span aria-hidden className="text-muted-foreground/50">·</span>
+                <ChannelStatusBanner state={channelData.channels[section]} inline />
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* ---- right: undo · redo · preview · view · settings · save · version + publish · more ---- */}
-      <div className="flex max-w-full flex-wrap items-center gap-1">
+      {/* ---- right: undo · redo | view · preview · settings | dry run · ⋯ · Update live ---- */}
+      <div className={cn("flex max-w-full items-center gap-1", inHeader ? "shrink-0 flex-nowrap" : "flex-wrap")}>
         <Button variant="ghost" size="icon-sm" onClick={history.undo} disabled={!history.canUndo}
           aria-label={tHistory("undo")} title={history.canUndo ? tHistory("undoShortcut") : tHistory("nothingToUndo")}>
           <Undo2 className="h-4 w-4" />
@@ -207,59 +309,63 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           aria-label={tHistory("redo")} title={history.canRedo ? tHistory("redoShortcut") : tHistory("nothingToRedo")}>
           <Redo2 className="h-4 w-4" />
         </Button>
-        {onTogglePreview && (
-          <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
-            aria-label={tCanvas("preview")} title={tCanvas("preview")}
-            className={cn(previewOpen && "bg-primary-soft text-primary")}>
-            <Smartphone className="h-3.5 w-3.5" /><span className="hidden @6xl:inline">{tCanvas("preview")}</span>
-          </Button>
-        )}
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
         {view && onViewChange && (
-          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-full bg-muted p-0.5">
             {(["canvas", "list"] as const).map((v) => {
               const label = v === "canvas" ? tCanvas("canvasBuilder") : tCanvas("simpleBuilder");
               return (
                 <button key={v} type="button" onClick={() => onViewChange(v)} aria-pressed={view === v}
                   aria-label={label} title={label}
-                  className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                  className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
                     view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                   {v === "canvas" ? <GitFork className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />}
-                  <span className="hidden @7xl:inline">{label}</span>
+                  <span className="hidden @5xl:inline">{label}</span>
                 </button>
               );
             })}
           </div>
         )}
+        {onTogglePreview && (
+          <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
+            aria-label={tCanvas("preview")} title={tCanvas("preview")}
+            className={cn(previewOpen && "bg-primary-soft text-primary")}>
+            <Smartphone className="h-3.5 w-3.5" /><span className="hidden @4xl:inline">{tCanvas("preview")}</span>
+          </Button>
+        )}
         {settings}
-        {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
-        <Button variant="ghost" size="icon-sm" onClick={() => void save()} disabled={conflict}
-          aria-label={tAuto("saveNow")} title={tAuto("saveNow")}>
-          <Save className="h-4 w-4" />
-        </Button>
-        {lifecycle}
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onClick={() => void duplicate()} disabled={duplicating}>
-              <Copy className="h-4 w-4" />{t("duplicate")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
-              <GitBranch className="h-4 w-4" />{t("versionHistory")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void openRuns()}>
-              <History className="h-4 w-4" />{t("runs")}
-              <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
-              <Trash2 className="h-4 w-4" />{t("delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+        {lifecycle ? lifecycle({ top: menuTop, bottom: menuBottom, statusEl }) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              {menuTop}
+              <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
+                <GitBranch className="h-4 w-4" />{t("versionHistory")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {menuBottom}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
+
+      {/* Test mode: the test numbers (Instagram: usernames), saved with the draft. */}
+      <Dialog open={testOpen} onOpenChange={setTestOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tTest("title")}</DialogTitle>
+            <DialogDescription>{tTest("body")}</DialogDescription>
+          </DialogHeader>
+          {testOpen && <TestModeFields />}
+          <DialogFooter>
+            <Button onClick={() => setTestOpen(false)}>{tTest("done")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Someone saved a newer draft: autosave stopped until the author picks. */}
       <Dialog open={conflict}>

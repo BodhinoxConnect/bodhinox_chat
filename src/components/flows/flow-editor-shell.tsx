@@ -23,17 +23,19 @@
  * feedback was that the list shape made flows "hard to understand".
  */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
+import { useEditorSlot } from "@/components/layout/header-slot";
 import { Settings2 } from "lucide-react";
 
 import { FlowBuilder, FlowVersionBar } from "./flow-builder";
 import { FlowCanvas } from "./flow-canvas";
 import { FlowEditorProvider } from "./flow-editor-state";
 import { EditorHeader } from "./header";
-import { ValidationPanel } from "./validation-panel";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
+import { PreviewFromContext } from "./preview-context";
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 import type { Channel } from "@/types";
@@ -88,7 +90,14 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   const isMobile = useMatchMedia(MOBILE_BREAKPOINT);
   // WhatsApp-style preview beside either view; local only, never sends.
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The step the Preview starts at when opened from a card's eye; null starts at the first step.
+  const [previewFrom, setPreviewFrom] = useState<string | null>(null);
+  const openPreviewAt = useCallback((nodeKey: string) => { setPreviewFrom(nodeKey); setPreviewOpen(true); }, []);
   const effectiveView: View = isMobile ? "list" : view;
+  // Desktop: the bar sits in the app header (one bar of chrome); phones and tablets keep it here.
+  const editorSlot = useEditorSlot();
+  const wide = !useMatchMedia("(max-width: 1023px)");
+  const inHeader = wide && editorSlot !== null;
 
   const choose = (next: View) => {
     setView(next);
@@ -105,43 +114,48 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
         {/* Stage 5 top bar: the view switch ("Simple builder"), Preview and
             Settings sit in the header beside Undo / Redo and Set live. Phones
             only get the list view, so the switch is left out there. */}
+        {(() => {
+          const bar = (
         <EditorHeader
+          inHeader={inHeader}
           view={isMobile ? undefined : effectiveView}
           onViewChange={isMobile ? undefined : choose}
           previewOpen={previewOpen}
-          onTogglePreview={() => setPreviewOpen((open) => !open)}
+          onTogglePreview={() => { setPreviewFrom(null); setPreviewOpen((open) => !open); }}
           settings={
             <Popover>
               <PopoverTrigger aria-label={t("studioSettings")} title={t("studioSettings")}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
-                <Settings2 className="h-3.5 w-3.5" /><span className="hidden @7xl:inline">{t("studioSettings")}</span>
+                <Settings2 className="h-3.5 w-3.5" /><span className="hidden @5xl:inline">{t("studioSettings")}</span>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-96"><FlowSettings /></PopoverContent>
+              <PopoverContent align="end" className="w-96 rounded-2xl"><FlowSettings /></PopoverContent>
             </Popover>
           }
-          lifecycle={<FlowVersionBar />}
+          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} statusEl={menu.statusEl} />}
         />
+          );
+          return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;
+        })()}
 
         {/* ---- stage: the active view, edge to edge, owning its own overflow ---- */}
-        <div className="relative min-h-0 flex-1 overflow-hidden border-t border-border bg-card-2">
+        <div className={`relative min-h-0 flex-1 overflow-hidden border-border bg-card-2${inHeader ? "" : " border-t"}`}>
           <div className="flex h-full min-h-0">
             <div className="relative h-full min-w-0 flex-1">
               {effectiveView === "canvas" ? (
-                <FlowCanvas />
+                <PreviewFromContext.Provider value={openPreviewAt}>
+                  <FlowCanvas />
+                </PreviewFromContext.Provider>
               ) : (
                 <div className="absolute inset-0 overflow-y-auto">
                   <FlowBuilder />
                 </div>
               )}
             </div>
-            {previewOpen && <FlowPreview onClose={() => setPreviewOpen(false)} floating={effectiveView === "canvas"} />}
+            {previewOpen && <FlowPreview key={previewFrom ?? ""} startAt={previewFrom} onClose={() => setPreviewOpen(false)} floating={effectiveView === "canvas"} />}
           </div>
         </div>
 
-        {/* ---- validation / activate-readiness bar ---- */}
-        <div data-support-area="automation.flow-builder.validation" className="flow-studio-validation shrink-0 border-t border-border px-3 py-1">
-          <ValidationPanel />
-        </div>
+        {/* No standing issues bar (as ManyChat): "Set live" opens each error in turn, and steps show their own. */}
       </div>
     </FlowEditorProvider>
   );

@@ -15,6 +15,15 @@ import {
 import { callRoute } from '@/test/tenancy/request-scope';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+// The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  createFlow: async () => ({ id: `p15-flow-${randomUUID()}` }),
+  updateFlowMetadata: async () => undefined,
+  uploadFlowJson: async () => ({ validation_errors: [] }),
+  publishFlow: async () => undefined,
+  getFlow: async () => ({ status: 'PUBLISHED' }),
+}));
 
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
@@ -252,6 +261,9 @@ export const CASES: Case[] = [
   { route: 'whatsapp/forms/[id]/responses', method: 'GET', params: extra('form') },
   { route: 'whatsapp/numbers/[id]', method: 'PATCH', params: id('whatsappConfigId'), body: () => ({ display_name: 'p15 tamper' }) },
   { route: 'whatsapp/numbers/[id]', method: 'DELETE', params: id('whatsappConfigId') },
+  // P3 row 11: another workspace's number has no date calendar to read or set up (nothing is made for either).
+  { route: 'whatsapp/numbers/[id]/date-calendar', method: 'GET', params: id('whatsappConfigId') },
+  { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', params: id('whatsappConfigId'), as: 'agent' },
   // Inbox and reports
   { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter') },
@@ -735,6 +747,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'appointments/services/[id]', method: 'PATCH', as: 'agent', permission: 'appointments.settings', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }), target: rid('appointment_services') },
     { route: 'whatsapp/forms/[id]', method: 'DELETE', as: 'agent', params: extra('form'), target: extra('form') },
     { route: 'whatsapp/numbers/[id]', method: 'DELETE', as: 'agent', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
+    { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', as: 'viewer', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },
   ];
 

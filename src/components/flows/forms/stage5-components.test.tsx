@@ -166,3 +166,24 @@ describe("AI step", () => {
     expect(renderToStaticMarkup(<AiReplyForm node={ai} allNodes={[ai]} onUpdateConfig={noop} t={t} />)).not.toContain("Flows.aiGoals");
   });
 });
+
+describe("Ask Question answer expiry (P3 row 7)", () => {
+  it("offers the expiry field and its next step only on an Ask Question", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email", expire_after_hours: 6 });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).toContain('value="6"');
+    expect(html).toContain("form.expiredLabel");
+    expect(html).not.toContain("form.errorTextLabel");
+    const media = node("ask_media", { prompt_text: "Photo?", var_key: "photo" });
+    expect(renderToStaticMarkup(<QuestionForm node={media} allNodes={[media]} onUpdateConfig={noop} t={t} />)).not.toContain("form.expiryLabel");
+  });
+
+  it("a step saved before shows no expiry next step", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email" });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).not.toContain("form.expiredLabel");
+    expect(html).not.toContain("form.exhaustedLabel");
+  });
+});

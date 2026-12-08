@@ -181,6 +181,8 @@ export interface CollectInputNodeConfig extends AskRetry {
   /** Adds a Skip button to the prompt; tapping it goes to `skip_next` without capturing. */
   skip_label?: string;
   skip_next?: string;
+  /** Stop waiting after this many hours (1–168) and follow `exhausted_next` (answer-expiry.ts). */
+  expire_after_hours?: number;
   /** Node to advance to after capture. */
   next_node_key: string;
   /**
@@ -191,6 +193,22 @@ export interface CollectInputNodeConfig extends AskRetry {
   save_to?: FlowSaveTo;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
+  /**
+   * The Date answer (V1 P3 row 11, src/lib/flows/date-answer.ts); read only when `validation ===
+   * 'date'`. A step with none of these behaves as before: typed, the two numeric formats, any day.
+   * With them the answer is still stored as YYYY-MM-DD in `vars[var_key]`, plus the friendly form
+   * ("Thu, 24 Dec") in `vars[var_key + "_text"]`.
+   */
+  /** Quick reply buttons to offer; missing = none. */
+  date_quick?: Array<"today" | "tomorrow">;
+  /** Offer the number's calendar form on WhatsApp ("Pick a date"); "Other date" (typed) on Instagram. */
+  date_calendar?: boolean;
+  /** "future" = today onwards; missing = any day. */
+  date_window?: "future" | "any";
+  /** How many days can be picked, counting today (1-365); missing = no limit. */
+  date_max_days?: number;
+  /** Refuse days the business is closed (InboxSettings working_hours). */
+  date_skip_closed?: boolean;
 }
 
 /** Where an Ask Question answer is also stored (Stage 5). */

@@ -50,20 +50,24 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
 
     await page.getByRole('combobox').filter({ hasText: 'A message contains a keyword' }).click();
-    await page.getByRole('option', { name: 'A customer messages you from an ad' }).click();
+    await page.getByRole('option', { name: 'Click-to-WhatsApp ad' }).click();
     await page.getByLabel('Ad IDs (optional)').fill('1234567890');
     await page.getByLabel('Ad IDs (optional)').press('Enter');
-    await page.getByRole('button', { name: 'Save now', exact: true }).click();
+    // Save now sits in the editor's ⋮ menu.
+    await page.getByTestId('editor-more').click();
+    await page.getByRole('menuitem', { name: 'Save now' }).click();
     await expect(page.getByText('Saved.').first()).toBeVisible();
-    await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Publish', exact: true }).click();
-    // Publishing makes v1 live; the version bar then offers Pause.
-    const versionBar = page.getByTestId('flow-version-bar');
-    await expect(versionBar.getByText('Live v1')).toBeVisible();
-    await expect(versionBar.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
+    // Publishing makes v1 live; the ⋮ menu then offers Pause.
+    // Live / Draft shows under the flow's name.
+    await expect(page.getByTestId('flow-status').getByText('Live v1')).toBeVisible();
+    await page.getByTestId('editor-more').click();
+    await expect(page.getByRole('menuitem', { name: 'Pause' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await page.reload();
     await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
-    await expect(page.getByRole('combobox').filter({ hasText: 'A customer messages you from an ad' })).toBeVisible();
+    await expect(page.getByRole('combobox').filter({ hasText: 'Click-to-WhatsApp ad' })).toBeVisible();
     await expect(page.getByText('1234567890', { exact: true })).toBeVisible();
   });
 

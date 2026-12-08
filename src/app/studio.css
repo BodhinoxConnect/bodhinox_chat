@@ -47,6 +47,12 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed) { margin-inline: auto; max-width: 1440px; }
 /* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
    keep it the page's width so it scrolls inside itself. */
+/* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { border-radius: .75rem; background-color: var(--muted); box-shadow: none; }
+/* Inside a grey-tinted group (Timing, an action or goal item) a grey field would vanish: those fields are white (card). */
+.soft-fields [class*="bg-muted/"] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { background-color: var(--card); }
+/* The edge stays hidden until focus, so the focused field keeps its blue edge (the app's one focus ring). */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]):not([aria-invalid=true]):not(:focus-visible) { border-color: transparent; }
 .studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
@@ -117,7 +123,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="tabs-list"] { border: 1px solid var(--border); background: var(--card-2); }
 [data-slot="badge"] { font-weight: 550; }
 .studio-main .react-flow { background: var(--card-2); }
-.studio-main .react-flow__node { box-shadow: 0 1px 2px #0000000d, 0 8px 24px -12px #0000002e; }
+/* Step cards draw their own rounded shadow; a shadow on the square node box showed as square corners behind them. */
+.studio-main .react-flow__node-note > * { box-shadow: 0 1px 2px #0000000d, 0 8px 24px -12px #0000002e; }
 .studio-main .react-flow__controls { border: 1px solid var(--border); border-radius: .7rem; overflow: hidden; box-shadow: var(--studio-shadow); }
 .studio-main .react-flow__controls-button { background: var(--card); border-color: var(--border); fill: var(--foreground); }
 .studio-main .react-flow__edge-path { stroke: var(--muted-foreground); }
@@ -132,8 +139,13 @@ button:not(:disabled), a { touch-action: manipulation; }
 .flow-studio-grid[data-library="closed"][data-inspector="open"] { grid-template-columns: minmax(0, 1fr) 304px; }
 .studio-flow-shell .studio-header { height: 44px; min-height: 44px; }
 .flow-studio-inspector .grid { grid-template-columns: minmax(0, 1fr); }
-.flow-studio-card { box-shadow: 0 8px 28px -16px color-mix(in srgb, var(--primary) 35%, transparent); }
-.flow-studio .react-flow__edge-path { stroke: color-mix(in srgb, var(--primary) 68%, var(--border)); stroke-width: 1.8; }
+/* A calm card: a hairline border and a soft two-layer shadow (deeper in dark mode). */
+.flow-studio-card { box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
+:is(.dark, [data-mode="dark"]) .flow-studio-card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 32px -14px rgb(0 0 0 / 0.7); }
+.flow-studio .react-flow__edge-path { stroke: var(--flow-edge); stroke-width: 2; }
+/* Ports grow a little under the pointer, so they read as something to grab. */
+.flow-studio .react-flow__handle { transition: transform 150ms ease, border-color 150ms ease; }
+.flow-studio .react-flow__handle:hover { transform: scale(1.35); }
 .flow-studio .react-flow__node:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 @container (max-width: 850px) {
   .flow-studio-grid { grid-template-columns: 192px minmax(0, 1fr); }
@@ -204,6 +216,28 @@ button:not(:disabled), a { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
+
+/* Flow canvas (premium pass): the line colour and the canvas surface, light then dark. */
+.flow-studio { --flow-edge: #b9c0cc; --flow-surface: #f6f7f9; --flow-dot: #d5dae2; }
+:is(.dark, [data-mode="dark"]) .flow-studio { --flow-edge: #565e6c; --flow-surface: #0c0d10; --flow-dot: #262a31; }
+/* While dragging, a card tilts a touch and lifts with a deeper shadow. */
+.flow-studio .react-flow__node.dragging .flow-studio-card { transform: translateY(-3px) rotate(-0.8deg); box-shadow: 0 26px 50px -18px rgb(15 23 42 / 0.45); }
+/* Dragging a connection: the line is the accent, dashed; a port it can join lights up. */
+.flow-studio .react-flow__connection-path { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 6; }
+.flow-studio .react-flow__handle.connectingto.valid, .flow-studio .react-flow__handle.valid { border-color: var(--primary) !important; background: var(--primary-soft) !important; transform: scale(1.5); }
+.flow-studio .react-flow__handle.connectingto:not(.valid) { border-color: rgb(239 68 68) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .flow-studio .react-flow__node.dragging .flow-studio-card { transform: none; }
+  .flow-studio .react-flow__handle:hover { transform: none; }
+}
+/* Preview open with a step panel: the phone moves left of the panel and the "+ Add step" button (never off the left edge on a narrow screen). */
+@media (min-width: 640px) {
+  .flow-studio:has([data-testid="step-panel"], [data-testid="trigger-panel"]) aside[data-preview-channel] { right: min(476px, calc(100% - 386px)); }
+}
+
+/* Keyboard focus on a step card: the same accent edge as a selected card, plus a soft ring (Tab moves card to card). */
+.flow-studio .react-flow__node:focus-visible { outline: none; }
+.flow-studio .react-flow__node:focus-visible .flow-studio-card { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 25%, transparent), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
 
 /* Khaga beside the Support panel: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
    behind it. The petals turn slowly; the eyes blink, and look around on hover;

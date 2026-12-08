@@ -1,7 +1,12 @@
 "use client";
 
 // Shared by the run history and run detail pages.
+import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { authFetch } from "@/lib/auth/client";
+import { type BuilderNode } from "@/components/flows/shared";
+import { useStepName } from "@/components/flows/forms/fields";
 import {
   CircleAlert,
   CircleCheck,
@@ -112,41 +117,69 @@ const EVENT_COLOR: Record<string, string> = {
   replayed: "text-amber-300",
 };
 
-export function EventLine({ ev }: { ev: EventRow }) {
+const KNOWN_EVENTS = new Set(Object.keys(EVENT_COLOR));
+
+/** "ask_order" → "Ask order": a step key read aloud, when the step is no longer in the flow. */
+export function readKey(key: string): string {
+  const s = key.replace(/[_-]+/g, " ").trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : key;
+}
+
+/**
+ * Step names for a run's events: the flow's steps as people read them ("Ask question · What's your order?"),
+ * never the raw step key. The flow is read once; a step since removed reads its key as words.
+ */
+export function useRunStepNames(flowId: string | undefined): (key: string) => string {
+  const [nodes, setNodes] = useState<BuilderNode[]>([]);
+  const name = useStepName();
+  useEffect(() => {
+    if (!flowId) return;
+    let cancelled = false;
+    authFetch(`/api/flows/${encodeURIComponent(flowId)}`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ nodes?: BuilderNode[] }>) : null))
+      .then((json) => { if (!cancelled && json?.nodes) setNodes(json.nodes); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [flowId]);
+  return useCallback((key: string) => {
+    const node = nodes.find((n) => n.node_key === key);
+    return node ? name(node) : readKey(key);
+  }, [nodes, name]);
+}
+
+export function EventLine({ ev, stepName = readKey }: { ev: EventRow; stepName?: (key: string) => string }) {
+  const t = useTranslations("Flows.logs.events");
   const cls = EVENT_COLOR[ev.event_type] ?? "text-muted-foreground";
   const { formatWith } = useWorkspaceTime();
+  const detail = describePayload(ev.payload, t, stepName);
   return (
-    <div className="flex items-start gap-2 rounded-md px-2 py-1 text-xs">
-      <span className="w-32 shrink-0 text-[10px] text-muted-foreground">
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 text-xs">
+      <span className="w-16 shrink-0 text-[11px] text-muted-foreground tabular-nums">
         {formatWith(ev.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })}
       </span>
-      <span className={cn("w-32 shrink-0 font-mono text-[10px]", cls)}>
-        {ev.event_type}
+      <span className={cn("shrink-0 font-medium", cls)}>
+        {KNOWN_EVENTS.has(ev.event_type) ? t(ev.event_type) : t("other")}
       </span>
       {ev.node_key && (
-        <code className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
-          {ev.node_key}
-        </code>
-      )}
-      {Object.keys(ev.payload).length > 0 && (
-        <span className="min-w-0 break-words text-[10px] text-muted-foreground">
-          {summarizePayload(ev.payload)}
+        <span className="min-w-0 max-w-full truncate rounded-full bg-muted px-2 py-0.5 text-[11px] text-foreground">
+          {stepName(ev.node_key)}
         </span>
       )}
+      {detail && <span className="min-w-0 break-words text-[11px] text-muted-foreground">{detail}</span>}
     </div>
   );
 }
 
-function summarizePayload(payload: Record<string, unknown>): string {
-  // Show the keys that matter most to a human debugger; full JSON is
-  // available via the "Captured vars" details panel for the run.
-  const keys = ["reply_id", "captured_key", "reason", "advancing_to"];
-  for (const k of keys) {
-    if (k in payload && payload[k] !== null && payload[k] !== undefined) {
-      // An error's detail (e.g. Meta's reason for refusing a send) is what explains it.
-      const detail = k === "reason" && typeof payload.detail === "string" && payload.detail ? ` — ${payload.detail.slice(0, 300)}` : "";
-      return `${k}=${String(payload[k]).slice(0, 80)}${detail}`;
-    }
+function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string): string {
+  // The one detail that explains the event; every value is in the run's details.
+  const text = (k: string) => (typeof payload[k] === "string" || typeof payload[k] === "number" ? String(payload[k]).slice(0, 80) : "");
+  if (text("reply_id")) return t("tapped", { reply: readKey(text("reply_id")) });
+  if (text("captured_key")) return t("savedAs", { key: text("captured_key") });
+  if (text("reason")) {
+    // An error's detail (e.g. Meta's reason for refusing a send) is what explains it.
+    const extra = typeof payload.detail === "string" && payload.detail ? ` — ${payload.detail.slice(0, 300)}` : "";
+    return t("reason", { reason: readKey(text("reason")) }) + extra;
   }
+  if (text("advancing_to")) return t("next", { step: stepName(text("advancing_to")) });
   return "";
 }
