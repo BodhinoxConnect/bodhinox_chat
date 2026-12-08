@@ -75,7 +75,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.conversation-list.select-bar": { crumbs: ["Conversation list", "Selection"], files: ["src/components/inbox/conversation-list.tsx"] },
   "inbox.conversation-list.bulk-actions": { crumbs: ["Conversation list", "Bulk actions"], files: ["src/components/inbox/conversation-list.tsx"] },
   "inbox.conversation-list.items": { crumbs: ["Conversation list", "Conversations"], files: ["src/components/inbox/conversation-list.tsx"] },
-  "inbox.conversation-list.window-strip": { crumbs: ["Conversation list", "Open windows"], files: ["src/components/inbox/session-rail.tsx", "src/components/inbox/conversation-list.tsx"] },
+  "inbox.conversation-list.window-strip": { crumbs: ["Conversation list", "Quick chats"], files: ["src/components/inbox/session-rail.tsx", "src/components/inbox/conversation-list.tsx", "src/components/inbox/strip-mode.ts", "src/lib/inbox/window-strip.ts"] },
   "inbox.thread": { crumbs: ["Conversation"], files: ["src/components/inbox/message-thread.tsx", "src/components/inbox/inbox-view.tsx"] },
   "inbox.thread.empty": { crumbs: ["Conversation", "No conversation selected"], files: ["src/components/inbox/message-thread.tsx"] },
   "inbox.thread.header": { crumbs: ["Conversation", "Header"], files: ["src/components/inbox/message-thread.tsx"] },

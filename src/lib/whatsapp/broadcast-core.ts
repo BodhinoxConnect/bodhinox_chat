@@ -41,7 +41,7 @@ import {
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
-import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import { resolveTemplateRow, templateContentText } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
@@ -56,6 +56,7 @@ import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
 
 /** Map a sending-number failure to a BroadcastError (the old message when none is connected). */
@@ -145,6 +146,10 @@ export interface BroadcastPlan {
   planned: PlannedRecipient[];
   /** Values fixed for every recipient (location, offer end, coupon); dashboard campaigns only. */
   sendExtras?: CampaignSendExtras;
+  /** The number sent from (whatsapp_config.id); each sent message is recorded in the contact's thread on it. */
+  whatsappConfigId?: string | null;
+  /** The campaign's name, for the thread's "Broadcast · <name>" label. */
+  broadcastName?: string | null;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -309,6 +314,8 @@ export async function createBroadcast(
     templateRow,
     planned,
     rejected,
+    whatsappConfigId: config.id || null,
+    broadcastName: name || `API broadcast (${templateName})`,
   };
 }
 
@@ -426,14 +433,20 @@ export async function deliverBroadcast(
   const extras = plan.sendExtras ?? {};
   const carousel = !!plan.templateRow && templateKindOf(plan.templateRow) === 'carousel';
   const flowButtons = (plan.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW');
+  // Thread records that failed this pass (a count only: never ids or content in logs).
+  let unrecorded = 0;
+  const done = <T,>(result: T): T => {
+    if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
+    return result;
+  };
   for (const recipient of plan.planned) {
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
-    if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return { throttled: false, sent, timedOut: true };
+    if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
     // shortcut: fixed ~6 sends/s; pace by the number's messaging tier once the health job (Phase 2c) reports it.
     if (options) await new Promise(resolve => setTimeout(resolve, 150));
     // Pause, cancel and the send window are read after the pacing pause, right before the send starts.
-    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return { throttled: false, sent, stopped: true };
+    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -508,7 +521,7 @@ export async function deliverBroadcast(
     }
 
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
-    if (throttled) return { throttled: true, sent };
+    if (throttled) return done({ throttled: true, sent });
 
     // The intent replayed the message already on the row (Meta accepted it and a
     // status webhook later failed it): nothing new was sent, so the row keeps
@@ -517,6 +530,27 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
+      // The send is known to have gone out: show it in the contact's Inbox thread. Before the
+      // recipient row, so a crash in between replays the intent and records it on the next pass.
+      // Best-effort: a failure here never fails the recipient or causes a re-send.
+      if (options && plan.whatsappConfigId && recipient.contactId) {
+        try {
+          await recordBroadcastThreadMessage({
+            accountId: options.accountId,
+            broadcastId: plan.broadcastId,
+            broadcastName: plan.broadcastName ?? null,
+            contactId: recipient.contactId,
+            whatsappConfigId: plan.whatsappConfigId,
+            messageId: sentMessageId,
+            templateName: plan.templateName,
+            contentText: templateContentText(plan.templateRow,
+              (carousel ? splitFrozenParams(plan.templateRow!, recipient.params).body : undefined) ?? recipient.params),
+            mediaUrl: carousel ? null : (options.headerMediaUrl || plan.templateRow?.header_media_url || null),
+          });
+        } catch {
+          unrecorded++;
+        }
+      }
       const persisted = await db
         .from('broadcast_recipients')
         .update({
@@ -546,7 +580,7 @@ export async function deliverBroadcast(
   }
 
   await finalizeBroadcastStatus(db, plan.broadcastId);
-  return { throttled: false, sent };
+  return done({ throttled: false, sent });
 }
 
 /**
