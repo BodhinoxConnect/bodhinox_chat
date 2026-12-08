@@ -49,7 +49,7 @@ This is what the code ships with today, from the plan migrations. Your productio
 ## 3. Decisions for the owner
 
 1. ~~Prices~~ **Decided 9 Dec:** ₹0 / ₹1,499 / ₹3,499 / ₹8,999 a month plus GST.
-2. **Free plan:** keep it without broadcasting (like AiSensy), or remove it and rely on the trial.
+2. ~~Free plan~~ **Decided 9 Dec:** keep the Free plan, without broadcasting. New sign-ups still get the Growth trial first, then drop to Free.
 3. **Instagram and Ads:** what is the current Meta approval status? This decides whether they're in V1.
 4. **Khaga Support:** V1 or V1.1.
 5. **Add-ons:** prices for an extra seat (competitors charge ₹750-1,500), 1,000 AI credits and an extra number.
