@@ -220,5 +220,137 @@
       "{\"id\":\"CON-PPL-01\",\"module\":\"contacts\"}",
       "{\"ids\":[\"CON-PPL-01\"]}"
     ]
+  },
+  "tickets_list": {
+    "path": "/link/v1/tickets",
+    "raw_body": "{}",
+    "signature": "t=1767225600,kid=kef3e60278023,v1=5854cbb8c2de7c3778679a43666dfba3e5fb29c66140400f31bcaaa7ddb042b6",
+    "next_page_raw_body": "{\"cursor\":\"MjAyNi0wMS0wMVQwMDowMDowMC4xMjM0NTZafDQy\"}",
+    "next_page_signature": "t=1767225600,kid=kef3e60278023,v1=01f389d2ced7c7f7de2b84230361d5893d14ce538b59142533b2062a9ef6a415",
+    "cursor_decoded": {
+      "updated_at": "2026-01-01T00:00:00.123456Z",
+      "number": 42
+    },
+    "page_size": 100,
+    "closed_days": 30,
+    "ticket_keys": [
+      "ticket_key",
+      "account_id",
+      "status",
+      "retest_state",
+      "priority",
+      "queue",
+      "assignee_name",
+      "retester_name",
+      "test_id",
+      "created_at",
+      "updated_at"
+    ],
+    "never_keys": [
+      "subject",
+      "body",
+      "message",
+      "messages",
+      "tags",
+      "requester",
+      "requester_id",
+      "email",
+      "context",
+      "retest_note",
+      "retest_result_note",
+      "csat_comment",
+      "conversation_id",
+      "notes"
+    ],
+    "example_response": {
+      "tickets": [
+        {
+          "ticket_key": "CS-0042",
+          "account_id": "11111111-1111-4111-8111-111111111111",
+          "status": "open",
+          "retest_state": "assigned",
+          "priority": "normal",
+          "queue": "Technical",
+          "assignee_name": "Asha",
+          "retester_name": "Ravi",
+          "test_id": "CON-PPL-01",
+          "created_at": "2026-01-01T00:00:00.000Z",
+          "updated_at": "2026-01-01T02:00:00.000Z"
+        }
+      ],
+      "next_cursor": null
+    },
+    "invalid_bodies": [
+      "[]",
+      "\"x\"",
+      "null",
+      "{\"cursor\":42}",
+      "{\"cursor\":\"\"}",
+      "{\"cursor\":\"not a cursor\"}",
+      "{\"cursor\":\"bm9wZQ\"}",
+      "{\"limit\":500}",
+      "{\"cursor\":\"MjAyNi0wMS0wMVQwMDowMDowMC4xMjM0NTZafDQy\",\"limit\":10}"
+    ]
+  },
+  "team_list": {
+    "path": "/link/v1/team",
+    "raw_body": "{}",
+    "signature": "t=1767225600,kid=kef3e60278023,v1=5854cbb8c2de7c3778679a43666dfba3e5fb29c66140400f31bcaaa7ddb042b6",
+    "member_keys": [
+      "ref",
+      "name",
+      "email",
+      "hub_role",
+      "hub_status",
+      "support_role",
+      "tester",
+      "active",
+      "away",
+      "mfa",
+      "open",
+      "retest",
+      "solved_week"
+    ],
+    "never_keys": [
+      "password",
+      "password_hash",
+      "totp_secret",
+      "totp_secret_enc",
+      "mfa_recovery",
+      "mfa_last_step",
+      "session",
+      "sessions",
+      "token",
+      "token_hash",
+      "queues"
+    ],
+    "max_members": 500,
+    "example_response": {
+      "members": [
+        {
+          "ref": "44444444-4444-4444-8444-444444444444",
+          "name": "Asha Rao",
+          "email": "asha@staff.test",
+          "hub_role": "tester",
+          "hub_status": "approved",
+          "support_role": "agent",
+          "tester": true,
+          "active": true,
+          "away": false,
+          "mfa": true,
+          "open": 2,
+          "retest": 1,
+          "solved_week": 5
+        }
+      ],
+      "generated_at": "2026-01-01T00:00:00.000Z"
+    },
+    "invalid_bodies": [
+      "[]",
+      "null",
+      "\"x\"",
+      "{\"cursor\":\"x\"}",
+      "{\"all\":true}"
+    ]
   }
 }
