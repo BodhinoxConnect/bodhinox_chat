@@ -4776,6 +4776,7 @@
     "nodeStats": {
       "waiting": "대기 중",
       "passed": "통과",
+      "stopped": "중단됨",
       "loading": "집계를 불러오는 중…"
     },
     "aiGoals": {

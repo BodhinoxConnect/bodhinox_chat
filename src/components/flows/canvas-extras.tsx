@@ -350,7 +350,8 @@ export function NoteCard({ data, selected }: NodeProps) {
 
 // ------------------------------------------------------------ node stats
 
-export interface NodeStat { waiting: number; passed: number }
+/** `stopped` (P3 row 9): runs that failed, were cancelled or timed out at the step; present only when above zero. */
+export interface NodeStat { waiting: number; passed: number; stopped?: number }
 
 /**
  * Reads GET /api/flows/[id]/node-stats: `{ nodes: { [node_key]: { waiting, passed } } }`
@@ -361,15 +362,19 @@ export function parseNodeStats(json: unknown): Record<string, NodeStat> {
   const raw = body.nodes ?? body.stats;
   const out: Record<string, NodeStat> = {};
   const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : 0);
+  const stat = (r: Record<string, unknown>): NodeStat => {
+    const stopped = count(r.stopped);
+    return { waiting: count(r.waiting), passed: count(r.passed), ...(stopped ? { stopped } : {}) };
+  };
   if (Array.isArray(raw)) {
     for (const row of raw) {
       const r = row as Record<string, unknown> | null;
-      if (r && typeof r.node_key === 'string') out[r.node_key] = { waiting: count(r.waiting), passed: count(r.passed) };
+      if (r && typeof r.node_key === 'string') out[r.node_key] = stat(r);
     }
   } else if (raw && typeof raw === 'object') {
     for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
       const r = value as Record<string, unknown> | null;
-      if (r && typeof r === 'object') out[key] = { waiting: count(r.waiting), passed: count(r.passed) };
+      if (r && typeof r === 'object') out[key] = stat(r);
     }
   }
   return out;
@@ -398,6 +403,7 @@ export function NodeStatsLine({ stat }: { stat: NodeStat | undefined | null }) {
     <div className="mt-2 flex gap-3 text-[10.5px] text-muted-foreground" data-testid="node-stats">
       <span>{t('waiting')} <strong className="font-semibold text-foreground">{stat.waiting}</strong></span>
       <span>{t('passed')} <strong className="font-semibold text-foreground">{stat.passed}</strong></span>
+      {stat.stopped ? <span data-testid="node-stats-stopped">{t('stopped')} <strong className="font-semibold text-foreground">{stat.stopped}</strong></span> : null}
     </div>
   );
 }
