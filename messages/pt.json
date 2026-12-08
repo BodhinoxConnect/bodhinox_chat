@@ -8319,6 +8319,18 @@
           "hot": "Obrigado! Você combina muito bem. Alguém da nossa equipe vai mandar mensagem em breve.",
           "handoffNote": "Quiz: começa {timeline}, orçamento {budget}, quer ajuda {help}.",
           "nurture": "Obrigado por fazer o quiz! Vamos mandar ideias e ofertas quando você estiver pronto."
+        },
+        "wa_default_reply": {
+          "name": "Resposta padrão do WhatsApp",
+          "description": "Responda às mensagens do WhatsApp que nenhuma outra automação atende, no máximo uma vez por dia por pessoa.",
+          "businessValue": "Nenhuma mensagem fica sem resposta: as pessoas recebem uma resposta simpática e um jeito rápido de falar com sua equipe.",
+          "howItWorks": "Quando uma mensagem não corresponde a nenhuma outra automação, ela recebe uma resposta curta com dois botões. \"Falar com a gente\" passa o chat para sua equipe. Responde a cada pessoa no máximo uma vez por dia.",
+          "note1": "Isto só roda quando nenhuma outra automação responde à mensagem. Edite a resposta para o seu negócio antes de ativar.",
+          "text": "Obrigado pela mensagem! Como podemos ajudar?",
+          "infoButton": "Saiba mais",
+          "humanButton": "Falar com a gente",
+          "info": "Você encontra tudo no nosso site. Escreva quando quiser se preferir falar com uma pessoa.",
+          "handoffNote": "Pediu para falar com uma pessoa na resposta padrão do WhatsApp."
         }
       }
     },

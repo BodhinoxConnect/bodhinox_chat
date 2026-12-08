@@ -1964,7 +1964,8 @@ const keywordsW = (slug: string): string[] => tw(`${slug}.keywords`).split(",").
 const notesW = (slug: string, count: number): CanvasNote[] =>
   Array.from({ length: count }, (_, i) => ({ id: `note_${i + 1}`, text: tw(`${slug}.note${i + 1}`), x: 360, y: 40 + i * 220 }));
 
-function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta: FlowTemplateMeta, noteCount: number): FlowTemplate {
+function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta: FlowTemplateMeta, noteCount: number,
+  trigger?: Pick<FlowTemplate, "trigger_type" | "trigger_config">): FlowTemplate {
   const s = sw(slug);
   return {
     slug,
@@ -1972,8 +1973,7 @@ function wa5Template(slug: string, icon: string, nodes: FlowTemplateNode[], meta
     description: s("description"),
     category: "general",
     icon,
-    trigger_type: "keyword",
-    trigger_config: { keywords: keywordsW(slug), match_type: "contains" },
+    ...(trigger ?? { trigger_type: "keyword", trigger_config: { keywords: keywordsW(slug), match_type: "contains" } }),
     entry_node_id: "start",
     nodes,
     channels: ["whatsapp"],
@@ -2054,6 +2054,22 @@ function waWebsite(): FlowTemplate {
     handoff("agent", s("handoffNote")),
     END,
   ], flowMeta(["drive_traffic"], "dm"), 1);
+}
+
+/**
+ * P3 row 4: the WhatsApp default reply. Answers a message no other flow
+ * handles, at most once a day per person, then offers the team.
+ */
+function waDefaultReply(): FlowTemplate {
+  const s = sw("wa_default_reply");
+  return wa5Template("wa_default_reply", "MessageSquare", [
+    startAt("menu"),
+    buttons("menu", s("text"), [["info", s("infoButton"), "info"], ["human", s("humanButton"), "agent"]]),
+    say("info", s("info"), "end"),
+    handoff("agent", s("handoffNote")),
+    END,
+  ], flowMeta(["engage_audience"], "dm", { kind: "quick" }), 1,
+  { trigger_type: "default_reply", trigger_config: { frequency: "once_per_24h" } satisfies DefaultReplyTriggerConfig });
 }
 
 /** Three tap-to-answer questions; ready buyers go to the team, the rest get a friendly follow-up. */
@@ -2215,6 +2231,7 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     waSaveDetails(),
     waWebsite(),
     waLeadQuiz(),
+    waDefaultReply(),
     // Batch 3 (B10): ready-made booking automations.
     bookKeyword(),
     igStoryBook(),

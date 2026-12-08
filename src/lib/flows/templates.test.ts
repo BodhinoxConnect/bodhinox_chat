@@ -127,6 +127,25 @@ describe('flow template gallery', () => {
   })
 })
 
+describe('wa_default_reply (P3 row 4)', () => {
+  const template = getFlowTemplate('wa_default_reply')!
+
+  it('is a WhatsApp-only default reply, at most once a day per person', () => {
+    expect(flowTemplateChannels(template)).toEqual(['whatsapp'])
+    expect(template.trigger_type).toBe('default_reply')
+    expect(template.trigger_config).toEqual({ frequency: 'once_per_24h' })
+    expect(template.meta).toMatchObject({ trigger: 'dm', kind: 'quick' })
+  })
+
+  it('has its copy in every locale', () => {
+    for (const messages of [en, es, pt, ko]) {
+      const copy = whatsappCopy(messages).wa_default_reply
+      for (const key of ['name', 'description', 'businessValue', 'howItWorks', 'note1', 'text', 'infoButton', 'humanButton', 'info', 'handoffNote'])
+        expect(copy?.[key]?.trim(), key).toBeTruthy()
+    }
+  })
+})
+
 describe('ayurvedic_store (J4, Phase 8)', () => {
   const template = getFlowTemplate('ayurvedic_store')!
   const byKey = new Map(template.nodes.map(n => [n.node_key, n]))
