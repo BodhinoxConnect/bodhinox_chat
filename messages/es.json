@@ -143,7 +143,10 @@
     "groupInsights": "Análisis",
     "breadcrumb": "Ruta de navegación",
     "lists": "Listas",
-    "tags": "Etiquetas"
+    "tags": "Etiquetas",
+    "basic": "Básico",
+    "myAutomations": "Mis automatizaciones",
+    "keywords": "Palabras clave"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -2839,7 +2842,7 @@
       "back": "Volver a automatizaciones"
     },
     "logs": {
-      "title": "Registros de ejecución",
+      "title": "Ejecuciones",
       "loadError": "Error al cargar los registros",
       "emptyTitle": "Aún no hay ejecuciones",
       "emptyDesc": "Activa esta automatización para ver sus ejecuciones aquí.",
@@ -2848,9 +2851,9 @@
       "stepPlural": "{count} pasos",
       "noSteps": "No se registraron pasos.",
       "status": {
-        "success": "éxito",
-        "partial": "parcial",
-        "failed": "fallida"
+        "success": "Completada",
+        "partial": "Parcial",
+        "failed": "Fallida"
       },
       "back": "Atrás",
       "backAria": "Atrás"
@@ -2872,14 +2875,21 @@
         "remove_tag": "Quitar etiqueta",
         "assign_conversation": "Asignar conversación",
         "update_contact_field": "Actualizar campo del contacto",
-        "create_deal": "Crear negocio",
+        "create_deal": "Crear lead",
         "wait": "Esperar",
         "condition": "Condición (Si/Si no)",
         "send_webhook": "Enviar webhook",
         "close_conversation": "Resolver conversación",
         "notify_team": "Avisar al equipo",
         "start_flow": "Iniciar un flujo",
-        "move_deal_stage": "Mover etapa del trato"
+        "move_deal_stage": "Mover etapa del lead"
+      },
+      "stepGroups": {
+        "message": "Enviar",
+        "contact": "Contacto",
+        "conversation": "Conversación",
+        "leads": "Leads",
+        "logic": "Lógica"
       },
       "triggers": {
         "new_message_received": {
@@ -2915,7 +2925,7 @@
           "hint": "Según una programación recurrente"
         },
         "ad_click": {
-          "label": "Mensaje desde un anuncio",
+          "label": "Anuncio de clic a WhatsApp",
           "hint": "El cliente te escribe desde un anuncio que abre WhatsApp"
         },
         "appointment_booked": {
@@ -2975,13 +2985,19 @@
           "hint": "Un cliente envía un formulario de WhatsApp"
         },
         "deal_stage_changed": {
-          "label": "Etapa del trato cambiada",
-          "hint": "Un trato pasa a otra etapa"
+          "label": "Etapa del lead cambiada",
+          "hint": "Un lead pasa a otra etapa"
         },
         "cart_abandoned": {
           "label": "Carrito abandonado",
           "hint": "Un cliente deja un carrito sin pedir"
         }
+      },
+      "triggerGroups": {
+        "messages": "Mensajes",
+        "contacts": "Contactos y leads",
+        "schedule": "Horarios y citas",
+        "orders": "Pedidos y pagos"
       },
       "trigger": "Disparador",
       "triggerType": "Tipo de disparador",
@@ -3046,6 +3062,9 @@
         "no": "No"
       },
       "addStep": "Agregar paso",
+      "stepSearch": "Buscar pasos…",
+      "stepNoResults": "No hay pasos que coincidan.",
+      "messageTile": "Enviar un mensaje",
       "moveUp": "Subir",
       "moveDown": "Bajar",
       "kindCondition": "Condición",
@@ -3106,11 +3125,11 @@
         "notifyTextPlaceholder": "Nuevo cliente potencial de {name}",
         "notifyTextHint": "Aviso dentro de la app, hasta 200 caracteres. Puedes usar {contact} y {automation}; nunca incluye el contenido de los mensajes.",
         "bodyTemplateHint": "JSON. Los marcadores se completan de forma segura dentro de cadenas entre comillas, por ejemplo {example}.",
-        "dealStatusLabel": "Después marcar el trato",
+        "dealStatusLabel": "Después marcar el lead",
         "dealStatusOpen": "Dejarlo abierto",
         "dealStatusWon": "Ganado",
         "dealStatusLost": "Perdido",
-        "moveDealHint": "Mueve el trato abierto más reciente del contacto en este embudo. Una regla iniciada por el propio movimiento de ese trato nunca lo vuelve a mover.",
+        "moveDealHint": "Mueve el lead abierto más reciente del contacto en este embudo. Una regla iniciada por el propio movimiento de ese lead nunca lo vuelve a mover.",
         "methodLabel": "Método",
         "mappingsLabel": "Guardar valores de la respuesta",
         "mappingPath": "Campo de la respuesta (p. ej. data.id)",
@@ -3144,6 +3163,20 @@
         "segmentNone": "Primero crea un segmento en Contactos.",
         "oncePerContact": "Ejecutar una vez por contacto",
         "oncePerContactHint": "Omite los contactos para los que esta automatización ya se ejecutó."
+      },
+      "quick": {
+        "when": "Cuando",
+        "then": "Después ({count})",
+        "preview": "Vista previa",
+        "insights": "Estadísticas",
+        "panel": "Vista previa o estadísticas",
+        "runs": "Ejecuciones",
+        "lastRun": "Última ejecución",
+        "runLog": "Registro de ejecuciones",
+        "adClickInstagram": "Anuncio de clic a Instagram",
+        "adClickInstagramHint": "El cliente te escribe desde un anuncio que abre Instagram Direct",
+        "whenColumn": "Cuando ocurra esto",
+        "performColumn": "Realizar estas acciones"
       }
     },
     "channelSection": {
@@ -3177,12 +3210,6 @@
         "help": "Inicia un flujo activo de este canal para el contacto.",
         "none": "Elige un flujo"
       }
-    },
-    "hub": {
-      "myAutomations": "Mis automatizaciones",
-      "basics": "Básicos",
-      "sequences": "Secuencias",
-      "templates": "Plantillas"
     },
     "eventTriggers": {
       "help": "Opcional: deja un filtro en Cualquiera para que se ejecute con cada evento.",
@@ -3302,7 +3329,7 @@
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
         "form_submitted": "Formulario enviado",
-        "deal_stage_changed": "Etapa del trato cambiada",
+        "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",
         "appointment_booked": "Cita reservada",
         "appointment_cancelled": "Cita cancelada",
@@ -3366,7 +3393,15 @@
         "moveDown": "Bajar",
         "cantMove": "Solo se puede mover un paso que está en línea recta. Cambia sus enlaces para reordenar una rama.",
         "duplicateStep": "Duplicar paso",
-        "stepDuplicated": "Paso duplicado. Deshacer elimina la copia."
+        "stepDuplicated": "Paso duplicado. Deshacer elimina la copia.",
+        "then": "Luego",
+        "moreOptions": "Más opciones",
+        "fewerOptions": "Menos opciones",
+        "moreSteps": "Más pasos",
+        "quickMessage": "Mensaje",
+        "quickQuestion": "Hacer una pregunta",
+        "quickWait": "Esperar",
+        "quickCondition": "Condición"
       },
       "triggerTitle": "Disparador",
       "whenLabel": "Cuando…",
@@ -3904,7 +3939,13 @@
         "phoneSubtitleWhatsapp": "Chat de empresa",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "Esta plantilla empieza esperando al cliente.",
-        "publicReply": "Respuesta pública"
+        "publicReply": "Respuesta pública",
+        "quickReplies": "Respuestas rápidas",
+        "pickDate": "Elegir fecha",
+        "otherDate": "Otra fecha",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "calendarLabel": "Elige un día"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -4782,6 +4823,9 @@
       "needsPayments": "Conecta un proveedor de pagos para añadir un botón de compra."
     },
     "folders": {
+      "railLabel": "Vistas de automatización",
+      "railCollapse": "Contraer carpetas",
+      "railExpand": "Expandir carpetas",
       "all": "Todas las automatizaciones",
       "new": "Nueva carpeta",
       "rename": "Renombrar carpeta",
@@ -4812,7 +4856,7 @@
       "status": {
         "draft": "Borrador",
         "live": "Activa",
-        "stopped": "Detenida",
+        "stopped": "En pausa",
         "archived": "Archivada"
       },
       "noTrigger": "Aún sin disparador",
@@ -4823,7 +4867,7 @@
       "moreTriggers": "+{count} más",
       "deleteTitle": "¿Eliminar esta automatización?",
       "deleteTriggers": "Estos disparadores se detienen con ella:",
-      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez se archiva, y puedes restaurarla desde el estado Archivada.",
+      "deleteArchiveHint": "Una automatización que estuvo activa alguna vez va a la Papelera, y puedes restaurarla desde allí.",
       "confirmDelete": "Eliminar",
       "cancel": "Cancelar",
       "ctrValue": "{value} %",
@@ -4833,7 +4877,7 @@
       "actions": "Más acciones",
       "restore": "Restaurar",
       "restored": "Restaurada. Ábrela para activarla de nuevo.",
-      "archivedDone": "Archivada. Puedes restaurarla desde el estado Archivada.",
+      "archivedDone": "Movida a la Papelera. Puedes restaurarla desde allí.",
       "deletePermanent": "Esto elimina la automatización para siempre. No se puede deshacer.",
       "triggerTypes": {
         "keyword": "Palabra clave",
@@ -4859,7 +4903,7 @@
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
         "form_submitted": "Formulario enviado",
-        "deal_stage_changed": "Etapa del trato cambiada",
+        "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",
         "appointment_booked": "Cita reservada",
         "appointment_cancelled": "Cita cancelada",
@@ -7346,7 +7390,8 @@
       "createDeals": "crear leads",
       "sendMessages": "enviar mensajes",
       "manageForms": "gestionar formularios de WhatsApp",
-      "manageCatalogs": "gestionar catálogos"
+      "manageCatalogs": "gestionar catálogos",
+      "createKeywords": "crear palabras clave"
     }
   },
   "Metadata": {
@@ -7917,7 +7962,8 @@
       },
       "kinds": {
         "quick": "Rápida",
-        "flow": "Flujo"
+        "flow": "Flujo",
+        "guided": "Guiada"
       },
       "levels": {
         "beginner": "Principiante",
@@ -8166,7 +8212,14 @@
       "searchPlaceholder": "Buscar plantillas de Instagram",
       "steps": "{count, plural, =1 {# paso} other {# pasos}}",
       "notes": "{count, plural, =1 {# nota} other {# notas}} en el lienzo explican qué editar.",
-      "more": "Más plantillas"
+      "more": "Más plantillas",
+      "kindHints": {
+        "quick": "Rápida: una respuesta con pocos ajustes. Lista en un minuto.",
+        "flow": "Flujo: varios pasos en un lienzo que puedes cambiar.",
+        "guided": "Responde unas preguntas y queda lista, con vista previa en vivo."
+      },
+      "startGuided": "Empezar",
+      "guidedTag": "Guiada"
     },
     "whatsapp5": {
       "templates": {
@@ -14048,6 +14101,25 @@
     "goalLabel": "Objetivo",
     "goalPlaceholder": "p. ej., saludar a los clientes que escriben hola, preguntar si quieren rastrear un pedido o hablar con alguien, y pedir el número de pedido.",
     "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
+    "ideasLabel": "O empieza con una idea",
+    "ideas": {
+      "orders": {
+        "label": "Seguir pedidos",
+        "goal": "Cuando un cliente pregunte por su pedido, pide el número de pedido, comparte el estado más reciente y ofrece ponerlo en contacto con el equipo."
+      },
+      "leads": {
+        "label": "Captar clientes potenciales",
+        "goal": "Saluda a los nuevos contactos, pregunta qué buscan y su presupuesto, guarda las respuestas en su contacto y avisa al equipo de ventas."
+      },
+      "booking": {
+        "label": "Reservar citas",
+        "goal": "Ayuda a los clientes a reservar una cita: pregunta qué servicio quieren y su día y hora preferidos, y confirma los detalles de la reserva."
+      },
+      "faq": {
+        "label": "Responder preguntas frecuentes",
+        "goal": "Responde preguntas habituales sobre precios, envíos y devoluciones con botones, y pasa la conversación a una persona cuando la pregunta no esté cubierta."
+      }
+    },
     "generate": "Generar borrador",
     "generating": "Generando…",
     "cancel": "Cancelar",
@@ -18921,7 +18993,11 @@
     "attentionWhatsapp": "Un número de WhatsApp requiere atención. Es posible que no se envíen ni reciban mensajes.",
     "attentionInstagram": "Tu cuenta de Instagram necesita reconectarse. Es posible que no se envíen ni reciban mensajes.",
     "connect": "Conectar",
-    "fix": "Solucionar"
+    "fix": "Solucionar",
+    "attentionShortWhatsapp": "WhatsApp necesita atención",
+    "attentionShortInstagram": "Instagram necesita atención",
+    "setupShortWhatsapp": "WhatsApp no conectado",
+    "setupShortInstagram": "Instagram no conectado"
   },
   "Instagram": {
     "accountPicker": {
@@ -19070,7 +19146,8 @@
           "emailPrompt": "¡Casi listo! ¿A qué correo te enviamos novedades?",
           "emailError": "Eso no parece un correo. Inténtalo de nuevo, por ejemplo nombre@ejemplo.com.",
           "followPrompt": "Último paso: este enlace es para nuestros seguidores. Síguenos y luego toca abajo.",
-          "followedButton": "Ya te sigo"
+          "followedButton": "Ya te sigo",
+          "followUp": "¿Sigues interesado? Toca el enlace de arriba para abrirlo 👆"
         },
         "growFollowers": {
           "publicReply": "Revisa tus DM 🎁",
@@ -19290,7 +19367,22 @@
       "linkN": "Enlace {n}",
       "removeLink": "Quitar enlace {n}",
       "addLink": "Añadir otro enlace",
-      "beforeReward": "Antes de la recompensa"
+      "beforeReward": "Antes de la recompensa",
+      "editNote": "Al guardar se crea un borrador nuevo con estas respuestas. «{name}» se queda como está.",
+      "openEditor": "Abrir editor completo",
+      "saveAsNew": "Guardar como borrador nuevo",
+      "savedAsNew": "Guardado como borrador nuevo. Actívalo desde Automatizaciones cuando quieras.",
+      "afterLink": "Si no abren el enlace",
+      "followUp": "Enviar un seguimiento",
+      "followUpHelp": "Un recordatorio, solo si aún no abrieron el enlace.",
+      "followUpText": "Mensaje de seguimiento",
+      "followUpAfter": "Enviarlo después de",
+      "followUpHours": "{count, plural, one {# hora} other {# horas}}",
+      "followUpNote": "Instagram permite escribir hasta 24 horas después del último mensaje de la persona, así que la espera máxima es de 23 horas.",
+      "storyWhen": "Cuando alguien responde a tu historia",
+      "storyAsk": "Pide su correo",
+      "storyThen": "Luego dale las gracias",
+      "postsChosen": "{count, plural, one {# publicación elegida} other {# publicaciones elegidas}}"
     },
     "live": {
       "title": "Comentarios en directo",
@@ -19721,7 +19813,6 @@
   },
   "AutomationList": {
     "description": "Flujos, reglas y secuencias para WhatsApp e Instagram en un solo lugar.",
-    "kindFilterLabel": "Tipo de automatización",
     "tabs": {
       "flow": "Flujos",
       "rule": "Reglas",
@@ -19736,7 +19827,6 @@
     "searchPlaceholder": "Buscar automatizaciones",
     "noMatches": "No hay coincidencias. Prueba otra búsqueda o borra los filtros.",
     "clearFilters": "Borrar filtros",
-    "typeColumn": "Tipo",
     "startsWhen": "Empieza cuando",
     "liveColumn": "Activa",
     "liveLabel": "{name} activa",
@@ -19769,25 +19859,108 @@
     },
     "dialog": {
       "scratch": "Empezar desde cero",
-      "scratchHint": "Elige un tipo y un canal, y créala a tu manera.",
+      "scratchHint": "Un flujo, regla o secuencia vacíos.",
       "scratchTitle": "Empezar desde cero",
-      "scratchDesc": "Ponle nombre, elige qué tipo de automatización es y dónde se ejecuta.",
-      "backToTemplates": "Plantillas",
+      "scratchDesc": "Ponle nombre y elige dónde se ejecuta.",
+      "backToTemplates": "Atrás",
       "name": "Nombre",
       "nameRequired": "Ponle un nombre.",
-      "type": "Tipo",
       "channel": "Canal",
-      "hints": {
-        "flow": "Una conversación con mensajes, preguntas y botones.",
-        "rule": "Cuando pasa algo, haz algo. No hace falta una conversación.",
-        "sequence": "Mensajes repartidos a lo largo de horas o días."
+      "blankRule": "Regla en blanco",
+      "blankSequence": "Secuencia en blanco",
+      "newTitle": {
+        "rule": "Nueva regla",
+        "sequence": "Nueva secuencia"
       },
-      "sequenceInstagramOnly": "Las secuencias funcionan en Instagram.",
-      "createRule": "Crear regla en blanco",
-      "createSequence": "Crear secuencia",
-      "templateKind": "{kind} · {channel}",
-      "flowTemplates": "Plantillas de flujos"
-    }
+      "create": "Crear",
+      "aiBannerTitle": "Ahorra tiempo con IA",
+      "aiBannerHint": "Describe lo que quieres y la IA crea el flujo. Queda como borrador hasta que lo actives.",
+      "aiBannerAction": "Empezar con IA",
+      "startTitle": "¿Cómo quieres empezar?",
+      "describeIt": "Descríbela",
+      "describeItHint": "La IA crea el borrador del flujo.",
+      "guidedSetup": "Configuración guiada",
+      "guidedSetupHint": "Responde unas preguntas y queda lista.",
+      "useTemplate": "Usar una plantilla",
+      "useTemplateHint": "Flujos listos que puedes editar.",
+      "popular": "Populares",
+      "seeAll": "Ver todas"
+    },
+    "clearKind": "Quitar filtro: {kind}",
+    "statusColumn": "Estado",
+    "modifiedColumn": "Modificado",
+    "when": {
+      "keyword": "El mensaje contiene",
+      "keywordNot": "El mensaje no contiene",
+      "keywordNone": "Palabra clave sin definir",
+      "regex": "El mensaje coincide con un patrón",
+      "templateReply": "Respuesta de botón a",
+      "firstInbound": "Alguien escribe por primera vez",
+      "defaultReply": "Responde cuando nada más lo hace",
+      "outsideHours": "Alguien escribe fuera de horario",
+      "contactCreated": "Escribe un contacto nuevo",
+      "tagAdded": "Se añade una etiqueta",
+      "orderReceived": "Llega un carrito de WhatsApp",
+      "adClick": "Alguien hace clic en un anuncio",
+      "igComment": "Alguien comenta en",
+      "igStoryReply": "Alguien responde a tu historia",
+      "igStoryMention": "Alguien te menciona en una historia",
+      "igLiveComment": "Alguien comenta en tu directo",
+      "igRef": "Alguien abre el enlace ref",
+      "igShareToStory": "Alguien comparte tu publicación en una historia",
+      "manual": "Se inicia a mano",
+      "sequence": "Secuencia de",
+      "withWords": "con",
+      "anyPost": "cualquier publicación",
+      "nextPost": "tu próxima publicación",
+      "posts": "{count, plural, one {# publicación} other {# publicaciones}}",
+      "ads": "{count, plural, one {# anuncio} other {# anuncios}}",
+      "messages": "{count, plural, one {# mensaje} other {# mensajes}}",
+      "more": "+{count}"
+    },
+    "gallery": {
+      "goalFilter": "Objetivo",
+      "anyGoal": "Cualquier objetivo",
+      "goals": "Objetivos",
+      "useCases": "Casos de uso",
+      "triggerFilter": "Disparador",
+      "back": "Atrás"
+    },
+    "pages": {
+      "flow": {
+        "search": "Buscar automatizaciones",
+        "title": "Mis automatizaciones",
+        "subtitle": "Flujos para WhatsApp e Instagram. Cada uno empieza con un disparador.",
+        "new": "Nueva automatización"
+      },
+      "rule": {
+        "search": "Buscar reglas",
+        "title": "Reglas",
+        "subtitle": "Cuando algo pasa, haz estas acciones.",
+        "new": "Nueva regla"
+      },
+      "sequence": {
+        "search": "Buscar secuencias",
+        "title": "Secuencias",
+        "subtitle": "Mensajes enviados a lo largo de días a quienes se suscriben.",
+        "new": "Nueva secuencia"
+      }
+    },
+    "trash": "Papelera",
+    "trashNote": "Automatizaciones eliminadas. Restaura una desde su menú.",
+    "leaveTrash": "Volver a todas",
+    "converted": "{name} copiada a {channel} como borrador",
+    "convertToInstagram": "Copiar a Instagram",
+    "convertToWhatsapp": "Copiar a WhatsApp",
+    "trashEmpty": "La papelera está vacía",
+    "seqColumns": {
+      "messages": "Mensajes",
+      "subscribers": "Suscriptores",
+      "openRate": "Tasa de apertura"
+    },
+    "viewLabel": "Diseño",
+    "listView": "Vista de lista",
+    "gridView": "Vista de cuadrícula"
   },
   "Campaigns": {
     "title": "Campañas",
@@ -21630,6 +21803,33 @@
     "toDashboard": "Ir a tu panel",
     "switchFailed": "No se pudo abrir ese espacio de trabajo. Inténtalo de nuevo."
   },
+  "AutomationBasics": {
+    "title": "Básico",
+    "description": "Respuestas siempre activas para cada uno de tus canales.",
+    "on": "Activado",
+    "off": "Desactivado",
+    "alwaysOn": "Siempre activo",
+    "setUp": "Configurar",
+    "edit": "Editar",
+    "loadFailed": "No se pudieron cargar tus básicos de WhatsApp.",
+    "createFailed": "No se pudo configurar. Inténtalo de nuevo.",
+    "whatsapp": {
+      "defaultReply": "Respuesta predeterminada",
+      "defaultReplyHint": "Responde a cualquier mensaje que ninguna otra automatización atienda.",
+      "iceBreakers": "Rompehielos",
+      "iceBreakersHint": "Hasta 4 preguntas que se pueden tocar al iniciar un chat. Se configuran por número en Ajustes › WhatsApp.",
+      "optOut": "Baja",
+      "optOutHint": "Integrado: quien envía {words} deja de recibir mensajes de marketing, y START lo vuelve a suscribir.",
+      "welcome": "Mensaje de bienvenida",
+      "welcomeHint": "Saluda a alguien la primera vez que te escribe.",
+      "offHours": "Respuesta fuera de horario",
+      "offHoursHint": "Responde a los mensajes que llegan fuera de tu horario de atención."
+    },
+    "iceBreakersSettings": "Abrir en Ajustes › WhatsApp",
+    "instagramHome": "Inicio de Instagram",
+    "instagramHomeHint": "Tus últimos 7 días, las mejores automatizaciones y publicaciones, configuraciones guiadas y próximos pasos.",
+    "open": "Abrir"
+  },
   "AnnouncementBanner": {
     "label": "Anuncio de Bodhinox",
     "learnMore": "Más información",
@@ -21853,6 +22053,62 @@
       "too_large": "Los archivos de este mensaje suman más de 25 MB.",
       "invalid": "Revisa el mensaje y sus adjuntos y vuelve a enviarlo."
     }
+  },
+  "AutomationKeywords": {
+    "railAll": "Todas las palabras clave",
+    "clashes": "Conflictos",
+    "title": "Palabras clave",
+    "subtitle": "Cada palabra que inicia una automatización, en ambos canales.",
+    "new": "Nueva palabra clave",
+    "search": "Buscar palabras clave",
+    "allChannels": "Todos",
+    "clashFilter": "{count, plural, one {# choque} other {# choques}}",
+    "clash": "También inicia {count, plural, one {# más} other {# más}}",
+    "clashHint": "La misma palabra también inicia: {names}",
+    "noMatches": "Ninguna palabra coincide",
+    "emptyTitle": "Aún no hay palabras clave",
+    "emptyBody": "Agrega una palabra, como PRECIO, y elige qué envía.",
+    "loadError": "No se pudieron cargar las palabras clave.",
+    "columns": {
+      "keyword": "Palabra clave",
+      "match": "Coincidencia",
+      "where": "Dónde",
+      "starts": "Inicia",
+      "status": "Estado",
+      "open": "Abrir"
+    },
+    "match": {
+      "exact": "Es",
+      "contains": "Contiene",
+      "word": "Contiene la palabra completa",
+      "starts_with": "Empieza con",
+      "not_contains": "No contiene",
+      "exclude": "Excluida"
+    },
+    "place": {
+      "dm": "Mensaje",
+      "comment": "Comentario",
+      "story": "Respuesta a historia",
+      "live": "Comentario en directo"
+    },
+    "startsFlow": "{name}",
+    "startsRule": "{name} (regla)",
+    "live": "Activa",
+    "off": "Apagada",
+    "newTitle": "Nueva palabra clave",
+    "newDesc": "Crearemos una automatización que empieza cuando alguien envía esta palabra. Luego agrega la respuesta.",
+    "keywordPlaceholder": "PRECIO",
+    "keywordRequired": "Escribe una palabra.",
+    "channel": "Canal",
+    "cancel": "Cancelar",
+    "create": "Crear",
+    "createError": "No se pudo crear la palabra clave.",
+    "rulePill": "Regla"
+  },
+  "PhoneFrame": {
+    "today": "Hoy",
+    "message": "Mensaje",
+    "seen": "Visto"
   },
   "SupportLink": {
     "notifications": {

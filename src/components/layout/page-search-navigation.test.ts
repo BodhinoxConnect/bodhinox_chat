@@ -18,7 +18,7 @@ const SELLING = [
 ];
 const INSTAGRAM_OWN = [
   '/instagram/automations', '/instagram/comments', '/instagram/conversation-starters', '/instagram/default-reply',
-  '/instagram/quick-automations', '/instagram/ref-links', '/instagram/menu', '/instagram/insights',
+  '/instagram/ref-links', '/instagram/menu', '/instagram/insights',
 ];
 
 describe('navigation per channel set', () => {

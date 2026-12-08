@@ -49,6 +49,7 @@ describe('analytics redesign helpers', () => {
     expect(automationHref({ id: 'r', kind: 'rule', channel: 'instagram' })).toBe('/instagram/automations/r/edit');
     expect(automationHref({ id: 'r', kind: 'rule', channel: 'whatsapp' })).toBe('/whatsapp/automations/r/edit');
     expect(automationHref({ id: 's', kind: 'sequence', channel: 'instagram' })).toBe('/instagram/sequences/s');
+    expect(automationHref({ id: 's', kind: 'sequence', channel: 'whatsapp' })).toBe('/automation/sequences');
     expect(tabOf('/analytics')).toBe('overview');
     expect(tabOf('/analytics/team')).toBe('team');
     expect(tabOf('/analytics/unknown')).toBe('overview');

@@ -20,7 +20,8 @@ function Switch({
         "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3 pointer-coarse:after:content-['']",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[checked]:bg-primary data-[unchecked]:bg-muted",
+        // The off track stays visible on a dark card.
+        "data-[checked]:bg-primary data-[unchecked]:bg-muted dark:data-[unchecked]:bg-white/15",
         className,
       )}
       {...props}

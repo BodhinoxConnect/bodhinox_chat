@@ -143,7 +143,10 @@
     "groupInsights": "Insights",
     "breadcrumb": "Breadcrumb",
     "lists": "Lists",
-    "tags": "Tags"
+    "tags": "Tags",
+    "basic": "Basic",
+    "myAutomations": "My Automations",
+    "keywords": "Keywords"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -2839,7 +2842,7 @@
       "back": "Back to Automations"
     },
     "logs": {
-      "title": "Execution logs",
+      "title": "Runs",
       "loadError": "Failed to load logs",
       "emptyTitle": "No executions yet",
       "emptyDesc": "Trigger this automation to see runs here.",
@@ -2848,9 +2851,9 @@
       "stepPlural": "{count} steps",
       "noSteps": "No steps recorded.",
       "status": {
-        "success": "success",
-        "partial": "partial",
-        "failed": "failed"
+        "success": "Completed",
+        "partial": "Partly done",
+        "failed": "Failed"
       },
       "back": "Back",
       "backAria": "Back"
@@ -2864,7 +2867,7 @@
     },
     "builder": {
       "steps": {
-        "send_message": "Send Message",
+        "send_message": "Send message",
         "send_buttons": "Send Buttons",
         "send_list": "Send List",
         "send_template": "Send Template",
@@ -2872,42 +2875,49 @@
         "remove_tag": "Remove Tag",
         "assign_conversation": "Assign Conversation",
         "update_contact_field": "Update Contact Field",
-        "create_deal": "Create Deal",
+        "create_deal": "Create Lead",
         "wait": "Wait",
         "condition": "Condition (If/Else)",
         "send_webhook": "Send Webhook",
         "close_conversation": "Resolve conversation",
         "notify_team": "Notify Team",
         "start_flow": "Start a Flow",
-        "move_deal_stage": "Move Deal Stage"
+        "move_deal_stage": "Move Lead Stage"
+      },
+      "stepGroups": {
+        "message": "Send",
+        "contact": "Contact",
+        "conversation": "Conversation",
+        "leads": "Leads",
+        "logic": "Logic"
       },
       "triggers": {
         "new_message_received": {
-          "label": "New Message Received",
+          "label": "New message received",
           "hint": "Any incoming message"
         },
         "first_inbound_message": {
-          "label": "First Message from Contact",
+          "label": "First message from contact",
           "hint": "First time this contact ever messages you (works for manually-added contacts too)"
         },
         "keyword_match": {
-          "label": "Keyword Match",
+          "label": "Keyword match",
           "hint": "Message contains specific keyword(s)"
         },
         "interactive_reply": {
-          "label": "Button / List Reply",
+          "label": "Button / list reply",
           "hint": "Customer taps a button or list row whose id matches — chain menus across automations"
         },
         "new_contact_created": {
-          "label": "New Contact Created",
+          "label": "New contact created",
           "hint": "When a contact is auto-created from an incoming message"
         },
         "conversation_assigned": {
-          "label": "Conversation Assigned",
+          "label": "Conversation assigned",
           "hint": "When assigned to an agent"
         },
         "tag_added": {
-          "label": "Tag Added",
+          "label": "Tag added",
           "hint": "When a tag is added to a contact"
         },
         "time_based": {
@@ -2915,73 +2925,79 @@
           "hint": "On a recurring schedule"
         },
         "ad_click": {
-          "label": "Message from an Ad",
+          "label": "Click-to-WhatsApp ad",
           "hint": "Customer messages you from a click-to-WhatsApp ad"
         },
         "appointment_booked": {
-          "label": "Appointment Booked",
+          "label": "Appointment booked",
           "hint": "An appointment is confirmed (by staff, a flow or the customer's WhatsApp code)"
         },
         "appointment_cancelled": {
-          "label": "Appointment Cancelled",
+          "label": "Appointment cancelled",
           "hint": "A confirmed appointment is cancelled"
         },
         "appointment_rescheduled": {
-          "label": "Appointment Rescheduled",
+          "label": "Appointment rescheduled",
           "hint": "A confirmed appointment moves to a new time"
         },
         "appointment_completed": {
-          "label": "Appointment Completed",
+          "label": "Appointment completed",
           "hint": "Staff mark an appointment completed"
         },
         "appointment_no_show": {
-          "label": "Appointment No-show",
+          "label": "Appointment no-show",
           "hint": "Staff mark an appointment as a no-show"
         },
         "tag_removed": {
-          "label": "Tag Removed",
+          "label": "Tag removed",
           "hint": "When a tag is removed from a contact"
         },
         "field_changed": {
-          "label": "Field Changed",
+          "label": "Field changed",
           "hint": "When a contact field changes"
         },
         "order_created": {
-          "label": "Order Created",
+          "label": "Order created",
           "hint": "A new order is placed"
         },
         "order_paid": {
-          "label": "Order Paid",
+          "label": "Order paid",
           "hint": "An order is paid"
         },
         "order_shipped": {
-          "label": "Order Shipped",
+          "label": "Order shipped",
           "hint": "An order is dispatched"
         },
         "order_delivered": {
-          "label": "Order Delivered",
+          "label": "Order delivered",
           "hint": "An order is delivered"
         },
         "order_returned": {
-          "label": "Order Returned",
+          "label": "Order returned",
           "hint": "A returned order is received back"
         },
         "payment_received": {
-          "label": "Payment Received",
+          "label": "Payment received",
           "hint": "A customer payment is captured"
         },
         "form_submitted": {
-          "label": "Form Submitted",
+          "label": "Form submitted",
           "hint": "A customer submits a WhatsApp form"
         },
         "deal_stage_changed": {
-          "label": "Deal Stage Changed",
-          "hint": "A deal moves to another stage"
+          "label": "Lead stage changed",
+          "hint": "A lead moves to another stage"
         },
         "cart_abandoned": {
-          "label": "Cart Abandoned",
+          "label": "Cart abandoned",
           "hint": "A customer leaves a cart without ordering"
         }
+      },
+      "triggerGroups": {
+        "messages": "Messages",
+        "contacts": "Contacts & leads",
+        "schedule": "Schedule & bookings",
+        "orders": "Orders & payments"
       },
       "trigger": "Trigger",
       "triggerType": "Trigger type",
@@ -3046,6 +3062,9 @@
         "no": "No"
       },
       "addStep": "Add step",
+      "stepSearch": "Search steps…",
+      "stepNoResults": "No matching steps.",
+      "messageTile": "Send a message",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "kindCondition": "Condition",
@@ -3106,11 +3125,11 @@
         "notifyTextPlaceholder": "New lead from {name}",
         "notifyTextHint": "In-app notice, up to 200 characters. You can use {contact} and {automation}; message content is never included.",
         "bodyTemplateHint": "JSON. Placeholders are filled safely inside quoted strings, for example {example}.",
-        "dealStatusLabel": "Then mark the deal",
+        "dealStatusLabel": "Then mark the lead",
         "dealStatusOpen": "Keep it open",
         "dealStatusWon": "Won",
         "dealStatusLost": "Lost",
-        "moveDealHint": "Moves the contact's newest open deal in this pipeline. A rule started by this deal's own move never moves it again.",
+        "moveDealHint": "Moves the contact's newest open lead in this pipeline. A rule started by this lead's own move never moves it again.",
         "methodLabel": "Method",
         "mappingsLabel": "Keep values from the reply",
         "mappingPath": "Reply field (e.g. data.id)",
@@ -3144,6 +3163,20 @@
         "segmentNone": "Create a segment in Contacts first.",
         "oncePerContact": "Run once per contact",
         "oncePerContactHint": "Skip contacts this automation has already run for."
+      },
+      "quick": {
+        "when": "When",
+        "then": "Then ({count})",
+        "preview": "Preview",
+        "insights": "Insights",
+        "panel": "Preview or insights",
+        "runs": "Runs",
+        "lastRun": "Last run",
+        "runLog": "Run log",
+        "adClickInstagram": "Click-to-Instagram ad",
+        "adClickInstagramHint": "Customer messages you from an ad that opens Instagram Direct",
+        "whenColumn": "When this happens",
+        "performColumn": "Perform these actions"
       }
     },
     "channelSection": {
@@ -3177,12 +3210,6 @@
         "help": "Starts an active flow of this channel for the contact.",
         "none": "Choose a flow"
       }
-    },
-    "hub": {
-      "myAutomations": "My automations",
-      "basics": "Basics",
-      "sequences": "Sequences",
-      "templates": "Templates"
     },
     "eventTriggers": {
       "help": "Optional: leave a filter on Any to run for every event.",
@@ -3295,15 +3322,15 @@
       "triggerTagAdded": "Triggers on: a tag is added",
       "triggerOutsideHours": "Triggers on: a message outside working hours",
       "triggerEvents": {
-        "order_created": "Order Created",
-        "order_paid": "Order Paid",
-        "order_shipped": "Order Shipped",
-        "order_delivered": "Order Delivered",
-        "order_returned": "Order Returned",
-        "payment_received": "Payment Received",
-        "form_submitted": "Form Submitted",
-        "deal_stage_changed": "Deal Stage Changed",
-        "cart_abandoned": "Cart Abandoned",
+        "order_created": "Order created",
+        "order_paid": "Order paid",
+        "order_shipped": "Order shipped",
+        "order_delivered": "Order delivered",
+        "order_returned": "Order returned",
+        "payment_received": "Payment received",
+        "form_submitted": "Form submitted",
+        "deal_stage_changed": "Lead stage changed",
+        "cart_abandoned": "Cart abandoned",
         "appointment_booked": "Appointment booked",
         "appointment_cancelled": "Appointment cancelled",
         "appointment_rescheduled": "Appointment rescheduled",
@@ -3366,7 +3393,15 @@
         "moveDown": "Move down",
         "cantMove": "Only a step in a straight line can move. Change its links to reorder a branch.",
         "duplicateStep": "Duplicate step",
-        "stepDuplicated": "Step duplicated. Undo removes the copy."
+        "stepDuplicated": "Step duplicated. Undo removes the copy.",
+        "then": "Then",
+        "moreOptions": "More options",
+        "fewerOptions": "Fewer options",
+        "moreSteps": "More steps",
+        "quickMessage": "Message",
+        "quickQuestion": "Ask a question",
+        "quickWait": "Wait",
+        "quickCondition": "Condition"
       },
       "triggerTitle": "Trigger",
       "whenLabel": "When…",
@@ -3904,7 +3939,13 @@
         "phoneSubtitleWhatsapp": "Business chat",
         "phoneSubtitleInstagram": "Instagram Direct",
         "phoneNoMessages": "This template starts by waiting for the customer.",
-        "publicReply": "Public reply"
+        "publicReply": "Public reply",
+        "quickReplies": "Quick replies",
+        "pickDate": "Pick a date",
+        "otherDate": "Other date",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "calendarLabel": "Choose a day"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -4782,6 +4823,9 @@
       "needsPayments": "Connect a payment provider to add a buy button."
     },
     "folders": {
+      "railLabel": "Automation views",
+      "railCollapse": "Collapse folders",
+      "railExpand": "Expand folders",
       "all": "All automations",
       "new": "New folder",
       "rename": "Rename folder",
@@ -4812,7 +4856,7 @@
       "status": {
         "draft": "Draft",
         "live": "Live",
-        "stopped": "Stopped",
+        "stopped": "Paused",
         "archived": "Archived"
       },
       "noTrigger": "No trigger yet",
@@ -4823,7 +4867,7 @@
       "moreTriggers": "+{count} more",
       "deleteTitle": "Delete this automation?",
       "deleteTriggers": "These triggers stop with it:",
-      "deleteArchiveHint": "An automation that was ever live is archived instead, and you can restore it from the Archived state.",
+      "deleteArchiveHint": "An automation that was ever live goes to Trash instead, and you can restore it from there.",
       "confirmDelete": "Delete",
       "cancel": "Cancel",
       "ctrValue": "{value}%",
@@ -4833,7 +4877,7 @@
       "actions": "More actions",
       "restore": "Restore",
       "restored": "Restored. Open it to set it live again.",
-      "archivedDone": "Archived. You can restore it from the Archived state.",
+      "archivedDone": "Moved to Trash. You can restore it from there.",
       "deletePermanent": "This deletes the automation for good. It cannot be undone.",
       "triggerTypes": {
         "keyword": "Keyword",
@@ -4852,15 +4896,15 @@
         "contact_created": "New contact",
         "tag_added": "Tag added",
         "outside_hours": "Outside hours",
-        "order_created": "Order Created",
-        "order_paid": "Order Paid",
-        "order_shipped": "Order Shipped",
-        "order_delivered": "Order Delivered",
-        "order_returned": "Order Returned",
-        "payment_received": "Payment Received",
-        "form_submitted": "Form Submitted",
-        "deal_stage_changed": "Deal Stage Changed",
-        "cart_abandoned": "Cart Abandoned",
+        "order_created": "Order created",
+        "order_paid": "Order paid",
+        "order_shipped": "Order shipped",
+        "order_delivered": "Order delivered",
+        "order_returned": "Order returned",
+        "payment_received": "Payment received",
+        "form_submitted": "Form submitted",
+        "deal_stage_changed": "Lead stage changed",
+        "cart_abandoned": "Cart abandoned",
         "appointment_booked": "Appointment booked",
         "appointment_cancelled": "Appointment cancelled",
         "appointment_rescheduled": "Appointment rescheduled",
@@ -7346,7 +7390,8 @@
       "createDeals": "create leads",
       "sendMessages": "send messages",
       "manageForms": "manage WhatsApp forms",
-      "manageCatalogs": "manage catalogues"
+      "manageCatalogs": "manage catalogues",
+      "createKeywords": "create keywords"
     }
   },
   "Metadata": {
@@ -7917,7 +7962,8 @@
       },
       "kinds": {
         "quick": "Quick",
-        "flow": "Flow"
+        "flow": "Flow",
+        "guided": "Guided"
       },
       "levels": {
         "beginner": "Beginner",
@@ -8166,7 +8212,14 @@
       "searchPlaceholder": "Search Instagram templates",
       "steps": "{count, plural, =1 {# step} other {# steps}}",
       "notes": "{count, plural, =1 {# note} other {# notes}} on the canvas explain what to edit.",
-      "more": "More templates"
+      "more": "More templates",
+      "kindHints": {
+        "quick": "Quick: one reply with a few settings. Ready in a minute.",
+        "flow": "Flow: several steps on a canvas you can change.",
+        "guided": "Answer a few questions and it's ready, with a live preview."
+      },
+      "startGuided": "Start",
+      "guidedTag": "Guided"
     },
     "whatsapp5": {
       "templates": {
@@ -14048,6 +14101,25 @@
     "goalLabel": "Goal",
     "goalPlaceholder": "e.g. Greet customers who say hi, ask whether they want to track an order or talk to someone, and collect the order number.",
     "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
+    "ideasLabel": "Or start from an idea",
+    "ideas": {
+      "orders": {
+        "label": "Track orders",
+        "goal": "When a customer asks about their order, ask for the order number, share the latest status and offer to connect them with the team."
+      },
+      "leads": {
+        "label": "Capture leads",
+        "goal": "Greet new contacts, ask what they are looking for and their budget, save the answers to their contact and notify the sales team."
+      },
+      "booking": {
+        "label": "Book appointments",
+        "goal": "Help customers book an appointment: ask which service they want and their preferred day and time, then confirm the booking details."
+      },
+      "faq": {
+        "label": "Answer FAQs",
+        "goal": "Answer common questions about prices, delivery and returns with buttons, and hand over to a person when the question is not covered."
+      }
+    },
     "generate": "Generate draft",
     "generating": "Generating…",
     "cancel": "Cancel",
@@ -18921,7 +18993,11 @@
     "attentionWhatsapp": "A WhatsApp number needs attention. Messages may not be sent or received.",
     "attentionInstagram": "Your Instagram account needs reconnecting. Messages may not be sent or received.",
     "connect": "Connect",
-    "fix": "Fix it"
+    "fix": "Fix it",
+    "attentionShortWhatsapp": "WhatsApp needs attention",
+    "attentionShortInstagram": "Instagram needs attention",
+    "setupShortWhatsapp": "WhatsApp not connected",
+    "setupShortInstagram": "Instagram not connected"
   },
   "Instagram": {
     "accountPicker": {
@@ -19070,7 +19146,8 @@
           "emailPrompt": "Almost there! What email should we send updates to?",
           "emailError": "That doesn't look like an email. Try again, like name@example.com.",
           "followPrompt": "One last step: this link is for our followers. Follow us, then tap below.",
-          "followedButton": "I followed"
+          "followedButton": "I followed",
+          "followUp": "Still interested? Tap the link above to open it 👆"
         },
         "growFollowers": {
           "publicReply": "Check your DMs 🎁",
@@ -19290,7 +19367,22 @@
       "linkN": "Link {n}",
       "removeLink": "Remove link {n}",
       "addLink": "Add another link",
-      "beforeReward": "Before the reward"
+      "beforeReward": "Before the reward",
+      "editNote": "Saving makes a new draft with these answers. “{name}” stays as it is.",
+      "openEditor": "Open full editor",
+      "saveAsNew": "Save as new draft",
+      "savedAsNew": "Saved as a new draft. Turn it on from Automations when ready.",
+      "afterLink": "If they don’t open the link",
+      "followUp": "Send a follow-up",
+      "followUpHelp": "A reminder, only if they haven’t opened the link yet.",
+      "followUpText": "Follow-up message",
+      "followUpAfter": "Send it after",
+      "followUpHours": "{count, plural, one {# hour} other {# hours}}",
+      "followUpNote": "Instagram lets you message people up to 24 hours after their last message, so the longest wait is 23 hours.",
+      "storyWhen": "When someone replies to your story",
+      "storyAsk": "Ask for their email",
+      "storyThen": "Then thank them",
+      "postsChosen": "{count, plural, one {# post chosen} other {# posts chosen}}"
     },
     "live": {
       "title": "Live comments",
@@ -19721,7 +19813,6 @@
   },
   "AutomationList": {
     "description": "Flows, rules and sequences for WhatsApp and Instagram in one place.",
-    "kindFilterLabel": "Type of automation",
     "tabs": {
       "flow": "Flows",
       "rule": "Rules",
@@ -19736,7 +19827,6 @@
     "searchPlaceholder": "Search automations",
     "noMatches": "Nothing matches. Try another search or clear the filters.",
     "clearFilters": "Clear filters",
-    "typeColumn": "Type",
     "startsWhen": "Starts when",
     "liveColumn": "Live",
     "liveLabel": "{name} live",
@@ -19769,25 +19859,108 @@
     },
     "dialog": {
       "scratch": "Start from scratch",
-      "scratchHint": "Pick a type and channel, then build it your way.",
+      "scratchHint": "An empty flow, rule or sequence.",
       "scratchTitle": "Start from scratch",
-      "scratchDesc": "Name it, choose what kind of automation it is and where it runs.",
-      "backToTemplates": "Templates",
+      "scratchDesc": "Name it and choose where it runs.",
+      "backToTemplates": "Back",
       "name": "Name",
       "nameRequired": "Give it a name.",
-      "type": "Type",
       "channel": "Channel",
-      "hints": {
-        "flow": "A conversation with messages, questions and buttons.",
-        "rule": "When something happens, do something. No conversation needed.",
-        "sequence": "Messages spaced out over hours or days."
+      "blankRule": "Blank rule",
+      "blankSequence": "Blank sequence",
+      "newTitle": {
+        "rule": "New rule",
+        "sequence": "New sequence"
       },
-      "sequenceInstagramOnly": "Sequences run on Instagram.",
-      "createRule": "Create blank rule",
-      "createSequence": "Create sequence",
-      "templateKind": "{kind} · {channel}",
-      "flowTemplates": "Flow templates"
-    }
+      "create": "Create",
+      "aiBannerTitle": "Save time with AI",
+      "aiBannerHint": "Describe what you want and AI drafts the flow. It stays a draft until you set it live.",
+      "aiBannerAction": "Start with AI",
+      "startTitle": "How do you want to start?",
+      "describeIt": "Describe it",
+      "describeItHint": "AI drafts the flow for you.",
+      "guidedSetup": "Guided setup",
+      "guidedSetupHint": "Answer a few questions, then it is ready.",
+      "useTemplate": "Use a template",
+      "useTemplateHint": "Ready-made flows you can edit.",
+      "popular": "Popular",
+      "seeAll": "See all"
+    },
+    "clearKind": "Clear filter: {kind}",
+    "statusColumn": "Status",
+    "modifiedColumn": "Modified",
+    "when": {
+      "keyword": "Message contains",
+      "keywordNot": "Message doesn't contain",
+      "keywordNone": "Keyword not set yet",
+      "regex": "Message matches a pattern",
+      "templateReply": "Button reply to",
+      "firstInbound": "Someone messages for the first time",
+      "defaultReply": "Replies when nothing else does",
+      "outsideHours": "Someone messages after hours",
+      "contactCreated": "A new contact messages",
+      "tagAdded": "A tag is added",
+      "orderReceived": "A WhatsApp cart arrives",
+      "adClick": "Someone clicks an ad",
+      "igComment": "Someone comments on",
+      "igStoryReply": "Someone replies to your story",
+      "igStoryMention": "Someone mentions you in a story",
+      "igLiveComment": "Someone comments on your Live",
+      "igRef": "Someone opens ref link",
+      "igShareToStory": "Someone shares your post to a story",
+      "manual": "Started by hand",
+      "sequence": "Sequence of",
+      "withWords": "with",
+      "anyPost": "any post",
+      "nextPost": "your next post",
+      "posts": "{count, plural, one {# post} other {# posts}}",
+      "ads": "{count, plural, one {# ad} other {# ads}}",
+      "messages": "{count, plural, one {# message} other {# messages}}",
+      "more": "+{count}"
+    },
+    "gallery": {
+      "goalFilter": "Goal",
+      "anyGoal": "Any goal",
+      "goals": "Goals",
+      "useCases": "Use cases",
+      "triggerFilter": "Trigger",
+      "back": "Back"
+    },
+    "pages": {
+      "flow": {
+        "search": "Search automations",
+        "title": "My Automations",
+        "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger.",
+        "new": "New automation"
+      },
+      "rule": {
+        "search": "Search rules",
+        "title": "Rules",
+        "subtitle": "When something happens, do these actions.",
+        "new": "New rule"
+      },
+      "sequence": {
+        "search": "Search sequences",
+        "title": "Sequences",
+        "subtitle": "Messages sent over days to people who subscribe.",
+        "new": "New sequence"
+      }
+    },
+    "trash": "Trash",
+    "trashNote": "Deleted automations. Restore one from its menu.",
+    "leaveTrash": "Back to all",
+    "converted": "{name} copied to {channel} as a draft",
+    "convertToInstagram": "Copy to Instagram",
+    "convertToWhatsapp": "Copy to WhatsApp",
+    "trashEmpty": "Trash is empty",
+    "seqColumns": {
+      "messages": "Messages",
+      "subscribers": "Subscribers",
+      "openRate": "Open rate"
+    },
+    "viewLabel": "Layout",
+    "listView": "List view",
+    "gridView": "Grid view"
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -21630,6 +21803,33 @@
     "toDashboard": "Go to your dashboard",
     "switchFailed": "Could not open that workspace. Try again."
   },
+  "AutomationBasics": {
+    "title": "Basic",
+    "description": "Always-on replies for each of your channels.",
+    "on": "On",
+    "off": "Off",
+    "alwaysOn": "Always on",
+    "setUp": "Set up",
+    "edit": "Edit",
+    "loadFailed": "Couldn’t load your WhatsApp basics.",
+    "createFailed": "Couldn’t set it up. Try again.",
+    "whatsapp": {
+      "defaultReply": "Default reply",
+      "defaultReplyHint": "Answers any message that no other automation handles.",
+      "iceBreakers": "Ice breakers",
+      "iceBreakersHint": "Up to 4 questions people can tap when they start a chat. Set per number in Settings › WhatsApp.",
+      "optOut": "Opt-out",
+      "optOutHint": "Built in: people who send {words} stop getting marketing messages, and START opts them back in.",
+      "welcome": "Welcome message",
+      "welcomeHint": "Greets someone the first time they message you.",
+      "offHours": "Off-hours reply",
+      "offHoursHint": "Answers messages that arrive outside your working hours."
+    },
+    "iceBreakersSettings": "Open in Settings › WhatsApp",
+    "instagramHome": "Instagram home",
+    "instagramHomeHint": "Your last 7 days, top automations and posts, guided setups and next steps.",
+    "open": "Open"
+  },
   "AnnouncementBanner": {
     "label": "Announcement from Bodhinox",
     "learnMore": "Learn more",
@@ -21853,6 +22053,62 @@
       "too_large": "The files on this message add up to more than 25 MB.",
       "invalid": "Check the message and its attachments, then send it again."
     }
+  },
+  "AutomationKeywords": {
+    "railAll": "All keywords",
+    "clashes": "Clashes",
+    "title": "Keywords",
+    "subtitle": "Every word that starts an automation, on both channels.",
+    "new": "New keyword",
+    "search": "Search keywords",
+    "allChannels": "All",
+    "clashFilter": "{count, plural, one {# clash} other {# clashes}}",
+    "clash": "Also starts {count, plural, one {# other} other {# others}}",
+    "clashHint": "The same word also starts: {names}",
+    "noMatches": "No keywords match",
+    "emptyTitle": "No keywords yet",
+    "emptyBody": "Add a word, like PRICE, and choose what it sends.",
+    "loadError": "Couldn't load keywords.",
+    "columns": {
+      "keyword": "Keyword",
+      "match": "Match",
+      "where": "Where",
+      "starts": "Starts",
+      "status": "Status",
+      "open": "Open"
+    },
+    "match": {
+      "exact": "Is",
+      "contains": "Contains",
+      "word": "Contains whole word",
+      "starts_with": "Begins with",
+      "not_contains": "Doesn't contain",
+      "exclude": "Excluded"
+    },
+    "place": {
+      "dm": "Message",
+      "comment": "Post comment",
+      "story": "Story reply",
+      "live": "Live comment"
+    },
+    "startsFlow": "{name}",
+    "startsRule": "{name} (rule)",
+    "live": "Live",
+    "off": "Off",
+    "newTitle": "New keyword",
+    "newDesc": "We'll make an automation that starts when someone sends this word. Then add what it replies.",
+    "keywordPlaceholder": "PRICE",
+    "keywordRequired": "Type a word.",
+    "channel": "Channel",
+    "cancel": "Cancel",
+    "create": "Create",
+    "createError": "Couldn't create the keyword.",
+    "rulePill": "Rule"
+  },
+  "PhoneFrame": {
+    "today": "Today",
+    "message": "Message",
+    "seen": "Seen"
   },
   "SupportLink": {
     "notifications": {
