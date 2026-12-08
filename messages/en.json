@@ -21875,6 +21875,15 @@
     "byModel": "By model"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "Khaga's mood",
+      "hint": "Click for a surprise mood · right-click to close Support",
+      "happy": "Happy",
+      "angry": "Angry",
+      "funny": "Funny",
+      "lovely": "Lovely",
+      "shining": "Shining"
+    },
     "title": "Khaga Support",
     "open": "Khaga Support",
     "button": "Support",

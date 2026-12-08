@@ -12,6 +12,10 @@
 // team's status lines appear in the thread, and a solved ticket asks for a rating.
 // The panel polls while it is open (no realtime channel); the Support row's badge shows unseen replies.
 // A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
+// On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
+// Support row to the bottom-right corner, and the panel opens just above him. He arrives in a random
+// mood (happy, angry, funny, lovely or shining) and each click on him spins him into another one;
+// right-clicking him closes Support, and he flies back home to the row.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
 // masked screenshot (screenshot.ts) the member sees before saving. Notes are saved on the server as
@@ -20,7 +24,8 @@
 // element is (location.ts: breadcrumb, area, source files, route, page state), the error codes of the
 // last 5 minutes (support-errors.ts) and the member's kind and three short answers (note-report.tsx).
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
@@ -46,6 +51,9 @@ import {
 import { AnnotationCard, ElementChip, FileCard, Lightbox, useSupportFile } from "./support-cards";
 import { SupportComposer, type ComposerSend } from "./support-composer";
 import { ticketChip } from "./support-files";
+import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
+import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
+import { nextMood, useKhagaReactions } from "./khaga-reactions";
 
 // Everything Khaga Support draws carries this, so the picker never picks itself and screenshots leave it out.
 const OWN = "data-khaga-support";
@@ -175,21 +183,67 @@ export function KhagaSupport() {
 
   // Share the counts with the Support row.
   useEffect(() => { setSupport({ unread, drafts: notes.length }); }, [unread, notes.length]);
-  // Each time the panel opens it starts on Home, beside the sidebar's Support row on desktop.
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  // Khaga's mood (khaga-sun-3d.tsx): random each time he arrives, and on each click.
+  const [mood, setMood] = useState<KhagaMood>("happy");
+  // Each time the panel opens it starts on Home. On desktop it sits above Khaga in the bottom-right corner;
+  // fx/fy: how far the Support row is from him, the start (and end) of his flight (khaga-flight.ts).
+  const [anchor, setAnchor] = useState<{ right: number; bottom: number; fx: number; fy: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the row opens it */
     setView({ kind: "home" });
+    // He arrives in a surprise mood each time.
+    setMood((m) => nextMood(m));
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
-    const r = button?.getBoundingClientRect();
-    // Beside the sidebar (expanded or rail), level with the bottom of the row.
-    const edge = button?.closest("aside")?.getBoundingClientRect().right ?? r?.right ?? 0;
-    setAnchor(r && r.width > 0 && window.innerWidth >= 1024
-      ? { left: Math.round(edge + 12), bottom: Math.max(12, Math.round(window.innerHeight - r.bottom)) }
-      : null);
+    setAnchor(orbAnchor(button?.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
+  // Khaga flies out of the Support row each time the panel opens ("in") and back home ("out", then gone)
+  // when it closes. With reduced motion he simply appears and goes.
+  const [robot, setRobot] = useState<"in" | "out" | null>(null);
+  // While he lands, the panel's rows come in one after another (studio.css .khaga-panel-intro).
+  const [intro, setIntro] = useState(false);
+  const [robotFor, setRobotFor] = useState(open);
+  if (robotFor !== open) {
+    setRobotFor(open);
+    setRobot(open ? "in" : robot && !prefersReducedMotion() ? "out" : null);
+    setIntro(open);
+  }
+  useEffect(() => {
+    if (!intro) return;
+    const id = window.setTimeout(() => setIntro(false), 1400);
+    return () => window.clearTimeout(id);
+  }, [intro]);
+  const orbRef = useRef<HTMLButtonElement>(null);
+  // In his corner he follows the pointer: looks, leans, tilts, spins up and hops (khaga-reactions.ts).
+  useKhagaReactions(orbRef, robot === "in" && anchor !== null);
+  const fx = anchor?.fx;
+  const fy = anchor?.fy;
+  useLayoutEffect(() => {
+    const el = orbRef.current;
+    if (!el || fx === undefined || fy === undefined || robot === null) return;
+    if (robot === "in") {
+      const flight = flyIn(el, { fx, fy });
+      return () => flight?.cancel();
+    }
+    // Home to the Support row; gone when he gets there.
+    const flight = flyHome(el, { fx, fy });
+    const done = () => setRobot((r) => (r === "out" ? null : r));
+    if (flight) flight.onfinish = done;
+    const backup = window.setTimeout(done, flight ? 1200 : 0);
+    return () => { window.clearTimeout(backup); if (flight) { flight.onfinish = null; flight.cancel(); } };
+  }, [robot, fx, fy]);
+  // Desktop only: on a phone the panel fills the screen.
+  const showRobot = robot !== null && anchor !== null;
+  // A click on him: a spin and a pop into another random mood (rotate and scale properties, so his
+  // float carries on underneath).
+  const shuffleMood = () => {
+    setMood((m) => nextMood(m));
+    if (!prefersReducedMotion())
+      orbRef.current?.querySelector("svg")?.animate(
+        [{ rotate: "0deg", scale: "1" }, { rotate: "200deg", scale: "1.22" }, { rotate: "360deg", scale: "1" }],
+        { duration: 560, easing: "cubic-bezier(0.3, 1.3, 0.5, 1)" });
+  };
   // A notification asked for one conversation: after the open effect above put the panel on Home.
   useEffect(() => {
     if (!open || !thread) return;
@@ -227,16 +281,16 @@ export function KhagaSupport() {
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
-          style={anchor ? { left: anchor.left, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
+          style={anchor ? { right: anchor.right, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            // Full screen on phones; on desktop a compact card beside the sidebar's Support row (left and
-            // bottom come from the row).
-            "inset-0 lg:inset-auto lg:bottom-4 lg:left-4 lg:max-h-[min(520px,calc(100dvh-32px))] lg:w-[360px] lg:origin-bottom-left lg:rounded-[22px]",
-            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-left-2 motion-reduce:animate-none",
+            // Full screen on phones; on desktop a compact card just above Khaga in the bottom-right corner,
+            // popping out of him once he lands (studio.css .khaga-panel-pop).
+            "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(520px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
+            "khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none", intro && "khaga-panel-intro",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
@@ -284,6 +338,33 @@ export function KhagaSupport() {
             </nav>
           )}
         </div>
+      )}
+
+      {showRobot && createPortal(
+        // Khaga, the small 3D orb (khaga-sun-3d.tsx): he flies from the Support row to the bottom-right
+        // corner (khaga-flight.ts), floats and blinks there with his eyes on the pointer, and flies back home
+        // when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
+        <button
+          ref={orbRef}
+          type="button"
+          {...{ [OWN]: "" }}
+          data-testid="khaga-robot"
+          data-state={robot}
+          onClick={shuffleMood}
+          onContextMenu={(e) => { e.preventDefault(); close(); }}
+          aria-label={`${t("mood.label")}: ${t(`mood.${mood}`)}`}
+          title={t("mood.hint")}
+          tabIndex={robot === "in" ? 0 : -1}
+          style={{ right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size }}
+          className={cn("khaga-orb-fly khaga-orb-dock fixed z-50 hidden rounded-full select-none lg:block", FOCUS)}
+        >
+          <span aria-hidden="true" className="khaga-orb pointer-events-none relative block size-full">
+            <span className="khaga-orb-glow" />
+            <span className="khaga-orb-shadow" />
+            <KhagaSun3D mood={mood} className="relative size-full" />
+          </span>
+        </button>,
+        document.body,
       )}
 
       {annotating && (

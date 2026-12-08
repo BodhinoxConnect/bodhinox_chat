@@ -242,3 +242,40 @@ describe('buildWizardFlow', () => {
     expect(draft.name).toBe('Auto-DM links from comments');
   });
 });
+
+describe('the link setup follow-up', () => {
+  it('leaves the graph exactly as before while it is off', () => {
+    const off = buildWizardFlow(parseWizardInput(commentLinksFull), NOW);
+    const explicitOff = buildWizardFlow(parseWizardInput({ ...commentLinksFull, ask_follow_up: false, follow_up_text: 'ignored' }), NOW);
+    expect(explicitOff.nodes).toEqual(off.nodes);
+    expect(off.nodes.find((n) => n.node_key === 'link')!.config).not.toHaveProperty('track_clicks');
+  });
+
+  it('tracks the link, waits, and sends the reminder only when no link on the card was opened', () => {
+    const draft = buildWizardFlow(parseWizardInput({ ...commentLinksFull, ask_follow_up: true, follow_up_text: 'Still keen?', follow_up_hours: 6 }), NOW);
+    expect(draft.nodes.map((n) => n.node_key)).toEqual(
+      ['start', 'opening', 'ask_email', 'save_email', 'check_follow', 'ask_follow', 'link', 'wait', 'clicked', 'reminder', 'end']);
+    const byKey = Object.fromEntries(draft.nodes.map((n) => [n.node_key, n]));
+    expect(byKey.link.config).toMatchObject({ track_clicks: true, next_node_key: 'wait' });
+    expect(byKey.wait).toMatchObject({ node_type: 'smart_delay', config: { mode: 'duration', amount: 6, unit: 'hours', next_node_key: 'clicked' } });
+    expect(byKey.clicked).toMatchObject({
+      node_type: 'condition', config: { subject: 'link_click', subject_key: 'link', value: 'true', true_next: 'end', false_next: 'reminder' },
+    });
+    expect(byKey.reminder).toMatchObject({ node_type: 'send_message', config: { text: 'Still keen?', next_node_key: 'end' } });
+    expect(publishErrors(draft)).toEqual([]);
+  });
+
+  it('fills the reminder text and the 22-hour wait from the defaults', () => {
+    expect(parseWizardInput({ ...commentLinks, ask_follow_up: true })).toMatchObject({ follow_up: { text: expect.any(String), hours: 22 } });
+    expect(parseWizardInput({ ...commentLinks, follow_up_text: 'ignored' })).toMatchObject({ follow_up: null });
+  });
+
+  it('keeps the wait inside the 24-hour window and refuses it on the other wizards', () => {
+    for (const hours of [0, 24, 1.5, '6']) {
+      expect(refused({ ...commentLinks, ask_follow_up: true, follow_up_hours: hours })).toEqual({ field: 'follow_up_hours', problem: 'invalid' });
+    }
+    expect(refused({ ...commentLinks, ask_follow_up: true, follow_up_text: 'x'.repeat(1001) })).toEqual({ field: 'follow_up_text', problem: 'text' });
+    expect(refused({ ...commentLinks, ask_follow_up: 'yes' })).toEqual({ field: 'ask_follow_up', problem: 'invalid' });
+    expect(refused({ ...growFollowers, ask_follow_up: true })).toEqual({ field: 'ask_follow_up', problem: 'invalid' });
+  });
+});
