@@ -1,28 +1,33 @@
-// Khaga Support, member side (plan §7, §12.5): the Support row below Settings opens the panel; a page
-// note pinned on the contacts table names no customer content and is saved as the member's private
-// draft; the member asks, Khaga answers (the e2e AI stub), and "Talk to a person" asks for a topic.
+// Khaga Support, member side (plan §7, §12.5): the Support row below Settings opens the panel; the
+// annotate bar can be dragged, stays inside the window and keeps its place; a Bug note pinned on the
+// contacts table (three fields; Feature and Question ask one) names no customer content and is saved as
+// the member's private draft; Send, Send turns it into a ticket with no typing and no Khaga answer first.
 // The support app's side (ticket queued, a staff reply, solved) is written straight into the isolated
 // test database the way the link's definers do (PR C3), and the member sees the ticket chip, the status
-// lines, the reply and the rating card. Files are refused in the browser before any upload. A
-// notification's ?support=<id> link opens the panel on that conversation.
+// lines, the reply and the rating card. A notification's ?support=<id> link opens the panel on that
+// conversation. A second test: a Question note goes to Khaga first and one tap hands it off; a plain
+// chat does not take saved notes, refuses a file in the browser, and offers the four topics at once.
 import { expect, test } from '@playwright/test';
 import { login, settled } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 
 let member: Workspace;
+let asker: Workspace;
 const run = Date.now().toString(36);
 const question = `How do I import contacts from a CSV file? ${run}`;
 const reply = `Open Contacts, then Import (${run}).`;
 
 test.beforeAll(async () => {
   member = await seedWorkspace('khaga-support');
+  asker = await seedWorkspace('khaga-support-q');
 });
 
 test.afterAll(async () => {
-  if (member) await removeWorkspaces([member.accountId], [member.owner.id]);
+  const seeded = [member, asker].filter(Boolean);
+  if (seeded.length) await removeWorkspaces(seeded.map((w) => w.accountId), seeded.map((w) => w.owner.id));
 });
 
-test('a member pins a note, asks Khaga Support, hands off, and follows the ticket to a rating', async ({ page }) => {
+test('a member pins a bug note, sends it as a ticket in two taps, and follows the ticket to a rating', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, member.owner);
@@ -42,10 +47,42 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   await expect(robot).toHaveAttribute('aria-label', /^Khaga's mood: (Happy|Angry|Funny|Lovely|Shining)$/);
   await expect(panel.getByTestId('khaga-robot')).toHaveCount(0);
 
-  // Annotate: pin a note on the contacts table body (a redacted region). Khaga flies home as the panel closes.
+  // Annotate: the bar is there and can be dragged; it stays inside the window and keeps its place.
+  // Khaga flies home as the panel closes.
   await panel.getByTestId('khaga-annotate').click();
   await expect(panel).toHaveCount(0);
   await expect(robot).toHaveCount(0);
+  const bar = page.getByTestId('khaga-annotate-bar');
+  await expect(bar).toBeVisible();
+  const start = (await bar.boundingBox())!;
+  const handle = (await bar.getByText('Click anything to add a note').boundingBox())!;
+  const hx = handle.x + handle.width / 2;
+  const hy = handle.y + handle.height / 2;
+  await page.mouse.move(hx, hy);
+  await page.mouse.down();
+  await page.mouse.move(hx + 100, hy + 150, { steps: 8 });
+  await page.mouse.up();
+  const moved = (await bar.boundingBox())!;
+  expect(Math.round(moved.x - start.x)).toBe(100);
+  expect(Math.round(moved.y - start.y)).toBe(150);
+  // Far past the bottom-right corner: it stops 8 px inside the window.
+  const grab = (await bar.getByText('Click anything to add a note').boundingBox())!;
+  await page.mouse.move(grab.x + 4, grab.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(1439, 899, { steps: 8 });
+  await page.mouse.up();
+  const cornered = (await bar.boundingBox())!;
+  expect(Math.round(cornered.x + cornered.width)).toBe(1440 - 8);
+  expect(Math.round(cornered.y + cornered.height)).toBe(900 - 8);
+  // Leave annotate and come back: it is where it was left.
+  await bar.getByRole('button', { name: 'Done' }).click();
+  await expect(bar).toHaveCount(0);
+  await panel.getByTestId('khaga-annotate').click();
+  await expect(bar).toBeVisible();
+  const back = (await bar.boundingBox())!;
+  expect([Math.round(back.x), Math.round(back.y)]).toEqual([Math.round(cornered.x), Math.round(cornered.y)]);
+
+  // Pin a note on the contacts table body (a redacted region).
   const body = page.locator('tbody[data-support-redact]').first();
   await expect(body).toBeVisible();
   const box = (await body.boundingBox())!;
@@ -53,22 +90,35 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   await page.mouse.click(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
   const card = page.getByTestId('khaga-note-card');
   await expect(card).toBeVisible();
+  await expect(bar).toContainText('Write your note');
   // The screenshot is taken and shown before saving (or the note goes without one).
   await expect(card.getByTestId('khaga-shot-preview')).not.toContainText('Taking a screenshot', { timeout: 20_000 });
   // The note says where it is: the marked area's breadcrumb, never the rows' text.
   await expect(card.getByTestId('khaga-note-crumbs')).toHaveText('Contacts › People › Contacts table');
+  // Feature and Question ask one thing; Bug asks three.
+  await card.getByRole('radio', { name: 'Feature' }).click();
+  await expect(card.getByLabel('What would you like to see?')).toBeVisible();
+  await expect(card.getByTestId('khaga-note-report')).toHaveCount(0);
+  await card.getByRole('radio', { name: 'Question' }).click();
+  await expect(card.getByLabel("What's your question?")).toBeVisible();
+  await expect(card.getByTestId('khaga-note-report')).toHaveCount(0);
   await card.getByRole('radio', { name: 'Bug' }).click();
+  await expect(card.getByLabel("What's wrong?")).toBeVisible();
+  await expect(card.getByLabel('What did you expect?')).toBeVisible();
+  await expect(card.getByLabel('What happened instead?')).toBeVisible();
+  await expect(card.getByLabel('What were you doing?')).toHaveCount(0);
   await card.getByLabel('What did you expect?').fill('My contacts in the table');
-  await card.getByLabel('Note').fill(`The table is empty ${run}`);
+  await card.getByLabel("What's wrong?").fill(`The table is empty ${run}`);
   await card.getByRole('button', { name: 'Save note' }).click();
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(panel.getByTestId('khaga-notes').locator('li')).toHaveCount(1, { timeout: 20_000 });
-  await expect(panel.getByTestId('khaga-notes').getByLabel('Saving')).toHaveCount(0, { timeout: 30_000 });
 
+  // The bar counts the note and offers Send once it is saved.
+  await expect(bar).toContainText('1 note');
+  const sendNotes = bar.getByTestId('khaga-annotate-send');
+  await expect(sendNotes).toBeEnabled({ timeout: 30_000 });
   const drafts = await withDb(async (db) => (await db.query<{
     element: { tag: string; role: string | null; label: string | null }; path: string;
-    details: { location?: { area: string; crumbs: string[]; files: string[]; route: string }; report?: { kind: string; expected: string | null }; page?: { device: string } };
+    details: { location?: { area: string; crumbs: string[]; files: string[]; route: string }; report?: { kind: string; did: string | null; expected: string | null }; page?: { device: string } };
   }>('SELECT element, path, details FROM support_drafts WHERE account_id = $1', [member.accountId])).rows);
   expect(drafts).toHaveLength(1);
   expect(drafts[0].path).toBe('/contacts');
@@ -76,34 +126,30 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   expect(drafts[0].details.location).toMatchObject({ area: 'contacts.table', route: '/contacts' });
   expect(drafts[0].details.location!.crumbs.slice(0, 4)).toEqual(['Bodhinox Connect', 'Contacts', 'People', 'Contacts table']);
   expect(drafts[0].details.location!.files[0]).toBe('src/app/(dashboard)/contacts/page.tsx');
-  expect(drafts[0].details.report).toMatchObject({ kind: 'bug', expected: 'My contacts in the table' });
+  expect(drafts[0].details.report).toMatchObject({ kind: 'bug', did: null, expected: 'My contacts in the table' });
   expect(drafts[0].details.page?.device).toBe('desktop');
 
-  // Ask: the saved note goes with the first message; Khaga answers.
-  await panel.getByTestId('khaga-ask').click();
-  const composer = panel.getByTestId('khaga-composer');
-  await expect(composer.getByRole('checkbox')).toBeChecked();
-  // A file outside the allowlist is refused before any upload.
-  await composer.locator('input[type=file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
-  await expect(page.getByText("logo.svg: this type of file can't be attached.")).toBeVisible();
-  await expect(composer.getByTestId('khaga-file-chip')).toHaveCount(0);
-  await panel.getByLabel('Message').fill(question);
-  await panel.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(panel.getByTestId('khaga-message-member')).toContainText(question);
+  // Send, then Send in the box: straight to the team, nothing typed.
+  await sendNotes.click();
+  const sendBox = bar.getByTestId('khaga-note-send');
+  await expect(sendBox).toContainText('Send 1 note');
+  await expect(sendBox).toContainText('Goes straight to the Bodhinox team as a ticket.');
+  await sendBox.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(bar).toHaveCount(0, { timeout: 30_000 });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId('khaga-message-member')).toContainText(`The table is empty ${run}`);
   await expect(panel.getByTestId('support-annotation-card')).toContainText(/<[a-z0-9-]+\/>/);
   await expect(panel.getByTestId('support-annotation-crumbs')).toHaveText('Contacts › People › Contacts table');
   await expect(panel.getByTestId('support-annotation-kind')).toHaveText('Bug');
-  await expect(panel.getByTestId('khaga-message-khaga').first()).toBeVisible({ timeout: 30_000 });
-  await expect(panel.getByTestId('khaga-notes')).toHaveCount(0);
-
-  // Talk to a person, with a topic.
-  await panel.getByTestId('khaga-handoff').click();
-  await panel.getByTestId('khaga-topic').getByRole('button', { name: 'Billing' }).click();
-  await expect(panel.getByTestId('khaga-topic')).toHaveCount(0, { timeout: 20_000 });
+  await expect(panel.getByTestId('khaga-message-khaga')).toHaveText(/I have passed this to the Bodhinox team/);
+  await expect(panel).not.toContainText('I could not find');
+  await expect(panel.getByTestId('khaga-topic')).toHaveCount(0);
   await expect(panel.getByTestId('khaga-handoff')).toHaveCount(0);
-  const conversation = await withDb(async (db) => (await db.query<{ id: string; topic: string }>(
-    'SELECT id, topic FROM support_conversations WHERE account_id = $1', [member.accountId])).rows[0]);
-  expect(conversation.topic).toBe('billing');
+  await expect(panel.getByTestId('khaga-ticket-creating')).toHaveText('Creating your ticket…');
+  const conversation = await withDb(async (db) => (await db.query<{ id: string; topic: string; status: string; handed_off: boolean }>(
+    'SELECT id, topic, status, handed_off_at IS NOT NULL AS handed_off FROM support_conversations WHERE account_id = $1', [member.accountId])).rows[0]);
+  expect(conversation).toMatchObject({ topic: 'broken', status: 'open', handed_off: true });
+  expect(await withDb(async (db) => (await db.query('SELECT 1 FROM support_drafts WHERE account_id = $1', [member.accountId])).rowCount)).toBe(0);
 
   // The support app queues, assigns, replies and solves (as the link's definers would).
   await withDb(async (db) => {
@@ -145,4 +191,75 @@ test('a member pins a note, asks Khaga Support, hands off, and follows the ticke
   await expect(panel).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByTestId('khaga-message-staff')).toContainText(reply);
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('a question note goes to Khaga first; a plain chat offers the four topics at once', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, asker.owner);
+  await page.goto('/contacts');
+  await settled(page);
+  const panel = page.getByTestId('khaga-panel');
+  const bar = page.getByTestId('khaga-annotate-bar');
+  const body = page.locator('tbody[data-support-redact]').first();
+  const card = page.getByTestId('khaga-note-card');
+  const pin = async (kind: 'Bug' | 'Question', label: string, text: string) => {
+    await expect(body).toBeVisible();
+    const box = (await body.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
+    await page.mouse.click(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('khaga-shot-preview')).not.toContainText('Taking a screenshot', { timeout: 20_000 });
+    await card.getByRole('radio', { name: kind }).click();
+    await card.getByLabel(label).fill(text);
+    await card.getByRole('button', { name: 'Save note' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(bar.getByTestId('khaga-annotate-send')).toBeEnabled({ timeout: 30_000 });
+  };
+  const topicOf = (subject: string) => withDb(async (db) => (await db.query<{ topic: string | null }>(
+    'SELECT topic FROM support_conversations WHERE account_id = $1 AND subject = $2', [asker.accountId, subject])).rows[0]?.topic);
+
+  // A question note: Send, Send; Khaga answers first, and one tap hands it to a person.
+  await page.getByTestId('khaga-launcher').click();
+  await panel.getByTestId('khaga-annotate').click();
+  await pin('Question', "What's your question?", question);
+  await bar.getByTestId('khaga-annotate-send').click();
+  await expect(bar.getByTestId('khaga-note-send')).toContainText('Khaga Support answers first. A person is one tap away.');
+  await bar.getByTestId('khaga-note-send').getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByTestId('khaga-message-member')).toContainText(question);
+  await expect(panel.getByTestId('khaga-message-khaga').first()).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByTestId('khaga-topic')).toHaveCount(0);
+  await panel.getByTestId('khaga-handoff').click();
+  await expect(panel.getByTestId('khaga-handoff')).toHaveCount(0, { timeout: 20_000 });
+  expect(await topicOf(question)).toBe('question');
+
+  // A saved note stays out of a plain chat unless the member ticks it.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await page.getByTestId('khaga-launcher').click();
+  await panel.getByTestId('khaga-annotate').click();
+  await pin('Bug', "What's wrong?", `Kept for later ${run}`);
+  await bar.getByRole('button', { name: 'Done' }).click();
+  await expect(panel).toBeVisible();
+  await panel.getByTestId('khaga-ask').click();
+  const composer = panel.getByTestId('khaga-composer');
+  await expect(composer.getByRole('checkbox')).not.toBeChecked();
+  // A file outside the allowlist is refused before any upload.
+  await composer.locator('input[type=file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+  await expect(page.getByText("logo.svg: this type of file can't be attached.")).toBeVisible();
+  await expect(composer.getByTestId('khaga-file-chip')).toHaveCount(0);
+  const chat = `Can I change my plan? ${run}`;
+  await panel.getByLabel('Message').fill(chat);
+  await panel.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(panel.getByTestId('khaga-message-member')).toContainText(chat);
+  await expect(panel.getByTestId('khaga-message-khaga').first()).toBeVisible({ timeout: 30_000 });
+  // The four topics show at once; one tap hands the chat off with that topic.
+  const topics = panel.getByTestId('khaga-topic');
+  await expect(topics).toContainText('Talk to a person about');
+  await expect(topics.getByRole('button')).toHaveCount(4);
+  await topics.getByRole('button', { name: 'Billing' }).click();
+  await expect(topics).toHaveCount(0, { timeout: 20_000 });
+  expect(await topicOf(chat)).toBe('billing');
+  expect(await withDb(async (db) => (await db.query('SELECT 1 FROM support_drafts WHERE account_id = $1', [asker.accountId])).rowCount)).toBe(1);
 });

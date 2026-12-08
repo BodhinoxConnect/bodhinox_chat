@@ -6,7 +6,9 @@
 // (an operator's Retry is audited). Inbound: the SOP app's events apply once (the receipt commits with
 // the change, a refused event keeps no receipt), add system lines and one notification for the requester
 // only with no message text, and never reach another workspace's thread. files/url and changes answer per
-// contract without crossing workspaces. Tenant roles cannot run the link or console functions.
+// contract without crossing workspaces. Tenant roles cannot run the link or console functions. A first
+// message with handoff (page notes sent as a ticket) writes one ticket.created with the note and its
+// screenshot and no Khaga answer; a refused one writes no event and no job.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -357,5 +359,44 @@ describe.skipIf(!databases)('support link on PostgreSQL', { timeout: 120_000 }, 
     expect(note.errors).toEqual([{ type: 'network', at: '2026-12-07T10:00:00.000Z', method: 'POST', route: '/api/contacts/import', status: 500 }]);
     expect(note.report).toEqual({ kind: 'bug', did: 'Importing a file', expected: 'New contacts', happened: null });
     expect(JSON.stringify(last.payload)).not.toContain('98765');
+  });
+
+  it('a first message with handoff writes one ticket.created with the note and its screenshot; a refused one writes nothing', async () => {
+    const user = a.users.admin.userId;
+    const shot = randomUUID();
+    await pool().query(`INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,width,height,sha256,object_key)
+      VALUES($1,$2,$3,'screenshot','screenshot.webp','image/webp',2048,800,450,$4,$5)`,
+    [shot, a.accountId, user, 'b'.repeat(64), `account-${a.accountId}/support/drafts/${user}/${shot}`]);
+    const draft = (await pool().query<{ id: string }>(`INSERT INTO support_drafts(account_id,user_id,path,selector,element,note,screenshot_id,details)
+      VALUES($1,$2,'/contacts','main > table','{"tag":"table"}','Add a CSV column',$3,$4) RETURNING id::text`,
+    [a.accountId, user, shot, JSON.stringify({ report: { kind: 'idea', did: null, expected: null, happened: null } })])).rows[0].id;
+    const events = () => pool().query<{ n: number }>('SELECT count(*)::int AS n FROM support_link_outbox WHERE account_id=$1', [a.accountId])
+      .then((r) => r.rows[0].n);
+    const jobs = () => pool().query<{ n: number }>("SELECT count(*)::int AS n FROM jobs WHERE type='support.link_deliver'").then((r) => r.rows[0].n);
+    const [eventsBefore, jobsBefore] = [await events(), await jobs()];
+
+    // Another workspace's note in the same send: the whole start rolls back, with no event and no job.
+    const foreign = (await pool().query<{ id: string }>(`INSERT INTO support_drafts(account_id,user_id,path,selector,element,note)
+      VALUES($1,$2,'/inbox','main','{"tag":"main"}','x') RETURNING id::text`, [b.accountId, b.users.admin.userId])).rows[0].id;
+    const refused = await member(a, 'admin', 'POST', '/api/support/conversations',
+      { message: 'Add a CSV column', draftIds: [draft, foreign], handoff: { topic: 'idea' } });
+    expect(refused.status).toBe(400);
+    expect([await events(), await jobs()]).toEqual([eventsBefore, jobsBefore]);
+
+    const started = await member(a, 'admin', 'POST', '/api/support/conversations',
+      { message: 'Add a CSV column', draftIds: [draft], clientRef: randomUUID(), handoff: { topic: 'idea', page: { path: '/contacts?q=asha#x', viewport: '1440x900' } } });
+    expect(started.status).toBe(201);
+    const rows = await outbox(String(started.json.id));
+    expect(rows.map((r) => r.kind)).toEqual(['ticket.created']);
+    expect(await jobOf(rows[0].id)).toMatchObject({ status: 'pending' });
+    const data = rows[0].payload.data as { ticket: Record<string, unknown>; context: Record<string, unknown>;
+      messages: { kind: string; annotations: { report?: { kind: string } }[]; attachments: Record<string, unknown>[] }[] };
+    expect(data.ticket).toMatchObject({ topic: 'idea' });
+    expect(data.context).toMatchObject({ path: '/contacts', viewport: '1440x900' });
+    // The member's message and the hand-off notice, with no Khaga answer between them.
+    expect(data.messages.map((m) => m.kind)).toEqual(['customer', 'khaga']);
+    expect(data.messages[0].annotations[0].report?.kind).toBe('idea');
+    expect(data.messages[0].attachments).toEqual([{ id: shot, kind: 'screenshot', name: 'screenshot.webp', mime: 'image/webp', size: 2048, width: 800, height: 450 }]);
+    await pool().query('DELETE FROM support_drafts WHERE id=$1', [foreign]);
   });
 });
