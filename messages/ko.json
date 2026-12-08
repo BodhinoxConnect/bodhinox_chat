@@ -18842,7 +18842,9 @@
         "status": "상태",
         "assignee": "담당자",
         "age": "열린 시각",
-        "open": "Support에서 열기"
+        "open": "Support에서 열기",
+        "retest": "재테스트",
+        "testCase": "테스트 케이스"
       },
       "status": {
         "new": "새 티켓",
@@ -18881,6 +18883,44 @@
           "not_failed": "해당 이벤트는 이미 대기 중이거나 전송되었습니다.",
           "failed": "이벤트를 다시 시도하지 못했습니다."
         }
+      },
+      "statusFilter": "상태로 필터",
+      "allStatuses": "모든 상태",
+      "waitingForRetest": "재테스트 대기",
+      "noMatch": "이 필터와 일치하는 티켓이 없습니다",
+      "retest": {
+        "assigned": "재테스트 대기",
+        "failed": "재테스트 실패",
+        "passed": "재테스트 통과"
+      },
+      "team": {
+        "title": "지원 팀",
+        "hint": "Bodhinox Support 앱의 실시간 정보입니다. 역할과 배정은 그곳에서 변경하세요.",
+        "unavailable": "지원 팀을 불러올 수 없습니다: Bodhinox Support 앱에 연결할 수 없습니다.",
+        "empty": "아직 지원 팀 구성원이 없습니다.",
+        "columns": {
+          "name": "이름",
+          "hubRole": "Quality Hub 역할",
+          "supportRole": "지원 역할",
+          "mfa": "2단계 인증",
+          "open": "열림",
+          "retest": "재테스트할 항목",
+          "solvedWeek": "이번 주 해결"
+        },
+        "hubRole": {
+          "tester": "테스터",
+          "admin": "관리자"
+        },
+        "supportRole": {
+          "agent": "상담원",
+          "lead": "리드",
+          "admin": "관리자"
+        },
+        "tester": "테스터",
+        "mfaOn": "사용",
+        "mfaOff": "설정 안 됨",
+        "inactive": "비활성",
+        "away": "자리 비움"
       }
     }
   },

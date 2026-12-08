@@ -18842,7 +18842,9 @@
         "status": "Status",
         "assignee": "Assignee",
         "age": "Opened",
-        "open": "Open in Support"
+        "open": "Open in Support",
+        "retest": "Retest",
+        "testCase": "Test case"
       },
       "status": {
         "new": "New",
@@ -18881,6 +18883,44 @@
           "not_failed": "That event is already queued or sent.",
           "failed": "Could not retry the event."
         }
+      },
+      "statusFilter": "Filter by status",
+      "allStatuses": "All statuses",
+      "waitingForRetest": "Waiting for retest",
+      "noMatch": "No tickets match this filter",
+      "retest": {
+        "assigned": "Waiting for retest",
+        "failed": "Retest failed",
+        "passed": "Retest passed"
+      },
+      "team": {
+        "title": "Support team",
+        "hint": "Live from the Bodhinox Support app. Change roles and assignments there.",
+        "unavailable": "Support team unavailable: the Bodhinox Support app could not be reached.",
+        "empty": "No support team members yet.",
+        "columns": {
+          "name": "Name",
+          "hubRole": "Quality Hub role",
+          "supportRole": "Support role",
+          "mfa": "Two-step",
+          "open": "Open",
+          "retest": "To retest",
+          "solvedWeek": "Solved this week"
+        },
+        "hubRole": {
+          "tester": "Tester",
+          "admin": "Admin"
+        },
+        "supportRole": {
+          "agent": "Agent",
+          "lead": "Lead",
+          "admin": "Admin"
+        },
+        "tester": "tester",
+        "mfaOn": "On",
+        "mfaOff": "Not set up",
+        "inactive": "inactive",
+        "away": "away"
       }
     }
   },

@@ -67,7 +67,8 @@ beforeEach(() => {
   h.mfa = { factor: true, mfa_verified_at: new Date() };
   h.staffRole = null;
   h.badOrigin = false;
-  h.tickets.load.mockResolvedValue({ source: 'projection', counts: {}, workspaces: [], tickets: [], supportTicketUrl: null,
+  h.tickets.load.mockResolvedValue({ source: 'projection', counts: {}, workspaces: [], ticketsSource: 'projection', tickets: [], team: null,
+    supportTicketUrl: null,
     link: { inbound: true, outbound: true, pending: 0, failed: 0, failedEvents: [] } });
 });
 afterEach(() => {
@@ -104,6 +105,19 @@ describe('platform customer tickets routes', () => {
     h.badOrigin = true;
     expect((await call()).status).toBe(403);
     expect(reached()).toBe(false);
+  });
+
+  it('asks for staff emails only for roles with the support permission', async () => {
+    expect((await GET(req('/api/platform/tickets'))).status).toBe(200);
+    expect(h.tickets.load).toHaveBeenLastCalledWith(expect.anything(), { includeEmails: true });
+    vi.stubEnv('PLATFORM_ADMIN_EMAILS', 'someone-else@bodhinox.test');
+    h.staffRole = 'support';
+    expect((await GET(req('/api/platform/tickets'))).status).toBe(200);
+    expect(h.tickets.load).toHaveBeenLastCalledWith(expect.anything(), { includeEmails: true });
+    h.tickets.load.mockClear();
+    h.staffRole = 'billing';
+    expect((await GET(req('/api/platform/tickets'))).status).toBe(403);
+    expect(h.tickets.load).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a malformed outbox id before the database', async () => {

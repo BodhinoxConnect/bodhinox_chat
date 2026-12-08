@@ -2,24 +2,88 @@
 
 // Console: Khaga Support customer tickets, read only (plan §13). Headline counts (live from the SOP
 // support app, or chat's own projection when it is unreachable), open tickets per workspace, the ticket
-// list (key, workspace, status, assignee first name, age) with "Open in Support", and the link's health
-// with Retry for a failed event. No assignment, reply or status change here: that is the SOP app's job.
+// list (key, workspace, status, retest state and retester, test case, assignee first name, age; live from
+// the SOP app, else the projection) with a status filter and "Open in Support", the SOP app's support team
+// (emails only when the API sent them), and the link's health with Retry for a failed event. No
+// assignment, reply or status change here: that is the SOP app's job.
 
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ExternalLink, Ticket } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import type { PlatformSupportTickets, TicketStatus } from '@/lib/platform/support-tickets';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { PlatformSupportTickets, PlatformTicketRow, RetestState, TicketStatus } from '@/lib/platform/support-tickets';
 import { platformApi, usePlatformData, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import { TicketCounts } from '../../_components/support-tickets-summary';
 import {
   CardSkeleton, ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, keyLabel,
-  NoticeMessage, StatsSkeleton, StatusPill, TableSkeleton, Td, Th, Tr, widestHide, type DetailItem, type Notice, type Tone,
+  NoticeMessage, StatsSkeleton, StatusMessage, StatusPill, TableSkeleton, Td, Th, Tr, widestHide, type DetailItem, type Notice, type Tone,
 } from '../../_components/console-ui';
 
 const STATUS_TONE: Record<TicketStatus, Tone> = { new: 'blue', open: 'blue', pending: 'amber', on_hold: 'amber', solved: 'green', closed: 'neutral' };
+const RETEST_TONE: Record<RetestState, Tone> = { assigned: 'amber', failed: 'red', passed: 'green' };
+const ALL = 'all';
+const RETEST_FILTER = 'retest';
+const STATUS_FILTERS = ['new', 'open', RETEST_FILTER, 'pending', 'on_hold', 'solved', 'closed'] as const;
+type StatusFilter = typeof ALL | (typeof STATUS_FILTERS)[number];
+
+/** "Waiting for retest" is open with retest_state = assigned; the other filters match the status. */
+const matchesStatusFilter = (row: PlatformTicketRow, filter: StatusFilter): boolean =>
+  filter === ALL ? true : filter === RETEST_FILTER ? row.retestState === 'assigned' : row.status === filter;
+
+function RetestCell({ row }: { row: PlatformTicketRow }) {
+  const t = useTranslations('Platform.tickets');
+  if (!row.retestState) return <span className="text-muted-foreground">–</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <StatusPill tone={RETEST_TONE[row.retestState]}>{t(`retest.${row.retestState}`)}</StatusPill>
+      {row.retesterName && <span className="text-footnote text-muted-foreground">{row.retesterName}</span>}
+    </span>
+  );
+}
+
+function SupportTeam({ team }: { team: PlatformSupportTickets['team'] }) {
+  const t = useTranslations('Platform.tickets.team');
+  return (
+    <ConsoleSection title={t('title')} description={t('hint')} testId="support-team">
+      {!team ? <StatusMessage>{t('unavailable')}</StatusMessage> : team.members.length === 0 ? <p className="text-callout text-muted-foreground">{t('empty')}</p> : (
+        <ConsoleTable label={t('title')} testId="support-team-table">
+          <thead>
+            <tr>
+              <Th>{t('columns.name')}</Th>
+              <Th hide="md">{t('columns.hubRole')}</Th>
+              <Th>{t('columns.supportRole')}</Th>
+              <Th hide="md">{t('columns.mfa')}</Th>
+              <Th align="right">{t('columns.open')}</Th>
+              <Th align="right">{t('columns.retest')}</Th>
+              <Th align="right" hide="lg">{t('columns.solvedWeek')}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {team.members.map((m) => (
+              <Tr key={m.ref} testId="support-team-member">
+                <Td>
+                  <span className="flex flex-col">
+                    <span className="text-foreground">{m.name}{!m.active && <span className="text-footnote text-muted-foreground"> · {t('inactive')}</span>}{m.away && <span className="text-footnote text-muted-foreground"> · {t('away')}</span>}</span>
+                    {m.email && <span className="text-footnote text-muted-foreground" data-testid="support-team-email">{m.email}</span>}
+                  </span>
+                </Td>
+                <Td hide="md" className="text-muted-foreground">{m.hubRole ? t(`hubRole.${m.hubRole}`) : '–'}</Td>
+                <Td className="text-muted-foreground">{m.supportRole ? t(`supportRole.${m.supportRole}`) : '–'}{m.tester ? ` · ${t('tester')}` : ''}</Td>
+                <Td hide="md"><StatusPill tone={m.mfa ? 'green' : 'amber'}>{m.mfa ? t('mfaOn') : t('mfaOff')}</StatusPill></Td>
+                <Td align="right" className="tabular-nums">{m.open}</Td>
+                <Td align="right" className="tabular-nums">{m.retest}</Td>
+                <Td align="right" hide="lg" className="tabular-nums">{m.solvedWeek}</Td>
+              </Tr>
+            ))}
+          </tbody>
+        </ConsoleTable>
+      )}
+    </ConsoleSection>
+  );
+}
 
 function LinkHealth({ link, onRetried }: { link: PlatformSupportTickets['link']; onRetried: () => void }) {
   const t = useTranslations('Platform.tickets.link');
@@ -82,6 +146,8 @@ function LinkHealth({ link, onRetried }: { link: PlatformSupportTickets['link'];
 function PlatformTicketsPageContent() {
   const t = useTranslations('Platform.tickets');
   const { data, error, retry } = usePlatformData<PlatformSupportTickets>('/api/platform/tickets');
+  const [filter, setFilter] = useState<StatusFilter>(ALL);
+  const rows = useMemo(() => (data?.tickets ?? []).filter((r) => matchesStatusFilter(r, filter)), [data, filter]);
 
   return (
     <div className="flex flex-col gap-6" data-support-area="platform.tickets">
@@ -101,22 +167,40 @@ function PlatformTicketsPageContent() {
           </ConsoleSection>
 
           <section className="flex flex-col gap-3" aria-labelledby="tickets-list">
-            <h2 id="tickets-list" className="text-title-3 text-foreground">{t('list')}</h2>
-            {data.tickets.length === 0 ? <ConsoleEmpty icon={Ticket} title={t('empty')} body={t('emptyHelp')} /> : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="tickets-list" className="text-title-3 text-foreground">{t('list')}</h2>
+              <Select value={filter} onValueChange={(v) => setFilter(((v as StatusFilter | null) ?? ALL))}>
+                <SelectTrigger className="min-h-11 min-w-0 sm:min-h-9 sm:w-52" aria-label={t('statusFilter')} data-testid="tickets-status-filter">
+                  <SelectValue>{(v: string | null) => (!v || v === ALL ? t('allStatuses') : v === RETEST_FILTER ? t('waitingForRetest') : t(`status.${v}`))}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>{t('allStatuses')}</SelectItem>
+                  {STATUS_FILTERS.map((f) => <SelectItem key={f} value={f}>{f === RETEST_FILTER ? t('waitingForRetest') : t(`status.${f}`)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {data.ticketsSource === 'projection' && data.source === 'live' && <StatusMessage>{t('liveUnavailable')}</StatusMessage>}
+            {data.tickets.length === 0 ? <ConsoleEmpty icon={Ticket} title={t('empty')} body={t('emptyHelp')} /> : rows.length === 0 ? (
+              <ConsoleEmpty icon={Ticket} title={t('noMatch')} />
+            ) : (
               <ConsoleTable label={t('list')} testId="tickets-table">
                 <thead>
                   <tr>
                     <Th>{t('columns.key')}</Th>
                     <Th>{t('columns.workspace')}</Th>
                     <Th>{t('columns.status')}</Th>
+                    <Th hide="md">{t('columns.retest')}</Th>
+                    <Th hide="lg">{t('columns.testCase')}</Th>
                     <Th hide="md">{t('columns.assignee')}</Th>
                     <Th hide="lg">{t('columns.age')}</Th>
                     <Th><span className="sr-only">{t('columns.open')}</span></Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.tickets.map((row) => {
+                  {rows.map((row) => {
                     const details: DetailItem[] = [
+                      [t('columns.retest'), <RetestCell key="r" row={row} />, 'md'],
+                      [t('columns.testCase'), row.testId ?? '–', 'lg'],
                       [t('columns.assignee'), row.assigneeName ?? t('unassigned'), 'md'],
                       [t('columns.age'), <ConsoleDate key="a" value={row.openedAt} relative />, 'lg'],
                     ];
@@ -124,8 +208,10 @@ function PlatformTicketsPageContent() {
                       <Fragment key={row.ticketKey}>
                         <Tr joined={widestHide(details)}>
                           <Td className="text-foreground font-mono text-xs font-medium">{row.ticketKey}</Td>
-                          <Td><Link href={`/platform/tenants/${row.accountId}`} className="text-foreground hover:underline">{row.accountName}</Link></Td>
+                          <Td><Link href={`/platform/tenants/${row.accountId}`} className="text-foreground hover:underline">{row.accountName ?? row.accountId}</Link></Td>
                           <Td><StatusPill tone={STATUS_TONE[row.status] ?? 'neutral'}>{t.has(`status.${row.status}`) ? t(`status.${row.status}`) : keyLabel(row.status)}</StatusPill></Td>
+                          <Td hide="md"><RetestCell row={row} /></Td>
+                          <Td hide="lg" className="text-muted-foreground font-mono text-xs">{row.testId ?? '–'}</Td>
                           <Td hide="md" className="text-muted-foreground">{row.assigneeName ?? t('unassigned')}</Td>
                           <Td hide="lg" className="text-muted-foreground"><ConsoleDate value={row.openedAt} relative /></Td>
                           <Td align="right">
@@ -137,7 +223,7 @@ function PlatformTicketsPageContent() {
                             )}
                           </Td>
                         </Tr>
-                        <DetailsRow colSpan={6} items={details} />
+                        <DetailsRow colSpan={8} items={details} />
                       </Fragment>
                     );
                   })}
@@ -160,6 +246,8 @@ function PlatformTicketsPageContent() {
               </ul>
             </ConsoleSection>
           )}
+
+          <SupportTeam team={data.team} />
 
           <LinkHealth link={data.link} onRetried={retry} />
           <p className="text-footnote text-muted-foreground flex items-center gap-2">
