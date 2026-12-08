@@ -526,7 +526,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       // What the copy left behind: triggers the channel lacks, and steps to replace before it can go live.
       const notice = channelCopyNotice(json.issues, json.dropped_triggers);
       const notes = [
-        ...(notice.dropped.length > 0 ? [tList("convertedDropped", { channel, triggers: notice.dropped.map((type) => tBuilder(triggerTitleKey(type, target))).join(", ") })] : []),
+        ...(notice.dropped.length > 0 ? [tList("convertedDropped", { channel, triggers: notice.dropped.map((type) => { const key = triggerTitleKey(type, target); return key ? tBuilder(key) : type; }).join(", ") })] : []),
         ...(notice.blocking > 0 ? [tList("convertedBlocking", { count: notice.blocking })] : []),
       ];
       if (notes.length > 0) toast.warning(title, { description: notes.join(" "), duration: 12000 });
