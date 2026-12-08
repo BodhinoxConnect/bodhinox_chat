@@ -18,7 +18,7 @@ vi.mock('./forms/node-config-form', () => ({ FLOW_MEDIA_BUCKET: 'flow-media', ME
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 
-import { FlowSettings, parseTestUsernames, persistTriggerNumber } from './flow-settings'
+import { FlowSettings, parseTestUsernames, persistTriggerNumber, TestModeFields } from './flow-settings'
 
 const editor = (triggerNumber: string | null, channelScope = 'whatsapp', status = 'active') => ({
   // The loaded row still says "every number"; the editor holds what was saved since.
@@ -70,6 +70,12 @@ describe('flow trigger number', () => {
 })
 
 describe('test usernames (Stage 5)', () => {
+  it('Settings leaves test mode to its own dialog', () => {
+    h.numbers = []
+    h.editor = editor(null, 'whatsapp', 'draft')
+    expect(renderToStaticMarkup(<FlowSettings />)).not.toContain('id="test-numbers"')
+  })
+
   it('reads lowercase usernames without @, de-duplicated, at most three', () => {
     expect(parseTestUsernames('@Shop.Owner, shop.owner  second_one\nthird, fourth')).toEqual({
       list: ['shop.owner', 'second_one', 'third'], invalid: [], tooMany: true,
@@ -80,7 +86,7 @@ describe('test usernames (Stage 5)', () => {
   it('an Instagram draft shows test usernames in place of test numbers', () => {
     h.numbers = []
     h.editor = editor(null, 'instagram', 'draft')
-    const html = renderToStaticMarkup(<FlowSettings />)
+    const html = renderToStaticMarkup(<TestModeFields />)
     expect(html).toContain('id="test-usernames"')
     expect(html).toContain('value="shop.owner"')
     expect(html).not.toContain('id="test-numbers"')
@@ -89,7 +95,7 @@ describe('test usernames (Stage 5)', () => {
   it('a WhatsApp draft keeps its test numbers', () => {
     h.numbers = []
     h.editor = editor(null, 'whatsapp', 'draft')
-    const html = renderToStaticMarkup(<FlowSettings />)
+    const html = renderToStaticMarkup(<TestModeFields />)
     expect(html).toContain('id="test-numbers"')
     expect(html).not.toContain('id="test-usernames"')
   })
