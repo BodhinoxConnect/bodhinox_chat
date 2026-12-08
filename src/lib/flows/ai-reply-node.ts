@@ -43,6 +43,17 @@ export function aiReplyWaits(config: Record<string, unknown>): boolean {
   return aiReplyMaxTurns(config) > 1;
 }
 
+/**
+ * Whether the step runs as a goal-driven AI step (lib/ai/goals.ts runGoalTurn):
+ * it has goals, or tasks that save the reply to a contact or custom field
+ * (those work as an implicit capture_lead goal, effectiveGoals). Such a step
+ * also leaves through its "Goals finished" port. The engine, the canvas, the
+ * preview and the validator all ask this one function.
+ */
+export function aiReplyHasGoals(config: Record<string, unknown>): boolean {
+  return (Array.isArray(config.goals) && config.goals.length > 0) || taskLeadFields(config.tasks).length > 0;
+}
+
 /** Outgoing node keys of an ai_reply step (the timeout port is added by the caller). */
 export function aiReplyEdges(config: Record<string, unknown>): string[] {
   // Stage 5 (5G): the "Goals finished" port joins the graph when it is set.
@@ -103,7 +114,7 @@ export function aiGoalIssues(node: NodeLike, knownKeys: ReadonlySet<string>): Va
   const issues: ValidationIssue[] = [];
   const at = (field: string, message: string) => issues.push({ severity: "error", scope: "node", node_key: node.node_key, field, message });
   // Tasks that save replies to fields work like a lead goal, so they need the finish port too.
-  const hasGoals = (Array.isArray(cfg.goals) && cfg.goals.length > 0) || taskLeadFields(cfg.tasks).length > 0;
+  const hasGoals = aiReplyHasGoals(cfg);
   if (cfg.goals !== undefined && cfg.goals !== null) {
     const problem = goalsProblem(cfg.goals);
     if (problem) at("goals", tg(`errors.${problem}`, { max: AI_GOAL_LIMITS.goals, fields: AI_GOAL_LIMITS.leadFields }));

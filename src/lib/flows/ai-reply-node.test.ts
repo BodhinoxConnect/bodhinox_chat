@@ -33,7 +33,7 @@ import { dispatchInboundToFlows } from "./engine";
 import { validateFlowForActivation } from "./validate";
 import { applyEdgeConnection, deriveCanvasEdges, outgoingSlots, unlinkNodeReferences } from "./edges";
 import { choose, startPreview } from "./preview";
-import { aiReplyIssues, aiReplyMaxTurns } from "./ai-reply-node";
+import { aiReplyHasGoals, aiReplyIssues, aiReplyMaxTurns } from "./ai-reply-node";
 import type { BuilderNode } from "@/components/flows/shared";
 
 const answered = (text = "We open at 10.", over: Partial<Extract<FlowAiOutcome, { kind: "answered" }>> = {}): FlowAiOutcome =>
@@ -69,6 +69,16 @@ beforeEach(() => {
 });
 
 describe("ai_reply step in the engine", () => {
+  it("row 8: a step whose tasks save to fields runs as a goal step, not a plain answer", async () => {
+    // The fake account id is not a UUID, so the goal turn reports "unavailable" without any model call:
+    // what matters here is that the engine routes the step through the goal path.
+    setup({ tasks: [{ text: "Ask their email", save_to: { target: "contact_field", key: "email" } }], finish_next: "done" });
+    await send("help", "wamid.in.1");
+    expect(h.ai).not.toHaveBeenCalled();
+    expect(events("ai_handoff")[0].payload).toEqual({ goals: true, reason: "unavailable" });
+  });
+
+
   it("answers once, stores the answer, records citations without content and follows the answered port", async () => {
     setup({ var_key: "ai_answer" });
     h.ai.mockResolvedValue(answered());
@@ -267,6 +277,18 @@ describe("ai_reply authoring", () => {
     expect(state.waiting?.options.map((o) => o.id)).toEqual(["answered", "handoff"]);
     expect(choose(state, "answered").messages.at(-1)).toMatchObject({ note: "end" });
     expect(choose(state, "handoff").messages.at(-1)).toMatchObject({ note: "handoff" });
+  });
+
+  it("row 8: tasks that save to fields make it a goal step: Goals finished port on the canvas and in the preview", () => {
+    const saving = { tasks: [{ text: "Ask their email", save_to: { target: "contact_field", key: "email" } }], finish_next: "done" };
+    expect(aiReplyHasGoals(saving)).toBe(true);
+    expect(aiReplyHasGoals({ tasks: [{ text: "Be kind" }] })).toBe(false);
+    expect(aiReplyHasGoals({ goals: [{ type: "grow_followers" }] })).toBe(true);
+    const node: BuilderNode = { node_key: "ask_ai", node_type: "ai_reply", config: { next_node_key: "done", handoff_next: "human", ...saving } };
+    expect(outgoingSlots(node).map((s) => s.id)).toEqual(["answered", "handoff", "finish"]);
+    const builder = [{ node_key: "start", node_type: "start", config: { next_node_key: "ask_ai" } }, node,
+      { node_key: "done", node_type: "end", config: {} }, { node_key: "human", node_type: "handoff", config: {} }] as BuilderNode[];
+    expect(startPreview(builder, "start").waiting?.options.map((o) => o.id)).toEqual(["answered", "handoff", "finish"]);
   });
 
   it("reads max_turns defensively", () => {

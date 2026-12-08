@@ -213,6 +213,7 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
 
     case "ai_reply":
       issues.push(...aiGoalIssues(node, knownKeys));
+      issues.push(...growFollowersIssues(node, ctx.channelScope));
       break;
   }
   if (cfg.save_to !== undefined && cfg.save_to !== null && node.node_type !== "collect_input" && node.node_type !== "ai_reply") at("save_to", tSaveTo("label"));
@@ -254,6 +255,20 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   if (long && scopeIncludes(scope, "instagram")) at("mode", tDelay("instagramWarning"), "warning");
   if (long && scopeIncludes(scope, "whatsapp")) at("mode", tDelay("whatsappWarning"), "warning");
   return issues;
+}
+
+/**
+ * Row 8 (P3 B5): the AI step runs on both channels, but "grow followers" is
+ * met only by Instagram's follow fact. On a WhatsApp flow it could never be
+ * met (an error); on a flow for both channels it is given up on WhatsApp only
+ * after the step's answer limit (a warning).
+ */
+function growFollowersIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
+  const goals = Array.isArray(node.config?.goals) ? node.config.goals : [];
+  if (!goals.some((g) => g && typeof g === "object" && (g as Record<string, unknown>).type === "grow_followers")) return [];
+  if (!scopeIncludes(scope, "whatsapp")) return [];
+  return [{ severity: scopeIncludes(scope, "instagram") ? "warning" : "error", scope: "node", node_key: node.node_key, field: "goals",
+    message: tGoals("errors.instagramOnly") }];
 }
 
 /** Goal-driven AI (Stage 5): up to three goals, a finish port, and the task list's limits. */
