@@ -194,6 +194,8 @@ export const CASES: Case[] = [
   { route: 'flows/[id]', method: 'PUT', params: rid('flows'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'flows/[id]', method: 'DELETE', params: rid('flows') },
   { route: 'flows/[id]/duplicate', method: 'POST', params: rid('flows'), body: () => ({}) },
+  // P3 row 3: a copy to the other channel reads the source the same way.
+  { route: 'flows/[id]/duplicate', method: 'POST', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }) },
   { route: 'flows/[id]/activate', method: 'POST', params: rid('flows'), body: () => ({ status: 'active' }) },
   { route: 'flows/[id]/runs', method: 'GET', params: rid('flows') },
   { route: 'flows/[id]/versions', method: 'GET', params: rid('flows') },
@@ -719,6 +721,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'flows/[id]', method: 'DELETE', as: 'viewer', params: rid('flows'), target: rid('flows') },
+    { route: 'flows/[id]/duplicate', method: 'POST', as: 'viewer', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }), target: rid('flows') },
     { route: 'flows/[id]/activate', method: 'POST', as: 'viewer', permission: 'flows.publish', params: rid('flows'), body: () => ({ status: 'active' }), target: rid('flows') },
     { route: 'whatsapp/templates/[id]', method: 'DELETE', as: 'agent', permission: 'templates.submit', params: rid('message_templates'), target: rid('message_templates') },
     { route: 'ai/knowledge/[id]', method: 'DELETE', as: 'agent', permission: 'ai.knowledge', params: rid('ai_knowledge_documents'), target: rid('ai_knowledge_documents') },

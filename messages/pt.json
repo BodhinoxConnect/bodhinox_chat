@@ -4293,6 +4293,7 @@
       "disabled": "O {channel} está desativado. Ative-o para publicar este fluxo.",
       "triggerUnavailable": "Este gatilho não está disponível no {channel}",
       "nodeUnavailable": "{node} não está disponível no {channel}",
+      "triggerDropped": "{trigger} não está disponível no {channel}, então a cópia o deixa de fora",
       "anyNotAllowed": "Um fluxo novo é executado no WhatsApp ou no Instagram. Escolha um.",
       "channelInvalid": "Escolha WhatsApp ou Instagram.",
       "templateUnavailable": "Este modelo não funciona no {channel}.",

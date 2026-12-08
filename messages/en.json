@@ -4293,6 +4293,7 @@
       "disabled": "{channel} is turned off. Turn it on to publish this flow.",
       "triggerUnavailable": "This trigger isn't available on {channel}",
       "nodeUnavailable": "{node} is not available on {channel}",
+      "triggerDropped": "{trigger} isn't available on {channel}, so the copy leaves it out",
       "anyNotAllowed": "A new flow runs on WhatsApp or Instagram. Choose one.",
       "channelInvalid": "Choose WhatsApp or Instagram.",
       "templateUnavailable": "This template doesn't work on {channel}.",
