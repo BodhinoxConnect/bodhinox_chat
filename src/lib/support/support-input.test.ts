@@ -17,6 +17,30 @@ const note = {
 };
 const REF = '0b6f6a2e-3c1d-4f5a-9b7c-2d8e1f0a4b6c';
 
+describe('test case id (internal testing workspaces only)', () => {
+  const body = { message: 'Bug', draftIds: [REF], testCaseId: 'CON-PPL-01' };
+  it('is an unknown key, so the body is refused, without allowTestCase (every other workspace)', () => {
+    expect(parseMemberMessage(body)).toBeNull();
+    expect(parseMemberMessage(body, { allowHandoff: true })).toBeNull();
+    expect(parseMemberMessage({ ...body, testCaseId: null })).toBeNull();
+  });
+  it('is accepted with allowTestCase when it matches the pattern', () => {
+    expect(parseMemberMessage(body, { allowTestCase: true })).toMatchObject({ testCaseId: 'CON-PPL-01', draftIds: [REF] });
+    expect(parseMemberMessage({ message: 'Bug' }, { allowTestCase: true })).toMatchObject({ testCaseId: null });
+    for (const bad of ['con-ppl-01', 'CON-PPL-1', 'X', 42, { id: 'CON-PPL-01' }, 'CON-PPL-01 ']) {
+      expect(parseMemberMessage({ ...body, testCaseId: bad }, { allowTestCase: true }), String(bad)).toBeNull();
+    }
+  });
+  it('needs saved notes to go on', () => {
+    expect(parseMemberMessage({ message: 'Bug', testCaseId: 'CON-PPL-01' }, { allowTestCase: true })).toBeNull();
+  });
+  it('is never read from an annotation or a draft the browser sends', () => {
+    expect(parseAnnotation({ ...note, test_case: { id: 'CON-PPL-01' } })).toBeNull();
+    expect(parseMemberMessage({ message: 'Bug', annotations: [{ ...note, test_case: { id: 'CON-PPL-01' } }] }, { allowTestCase: true })).toBeNull();
+    expect(parseDraft({ path: '/inbox', selector: 'main', element: { tag: 'main' }, note: 'Here', test_case: { id: 'CON-PPL-01' } })).toBeNull();
+  });
+});
+
 describe('member messages', () => {
   it('takes a hand-off on a first message only', () => {
     const allow = { allowHandoff: true };
@@ -39,8 +63,8 @@ describe('member messages', () => {
     expect(parseMemberMessage({ message: '  Help\r\n\r\n\r\nplease  ', annotations: [note], attachmentIds: [SHOT.toUpperCase()],
       draftIds: [REF], clientRef: REF.toUpperCase() }))
       .toEqual({ message: 'Help\n\nplease', annotations: [{ ...note, rect: { x: 10, y: 20, width: 80, height: 32 } }],
-        attachmentIds: [SHOT], draftIds: [REF], clientRef: REF, handoff: null });
-    expect(parseMemberMessage({ message: 'Hi' })).toEqual({ message: 'Hi', annotations: null, attachmentIds: [], draftIds: [], clientRef: null, handoff: null });
+        attachmentIds: [SHOT], draftIds: [REF], clientRef: REF, handoff: null, testCaseId: null });
+    expect(parseMemberMessage({ message: 'Hi' })).toEqual({ message: 'Hi', annotations: null, attachmentIds: [], draftIds: [], clientRef: null, handoff: null, testCaseId: null });
     expect(parseMemberMessage({ message: 'Hi', annotations: [] })).toMatchObject({ annotations: null });
   });
 

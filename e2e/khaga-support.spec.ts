@@ -13,6 +13,9 @@ import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journ
 
 let member: Workspace;
 let asker: Workspace;
+let tester: Workspace;
+/** The made-up testing workspace on SUPPORT_TEST_CASE_ACCOUNTS (scripts/e2e-server.cjs). */
+const TESTER_ACCOUNT = 'e2e0c0de-7e57-4ca5-8000-000000000001';
 const run = Date.now().toString(36);
 const question = `How do I import contacts from a CSV file? ${run}`;
 const reply = `Open Contacts, then Import (${run}).`;
@@ -20,10 +23,12 @@ const reply = `Open Contacts, then Import (${run}).`;
 test.beforeAll(async () => {
   member = await seedWorkspace('khaga-support');
   asker = await seedWorkspace('khaga-support-q');
+  await removeWorkspaces([TESTER_ACCOUNT]);
+  tester = await seedWorkspace('khaga-support-tester', { accountId: TESTER_ACCOUNT });
 });
 
 test.afterAll(async () => {
-  const seeded = [member, asker].filter(Boolean);
+  const seeded = [member, asker, tester].filter(Boolean);
   if (seeded.length) await removeWorkspaces(seeded.map((w) => w.accountId), seeded.map((w) => w.owner.id));
 });
 
@@ -134,6 +139,8 @@ test('a member pins a bug note, sends it as a ticket in two taps, and follows th
   const sendBox = bar.getByTestId('khaga-note-send');
   await expect(sendBox).toContainText('Send 1 note');
   await expect(sendBox).toContainText('Goes straight to the Bodhinox team as a ticket.');
+  // A customer workspace (not on SUPPORT_TEST_CASE_ACCOUNTS) has no test case field.
+  await expect(sendBox.getByTestId('khaga-test-case')).toHaveCount(0);
   await sendBox.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(bar).toHaveCount(0, { timeout: 30_000 });
   await expect(panel).toBeVisible();
@@ -262,4 +269,72 @@ test('a question note goes to Khaga first; a plain chat offers the four topics a
   await expect(topics).toHaveCount(0, { timeout: 20_000 });
   expect(await topicOf(chat)).toBe('billing');
   expect(await withDb(async (db) => (await db.query('SELECT 1 FROM support_drafts WHERE account_id = $1', [asker.accountId])).rowCount)).toBe(1);
+});
+
+test('a tester adds a checked test case id to a bug note; wrong ids block Send', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, tester.owner);
+  await page.goto('/contacts');
+  await settled(page);
+
+  await page.getByTestId('khaga-launcher').click();
+  const panel = page.getByTestId('khaga-panel');
+  await panel.getByTestId('khaga-annotate').click();
+  const bar = page.getByTestId('khaga-annotate-bar');
+  await expect(bar).toBeVisible();
+
+  const body = page.locator('tbody[data-support-redact]').first();
+  await expect(body).toBeVisible();
+  const box = (await body.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
+  await page.mouse.click(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
+  const card = page.getByTestId('khaga-note-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('khaga-shot-preview')).not.toContainText('Taking a screenshot', { timeout: 20_000 });
+  await card.getByRole('radio', { name: 'Bug' }).click();
+  await card.getByLabel("What's wrong?").fill(`The pager is missing ${run}`);
+  await card.getByRole('button', { name: 'Save note' }).click();
+  await expect(card).toHaveCount(0);
+  const open = bar.getByTestId('khaga-annotate-send');
+  await expect(open).toBeEnabled({ timeout: 30_000 });
+  await open.click();
+
+  const sendBox = bar.getByTestId('khaga-note-send');
+  const field = sendBox.getByTestId('khaga-test-case');
+  const status = sendBox.getByTestId('khaga-test-case-status');
+  const submit = sendBox.getByTestId('khaga-note-send-submit');
+  await expect(field).toBeVisible();
+  await expect(status).toHaveText('Internal testing only.');
+  await expect(submit).toBeEnabled();
+
+  // A wrong shape (typed lower case, shown upper case).
+  await field.fill('con-p');
+  await expect(field).toHaveValue('CON-P');
+  await expect(status).toHaveText('A test case ID looks like CON-PPL-01.');
+  await expect(submit).toBeDisabled();
+  // A test case of another module.
+  await field.fill('INB-LIST-02');
+  await expect(status).toContainText('INB-LIST-02 is a test case for Inbox', { timeout: 15_000 });
+  await expect(status).toContainText('but this note is on Contacts');
+  await expect(submit).toBeDisabled();
+  // An id the Quality Hub does not have.
+  await field.fill('CON-XXX-99');
+  await expect(status).toHaveText('No test case has this ID. Check it in the Quality Hub.', { timeout: 15_000 });
+  await expect(submit).toBeDisabled();
+  // A valid one.
+  await field.fill('CON-PPL-01');
+  await expect(status).toHaveText('CON-PPL-01 · Table loads with columns, count and pager · Contacts', { timeout: 15_000 });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+
+  await expect(bar).toHaveCount(0, { timeout: 30_000 });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId('support-annotation-test-case')).toHaveText('CON-PPL-01');
+  const annotations = await withDb(async (db) => (await db.query<{ annotations: { test_case?: { id: string; module: { id: string } } }[] }>(
+    "SELECT annotations FROM support_messages WHERE account_id = $1 AND author = 'member'", [tester.accountId])).rows[0].annotations);
+  expect(annotations[0].test_case).toMatchObject({ id: 'CON-PPL-01', module: { id: 'contacts' } });
+  const linked = await withDb(async (db) => (await db.query<{ data: { messages: { annotations: { test_case?: { id: string } }[] }[] } }>(
+    "SELECT payload->'data' AS data FROM support_link_outbox WHERE account_id = $1 AND kind = 'ticket.created'", [tester.accountId])).rows[0].data);
+  expect(linked.messages.flatMap((m) => m.annotations).some((a) => a.test_case?.id === 'CON-PPL-01')).toBe(true);
 });

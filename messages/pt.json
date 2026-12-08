@@ -22137,7 +22137,23 @@
       "rating": "Sua avaliação",
       "notes": "Notas de página ({count})",
       "files": "Capturas e arquivos ({count})",
-      "reply": "Escrever uma resposta"
+      "reply": "Escrever uma resposta",
+      "testCase": "Caso de teste"
+    },
+    "testCase": {
+      "label": "ID do caso de teste (opcional)",
+      "placeholder": "ex.: CON-PPL-01",
+      "hint": "Apenas para testes internos.",
+      "shape": "Um ID de caso de teste tem o formato CON-PPL-01.",
+      "checking": "Verificando…",
+      "unknown": "Nenhum caso de teste tem este ID. Confira no Quality Hub.",
+      "wrongModule": "{id} é um caso de teste de {module}, mas esta nota está em {page}. Use um caso de teste de {page} ou limpe o campo.",
+      "wrongModuleNone": "{id} é um caso de teste de {module}, mas nenhum caso de teste pode ser adicionado nesta página. Limpe o campo.",
+      "mixed": "Suas notas de bug estão em módulos diferentes. Envie-as separadamente para adicionar um caso de teste.",
+      "notAllowed": "Um caso de teste só pode ir em uma nota de bug.",
+      "unavailable": "Não foi possível verificar o caso de teste agora.",
+      "retry": "Tentar de novo",
+      "sendWithout": "Enviar sem ele"
     }
   },
   "AutomationKeywords": {

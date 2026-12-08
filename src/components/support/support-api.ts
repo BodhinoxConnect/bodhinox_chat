@@ -53,6 +53,15 @@ export interface OutgoingMessage {
   clientRef: string;
   /** First message only: send it straight to the Bodhinox team as a ticket (Khaga does not answer). */
   handoff?: { topic: SupportTopic; page?: HandoffPageView };
+  /** Internal testing workspaces only: a Quality Hub test case for the bug notes (the server checks and stamps it). */
+  testCaseId?: string;
+}
+
+export type TestCaseStatus = "ok" | "unknown" | "wrong_module" | "mixed" | "not_allowed" | "unavailable";
+export interface TestCaseCheckView {
+  status: TestCaseStatus;
+  testCase?: { id: string; title: string; module: { id: string; title: string } };
+  pageModules?: string[];
 }
 
 /** Where the member is when the thread goes to the team (the ticket's context; no query or hash). */
@@ -94,7 +103,10 @@ export const supportApi = {
   },
 
   // Page notes (server-side drafts, private to the member).
-  drafts: () => call<{ drafts: SupportDraftView[] }>("/api/support/drafts"),
+  /** testCases: true only in an internal testing workspace (the Send box then offers a test case id). */
+  drafts: () => call<{ drafts: SupportDraftView[]; testCases?: boolean }>("/api/support/drafts"),
+  checkTestCase: (id: string, draftIds: string[]) =>
+    call<TestCaseCheckView>("/api/support/test-cases/check", { method: "POST", body: { id, draftIds } }),
   addDraft: (d: NewDraft) => call<{ draft: SupportDraftView }>("/api/support/drafts", { method: "POST", body: d }),
   removeDraft: (id: string) => call<unknown>(`/api/support/drafts/${id}`, { method: "DELETE" }),
 };

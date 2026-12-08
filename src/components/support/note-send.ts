@@ -76,9 +76,11 @@ export interface NoteSendApi {
  * it. onSent runs after each batch with its note ids. Throws NoteSendError with the thread id (if any)
  * and the note ids already sent.
  */
-export async function sendNotes(api: NoteSendApi, { notes, extra, page, threadId, refFor, onSent }: {
+export async function sendNotes(api: NoteSendApi, { notes, extra, page, threadId, refFor, onSent, testCaseId }: {
   notes: SendableNote[]; extra?: string | null; page: HandoffPageView; threadId: string | null;
   refFor: (ids: string[]) => string; onSent?: (ids: string[]) => void;
+  /** A checked Quality Hub test case id: it goes with every message that carries a bug note. */
+  testCaseId?: string | null;
 }): Promise<{ id: string; thread: SupportThread; sent: string[] }> {
   const route = notesRoute(notes);
   const batches = noteBatches(notes);
@@ -90,6 +92,7 @@ export async function sendNotes(api: NoteSendApi, { notes, extra, page, threadId
     // The extra line goes once, with the message that starts the thread.
     const body: OutgoingMessage = {
       message: notesMessage(batch, i === 0 && threadId === null ? extra : null), attachmentIds: [], draftIds, clientRef: refFor(draftIds),
+      ...(testCaseId && batch.some((n) => noteKind(n) === "bug") ? { testCaseId } : {}),
     };
     try {
       if (id === null) {

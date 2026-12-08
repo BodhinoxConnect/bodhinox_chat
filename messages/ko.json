@@ -22137,7 +22137,23 @@
       "rating": "내 평가",
       "notes": "페이지 메모 ({count})",
       "files": "스크린샷 및 파일 ({count})",
-      "reply": "답장 쓰기"
+      "reply": "답장 쓰기",
+      "testCase": "테스트 케이스"
+    },
+    "testCase": {
+      "label": "테스트 케이스 ID (선택)",
+      "placeholder": "예: CON-PPL-01",
+      "hint": "내부 테스트 전용입니다.",
+      "shape": "테스트 케이스 ID는 CON-PPL-01 형식입니다.",
+      "checking": "확인 중…",
+      "unknown": "이 ID의 테스트 케이스가 없습니다. Quality Hub에서 확인하세요.",
+      "wrongModule": "{id}은(는) {module} 테스트 케이스이지만 이 메모는 {page}에 있습니다. {page} 테스트 케이스를 쓰거나 칸을 비우세요.",
+      "wrongModuleNone": "{id}은(는) {module} 테스트 케이스이지만 이 페이지에는 테스트 케이스를 추가할 수 없습니다. 칸을 비우세요.",
+      "mixed": "버그 메모가 서로 다른 모듈에 있습니다. 테스트 케이스를 추가하려면 따로 보내세요.",
+      "notAllowed": "테스트 케이스는 버그 메모에만 추가할 수 있습니다.",
+      "unavailable": "지금은 테스트 케이스를 확인할 수 없습니다.",
+      "retry": "다시 시도",
+      "sendWithout": "없이 보내기"
     }
   },
   "AutomationKeywords": {

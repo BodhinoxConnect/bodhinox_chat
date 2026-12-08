@@ -53,8 +53,9 @@ import { buildReport, describeElement, findElement, notePath, rectOf, selectorFo
 import { captureLocation, pageNow, type CapturedLocation } from "./location";
 import { recentErrors, startSupportErrors } from "./support-errors";
 import { NoteKindPicker, NoteReportFields, emptyReport, reportOf, reportBlocked, type ReportDraft } from "./note-report";
-import { NoteSendError, notesRoute, sendNotes, type NotesRoute } from "./note-send";
+import { NoteSendError, noteKind, notesRoute, sendNotes, type NotesRoute } from "./note-send";
 import { AnnotatePill } from "./annotate-pill";
+import { TestCaseField, useTestCase, type TestCaseControl } from "./test-case-field";
 import { captureElement, type Screenshot } from "./screenshot";
 import {
   supportApi, SupportApiError, type HelpResult, type SupportConversationView, type SupportDraftView, type SupportThread,
@@ -94,11 +95,13 @@ type View =
 function useNotes(enabled: boolean) {
   const t = useTranslations("KhagaSupport");
   const [notes, setNotes] = useState<Note[]>([]);
+  // The server's word that this is an internal testing workspace (the Send box then offers a test case id).
+  const [testCases, setTestCases] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     supportApi.drafts().then((r) => {
-      if (live) setNotes((prev) => [...r.drafts, ...prev.filter((n) => n.pending)]);
+      if (live) { setNotes((prev) => [...r.drafts, ...prev.filter((n) => n.pending)]); setTestCases(r.testCases === true); }
     }, () => { /* the list starts empty */ });
     return () => { live = false; };
   }, [enabled]);
@@ -145,7 +148,7 @@ function useNotes(enabled: boolean) {
     supportApi.drafts().then((r) => setNotes((prev) => [...r.drafts, ...prev.filter((n) => n.pending)]), () => undefined);
   }, []);
 
-  return { notes, add, remove, reload };
+  return { notes, add, remove, reload, testCases };
 }
 
 
@@ -158,7 +161,7 @@ export function KhagaSupport() {
   const { open, enabled, thread, tick } = useSupport();
   // Error codes are recorded from the first render, so a note can show what failed just before it.
   useEffect(() => { startSupportErrors(); }, []);
-  const { notes, add: addNote, remove: removeNotes, reload: reloadNotes } = useNotes(enabled === true);
+  const { notes, add: addNote, remove: removeNotes, reload: reloadNotes, testCases } = useNotes(enabled === true);
   const setOpen = useCallback((value: boolean) => setSupport({ open: value }), []);
   const [annotating, setAnnotating] = useState(false);
   const [view, setView] = useState<View>({ kind: "home" });
@@ -287,12 +290,16 @@ export function KhagaSupport() {
   const [partialThread, setPartialThread] = useState<string | null>(null);
   const refs = useRef(new Map<string, string>());
   if (partialThread && notes.length === 0) setPartialThread(null);
-  const sendAllNotes = useCallback(async (extra: string): Promise<{ id: string; thread: SupportThread } | null> => {
+  // The test case field: only in an internal testing workspace and only while a saved note is a bug.
+  const bugIdsKey = savedNotes.filter((n) => noteKind(n) === "bug").map((n) => n.id).join(",");
+  const bugIds = useMemo(() => (testCases && bugIdsKey ? bugIdsKey.split(",") : null), [testCases, bugIdsKey]);
+  const testCase = useTestCase(bugIds);
+  const sendAllNotes = useCallback(async (extra: string, testCaseId: string | null): Promise<{ id: string; thread: SupportThread } | null> => {
     if (noteSend.state === "sending" || savedNotes.length === 0) return null;
     setNoteSend({ state: "sending", error: null });
     try {
       const r = await sendNotes(supportApi, {
-        notes: savedNotes, extra, page: pageView(pathname), threadId: partialThread,
+        notes: savedNotes, extra, page: pageView(pathname), threadId: partialThread, testCaseId,
         refFor: (ids) => {
           const key = ids.join(",");
           let ref = refs.current.get(key);
@@ -304,10 +311,16 @@ export function KhagaSupport() {
       refs.current.clear();
       setPartialThread(null);
       setNoteSend({ state: "idle", error: null });
+      testCase?.clear();
       return r;
     } catch (e) {
       const err = e instanceof NoteSendError ? e : new NoteSendError("failed", null, []);
       if (err.id) setPartialThread(err.id);
+      // A test case the server refused at send: the field says why (nothing was stored for that message).
+      if (testCase?.refuse(err.code)) {
+        setNoteSend({ state: "error", error: err.sent.length ? t("noteSend.partly") : null });
+        return null;
+      }
       let message: string;
       if (err.code === "invalid") { reloadNotes(); message = t("noteSend.changed"); }
       else if (err.sent.length) message = t("noteSend.partly");
@@ -315,7 +328,7 @@ export function KhagaSupport() {
       setNoteSend({ state: "error", error: message });
       return null;
     }
-  }, [noteSend.state, savedNotes, pathname, partialThread, removeNotes, reloadNotes, t]);
+  }, [noteSend.state, savedNotes, pathname, partialThread, removeNotes, reloadNotes, t, testCase]);
 
   if (enabled !== true) return <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>;
   const startAnnotating = () => { setOpen(false); setNoteSend({ state: "idle", error: null }); setAnnotating(true); };
@@ -348,9 +361,9 @@ export function KhagaSupport() {
               onClose={close} onOpenThread={(id) => setView({ kind: "thread", id })} onAsk={() => setView({ kind: "thread", id: null })}
               onArticle={(id) => setView({ kind: "article", id, back: { kind: "home" } })} onAnnotate={startAnnotating}
               onRemoveNote={(id) => removeNotes([id])} onClearNotes={() => removeNotes(savedNotes.map((n) => n.id))}
-              savedCount={savedNotes.length} route={route} sendState={noteSend}
-              onSendNotes={async (extra) => {
-                const r = await sendAllNotes(extra);
+              savedCount={savedNotes.length} route={route} sendState={noteSend} testCase={testCase}
+              onSendNotes={async (extra, testCaseId) => {
+                const r = await sendAllNotes(extra, testCaseId);
                 if (r) setView({ kind: "thread", id: r.id, initial: r.thread });
                 return !!r;
               }}
@@ -434,8 +447,9 @@ export function KhagaSupport() {
           onDone={() => { setAnnotating(false); setView({ kind: "home" }); setOpen(true); }}
           pill={{
             count: savedNotes.length, pending: notes.some((n) => n.pending), route, state: noteSend.state, error: noteSend.error,
-            onSend: (extra) => {
-              void sendAllNotes(extra).then((r) => {
+            testCase,
+            onSend: (extra, testCaseId) => {
+              void sendAllNotes(extra, testCaseId).then((r) => {
                 if (!r) return;
                 setAnnotating(false);
                 openSupportThread(r.id);
@@ -490,19 +504,23 @@ function NoteThumb({ note }: { note: Note }) {
 }
 
 function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpenThread, onAsk, onArticle, onAnnotate, onRemoveNote, onClearNotes,
-  savedCount, route, sendState, onSendNotes }: {
+  savedCount, route, sendState, testCase, onSendNotes }: {
   firstName: string; list: SupportConversationView[] | null; listError: boolean; notes: Note[]; pathname: string;
   onClose: () => void; onOpenThread: (id: string) => void; onAsk: () => void; onArticle: (id: string) => void;
   onAnnotate: () => void; onRemoveNote: (id: string) => void; onClearNotes: () => void;
   /** Saved notes (not still saving), where they would go, and the shared send state. */
-  savedCount: number; route: NotesRoute; sendState: NoteSendState; onSendNotes: (extra: string) => Promise<boolean>;
+  savedCount: number; route: NotesRoute; sendState: NoteSendState;
+  /** The test case field (internal testing workspaces with a bug note only), or null. */
+  testCase: TestCaseControl | null;
+  onSendNotes: (extra: string, testCaseId: string | null) => Promise<boolean>;
 }) {
   const t = useTranslations("KhagaSupport");
   const [extra, setExtra] = useState("");
   const sendingNotes = sendState.state === "sending";
-  const submitNotes = async () => {
-    if (sendingNotes || savedCount === 0) return;
-    if (await onSendNotes(extra)) setExtra("");
+  const submitNotes = async (skipTestCase = false) => {
+    if (sendingNotes || savedCount === 0 || (!skipTestCase && testCase?.blocks)) return;
+    if (skipTestCase) testCase?.clear();
+    if (await onSendNotes(extra, skipTestCase ? null : testCase?.sendId ?? null)) setExtra("");
   };
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<HelpResult[] | null>(null);
@@ -625,13 +643,14 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
                   className={cn("bg-muted placeholder:text-muted-foreground block h-9 w-full rounded-xl px-3 text-[13px] disabled:opacity-60", FOCUS)}
                 />
                 <p className="text-muted-foreground mt-1 px-1 text-[11px] leading-snug">{route === "team" ? t("noteSend.toTeam") : t("noteSend.toKhaga")}</p>
+                {testCase && <TestCaseField control={testCase} tone="light" disabled={sendingNotes} onSkip={() => void submitNotes(true)} />}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <button type="button" onClick={copyReport} disabled={sendingNotes}
                     className={cn("bg-muted hover:bg-muted/70 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium transition-colors disabled:opacity-50", FOCUS)}>
                     {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
                     {copied ? t("copied") : t("copy")}
                   </button>
-                  <button type="submit" disabled={sendingNotes || savedCount === 0} data-testid="khaga-notes-send"
+                  <button type="submit" disabled={sendingNotes || savedCount === 0 || !!testCase?.blocks} data-testid="khaga-notes-send"
                     className={cn("bg-primary text-primary-foreground hover:bg-primary/90 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-colors disabled:opacity-50", FOCUS)}>
                     {sendingNotes ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                     {sendingNotes ? t("noteSend.sending") : t("noteSend.title", { count: savedCount })}
@@ -796,7 +815,8 @@ type Shot = { state: "capturing" } | { state: "ready"; shot: Screenshot; url: st
 
 /** What the annotate bar shows besides the layer's own state (annotate-pill.tsx). */
 interface PillProps {
-  count: number; pending: boolean; route: NotesRoute; state: NoteSendState["state"]; error: string | null; onSend: (extra: string) => void;
+  count: number; pending: boolean; route: NotesRoute; state: NoteSendState["state"]; error: string | null;
+  testCase: TestCaseControl | null; onSend: (extra: string, testCaseId: string | null) => void;
 }
 
 function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDone, role, pill }: {

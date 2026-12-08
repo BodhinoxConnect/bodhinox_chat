@@ -18,14 +18,14 @@ export const E2E_META_APP_SECRET = 'e2e-only-meta-app-secret';
 export interface Workspace { accountId: string; name: string; owner: SeededUser }
 
 /** A new workspace with a verified owner who can sign in through the login form. */
-export async function seedWorkspace(label: string): Promise<Workspace> {
+export async function seedWorkspace(label: string, opts: { accountId?: string } = {}): Promise<Workspace> {
   const run = randomBytes(4).toString('hex');
   const owner: SeededUser = {
     id: randomUUID(),
     email: `e2e-${run}-${label}@example.invalid`,
     password: `Aa1!${randomBytes(12).toString('base64url')}`,
   };
-  const accountId = randomUUID();
+  const accountId = opts.accountId ?? randomUUID();
   const name = `E2E ${label} ${run}`;
   const passwordHash = await hash(owner.password, { type: argon2id, memoryCost: 65536, timeCost: 3, parallelism: 1 });
   await withDb(async (db) => {
