@@ -4897,6 +4897,7 @@
     "nodeStats": {
       "waiting": "Waiting",
       "passed": "Passed",
+      "stopped": "Stopped",
       "loading": "Loading counts…"
     },
     "aiGoals": {

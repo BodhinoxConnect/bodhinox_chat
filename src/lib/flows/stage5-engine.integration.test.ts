@@ -61,6 +61,7 @@ import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
 import { contactInSegment } from '@/lib/audience/membership';
 import { workspaceFieldSubject } from './conditions/workspace-field';
 import { FlowVersionError, publishFlow, readNodeStats, saveDraft } from './versions';
+import { readNodeStops } from './node-metrics';
 import { ALL_CAPABILITIES } from './node-registry';
 import type { FlowAction, FlowRunRow } from './types';
 
@@ -547,8 +548,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 flow engine on Post
       expect((await q('SELECT status FROM flow_runs WHERE id=$1', [runB])).rows[0].status).toBe('active');
 
       // Node stats: this workspace's flow only.
-      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0 } });
+      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0, stopped: 0 } });
       expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowB))).toBeNull();
+
+      // P3 row 9: runs that stopped at a step count as stopped (not passed), and the drill-down lists them
+      // by reason with run ids only. A free-text end reason is reported as "other"; B's runs never show.
+      const stoppedA = (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,ended_at,end_reason)
+        VALUES($1,$2,$3,$4,$5,'failed','act',now(),'send_text_failed'),($1,$2,$3,$4,$5,'cancelled','act',now(),'Customer wrote: call me')
+        RETURNING id::text`, [A, flowA, ownerA, c.contact, c.conversation])).rows.map((r) => r.id as string);
+      await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key) SELECT $1, unnest($2::uuid[]), 'node_entered', 'act'`, [A, stoppedA]);
+      await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,ended_at,end_reason)
+        VALUES($1,$2,$3,$4,$5,'failed','start',now(),'send_text_failed')`, [B, flowB, ownerB, cb.contact, cb.conversation]);
+      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0, stopped: 2 } });
+      const range = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000) };
+      const stops = await withTenant(member, (tx) => readNodeStops(tx, A, flowA, 'act', range));
+      expect(stops?.stopped).toBe(2);
+      expect(stops?.reasons).toEqual(expect.arrayContaining([
+        { status: 'failed', reason: 'send_text_failed', count: 1 }, { status: 'cancelled', reason: 'other', count: 1 }]));
+      expect(stops?.runs.map((r) => r.id).sort()).toEqual([...stoppedA].sort());
+      expect(JSON.stringify(stops)).not.toMatch(/Customer|call me|contact|phone/);
+      // Out of range: nothing. Another workspace's flow, through A's id or B's own session under A's id: null.
+      expect((await withTenant(member, (tx) => readNodeStops(tx, A, flowA, 'act',
+        { from: new Date(Date.now() - 3 * 86_400_000), to: new Date(Date.now() - 2 * 86_400_000) })))?.stopped).toBe(0);
+      expect(await withTenant(member, (tx) => readNodeStops(tx, A, flowB, 'start', range))).toBeNull();
+      expect(await withTenant({ accountId: B, userId: ownerB, role: 'owner' }, (tx) => readNodeStops(tx, A, flowA, 'act', range))).toBeNull();
     });
 
     it('a stale autosave writes nothing; publishing snapshots extra triggers and ends username testing', async () => {
