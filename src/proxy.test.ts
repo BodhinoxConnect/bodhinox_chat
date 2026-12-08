@@ -52,6 +52,19 @@ describe('proxy cookie protections', () => {
     expect(response.status).toBe(403);
     expect(mocks.mutation).toHaveBeenCalled();
   });
+  it('checks CSRF and Origin on Copy to a flow before the route runs (V1 P3 row 10b)', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    const response = await proxy(
+      new NextRequest('https://crm.test/api/automations/0f0f0f0f-0000-4000-8000-000000000001/copy-to-flow', {
+        method: 'POST',
+        headers: { cookie: 'bnx_access=jwt', origin: 'https://evil.test' },
+        body: JSON.stringify({ request_id: '0e0e0e0e-0000-4000-8000-000000000001' }),
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.mutation).toHaveBeenCalled();
+  });
   it('returns 401 for expired access so the browser can safely refresh', async () => {
     const response = await proxy(
       new NextRequest('https://crm.test/api/contacts', {

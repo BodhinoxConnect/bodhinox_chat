@@ -64,3 +64,13 @@ Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType
 - **`interactive_reply` outside a run.** Needs a new chat-run trigger matched in the inbound dispatch (`reply_ids`), next to `template_reply`. Planned as a follow-up PR.
 - **`new_message_received` while a run waits.** Needs an event-run trigger started from the inbound dispatch for every message (throttled). Planned as a follow-up PR.
 - **A wait inside an event flow** is refused on purpose (the brief: event flows send and end). Workaround: Actions → Start flow into a chat flow.
+
+## Copy to a flow (row 10b)
+
+`POST /api/automations/[id]/copy-to-flow` builds a draft flow from one rule with the mapping above (`src/lib/automations/copy-to-flow.ts`, `RULE_TRIGGER_TO_FLOW` and `RULE_STEP_TO_FLOW`). What copies one to one, and what comes back as "needs attention":
+
+- **Triggers:** all one to one where the flow side has the trigger on the rule's channel, filters kept. `new_message_received`, `interactive_reply` and `time_based` map to the 10a follow-up triggers (`message_received`, `button_reply`, `schedule`); until those exist on the flow side the draft starts by hand (`manual`) with the issue `triggerUnavailable`. A `time_based` rule without an audience (webhook-only) is refused as a schedule (`scheduleNeedsAudience`). WhatsApp-only event triggers on an Instagram rule start by hand too.
+- **Steps:** all one to one, in run order; a condition's two branches continue at the step after it, as the rules engine climbs out of a branch. Noted: buttons and lists without "wait for reply" (a flow waits for the tap: `buttonsWait`), media on them (`mediaDropped`), link or automation actions on buttons (`buttonActionDropped`), `{{message.text}}` anywhere (`messageTextPlaceholder`), placeholders in a team notice (`noticePlaceholder`), a webhook with no body template (`webhookNoBody`), and a header that looks like a secret with a typed value (not copied: `webhookSecretHeader`). A webhook continues on 2xx and ends the run otherwise, as a failed rule step does.
+- **Conditions:** tag presence, contact field (name, email, phone, company) and time of day copy one to one. A message-content condition (`conditionMessageContent`), a field a flow condition does not offer (`conditionFieldUnknown`) or an unreadable one (`conditionInvalid`) is left empty, which the publish validator refuses, so the draft cannot go live until it is fixed.
+- **Settings:** channel kept; `once_per_contact` and the audience ride on the `schedule` trigger. The rule is never changed, turned off or deleted.
+

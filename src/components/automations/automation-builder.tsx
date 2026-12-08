@@ -1043,12 +1043,15 @@ export function AutomationBuilder({
   initial,
   channel = 'whatsapp',
   insights,
+  headerExtra,
 }: {
   initial: BuilderInitial;
   /** The section the automation belongs to; it never changes after create. */
   channel?: Channel;
   /** A saved rule's run count and last run, for the Insights tab beside the preview. */
   insights?: RuleInsights;
+  /** V1 P3 row 10b: an extra header action for a saved rule (Copy to a flow). */
+  headerExtra?: ReactNode;
 }) {
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -1195,6 +1198,7 @@ export function AutomationBuilder({
           placeholder={t('untitled')}
           className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
+        {headerExtra}
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span className="hidden sm:inline">{t('active')}</span>
           <Switch

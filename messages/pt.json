@@ -3231,6 +3231,61 @@
         "manual": "Manual",
         "storefront": "Loja"
       }
+    },
+    "copyToFlow": {
+      "action": "Copiar para um fluxo",
+      "title": "Copiar “{name}” para um fluxo",
+      "intro": "Isto cria um fluxo em rascunho com o gatilho e as etapas da regra, como foi salva. A regra continua ativa e sem mudanças.",
+      "cancel": "Cancelar",
+      "copy": "Copiar para um fluxo",
+      "copying": "Copiando…",
+      "retry": "Tentar de novo",
+      "error": "Não foi possível copiar a regra. Tente de novo.",
+      "doneTitle": "Rascunho de fluxo pronto",
+      "doneIntro": "“{name}” é um rascunho: nada roda até você ativá-lo.",
+      "mappedHeading": "Copiado",
+      "nothingMapped": "Nada pôde ser copiado como estava.",
+      "becomes": "vira",
+      "attentionHeading": "Precisa da sua atenção",
+      "noAttention": "Tudo foi copiado como estava.",
+      "publishReady": "O rascunho passa nas verificações de publicação.",
+      "publishBlocked": "{count, plural, one {# problema impede} other {# problemas impedem}} o rascunho de ir ao ar. Abra-o para corrigir.",
+      "ruleKeepsRunning": "A regra continua funcionando até você desativá-la. Desative-a depois de ativar o fluxo, para que os clientes não recebam os dois.",
+      "ruleIsOff": "A regra está desativada.",
+      "turnOff": "Desativar a regra",
+      "turnOffHint": "Só depois que o fluxo estiver ativo",
+      "turnedOff": "“{name}” está desativada.",
+      "flowNotLive": "Ative o fluxo primeiro e depois desative a regra.",
+      "turnOffError": "Não foi possível desativar a regra. Tente de novo.",
+      "close": "Fechar",
+      "openDraft": "Abrir o rascunho",
+      "issues": {
+        "triggerUnavailable": "O gatilho “{subject}” ainda não tem equivalente em fluxos aqui, então o rascunho começa manualmente. Escolha um gatilho no fluxo.",
+        "scheduleNeedsAudience": "Este agendamento não tem público. Um fluxo agendado precisa de um: escolha para quem ele escreve.",
+        "stepUnknown": "A etapa “{subject}” não tem equivalente em fluxos e não foi copiada. Adicione uma etapa equivalente manualmente.",
+        "buttonsWait": "“{subject}”: em um fluxo, a próxima etapa espera o cliente tocar.",
+        "mediaDropped": "“{subject}”: a imagem ou o arquivo desta mensagem não foi copiado. Adicione-o de novo no fluxo.",
+        "buttonActionDropped": "“{subject}”: ações de link e de automação nos botões não foram copiadas. Agora um toque vai para a próxima etapa.",
+        "messageTextPlaceholder": "“{subject}” usa '{{'message.text'}}', que os fluxos não têm. Salve a resposta em uma variável e use-a.",
+        "noticePlaceholder": "“{subject}”: os marcadores do aviso não são preenchidos em um fluxo. Edite a nota.",
+        "conditionMessageContent": "Uma condição sobre o texto da mensagem não pode ser copiada. Use um gatilho de palavra-chave ou uma resposta salva; a condição fica vazia.",
+        "conditionFieldUnknown": "Uma condição sobre o campo “{detail}” não pode ser copiada; a condição fica vazia.",
+        "conditionInvalid": "Não foi possível ler uma condição; ela fica vazia.",
+        "webhookSecretHeader": "O cabeçalho “{detail}” parece um segredo, então o valor não foi copiado. Digite-o de novo, de preferência como valor secreto do espaço de trabalho.",
+        "webhookNoBody": "“{subject}” enviava os dados do gatilho como corpo. A requisição de API do fluxo envia só o corpo que você escrever."
+      }
+    },
+    "rulesMoving": {
+      "title": "As regras estão passando para Fluxos",
+      "body": "Os fluxos agora fazem o que as regras fazem. Copie uma regra para um fluxo pelo menu dela; a regra continua funcionando até você desativá-la.",
+      "help": "O que vai para onde",
+      "newFlow": "Novo fluxo",
+      "becomes": "vira",
+      "helpTitle": "Regras em Fluxos",
+      "helpIntro": "Cada gatilho e etapa de regra, e o que vira em um fluxo.",
+      "triggersHeading": "Gatilhos",
+      "stepsHeading": "Etapas",
+      "helpFootnote": "Um fluxo iniciado por um evento do contato (uma tag, um campo, uma atribuição, um agendamento) só pode enviar e terminar: sem esperas nem perguntas. Copiar nunca muda nem para uma regra."
     }
   },
   "Flows": {
@@ -9357,7 +9412,10 @@
       "invalidActivateConfig": "Não é possível ativar a automação com configuração inválida",
       "nameTriggerRequired": "Nome e gatilho são obrigatórios",
       "secretNeedsAdmin": "Somente um administrador pode adicionar ou alterar uma etapa de webhook que usa um valor secreto do espaço de trabalho.",
-      "automationLoop": "Esta automação iniciaria um ciclo: {chain}. Altere uma etiqueta para que a cadeia termine."
+      "automationLoop": "Esta automação iniciaria um ciclo: {chain}. Altere uma etiqueta para que a cadeia termine.",
+      "copyToFlowName": "{name} (fluxo)",
+      "copyToFlowDescription": "Copiado da regra “{name}”. A regra continua funcionando até você desativá-la.",
+      "copyToFlowRequestId": "Envie um id de solicitação (um UUID) com a cópia."
     },
     "contacts": {
       "tagIdRequired": "tag_id é obrigatório"

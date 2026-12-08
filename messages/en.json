@@ -3231,6 +3231,61 @@
         "manual": "Manual",
         "storefront": "Storefront"
       }
+    },
+    "copyToFlow": {
+      "action": "Copy to a flow",
+      "title": "Copy “{name}” to a flow",
+      "intro": "This makes a draft flow with the rule’s trigger and steps, as last saved. The rule stays on and unchanged.",
+      "cancel": "Cancel",
+      "copy": "Copy to a flow",
+      "copying": "Copying…",
+      "retry": "Try again",
+      "error": "Couldn’t copy the rule. Try again.",
+      "doneTitle": "Draft flow ready",
+      "doneIntro": "“{name}” is a draft: nothing runs until you set it live.",
+      "mappedHeading": "Copied",
+      "nothingMapped": "Nothing could be copied one to one.",
+      "becomes": "becomes",
+      "attentionHeading": "Needs your attention",
+      "noAttention": "Everything copied one to one.",
+      "publishReady": "The draft passes the publish checks.",
+      "publishBlocked": "{count, plural, one {# problem keeps} other {# problems keep}} the draft from going live. Open it to fix them.",
+      "ruleKeepsRunning": "The rule keeps running until you turn it off. Turn it off after you set the flow live, so customers don’t get both.",
+      "ruleIsOff": "The rule is off.",
+      "turnOff": "Turn off the rule",
+      "turnOffHint": "Only once the flow is live",
+      "turnedOff": "“{name}” is off.",
+      "flowNotLive": "Set the flow live first, then turn off the rule.",
+      "turnOffError": "Couldn’t turn off the rule. Try again.",
+      "close": "Close",
+      "openDraft": "Open the draft",
+      "issues": {
+        "triggerUnavailable": "The trigger “{subject}” has no flow trigger here yet, so the draft starts by hand. Pick a trigger in the flow.",
+        "scheduleNeedsAudience": "This schedule has no audience. A scheduled flow needs one: choose who it messages.",
+        "stepUnknown": "The step “{subject}” has no flow step and was not copied. Add an equivalent step by hand.",
+        "buttonsWait": "“{subject}”: in a flow, the next step waits for the customer to tap.",
+        "mediaDropped": "“{subject}”: the image or file on this message was not copied. Add it again in the flow.",
+        "buttonActionDropped": "“{subject}”: link and automation actions on buttons were not copied. A tap now goes to the next step.",
+        "messageTextPlaceholder": "“{subject}” uses '{{'message.text'}}', which flows do not have. Save the answer to a variable and use that instead.",
+        "noticePlaceholder": "“{subject}”: the notice’s placeholders are not filled in a flow. Edit the note.",
+        "conditionMessageContent": "A condition on the message text cannot be copied. Use a keyword trigger or a saved answer; the condition is left empty.",
+        "conditionFieldUnknown": "A condition on the field “{detail}” cannot be copied; the condition is left empty.",
+        "conditionInvalid": "A condition could not be read; it is left empty.",
+        "webhookSecretHeader": "The header “{detail}” looks like a secret, so its value was not copied. Re-enter it, ideally as a secret workspace value.",
+        "webhookNoBody": "“{subject}” sent the trigger details as its body. The flow’s API request sends only the body you write."
+      }
+    },
+    "rulesMoving": {
+      "title": "Rules are moving into Flows",
+      "body": "Flows can now do what rules do. Copy a rule to a flow from its menu; the rule keeps running until you turn it off.",
+      "help": "What moves where",
+      "newFlow": "New flow",
+      "becomes": "becomes",
+      "helpTitle": "Rules in Flows",
+      "helpIntro": "Each rule trigger and step, and what it becomes in a flow.",
+      "triggersHeading": "Triggers",
+      "stepsHeading": "Steps",
+      "helpFootnote": "A flow started by a contact event (a tag, a field, an assignment, a schedule) can only send and end: no waits or questions. Copying never changes or stops a rule."
     }
   },
   "Flows": {
@@ -9357,7 +9412,10 @@
       "invalidActivateConfig": "Cannot activate automation with invalid configuration",
       "nameTriggerRequired": "name and trigger_type are required",
       "secretNeedsAdmin": "Only an admin can add or change a webhook step that uses a secret workspace value.",
-      "automationLoop": "This automation would start a loop: {chain}. Change a tag so the chain ends."
+      "automationLoop": "This automation would start a loop: {chain}. Change a tag so the chain ends.",
+      "copyToFlowName": "{name} (flow)",
+      "copyToFlowDescription": "Copied from the rule “{name}”. The rule keeps running until you turn it off.",
+      "copyToFlowRequestId": "Send a request id (a UUID) with the copy."
     },
     "contacts": {
       "tagIdRequired": "tag_id required"

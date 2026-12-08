@@ -102,6 +102,9 @@ import {
 import { duplicateRule, removeItem, rename, setLive } from "@/components/automation/automation-actions";
 import { KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
 import { RenameDialog } from "@/components/automation/rename-dialog";
+import { CopyToFlowDialog, type CopyToFlowRule } from "@/components/automation/copy-to-flow-dialog";
+import { RulesMovingBanner } from "@/components/automation/rules-moving-banner";
+import { rulesTabHidden, useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { itemSentences, TriggerSentence } from "@/components/automation/trigger-sentence";
 import { isEventTriggerType } from "@/lib/events/types";
 import { sequenceApi, sequenceErrorKey } from "@/components/sequences/sequence-api";
@@ -282,6 +285,14 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const [deleting, setDeleting] = useState<AutomationItem | null>(null);
   const [moving, setMoving] = useState<FlowRow | null>(null);
   const [renaming, setRenaming] = useState<AutomationItem | null>(null);
+  // V1 P3 row 10b: Rules into Flows (AUTOMATION_RULES_INTO_FLOWS_ENABLED). Off: none of this shows.
+  const rulesIntoFlows = useRulesIntoFlows();
+  const [copyingRule, setCopyingRule] = useState<CopyToFlowRule | null>(null);
+  const hideRulesTab = kind === "rule" && rulesTabHidden(rulesIntoFlows);
+  useEffect(() => {
+    // The Rules tab is hidden for a workspace with no rules: an old link opens My Automations.
+    if (hideRulesTab) router.replace("/automation");
+  }, [hideRulesTab, router]);
   const [folderDialog, setFolderDialog] = useState<{ mode: "create" } | { mode: "rename"; folder: FolderRow } | null>(null);
   const editorPath = (id: string, section: Channel = createChannel) => channelPath(section, "flows", id);
 
@@ -826,6 +837,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
+      {kind === "rule" && rulesIntoFlows.enabled && <RulesMovingBanner canAct={canCreate} />}
       <div data-support-area="automation.list.toolbar" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
         {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
@@ -1012,6 +1024,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
                     onMove={foldersOn && item.flow ? () => setMoving(item.flow!) : undefined}
                     onConvert={canConvert(item) ? () => void handleConvert(item) : undefined}
                     onLogs={item.kind === "rule" ? () => router.push(channelPath(sectionOf(item), "automationLogs", item.id)) : undefined}
+                    onCopyToFlow={item.kind === "rule" && item.rule && rulesIntoFlows.enabled && canCreate
+                      ? () => setCopyingRule({ id: item.id, name: item.name, isActive: item.rule!.is_active }) : undefined}
                   />
                 ))}
               </ul>
@@ -1044,6 +1058,8 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       <DeleteDialog item={deleting} busy={!!deleting && busyKey === deleting.key} onCancel={() => setDeleting(null)}
         onConfirm={(item) => void confirmDelete(item)} />
       <RenameDialog item={renaming} onCancel={() => setRenaming(null)} onSave={saveRename} />
+      <CopyToFlowDialog rule={copyingRule} canTurnOff={canCreate} onClose={() => setCopyingRule(null)}
+        onRuleTurnedOff={(id) => setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: false } : r)))} />
       <MoveDialog flow={moving} folders={folders} onCancel={() => setMoving(null)} onMove={(flow, id) => void moveFlow(flow, id)} />
       <FolderNameDialog state={folderDialog} onCancel={() => setFolderDialog(null)} onSave={(name) => void saveFolder(name)} />
     </div>
@@ -1330,7 +1346,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs,
+  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs, onCopyToFlow,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -1356,12 +1372,15 @@ function AutomationRow({
   /** Copy a one-channel flow to the other channel (a draft). */
   onConvert?: () => void;
   onLogs?: () => void;
+  /** V1 P3 row 10b: copy a rule into a draft flow (the rule stays as it is). */
+  onCopyToFlow?: () => void;
 }) {
   const t = useTranslations("Flows.list");
   const tRow = useTranslations("Flows.listRow");
   const tFolders = useTranslations("Flows.folders");
   const tSection = useTranslations("Flows.channelSection");
   const tList = useTranslations("AutomationList");
+  const tCopy = useTranslations("Automations.copyToFlow");
   const format = useFormatter();
   // Re-render every minute so "9 hours ago" stays current; passing now also keeps next-intl quiet.
   const now = useNow({ updateInterval: 60_000 });
@@ -1437,6 +1456,12 @@ function AutomationRow({
                     <DropdownMenuItem onClick={onMove}>
                       <FolderInput className="h-3.5 w-3.5" />
                       {tFolders("moveTo")}
+                    </DropdownMenuItem>
+                  )}
+                  {onCopyToFlow && (
+                    <DropdownMenuItem onClick={onCopyToFlow} data-testid="rule-copy-to-flow">
+                      <Workflow className="h-3.5 w-3.5" />
+                      {tCopy("action")}
                     </DropdownMenuItem>
                   )}
                   {onConvert && (

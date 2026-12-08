@@ -57,6 +57,8 @@ const INSTAGRAM_ON = {
 
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
+// Rules into Flows (V1 P3 row 10b): Copy to a flow answers 404 while the switch is off, before any lookup.
+const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -214,6 +216,9 @@ export const CASES: Case[] = [
   { route: 'automations/[id]', method: 'PATCH', params: rid('automations'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'automations/[id]', method: 'DELETE', params: rid('automations') },
   { route: 'automations/[id]/duplicate', method: 'POST', params: rid('automations'), body: () => ({}) },
+  // V1 P3 row 10b: Copy to a flow reads only the caller's rule (the switch on, so the route really looks).
+  { route: 'automations/[id]/copy-to-flow', method: 'POST', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON },
+  { route: 'automations/[id]/copy-to-flow', method: 'POST', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, as: 'agent' },
   // Lists and segments
   { route: 'lists/[id]', method: 'DELETE', params: extra('list') },
   { route: 'lists/[id]/members', method: 'POST', params: extra('list'), body: (a) => ({ add: [a.contactId] }) },
@@ -736,6 +741,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'flows/[id]', method: 'DELETE', as: 'viewer', params: rid('flows'), target: rid('flows') },
     { route: 'flows/[id]/duplicate', method: 'POST', as: 'viewer', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }), target: rid('flows') },
+    { route: 'automations/[id]/copy-to-flow', method: 'POST', as: 'viewer', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, target: rid('automations') },
     { route: 'flows/[id]/activate', method: 'POST', as: 'viewer', permission: 'flows.publish', params: rid('flows'), body: () => ({ status: 'active' }), target: rid('flows') },
     { route: 'whatsapp/templates/[id]', method: 'DELETE', as: 'agent', permission: 'templates.submit', params: rid('message_templates'), target: rid('message_templates') },
     { route: 'ai/knowledge/[id]', method: 'DELETE', as: 'agent', permission: 'ai.knowledge', params: rid('ai_knowledge_documents'), target: rid('ai_knowledge_documents') },
