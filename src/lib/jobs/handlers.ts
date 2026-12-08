@@ -440,6 +440,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           { pendingId: row.id },
           { tenantId: accountId, dedupeKey: `automation:${row.id}` }
         );
+      // P3 row 10 (Rules into Flows): schedule flows for the same minutes (nothing while the flag is off).
+      try {
+        await (await import('@/lib/flows/schedule-start')).queueFlowScheduleSlots(accountId, from, to, assertLease);
+      } catch (error) {
+        console.error('[flows] scheduled flow occurrence failed', { accountId });
+        retryable ??= error;
+      }
       await sweepFlows(db, accountId);
       if (retryable) throw retryable;
     } else if (job.type === 'flow.sweep') await sweepFlows(db, accountId);
@@ -463,6 +470,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'flow.date_sweep')
       // P3 row 10a: today's contact_date matches, recorded and queued in one transaction.
       await (await import('@/lib/flows/contact-event-start')).handleFlowDateSweep(accountId);
+    else if (job.type === 'flow.schedule_start')
+      // P3 row 10: one scheduled flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/schedule-start')).handleFlowScheduleStart(accountId, job.payload);
     else if (job.type === 'flow.date_start')
       // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
       await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);

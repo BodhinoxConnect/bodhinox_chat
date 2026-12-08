@@ -6,12 +6,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   contactEventMatches, dateStartKey, dateTriggerSettings, eventStartKey, EVENT_THROTTLE_MS, flowTriggerGatedOff,
-  handleFlowContactEvent, handleFlowDateStart, handleFlowDateSweep, queueFlowContactEvent, rulesIntoFlowsEnabled,
+  handleFlowContactEvent, handleFlowDateStart, handleFlowDateSweep, queueFlowContactEvent, queueFlowMessageEvent, rulesIntoFlowsEnabled,
   scheduleFlowDateSweeps, yearlyMonthDays,
 } from './contact-event-start';
+import { handleFlowScheduleStart, queueFlowScheduleSlots, scheduleStartKey, scheduleTimeZone } from './schedule-start';
 import { contactEventOptions } from './contact-event-origin';
 import { eventFlowIssues, validateFlowForActivation } from './validate';
-import { EVENT_RUN_TRIGGERS, FLOW_TRIGGER_TYPES, isEventRunTrigger } from './types';
+import { EVENT_RUN_TRIGGERS, FLOW_TRIGGER_TYPES, RULES_INTO_FLOWS_TRIGGERS, isEventRunTrigger } from './types';
 import { triggerAvailableOn } from '@/lib/channels/capabilities';
 
 const CONTACT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -22,12 +23,12 @@ const AGENT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('the AUTOMATION_RULES_INTO_FLOWS_ENABLED flag', () => {
-  it('is off unless exactly "true", and gates only the four new triggers', () => {
+  it('is off unless exactly "true", and gates only the Rules-into-Flows triggers', () => {
     for (const value of [undefined, '', 'false', '1', 'TRUE ']) {
       expect(rulesIntoFlowsEnabled({ AUTOMATION_RULES_INTO_FLOWS_ENABLED: value })).toBe(false);
     }
     expect(rulesIntoFlowsEnabled({ AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' })).toBe(true);
-    for (const type of EVENT_RUN_TRIGGERS) {
+    for (const type of RULES_INTO_FLOWS_TRIGGERS) {
       expect(flowTriggerGatedOff(type, {})).toBe(true);
       expect(flowTriggerGatedOff(type, { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' })).toBe(false);
     }
@@ -43,6 +44,9 @@ describe('the AUTOMATION_RULES_INTO_FLOWS_ENABLED flag', () => {
     expect(await scheduleFlowDateSweeps()).toBe(0);
     expect(await handleFlowDateSweep(FLOW)).toBe(0);
     expect(await handleFlowDateStart(FLOW, { flowId: FLOW, contactId: CONTACT, occurrence: '2026-12-08' })).toBe('unavailable');
+    await queueFlowMessageEvent({ accountId: FLOW, contactId: CONTACT, conversationId: TAG, messageId: 'wamid.x' });
+    expect(await queueFlowScheduleSlots(FLOW, new Date(0), new Date(60_000))).toBe(0);
+    expect(await handleFlowScheduleStart(FLOW, { flowId: FLOW, contactId: CONTACT, slot: '2026-12-08T09:00:00.000Z' })).toBe('unavailable');
   });
 
   it('with the flag on: a malformed job payload is refused before any lookup', async () => {
@@ -53,6 +57,11 @@ describe('the AUTOMATION_RULES_INTO_FLOWS_ENABLED flag', () => {
       .rejects.toThrow('field');
     await expect(handleFlowContactEvent(FLOW, { kind: 'tag_removed', contactId: CONTACT, eventId: TAG, tagId: TAG, at: -5 })).rejects.toThrow('time');
     await expect(handleFlowDateStart(FLOW, { flowId: FLOW, contactId: CONTACT, occurrence: "2026-12-08'; --" })).rejects.toThrow('occurrence');
+    // A message event needs its conversation.
+    await expect(handleFlowContactEvent(FLOW, { kind: 'message_received', contactId: CONTACT, eventId: TAG, at: 1 })).rejects.toThrow('conversation');
+    for (const slot of ['2026-12-08', '2026-12-08T09:00:30.000Z', "x'; --"]) {
+      await expect(handleFlowScheduleStart(FLOW, { flowId: FLOW, contactId: CONTACT, slot })).rejects.toThrow('schedule');
+    }
   });
 });
 
@@ -70,6 +79,20 @@ describe('start keys', () => {
   it('one date start per contact and local date', () => {
     expect(dateStartKey(CONTACT, '2026-12-08')).toBe(`date:${CONTACT}:2026-12-08`);
   });
+
+  it('one scheduled start per contact and occurrence', () => {
+    const key = scheduleStartKey(CONTACT.toUpperCase(), '2026-12-08T09:00:00.000Z');
+    expect(key).toBe(`schedule:${CONTACT}:2026-12-08T09:00:00.000Z`);
+    expect(key.length).toBeLessThanOrEqual(200);
+  });
+
+  it('a schedule runs in its own time zone, else AUTOMATION_TIMEZONE, else UTC', () => {
+    expect(scheduleTimeZone({ timezone: 'Asia/Kolkata' })).toBe('Asia/Kolkata');
+    vi.stubEnv('AUTOMATION_TIMEZONE', 'Europe/Berlin');
+    expect(scheduleTimeZone({ timezone: 'Not/AZone' })).toBe('Europe/Berlin');
+    vi.stubEnv('AUTOMATION_TIMEZONE', '');
+    expect(scheduleTimeZone({})).toBe('UTC');
+  });
 });
 
 describe('trigger matching', () => {
@@ -82,6 +105,7 @@ describe('trigger matching', () => {
     expect(contactEventMatches('conversation_assigned', {}, { agentId: AGENT })).toBe(true);
     expect(contactEventMatches('conversation_assigned', { agent_id: AGENT }, { agentId: AGENT })).toBe(true);
     expect(contactEventMatches('conversation_assigned', { agent_id: TAG }, { agentId: AGENT })).toBe(false);
+    expect(contactEventMatches('message_received', {}, {})).toBe(true);
   });
 
   it('a yearly date keeps a 29 February date on 28 February in other years', () => {
@@ -117,7 +141,12 @@ describe('the channel table', () => {
     expect(triggerAvailableOn('field_changed', 'instagram')).toBe(true);
     expect(triggerAvailableOn('conversation_assigned', 'instagram')).toBe(true);
     expect(triggerAvailableOn('contact_date', 'instagram')).toBe(false);
+    for (const type of ['message_received', 'button_reply', 'schedule'] as const) expect(triggerAvailableOn(type, 'instagram')).toBe(true);
     expect(isEventRunTrigger('tag_added')).toBe(false);
+    // A tap starts an ordinary chat run, like a keyword.
+    expect(isEventRunTrigger('button_reply')).toBe(false);
+    expect(isEventRunTrigger('message_received')).toBe(true);
+    expect(isEventRunTrigger('schedule')).toBe(true);
   });
 });
 
@@ -149,6 +178,11 @@ describe('publish rules for event flows', () => {
     expect(hint).toHaveLength(1);
     expect(hint[0].severity).toBe('warning');
     expect(eventFlowIssues({ ...wa('tag_removed'), channel_scope: 'instagram' }, sendOnly)).toEqual([]);
+    // A scheduled WhatsApp flow needs a template; a message_received flow answers inside the window.
+    expect(errors(eventFlowIssues(wa('schedule'), sendOnly))).toHaveLength(1);
+    expect(eventFlowIssues(wa('message_received'), sendOnly)).toEqual([]);
+    expect(errors(eventFlowIssues(wa('message_received'), [n('start', 'start', { next_node_key: 'ask' }),
+      n('ask', 'collect_input', { prompt_text: 'Name?', var_key: 'name', next_node_key: 'end' }), n('end', 'end', {})]))).toHaveLength(1);
     const withTemplate = [n('start', 'start', { next_node_key: 'tpl' }), n('tpl', 'send_template', { template_name: 'x', next_node_key: 'end' }), n('end', 'end', {})];
     expect(eventFlowIssues(wa('contact_date'), withTemplate)).toEqual([]);
     // A template with quick-reply buttons waits for a tap: refused too.
@@ -169,5 +203,17 @@ describe('publish rules for event flows', () => {
     expect(fields(wa('contact_date', { field_id: TAG, hour: 25 }))).toEqual(['trigger_config.hour']);
     expect(fields(wa('contact_date', {}))).toEqual(['trigger_config.field_id']);
     expect(fields(wa('contact_date', { field_id: TAG, hour: 8, yearly: true }))).toEqual([]);
+    expect(fields(wa('button_reply', {}))).toEqual(['trigger_config.reply_ids']);
+    expect(fields(wa('button_reply', { reply_ids: ['x'.repeat(257)] }))).toEqual(['trigger_config.reply_ids']);
+    expect(fields(wa('button_reply', { reply_ids: Array.from({ length: 21 }, (_, i) => `b${i}`) }))).toEqual(['trigger_config.reply_ids']);
+    expect(fields(wa('button_reply', { reply_ids: ['yes', 'more_info'] }))).toEqual([]);
+    expect(fields(wa('message_received', {}))).toEqual([]);
+    const all = { type: 'all' };
+    expect(fields(wa('schedule', { schedule: '0 9 * * 1', audience: all }))).toEqual([]);
+    expect(fields(wa('schedule', { schedule: '0 9 * * 1', timezone: 'Asia/Kolkata', audience: { type: 'segment', segmentId: TAG }, once_per_contact: true }))).toEqual([]);
+    expect(fields(wa('schedule', { schedule: 'every day', audience: all }))).toEqual(['trigger_config.schedule']);
+    expect(fields(wa('schedule', { schedule: '0 9 * * 1', timezone: 'Mars/Base', audience: all }))).toEqual(['trigger_config.timezone']);
+    expect(fields(wa('schedule', { schedule: '0 9 * * 1' }))).toEqual(['trigger_config.audience']);
+    expect(fields(wa('schedule', { schedule: '0 9 * * 1', audience: all, once_per_contact: 'yes' }))).toEqual(['trigger_config.once_per_contact']);
   });
 });

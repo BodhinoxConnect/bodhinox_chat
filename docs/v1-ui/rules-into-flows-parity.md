@@ -2,13 +2,13 @@
 
 Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType / AutomationStepType, `src/lib/automations/*`) mapped to the Flow trigger, step or setting that covers it today, on WhatsApp (WA) and Instagram (IG). Sources: `src/lib/channels/capabilities.ts` (`FLOW_TRIGGER_CHANNELS`, node channels), `src/lib/flows/types.ts`, `src/lib/flows/engine*`, `src/lib/automations/engine.ts`, `src/lib/events`.
 
-"10a" marks a gap closed by the engine PR (`feat/v1-p3-rules-into-flows`, behind `AUTOMATION_RULES_INTO_FLOWS_ENABLED`). "GAP" marks one still open, with the reason. Rules keep running exactly as before: nothing is converted or deleted.
+"10a" marks a gap closed by the engine PR (`feat/v1-p3-rules-into-flows`, behind `AUTOMATION_RULES_INTO_FLOWS_ENABLED`). No gap is left open; the one deliberate limit (no wait inside an event flow) is listed at the end. Rules keep running exactly as before: nothing is converted or deleted.
 
 ## Triggers
 
 | Rule trigger | Flow trigger (WA) | Flow trigger (IG) | Notes |
 |---|---|---|---|
-| `new_message_received` | partial: `default_reply` (any message no other flow takes) | partial: `default_reply` | **GAP.** A rule fires on every inbound message, even while a flow run is waiting; a flow starts only when no chat run holds the conversation. Planned as an event-run trigger in a follow-up PR (see "Still open"). |
+| `new_message_received` | `message_received` (10a) | `message_received` (10a) | Every inbound message, as an event run next to whatever chat run takes it (a waiting run, a keyword flow), at most once per 30 s per contact and flow. One job per conversation and message id, so a retried inbound job queues nothing new. Event flows send and end. |
 | `first_inbound_message` | `first_inbound_message` | `first_inbound_message` | Same meaning. |
 | `keyword_match` (contains / exact / starts with) | `keyword` (exact, contains, starts with, regex, not contains, intent) | `keyword` | Flows have more match types. |
 | `new_contact_created` | `contact_created` | `contact_created` | |
@@ -17,8 +17,8 @@ Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType
 | `tag_removed` | `tag_removed` (10a) | `tag_removed` (10a) | Same event the rule uses (`queueContactEvent`), one job in the writer's transaction. |
 | `field_changed` | `field_changed` (10a) | `field_changed` (10a) | Built-in field (`name`, `email`, `company`) or `custom:<id>`. Payload carries no values. |
 | (contact date field; owner ask) | `contact_date` (10a) | no | New: a date custom field equal to today in the workspace time zone, optional yearly repeat (29 Feb kept on 28 Feb), start hour 0-23 (default 09:00). WhatsApp only: Instagram cannot message first. Needs a template step. |
-| `time_based` (cron, time zone, segment audience, `once_per_contact`) | no | no | **GAP.** No scheduled flow trigger yet. Planned (see "Still open"). |
-| `interactive_reply` (button / list ids, outside a run) | partial: `template_reply` (template quick replies) | no | **GAP** for session buttons and list rows tapped with no run waiting. Planned (see "Still open"). |
+| `time_based` (cron, time zone, audience, `once_per_contact`) | `schedule` (10a) | `schedule` (10a; only while `INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED`, like the rule) | Same cron, time zone fallback (`AUTOMATION_TIMEZONE`, then UTC), audiences (all, tags, custom field, segment), 10,000-contact cap and per-occurrence plan checks (`broadcasts`, `campaign_scheduling`, recipient limit, send room) as the rule; evaluated by the same per-minute `automation.schedule` job. One event run per contact and occurrence. A WhatsApp schedule flow needs a template step. Unlike the rule, a plan refusal skips the occurrence (logged) instead of switching the flow off. |
+| `interactive_reply` (button / list ids, outside a run) | `button_reply` (10a) | `button_reply` (10a) | Exact ids (1-20), a tap no run was waiting for; a chat run, matched at the same tier as `template_reply`. Our own Instagram postback codes never match. |
 | `ad_click` | `ad_click` | `ad_click` | |
 | `appointment_booked` / `_cancelled` / `_rescheduled` / `_completed` / `_no_show` | same names | same names | Batch 5 event feed. |
 | `order_created`, `order_paid`, `order_shipped`, `order_delivered`, `order_returned`, `payment_received`, `form_submitted`, `deal_stage_changed`, `cart_abandoned` | same names (Batch 5 event feed; `order_received` too) | same names where the feed offers them | Filters through `src/lib/events/trigger-filters.ts`. |
@@ -52,15 +52,13 @@ Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType
 | Bulk tag / field / import actions start no rule | Same for flows (10a) | Bulk writes never raise contact events; a bulk inbox assignment sets `app.bulk_action`. |
 | Throttle | 10a: once per contact, flow and 30-second bucket | `flow_runs_event_start_key_idx` on `start_key`. |
 | Runs alongside other automations | 10a: `run_kind = 'event'` runs next to the conversation's chat run | The one-active-run index now covers chat runs only. |
-| `once_per_contact` | no | **GAP**, with `time_based`. |
-| Segment audience | no | **GAP**, with `time_based`. |
+| `once_per_contact` | `schedule` trigger `once_per_contact` (10a) | Skips contacts this flow already has a run for. |
+| Segment audience | `schedule` trigger `audience` (10a) | Read at each occurrence (dynamic), as the rule. |
 | Channel (`automations.channel`) | `flows.channel_scope` | |
 | Active / paused | flow status (draft, active, archived) and versions | |
 | Logs (`automation_logs`) | `flow_runs`, run events, node stats | |
 
-## Still open, and why
+## Deliberate limits
 
-- **`time_based` with segment audience and `once_per_contact`.** Needs a scheduled flow trigger: a cron sweep that resolves the segment at fire time and starts one event run per member, with a per-fire record. It does not fit `flow_date_trigger_fires` (its occurrence key is a date), so it needs its own migration and tests. Planned as a follow-up PR after 10a; not impossible.
-- **`interactive_reply` outside a run.** Needs a new chat-run trigger matched in the inbound dispatch (`reply_ids`), next to `template_reply`. Planned as a follow-up PR.
-- **`new_message_received` while a run waits.** Needs an event-run trigger started from the inbound dispatch for every message (throttled). Planned as a follow-up PR.
-- **A wait inside an event flow** is refused on purpose (the brief: event flows send and end). Workaround: Actions → Start flow into a chat flow.
+- **A wait inside an event flow** (tag removed, field changed, assigned, contact date, any message, schedule) is refused at publish: event runs send and end, so they never hold a conversation next to its chat run. Workaround: Actions → Start flow into a chat flow that waits.
+- **A plan refusal on a schedule** skips that occurrence (logged with the flow id) instead of switching the flow off as the rule does; the next occurrence is checked again.

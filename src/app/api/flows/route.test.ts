@@ -215,7 +215,7 @@ describe('POST /api/flows', () => {
   // P3 row 10a: the Rules-into-Flows triggers exist only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
   it('refuses the Rules-into-Flows triggers with the flag off, on both create paths, without writing', async () => {
     vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', '');
-    for (const trigger_type of ['tag_removed', 'field_changed', 'conversation_assigned', 'contact_date']) {
+    for (const trigger_type of ['tag_removed', 'field_changed', 'conversation_assigned', 'contact_date', 'message_received', 'button_reply', 'schedule']) {
       const plain = await create({ name: 'x', channel_scope: 'whatsapp', trigger_type });
       expect(plain.status).toBe(400);
       expect((await plain.json()).code).toBe('trigger_not_enabled');

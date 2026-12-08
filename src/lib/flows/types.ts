@@ -1210,8 +1210,29 @@ export interface ConversationAssignedTriggerConfig { agent_id?: string }
  */
 export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number }
 
-/** The Rules-into-Flows triggers; each starts an event run. */
-export const EVENT_RUN_TRIGGERS = ["tag_removed", "field_changed", "conversation_assigned", "contact_date"] as const;
+/**
+ * Every inbound message (as the rule trigger new_message_received): an event run
+ * next to whatever chat run the message goes to, at most once per 30 s per
+ * contact and flow. No config.
+ */
+export type MessageReceivedTriggerConfig = Record<string, never>;
+/**
+ * A tapped button or list row whose id is one of `reply_ids` (exact), when no
+ * run is waiting for the tap (as the rule trigger interactive_reply). A chat run.
+ */
+export interface ButtonReplyTriggerConfig { reply_ids: string[] }
+/**
+ * A cron schedule (as the rule trigger time_based): at each occurrence in
+ * `timezone` (default the AUTOMATION_TIMEZONE env, then UTC), one event run per
+ * contact of `audience` (the rules' scheduled audience: all, tags, custom field
+ * or segment). `once_per_contact` skips contacts this flow already ran for.
+ */
+export interface ScheduleTriggerConfig { schedule: string; timezone?: string; audience: Record<string, unknown>; once_per_contact?: boolean }
+
+/** The Rules-into-Flows triggers that start an event run. */
+export const EVENT_RUN_TRIGGERS = ["tag_removed", "field_changed", "conversation_assigned", "contact_date", "message_received", "schedule"] as const;
+/** Every Rules-into-Flows trigger (behind AUTOMATION_RULES_INTO_FLOWS_ENABLED): the event-run ones and button_reply (a chat run). */
+export const RULES_INTO_FLOWS_TRIGGERS = [...EVENT_RUN_TRIGGERS, "button_reply"] as const;
 export type EventRunTriggerType = (typeof EVENT_RUN_TRIGGERS)[number];
 
 /** Whether a trigger starts an event run (run_kind 'event'), so its flow may only send and end. */
@@ -1253,7 +1274,10 @@ export type FlowTriggerConfig =
   | { trigger_type: "tag_removed"; config: TagRemovedTriggerConfig }
   | { trigger_type: "field_changed"; config: FieldChangedFlowTriggerConfig }
   | { trigger_type: "conversation_assigned"; config: ConversationAssignedTriggerConfig }
-  | { trigger_type: "contact_date"; config: ContactDateTriggerConfig };
+  | { trigger_type: "contact_date"; config: ContactDateTriggerConfig }
+  | { trigger_type: "message_received"; config: MessageReceivedTriggerConfig }
+  | { trigger_type: "button_reply"; config: ButtonReplyTriggerConfig }
+  | { trigger_type: "schedule"; config: ScheduleTriggerConfig };
 
 export type FlowTriggerType = FlowTriggerConfig["trigger_type"];
 
@@ -1293,6 +1317,9 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   field_changed: true,
   conversation_assigned: true,
   contact_date: true,
+  message_received: true,
+  button_reply: true,
+  schedule: true,
 } satisfies Record<FlowTriggerType, true>) as FlowTriggerType[];
 
 /**

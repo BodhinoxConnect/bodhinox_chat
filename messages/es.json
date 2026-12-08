@@ -4143,7 +4143,10 @@
       "triggerTagRemovedTitle": "Se quita una etiqueta",
       "triggerFieldChangedTitle": "Cambia un campo del contacto",
       "triggerConversationAssignedTitle": "Se asigna el chat",
-      "triggerContactDateTitle": "Fecha en un campo del contacto"
+      "triggerContactDateTitle": "Fecha en un campo del contacto",
+      "triggerMessageReceivedTitle": "Llega cualquier mensaje",
+      "triggerButtonReplyTitle": "Se toca un botón u opción de lista",
+      "triggerScheduleTitle": "Según un horario"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -8774,7 +8777,12 @@
       "triggerDateHourInvalid": "Elige una hora de 0 a 23.",
       "eventFlowWaits": "El paso {key} espera al cliente. Un flujo iniciado por un evento del contacto solo puede enviar y terminar.",
       "eventFlowNeedsTemplate": "Un flujo de fecha escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
-      "eventFlowTemplateHint": "Fuera de la ventana de 24 horas solo se entrega una plantilla. Añade un paso de plantilla para llegar a quien no ha escrito últimamente."
+      "eventFlowTemplateHint": "Fuera de la ventana de 24 horas solo se entrega una plantilla. Añade un paso de plantilla para llegar a quien no ha escrito últimamente.",
+      "triggerReplyIdsRequired": "Añade los ids de botón u opción de lista que inician este flujo (hasta 20).",
+      "triggerScheduleInvalid": "Escribe el horario como cinco campos cron, por ejemplo 0 9 * * 1.",
+      "triggerScheduleTimezoneInvalid": "Elige una zona horaria válida.",
+      "triggerScheduleAudienceInvalid": "Elige a quién escribe este flujo programado.",
+      "eventFlowScheduleNeedsTemplate": "Un flujo programado escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",

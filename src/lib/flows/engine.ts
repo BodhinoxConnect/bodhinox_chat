@@ -37,6 +37,7 @@ import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooki
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
+import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
@@ -930,6 +931,10 @@ export async function dispatchInboundToFlows(
   const contactUsername = () => (username ??= storedInstagramUsername(input.accountId, input.contactId, input.conversationId));
   try {
     if (await botRepliesPaused(input.accountId, input.conversationId)) return { consumed: true, outcome: 'no_match' };
+    // P3 row 10 (Rules into Flows): message_received flows get every message as an event run, next to
+    // whatever chat run takes it; queued before the message is handled (nothing while the flag is off).
+    await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+      messageId: input.message.meta_message_id });
     const activeRun = await loadActiveRunForConversation(
       db,
       input.accountId,

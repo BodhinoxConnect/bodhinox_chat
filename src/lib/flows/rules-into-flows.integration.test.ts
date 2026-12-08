@@ -26,6 +26,8 @@ import { removeContactTag } from '@/lib/contacts/tag-write';
 import { writeContactField } from '@/lib/contacts/field-write';
 import { bulkContactAction } from '@/lib/contacts/bulk';
 import { FLOW_CONTACT_EVENT_JOB, FLOW_DATE_START_JOB, handleFlowContactEvent, handleFlowDateStart, handleFlowDateSweep } from './contact-event-start';
+import { FLOW_SCHEDULE_START_JOB, handleFlowScheduleStart, queueFlowScheduleSlots } from './schedule-start';
+import { dispatchInboundToFlows } from './engine';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -290,6 +292,103 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Rules into Flows (P3 row 10
     expect(runs[0]).toMatchObject({ run_kind: 'event', start_key: `date:${due.id}:${today}`, status: 'completed' });
     // B's job scope cannot start A's flow for A's contact.
     expect(await asJob(B, () => handleFlowDateStart(B, starts[0].payload))).toBe('unavailable');
+  });
+
+  it('a tap no run was waiting for starts the button_reply flow (a chat run); never with the flag off', async () => {
+    const marker = await tag();
+    const flow = await liveFlow(A, ownerA, 'button_reply', { reply_ids: [`row10_more_${seed}`] }, tagStep('add', marker));
+    const tap = (c: { id: string; conversation: string }, id: string) => asJob(A, () => dispatchInboundToFlows({
+      accountId: A, userId: ownerA, contactId: c.id, conversationId: c.conversation, isFirstInboundMessage: false,
+      message: { kind: 'interactive_reply', reply_id: id, reply_title: 'More', meta_message_id: `wamid.row10.${randomUUID()}` } }));
+    const c = await contact();
+    await tap(c, 'some_other_button');
+    expect(await runsOf(flow)).toHaveLength(0);
+    await tap(c, `row10_more_${seed}`);
+    const runs = await runsOf(flow);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ run_kind: 'chat', status: 'completed' });
+    expect(await hasTag(c.id, marker)).toBe(true);
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', '');
+    const d = await contact();
+    await tap(d, `row10_more_${seed}`);
+    expect(await runsOf(flow)).toHaveLength(1);
+  });
+
+  it('every inbound message queues one message_received event (a retried dispatch adds none), next to the keyword flow it starts', async () => {
+    const [marker, keywordMarker] = [await tag(), await tag()];
+    const flow = await liveFlow(A, ownerA, 'message_received', {}, tagStep('add', marker));
+    const keywordFlow = await liveFlow(A, ownerA, 'keyword', { keywords: [`row10kw${seed}`] }, tagStep('add', keywordMarker));
+    const c = await contact();
+    const say = (text: string, id: string) => asJob(A, () => dispatchInboundToFlows({
+      accountId: A, userId: ownerA, contactId: c.id, conversationId: c.conversation, isFirstInboundMessage: false,
+      message: { kind: 'text', text, meta_message_id: id } }));
+    const id = `wamid.row10.${randomUUID()}`;
+    await say(`row10kw${seed}`, id);
+    await say(`row10kw${seed}`, id);
+    const jobs = (await eventJobs(c.id)).filter((j) => j.payload.kind === 'message_received');
+    expect(jobs).toHaveLength(1);
+    expect(Object.keys(jobs[0].payload).sort()).toEqual(['at', 'contactId', 'conversationId', 'eventId', 'kind']);
+    // The keyword flow ran as the chat run; the event flow runs next to it.
+    expect((await runsOf(keywordFlow))[0]).toMatchObject({ run_kind: 'chat' });
+    expect(await handle(A, jobs[0].payload)).toBe(1);
+    expect(await handle(A, jobs[0].payload)).toBe(0);
+    expect((await runsOf(flow))).toEqual([expect.objectContaining({ run_kind: 'event', status: 'completed' })]);
+    expect(await hasTag(c.id, marker)).toBe(true);
+    // Another workspace's job scope cannot start it for A's conversation.
+    expect(await handle(B, jobs[0].payload)).toBe(0);
+  });
+
+  it("a schedule flow queues each occurrence's audience once, a retried start finds its run, once_per_contact holds, and the plan gate applies", async () => {
+    const plan = `row10_${seed}`;
+    await q("INSERT INTO plans(id,name,sort,features,limits) VALUES($1,'Row 10 schedule',99,$2,$3)",
+      [plan, JSON.stringify({ broadcasts: true, campaign_scheduling: true }), JSON.stringify({ campaign_recipients: 1000 })]);
+    await q('INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,$2) ON CONFLICT (account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id', [A, plan]);
+    try {
+      const [audienceTag, marker] = [await tag(), await tag()];
+      const flow = await liveFlow(A, ownerA, 'schedule', { schedule: '* * * * *', timezone: 'UTC',
+        audience: { type: 'tags', tagIds: [audienceTag] }, once_per_contact: true }, tagStep('add', marker));
+      const [c1, c2, outside] = [await contact(), await contact(), await contact()];
+      for (const c of [c1, c2]) await tagContact(A, c.id, audienceTag);
+      const minute = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 60_000);
+      const starts = async () => (await q('SELECT payload FROM jobs WHERE type=$1 AND tenant_id=$2 AND payload->>\'flowId\'=$3',
+        [FLOW_SCHEDULE_START_JOB, A, flow])).rows.map((r) => r.payload as Record<string, unknown>);
+
+      await asJob(A, () => queueFlowScheduleSlots(A, minute, minute));
+      await asJob(A, () => queueFlowScheduleSlots(A, minute, minute));
+      expect((await starts()).map((p) => p.contactId).sort()).toEqual([c1.id, c2.id].sort());
+      expect((await starts()).every((p) => p.slot === minute.toISOString())).toBe(true);
+      expect(await asJob(B, () => queueFlowScheduleSlots(B, minute, minute))).toBe(0);
+
+      for (const payload of await starts()) {
+        expect(await asJob(A, () => handleFlowScheduleStart(A, payload))).toBe('started');
+        expect(await asJob(A, () => handleFlowScheduleStart(A, payload))).toBe('duplicate');
+      }
+      const runs = await runsOf(flow);
+      expect(runs).toHaveLength(2);
+      expect(runs.every((r) => r.run_kind === 'event' && String(r.start_key).startsWith('schedule:'))).toBe(true);
+      expect(await hasTag(outside.id, marker)).toBe(false);
+      // B's job scope cannot start A's flow.
+      const first = (await starts())[0];
+      expect(await asJob(B, () => handleFlowScheduleStart(B, first))).toBe('unavailable');
+
+      // once_per_contact: the next minute leaves out both contacts; a newly tagged one is queued.
+      const later = await contact();
+      await tagContact(A, later.id, audienceTag);
+      const next = new Date(minute.getTime() + 60_000);
+      await asJob(A, () => queueFlowScheduleSlots(A, next, next));
+      expect((await starts()).filter((p) => p.slot === next.toISOString()).map((p) => p.contactId)).toEqual([later.id]);
+
+      // A plan without campaign scheduling skips the occurrence.
+      await q('UPDATE plans SET features=$2 WHERE id=$1', [plan, JSON.stringify({ broadcasts: true })]);
+      const last = await contact();
+      await tagContact(A, last.id, audienceTag);
+      const third = new Date(next.getTime() + 60_000);
+      expect(await asJob(A, () => queueFlowScheduleSlots(A, third, third))).toBe(0);
+      expect((await starts()).filter((p) => p.slot === third.toISOString())).toHaveLength(0);
+    } finally {
+      await q('DELETE FROM account_subscriptions WHERE account_id=$1 AND plan_id=$2', [A, plan]);
+      await q('DELETE FROM plans WHERE id=$1', [plan]);
+    }
   });
 
   it('with the flag off: no event is queued and a queued one starts nothing', async () => {

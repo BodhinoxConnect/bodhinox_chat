@@ -4143,7 +4143,10 @@
       "triggerTagRemovedTitle": "Tag is removed",
       "triggerFieldChangedTitle": "Contact field changes",
       "triggerConversationAssignedTitle": "Chat is assigned",
-      "triggerContactDateTitle": "Date in a contact field"
+      "triggerContactDateTitle": "Date in a contact field",
+      "triggerMessageReceivedTitle": "Any message is received",
+      "triggerButtonReplyTitle": "Button or list option is tapped",
+      "triggerScheduleTitle": "On a schedule"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -8774,7 +8777,12 @@
       "triggerDateHourInvalid": "Choose an hour from 0 to 23.",
       "eventFlowWaits": "Step {key} waits for the customer. A flow started by a contact event can only send and end.",
       "eventFlowNeedsTemplate": "A date flow messages people outside the 24-hour window, so it needs a template step.",
-      "eventFlowTemplateHint": "Outside the 24-hour window only a template is delivered. Add a template step to reach people who have not written in lately."
+      "eventFlowTemplateHint": "Outside the 24-hour window only a template is delivered. Add a template step to reach people who have not written in lately.",
+      "triggerReplyIdsRequired": "Add the button or list option ids that start this flow (up to 20).",
+      "triggerScheduleInvalid": "Enter a schedule as five cron fields, for example 0 9 * * 1.",
+      "triggerScheduleTimezoneInvalid": "Choose a valid time zone.",
+      "triggerScheduleAudienceInvalid": "Choose who this scheduled flow messages.",
+      "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
