@@ -6,7 +6,8 @@
 //
 // crumbs: the label path below the module (the module comes from the route, moduleOfRoute), each
 // at most 60 characters. files: at most 5 repository paths, the most specific first.
-// The Khaga Support panel itself is never an area.
+// The Khaga Support panel itself is never an area; the /support page is (support.*), marked only in its
+// page.tsx and src/components/support-center/.
 
 export interface SupportArea { crumbs: readonly string[]; files: readonly string[] }
 
@@ -35,6 +36,7 @@ const ROUTE_MODULES: Record<string, string> = {
   ads: "Ads",
   workspaces: "Workspaces",
   platform: "Platform console",
+  support: "Support",
 };
 
 /** The module a page belongs to ("Inbox" for /inbox), or null for a page outside the dashboard. */
@@ -143,6 +145,13 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "notifications.filters": { crumbs: ["Filters"], files: ["src/components/notifications/notifications-panel.tsx", "src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
   "notifications.list": { crumbs: ["Notification list"], files: ["src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
   "notifications.bell-panel": { crumbs: ["Notifications panel"], files: ["src/components/notifications/notifications-panel.tsx", "src/components/layout/header.tsx"] },
+
+  // Support (the /support page; markers in its page and src/components/support-center/ only)
+  "support.page": { crumbs: [], files: ["src/app/(dashboard)/support/page.tsx", "src/components/support-center/support-center.tsx"] },
+  "support.filters": { crumbs: ["Conversations", "Search and filters"], files: ["src/components/support-center/support-center.tsx", "src/components/support/support-buckets.ts"] },
+  "support.list": { crumbs: ["Conversations"], files: ["src/components/support-center/support-center.tsx", "src/components/support/conversation-row.tsx", "src/components/support/support-buckets.ts"] },
+  "support.thread": { crumbs: ["Conversation"], files: ["src/components/support/support-thread.tsx", "src/components/support/support-composer.tsx", "src/components/support-center/support-center.tsx"] },
+  "support.details": { crumbs: ["Ticket details"], files: ["src/components/support-center/ticket-details.tsx", "src/components/support/support-cards.tsx"] },
 
   // Automation (flows, rules, sequences, run logs)
   "automation.list": { crumbs: ["Automations"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx", "src/app/(dashboard)/automation/sequences/page.tsx", "src/app/(dashboard)/automation/rules/page.tsx", "src/components/automation/automation-items.ts"] },

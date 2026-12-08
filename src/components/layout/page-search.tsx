@@ -27,6 +27,7 @@ import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { filterPages, type NavPage } from './page-search-navigation';
 import { featureForPath } from './sections';
+import { useSupport } from '@/components/support/support-store';
 
 /** Shortest term the server is asked about (GET /api/search returns nothing below it). */
 export const SERVER_SEARCH_MIN_LENGTH = 2;
@@ -109,7 +110,9 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const results = useRef<HTMLUListElement>(null);
   // Channel pages carry their channel's name ("Instagram · Inbox"), so two inboxes stay distinguishable.
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel);
+  // The Support page is listed only while Khaga Support is on for this workspace.
+  const supportOn = useSupport().enabled === true;
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel).filter((p) => supportOn || p.href !== '/support');
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const canCreate = !!accountRole && hasMinRole(accountRole, 'agent');

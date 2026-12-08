@@ -25,14 +25,14 @@ const INSTAGRAM_OWN = [
 describe('navigation per channel set', () => {
   it('only WhatsApp: every section tab, the WhatsApp inbox, Campaigns, then WhatsApp rules and Notifications', () => {
     expect(hrefs(['whatsapp'])).toEqual([
-      '/dashboard', '/whatsapp/inbox', ...CONTACTS, ...AUTOMATION, ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces',
+      '/dashboard', '/whatsapp/inbox', ...CONTACTS, ...AUTOMATION, ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces', '/support',
     ]);
     expect(navigationPages(['whatsapp'])[1]).toMatchObject({ labelKey: 'inbox', unread: 'whatsapp' });
   });
 
   it('only Instagram: the Automation tabs and Instagram pages; broadcasts, templates, forms and ads are hidden', () => {
     expect(hrefs(['instagram'])).toEqual([
-      '/dashboard', '/instagram/inbox', ...CONTACTS, ...AUTOMATION, ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces',
+      '/dashboard', '/instagram/inbox', ...CONTACTS, ...AUTOMATION, ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces', '/support',
     ]);
     for (const href of ['/broadcasts', '/templates', '/forms', '/ads', '/inbox'])
       expect(hrefs(['instagram'])).not.toContain(href);
@@ -41,7 +41,7 @@ describe('navigation per channel set', () => {
   it('both: one Inbox for every channel, then each channel inbox for the search', () => {
     expect(hrefs(BOTH)).toEqual([
       '/dashboard', '/inbox', ...CONTACTS, ...AUTOMATION, ...CAMPAIGNS, ...SELLING,
-      '/whatsapp/automations', ...INSTAGRAM_OWN, '/whatsapp/inbox', '/instagram/inbox', '/notifications', '/workspaces',
+      '/whatsapp/automations', ...INSTAGRAM_OWN, '/whatsapp/inbox', '/instagram/inbox', '/notifications', '/workspaces', '/support',
     ]);
   });
 

@@ -1,4 +1,5 @@
-// Khaga Support panel pieces, rendered with the English messages: the Support row, the ticket chip,
+// Khaga Support panel pieces, rendered with the English messages: the Support row, the Messages tab's
+// sections (Waiting on you, Open, Resolved closed up) and state chips, the ticket chip,
 // status lines, the rating card, the annotation preview card, file cards, the composer's limits, the note
 // card's kinds and fields (Bug | Feature | Question), and the inline "Talk to a person about" topics.
 import React from 'react';
@@ -14,11 +15,11 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { SupportLauncher } from './support-button';
-import { CsatCard, SystemLine, TicketChip, TopicPicker } from './khaga-support';
+import { CsatCard, MessagesView, SystemLine, TicketChip, TopicPicker } from './khaga-support';
 import { NoteKindPicker, NoteReportFields, emptyReport, reportBlocked, reportOf } from './note-report';
 import { AnnotationCard, FileCard } from './support-cards';
 import { SupportComposer } from './support-composer';
-import type { SupportMessageView } from './support-api';
+import type { SupportConversationView, SupportMessageView } from './support-api';
 
 const messages = { KhagaSupport: (en as Record<string, unknown>).KhagaSupport } as Record<string, unknown>;
 const render = (node: React.ReactNode) => renderToStaticMarkup(
@@ -185,5 +186,77 @@ describe('composer', () => {
     expect(t).toContain('Attach my 2 page notes');
     expect(html).toContain('accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.log,.json,.docx,.xlsx,.mp4,.webm"');
     expect(html).toContain('aria-label="Attach files"');
+  });
+});
+
+describe('Messages tab', () => {
+  const conv = (over: Partial<SupportConversationView>): SupportConversationView => ({
+    id: 'c', subject: 'Subject', status: 'bot', topic: null, lastAuthor: 'member', lastMessageAt: '2026-12-07T09:00:00.000Z',
+    handedOff: false, ticketKey: null, ticketStatus: null, assigneeName: null, closedAt: null, csat: null, unread: false, own: true,
+    authorName: null, preview: null, previewNotice: null, ...over,
+  });
+  const ticket = (id: string, subject: string, ticketStatus: SupportConversationView['ticketStatus'], over: Partial<SupportConversationView> = {}) =>
+    conv({ id, subject, status: ticketStatus === 'solved' ? 'resolved' : 'open', handedOff: true, ticketKey: `CS-${id}`, ticketStatus, ...over });
+  const view = (list: SupportConversationView[] | null) => render(
+    <MessagesView list={list} listError={false} onClose={() => undefined} onRetry={() => undefined} onOpenThread={() => undefined} onAsk={() => undefined} />,
+  );
+  const mixed = [
+    ticket('0101', 'Invoice total is wrong', 'pending', { topic: 'billing' }),
+    ticket('0102', 'Send button spins', 'new'),
+    conv({ id: 'k1', subject: 'Why no answer', previewNotice: 'no_answer', lastAuthor: 'khaga' }),
+    ticket('0103', 'Old resolved ticket', 'solved'),
+    conv({ id: 'k2', subject: 'Answered by the bot', lastAuthor: 'khaga' }),
+  ];
+
+  it('shows Waiting on you, then Open, then a closed Resolved row', () => {
+    const html = view(mixed);
+    const t = text(html);
+    expect(t.indexOf('Waiting on you')).toBeLessThan(t.indexOf('Open'));
+    expect(t.indexOf('Open')).toBeLessThan(t.indexOf('Resolved'));
+    expect(t).toContain('Resolved 2');
+    expect(html).toMatch(/data-testid="khaga-group-resolved"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*data-testid="khaga-group-resolved"/);
+    expect(t).not.toContain('Old resolved ticket');
+    expect(t).not.toContain('Answered by the bot');
+  });
+
+  it('puts a chat Khaga could not answer under Waiting on you with "Needs a person"', () => {
+    const waiting = view(mixed).split('data-testid="khaga-group-open"')[0];
+    expect(text(waiting)).toContain('Why no answer');
+    expect(waiting).toMatch(/data-testid="khaga-state-chip" data-state="needsPerson"/);
+    expect(text(waiting)).toContain('Needs a person');
+  });
+
+  it('opens Resolved with "1 new" when one has something unseen', () => {
+    const html = view([ticket('0103', 'Old resolved ticket', 'solved', { unread: true }), conv({ id: 'k2', subject: 'Answered by the bot', lastAuthor: 'khaga' })]);
+    expect(html).toContain('aria-expanded="true"');
+    const t = text(html);
+    expect(t).toContain('1 new');
+    expect(t).toContain('Old resolved ticket');
+    expect(t).toContain('Answered by Khaga');
+  });
+
+  it('says all caught up when only resolved threads remain', () => {
+    expect(text(view([ticket('0103', 'Old resolved ticket', 'solved')]))).toContain("You're all caught up.");
+    expect(text(view(mixed))).not.toContain("You're all caught up.");
+  });
+
+  it('shows the whole subject on up to two lines', () => {
+    const long = 'A very long subject that goes on and on about the billing page and what happened there';
+    const html = view([ticket('0101', long, 'pending')]);
+    expect(html).toContain('line-clamp-2');
+    expect(html).toContain(`title="${long}"`);
+  });
+
+  it('has the expand link and a header Ask button, and no big Ask button under the list', () => {
+    const html = view(mixed);
+    expect(html).toMatch(/<a[^>]*href="\/support"[^>]*data-testid="khaga-expand"|<a[^>]*data-testid="khaga-expand"[^>]*href="\/support"/);
+    expect(html).toMatch(/aria-label="Ask a question"[^>]*data-testid="khaga-messages-ask"/);
+    expect(text(html)).not.toContain('Ask a question');
+  });
+
+  it('keeps the empty state', () => {
+    const t = text(view([]));
+    expect(t).toContain('No messages yet');
+    expect(t).toContain('Ask a question');
   });
 });

@@ -73,6 +73,7 @@ describe('sections', () => {
     expect(section('/reports/shared/x')).toBe('analytics');
     expect(section('/settings')).toBe('settings');
     expect(section('/notifications')).toBeNull();
+    expect(section('/support')).toBeNull();
   });
 
   it('picks the most specific tab', () => {
@@ -126,6 +127,7 @@ describe('breadcrumb', () => {
 
   it('names pages outside every section on their own, and nothing for unknown pages', () => {
     expect(crumbs('/notifications')).toEqual([{ labelKey: 'notifications' }]);
+    expect(crumbs('/support')).toEqual([{ labelKey: 'support' }]);
     expect(crumbs('/somewhere-else')).toEqual([]);
   });
 

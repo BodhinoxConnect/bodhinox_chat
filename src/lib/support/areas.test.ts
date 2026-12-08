@@ -63,6 +63,7 @@ describe('support areas', () => {
     expect(moduleOfRoute('/contacts/3f0c2a1e-7b4d-4c5a-9e8f-1a2b3c4d5e6f?tab=notes')).toBe('Contacts');
     expect(moduleOfRoute('/agents')).toBe('Khaga AI');
     expect(moduleOfRoute('/platform/tenants')).toBe('Platform console');
+    expect(moduleOfRoute('/support')).toBe('Support');
     expect(moduleOfRoute('/nowhere')).toBeNull();
   });
 });

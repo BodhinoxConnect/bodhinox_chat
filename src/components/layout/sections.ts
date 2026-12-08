@@ -209,6 +209,7 @@ export function featureForPath(href: string): Feature | null {
 export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
   { href: '/notifications', labelKey: 'notifications' },
   { href: '/workspaces', labelKey: 'workspaces' },
+  { href: '/support', labelKey: 'support' },
 ];
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
