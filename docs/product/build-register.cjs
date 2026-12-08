@@ -31,7 +31,7 @@ const modules = [
 ['CAMP', 'Campaigns (Broadcasts & Templates)', [
 ['Broadcasts to all / tag / field / CSV / segment / list','B'],['Scheduled campaigns','B','Plan feature'],['Retargeting by earlier outcome','B','Plan feature'],
 ['Link click tracking','B','Plan feature'],['API campaigns','B','Plan feature'],['Message templates: standard, carousel, authentication, limited-time offer','B'],
-['Template gallery','B'],['WhatsApp Forms (Meta Flows) builder','B'],['Campaign reports and compare','B']]],
+['Template gallery','B'],['WhatsApp Forms (Meta Flows) builder','B'],['Campaign reports and compare','B',['Automatic retry of failed campaign messages','R','Check first: campaigns already retry sends; this is about resending undelivered ones later. AiSensy/WATI gap (V1.1); see whatsapp-aisensy-wati-gap.md'],['Message cost before sending and spend per campaign','R','AiSensy/WATI gap (V1.1); see whatsapp-aisensy-wati-gap.md'],['WhatsApp link and QR code generator','R','AiSensy/WATI gap (V1.1); see whatsapp-aisensy-wati-gap.md']]]],
 ['AUTO', 'Automation', [
 ['Visual flow builder (canvas and simple builder)','B'],['Flow versions, publish, dry run, run inspection and replay','B'],
 ['Keywords, default reply, welcome, away (Basic)','B'],['Rules (trigger, condition, action)','B'],['WhatsApp sequences','B'],
@@ -39,7 +39,7 @@ const modules = [
 ['Triggers: keyword, new contact, tag, order, payment, form, deal stage, cart, appointment, ad click','B'],
 ['Starter templates and AI flow generator (WhatsApp)','B'],
 ['Google Sheets connection and flow step','H','GOOGLE_SHEETS_ENABLED off (needs Google app verification)'],
-['AI flow generator for Instagram','R','See docs/v1-ui/KHAGA_AI_INSTAGRAM_HANDOVER.md']]],
+['AI flow generator for Instagram','R','See docs/v1-ui/KHAGA_AI_INSTAGRAM_HANDOVER.md',['Birthday and date-based messages','R','AiSensy/WATI gap (V1.1); see whatsapp-aisensy-wati-gap.md']]]],
 ['IGAUTO', 'Instagram Channel', [
 ['Connect Instagram accounts (Instagram Login / Unified Login / Page login)','H',IG],['Instagram inbox: receive and send','H',IG],
 ['Comment-to-DM, live comment, story reply triggers','H',IG],['Guided setup: auto-DM links from comments','H',IG],
@@ -50,7 +50,7 @@ const modules = [
 ['AI agents: setup, instructions, tone, working hours, channels','B','Off per workspace until an admin turns it on'],
 ['Knowledge base: files, text, website crawl, hybrid search','B'],['AI auto-reply on WhatsApp','B'],['Suggested replies and chat summaries','B'],
 ['Lead scoring and intent','B','Off by default'],['Playground, quality, learnings, usage','B'],['Managed AI (Bodhinox key) or own API key','B','Platform AI keys must be set'],
-['AI credits per plan','B']]],
+['AI credits per plan','B',['AI agent actions in other systems and customer memory','R','AiSensy/WATI gap (V2); see whatsapp-aisensy-wati-gap.md']]]],
 ['SALES', 'Sales (Pipelines & Appointments)', [
 ['Pipelines, stages, deals, win rate','B'],['Appointments: services, staff, locations, holidays','B','Plan feature'],['Public booking page and manage link','B'],
 ['Booking reminders and feedback','B'],['Paid bookings (Razorpay)','B'],['Zoom meetings and attendance','H','ZOOM_ENABLED off (Zoom app not approved)']]],
@@ -60,7 +60,7 @@ const modules = [
 ['Cash on delivery, pickup, local delivery, shipping zones','B'],['Orders, returns, refunds, quotes, counter sale','B'],['Payments via Razorpay with reconciliation','B','Needs the workspace Razorpay account'],
 ['GST invoices','B'],['Abandoned-cart, back-in-stock, review requests','B'],['Customer accounts and order tracking','B'],['Pre-orders, bundles, digital products','B'],
 ['Shop marketing: segments, email campaigns, referrals, affiliates, link-in-bio','B'],['Shop reports and live view','B'],
-['Shiprocket shipping','B','Plan feature'],['Delhivery and Shipway couriers','H','Built but not tested against the live APIs']]],
+['Shiprocket shipping','B','Plan feature'],['Delhivery and Shipway couriers','H','Built but not tested against the live APIs',['Pay inside the chat (WhatsApp Pay)','R','AiSensy/WATI gap (V2); see whatsapp-aisensy-wati-gap.md']]]],
 ['ADS', 'Ads (Click-to-WhatsApp & Meta Ads)', [
 ['Ad-click source tracking and ad_click trigger','B','Works without Meta approval'],['Ads reporting, accounts and lead forms','H',ADS],
 ['Create and manage ads, budgets, audiences','H',ADS + '; META_ADS_MANAGE_ENABLED too']]],
@@ -69,7 +69,7 @@ const modules = [
 ['INTEG', 'Integrations & Developers', [
 ['Official WhatsApp Cloud API connection (embedded signup, several numbers)','B'],['Public API (v1) and API keys','B','Plan feature'],
 ['Outbound signed webhooks with delivery log','B'],['MCP client','B'],['Live updates in the app','B'],['Website chat widget','R','Competitor gap (V1.1)'],['Incoming webhook trigger and Zapier / Pabbly app','R','Competitor gap (V1.1)'],['WhatsApp calling','R','Competitor gap (V2)'],
-['More webhook events (contacts, tags, deals, forms, shipping)','R','From the Nov module review; check before building']]],
+['More webhook events (contacts, tags, deals, forms, shipping)','R','From the Nov module review; check before building',['Use a number that is also on the WhatsApp Business app (coexistence)','R','AiSensy/WATI gap (V1.1); see whatsapp-aisensy-wati-gap.md'],['HubSpot and Zoho connections','R','AiSensy/WATI gap (V2); see whatsapp-aisensy-wati-gap.md']]]],
 ['BILL', 'Billing & Plans', [
 ['Plans Free, Starter, Growth, Scale, Enterprise with limits','B'],['Razorpay subscriptions, GST invoices, upgrade/downgrade','B','Confirm Razorpay keys are live'],
 ['7-day trial (14 with payment method)','B'],['Add-ons (seats, numbers, AI packs, storage)','B'],['Usage meters and limit warnings','B'],['Public pricing page','B']
@@ -77,7 +77,7 @@ const modules = [
 ['SETTINGS', 'Settings, Notifications & Compliance', [
 ['Settings: profile, security, appearance, workspace, time zone','B'],['Notifications (in-app and email digest)','B'],['Quick replies, media library','B'],
 ['Audit log','B','Plan feature'],['Privacy: workspace data export, deletion','B'],['Languages: English, Spanish, Portuguese, Korean','B'],
-['Hindi and Indian languages','R','Likely important for India; confirm in Step 2']]],
+['Hindi and Indian languages','R','Likely important for India; confirm in Step 2',['Phone app (add to home screen first)','R','AiSensy/WATI gap (V2); see whatsapp-aisensy-wati-gap.md']]]],
 ['SUPPORT', 'Khaga Support (help for your customers)', [
 ['Support panel, /support page, tickets','H','KHAGA_SUPPORT_ENABLED off until ready'],['Link to the SOP support app','H','Needs SUPPORT_LINK secrets'],
 ['Public help, privacy, terms, data-deletion pages','B']]],
@@ -97,7 +97,7 @@ modules.forEach(([code, name, feats], m) => {
   });
   summary.push(`| ${m + 1} | ${name} | ${count.B} | ${count.H} | ${count.R} |`);
 });
-fs.writeFileSync(path.join(__dirname, 'module-feature-register-v2.csv'), '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n');
+fs.writeFileSync(path.join(__dirname, 'module-feature-register-v3.csv'), '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n');
 const tot = (s) => rows.slice(1).filter((r) => r[3] === s).length;
 summary.push(`| | **Total (${rows.length - 1} features)** | **${tot('Build')}** | **${tot('Hide')}** | **${tot('Required')}** |`, '',
   '**Status:** Build = in the code and switched on by default. Hide = in the code but switched off (approval or testing). Required = not built.', '',
