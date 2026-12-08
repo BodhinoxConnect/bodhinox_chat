@@ -17,7 +17,9 @@ import type { AutomationItem } from './automation-items';
 export type WhenKey =
   | 'keyword' | 'keywordNot' | 'keywordNone' | 'regex' | 'templateReply' | 'firstInbound' | 'defaultReply'
   | 'outsideHours' | 'contactCreated' | 'tagAdded' | 'orderReceived' | 'adClick' | 'igComment' | 'igStoryReply'
-  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'manual' | 'sequence';
+  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'manual' | 'sequence'
+  // P3 row 10c: the Rules-into-Flows triggers.
+  | 'tagRemoved' | 'fieldChanged' | 'conversationAssigned' | 'contactDate' | 'messageReceived' | 'buttonReply' | 'schedule';
 
 /** A chip: a word from the trigger, or a counted phrase ("2 posts"). */
 export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'posts' | 'ads' | 'messages'; count?: number };
@@ -40,6 +42,8 @@ const FIXED: Record<string, WhenKey> = {
   first_inbound_message: 'firstInbound', default_reply: 'defaultReply', outside_hours: 'outsideHours',
   contact_created: 'contactCreated', new_contact_created: 'contactCreated', tag_added: 'tagAdded',
   order_received: 'orderReceived', ig_story_mention: 'igStoryMention', ig_share_to_story: 'igShareToStory', manual: 'manual',
+  tag_removed: 'tagRemoved', field_changed: 'fieldChanged', conversation_assigned: 'conversationAssigned',
+  contact_date: 'contactDate', message_received: 'messageReceived',
 };
 
 /** One trigger (a flow's, or a rule's type and config) as a sentence. */
@@ -67,6 +71,11 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
   }
   if (type === 'ig_story_reply') return { ...base, when: 'igStoryReply', words: list(cfg.keywords) };
   if (type === 'ig_live_comment') return { ...base, when: 'igLiveComment', words: list(cfg.keywords) };
+  if (type === 'button_reply') return { ...base, when: 'buttonReply', chips: list(cfg.reply_ids).map((text) => ({ text })) };
+  if (type === 'schedule') {
+    const cron = typeof cfg.schedule === 'string' ? cfg.schedule.trim() : '';
+    return { ...base, when: 'schedule', chips: cron ? [{ text: cron }] : [] };
+  }
   if (type === 'ig_ref') return { ...base, when: 'igRef', chips: list(cfg.refs).map((text) => ({ text })) };
   return { ...base, when: FIXED[type] ?? null };
 }

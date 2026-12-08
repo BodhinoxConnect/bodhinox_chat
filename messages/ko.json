@@ -4651,6 +4651,91 @@
       "outsideHours": {
         "help": "<link>근무 시간</link> 외에 메시지가 도착하면 시작합니다.",
         "noHours": "근무 시간이 설정되지 않으면 시작하지 않습니다."
+      },
+      "rulesIntoFlows": {
+        "eventRunNote": "이벤트 플로우는 보내고 끝납니다. 답장을 기다리거나 지연할 수 없습니다.",
+        "offNote": "이 워크스페이스에서는 지금 규칙을 플로우로 옮기기가 꺼져 있어 이 트리거로 플로우가 시작되지 않습니다. 설정은 읽기 전용입니다.",
+        "tagRemoved": {
+          "help": "연락처에서 이 태그가 제거되면 시작합니다. 일괄 편집으로는 시작되지 않습니다.",
+          "tag": "태그",
+          "pick": "태그 선택",
+          "none": "아직 태그가 없습니다",
+          "missing": "삭제된 태그"
+        },
+        "fieldChanged": {
+          "help": "이 연락처 필드가 바뀌면 시작합니다. 일괄 편집과 가져오기로는 시작되지 않습니다.",
+          "field": "필드",
+          "fields": {
+            "name": "이름",
+            "email": "이메일",
+            "company": "회사"
+          },
+          "customFields": "사용자 지정 필드",
+          "missing": "삭제된 필드"
+        },
+        "conversationAssigned": {
+          "help": "채팅이 배정될 때마다 시작합니다. 받은함 일괄 배정으로는 시작되지 않습니다.",
+          "member": "이 멤버에게 배정될 때만",
+          "anyone": "모든 멤버",
+          "missing": "이전 멤버"
+        },
+        "contactDate": {
+          "help": "이 연락처 필드의 날짜가 되는 날, 선택한 시각부터 시작합니다.",
+          "field": "날짜 필드",
+          "pick": "날짜 필드 선택",
+          "none": "아직 날짜 사용자 지정 필드가 없습니다",
+          "loading": "필드 불러오는 중…",
+          "missing": "삭제된 필드",
+          "yearly": "매년",
+          "yearlyHint": "생일과 기념일. 끄면 정확한 날짜에만 시작합니다.",
+          "hour": "시작 시각",
+          "timezone": "워크스페이스 시간대에서 실행: {zone}",
+          "timezoneUnknown": "워크스페이스 시간대에서 실행합니다(설정 › 워크스페이스).",
+          "templateNote": "WhatsApp 전용: 비즈니스가 먼저 보내려면 템플릿이 필요하니 템플릿 보내기 단계를 추가하세요."
+        },
+        "messageReceived": {
+          "help": "연락처가 보내는 모든 메시지에 시작하며, 답하는 채팅 플로우와 함께 연락처당 30초에 한 번까지 실행됩니다."
+        },
+        "buttonReply": {
+          "help": "누군가 이 ID 중 하나의 버튼이나 목록 옵션을 탭하고, 그 탭을 기다리는 플로우가 없을 때 시작합니다.",
+          "ids": "응답 ID",
+          "placeholder": "yes, menu_1",
+          "hint": "ID는 쉼표로 구분합니다. 정확히 일치, 최대 20개."
+        },
+        "schedule": {
+          "help": "선택한 대상의 모든 연락처에 대해 반복 일정에 따라 시작합니다.",
+          "cron": "일정(cron)",
+          "cronHint": "다섯 필드: 분, 시, 일, 월, 요일. \"0 9 * * 1\"은 매주 월요일 09:00입니다.",
+          "timezone": "시간대",
+          "timezoneHint": "비워 두면 서버 기본값, 그다음 UTC를 씁니다.",
+          "audience": "실행 대상",
+          "audienceChoose": "대상 선택",
+          "audiences": {
+            "all": "모든 연락처",
+            "tags": "선택한 태그가 있는 연락처",
+            "custom_field": "사용자 지정 필드가 일치하는 연락처",
+            "segment": "저장된 세그먼트"
+          },
+          "tagsLegend": "선택한 태그 중 하나와 일치",
+          "noTags": "먼저 연락처 태그를 만드세요.",
+          "field": "사용자 지정 필드",
+          "fieldChoose": "사용자 지정 필드 선택",
+          "operator": "비교",
+          "operators": {
+            "is": "같음",
+            "is_not": "같지 않음",
+            "contains": "포함"
+          },
+          "value": "일치할 값",
+          "segment": "세그먼트",
+          "segmentChoose": "세그먼트 선택",
+          "noSegments": "아직 저장된 세그먼트가 없습니다",
+          "oncePerContact": "연락처당 한 번",
+          "oncePerContactHint": "이 플로우가 이미 실행된 연락처는 건너뜁니다.",
+          "cap": "실행할 때마다 최대 10,000명의 연락처에 도달합니다.",
+          "templateNote": "WhatsApp에서 예약 메시지에는 템플릿 보내기 단계가 필요합니다.",
+          "instagramOff": "예약된 Instagram 자동화가 지금 꺼져 있어 이 플로우는 아직 Instagram에서 실행되지 않습니다."
+        }
       }
     },
     "nodes": {
@@ -5097,7 +5182,14 @@
         "appointment_cancelled": "예약 취소",
         "appointment_rescheduled": "예약 변경",
         "appointment_completed": "예약 완료",
-        "appointment_no_show": "예약 노쇼"
+        "appointment_no_show": "예약 노쇼",
+        "tag_removed": "태그 제거됨",
+        "field_changed": "필드 변경됨",
+        "conversation_assigned": "채팅 배정됨",
+        "contact_date": "연락처 날짜",
+        "message_received": "모든 메시지",
+        "button_reply": "버튼 탭",
+        "schedule": "일정"
       }
     },
     "canvas": {
@@ -20207,7 +20299,14 @@
       "posts": "게시물 {count}개",
       "ads": "광고 {count}개",
       "messages": "메시지 {count}개",
-      "more": "+{count}"
+      "more": "+{count}",
+      "tagRemoved": "태그가 제거될 때",
+      "fieldChanged": "연락처 필드가 바뀔 때",
+      "conversationAssigned": "채팅이 배정될 때",
+      "contactDate": "연락처 필드의 날짜가 되었을 때",
+      "messageReceived": "메시지가 올 때마다",
+      "buttonReply": "누군가 탭할 때",
+      "schedule": "일정에 따라"
     },
     "gallery": {
       "goalFilter": "목표",

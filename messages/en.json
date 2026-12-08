@@ -4651,6 +4651,91 @@
       "outsideHours": {
         "help": "Starts when a message arrives outside your <link>working hours</link>.",
         "noHours": "With no working hours set, it never starts."
+      },
+      "rulesIntoFlows": {
+        "eventRunNote": "Event flows send and end: no waiting for a reply and no delays.",
+        "offNote": "Rules into Flows is off for this workspace for now, so this trigger does not start the flow. Its settings are read-only.",
+        "tagRemoved": {
+          "help": "Starts when this tag is removed from a contact. Bulk edits start nothing.",
+          "tag": "Tag",
+          "pick": "Choose a tag",
+          "none": "No tags yet",
+          "missing": "Deleted tag"
+        },
+        "fieldChanged": {
+          "help": "Starts when this contact field changes. Bulk edits and imports start nothing.",
+          "field": "Field",
+          "fields": {
+            "name": "Name",
+            "email": "Email",
+            "company": "Company"
+          },
+          "customFields": "Custom fields",
+          "missing": "Deleted field"
+        },
+        "conversationAssigned": {
+          "help": "Starts each time a chat is assigned. Bulk inbox assignment starts nothing.",
+          "member": "Only when assigned to",
+          "anyone": "Any member",
+          "missing": "Former member"
+        },
+        "contactDate": {
+          "help": "Starts on the day the date in this contact field comes round, from the hour you pick.",
+          "field": "Date field",
+          "pick": "Choose a date field",
+          "none": "No date custom fields yet",
+          "loading": "Loading fields…",
+          "missing": "Deleted field",
+          "yearly": "Every year",
+          "yearlyHint": "Birthdays and anniversaries. Off: only on the exact date.",
+          "hour": "Start from",
+          "timezone": "Runs in the workspace time zone: {zone}",
+          "timezoneUnknown": "Runs in the workspace time zone (Settings › Workspace).",
+          "templateNote": "WhatsApp only: a business messages first with a template, so add a Send template step."
+        },
+        "messageReceived": {
+          "help": "Starts on every message a contact sends, beside any chat flow that answers it, at most once every 30 seconds per contact."
+        },
+        "buttonReply": {
+          "help": "Starts when someone taps a button or list option with one of these ids and no flow is waiting for that tap.",
+          "ids": "Reply ids",
+          "placeholder": "yes, menu_1",
+          "hint": "Separate ids with commas. Exact match, up to 20."
+        },
+        "schedule": {
+          "help": "Starts on a repeating schedule for every contact in the audience you choose.",
+          "cron": "Schedule (cron)",
+          "cronHint": "Five fields: minute, hour, day, month, weekday. \"0 9 * * 1\" is every Monday at 09:00.",
+          "timezone": "Time zone",
+          "timezoneHint": "Empty uses the server default, then UTC.",
+          "audience": "Who it runs for",
+          "audienceChoose": "Choose who",
+          "audiences": {
+            "all": "All contacts",
+            "tags": "Contacts with selected tags",
+            "custom_field": "Contacts matching a custom field",
+            "segment": "A saved segment"
+          },
+          "tagsLegend": "Match any selected tag",
+          "noTags": "Create a contact tag first.",
+          "field": "Custom field",
+          "fieldChoose": "Choose a custom field",
+          "operator": "Comparison",
+          "operators": {
+            "is": "Equals",
+            "is_not": "Does not equal",
+            "contains": "Contains"
+          },
+          "value": "Value to match",
+          "segment": "Segment",
+          "segmentChoose": "Choose a segment",
+          "noSegments": "No saved segments yet",
+          "oncePerContact": "Once per contact",
+          "oncePerContactHint": "Skip contacts this flow already ran for.",
+          "cap": "Each occurrence reaches up to 10,000 contacts.",
+          "templateNote": "On WhatsApp a scheduled message needs a Send template step.",
+          "instagramOff": "Scheduled Instagram automations are off for now, so this flow does not run on Instagram yet."
+        }
       }
     },
     "nodes": {
@@ -5097,7 +5182,14 @@
         "appointment_cancelled": "Appointment cancelled",
         "appointment_rescheduled": "Appointment rescheduled",
         "appointment_completed": "Appointment completed",
-        "appointment_no_show": "Appointment no-show"
+        "appointment_no_show": "Appointment no-show",
+        "tag_removed": "Tag removed",
+        "field_changed": "Field changed",
+        "conversation_assigned": "Chat assigned",
+        "contact_date": "Contact date",
+        "message_received": "Any message",
+        "button_reply": "Button tapped",
+        "schedule": "Schedule"
       }
     },
     "canvas": {
@@ -20207,7 +20299,14 @@
       "posts": "{count, plural, one {# post} other {# posts}}",
       "ads": "{count, plural, one {# ad} other {# ads}}",
       "messages": "{count, plural, one {# message} other {# messages}}",
-      "more": "+{count}"
+      "more": "+{count}",
+      "tagRemoved": "A tag is removed",
+      "fieldChanged": "A contact field changes",
+      "conversationAssigned": "A chat is assigned",
+      "contactDate": "A date in a contact field comes round",
+      "messageReceived": "Any message arrives",
+      "buttonReply": "Someone taps",
+      "schedule": "On a schedule"
     },
     "gallery": {
       "goalFilter": "Goal",

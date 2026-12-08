@@ -4651,6 +4651,91 @@
       "outsideHours": {
         "help": "Começa quando uma mensagem chega fora do seu <link>horário de atendimento</link>.",
         "noHours": "Sem horário de atendimento configurado, nunca começa."
+      },
+      "rulesIntoFlows": {
+        "eventRunNote": "Fluxos de eventos enviam e terminam: sem esperar respostas e sem atrasos.",
+        "offNote": "Regras em Fluxos está desligado por enquanto neste espaço de trabalho, então este gatilho não inicia o fluxo. As configurações são somente leitura.",
+        "tagRemoved": {
+          "help": "Começa quando esta etiqueta é removida de um contato. Edições em massa não iniciam nada.",
+          "tag": "Etiqueta",
+          "pick": "Escolha uma etiqueta",
+          "none": "Ainda não há etiquetas",
+          "missing": "Etiqueta excluída"
+        },
+        "fieldChanged": {
+          "help": "Começa quando este campo do contato muda. Edições e importações em massa não iniciam nada.",
+          "field": "Campo",
+          "fields": {
+            "name": "Nome",
+            "email": "E-mail",
+            "company": "Empresa"
+          },
+          "customFields": "Campos personalizados",
+          "missing": "Campo excluído"
+        },
+        "conversationAssigned": {
+          "help": "Começa sempre que um chat é atribuído. A atribuição em massa na caixa de entrada não inicia nada.",
+          "member": "Somente quando atribuído a",
+          "anyone": "Qualquer membro",
+          "missing": "Ex-membro"
+        },
+        "contactDate": {
+          "help": "Começa no dia em que chega a data deste campo do contato, a partir da hora escolhida.",
+          "field": "Campo de data",
+          "pick": "Escolha um campo de data",
+          "none": "Ainda não há campos personalizados de data",
+          "loading": "Carregando campos…",
+          "missing": "Campo excluído",
+          "yearly": "Todo ano",
+          "yearlyHint": "Aniversários e datas comemorativas. Desligado: só na data exata.",
+          "hour": "Começar a partir de",
+          "timezone": "Roda no fuso horário do espaço de trabalho: {zone}",
+          "timezoneUnknown": "Roda no fuso horário do espaço de trabalho (Configurações › Espaço de trabalho).",
+          "templateNote": "Somente WhatsApp: uma empresa escreve primeiro com um modelo, então adicione uma etapa Enviar modelo."
+        },
+        "messageReceived": {
+          "help": "Começa a cada mensagem que um contato envia, junto com qualquer fluxo de chat que a responda, no máximo uma vez a cada 30 segundos por contato."
+        },
+        "buttonReply": {
+          "help": "Começa quando alguém toca um botão ou opção de lista com um destes ids e nenhum fluxo está esperando esse toque.",
+          "ids": "Ids de resposta",
+          "placeholder": "sim, menu_1",
+          "hint": "Separe os ids com vírgulas. Correspondência exata, até 20."
+        },
+        "schedule": {
+          "help": "Começa em um agendamento repetido para cada contato do público escolhido.",
+          "cron": "Agendamento (cron)",
+          "cronHint": "Cinco campos: minuto, hora, dia, mês, dia da semana. \"0 9 * * 1\" é toda segunda às 09:00.",
+          "timezone": "Fuso horário",
+          "timezoneHint": "Vazio usa o padrão do servidor e depois UTC.",
+          "audience": "Para quem roda",
+          "audienceChoose": "Escolha para quem",
+          "audiences": {
+            "all": "Todos os contatos",
+            "tags": "Contatos com as etiquetas escolhidas",
+            "custom_field": "Contatos que correspondem a um campo personalizado",
+            "segment": "Um segmento salvo"
+          },
+          "tagsLegend": "Corresponde a qualquer etiqueta escolhida",
+          "noTags": "Crie primeiro uma etiqueta de contato.",
+          "field": "Campo personalizado",
+          "fieldChoose": "Escolha um campo personalizado",
+          "operator": "Comparação",
+          "operators": {
+            "is": "É igual a",
+            "is_not": "Não é igual a",
+            "contains": "Contém"
+          },
+          "value": "Valor a corresponder",
+          "segment": "Segmento",
+          "segmentChoose": "Escolha um segmento",
+          "noSegments": "Ainda não há segmentos salvos",
+          "oncePerContact": "Uma vez por contato",
+          "oncePerContactHint": "Pula contatos para os quais este fluxo já rodou.",
+          "cap": "Cada ocorrência alcança até 10.000 contatos.",
+          "templateNote": "No WhatsApp uma mensagem agendada precisa de uma etapa Enviar modelo.",
+          "instagramOff": "As automações agendadas do Instagram estão desligadas por enquanto, então este fluxo ainda não roda no Instagram."
+        }
       }
     },
     "nodes": {
@@ -5097,7 +5182,14 @@
         "appointment_cancelled": "Agendamento cancelado",
         "appointment_rescheduled": "Agendamento remarcado",
         "appointment_completed": "Agendamento concluído",
-        "appointment_no_show": "Não comparecimento"
+        "appointment_no_show": "Não comparecimento",
+        "tag_removed": "Etiqueta removida",
+        "field_changed": "Campo alterado",
+        "conversation_assigned": "Chat atribuído",
+        "contact_date": "Data do contato",
+        "message_received": "Qualquer mensagem",
+        "button_reply": "Botão tocado",
+        "schedule": "Agendamento"
       }
     },
     "canvas": {
@@ -20207,7 +20299,14 @@
       "posts": "{count, plural, one {# post} other {# posts}}",
       "ads": "{count, plural, one {# anúncio} other {# anúncios}}",
       "messages": "{count, plural, one {# mensagem} other {# mensagens}}",
-      "more": "+{count}"
+      "more": "+{count}",
+      "tagRemoved": "Uma etiqueta é removida",
+      "fieldChanged": "Um campo do contato muda",
+      "conversationAssigned": "Um chat é atribuído",
+      "contactDate": "Chega uma data de um campo do contato",
+      "messageReceived": "Chega qualquer mensagem",
+      "buttonReply": "Alguém toca",
+      "schedule": "Em um agendamento"
     },
     "gallery": {
       "goalFilter": "Objetivo",
