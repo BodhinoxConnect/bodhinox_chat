@@ -8265,6 +8265,18 @@
           "hot": "¡Gracias! Encajas muy bien. Alguien de nuestro equipo te escribirá en breve.",
           "handoffNote": "Quiz: empieza {timeline}, presupuesto {budget}, quiere ayuda {help}.",
           "nurture": "¡Gracias por hacer el quiz! Te enviaremos ideas y ofertas cuando estés listo."
+        },
+        "wa_default_reply": {
+          "name": "Respuesta predeterminada de WhatsApp",
+          "description": "Responde a los mensajes de WhatsApp que ninguna otra automatización atiende, como mucho una vez al día por persona.",
+          "businessValue": "Ningún mensaje queda sin respuesta: la gente recibe una respuesta amable y una forma rápida de hablar con tu equipo.",
+          "howItWorks": "Cuando un mensaje no coincide con ninguna otra automatización, recibe una respuesta corta con dos botones. \"Hablar con nosotros\" pasa el chat a tu equipo. Responde a cada persona como mucho una vez al día.",
+          "note1": "Esto solo se ejecuta cuando ninguna otra automatización responde al mensaje. Edita la respuesta para tu negocio antes de activarla.",
+          "text": "¡Gracias por tu mensaje! ¿Cómo podemos ayudarte?",
+          "infoButton": "Más información",
+          "humanButton": "Hablar con nosotros",
+          "info": "Encontrarás todo en nuestra web. Escríbenos cuando quieras si prefieres hablar con una persona.",
+          "handoffNote": "Pidió hablar con una persona desde la respuesta predeterminada de WhatsApp."
         }
       }
     },
