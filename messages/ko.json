@@ -3689,7 +3689,28 @@
         "storefrontFailedNext": "링크를 보낼 수 없을 때",
         "flowStatusPaused": "일시 중지됨",
         "removeButton": "버튼 삭제",
-        "audioLabel": "오디오 (AAC, M4A; MP3와 OGG는 WhatsApp 전용)"
+        "audioLabel": "오디오 (AAC, M4A; MP3와 OGG는 WhatsApp 전용)",
+        "dateAnswer": {
+          "title": "날짜를 고르는 방법",
+          "recommended": "추천",
+          "quickLabel": "빠른 버튼",
+          "today": "오늘",
+          "tomorrow": "내일",
+          "calendar": "달력에서 고르게 하기",
+          "calendarHelp": "\"날짜 선택\" 버튼을 누르면 WhatsApp 안에서 달력이 열립니다.",
+          "calendarInstagram": "Instagram에는 달력이 없어요: \"다른 날짜\"를 누르면 직접 입력하게 합니다.",
+          "daysLabel": "고를 수 있는 날",
+          "future": "오늘부터",
+          "anyDay": "아무 날",
+          "upTo": "최대",
+          "daysAhead": "일 후까지",
+          "skipClosed": "휴무일 제외",
+          "typingFallback": "번호에서 달력이 준비될 때까지 \"날짜 선택\"은 고객에게 날짜를 입력하도록 요청합니다.",
+          "calendarFormName": "날짜 선택",
+          "calendarFormTitle": "날짜를 선택하세요",
+          "calendarFormLabel": "날짜",
+          "calendarFormButton": "완료"
+        }
       },
       "categories": {
         "messaging": "메시징",
@@ -4128,7 +4149,11 @@
       "unit_days": "일",
       "sheets_insert_row": "행 추가",
       "sheets_get_row": "행 찾기",
-      "sheets_update_row": "행 업데이트"
+      "sheets_update_row": "행 업데이트",
+      "dateTaps": "날짜 · {choices}",
+      "dateCalendar": "달력",
+      "dateToday": "오늘",
+      "dateTomorrow": "내일"
     },
     "header": {
       "backToFlows": "플로우로 돌아가기",
@@ -8614,7 +8639,11 @@
       "triggerTagRequired": "이 플로우를 시작할 태그를 선택하세요.",
       "triggerBadFrequency": "한 사람에게 얼마나 자주 시작할 수 있는지 선택하세요.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
-      "triggerEventFilterInvalid": "올바른 필터를 선택하거나 '모두'로 두세요"
+      "triggerEventFilterInvalid": "올바른 필터를 선택하거나 '모두'로 두세요",
+      "invalidDateQuick": "빠른 버튼은 오늘과 내일만 쓸 수 있습니다.",
+      "invalidDateMaxDays": "앞으로의 일수는 1에서 {max} 사이의 정수여야 합니다.",
+      "invalidDateOptions": "일부 날짜 옵션이 올바르지 않습니다. 다시 선택하세요.",
+      "dateCalendarNotReady": "이 번호에서 달력이 아직 준비되지 않았습니다. 준비될 때까지 고객이 날짜를 입력합니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",
@@ -9385,7 +9414,8 @@
       "csvPhone": "전화번호",
       "changedDuringPublish": "게시하는 동안 이 양식이 수정되었습니다. 다시 게시해 주세요.",
       "publishedVersionDiffers": "WhatsApp에 이 양식의 이전 버전이 이미 게시되었습니다. 그 이후의 변경 사항을 되돌린 후 다시 게시하거나, 양식을 복제하여 사본을 게시하세요.",
-      "numberWabaLocked": "이 양식의 Meta Flow는 다른 WhatsApp Business 계정에 있습니다. 해당 계정의 번호를 선택하거나, 이 번호에서 사용하려면 양식을 복제하세요."
+      "numberWabaLocked": "이 양식의 Meta Flow는 다른 WhatsApp Business 계정에 있습니다. 해당 계정의 번호를 선택하거나, 이 번호에서 사용하려면 양식을 복제하세요.",
+      "systemFormLocked": "이 양식은 날짜 질문을 위해 앱이 만든 것이라 편집할 수 없습니다."
     },
     "embeddedSignup": {
       "notConfigured": "이 서버에는 Facebook 연결이 설정되어 있지 않습니다. 관리자에게 임베디드 가입 설정을 요청하거나 번호를 직접 추가하세요.",

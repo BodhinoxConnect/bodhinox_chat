@@ -1146,6 +1146,7 @@ model whatsapp_forms {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   whatsapp_config_id String? @db.Uuid
   waba_id String?
+  system_kind String?
   @@unique([account_id, name])
   @@unique([account_id, id])
   @@index([account_id, whatsapp_config_id], map: "whatsapp_forms_account_number_idx")

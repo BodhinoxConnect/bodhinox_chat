@@ -3689,7 +3689,28 @@
         "storefrontFailedNext": "Se o link não puder ser enviado",
         "flowStatusPaused": "pausado",
         "removeButton": "Remover botão",
-        "audioLabel": "Áudio (AAC, M4A; MP3 e OGG só no WhatsApp)"
+        "audioLabel": "Áudio (AAC, M4A; MP3 e OGG só no WhatsApp)",
+        "dateAnswer": {
+          "title": "Como escolhem a data",
+          "recommended": "Recomendado",
+          "quickLabel": "Botões rápidos",
+          "today": "Hoje",
+          "tomorrow": "Amanhã",
+          "calendar": "Deixar escolher em um calendário",
+          "calendarHelp": "Um botão \"Escolher data\" abre um calendário dentro do WhatsApp.",
+          "calendarInstagram": "O Instagram não tem calendário: \"Outra data\" pede para digitar.",
+          "daysLabel": "Quais dias",
+          "future": "De hoje em diante",
+          "anyDay": "Qualquer dia",
+          "upTo": "Até",
+          "daysAhead": "dias à frente",
+          "skipClosed": "Pular os dias em que fechamos",
+          "typingFallback": "Até o calendário ficar pronto no número, \"Escolher data\" pede ao cliente para digitar a data.",
+          "calendarFormName": "Escolher data",
+          "calendarFormTitle": "Escolha uma data",
+          "calendarFormLabel": "Data",
+          "calendarFormButton": "Concluir"
+        }
       },
       "categories": {
         "messaging": "Mensagens",
@@ -4128,7 +4149,11 @@
       "unit_days": "dias",
       "sheets_insert_row": "Adicionar uma linha",
       "sheets_get_row": "Encontrar uma linha",
-      "sheets_update_row": "Atualizar uma linha"
+      "sheets_update_row": "Atualizar uma linha",
+      "dateTaps": "Data · {choices}",
+      "dateCalendar": "Calendário",
+      "dateToday": "Hoje",
+      "dateTomorrow": "Amanhã"
     },
     "header": {
       "backToFlows": "Voltar aos fluxos",
@@ -8614,7 +8639,11 @@
       "triggerTagRequired": "Escolha a tag que inicia este fluxo.",
       "triggerBadFrequency": "Escolha com que frequência isso pode começar para a mesma pessoa.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
-      "triggerEventFilterInvalid": "Escolha um filtro válido ou deixe em Qualquer"
+      "triggerEventFilterInvalid": "Escolha um filtro válido ou deixe em Qualquer",
+      "invalidDateQuick": "Os botões rápidos só podem ser Hoje e Amanhã.",
+      "invalidDateMaxDays": "Os dias à frente devem ser um número inteiro de 1 a {max}.",
+      "invalidDateOptions": "Algumas opções de data não são válidas. Escolha de novo.",
+      "dateCalendarNotReady": "O calendário ainda não está pronto neste número. O cliente digita a data até lá."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -9385,7 +9414,8 @@
       "csvPhone": "Telefone",
       "changedDuringPublish": "Este formulário foi editado enquanto era publicado. Publique-o novamente.",
       "publishedVersionDiffers": "O WhatsApp já publicou uma versão anterior deste formulário. Desfaça as alterações feitas desde então e publique novamente, ou duplique o formulário e publique a cópia.",
-      "numberWabaLocked": "O Flow da Meta deste formulário está em outra conta do WhatsApp Business. Escolha um número dessa conta ou duplique o formulário para usá-lo neste número."
+      "numberWabaLocked": "O Flow da Meta deste formulário está em outra conta do WhatsApp Business. Escolha um número dessa conta ou duplique o formulário para usá-lo neste número.",
+      "systemFormLocked": "O app cria este formulário para perguntas de data e ele não pode ser editado."
     },
     "embeddedSignup": {
       "notConfigured": "A conexão com o Facebook não está configurada neste servidor. Peça ao administrador para configurar o cadastro incorporado ou adicione o número manualmente.",
