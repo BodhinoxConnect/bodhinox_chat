@@ -2,8 +2,8 @@
 
 // "Start from a template" on Home: three ready automations for the selected
 // channel. Each card opens the channel's new-automation editor with that
-// starter filled in (?template=); "See all" opens the Automation list filtered
-// to that channel (opening its template gallery directly waits for P3).
+// starter filled in (?template=); "See all" opens the Automation list with its
+// template gallery (the New automation dialog) already open on that channel.
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -26,9 +26,9 @@ export function starterTemplates(channel: Channel): TemplateSlug[] {
   return ORDER.filter((slug) => templateOnChannel(AUTOMATION_TEMPLATES[slug], channel)).slice(0, 3);
 }
 
-/** The Automation list on a channel, where "New automation" opens the template gallery. */
+/** The template gallery, open on a channel. */
 export function galleryHref(channel: Channel): string {
-  return `/automation?channel=${channel}`;
+  return `/automation?channel=${channel}&new=1`;
 }
 
 export function TemplateCarousel({ channel }: { channel: Channel }) {

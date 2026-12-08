@@ -80,10 +80,8 @@ describe('HomeChecklist', () => {
     expect(html).toContain('Start from a template');
     expect(starterTemplates('whatsapp')).toHaveLength(3);
     for (const slug of starterTemplates('whatsapp')) expect(html).toContain(`href="/whatsapp/automations/new?template=${slug}"`);
-    expect(html).toContain('href="/automation?channel=whatsapp"');
-    // The gallery opened straight from Home (?new=1) waits for P3; until then the channel's list.
-    expect(galleryHref('instagram')).toBe('/automation?channel=instagram');
-    expect(html).not.toContain('new=1');
+    expect(html).toContain(`href="${galleryHref('whatsapp').replace('&', '&amp;')}"`);
+    expect(galleryHref('instagram')).toBe('/automation?channel=instagram&new=1');
     expect(starterTemplates('instagram').every((slug) => slug !== 'follow_up_reminder')).toBe(true);
   });
 

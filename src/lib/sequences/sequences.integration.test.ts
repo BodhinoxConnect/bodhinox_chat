@@ -200,6 +200,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('sequences on PostgreSQL', {
   describe('delivery', () => {
     it('claims and starts a due message once, even with two workers at the same time', async () => {
       const seq = await sequenceWith([ids.liveFlow, ids.liveFlow]);
+      // Nothing sent yet: no open rate and no CTR (a dash, not 0%), in the list and on each message.
+      expect((await listSequences(viewerA)).find((s) => s.id === seq.id)).toMatchObject({ sent: 0, open_rate: null, ctr: null });
+      expect((await getSequence(viewerA, seq.id)).items[0]).toMatchObject({ sent: 0, open_rate: null, ctr: null });
       const t = await thread(accountA, adminUser, ids.igA, `72${seed}`, '1 minute');
       expect(await sequenceSubscriptions.subscribe(accountA, t.contact, seq.id)).toBe('subscribed');
       expect(await sequenceSubscriptions.subscribe(accountA, t.contact, seq.id)).toBe('already_subscribed');
@@ -212,7 +215,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('sequences on PostgreSQL', {
       // The second message is an hour after the first.
       expect(new Date(sub.next_due_at).getTime()).toBeGreaterThan(Date.now() + 50 * 60_000);
       expect(await runDueSequences(accountA)).toBe(0);
-      expect((await getSequence(viewerA, seq.id)).items[0]).toMatchObject({ sent: 1, clicks: 0, ctr: null });
+      // One sent, not yet opened and without a tracked link: an open rate of 0% and still no CTR.
+      expect((await getSequence(viewerA, seq.id)).items[0]).toMatchObject({ sent: 1, clicks: 0, open_rate: 0, ctr: null });
+      expect((await listSequences(viewerA)).find((s) => s.id === seq.id)).toMatchObject({ sent: 1, open_rate: 0, ctr: null });
       expect(await withTenant(viewerA, (tx) => contactInSequence(tx, accountA, t.contact, seq.id))).toBe(true);
       // Another workspace's worker run touches nothing of A's.
       expect(await runDueSequences(accountB)).toBe(0);

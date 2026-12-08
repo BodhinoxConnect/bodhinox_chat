@@ -154,11 +154,15 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "support.details": { crumbs: ["Ticket details"], files: ["src/components/support-center/ticket-details.tsx", "src/components/support/support-cards.tsx"] },
 
   // Automation (flows, rules, sequences, run logs)
-  "automation.hub-nav": { crumbs: ["Automation menu"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
-  "automation.list": { crumbs: ["Automations"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
+  "automation.list": { crumbs: ["Automations"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx", "src/app/(dashboard)/automation/sequences/page.tsx", "src/app/(dashboard)/automation/rules/page.tsx", "src/components/automation/automation-items.ts"] },
   "automation.list.toolbar": { crumbs: ["Automations", "Filters and search"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
   "automation.list.folders": { crumbs: ["Automations", "Folders"], files: ["src/components/flows/flow-list.tsx"] },
-  "automation.list.items": { crumbs: ["Automations", "Automation list"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
+  "automation.list.items": { crumbs: ["Automations", "Automation list"], files: ["src/components/flows/flow-list.tsx", "src/components/automation/trigger-sentence.tsx", "src/components/automation/automation-items.ts"] },
+  "automation.basic": { crumbs: ["Basic"], files: ["src/components/automation/automation-basics.tsx", "src/components/automation/basics.ts", "src/app/(dashboard)/automation/basic/page.tsx"] },
+  "automation.keywords": { crumbs: ["Keywords"], files: ["src/components/automation/keyword-list.tsx", "src/components/automation/keyword-rows.ts", "src/app/(dashboard)/automation/keywords/page.tsx"] },
+  "automation.keywords.rail": { crumbs: ["Keywords", "Views"], files: ["src/components/automation/keyword-list.tsx", "src/components/flows/flow-list.tsx"] },
+  "automation.guided-setup": { crumbs: ["Guided setup"], files: ["src/components/instagram/guided-setup-sheet.tsx", "src/lib/instagram/wizard-form.ts", "src/lib/instagram/wizards.ts"] },
+  "automation.guided-setup.preview": { crumbs: ["Guided setup", "Phone preview"], files: ["src/components/instagram/guided-setup-sheet.tsx", "src/components/instagram/android-phone.tsx"] },
   "automation.new": { crumbs: ["New automation"], files: ["src/components/automation/new-automation-dialog.tsx", "src/components/flows/flow-list.tsx"] },
   "automation.new.template-gallery": { crumbs: ["New automation", "Template gallery"], files: ["src/components/flows/template-gallery.tsx", "src/components/automation/new-automation-dialog.tsx"] },
   "automation.flow-builder": { crumbs: ["Flow builder"], files: ["src/components/flows/flow-editor-page.tsx", "src/components/flows/flow-editor-shell.tsx", "src/app/(dashboard)/whatsapp/flows/[id]/page.tsx", "src/app/(dashboard)/instagram/flows/[id]/page.tsx"] },
@@ -200,7 +204,6 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.home.last-7-days": { crumbs: ["Instagram home", "Last 7 days"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
   "instagram.home.defaults": { crumbs: ["Instagram home", "Defaults"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
   "instagram.home.next-moves": { crumbs: ["Instagram home", "Next moves"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
-  "instagram.basics": { crumbs: ["Basics"], files: ["src/app/(dashboard)/instagram/basics/page.tsx"] },
   "instagram.comments": { crumbs: ["Comments"], files: ["src/app/(dashboard)/instagram/comments/page.tsx"] },
   "instagram.comments.flows": { crumbs: ["Comments", "Comment flows"], files: ["src/app/(dashboard)/instagram/comments/page.tsx"] },
   "instagram.comments.rules": { crumbs: ["Comments", "Comment rules"], files: ["src/app/(dashboard)/instagram/comments/page.tsx", "src/components/instagram/comment-rules-editor.tsx", "src/components/instagram/comment-accounts.tsx"] },
@@ -212,10 +215,6 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.insights": { crumbs: ["Insights"], files: ["src/app/(dashboard)/instagram/insights/page.tsx"] },
   "instagram.subscription": { crumbs: ["Subscription"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
   "instagram.subscription.keywords": { crumbs: ["Subscription", "Opt-in and opt-out keywords"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
-  "instagram.quick-automations": { crumbs: ["Quick automations"], files: ["src/app/(dashboard)/instagram/quick-automations/page.tsx"] },
-  "instagram.quick-automations.wizards": { crumbs: ["Quick automations", "Wizards"], files: ["src/app/(dashboard)/instagram/quick-automations/page.tsx"] },
-  "instagram.quick-automations.templates": { crumbs: ["Quick automations", "Templates"], files: ["src/app/(dashboard)/instagram/quick-automations/page.tsx"] },
-  "instagram.quick-automations.wizard-form": { crumbs: ["Quick automations", "Wizard", "Setup form"], files: ["src/app/(dashboard)/instagram/quick-automations/page.tsx"] },
 
   // Campaigns (broadcasts and templates)
   "campaigns.broadcasts": { crumbs: ["Broadcasts"], files: ["src/app/(dashboard)/broadcasts/page.tsx"] },

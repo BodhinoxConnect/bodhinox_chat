@@ -10,23 +10,26 @@
 // Batch 7: a channel choice (Instagram / WhatsApp, while there are no
 // messages), WhatsApp steps (a message, when it is sent, and the template sent
 // when the 24-hour window is closed, edited in a sheet) and "Exit when".
-// Apple's way: one large title, one primary button ("Add message", which opens
-// a sheet), Rename / Pause / Delete in the "more" menu, deletes confirmed in
-// the in-app dialog. Phase 2: 44px row buttons, subscribers in a grouped list.
+// Apple's way: one large title, Rename / Pause / Delete in the "more" menu,
+// deletes confirmed in the in-app dialog. AU11: the messages are a timeline
+// table (when, Sent, Clicks, Open rate, CTR, the on/off switch, a ⋮ menu for
+// move and remove) ending in "+ Message", which opens the add sheet; the
+// window and joining notes sit behind the heading's info button.
 
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, Loader2, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Loader2, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { useInstagramFlows } from '@/components/instagram/use-instagram-flows';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { GroupedList } from '@/components/ui/grouped-list';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,6 +42,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { channelPath } from '@/lib/channels/routes';
+import { cn } from '@/lib/utils';
 import type { ExitSettings } from '@/lib/sequences/whatsapp';
 import { moveItem } from '@/lib/sequences/schedule';
 import { SEQUENCE_DELAY_UNITS, STAGE5_LIMITS, type SequenceDelayUnit } from '@/types';
@@ -54,9 +58,8 @@ import { ChannelControl, ExitWhenSection, stepFromItem, WhatsAppStepSheet, type 
 
 type T = ReturnType<typeof useTranslations<'Instagram.sequences'>>;
 
-const SEQUENCES_PATH = '/instagram/sequences';
-/** WhatsApp sequences list in the Automation list (there is no WhatsApp sequences tab). */
-const AUTOMATION_PATH = '/automation';
+/** Every channel's sequences list under Automation › Sequences. */
+const AUTOMATION_PATH = '/automation/sequences';
 
 export function SequenceEditor({ id }: { id: string }) {
   const t = useTranslations('Instagram.sequences');
@@ -120,7 +123,7 @@ export function SequenceEditor({ id }: { id: string }) {
 
   const ids = sequence.items.map((item) => item.id);
   const whatsapp = sequence.channel === 'whatsapp';
-  const backPath = whatsapp ? AUTOMATION_PATH : SEQUENCES_PATH;
+  const backPath = AUTOMATION_PATH;
   const canAdd = canEdit && sequence.items.length < STAGE5_LIMITS.sequenceMessages;
   const sheetItem = stepSheet && stepSheet !== 'new' ? sequence.items.find((item) => item.id === stepSheet) ?? null : null;
   const newStepDelay: StepDelay = sequence.items.length === 0
@@ -158,7 +161,11 @@ export function SequenceEditor({ id }: { id: string }) {
         title={sequence.name}
         subtitle={
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <Badge variant={sequence.status === 'active' ? 'default' : 'secondary'}>{t(`statusLabel.${sequence.status}`)}</Badge>
+            {/* The status as a soft pill, as the Inbox shows states: green while it runs, grey while paused. */}
+            <span className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold',
+              sequence.status === 'active' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground')}>
+              {t(`statusLabel.${sequence.status}`)}
+            </span>
             <dl className="flex flex-wrap gap-x-6 gap-y-1">
               <Stat label={t('subscribers')} value={String(sequence.subscribers)} />
               <Stat label={t('sent')} value={String(sequence.sent)} />
@@ -167,12 +174,6 @@ export function SequenceEditor({ id }: { id: string }) {
             </dl>
           </div>
         }
-        primaryAction={canAdd ? (
-          <Button type="button" disabled={busy} onClick={() => (whatsapp ? setStepSheet('new') : setAdding(true))}>
-            <Plus className="size-4" />
-            {t('addMessageButton')}
-          </Button>
-        ) : undefined}
         moreActions={canEdit ? [
           { label: t('rename'), icon: Pencil, disabled: busy, onSelect: () => setRenaming(true) },
           sequence.status === 'active'
@@ -191,32 +192,51 @@ export function SequenceEditor({ id }: { id: string }) {
         )}
       </PageHeader>
 
-      <div className="border-border bg-muted/40 text-muted-foreground flex gap-2 rounded-lg border p-3 text-sm" role="note">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-        <div className="space-y-1">
-          <p>{whatsapp ? t('whatsapp.windowNote') : t('windowWarning')}</p>
-          <p>{t('howToJoin')}</p>
-          {!canEdit && <p>{t('readOnly')}</p>}
+      {/* The timeline: one row per message, when it goes out, its numbers and its switch. */}
+      <section className="space-y-2" aria-labelledby="sequence-messages-title">
+        <div className="flex items-center gap-1">
+          <h2 id="sequence-messages-title" className="text-foreground text-base font-semibold">{t('messages')}</h2>
+          <InfoHint text={[whatsapp ? t('whatsapp.windowNote') : t('windowWarning'), t('howToJoin'), t('notPromotional')].join(' ')} />
         </div>
-      </div>
-
-      <ol data-support-area="automation.sequence-editor.messages" className="space-y-3" aria-label={t('messages')}>
-        {sequence.items.length === 0 && <li className="text-muted-foreground text-sm">{t('emptyMessages')}</li>}
-        {sequence.items.map((item, index) => (
-          <MessageRow key={item.id} t={t} item={item} index={index} count={ids.length} canEdit={canEdit} busy={busy}
-            whatsapp={whatsapp} onEditStep={() => setStepSheet(item.id)}
-            onMove={(offset) => reorder(moveItem(ids, index, offset))}
-            onDrop={(fromId) => {
-              const from = ids.indexOf(fromId);
-              if (from < 0 || from === index) return;
-              const order = ids.filter((x) => x !== fromId);
-              order.splice(index, 0, fromId);
-              reorder(order);
-            }}
-            onPatch={(patch) => run(() => sequenceApi.updateMessage(id, item.id, patch))}
-            onRemove={() => void removeMessage(item, index + 1)} />
-        ))}
-      </ol>
+        {!canEdit && <p className="text-muted-foreground text-sm">{t('readOnly')}</p>}
+        <div className="border-border bg-card overflow-hidden rounded-2xl border shadow-sm">
+          <div aria-hidden className={cn(ROW_GRID, 'border-border text-muted-foreground hidden border-b py-2 text-[11px] font-medium md:grid')}>
+            <span />
+            <span>{t('messageColumn')}</span>
+            <span className="text-right">{t('sent')}</span>
+            <span className="text-right">{t('clicks')}</span>
+            <span className="text-right" title={t('openRateHint')}>{t('openRate')}</span>
+            <span className="text-right">{t('ctr')}</span>
+            <span className="text-right">{t('active')}</span>
+          </div>
+          <ol data-support-area="automation.sequence-editor.messages" className="divide-border divide-y" aria-label={t('messages')}>
+            {sequence.items.length === 0 && <li className="text-muted-foreground px-4 py-6 text-center text-sm">{t('emptyMessages')}</li>}
+            {sequence.items.map((item, index) => (
+              <MessageRow key={item.id} t={t} item={item} index={index} count={ids.length} canEdit={canEdit} busy={busy}
+                whatsapp={whatsapp} onEditStep={() => setStepSheet(item.id)}
+                onMove={(offset) => reorder(moveItem(ids, index, offset))}
+                onDrop={(fromId) => {
+                  const from = ids.indexOf(fromId);
+                  if (from < 0 || from === index) return;
+                  const order = ids.filter((x) => x !== fromId);
+                  order.splice(index, 0, fromId);
+                  reorder(order);
+                }}
+                onPatch={(patch) => run(() => sequenceApi.updateMessage(id, item.id, patch))}
+                onRemove={() => void removeMessage(item, index + 1)} />
+            ))}
+          </ol>
+          {canAdd && (
+            <div className="border-border border-t px-2 py-1.5">
+              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={t('addMessageButton')}
+                className="text-primary min-h-11 sm:min-h-8" onClick={() => (whatsapp ? setStepSheet('new') : setAdding(true))}>
+                <Plus className="size-4" />
+                {t('addMessage')}
+              </Button>
+            </div>
+          )}
+        </div>
+      </section>
 
       {stepSheet && (
         <WhatsAppStepSheet key={stepSheet} t={t} open busy={busy} initial={stepFromItem(sheetItem)}
@@ -264,6 +284,9 @@ function stepSummary(t: T, item: SequenceMessageView): string {
   return item.wa_text || (item.wa_media_type ? t(`whatsapp.mediaType.${item.wa_media_type}`) : t('whatsapp.empty'));
 }
 
+/** The timeline's columns: marker, the message and when, Sent, Clicks, Open rate, CTR, then the switch and menu. */
+const ROW_GRID = 'grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 px-3 md:grid-cols-[2rem_minmax(0,1fr)_repeat(4,4.5rem)_6.5rem] md:items-center';
+
 function MessageRow({ t, item, index, count, canEdit, busy, whatsapp, onEditStep, onMove, onDrop, onPatch, onRemove }: {
   t: T; item: SequenceMessageView; index: number; count: number; canEdit: boolean; busy: boolean;
   whatsapp: boolean; onEditStep: () => void;
@@ -276,11 +299,18 @@ function MessageRow({ t, item, index, count, canEdit, busy, whatsapp, onEditStep
   const [unit, setUnit] = useState<SequenceDelayUnit>(item.delay_unit);
   const [dragOver, setDragOver] = useState(false);
   const delay = parseDelayInput(amount, unit);
+  const late = !whatsapp && windowWarning(item.delay_amount, item.delay_unit);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!delay) return;
     if (await onPatch({ delay_amount: delay.amount, delay_unit: delay.unit })) setEditing(false);
+  };
+
+  const editSchedule = () => {
+    // A WhatsApp step's timing is edited in its sheet, with the rest of the step.
+    if (whatsapp) { onEditStep(); return; }
+    setAmount(String(item.delay_amount)); setUnit(item.delay_unit); setEditing(true);
   };
 
   const dragProps = canEdit ? {
@@ -289,38 +319,111 @@ function MessageRow({ t, item, index, count, canEdit, busy, whatsapp, onEditStep
     onDrop: (e: DragEvent) => { e.preventDefault(); setDragOver(false); onDrop(e.dataTransfer.getData('text/x-sequence-message')); },
   } : {};
 
+  const marker = 'bg-primary-soft text-primary relative z-10 flex size-7 items-center justify-center rounded-full text-xs font-semibold tabular-nums';
+
   return (
-    <li className="space-y-1.5" {...dragProps} data-testid="sequence-message">
-      <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
-        <span>{scheduleText(t, item)}</span>
-        {canEdit && !editing && (
-          // A WhatsApp step's timing is edited in its sheet, with the rest of the step.
-          <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t('editSchedule', { number })}
-            onClick={() => {
-              if (whatsapp) { onEditStep(); return; }
-              setAmount(String(item.delay_amount)); setUnit(item.delay_unit); setEditing(true);
-            }}>
-            <Pencil className="size-3.5" />
-          </Button>
-        )}
-        {!whatsapp && windowWarning(item.delay_amount, item.delay_unit) && (
-          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-            <TriangleAlert className="size-3" />
-            {t('windowShort')}
+    <li className={cn(ROW_GRID, 'relative py-3', dragOver && 'bg-primary-soft/60')} {...dragProps} data-testid="sequence-message">
+      {/* The timeline's line, joining this message's marker to the ones above and below. */}
+      <span aria-hidden className={cn('bg-border absolute left-[1.6875rem] w-px', index === 0 ? 'top-1/2' : 'top-0', index === count - 1 ? 'bottom-1/2' : 'bottom-0')} />
+      <div className="flex justify-center">
+        {canEdit ? (
+          <span draggable aria-label={t('dragHandle', { number })} role="img" className={cn(marker, 'cursor-grab')}
+            onDragStart={(e) => { e.dataTransfer.setData('text/x-sequence-message', item.id); e.dataTransfer.effectAllowed = 'move'; }}>
+            {number}
           </span>
+        ) : (
+          <span aria-label={t('messageLabel', { number })} role="img" className={marker}>{number}</span>
         )}
       </div>
+
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+          <span>{scheduleText(t, item)}</span>
+          {canEdit && !editing && (
+            <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-7" aria-label={t('editSchedule', { number })} onClick={editSchedule}>
+              <Pencil className="size-3.5" />
+            </Button>
+          )}
+          {late && (
+            <span className="inline-flex items-center text-amber-600 dark:text-amber-400" title={t('windowShort')}>
+              <TriangleAlert className="size-3.5" aria-hidden />
+              <span className="sr-only">{t('windowShort')}</span>
+            </span>
+          )}
+        </p>
+        {whatsapp ? (
+          <>
+            {canEdit ? (
+              <button type="button" onClick={onEditStep} aria-label={t('whatsapp.editStep', { number })}
+                className="text-foreground hover:text-primary block min-h-11 max-w-full truncate text-left text-sm font-medium sm:min-h-0">
+                {stepSummary(t, item)}
+              </button>
+            ) : (
+              <p className="text-foreground truncate text-sm font-medium">{stepSummary(t, item)}</p>
+            )}
+            <p className="text-muted-foreground truncate text-xs">
+              {item.template_name ? t('whatsapp.templateSummary', { name: item.template_name }) : t('whatsapp.noTemplateSummary')}
+            </p>
+            {item.skipped_no_template > 0 && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">{t('whatsapp.skippedCount', { count: item.skipped_no_template })}</p>
+            )}
+          </>
+        ) : item.flow_id ? (
+          <Link href={channelPath('instagram', 'flows', item.flow_id)} className="text-primary block truncate text-sm font-medium hover:underline">
+            {item.flow_name ?? t('openMessage')} · {t('openMessage')}
+          </Link>
+        ) : (
+          <p className="text-destructive text-sm">{t('missing')}</p>
+        )}
+        {!whatsapp && item.flow_id && item.flow_status !== 'active' && <p className="text-muted-foreground text-xs">{t('notLive')}</p>}
+      </div>
+
+      {/* Phones: a row of labelled numbers under the message. md and up: one column each, under the table's headings. */}
+      <dl className="col-start-2 mt-2 grid grid-cols-4 gap-x-3 text-xs md:col-start-auto md:mt-0 md:contents">
+        {([
+          ['sent', t('sent'), String(item.sent)],
+          ['clicks', t('clicks'), String(item.clicks)],
+          ['open', t('openRate'), formatRate(item.open_rate)],
+          ['ctr', t('ctr'), formatRate(item.ctr)],
+        ] as const).map(([key, label, value]) => (
+          <div key={key} className="md:text-right">
+            <dt className="text-muted-foreground md:sr-only">{label}</dt>
+            <dd className="text-foreground tabular-nums md:text-sm">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="col-start-2 mt-2 flex items-center justify-end gap-0.5 md:col-start-auto md:mt-0">
+        <span className="flex min-h-11 items-center">
+          <Switch id={`active-${item.id}`} aria-label={t('activeLabel', { number })} checked={item.active}
+            disabled={!canEdit || busy} onCheckedChange={(checked) => void onPatch({ active: checked })} />
+        </span>
+        {canEdit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={t('messageMenu', { number })} />}>
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem disabled={busy || index === 0} onClick={() => onMove(-1)}><ArrowUp className="size-4" />{t('moveUp', { number })}</DropdownMenuItem>
+              <DropdownMenuItem disabled={busy || index === count - 1} onClick={() => onMove(1)}><ArrowDown className="size-4" />{t('moveDown', { number })}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" disabled={busy} onClick={onRemove}><Trash2 className="size-4" />{t('removeMessage', { number })}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+
       {editing && !whatsapp && (
-        <form onSubmit={(e) => void save(e)} className="flex flex-wrap items-end gap-2">
+        <form onSubmit={(e) => void save(e)} className="col-start-2 mt-3 flex flex-wrap items-end gap-2 md:col-end-[-1]">
           <div className="space-y-1">
             <Label htmlFor={`delay-${item.id}`} className="text-xs">{t('delayAmount')}</Label>
-            <Input id={`delay-${item.id}`} inputMode="numeric" className="w-24" value={amount} autoFocus
+            <Input id={`delay-${item.id}`} inputMode="numeric" className="w-24 rounded-xl border-transparent bg-muted! shadow-none" value={amount} autoFocus
               onChange={(e) => setAmount(e.target.value)} aria-invalid={!delay} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">{t('delayUnit')}</Label>
             <Select value={unit} onValueChange={(v) => { if (v) setUnit(v as SequenceDelayUnit); }}>
-              <SelectTrigger aria-label={t('delayUnit')} className="w-32">
+              <SelectTrigger aria-label={t('delayUnit')} className="w-32 rounded-xl border-transparent bg-muted! shadow-none">
                 <SelectValue>{t(`unit.${unit}`, { count: delay?.amount ?? 2 })}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -334,70 +437,6 @@ function MessageRow({ t, item, index, count, canEdit, busy, whatsapp, onEditStep
           {delay && windowWarning(delay.amount, delay.unit) && <p className="w-full text-xs text-amber-600 dark:text-amber-400">{t('windowWarning')}</p>}
         </form>
       )}
-      <Card className={dragOver ? 'ring-primary ring-2' : undefined}>
-        <CardContent className="flex flex-wrap items-center gap-3 py-3">
-          {canEdit && (
-            <span draggable aria-label={t('dragHandle', { number })} role="img"
-              className="text-muted-foreground -ml-2 flex size-11 cursor-grab items-center justify-center"
-              onDragStart={(e) => { e.dataTransfer.setData('text/x-sequence-message', item.id); e.dataTransfer.effectAllowed = 'move'; }}>
-              <GripVertical className="size-4" />
-            </span>
-          )}
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="text-foreground text-sm font-medium">{t('messageLabel', { number })}</p>
-            {whatsapp ? (
-              <>
-                {canEdit ? (
-                  <button type="button" onClick={onEditStep} aria-label={t('whatsapp.editStep', { number })}
-                    className="text-foreground hover:text-primary block min-h-11 max-w-full truncate text-left text-sm sm:min-h-0">
-                    {stepSummary(t, item)}
-                  </button>
-                ) : (
-                  <p className="text-foreground truncate text-sm">{stepSummary(t, item)}</p>
-                )}
-                <p className="text-muted-foreground text-xs">
-                  {item.template_name ? t('whatsapp.templateSummary', { name: item.template_name }) : t('whatsapp.noTemplateSummary')}
-                </p>
-                {item.skipped_no_template > 0 && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">{t('whatsapp.skippedCount', { count: item.skipped_no_template })}</p>
-                )}
-              </>
-            ) : item.flow_id ? (
-              <Link href={channelPath('instagram', 'flows', item.flow_id)} className="text-primary text-sm hover:underline">
-                {item.flow_name ?? t('openMessage')} · {t('openMessage')}
-              </Link>
-            ) : (
-              <p className="text-destructive text-sm">{t('missing')}</p>
-            )}
-            {!whatsapp && item.flow_id && item.flow_status !== 'active' && <p className="text-muted-foreground text-xs">{t('notLive')}</p>}
-            {index === 0 && <p className="text-muted-foreground text-xs">{t('notPromotional')}</p>}
-          </div>
-          <dl className="text-muted-foreground grid grid-cols-4 gap-x-4 text-xs">
-            <dt>{t('sent')}</dt><dt>{t('clicks')}</dt><dt title={t('openRateHint')}>{t('openRate')}</dt><dt>{t('ctr')}</dt>
-            <dd className="text-foreground tabular-nums">{item.sent}</dd>
-            <dd className="text-foreground tabular-nums">{item.clicks}</dd>
-            <dd className="text-foreground tabular-nums">{formatRate(item.open_rate)}</dd>
-            <dd className="text-foreground tabular-nums">{formatRate(item.ctr)}</dd>
-          </dl>
-          <div className="flex items-center gap-1">
-            <Label className="text-muted-foreground mr-1 text-xs" htmlFor={`active-${item.id}`}>{t('active')}</Label>
-            <span className="flex min-h-11 items-center">
-              <Switch id={`active-${item.id}`} aria-label={t('activeLabel', { number })} checked={item.active}
-                disabled={!canEdit || busy} onCheckedChange={(checked) => void onPatch({ active: checked })} />
-            </span>
-            {canEdit && (
-              <>
-                <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t('moveUp', { number })} disabled={busy || index === 0}
-                  onClick={() => onMove(-1)}><ArrowUp className="size-4" /></Button>
-                <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t('moveDown', { number })} disabled={busy || index === count - 1}
-                  onClick={() => onMove(1)}><ArrowDown className="size-4" /></Button>
-                <Button type="button" variant="ghost" size="icon" aria-label={t('removeMessage', { number })} disabled={busy}
-                  className="text-destructive size-11" onClick={onRemove}><Trash2 className="size-4" /></Button>
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
     </li>
   );
 }
@@ -436,7 +475,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
             {mode === 'new' ? (
               <div className="space-y-1.5">
                 <Label htmlFor="sequence-new-message">{t('newMessageName')}</Label>
-                <Input id="sequence-new-message" autoFocus value={name} maxLength={STAGE5_LIMITS.sequenceNameChars}
+                <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-new-message" autoFocus value={name} maxLength={STAGE5_LIMITS.sequenceNameChars}
                   onChange={(e) => setName(e.target.value)} />
               </div>
             ) : (
@@ -446,7 +485,7 @@ function AddMessageSheet({ t, sequence, busy, onClose, onAddNew, onAddExisting }
                   <p className="text-muted-foreground text-sm">{t('noAutomations')}</p>
                 ) : (
                   <Select value={flowId} onValueChange={(v) => setFlowId(typeof v === 'string' ? v : '')}>
-                    <SelectTrigger aria-label={t('chooseAutomation')} className="w-full">
+                    <SelectTrigger aria-label={t('chooseAutomation')} className="w-full rounded-xl border-transparent bg-muted! shadow-none">
                       <SelectValue>{flowLabel ?? t('chooseAutomation')}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -488,7 +527,7 @@ function RenameSheet({ t, name, busy, onClose, onSave }: {
           </SheetHeader>
           <div className="flex-1 space-y-1.5 px-4">
             <Label htmlFor="sequence-rename">{t('name')}</Label>
-            <Input id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
+            <Input className="rounded-xl border-transparent bg-muted! shadow-none" id="sequence-rename" autoFocus value={value} maxLength={STAGE5_LIMITS.sequenceNameChars}
               onChange={(e) => setValue(e.target.value)} />
           </div>
           <SheetFooter className="flex-row justify-end gap-2">
@@ -544,15 +583,19 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
         {!rows && !failed && <PageLoading rows={2} />}
         {rows?.length === 0 && <p className="text-muted-foreground text-sm">{t('noSubscribers')}</p>}
         {!!rows?.length && (
-          <GroupedList>
+          // Soft rows, as the Inbox lists people: an initial, the name, where they are in the sequence.
+          <ul className="-mx-2 space-y-px">
             {rows.map((row) => {
               const running = row.status === 'active' || row.status === 'sending';
               return (
-                <div key={row.contact_id}
-                  className="not-first:border-separator flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm not-first:border-t">
-                  <div className="min-w-0">
+                <li key={row.contact_id}
+                  className="hover:bg-muted/60 flex min-h-11 flex-wrap items-center gap-3 rounded-xl px-2 py-2 text-sm transition-colors">
+                  <span aria-hidden className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
+                    {(row.name || t('unnamedContact')).trim().charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <p className="text-foreground truncate font-medium">{row.name || t('unnamedContact')}</p>
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-muted-foreground text-[13px]">
                       {t(`subscriberStatus.${row.status}`)}
                       {row.exit_reason && ` · ${t(`exitReason.${row.exit_reason}`)}`}
                       {running && ' · '}
@@ -562,15 +605,15 @@ function Subscribers({ t, id, canEdit, reloadKey, onChanged }: {
                     </p>
                   </div>
                   {canEdit && running && (
-                    <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === row.contact_id}
+                    <Button type="button" variant="ghost" className="text-primary h-11 rounded-lg px-3 text-[13px] sm:h-8" disabled={busy === row.contact_id}
                       onClick={() => void unsubscribe(row.contact_id)}>
                       {t('unsubscribe')}
                     </Button>
                   )}
-                </div>
+                </li>
               );
             })}
-          </GroupedList>
+          </ul>
         )}
     </section>
   );
