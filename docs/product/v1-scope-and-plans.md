@@ -1,0 +1,56 @@
+# V1 Scope and Plans (draft for decision, 9 December 2026)
+
+Builds on `module-feature-register-v2.csv` and `competitor-gap-report.md`. Every item marked **Decide** needs the owner's answer before it is locked. Once locked, nothing new goes into V1. New ideas go to V1.1 or V2.
+
+## 1. V1 scope (launch 1 January 2027)
+
+**In V1:** every feature marked **Build** in the register (104 features across 17 modules), plus the V1 jobs below.
+
+| # | V1 job | Owner | By |
+|---|---|---|---|
+| 1 | Set plan prices in Razorpay and load them, so `/pricing` shows plans and checkout works | Owner (Razorpay) + System A | 15 Dec |
+| 2 | Confirm production switches in Railway (Instagram, Ads, Zoom, Khaga Support, Sheets) | Owner | 12 Dec |
+| 3 | Merge the P3 UI work System A is integrating (PRs #173-175 and the rest) | System A | 22 Dec |
+| 4 | Test the paid journey end to end: sign up, trial, pay, invoice, limits | System A + tester | 26 Dec |
+| 5 | Fill in the register's "Verified on live app" column | Tester | 28 Dec |
+| 6 | Freeze: only bug fixes from 29 December | Everyone | 29 Dec |
+
+**Hidden features in V1 (Decide):**
+- **Instagram (11 features)** and **Meta Ads (2):** switch them on in V1 only if Meta approves them by **20 December**. Otherwise they ship in V1.1 with no code change, just the switch.
+- **Zoom, Google Sheets, Delhivery/Shipway:** stay hidden in V1. Recommended, because they need approvals or live testing.
+- **Khaga Support:** switch it on if the P2 ticketing work is finished by 20 December, otherwise V1.1.
+
+**Not in V1 (moved to V1.1, January):** website chat widget, incoming webhook trigger and a Pabbly/Zapier app, Hindi, AI flow generator for Instagram, the "customer deleted this message" notice, bulk mark as unread.
+
+**V2 (from February):** WhatsApp calling, re-run automations on old comments, DM variations, "delete for me", more webhook events.
+
+## 2. Plans for V1
+
+This is what the code ships with today, from the plan migrations. Your production values may differ if they were changed in Platform → Plans & prices, so check there.
+
+| | Free | Starter | Growth | Scale | Enterprise |
+|---|---|---|---|---|---|
+| **Suggested price / month (+GST)**, Decide | ₹0 | ₹1,499 | ₹3,499 | ₹8,999 | Contact us |
+| Yearly price (about 20% off), Decide | | ₹1,199/mo | ₹2,799/mo | ₹7,199/mo | |
+| Team seats | lowest | 3 | 8 | 20 | Custom |
+| WhatsApp numbers | 1 | 1 | 2 | 5 | Custom |
+| Instagram accounts | 1 | 1 | 2 | 5 | Custom |
+| Contacts | lowest | 25,000 | 1,00,000 | 5,00,000 | Unlimited |
+| AI credits / month | 0 | 500 | 3,000 | 10,000 | Custom |
+| AI agents | 0 | 1 | 3 | 10 | Unlimited |
+| Broadcasts, scheduling, click tracking, contact export | No | Yes | Yes | Yes | Yes |
+| AI assistant, appointments, online store, Meta ads | No | Yes | Yes | Yes | Yes |
+| Retargeting, API campaigns, public API, advanced reports, courier, Zoom, per-channel access | No | No | Yes | Yes | Yes |
+| Audit log | No | No | No | Yes | Yes |
+| Trial | 7 days of Growth, 14 days with a payment method (already built) |||||
+
+**Meta message charges** are separate: you pay Meta directly through your WhatsApp account. Say so on the pricing page. It's a selling point, because some competitors add a markup.
+
+## 3. Decisions for the owner
+
+1. **Prices:** accept ₹0 / ₹1,499 / ₹3,499 / ₹8,999, or set your own.
+2. **Free plan:** keep it without broadcasting (like AiSensy), or remove it and rely on the trial.
+3. **Instagram and Ads:** what is the current Meta approval status? This decides whether they're in V1.
+4. **Khaga Support:** V1 or V1.1.
+5. **Add-ons:** prices for an extra seat (competitors charge ₹750-1,500), 1,000 AI credits and an extra number.
+6. **Who tests** the paid journey and the live app (job 4 and 5).
