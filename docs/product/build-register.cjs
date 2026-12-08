@@ -44,7 +44,7 @@ const modules = [
 ['Connect Instagram accounts (Instagram Login / Unified Login / Page login)','H',IG],['Instagram inbox: receive and send','H',IG],
 ['Comment-to-DM, live comment, story reply triggers','H',IG],['Guided setup: auto-DM links from comments','H',IG],
 ['Conversation starters, persistent menu, ref links','H',IG],['Instagram sequences and scheduled automations','H',IG + '; scheduled also has its own flag'],
-['Instagram AI auto-reply with quick replies','H',IG],['Instagram insights page','H',IG],['Share-to-Story trigger','H','Needs a live capture from Meta first'],
+['Instagram AI auto-reply with quick replies','H',IG],['Instagram insights page','H',IG],['Re-run automations on old comments; DM variations','R','Competitor gap (V2)'],['Share-to-Story trigger','H','Needs a live capture from Meta first'],
 ['Human Agent (7-day reply window)','H','Needs Meta Human Agent approval'],['Conversions API from Instagram flows','H','Needs Meta approval']]],
 ['AI', 'Khaga AI (AI agents)', [
 ['AI agents: setup, instructions, tone, working hours, channels','B','Off per workspace until an admin turns it on'],
@@ -68,11 +68,12 @@ const modules = [
 ['Overview, conversations, team, campaigns analytics','B'],['Saved and shared reports, PDF export','B','Advanced reports are a plan feature'],['Scheduled report emails','B']]],
 ['INTEG', 'Integrations & Developers', [
 ['Official WhatsApp Cloud API connection (embedded signup, several numbers)','B'],['Public API (v1) and API keys','B','Plan feature'],
-['Outbound signed webhooks with delivery log','B'],['MCP client','B'],['Live updates in the app','B'],
+['Outbound signed webhooks with delivery log','B'],['MCP client','B'],['Live updates in the app','B'],['Website chat widget','R','Competitor gap (V1.1)'],['Incoming webhook trigger and Zapier / Pabbly app','R','Competitor gap (V1.1)'],['WhatsApp calling','R','Competitor gap (V2)'],
 ['More webhook events (contacts, tags, deals, forms, shipping)','R','From the Nov module review; check before building']]],
 ['BILL', 'Billing & Plans', [
 ['Plans Free, Starter, Growth, Scale, Enterprise with limits','B'],['Razorpay subscriptions, GST invoices, upgrade/downgrade','B','Confirm Razorpay keys are live'],
-['7-day trial (14 with payment method)','B'],['Add-ons (seats, numbers, AI packs, storage)','B'],['Usage meters and limit warnings','B'],['Public pricing page','B']]],
+['7-day trial (14 with payment method)','B'],['Add-ons (seats, numbers, AI packs, storage)','B'],['Usage meters and limit warnings','B'],['Public pricing page','B']
+,['Published prices and online checkout on the pricing page','R','Live page says online plans are not available yet. V1 blocker']]],
 ['SETTINGS', 'Settings, Notifications & Compliance', [
 ['Settings: profile, security, appearance, workspace, time zone','B'],['Notifications (in-app and email digest)','B'],['Quick replies, media library','B'],
 ['Audit log','B','Plan feature'],['Privacy: workspace data export, deletion','B'],['Languages: English, Spanish, Portuguese, Korean','B'],
@@ -96,7 +97,7 @@ modules.forEach(([code, name, feats], m) => {
   });
   summary.push(`| ${m + 1} | ${name} | ${count.B} | ${count.H} | ${count.R} |`);
 });
-fs.writeFileSync(path.join(__dirname, 'module-feature-register.csv'), '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n');
+fs.writeFileSync(path.join(__dirname, 'module-feature-register-v2.csv'), '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n');
 const tot = (s) => rows.slice(1).filter((r) => r[3] === s).length;
 summary.push(`| | **Total (${rows.length - 1} features)** | **${tot('Build')}** | **${tot('Hide')}** | **${tot('Required')}** |`, '',
   '**Status:** Build = in the code and switched on by default. Hide = in the code but switched off (approval or testing). Required = not built.', '',
