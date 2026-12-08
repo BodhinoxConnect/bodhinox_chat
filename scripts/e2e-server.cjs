@@ -37,6 +37,34 @@ process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS = '127.0.0.1';
 // uploads answer storage_unavailable and page notes are saved without their screenshot).
 process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
+// Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
+// allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
+// The link secret is a test-only placeholder; nothing here reaches the real support app.
+process.env.SUPPORT_TEST_CASE_ACCOUNTS = 'e2e0c0de-7e57-4ca5-8000-000000000001';
+const supportPort = Number(process.env.E2E_SUPPORT_PORT || 3127);
+process.env.SUPPORT_LINK_URL = `http://127.0.0.1:${supportPort}`;
+process.env.SUPPORT_LINK_SECRET_OUT = 'e2e-only-support-link-secret-0000000000000000';
+delete process.env.SUPPORT_LINK_ENABLED;
+const TEST_CASES = {
+  'CON-PPL-01': { module: { id: 'contacts', title: 'Contacts' }, area: { id: 'people', title: 'People' }, title: 'Table loads with columns, count and pager' },
+  'INB-LIST-02': { module: { id: 'inbox', title: 'Inbox' }, area: { id: 'list', title: 'List' }, title: 'Conversation list loads' },
+};
+require('node:http').createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', () => {
+    if (req.method !== 'POST' || req.url !== '/link/v1/test-cases' || !req.headers['x-khaga-link-signature']) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end('{"error":"not_found"}');
+      return;
+    }
+    let id = null;
+    try { id = JSON.parse(raw).id; } catch { /* answered below */ }
+    const found = typeof id === 'string' && Object.hasOwn(TEST_CASES, id) ? TEST_CASES[id] : null;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(found ? { found: true, test_case: { id, ...found } } : { found: false }));
+  });
+}).listen(supportPort, '127.0.0.1');
 require('node:http').createServer((req, res) => {
   req.resume();
   req.on('end', () => {

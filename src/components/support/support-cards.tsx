@@ -109,6 +109,12 @@ export function AnnotationCard({ a, index }: { a: SupportAnnotation; index?: num
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 flex-1"><ElementChip element={a.element} /></span>
+            {a.test_case?.id && (
+              <span data-testid="support-annotation-test-case" title={a.test_case.title}
+                className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                {a.test_case.id}
+              </span>
+            )}
             {a.report?.kind && (
               <span data-testid="support-annotation-kind"
                 className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">

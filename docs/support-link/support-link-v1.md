@@ -14,6 +14,7 @@ staff emails are never shown to members. Every message keeps the UUID it was wri
 | --- | --- | --- |
 | Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/events` | Events from chat (below) |
 | Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/stats` | Headline ticket counts for chat's platform console (read-only) |
+| Chat → support | `POST https://support.bodhinoxconnect.in/link/v1/test-cases` | Looks up one Quality Hub test case id (read-only, below) |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/events` | Events from support (below) |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/files/url` | `{ attachment_id, account_id, conversation_id }` → `{ url, expires_at }`: a 5-minute presigned GET for one support object |
 | Support → chat | `POST https://app.bodhinoxconnect.in/api/support-link/v1/changes` | `{ cursor }` → `{ events: [envelope], next_cursor, has_more }`: catch-up feed of chat's outbox events, oldest first |
@@ -121,7 +122,17 @@ report: {
   expected:  string|null <=500   // "What did you expect?"
   happened:  string|null <=500   // "What happened instead?"
 }
+test_case: {
+  id: string            // Quality Hub test case id, /^[A-Z]{2,5}-[A-Z0-9]{2,12}-\d{2,3}$/, e.g. "CON-PPL-01"
+}                       // set by chat's SERVER after its own lookup (below), on bug notes only; never read from a browser
 ```
+
+`test_case` is optional and additive. Chat may also store `title` and `module` beside `id` for its own display; the
+support app keeps `{ id }` only and resolves everything else from its own guide content. A missing, malformed or
+non-object `test_case` is dropped, never the event. When a ticket has no test case yet, the first note (of
+`ticket.created`, or a later `message.created`) whose `test_case.id` exists in the guide sets the ticket's test case
+(`cs_tickets.test_id`); it is never replaced and redaction keeps it (guide content, not customer content). An id the guide
+does not know stays on the note and the ticket shows it as "not found in the Quality Hub".
 
 Never sent: console message text, request or response bodies, query values beyond the allowlist, ids in routes (UUIDs
 and numbers become `[id]`), emails or phone numbers anywhere. All 20 annotations of a message together stay within
@@ -165,6 +176,30 @@ Request body `{}` (signed like an event). Response:
 
 Counts only: no ticket text, subjects, requester or agent details. Medians and percentages are `null` with no data.
 `solved_today` is the UTC day. Chat caches it for 60 s.
+
+## Test case lookup (`POST /link/v1/test-cases`)
+
+Signed like an event (chat's `SUPPORT_LINK_SECRET_OUT`, verified with `LINK_SECRET_IN` / `LINK_SECRET_IN_NEXT`), with the
+same order of checks: kill switch 503 `link_disabled`, body at most 256 KB (413 `too_large`), `kid` (401
+`bad_signature`), `t` within ±300 s (401 `stale`: a captured request cannot be replayed after that), constant-time compare
+(401 `bad_signature`). Then a rate limit of 300 requests a minute for the whole route, counted only for correctly
+signed requests (429 `rate_limited`).
+
+Request: exactly `{ "id": "CON-PPL-01" }`. Any other key, a missing or non-string id, or an id that fails the pattern:
+422 `invalid`. Responses (200, `Cache-Control: no-store`):
+
+```json
+{ "found": true, "test_case": { "id": "CON-PPL-01", "module": { "id": "contacts", "title": "Contacts" },
+  "area": { "id": "people", "title": "People table: header, search, columns, sorting and paging" },
+  "title": "Table loads with columns, count and pager" } }
+{ "found": false }
+```
+
+`area` is the test's section in the guide. Only those fields are returned: no steps, expected results, severity or any
+ticket data (the support app builds the brief itself). An unknown id is a 200 `{ "found": false }`, so a 404 always means
+a support app deployed without this endpoint. Logs carry the route and code only, never the id or body. The 17 module
+ids (`quality_hub_modules`), the id pattern with valid and invalid examples (`test_case_ids`) and a signed request with
+its answers (`test_case_lookup`) are in `docs/test-vectors.json`.
 
 ## Attachments
 

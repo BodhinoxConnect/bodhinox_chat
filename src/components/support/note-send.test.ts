@@ -157,3 +157,27 @@ describe('sendNotes', () => {
     expect(api.send.mock.calls.every((c) => !c[1].message.includes('Once'))).toBe(true);
   });
 });
+
+describe('test case id', () => {
+  const fake = () => {
+    const bodies: OutgoingMessage[] = [];
+    const api: NoteSendApi = {
+      start: async (m) => { bodies.push(m); return { id: 'T', thread: thread('T') }; },
+      send: async (_id, m) => { bodies.push(m); return { thread: thread('T') }; },
+    };
+    return { api, bodies };
+  };
+  it('goes with every batch that carries a bug note, and only those', async () => {
+    const { api, bodies } = fake();
+    const list = [...notes(5, 'question'), note(6, 'bug'), note(7, 'idea')];
+    await sendNotes(api, { notes: list, page: {}, threadId: null, refFor: (ids) => ids.join('|'), testCaseId: 'CON-PPL-01' });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).not.toHaveProperty('testCaseId');
+    expect(bodies[1].testCaseId).toBe('CON-PPL-01');
+  });
+  it('is left out without one', async () => {
+    const { api, bodies } = fake();
+    await sendNotes(api, { notes: notes(2), page: {}, threadId: null, refFor: () => 'r' });
+    expect(bodies[0]).not.toHaveProperty('testCaseId');
+  });
+});

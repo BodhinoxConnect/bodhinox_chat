@@ -22,6 +22,7 @@ import { SUPPORT_FILE_LIMITS } from './file-sniff';
 import { cleanDetails, fitAnnotations } from './annotation-location';
 import { helpArticle } from './help';
 import { messageCreatedData, queueLinkEvent, ticketCreatedData, type HandoffContext } from './link/outbox';
+import type { VerifiedTestCase } from './test-case';
 import {
   subjectOf, type CsatInput, type KhagaNotice, type MemberMessageInput, type SupportAnnotation, type SupportAuthor,
   type SupportStatus, type SupportTicketStatus, type SupportTopic,
@@ -86,10 +87,12 @@ export interface SupportMessageView {
 
 export type SupportErrorCode =
   | 'invalid' | 'not_found' | 'not_author' | 'disabled' | 'csat_not_open' | 'csat_exists' | 'draft_limit'
-  | 'unsupported_type' | 'type_mismatch' | 'too_large' | 'unreadable' | 'storage_unavailable';
+  | 'unsupported_type' | 'type_mismatch' | 'too_large' | 'unreadable' | 'storage_unavailable'
+  | 'test_case_unknown' | 'test_case_module' | 'test_case_mixed' | 'test_case_unavailable';
 const STATUS: Record<SupportErrorCode, number> = {
   invalid: 400, not_found: 404, not_author: 403, disabled: 404, csat_not_open: 409, csat_exists: 409, draft_limit: 409,
   unsupported_type: 415, type_mismatch: 415, too_large: 413, unreadable: 422, storage_unavailable: 503,
+  test_case_unknown: 400, test_case_module: 400, test_case_mixed: 400, test_case_unavailable: 503,
 };
 const CODE: Partial<Record<SupportErrorCode, string>> = { disabled: 'support_disabled' };
 
@@ -244,19 +247,27 @@ interface DraftRow {
   details: unknown;
 }
 
-/** The member's own page notes as annotations (locked until the message commits); invalid when one is not theirs. */
-async function draftAnnotations(tx: TenantTransaction, ctx: SupportCtx, ids: string[]): Promise<SupportAnnotation[]> {
+/**
+ * The member's own page notes as annotations (locked until the message commits); invalid when one is not
+ * theirs. A test case the server has just checked (never one from the browser) is stamped on the bug notes.
+ */
+async function draftAnnotations(tx: TenantTransaction, ctx: SupportCtx, ids: string[],
+  testCase: VerifiedTestCase | null = null): Promise<SupportAnnotation[]> {
   if (!ids.length) return [];
   const rows = await tx.$queryRaw<DraftRow[]>`SELECT id::text, path, selector, element, note, rect, viewport,
       screenshot_id::text, created_at, details FROM support_drafts
     WHERE account_id = ${ctx.accountId}::uuid AND user_id = ${ctx.userId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY created_at, id FOR UPDATE`;
   if (rows.length !== ids.length) throw new SupportError('invalid');
-  return rows.map((d) => ({
-    id: d.id, path: d.path, element: d.element, note: d.note, selector: d.selector, rect: d.rect ?? null,
-    viewport: d.viewport ?? null, screenshot_id: d.screenshot_id, captured_at: iso(d.created_at),
-    ...(d.details && typeof d.details === 'object' ? cleanDetails(d.details as Record<string, unknown>) : {}),
-  }));
+  return rows.map((d) => {
+    const details = d.details && typeof d.details === 'object' ? cleanDetails(d.details as Record<string, unknown>) : {};
+    const bug = (details.report?.kind ?? 'bug') === 'bug';
+    return {
+      id: d.id, path: d.path, element: d.element, note: d.note, selector: d.selector, rect: d.rect ?? null,
+      viewport: d.viewport ?? null, screenshot_id: d.screenshot_id, captured_at: iso(d.created_at), ...details,
+      ...(testCase && bug ? { test_case: { id: testCase.id, title: testCase.title, module: { ...testCase.module } } } : {}),
+    };
+  });
 }
 
 /**
@@ -264,8 +275,9 @@ async function draftAnnotations(tx: TenantTransaction, ctx: SupportCtx, ids: str
  * limit of the DB check and the support link (fitAnnotations drops location fields first); invalid when
  * even the plain notes are over it.
  */
-async function messageAnnotations(tx: TenantTransaction, ctx: SupportCtx, input: MemberMessageInput): Promise<SupportAnnotation[]> {
-  const fitted = fitAnnotations([...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds)]);
+async function messageAnnotations(tx: TenantTransaction, ctx: SupportCtx, input: MemberMessageInput,
+  testCase: VerifiedTestCase | null): Promise<SupportAnnotation[]> {
+  const fitted = fitAnnotations([...(input.annotations ?? []), ...await draftAnnotations(tx, ctx, input.draftIds, testCase)]);
   if (!fitted) throw new SupportError('invalid');
   return fitted;
 }
@@ -307,7 +319,7 @@ const annotationsJson = (a: SupportAnnotation[]) => (a.length ? JSON.stringify(a
  * found it. Two concurrent first sends with the same clientRef serialize on an advisory lock, so a
  * retry that races the original still finds its thread instead of starting a second one.
  */
-export async function startSupportConversation(ctx: SupportCtx, input: MemberMessageInput):
+export async function startSupportConversation(ctx: SupportCtx, input: MemberMessageInput, testCase: VerifiedTestCase | null = null):
   Promise<{ id: string; duplicate: boolean; handedOff: boolean }> {
   return withTenant(tenant(ctx), async (tx) => {
     if (input.clientRef) {
@@ -321,7 +333,7 @@ export async function startSupportConversation(ctx: SupportCtx, input: MemberMes
         LIMIT 1`;
       if (found) return { id: found.id, duplicate: true, handedOff: found.handed_off };
     }
-    const annotations = await messageAnnotations(tx, ctx, input);
+    const annotations = await messageAnnotations(tx, ctx, input, testCase);
     const [conversation] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_conversations(account_id, user_id, subject)
       VALUES (${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${subjectOf(input.message)}) RETURNING id::text`;
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
@@ -336,14 +348,14 @@ export async function startSupportConversation(ctx: SupportCtx, input: MemberMes
  * The author's next message. A resolved thread opens again (staff see it waiting). Returns the thread's
  * status after the write, and duplicate when this clientRef was already stored (nothing written).
  */
-export async function addSupportMessage(ctx: SupportCtx, id: string, input: MemberMessageInput):
+export async function addSupportMessage(ctx: SupportCtx, id: string, input: MemberMessageInput, testCase: VerifiedTestCase | null = null):
   Promise<{ status: SupportStatus; duplicate: boolean }> {
   return withTenant(tenant(ctx), async (tx) => {
     const [c] = await tx.$queryRaw<{ user_id: string; status: SupportStatus; handed_off_at: Date | null }[]>`SELECT user_id::text, status,
       handed_off_at FROM support_conversations WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     if (!c) throw new SupportError('not_found');
     if (c.user_id !== ctx.userId) throw new SupportError('not_author');
-    const annotations = await messageAnnotations(tx, ctx, input);
+    const annotations = await messageAnnotations(tx, ctx, input, testCase);
     const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO support_messages(account_id, conversation_id, author, user_id, body, annotations, client_ref)
       VALUES (${ctx.accountId}::uuid, ${id}::uuid, 'member', ${ctx.userId}::uuid, ${input.message},
         ${annotationsJson(annotations)}::jsonb, ${input.clientRef}::uuid)
@@ -361,6 +373,16 @@ export async function addSupportMessage(ctx: SupportCtx, id: string, input: Memb
     await tx.$executeRaw`UPDATE support_conversations SET status = ${status}, resolved_at = NULL, last_author = 'member',
       last_message_at = now(), member_seen_at = now() WHERE account_id = ${ctx.accountId}::uuid AND id = ${id}::uuid`;
     return { status, duplicate: false };
+  });
+}
+
+/** A first message with this clientRef already started one of the caller's threads (a retried send). */
+export async function startedWithClientRef(ctx: SupportCtx, clientRef: string): Promise<boolean> {
+  return withTenant(tenant(ctx), async (tx) => {
+    const [found] = await tx.$queryRaw<{ id: string }[]>`SELECT m.id::text FROM support_messages m
+      JOIN support_conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
+      WHERE m.account_id = ${ctx.accountId}::uuid AND c.user_id = ${ctx.userId}::uuid AND m.client_ref = ${clientRef}::uuid LIMIT 1`;
+    return !!found;
   });
 }
 

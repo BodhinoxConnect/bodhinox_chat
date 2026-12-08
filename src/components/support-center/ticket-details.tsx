@@ -57,6 +57,8 @@ export function TicketDetails({ thread, onReply }: { thread: SupportThread; onRe
   const plain = files.filter((f) => f.kind !== "screenshot");
   const started = messages.length > 0 && messages.length < THREAD_LIMIT ? messages[0].createdAt : null;
   const startedBy = c.own ? t("author.member") : c.authorName;
+  // The test cases the thread's notes carry (stamped by the server after its check), each once.
+  const testCases = [...new Map(notes.flatMap((a) => (a.test_case?.id ? [[a.test_case.id, a.test_case] as const] : []))).values()];
 
   return (
     <div data-support-area="support.details" data-support-redact="" data-testid="support-details" className="flex flex-col gap-3">
@@ -75,6 +77,15 @@ export function TicketDetails({ thread, onReply }: { thread: SupportThread; onRe
           <Row label={t("ticketDetails.raisedFrom")}>
             {from.crumbs.length > 0 && <span className="block">{from.crumbs.join(" › ")}</span>}
             <span className="text-muted-foreground block font-mono text-[12px] break-all">{from.path}</span>
+          </Row>
+        )}
+        {testCases.length > 0 && (
+          <Row label={t("ticketDetails.testCase")}>
+            {testCases.map((tc) => (
+              <span key={tc.id} data-testid="support-details-test-case" className="block">
+                <span className="font-mono">{tc.id}</span>{tc.title ? ` · ${tc.title}` : ""}
+              </span>
+            ))}
           </Row>
         )}
         {c.csat && <Row label={t("ticketDetails.rating")}>{t(`csat.${c.csat}`)}</Row>}

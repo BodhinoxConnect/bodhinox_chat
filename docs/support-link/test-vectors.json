@@ -142,5 +142,83 @@
       "now": 1767225600,
       "expect": "bad_signature"
     }
-  ]
+  ],
+  "quality_hub_modules": [
+    "getting-started",
+    "team-roles",
+    "whatsapp-setup",
+    "inbox",
+    "contacts",
+    "automation",
+    "templates",
+    "campaigns",
+    "ai",
+    "forms",
+    "appointments",
+    "sales",
+    "store",
+    "payments",
+    "instagram",
+    "analytics",
+    "settings"
+  ],
+  "test_case_ids": {
+    "pattern": "^[A-Z]{2,5}-[A-Z0-9]{2,12}-\\d{2,3}$",
+    "valid": [
+      "CON-PPL-01",
+      "GS-HOMECHARTS-01",
+      "INB-VIEW-01",
+      "AB-CD-123",
+      "ABCDE-ABCDEFGHIJKL-99"
+    ],
+    "invalid": [
+      "",
+      "con-ppl-01",
+      "CON-PPL-1",
+      "CON-PPL-1234",
+      "C-PPL-01",
+      "ABCDEF-PPL-01",
+      "CON-P-01",
+      "CON-ABCDEFGHIJKLM-01",
+      "CON-PPL-01 ",
+      " CON-PPL-01",
+      "CON_PPL_01",
+      "CON-PPL",
+      "CON-PPL-01-02",
+      "CON-PPL-0A"
+    ]
+  },
+  "test_case_lookup": {
+    "path": "/link/v1/test-cases",
+    "raw_body": "{\"id\":\"CON-PPL-01\"}",
+    "signature": "t=1767225600,kid=kef3e60278023,v1=f6315684dc52baf0b90d7d9bcc22747d777bc9413de8a2290eb03741c7df1b63",
+    "found": {
+      "found": true,
+      "test_case": {
+        "id": "CON-PPL-01",
+        "module": {
+          "id": "contacts",
+          "title": "Contacts"
+        },
+        "area": {
+          "id": "people",
+          "title": "People table: header, search, columns, sorting and paging"
+        },
+        "title": "Table loads with columns, count and pager"
+      }
+    },
+    "unknown_raw_body": "{\"id\":\"ZZ-NONE-99\"}",
+    "unknown": {
+      "found": false
+    },
+    "invalid_bodies": [
+      "{}",
+      "[]",
+      "\"CON-PPL-01\"",
+      "{\"id\":42}",
+      "{\"id\":\"con-ppl-01\"}",
+      "{\"id\":\"CON-PPL-01\",\"module\":\"contacts\"}",
+      "{\"ids\":[\"CON-PPL-01\"]}"
+    ]
+  }
 }

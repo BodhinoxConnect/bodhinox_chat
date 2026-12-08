@@ -3,6 +3,7 @@
 // of a note (location, locator, page, errors, report) are cleaned, never refused (annotation-location.ts).
 
 import { cleanDetails, DETAIL_KEYS, type AnnotationDetails } from './annotation-location';
+import { TEST_CASE_ID } from './quality-hub';
 
 export const SUPPORT_LIMITS = {
   message: 2000,
@@ -42,6 +43,11 @@ export interface SupportAnnotation extends AnnotationDetails {
   viewport: SupportViewport | null;
   screenshot_id: string | null;
   captured_at: string;
+  /**
+   * The Quality Hub test case of a bug note (support-link/v1, additive). Set only by chat's server after
+   * its own check (test-case.ts); never read from a browser annotation or draft (not in DETAIL_KEYS).
+   */
+  test_case?: { id: string; title: string; module: { id: string; title: string } };
 }
 
 export type SupportStatus = 'bot' | 'open' | 'resolved';
@@ -153,16 +159,30 @@ export interface MemberMessageInput {
   clientRef: string | null;
   /** A first message that goes straight to the Bodhinox team (page notes sent as a ticket); null otherwise. */
   handoff: { topic: SupportTopic; page: HandoffPage } | null;
+  /**
+   * A Quality Hub test case id for the bug notes among draftIds (internal testing workspaces only). The
+   * server checks it before anything is stored and stamps the verified test case itself.
+   */
+  testCaseId: string | null;
 }
 
 /**
  * { message, annotations?, attachmentIds?, draftIds?, clientRef? } or null. With allowHandoff (a thread's
- * first message only) the body may also carry handoff { topic, page? { path?, viewport? } }.
+ * first message only) the body may also carry handoff { topic, page? { path?, viewport? } }. With
+ * allowTestCase (the workspace is on SUPPORT_TEST_CASE_ACCOUNTS) it may carry testCaseId; without it the
+ * key is unknown and the body is refused, like any other unknown key.
  */
-export function parseMemberMessage(body: unknown, opts: { allowHandoff?: boolean } = {}): MemberMessageInput | null {
+export function parseMemberMessage(body: unknown, opts: { allowHandoff?: boolean; allowTestCase?: boolean } = {}): MemberMessageInput | null {
   const keys = ['message', 'annotations', 'attachmentIds', 'draftIds', 'clientRef'];
-  const b = plain(body, opts.allowHandoff ? [...keys, 'handoff'] : keys);
+  if (opts.allowHandoff) keys.push('handoff');
+  if (opts.allowTestCase) keys.push('testCaseId');
+  const b = plain(body, keys);
   if (!b) return null;
+  let testCaseId: string | null = null;
+  if (b.testCaseId !== undefined && b.testCaseId !== null) {
+    if (typeof b.testCaseId !== 'string' || !TEST_CASE_ID.test(b.testCaseId)) return null;
+    testCaseId = b.testCaseId;
+  }
   const handoff = parseHandoff(b.handoff);
   if (handoff === undefined) return null;
   const message = cleanText(b.message, SUPPORT_LIMITS.message);
@@ -172,7 +192,11 @@ export function parseMemberMessage(body: unknown, opts: { allowHandoff?: boolean
   if (!message || annotations === undefined || !attachmentIds || !draftIds) return null;
   if ((annotations?.length ?? 0) + draftIds.length > SUPPORT_LIMITS.annotations) return null;
   if (b.clientRef !== undefined && b.clientRef !== null && !isSupportId(b.clientRef)) return null;
-  return { message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null, handoff };
+  // A test case goes on saved bug notes only.
+  if (testCaseId && !draftIds.length) return null;
+  return {
+    message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null, handoff, testCaseId,
+  };
 }
 
 /** Absent or null -> null; { topic, page? } with a known topic -> the hand-off; anything else -> undefined (refuse). */

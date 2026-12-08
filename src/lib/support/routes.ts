@@ -13,11 +13,13 @@ class RateLimitedError extends AuthError {
   constructor() { super('Too many requests. Try again shortly.', 429, 'rate_limited'); }
 }
 
-type Bucket = 'read' | 'write' | 'upload';
-const LIMITS = { read: RATE_LIMITS.supportRead, write: RATE_LIMITS.supportWrite, upload: RATE_LIMITS.supportUpload } as const;
+type Bucket = 'read' | 'write' | 'upload' | 'testCase';
+const LIMITS = {
+  read: RATE_LIMITS.supportRead, write: RATE_LIMITS.supportWrite, upload: RATE_LIMITS.supportUpload, testCase: RATE_LIMITS.supportTestCase,
+} as const;
 
 /**
- * The member for a support route. Writes (write: true, or the upload bucket) also pass
+ * The member for a support route. Writes (write: true, or the upload and testCase buckets) also pass
  * assertMutation. Throws AuthError (401/403/429) or SupportError('disabled') (404) while Khaga
  * Support is off for the workspace.
  */

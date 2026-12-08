@@ -91,3 +91,18 @@ describe('ticket details', () => {
     expect(text(render({ conversation: conv(), messages: [msg()] }))).toMatch(/Started (?!by)/);
   });
 });
+
+describe('test case', () => {
+  const tc = { id: 'CON-PPL-01', title: 'Table loads with columns, count and pager', module: { id: 'contacts', title: 'Contacts' } };
+  it('shows a Test case row and the chip on the note card when a note carries one', () => {
+    const html = render({ conversation: conv(), messages: [msg({ annotations: [{ ...note, test_case: tc }] })] });
+    expect(text(html)).toContain('Test case CON-PPL-01 · Table loads with columns, count and pager');
+    expect(html).toContain('data-testid="support-details-test-case"');
+    expect(html).toContain('data-testid="support-annotation-test-case"');
+  });
+  it('has no row without one', () => {
+    const html = render({ conversation: conv(), messages: [msg({ annotations: [note] })] });
+    expect(html).not.toContain('support-details-test-case');
+    expect(html).not.toContain('support-annotation-test-case');
+  });
+});
