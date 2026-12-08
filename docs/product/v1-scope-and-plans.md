@@ -66,4 +66,31 @@ This is what the code ships with today, from the plan migrations. Your productio
    | Extra Instagram account | ₹699 / month | Only once Instagram is switched on (V1.1) |
 
    Quarterly and yearly add-on prices follow the plan discount (about 20% off yearly).
-6. **Who tests** the paid journey and the live app (job 4 and 5).
+6. ~~Who tests~~ **Decided 9 Dec:** the owner tests, using the checklist below.
+
+**Status: V1 scope locked on 9 December 2026.** New requests go to V1.1 or V2.
+
+## 4. Launch test checklist (owner, 26-28 Dec)
+
+Use a new email and a real WhatsApp test number on app.bodhinoxconnect.in. Mark each line Pass or Fail, and note what you saw on a fail.
+
+**Paid journey**
+- [ ] Sign up, verify the email, land on Home with the Growth trial shown
+- [ ] Pricing page shows Free / Starter / Growth / Scale with the locked prices and GST
+- [ ] Buy Starter with Razorpay (test mode first, then one real payment)
+- [ ] GST invoice appears and downloads; the plan shows as active
+- [ ] Buy one add-on (extra seat); the seat limit goes up
+- [ ] Hit a limit (invite a 4th member on Starter): a clear "upgrade" message appears
+- [ ] Downgrade to Free at the period end; broadcasts are locked, nothing is deleted
+
+**Core product**
+- [ ] Connect a WhatsApp number; send and receive a message in the Inbox
+- [ ] Create and send a template campaign to a small list
+- [ ] Publish a flow (keyword reply) and trigger it from your phone
+- [ ] Turn on the AI agent with one knowledge file; ask it a question on WhatsApp
+- [ ] Add a contact, a deal in Pipelines and an appointment
+- [ ] Add a product and place an order through the online store with Razorpay or COD
+- [ ] Open Khaga Support and raise a ticket (once it is switched on)
+- [ ] Check every page on a phone
+
+After testing, fill in the "Verified on live app" column of the register.
