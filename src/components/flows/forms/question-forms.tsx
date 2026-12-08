@@ -32,6 +32,7 @@ import { NextNodeRow, TextRow } from "./fields";
 import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { ANSWER_EXPIRY_MAX_HOURS } from "@/lib/flows/answer-expiry";
 import {
   conditionSubjectsFor,
   groupSubjects,
@@ -152,6 +153,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
   const key = node.node_key;
   const format = typeof cfg.validation === "string" ? cfg.validation : "any";
   const canSkip = node.node_type === "collect_input" || node.node_type === "ask_media";
+  // Answer expiry (Ask Question only) follows the same "attempts used up" step.
+  const expires = node.node_type === "collect_input" && typeof cfg.expire_after_hours === "number";
   const mediaTypes = Array.isArray(cfg.media_types) ? (cfg.media_types as string[]) : [];
   const varName = typeof cfg.var_key === "string" && cfg.var_key ? cfg.var_key : "answer";
   const tActions = useTranslations("Flows.nodes.actions");
@@ -250,20 +253,36 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
             min={1}
             max={10}
             value={cfg.max_attempts}
-            onChange={(max_attempts) => onUpdateConfig(max_attempts === undefined ? { max_attempts, exhausted_next: undefined } : { max_attempts })}
+            onChange={(max_attempts) => onUpdateConfig(max_attempts === undefined && !expires ? { max_attempts, exhausted_next: undefined } : { max_attempts })}
           />
           <p className={help}>{t("maxAttemptsHelp")}</p>
         </div>
-        {typeof cfg.max_attempts === "number" && (
+        {node.node_type === "collect_input" && (
+          <div>
+            <label htmlFor={`expiry-${key}`} className={label}>{t("expiryLabel")}</label>
+            <NumberField
+              id={`expiry-${key}`}
+              min={1}
+              max={ANSWER_EXPIRY_MAX_HOURS}
+              value={cfg.expire_after_hours}
+              onChange={(expire_after_hours) => onUpdateConfig(expire_after_hours === undefined && typeof cfg.max_attempts !== "number"
+                ? { expire_after_hours, exhausted_next: undefined } : { expire_after_hours })}
+            />
+            <p className={help}>{t("expiryHelp")}</p>
+          </div>
+        )}
+        {(typeof cfg.max_attempts === "number" || expires) && (
           <>
-            <TextRow label={t("errorTextLabel")} value={typeof cfg.error_text === "string" ? cfg.error_text : ""} onChange={(error_text) => onUpdateConfig({ error_text })} rows={2}
-              variables={{ nodes: allNodes, currentKey: key }} />
+            {typeof cfg.max_attempts === "number" && (
+              <TextRow label={t("errorTextLabel")} value={typeof cfg.error_text === "string" ? cfg.error_text : ""} onChange={(error_text) => onUpdateConfig({ error_text })} rows={2}
+                variables={{ nodes: allNodes, currentKey: key }} />
+            )}
             <NextNodeRow
               value={typeof cfg.exhausted_next === "string" ? cfg.exhausted_next : ""}
               allNodes={allNodes}
               currentKey={key}
               onChange={(v) => onUpdateConfig({ exhausted_next: v })}
-              label={t("exhaustedLabel")}
+              label={t(expires ? "expiredLabel" : "exhaustedLabel")}
               emptyLabel={t("exhaustedDefault")}
             />
             <p className={help}>{t("exhaustedHelp")}</p>

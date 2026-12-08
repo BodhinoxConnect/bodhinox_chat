@@ -1,5 +1,6 @@
 // Flow engine, helpers group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { checkRunTimeout, type RunTimeoutCheck } from "../timeout";
+import { answerExpiry } from "../answer-expiry";
 import { predicateHolds } from "../conditions";
 import { isCommerceNodeType } from "@/lib/commerce/catalog-send";
 import { type SendTemplateNodeConfig, type ConditionRule, type NodeTiming, type FlowRow, type FlowRunRow, type ParsedInbound, type SendButtonsNodeConfig, type SendListNodeConfig, type IgCard } from "../types";
@@ -145,12 +146,18 @@ export function nodeDelaySeconds(config: Record<string, unknown>): number {
   return typeof d === "number" && Number.isInteger(d) && d >= 1 && d <= 86_400 ? d : 0;
 }
 
-/** A valid wait-for-reply timeout in minutes (1 min – 7 days) with its port, else null. */
-export function nodeTimeout(config: Record<string, unknown>): { minutes: number; next: string } | null {
+/**
+ * A valid wait-for-reply timeout in minutes (1 min – 7 days) with its port, else null.
+ * Without one, an Ask Question step's answer expiry (`expire_after_hours`) is its timeout
+ * through `exhausted_next` (answer-expiry.ts); `expired` marks that case.
+ */
+export function nodeTimeout(config: Record<string, unknown>, nodeType?: string): { minutes: number; next: string; expired?: true } | null {
   const { timeout_minutes: m, after_timeout: next } = config as NodeTiming;
-  return typeof m === "number" && Number.isInteger(m) && m >= 1 && m <= 10_080 && typeof next === "string" && next
-    ? { minutes: m, next }
-    : null;
+  if (typeof m === "number" && Number.isInteger(m) && m >= 1 && m <= 10_080 && typeof next === "string" && next) {
+    return { minutes: m, next };
+  }
+  const expiry = nodeType ? answerExpiry(nodeType, config) : null;
+  return expiry ? { minutes: expiry.hours * 60, next: expiry.next, expired: true } : null;
 }
 
 export type ActiveRunClosure =
