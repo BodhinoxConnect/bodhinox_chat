@@ -357,7 +357,7 @@ export async function scheduleDelay(
 
 /** After a node starts waiting for a reply, queues its timeout (if any). Best-effort: the stale sweep is the backstop. */
 export async function scheduleReplyTimeout(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
-  const timeout = nodeTimeout(node.config);
+  const timeout = nodeTimeout(node.config, node.node_type);
   if (!timeout) return;
   const seq = run.transition_seq ?? 0;
   try {
@@ -405,7 +405,7 @@ export async function handleFlowTimer(payload: {
   if (!due && !claimedEarlier) return "stale";
   const { flow, nodes } = await loadRunGraph(db, run);
   const timer = nodes.get(payload.nodeKey);
-  const timeout = timer ? nodeTimeout(timer.config) : null;
+  const timeout = timer ? nodeTimeout(timer.config, timer.node_type) : null;
   const resumeAt = payload.kind === "delay" ? payload.nodeKey : timeout?.next;
   if (!due && (!resumeAt || run.current_node_key !== resumeAt)) return "stale";
   const now = new Date();
@@ -459,7 +459,9 @@ export async function handleFlowTimer(payload: {
     const vars = timer?.node_type === "book_appointment" && APPOINTMENT_STATE_VAR in run.vars ? withoutAppointmentState(run.vars) : null;
     if (!(await claimReplyTransition(db, run, timeout.next, vars ? { vars } : {}))) return "stale";
     if (vars) run.vars = vars;
-    await logEvent(db, run.id, "timeout", payload.nodeKey, { reason: "node_timeout", minutes: timeout.minutes });
+    await logEvent(db, run.id, "timeout", payload.nodeKey, timeout.expired
+      ? { reason: "answer_expired", hours: timeout.minutes / 60 }
+      : { reason: "node_timeout", minutes: timeout.minutes });
   }
   await advanceFromNodeKey(db, run, timeout.next, nodes);
   return "fired";
