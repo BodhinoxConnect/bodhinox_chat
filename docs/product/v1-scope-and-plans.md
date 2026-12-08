@@ -13,7 +13,8 @@ Builds on `module-feature-register-v2.csv` and `competitor-gap-report.md`. Every
 | 3 | Merge the P3 UI work System A is integrating (PRs #173-175 and the rest) | System A | 22 Dec |
 | 4 | Test the paid journey end to end: sign up, trial, pay, invoice, limits | System A + tester | 26 Dec |
 | 5 | Fill in the register's "Verified on live app" column | Tester | 28 Dec |
-| 6 | Freeze: only bug fixes from 29 December | Everyone | 29 Dec |
+| 6 | Finish and test Khaga Support (P2 ticketing), then switch it on | System A + Owner | 20 Dec |
+| 7 | Freeze: only bug fixes from 29 December | Everyone | 29 Dec |
 
 **Hidden features in V1 (Decide):**
 - **Instagram (11 features)** and **Meta Ads (2):** switch them on in V1 only if Meta approves them by **20 December**. Otherwise they ship in V1.1 with no code change, just the switch.
@@ -51,6 +52,6 @@ This is what the code ships with today, from the plan migrations. Your productio
 1. ~~Prices~~ **Decided 9 Dec:** ₹0 / ₹1,499 / ₹3,499 / ₹8,999 a month plus GST.
 2. ~~Free plan~~ **Decided 9 Dec:** keep the Free plan, without broadcasting. New sign-ups still get the Growth trial first, then drop to Free.
 3. ~~Instagram and Ads~~ **Status 9 Dec:** not yet approved by Meta. They stay hidden at launch and are planned for V1.1; if Meta approves before 20 Dec, switch them on for V1. The pricing page must not promise Instagram or Meta Ads until then.
-4. **Khaga Support:** V1 or V1.1.
+4. ~~Khaga Support~~ **Decided 9 Dec:** in V1. System A must finish the P2 ticketing work and test it by **20 Dec**; then set `KHAGA_SUPPORT_ENABLED=true` (and the `SUPPORT_LINK_*` secrets if the SOP app link is ready) in Railway. If it is not ready by 20 Dec, it moves to V1.1.
 5. **Add-ons:** prices for an extra seat (competitors charge ₹750-1,500), 1,000 AI credits and an extra number.
 6. **Who tests** the paid journey and the live app (job 4 and 5).
