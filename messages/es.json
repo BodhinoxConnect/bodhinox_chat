@@ -4335,6 +4335,7 @@
       "disabled": "{channel} está desactivado. Actívalo para publicar este flujo.",
       "triggerUnavailable": "Este disparador no está disponible en {channel}",
       "nodeUnavailable": "{node} no está disponible en {channel}",
+      "triggerDropped": "{trigger} no está disponible en {channel}, así que la copia no lo incluye",
       "anyNotAllowed": "Un flujo nuevo se ejecuta en WhatsApp o en Instagram. Elige uno.",
       "channelInvalid": "Elige WhatsApp o Instagram.",
       "templateUnavailable": "Esta plantilla no funciona en {channel}.",
