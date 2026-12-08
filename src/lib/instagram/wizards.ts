@@ -66,6 +66,8 @@ export interface CommentLinksInput extends PostChoice {
   email: { prompt: string; error: string } | null;
   /** Ask the person to follow before the link. */
   follow: { prompt: string; followed_label: string } | null;
+  /** A reminder this many hours after the link (1–23), sent only when the link was not opened. */
+  follow_up: { text: string; hours: number } | null;
 }
 
 export interface GrowFollowersInput extends PostChoice {
@@ -105,7 +107,8 @@ export interface WizardFlowDraft {
 /** The fields each wizard body may carry (anything else is refused). */
 export const WIZARD_FIELDS: Record<InstagramWizard, readonly string[]> = {
   comment_links: ['wizard', 'post_scope', 'media_ids', 'keywords', 'public_replies', 'message', 'opt_in_label', 'card_title', 'link_label', 'link_url',
-    'more_links', 'ask_email', 'email_prompt', 'email_error', 'ask_follow', 'follow_prompt', 'followed_label'],
+    'more_links', 'ask_email', 'email_prompt', 'email_error', 'ask_follow', 'follow_prompt', 'followed_label',
+    'ask_follow_up', 'follow_up_text', 'follow_up_hours'],
   grow_followers: ['wizard', 'post_scope', 'media_ids', 'keywords', 'public_replies', 'message', 'opt_in_label', 'follow_prompt',
     'followed_label', 'reward_title', 'reward_label', 'reward_url'],
   story_leads: ['wizard', 'keywords', 'reactions', 'email_prompt', 'email_error', 'thanks'],
@@ -201,6 +204,13 @@ function flag(body: Record<string, unknown>, field: string): boolean {
   return value;
 }
 
+/** Hours before the follow-up: a whole number 1–23 (inside Instagram's 24-hour window); absent is 22. */
+function followUpHours(body: Record<string, unknown>): number {
+  const value = body.follow_up_hours ?? 22;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 23) throw new WizardInputError('follow_up_hours', 'invalid');
+  return value;
+}
+
 /** Which posts the comment trigger listens on: any, the next one, or 1–50 specific media ids. */
 function postChoice(body: Record<string, unknown>): PostChoice {
   const scope = body.post_scope ?? 'any';
@@ -246,6 +256,9 @@ export function parseWizardInput(body: unknown): WizardInput {
         : null,
       follow: flag(input, 'ask_follow')
         ? { prompt: message(input, 'follow_prompt', d('followPrompt')), followed_label: buttonTitle(input, 'followed_label', d('followedButton')) }
+        : null,
+      follow_up: flag(input, 'ask_follow_up')
+        ? { text: message(input, 'follow_up_text', d('followUp')), hours: followUpHours(input) }
         : null,
     };
   }
@@ -319,6 +332,7 @@ export function buildWizardFlow(input: WizardInput, now: Date = new Date()): Wiz
           ...(input.more_links.length ? { moreLinks: input.more_links } : {}),
           ...(input.email ? { email: input.email } : {}),
           ...(input.follow ? { follow: { prompt: input.follow.prompt, followedLabel: input.follow.followed_label } } : {}),
+          ...(input.follow_up ? { followUp: input.follow_up } : {}),
         }),
       };
     case 'grow_followers':

@@ -19070,7 +19070,8 @@
           "emailPrompt": "¡Casi listo! ¿A qué correo te enviamos novedades?",
           "emailError": "Eso no parece un correo. Inténtalo de nuevo, por ejemplo nombre@ejemplo.com.",
           "followPrompt": "Último paso: este enlace es para nuestros seguidores. Síguenos y luego toca abajo.",
-          "followedButton": "Ya te sigo"
+          "followedButton": "Ya te sigo",
+          "followUp": "¿Sigues interesado? Toca el enlace de arriba para abrirlo 👆"
         },
         "growFollowers": {
           "publicReply": "Revisa tus DM 🎁",
@@ -21675,6 +21676,15 @@
     "byModel": "Por modelo"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "El ánimo de Khaga",
+      "hint": "Haz clic para un ánimo sorpresa · clic derecho para cerrar Soporte",
+      "happy": "Feliz",
+      "angry": "Enfadado",
+      "funny": "Gracioso",
+      "lovely": "Cariñoso",
+      "shining": "Radiante"
+    },
     "title": "Soporte Khaga",
     "open": "Soporte Khaga",
     "button": "Soporte",

@@ -127,6 +127,42 @@ describe('POST /api/instagram/wizards', () => {
     expect(h.creates).toEqual([]);
   });
 
+  it('accepts the link follow-up fields and builds the tracked wait → opened? → reminder steps', async () => {
+    const res = await post({ ...body, ask_follow_up: true, follow_up_text: 'Still keen?', follow_up_hours: 6 });
+    expect(res.status).toBe(201);
+    const { draft } = h.creates[0] as { draft: { nodes: { node_key: string; node_type: string; config: Record<string, unknown> }[] } };
+    expect(draft.nodes.map((n) => n.node_key)).toEqual(['start', 'opening', 'link', 'wait', 'clicked', 'reminder', 'end']);
+    const byKey = Object.fromEntries(draft.nodes.map((n) => [n.node_key, n]));
+    expect(byKey.link.config).toMatchObject({ track_clicks: true, next_node_key: 'wait' });
+    expect(byKey.wait.config).toMatchObject({ mode: 'duration', amount: 6, unit: 'hours', next_node_key: 'clicked' });
+    expect(byKey.clicked.config).toMatchObject({ subject: 'link_click', subject_key: 'link', true_next: 'end', false_next: 'reminder' });
+    expect(byKey.reminder.config).toMatchObject({ text: 'Still keen?', next_node_key: 'end' });
+  });
+
+  it('keeps the old graph with the follow-up off and still refuses every other unknown field', async () => {
+    expect((await post()).status).toBe(201);
+    expect((await post({ ...body, ask_follow_up: false, follow_up_text: 'ignored' })).status).toBe(201);
+    const [plain, off] = h.creates as { draft: { nodes: unknown[] } }[];
+    expect(off.draft.nodes).toEqual(plain.draft.nodes);
+    expect(JSON.stringify(plain.draft.nodes)).not.toMatch(/track_clicks|smart_delay|reminder/);
+
+    h.creates = [];
+    for (const extra of [{ follow_up_minutes: 30 }, { track_clicks: true }, { follow_up: { text: 'x', hours: 6 } }]) {
+      const res = await post({ ...body, ask_follow_up: true, ...extra });
+      expect(res.status).toBe(400);
+      expect((await res.json()).field).toBe(Object.keys(extra)[0]);
+    }
+    for (const hours of [0, 24, 48, 1.5]) {
+      const res = await post({ ...body, ask_follow_up: true, follow_up_hours: hours });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ field: 'follow_up_hours', problem: 'invalid' });
+    }
+    const other = await post({ wizard: 'grow_followers', reward_url: 'https://shop.example.com', ask_follow_up: true });
+    expect(other.status).toBe(400);
+    expect((await other.json()).field).toBe('ask_follow_up');
+    expect(h.creates).toEqual([]);
+  });
+
   it('refuses a workspace whose plan lacks Instagram (402) or that turned it off (409)', async () => {
     h.instagram = { enabled: false, unavailableReason: 'plan' };
     let res = await post();

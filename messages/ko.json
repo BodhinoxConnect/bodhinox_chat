@@ -19070,7 +19070,8 @@
           "emailPrompt": "거의 다 됐어요! 소식을 받을 이메일 주소를 알려 주세요.",
           "emailError": "이메일 형식이 아닌 것 같아요. name@example.com처럼 다시 입력해 주세요.",
           "followPrompt": "마지막 단계예요. 이 링크는 팔로워 전용이에요. 팔로우한 뒤 아래를 눌러 주세요.",
-          "followedButton": "팔로우했어요"
+          "followedButton": "팔로우했어요",
+          "followUp": "아직 관심 있으신가요? 위의 링크를 눌러 열어 보세요 👆"
         },
         "growFollowers": {
           "publicReply": "DM을 확인하세요 🎁",
@@ -21675,6 +21676,15 @@
     "byModel": "모델별"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "Khaga의 기분",
+      "hint": "클릭하면 깜짝 기분 · 오른쪽 클릭으로 지원 닫기",
+      "happy": "행복",
+      "angry": "화남",
+      "funny": "장난",
+      "lovely": "사랑",
+      "shining": "반짝"
+    },
     "title": "Khaga 지원",
     "open": "Khaga 지원",
     "button": "지원",
