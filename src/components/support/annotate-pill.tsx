@@ -15,6 +15,7 @@ import { Check, GripVertical, Loader2, Send } from "lucide-react";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { cn } from "@/lib/utils";
 import type { NotesRoute } from "./note-send";
+import { TestCaseField, type TestCaseControl } from "./test-case-field";
 
 export type PillPos = { x: number; y: number };
 const KEY = "khaga-support:annotate-pill";
@@ -49,7 +50,7 @@ function save(pos: PillPos) {
 
 const viewportNow = () => ({ width: window.innerWidth, height: window.innerHeight });
 
-export function AnnotatePill({ count, pending, full, writing, route, state, error, onSend, onDone }: {
+export function AnnotatePill({ count, pending, full, writing, route, state, error, testCase = null, onSend, onDone }: {
   /** Saved notes on every page. */
   count: number;
   /** A note is still saving. */
@@ -60,7 +61,10 @@ export function AnnotatePill({ count, pending, full, writing, route, state, erro
   route: NotesRoute;
   state: "idle" | "sending" | "error";
   error: string | null;
-  onSend: (extra: string) => void;
+  /** The test case field (internal testing workspaces, with a bug note), or null. */
+  testCase?: TestCaseControl | null;
+  /** Sends the notes with the extra line and the checked test case id (null: none). */
+  onSend: (extra: string, testCaseId: string | null) => void;
   onDone: () => void;
 }) {
   const t = useTranslations("KhagaSupport");
@@ -84,7 +88,7 @@ export function AnnotatePill({ count, pending, full, writing, route, state, erro
     const next = clampNow(pos);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the measured pill inside the window
     if (next.x !== pos.x || next.y !== pos.y) setPos(next);
-  }, [pos, clampNow, boxOpen, count, pending, full, writing, state, error]);
+  }, [pos, clampNow, boxOpen, count, pending, full, writing, state, error, testCase?.status]);
   useEffect(() => {
     const onResize = () => setPos((p) => (p ? clampNow(p) : p));
     window.addEventListener("resize", onResize);
@@ -145,7 +149,8 @@ export function AnnotatePill({ count, pending, full, writing, route, state, erro
     save(next);
   };
 
-  const send = () => { if (!sending && count > 0) onSend(extra); };
+  const send = () => { if (!sending && count > 0 && !testCase?.blocks) onSend(extra, testCase?.sendId ?? null); };
+  const sendWithout = () => { if (!sending && count > 0) { testCase?.clear(); onSend(extra, null); } };
   const quiet = "flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
   const primary = cn(quiet, "bg-white text-neutral-900 hover:bg-white/90");
   const ghost = cn(quiet, "text-white/85 hover:bg-white/10 hover:text-white");
@@ -192,10 +197,11 @@ export function AnnotatePill({ count, pending, full, writing, route, state, erro
             aria-label={t("noteSend.extraLabel")}
             className="mt-2 block h-9 w-full cursor-text rounded-xl bg-white/10 px-3 text-[13px] text-white outline-none placeholder:text-white/45 focus-visible:ring-2 focus-visible:ring-white/40 disabled:opacity-60"
           />
+          {testCase && <TestCaseField control={testCase} tone="dark" disabled={sending} onSkip={sendWithout} />}
           {state === "error" && error && <p role="alert" className="mt-1.5 text-[12px] leading-snug text-red-300">{error}</p>}
           <div className="mt-2 flex items-center justify-end gap-1.5">
             <button type="button" onClick={() => setBox(false)} disabled={sending} className={ghost}>{t("back")}</button>
-            <button type="submit" disabled={sending} className={primary}>
+            <button type="submit" disabled={sending || !!testCase?.blocks} data-testid="khaga-note-send-submit" className={primary}>
               {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
               {sending ? t("noteSend.sending") : t("send")}
             </button>
