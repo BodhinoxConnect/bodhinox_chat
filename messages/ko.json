@@ -21675,6 +21675,15 @@
     "byModel": "모델별"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "Khaga의 기분",
+      "hint": "클릭하면 깜짝 기분 · 오른쪽 클릭으로 지원 닫기",
+      "happy": "행복",
+      "angry": "화남",
+      "funny": "장난",
+      "lovely": "사랑",
+      "shining": "반짝"
+    },
     "title": "Khaga 지원",
     "open": "Khaga 지원",
     "button": "지원",
