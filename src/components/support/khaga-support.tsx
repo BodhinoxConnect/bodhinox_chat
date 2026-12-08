@@ -35,48 +35,43 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
-  ArrowLeft, BookOpen, Check, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, ThumbsDown, ThumbsUp,
-  Trash2, UserRound, X,
+  BookOpen, Check, ChevronRight, Copy, Home, Loader2, MessageSquareText, MousePointerClick, Send, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
-import { SUPPORT_LIMITS, SUPPORT_TOPICS, type SupportTopic } from "@/lib/support/support-input";
+import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
 import { openSupportThread, setSupport, useSupport } from "./support-store";
 import { buildReport, describeElement, findElement, notePath, rectOf, selectorFor, viewportNow } from "./annotation-meta";
 import { captureLocation, pageNow, type CapturedLocation } from "./location";
 import { recentErrors, startSupportErrors } from "./support-errors";
 import { NoteKindPicker, NoteReportFields, emptyReport, reportOf, reportBlocked, type ReportDraft } from "./note-report";
-import { NoteSendError, notesRoute, sendNotes, threadTopic, type NotesRoute } from "./note-send";
+import { NoteSendError, notesRoute, sendNotes, type NotesRoute } from "./note-send";
 import { AnnotatePill } from "./annotate-pill";
 import { captureElement, type Screenshot } from "./screenshot";
 import {
-  supportApi, SupportApiError, type HandoffPageView, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportDraftView,
-  type SupportMessageView, type SupportThread,
+  supportApi, SupportApiError, type HelpResult, type SupportConversationView, type SupportDraftView, type SupportThread,
 } from "./support-api";
-import { AnnotationCard, ElementChip, FileCard, Lightbox, useSupportFile } from "./support-cards";
-import { SupportComposer, type ComposerSend } from "./support-composer";
-import { ticketChip } from "./support-files";
+import { ElementChip, Lightbox, useSupportFile } from "./support-cards";
 import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
 import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
 import { nextMood, useKhagaReactions } from "./khaga-reactions";
+import { CARD, ConversationRow, FOCUS } from "./conversation-row";
+import { ArticleView, CloseButton, POLL_MS, ThreadView, pageView, usePoll, type Note } from "./support-thread";
+
+// Existing imports of these pieces from this file keep working.
+export { TicketChip } from "./conversation-row";
+export { CsatCard, SystemLine, TopicPicker } from "./support-thread";
 
 // Everything Khaga Support draws carries this, so the picker never picks itself and screenshots leave it out.
 const OWN = "data-khaga-support";
-const POLL_MS = 8_000;
-// Right after a hand-off: poll faster until the ticket number arrives, for at most this long.
-const FAST_POLL_MS = 2_000;
-const FAST_POLL_FOR = 30_000;
-/** One message takes at most this many notes (the per-message file limit: one screenshot each). */
-const NOTES_PER_MESSAGE = SUPPORT_FILE_LIMITS.filesPerMessage;
 const MAX_NOTES = SUPPORT_FILE_LIMITS.drafts;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
-const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 type Box = { top: number; left: number; width: number; height: number };
 const boxOf = (el: Element): Box => {
@@ -90,21 +85,6 @@ type View =
   // initial: the thread a first send just created, shown at once instead of loading it again.
   | { kind: "thread"; id: string | null; initial?: SupportThread }
   | { kind: "article"; id: string; back: View };
-
-/** A saved page note; pending while it is still being saved (preview: the local screenshot). */
-type Note = SupportDraftView & { pending?: boolean; preview?: string };
-
-/** Runs `fn` now and every `ms` while `active` and the tab is visible. */
-function usePoll(fn: () => void, ms: number, active: boolean) {
-  const saved = useRef(fn);
-  useEffect(() => { saved.current = fn; }, [fn]);
-  useEffect(() => {
-    if (!active) return;
-    saved.current();
-    const id = window.setInterval(() => { if (document.visibilityState === "visible") saved.current(); }, ms);
-    return () => window.clearInterval(id);
-  }, [active, ms]);
-}
 
 /** The member's saved page notes (server drafts), with optimistic add and remove. */
 function useNotes(enabled: boolean) {
@@ -164,9 +144,6 @@ function useNotes(enabled: boolean) {
   return { notes, add, remove, reload };
 }
 
-const pageView = (pathname: string): HandoffPageView => ({
-  path: notePath(pathname), viewport: `${window.innerWidth}x${window.innerHeight}`,
-});
 
 type NoteSendState = { state: "idle" | "sending" | "error"; error: string | null };
 
@@ -485,86 +462,6 @@ export function SupportLinkOpener({ enabled }: { enabled: boolean | null }) {
   return null;
 }
 
-function CloseButton({ onClose, light = false }: { onClose: () => void; light?: boolean }) {
-  const t = useTranslations("KhagaSupport");
-  return (
-    <button type="button" onClick={onClose} aria-label={t("close")} title={t("close")}
-      className={cn("grid size-9 shrink-0 place-items-center rounded-full transition-colors", FOCUS,
-        light ? "hover:bg-black/5 dark:hover:bg-white/10" : "hover:bg-muted")}>
-      <X className="size-5" />
-    </button>
-  );
-}
-
-const CARD = "bg-card rounded-2xl shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_16px_-6px_rgb(0_0_0/0.12)] ring-1 ring-black/[0.05] dark:ring-white/10";
-
-function StatusBadge({ c }: { c: Pick<SupportConversationView, "status" | "handedOff"> }) {
-  const t = useTranslations("KhagaSupport");
-  const key = c.status === "resolved" ? "resolved" : c.handedOff ? "withTeam" : "withKhaga";
-  return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold",
-      key === "resolved" ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-        : key === "withTeam" ? "bg-blue-500/12 text-blue-700 dark:text-blue-300" : "bg-muted text-muted-foreground")}>
-      {t(`status.${key}`)}
-    </span>
-  );
-}
-
-const CHIP_TONE = {
-  queue: "bg-muted text-muted-foreground",
-  assigned: "bg-blue-500/12 text-blue-700 dark:text-blue-300",
-  waiting: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  resolved: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-} as const;
-
-/** CS-0042 · In queue / Assigned / Waiting on you / Resolved. */
-export function TicketChip({ c }: { c: Pick<SupportConversationView, "ticketKey" | "ticketStatus" | "assigneeName"> }) {
-  const t = useTranslations("KhagaSupport");
-  const state = ticketChip(c);
-  if (!state || !c.ticketKey) return null;
-  return (
-    <span data-testid="khaga-ticket-chip" data-state={state}
-      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", CHIP_TONE[state])}>
-      <span className="font-mono">{c.ticketKey}</span>·<span>{t(`ticket.${state}`)}</span>
-    </span>
-  );
-}
-
-function useWhen() {
-  const format = useFormatter();
-  // A shared clock, so "2 minutes ago" moves on and next-intl has its reference time.
-  const now = useNow({ updateInterval: 60_000 });
-  return (iso: string) => {
-    const d = new Date(iso);
-    return now.getTime() - d.getTime() < 7 * 86_400_000 ? format.relativeTime(d, now) : format.dateTime(d, { dateStyle: "medium" });
-  };
-}
-
-function ConversationRow({ c, onOpen }: { c: SupportConversationView; onOpen: () => void }) {
-  const t = useTranslations("KhagaSupport");
-  const when = useWhen();
-  return (
-    <button type="button" onClick={onOpen} data-testid="khaga-conversation"
-      className={cn("hover:bg-muted/60 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors", FOCUS)}>
-      <span className="bg-muted relative grid size-10 shrink-0 place-items-center rounded-full">
-        {c.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon character="support" className="size-7" />}
-        {c.unread && <span aria-label={t("unread")} className="ring-background absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className={cn("min-w-0 flex-1 truncate text-[14px]", c.unread ? "font-semibold" : "font-medium")}>{c.subject}</span>
-          <span className="text-muted-foreground shrink-0 text-[11px]">{when(c.lastMessageAt)}</span>
-        </span>
-        <span className="text-muted-foreground flex items-center gap-2 text-[12px]">
-          <span className="min-w-0 flex-1 truncate">
-            {c.authorName ? `${c.authorName} · ` : ""}{c.previewNotice ? t(`notice.${c.previewNotice}`) : c.preview ?? ""}
-          </span>
-          {c.ticketKey ? <TicketChip c={c} /> : <StatusBadge c={c} />}
-        </span>
-      </span>
-    </button>
-  );
-}
 
 function NoteThumb({ note }: { note: Note }) {
   const t = useTranslations("KhagaSupport");
@@ -818,380 +715,6 @@ function MessagesView({ list, listError, onClose, onRetry, onOpenThread, onAsk }
   );
 }
 
-const SYSTEM_EVENTS = new Set(["ticket_queued", "ticket_assigned", "ticket_reassigned", "ticket_pending", "ticket_solved", "ticket_closed"]);
-const NAMED_EVENTS = new Set(["ticket_assigned", "ticket_reassigned"]);
-
-/** A status line from the support team's side, centred in the thread (plan §12.5). */
-export function SystemLine({ m, ticketKey }: { m: SupportMessageView; ticketKey: string | null }) {
-  const t = useTranslations("KhagaSupport");
-  const event = m.systemEvent ?? "";
-  // The server writes the line in English too; it is the fallback for anything not translated here.
-  const translated = SYSTEM_EVENTS.has(event) && (!NAMED_EVENTS.has(event) || m.staffName)
-    ? t(`system.${event}`, { key: ticketKey ?? "", name: m.staffName ?? "" })
-    : null;
-  return (
-    <li data-testid="khaga-message-system" className="text-muted-foreground mx-auto max-w-[92%] self-center text-center text-[12px] leading-snug">
-      {translated ?? m.body}
-    </li>
-  );
-}
-
-function MessageBubble({ m, onArticle }: { m: SupportMessageView; onArticle: (id: string) => void }) {
-  const t = useTranslations("KhagaSupport");
-  const member = m.author === "member";
-  const hasBody = !!(m.notice || m.body);
-  return (
-    <li className={cn("flex max-w-[88%] flex-col gap-1", member ? "items-end self-end" : "items-start self-start")} data-testid={`khaga-message-${m.author}`}>
-      {!member && (
-        <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-          {m.author === "khaga" ? <KhagaIcon character="support" className="size-4" /> : <UserRound className="size-3.5" />}
-          {m.author === "staff" && m.staffName ? t("author.staffNamed", { name: m.staffName }) : t(`author.${m.author === "staff" ? "staff" : "khaga"}`)}
-        </span>
-      )}
-      {hasBody && (
-        <p className={cn("rounded-[20px] px-3.5 py-2 text-[14px] leading-snug whitespace-pre-line break-words",
-          member ? "bg-primary text-primary-foreground rounded-br-md" : "bg-muted rounded-bl-md")}>
-          {m.notice ? t(`notice.${m.notice}`) : m.body}
-        </p>
-      )}
-      {m.annotations && m.annotations.length > 0 && (
-        <ul className="flex w-full min-w-[240px] flex-col gap-1.5" aria-label={t("attachedNotes", { count: m.annotations.length })}>
-          {m.annotations.map((a, i) => <li key={a.id}><AnnotationCard a={a} index={i + 1} /></li>)}
-        </ul>
-      )}
-      {m.attachments.filter((f) => f.kind === "file").length > 0 && (
-        <ul className="flex w-full min-w-[220px] flex-col gap-1.5" aria-label={t("filesLabel")}>
-          {m.attachments.filter((f) => f.kind === "file").map((f) => (
-            <li key={f.id}><FileCard file={f} onDownloadFailed={() => toast.error(t("downloadFailed"))} /></li>
-          ))}
-        </ul>
-      )}
-      {m.articles.length > 0 && (
-        <ul className="flex w-full flex-col gap-1" aria-label={t("articles")}>
-          {m.articles.map((a) => (
-            <li key={a.id}>
-              <button type="button" onClick={() => onArticle(a.id)}
-                className={cn("bg-card hover:bg-muted/60 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12px] font-medium ring-1 ring-black/[0.06] dark:ring-white/10", FOCUS)}>
-                <BookOpen className="text-primary size-3.5 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{a.title}</span>
-                <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-}
-
-/** "How was the help you got?" on a solved ticket: Good or Bad and an optional comment. */
-export function CsatCard({ conversation, onRate }: {
-  conversation: Pick<SupportConversationView, "csat" | "ticketStatus" | "own">;
-  onRate: (rating: "good" | "bad", comment: string | null) => Promise<boolean>;
-}) {
-  const t = useTranslations("KhagaSupport");
-  const [rating, setRating] = useState<"good" | "bad" | null>(null);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (conversation.csat) {
-    return (
-      <p data-testid="khaga-csat-done" className="text-muted-foreground mx-auto text-center text-[12px]">
-        {t(`csat.thanks.${conversation.csat}`)}
-      </p>
-    );
-  }
-  if (!conversation.own || conversation.ticketStatus !== "solved") return null;
-  const submit = async () => {
-    if (!rating || busy) return;
-    setBusy(true);
-    const ok = await onRate(rating, comment.trim() || null);
-    setBusy(false);
-    if (!ok) toast.error(t("csat.failed"));
-  };
-  return (
-    <div data-testid="khaga-csat" className={cn(CARD, "mx-auto w-full p-3")}>
-      <p className="text-[13px] font-semibold">{t("csat.title")}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("csat.title")}>
-        {(["good", "bad"] as const).map((r) => {
-          const Icon = r === "good" ? ThumbsUp : ThumbsDown;
-          return (
-            <button key={r} type="button" role="radio" aria-checked={rating === r} onClick={() => setRating(r)}
-              className={cn("flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium ring-1 transition-colors", FOCUS,
-                rating === r ? "bg-primary text-primary-foreground ring-primary" : "bg-muted ring-transparent hover:bg-muted/70")}>
-              <Icon className="size-4" />{t(`csat.${r}`)}
-            </button>
-          );
-        })}
-      </div>
-      {rating && (
-        <>
-          <textarea rows={2} value={comment} maxLength={SUPPORT_LIMITS.csatComment} onChange={(e) => setComment(e.target.value)}
-            placeholder={t("csat.commentPlaceholder")} aria-label={t("csat.commentLabel")}
-            className={cn("bg-muted placeholder:text-muted-foreground mt-2 block w-full resize-none rounded-xl px-3 py-2 text-[13px] leading-snug", FOCUS)} />
-          <button type="button" onClick={submit} disabled={busy}
-            className={cn("bg-primary text-primary-foreground hover:bg-primary/90 mt-2 h-9 w-full rounded-xl text-[13px] font-semibold disabled:opacity-50", FOCUS)}>
-            {t("csat.submit")}
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** "Talk to a person about": the four topics as chips, shown at once; one tap hands the chat off. */
-export function TopicPicker({ busy, onPick }: { busy: boolean; onPick: (topic: SupportTopic) => void }) {
-  const t = useTranslations("KhagaSupport");
-  return (
-    <div data-testid="khaga-topic" className={cn(CARD, "p-3")}>
-      <p className="flex items-center gap-1.5 text-[13px] font-semibold"><UserRound className="size-4" />{t("topic.title")}</p>
-      <div className="mt-2 grid grid-cols-2 gap-1.5">
-        {SUPPORT_TOPICS.map((topic) => (
-          <button key={topic} type="button" disabled={busy} onClick={() => onPick(topic)}
-            className={cn("bg-muted hover:bg-muted/70 h-9 rounded-xl px-2 text-[12px] font-medium disabled:opacity-50", FOCUS)}>
-            {t(`topic.${topic}`)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNotes, onArticle, onSeen }: {
-  id: string | null; initial?: SupportThread; notes: Note[]; onClose: () => void; onBack: () => void;
-  onCreated: (id: string, thread: SupportThread) => void;
-  onSentNotes: (ids: string[]) => void; onArticle: (id: string) => void; onSeen: () => void;
-}) {
-  const t = useTranslations("KhagaSupport");
-  const pathname = usePathname();
-  const [thread, setThread] = useState<SupportThread | null>(initial ?? null);
-  const [loadError, setLoadError] = useState(false);
-  const [sending, setSending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // For the first 30 s in this view, a handed-off thread without its ticket number polls faster.
-  const [fastWindow, setFastWindow] = useState(true);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setFastWindow(false), FAST_POLL_FOR);
-    return () => window.clearTimeout(timer);
-  }, []);
-  // One id per message being written, so a retried send after a lost answer lands once.
-  const clientRef = useRef<string>(crypto.randomUUID());
-  const endRef = useRef<HTMLDivElement>(null);
-
-  const accept = useCallback((next: SupportThread) => {
-    setThread(next);
-    setLoadError(false);
-    if (next.conversation.unread) {
-      supportApi.seen(next.conversation.id).then((r) => { setThread(r.thread); onSeen(); }, () => undefined);
-    }
-  }, [onSeen]);
-
-  const refresh = useCallback(() => {
-    if (!id) return;
-    supportApi.thread(id).then(accept, () => setLoadError(true));
-  }, [id, accept]);
-  const creatingTicket = fastWindow && thread?.conversation.handedOff === true && !thread.conversation.ticketKey;
-  usePoll(refresh, creatingTicket ? FAST_POLL_MS : POLL_MS, id !== null);
-
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [thread?.messages.length, sending, thread?.conversation.ticketStatus]);
-
-  const conversation = thread?.conversation ?? null;
-  const own = id === null || conversation?.own === true;
-  const status = conversation?.status ?? "bot";
-
-  async function send(m: ComposerSend): Promise<boolean> {
-    if (sending) return false;
-    // One message takes at most 5 notes (one screenshot each); the rest stay for the next.
-    const draftIds = m.attachNotes ? notes.slice(0, NOTES_PER_MESSAGE).map((n) => n.id) : [];
-    setSending(m.text);
-    setError(null);
-    try {
-      const body = { message: m.text, attachmentIds: m.attachmentIds, draftIds, clientRef: clientRef.current };
-      if (id === null) {
-        const r = await supportApi.start(body);
-        clientRef.current = crypto.randomUUID();
-        if (draftIds.length) onSentNotes(draftIds);
-        onCreated(r.id, r.thread);
-      } else {
-        const r = await supportApi.send(id, body);
-        clientRef.current = crypto.randomUUID();
-        if (draftIds.length) onSentNotes(draftIds);
-        setThread(r.thread);
-      }
-      return true;
-    } catch (e) {
-      // The text, files and their id stay, so sending again cannot post it twice.
-      const code = e instanceof SupportApiError ? e.code : "failed";
-      setError(t.has(`sendErrors.${code}`) ? t(`sendErrors.${code}`) : t("sendFailed"));
-      return false;
-    } finally {
-      setSending(null);
-    }
-  }
-
-  async function act(run: () => Promise<{ thread: SupportThread }>) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setThread((await run()).thread);
-    } catch {
-      setError(t("actionFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function rate(rating: "good" | "bad", comment: string | null): Promise<boolean> {
-    if (!id) return false;
-    try {
-      setThread((await supportApi.rate(id, rating, comment)).thread);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  const messages = thread?.messages ?? [];
-  const hasKhagaAnswer = messages.some((m) => m.author === "khaga");
-  // A thread that carries page notes knows its topic: "Talk to a person" needs no picker.
-  const knownTopic = threadTopic(messages);
-  const handoffPage = () => pageView(pathname);
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
-        <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
-          className={cn("hover:bg-muted grid size-9 place-items-center rounded-full", FOCUS)}>
-          <ArrowLeft className="size-5" />
-        </button>
-        <span className="bg-muted grid size-9 shrink-0 place-items-center rounded-full">
-          {conversation?.handedOff ? <UserRound className="text-muted-foreground size-5" /> : <KhagaIcon character="support" className="size-7" />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold">{conversation?.subject ?? t("newConversation")}</span>
-          <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]">
-            {conversation?.ticketKey ? <TicketChip c={conversation} />
-              : <span className="truncate">{conversation?.handedOff ? t("teamReplies") : t("khagaReplies")}</span>}
-          </span>
-        </span>
-        {conversation && own && status !== "resolved" && (
-          <button type="button" onClick={() => act(() => supportApi.resolve(conversation.id))} disabled={busy}
-            className={cn("text-muted-foreground hover:bg-muted hover:text-foreground rounded-full px-2.5 py-1 text-[12px] font-medium disabled:opacity-50", FOCUS)}>
-            {t("resolve")}
-          </button>
-        )}
-        <CloseButton onClose={onClose} />
-      </header>
-
-      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {loadError && !thread ? (
-          <p role="alert" className="text-muted-foreground p-6 text-center text-[13px]">{t("loadFailed")}</p>
-        ) : id !== null && !thread ? (
-          <p role="status" className="text-muted-foreground p-6 text-center text-[13px]">{t("loading")}</p>
-        ) : (
-          <ol className="flex flex-col gap-3" data-testid="khaga-thread">
-            {id === null && (
-              <li className="flex max-w-[88%] flex-col items-start gap-1 self-start">
-                <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]"><KhagaIcon character="support" className="size-4" />{t("author.khaga")}</span>
-                <p className="bg-muted rounded-[20px] rounded-bl-md px-3.5 py-2 text-[14px] leading-snug">{t("intro")}</p>
-              </li>
-            )}
-            {messages.map((m) => (m.author === "system"
-              ? <SystemLine key={m.id} m={m} ticketKey={conversation?.ticketKey ?? null} />
-              : <MessageBubble key={m.id} m={m} onArticle={onArticle} />))}
-            {sending && (
-              <>
-                <li className="bg-primary/70 text-primary-foreground max-w-[88%] self-end rounded-[20px] rounded-br-md px-3.5 py-2 text-[14px] leading-snug whitespace-pre-line break-words">{sending}</li>
-                {status === "bot" && (
-                  <li role="status" className="text-muted-foreground flex items-center gap-2 self-start text-[12px]">
-                    <KhagaIcon character="support" className="size-5" activity="thinking" />{t("thinking")}
-                  </li>
-                )}
-              </>
-            )}
-            {creatingTicket && (
-              <li role="status" data-testid="khaga-ticket-creating" className="text-muted-foreground mx-auto self-center text-center text-[12px]">
-                {t("ticketCreating")}
-              </li>
-            )}
-            {conversation && <li className="flex"><CsatCard conversation={conversation} onRate={rate} /></li>}
-            <div ref={endRef} />
-          </ol>
-        )}
-      </div>
-
-      {own && conversation && status === "bot" && !sending && (hasKhagaAnswer || knownTopic) && (
-        <div className="shrink-0 px-4 pb-2">
-          {knownTopic ? (
-            <button type="button" onClick={() => act(() => supportApi.handoff(conversation.id, knownTopic, handoffPage()))} disabled={busy}
-              data-testid="khaga-handoff"
-              className={cn("bg-card hover:bg-muted/60 flex w-full items-center justify-center gap-2 rounded-full py-2 text-[13px] font-semibold ring-1 ring-black/[0.08] disabled:opacity-50 dark:ring-white/15", FOCUS)}>
-              <UserRound className="size-4" />{t("handoff")}
-            </button>
-          ) : (
-            <TopicPicker busy={busy} onPick={(topic) => act(() => supportApi.handoff(conversation.id, topic, handoffPage()))} />
-          )}
-        </div>
-      )}
-      {conversation && status === "resolved" && own && (
-        <p className="text-muted-foreground shrink-0 px-4 pb-2 text-center text-[12px]">{t("resolvedHint")}</p>
-      )}
-      {error && <p role="alert" className="text-destructive shrink-0 px-4 pb-2 text-[12px]">{error}</p>}
-
-      {own ? (
-        <SupportComposer
-          placeholder={status === "bot" ? t("placeholderKhaga") : t("placeholderTeam")}
-          notes={Math.min(notes.length, NOTES_PER_MESSAGE)}
-          defaultAttachNotes={false}
-          sending={!!sending}
-          onSend={send}
-        />
-      ) : (
-        <p className="text-muted-foreground border-border/70 shrink-0 border-t p-3 text-center text-[12px]">{t("teammateThread")}</p>
-      )}
-    </div>
-  );
-}
-
-function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack: () => void; onClose: () => void; onAsk: () => void }) {
-  const t = useTranslations("KhagaSupport");
-  const [article, setArticle] = useState<HelpArticleBody | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    supportApi.article(id).then((r) => { if (live) setArticle(r.article); }, () => { if (live) setFailed(true); });
-    return () => { live = false; };
-  }, [id]);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
-        <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
-          className={cn("hover:bg-muted grid size-9 place-items-center rounded-full", FOCUS)}>
-          <ArrowLeft className="size-5" />
-        </button>
-        <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{article?.guide ?? t("help")}</span>
-        <CloseButton onClose={onClose} />
-      </header>
-      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        {failed ? <p role="alert" className="text-muted-foreground text-[13px]">{t("loadFailed")}</p>
-          : !article ? <p role="status" className="text-muted-foreground text-[13px]">{t("loading")}</p>
-          : (
-            <article>
-              <h2 className="text-[20px] leading-tight font-semibold tracking-tight">{article.title}</h2>
-              <p className="mt-3 text-[14px] leading-relaxed whitespace-pre-line">{article.body}</p>
-            </article>
-          )}
-      </div>
-      <div className="border-border/70 shrink-0 border-t p-3">
-        <button type="button" onClick={onAsk}
-          className={cn("bg-muted hover:bg-muted/70 flex h-10 w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold", FOCUS)}>
-          {t("stillNeedHelp")}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** The element under the pointer, skipping Khaga Support's own layers. */
 function pickAt(x: number, y: number): Element | null {
