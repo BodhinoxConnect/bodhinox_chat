@@ -1,5 +1,6 @@
 // Khaga Support panel pieces, rendered with the English messages: the Support row, the ticket chip,
-// status lines, the rating card, the annotation preview card, file cards and the composer's limits.
+// status lines, the rating card, the annotation preview card, file cards, the composer's limits, the note
+// card's kinds and fields (Bug | Feature | Question), and the inline "Talk to a person about" topics.
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
@@ -13,7 +14,8 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { SupportLauncher } from './support-button';
-import { CsatCard, SystemLine, TicketChip } from './khaga-support';
+import { CsatCard, SystemLine, TicketChip, TopicPicker } from './khaga-support';
+import { NoteKindPicker, NoteReportFields, emptyReport, reportBlocked, reportOf } from './note-report';
 import { AnnotationCard, FileCard } from './support-cards';
 import { SupportComposer } from './support-composer';
 import type { SupportMessageView } from './support-api';
@@ -116,6 +118,11 @@ describe('annotation preview card', () => {
   it('says so when there is no screenshot', () => {
     expect(text(render(<AnnotationCard a={{ ...a, screenshot_id: null }} />))).toContain('No screenshot');
   });
+  it('reads Feature for the idea kind, and an old note still shows what the member was doing', () => {
+    expect(text(render(<AnnotationCard a={{ ...a, report: { kind: 'idea', did: null, expected: null, happened: null } }} />))).toContain('Feature');
+    const old = text(render(<AnnotationCard a={{ ...a, report: { kind: 'bug', did: 'Opening the inbox', expected: null, happened: null } }} />));
+    expect(old).toContain('What were you doing? Opening the inbox');
+  });
 });
 
 describe('file card', () => {
@@ -129,7 +136,47 @@ describe('file card', () => {
   });
 });
 
+describe('note card', () => {
+  const inputs = (html: string) => [...html.matchAll(/<input[^>]*aria-label="([^"]+)"/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+  it('offers Bug, Feature and Question', () => {
+    expect(text(render(<NoteKindPicker value="bug" onChange={() => undefined} />))).toBe('Bug Feature Question');
+  });
+  it('asks a bug what was expected and what happened instead, and a feature or question nothing more', () => {
+    const bug = render(<NoteReportFields value={emptyReport()} onChange={() => undefined} />);
+    expect(bug).toContain('data-testid="khaga-note-report"');
+    expect(inputs(bug)).toEqual(['What did you expect?', 'What happened instead?']);
+    for (const kind of ['idea', 'question'] as const) {
+      expect(render(<NoteReportFields value={{ ...emptyReport(), kind }} onChange={() => undefined} />)).toBe('');
+    }
+  });
+  it('saves did as null, and no answers for a feature or a question', () => {
+    const typed = { kind: 'bug' as const, expected: ' My  contacts ', happened: 'Empty' };
+    expect(reportOf(typed)).toEqual({ kind: 'bug', did: null, expected: 'My contacts', happened: 'Empty' });
+    expect(reportOf({ ...typed, kind: 'idea' })).toEqual({ kind: 'idea', did: null, expected: null, happened: null });
+    expect(reportOf({ ...typed, kind: 'question' })).toEqual({ kind: 'question', did: null, expected: null, happened: null });
+  });
+  it('blocks an email or phone number only in the fields it shows', () => {
+    expect(reportBlocked({ kind: 'bug', expected: 'mail me at a@b.co', happened: '' })).toBe(true);
+    expect(reportBlocked({ kind: 'idea', expected: 'mail me at a@b.co', happened: '' })).toBe(false);
+  });
+});
+
+describe('topic picker', () => {
+  it('shows "Talk to a person about" with four topics and no Cancel', () => {
+    const html = render(<TopicPicker busy={false} onPick={() => undefined} />);
+    expect(html).toContain('data-testid="khaga-topic"');
+    expect(text(html)).toBe("Talk to a person about A question Something's broken Billing An idea");
+    expect(html.match(/<button/g)).toHaveLength(4);
+  });
+});
+
 describe('composer', () => {
+  it('leaves the page notes unchecked unless asked', () => {
+    const html = render(<SupportComposer placeholder="Ask" notes={3} defaultAttachNotes={false} sending={false} onSend={async () => true} />);
+    expect(text(html)).toContain('Attach my 3 page notes');
+    expect(html).toMatch(/<input type="checkbox"(?![^>]*checked)/);
+  });
+
   it('shows the privacy hint and the file limits, and offers saved page notes', () => {
     const html = render(<SupportComposer placeholder="Write to the team…" notes={2} defaultAttachNotes sending={false} onSend={async () => true} />);
     const t = text(html);

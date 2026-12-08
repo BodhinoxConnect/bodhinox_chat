@@ -18,12 +18,29 @@ const note = {
 const REF = '0b6f6a2e-3c1d-4f5a-9b7c-2d8e1f0a4b6c';
 
 describe('member messages', () => {
+  it('takes a hand-off on a first message only', () => {
+    const allow = { allowHandoff: true };
+    expect(parseMemberMessage({ message: 'Hi', handoff: { topic: 'broken' } }, allow))
+      .toMatchObject({ handoff: { topic: 'broken', page: { path: null, viewport: null } } });
+    expect(parseMemberMessage({ message: 'Hi', handoff: { topic: 'idea', page: { path: '/contacts?id=7#row', viewport: '1440x900' } } }, allow))
+      .toMatchObject({ handoff: { topic: 'idea', page: { path: '/contacts', viewport: '1440x900' } } });
+    expect(parseMemberMessage({ message: 'Hi', handoff: null }, allow)).toMatchObject({ handoff: null });
+    expect(parseMemberMessage({ message: 'Hi' }, allow)).toMatchObject({ handoff: null });
+    for (const handoff of [{ topic: 'refund' }, {}, { page: { path: '/inbox' } }, { topic: 'broken', extra: 1 }, 'broken', ['broken'], 1,
+      { topic: 'broken', page: 'x' }, { topic: 'broken', page: { path: '/x', other: 1 } }]) {
+      expect(parseMemberMessage({ message: 'Hi', handoff }, allow), JSON.stringify(handoff)).toBeNull();
+    }
+    // The next-message route never passes allowHandoff: there it is an unknown key.
+    expect(parseMemberMessage({ message: 'Hi', handoff: { topic: 'broken' } })).toBeNull();
+    expect(parseMemberMessage({ message: 'Hi', handoff: null })).toBeNull();
+  });
+
   it('accepts a message with annotations, files, drafts and a client ref', () => {
     expect(parseMemberMessage({ message: '  Help\r\n\r\n\r\nplease  ', annotations: [note], attachmentIds: [SHOT.toUpperCase()],
       draftIds: [REF], clientRef: REF.toUpperCase() }))
       .toEqual({ message: 'Help\n\nplease', annotations: [{ ...note, rect: { x: 10, y: 20, width: 80, height: 32 } }],
-        attachmentIds: [SHOT], draftIds: [REF], clientRef: REF });
-    expect(parseMemberMessage({ message: 'Hi' })).toEqual({ message: 'Hi', annotations: null, attachmentIds: [], draftIds: [], clientRef: null });
+        attachmentIds: [SHOT], draftIds: [REF], clientRef: REF, handoff: null });
+    expect(parseMemberMessage({ message: 'Hi' })).toEqual({ message: 'Hi', annotations: null, attachmentIds: [], draftIds: [], clientRef: null, handoff: null });
     expect(parseMemberMessage({ message: 'Hi', annotations: [] })).toMatchObject({ annotations: null });
   });
 

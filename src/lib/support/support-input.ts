@@ -151,12 +151,20 @@ export interface MemberMessageInput {
   draftIds: string[];
   /** The browser's id for this send, so a retried request lands once. */
   clientRef: string | null;
+  /** A first message that goes straight to the Bodhinox team (page notes sent as a ticket); null otherwise. */
+  handoff: { topic: SupportTopic; page: HandoffPage } | null;
 }
 
-/** { message, annotations?, attachmentIds?, draftIds?, clientRef? } or null. */
-export function parseMemberMessage(body: unknown): MemberMessageInput | null {
-  const b = plain(body, ['message', 'annotations', 'attachmentIds', 'draftIds', 'clientRef']);
+/**
+ * { message, annotations?, attachmentIds?, draftIds?, clientRef? } or null. With allowHandoff (a thread's
+ * first message only) the body may also carry handoff { topic, page? { path?, viewport? } }.
+ */
+export function parseMemberMessage(body: unknown, opts: { allowHandoff?: boolean } = {}): MemberMessageInput | null {
+  const keys = ['message', 'annotations', 'attachmentIds', 'draftIds', 'clientRef'];
+  const b = plain(body, opts.allowHandoff ? [...keys, 'handoff'] : keys);
   if (!b) return null;
+  const handoff = parseHandoff(b.handoff);
+  if (handoff === undefined) return null;
   const message = cleanText(b.message, SUPPORT_LIMITS.message);
   const annotations = parseAnnotations(b.annotations);
   const attachmentIds = parseIdList(b.attachmentIds, SUPPORT_LIMITS.attachments);
@@ -164,7 +172,16 @@ export function parseMemberMessage(body: unknown): MemberMessageInput | null {
   if (!message || annotations === undefined || !attachmentIds || !draftIds) return null;
   if ((annotations?.length ?? 0) + draftIds.length > SUPPORT_LIMITS.annotations) return null;
   if (b.clientRef !== undefined && b.clientRef !== null && !isSupportId(b.clientRef)) return null;
-  return { message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null };
+  return { message, annotations, attachmentIds, draftIds, clientRef: (b.clientRef as string | undefined)?.toLowerCase() ?? null, handoff };
+}
+
+/** Absent or null -> null; { topic, page? } with a known topic -> the hand-off; anything else -> undefined (refuse). */
+function parseHandoff(v: unknown): { topic: SupportTopic; page: HandoffPage } | null | undefined {
+  if (v === undefined || v === null) return null;
+  const h = plain(v, ['topic', 'page']);
+  if (!h || !(SUPPORT_TOPICS as readonly unknown[]).includes(h.topic)) return undefined;
+  const page = parseHandoffPage(h.page);
+  return page ? { topic: h.topic as SupportTopic, page } : undefined;
 }
 
 /** Where the member was when they asked for a person: the page path and window size (support-link/v1 context). */
