@@ -84,7 +84,7 @@ describe('POST /api/ai/generate-flow', () => {
     expect(body.flow.id).toBe('flow-9')
     expect(body.issues).toEqual([])
     expect(mocks.requireRole).toHaveBeenCalledWith('agent')
-    expect(db.writes[0]).toMatchObject({ table: 'flows', payload: { status: 'draft', account_id: 'acc-1', user_id: 'user-1' } })
+    expect(db.writes[0]).toMatchObject({ table: 'flows', payload: { status: 'draft', account_id: 'acc-1', user_id: 'user-1', channel_scope: 'whatsapp' } })
     const nodes = db.writes[1].payload as Array<{ node_key: string; position_x: number }>
     expect(nodes.map((n) => n.node_key)).toEqual(['start', 'hello', 'done'])
     expect(nodes.every((n) => n.position_x > 0)).toBe(true)
@@ -101,6 +101,23 @@ describe('POST /api/ai/generate-flow', () => {
     expect((await POST(req({}))).status).toBe(400)
     expect((await POST(req({ goal: 'x'.repeat(2001) }))).status).toBe(400)
     expect(mocks.generateReply).not.toHaveBeenCalled()
+  })
+
+  it('refuses a channel other than whatsapp or instagram before calling the model', async () => {
+    for (const channel of ['any', 'telegram', 'INSTAGRAM', 3, null]) {
+      const res = await POST(req({ goal: 'g', channel }))
+      expect(res.status).toBe(400)
+      expect((await res.json()).code).toBe('invalid_channel')
+    }
+    expect(mocks.generateReply).not.toHaveBeenCalled()
+    expect(db.writes).toEqual([])
+  })
+
+  it('builds an Instagram draft from Instagram steps only', async () => {
+    const res = await POST(req({ goal: 'Answer price comments', channel: 'instagram' }))
+    expect(res.status).toBe(201)
+    expect(db.writes[0]).toMatchObject({ table: 'flows', payload: { status: 'draft', channel_scope: 'instagram', account_id: 'acc-1' } })
+    expect(mocks.generateReply.mock.calls[0][0].systemPrompt).toContain('Instagram Direct')
   })
 
   it('is rate limited', async () => {
