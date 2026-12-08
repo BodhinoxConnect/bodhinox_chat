@@ -3731,7 +3731,11 @@
           "upTo": "Hasta",
           "daysAhead": "días por delante",
           "skipClosed": "Saltar los días que cerramos",
-          "previewOnly": "Pruébalos ya en la vista previa. Los chats reales tendrán los botones y el calendario con la próxima actualización; hasta entonces, el cliente escribe la fecha."
+          "typingFallback": "Hasta que el calendario esté listo en el número, \"Elegir fecha\" pide al cliente escribir la fecha.",
+          "calendarFormName": "Elegir fecha",
+          "calendarFormTitle": "Elige una fecha",
+          "calendarFormLabel": "Fecha",
+          "calendarFormButton": "Listo"
         },
         "unit_days": "días",
         "endHere": "Elige qué pasa después",
@@ -8753,7 +8757,11 @@
       "triggerTagRequired": "Elige la etiqueta que inicia este flujo.",
       "triggerBadFrequency": "Elige con qué frecuencia puede empezar para una misma persona.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
-      "triggerEventFilterInvalid": "Elige un filtro válido o déjalo en Cualquiera"
+      "triggerEventFilterInvalid": "Elige un filtro válido o déjalo en Cualquiera",
+      "invalidDateQuick": "Los botones rápidos solo pueden ser Hoy y Mañana.",
+      "invalidDateMaxDays": "Los días por delante deben ser un número entero de 1 a {max}.",
+      "invalidDateOptions": "Algunas opciones de fecha no son válidas. Elígelas de nuevo.",
+      "dateCalendarNotReady": "El calendario aún no está listo en este número. El cliente escribe la fecha hasta entonces."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -9524,7 +9532,8 @@
       "csvPhone": "Teléfono",
       "changedDuringPublish": "Este formulario se editó mientras se publicaba. Vuelve a publicarlo.",
       "publishedVersionDiffers": "WhatsApp ya publicó una versión anterior de este formulario. Deshaz los cambios hechos desde entonces y vuelve a publicarlo, o duplica el formulario y publica la copia.",
-      "numberWabaLocked": "El Flow de Meta de este formulario está en otra cuenta de WhatsApp Business. Elige un número de esa cuenta o duplica el formulario para usarlo en este número."
+      "numberWabaLocked": "El Flow de Meta de este formulario está en otra cuenta de WhatsApp Business. Elige un número de esa cuenta o duplica el formulario para usarlo en este número.",
+      "systemFormLocked": "La app crea este formulario para las preguntas de fecha y no se puede editar."
     },
     "embeddedSignup": {
       "notConfigured": "La conexión con Facebook no está configurada en este servidor. Pide al administrador que configure el registro integrado o agrega el número manualmente.",

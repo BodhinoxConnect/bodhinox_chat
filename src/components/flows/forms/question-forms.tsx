@@ -32,6 +32,8 @@ import { NextNodeRow, TextRow } from "./fields";
 import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { DateAnswerSettings } from "./date-answer-settings";
+import { DATE_ANSWER_DEFAULTS } from "@/lib/flows/date-answer";
 import { ANSWER_EXPIRY_MAX_HOURS } from "@/lib/flows/answer-expiry";
 import {
   conditionSubjectsFor,
@@ -176,7 +178,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "collect_input" && (
         <div className="space-y-2">
           <label htmlFor={`validation-${key}`} className="block text-xs text-muted-foreground">{t("inputValidation")}</label>
-          <Select value={format} onValueChange={(value) => onUpdateConfig({ validation: value })}>
+          {/* Switching to Date applies the recommended taps (only on a step that has none yet). */}
+          <Select value={format} onValueChange={(value) => onUpdateConfig(value === "date" && cfg.date_quick === undefined ? { validation: value, ...DATE_ANSWER_DEFAULTS } : { validation: value })}>
             <SelectTrigger id={`validation-${key}`} className="bg-muted"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="any">{t("validationAny")}</SelectItem>
@@ -206,6 +209,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           )}
         </div>
       )}
+      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} />}
       {node.node_type === "ask_media" && (
         <fieldset>
           <legend className={label}>{t("acceptedMedia")}</legend>

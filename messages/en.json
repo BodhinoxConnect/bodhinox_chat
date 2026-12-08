@@ -3731,7 +3731,11 @@
           "upTo": "Up to",
           "daysAhead": "days ahead",
           "skipClosed": "Skip days we're closed",
-          "previewOnly": "Try these in Preview now. Live chats get the buttons and calendar with the next update; until then customers type the date."
+          "typingFallback": "Until the calendar is ready on the number, \"Pick a date\" asks customers to type the date.",
+          "calendarFormName": "Pick a date",
+          "calendarFormTitle": "Pick a date",
+          "calendarFormLabel": "Date",
+          "calendarFormButton": "Done"
         },
         "unit_days": "days",
         "endHere": "Choose what happens next",
@@ -8753,7 +8757,11 @@
       "triggerTagRequired": "Choose the tag that starts this flow.",
       "triggerBadFrequency": "Choose how often this can start for one person.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
-      "triggerEventFilterInvalid": "Choose a valid filter or leave it on Any"
+      "triggerEventFilterInvalid": "Choose a valid filter or leave it on Any",
+      "invalidDateQuick": "Quick buttons can only be Today and Tomorrow.",
+      "invalidDateMaxDays": "Days ahead must be a whole number from 1 to {max}.",
+      "invalidDateOptions": "Some date options are not valid. Pick them again.",
+      "dateCalendarNotReady": "The calendar isn't ready on this number yet. Customers type the date until it is."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -9524,7 +9532,8 @@
       "csvPhone": "Phone",
       "changedDuringPublish": "This form was edited while it was being published. Publish it again.",
       "publishedVersionDiffers": "WhatsApp already published an earlier version of this form. Undo the changes made since then and publish again, or duplicate the form and publish the copy.",
-      "numberWabaLocked": "This form's Meta Flow lives in another WhatsApp Business account. Choose a number from that account, or duplicate the form to use it on this number."
+      "numberWabaLocked": "This form's Meta Flow lives in another WhatsApp Business account. Choose a number from that account, or duplicate the form to use it on this number.",
+      "systemFormLocked": "This form is made by the app for date questions and can't be edited."
     },
     "embeddedSignup": {
       "notConfigured": "Connecting with Facebook is not set up on this server. Ask the administrator to configure Embedded Signup, or add the number manually.",
