@@ -143,7 +143,8 @@
     "groupInsights": "Análisis",
     "breadcrumb": "Ruta de navegación",
     "lists": "Listas",
-    "tags": "Etiquetas"
+    "tags": "Etiquetas",
+    "support": "Soporte"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -21878,6 +21879,52 @@
       "failed": "Tus notas no se enviaron. Inténtalo de nuevo.",
       "partly": "Algunas notas no se enviaron. Envía de nuevo para añadirlas al mismo ticket.",
       "changed": "Tus notas han cambiado. Revísalas y envía de nuevo."
+    },
+    "groups": {
+      "open": "Abiertas",
+      "new": "{count, plural, one {# nueva} other {# nuevas}}"
+    },
+    "caughtUp": "Estás al día.",
+    "seeAll": "Ver todo en Soporte",
+    "expand": "Abrir la página de Soporte",
+    "state": {
+      "needsPerson": "Necesita una persona",
+      "answered": "Respondido por Khaga",
+      "withKhaga": "Con Khaga"
+    },
+    "page": {
+      "title": "Soporte",
+      "subtitle": "Tus preguntas y tickets con Khaga Support y el equipo de Bodhinox.",
+      "search": "Buscar conversaciones",
+      "all": "Todas",
+      "statusLabel": "Estado",
+      "topicAll": "Todos los temas",
+      "topicLabel": "Tema",
+      "scopeLabel": "De quién son",
+      "mine": "Mías",
+      "everyone": "Todo el equipo",
+      "noMatch": "Ninguna conversación coincide.",
+      "clear": "Quitar filtros",
+      "pick": "Elige una conversación",
+      "pickHint": "Aquí verás sus mensajes y detalles.",
+      "limit": "Se muestran las 50 conversaciones más recientes.",
+      "off": "Soporte no está disponible en este espacio de trabajo."
+    },
+    "ticketDetails": {
+      "title": "Detalles",
+      "ticket": "Ticket",
+      "noTicket": "No enviado al equipo",
+      "status": "Estado",
+      "topic": "Tema",
+      "handledBy": "Lo atiende",
+      "startedBy": "Iniciado por",
+      "started": "Inicio",
+      "updated": "Actualizado",
+      "raisedFrom": "Creado desde",
+      "rating": "Tu valoración",
+      "notes": "Notas de página ({count})",
+      "files": "Capturas y archivos ({count})",
+      "reply": "Escribir una respuesta"
     }
   },
   "SupportLink": {

@@ -143,7 +143,8 @@
     "groupInsights": "Análises",
     "breadcrumb": "Trilha de navegação",
     "lists": "Listas",
-    "tags": "Tags"
+    "tags": "Tags",
+    "support": "Suporte"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -21878,6 +21879,52 @@
       "failed": "Suas notas não foram enviadas. Tente de novo.",
       "partly": "Algumas notas não foram enviadas. Envie de novo para adicioná-las ao mesmo ticket.",
       "changed": "Suas notas mudaram. Confira e envie de novo."
+    },
+    "groups": {
+      "open": "Abertas",
+      "new": "{count, plural, one {# nova} other {# novas}}"
+    },
+    "caughtUp": "Tudo em dia.",
+    "seeAll": "Ver tudo no Suporte",
+    "expand": "Abrir a página de Suporte",
+    "state": {
+      "needsPerson": "Precisa de uma pessoa",
+      "answered": "Respondido pelo Khaga",
+      "withKhaga": "Com o Khaga"
+    },
+    "page": {
+      "title": "Suporte",
+      "subtitle": "Suas perguntas e tickets com o Khaga Support e a equipe da Bodhinox.",
+      "search": "Buscar conversas",
+      "all": "Todas",
+      "statusLabel": "Status",
+      "topicAll": "Todos os assuntos",
+      "topicLabel": "Assunto",
+      "scopeLabel": "De quem são",
+      "mine": "Minhas",
+      "everyone": "Toda a equipe",
+      "noMatch": "Nenhuma conversa corresponde.",
+      "clear": "Limpar filtros",
+      "pick": "Escolha uma conversa",
+      "pickHint": "As mensagens e os detalhes aparecem aqui.",
+      "limit": "Mostrando as 50 conversas mais recentes.",
+      "off": "O Suporte não está disponível neste workspace."
+    },
+    "ticketDetails": {
+      "title": "Detalhes",
+      "ticket": "Ticket",
+      "noTicket": "Não enviado à equipe",
+      "status": "Status",
+      "topic": "Assunto",
+      "handledBy": "Atendido por",
+      "startedBy": "Iniciado por",
+      "started": "Início",
+      "updated": "Atualizado",
+      "raisedFrom": "Criado em",
+      "rating": "Sua avaliação",
+      "notes": "Notas de página ({count})",
+      "files": "Capturas e arquivos ({count})",
+      "reply": "Escrever uma resposta"
     }
   },
   "SupportLink": {
