@@ -72,3 +72,6 @@ Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType
 - **Conditions:** tag presence, contact field (name, email, phone, company) and time of day copy one to one. A message-content condition (`conditionMessageContent`), a field a flow condition does not offer (`conditionFieldUnknown`) or an unreadable one (`conditionInvalid`) is left empty, which the publish validator refuses, so the draft cannot go live until it is fixed.
 - **Settings:** channel kept; `once_per_contact` and the audience ride on the `schedule` trigger. The rule is never changed, turned off or deleted.
 
+## Flow builder (row 10c)
+
+With `AUTOMATION_RULES_INTO_FLOWS_ENABLED` on, the flow builder's trigger picker offers the seven triggers above per channel, each with a settings form that writes the trigger config in this table (`src/components/flows/triggers/rules-into-flows-fields.tsx`). With it off the picker is as before; a draft made by "Copy to a flow" still shows its trigger, read-only, with a note that it is off for now.

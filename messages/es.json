@@ -4651,6 +4651,91 @@
       "outsideHours": {
         "help": "Empieza cuando llega un mensaje fuera de tu <link>horario laboral</link>.",
         "noHours": "Si no hay horario laboral configurado, nunca empieza."
+      },
+      "rulesIntoFlows": {
+        "eventRunNote": "Los flujos de eventos envían y terminan: no esperan respuestas ni tienen retrasos.",
+        "offNote": "Reglas en Flujos está desactivado por ahora en este espacio de trabajo, así que este disparador no inicia el flujo. Sus ajustes son de solo lectura.",
+        "tagRemoved": {
+          "help": "Empieza cuando se quita esta etiqueta de un contacto. Las ediciones masivas no inician nada.",
+          "tag": "Etiqueta",
+          "pick": "Elige una etiqueta",
+          "none": "Aún no hay etiquetas",
+          "missing": "Etiqueta eliminada"
+        },
+        "fieldChanged": {
+          "help": "Empieza cuando cambia este campo del contacto. Las ediciones e importaciones masivas no inician nada.",
+          "field": "Campo",
+          "fields": {
+            "name": "Nombre",
+            "email": "Correo",
+            "company": "Empresa"
+          },
+          "customFields": "Campos personalizados",
+          "missing": "Campo eliminado"
+        },
+        "conversationAssigned": {
+          "help": "Empieza cada vez que se asigna un chat. La asignación masiva en la bandeja no inicia nada.",
+          "member": "Solo si se asigna a",
+          "anyone": "Cualquier miembro",
+          "missing": "Antiguo miembro"
+        },
+        "contactDate": {
+          "help": "Empieza el día en que llega la fecha de este campo del contacto, desde la hora que elijas.",
+          "field": "Campo de fecha",
+          "pick": "Elige un campo de fecha",
+          "none": "Aún no hay campos personalizados de fecha",
+          "loading": "Cargando campos…",
+          "missing": "Campo eliminado",
+          "yearly": "Cada año",
+          "yearlyHint": "Cumpleaños y aniversarios. Desactivado: solo en la fecha exacta.",
+          "hour": "Empezar desde",
+          "timezone": "Se ejecuta en la zona horaria del espacio de trabajo: {zone}",
+          "timezoneUnknown": "Se ejecuta en la zona horaria del espacio de trabajo (Ajustes › Espacio de trabajo).",
+          "templateNote": "Solo WhatsApp: una empresa escribe primero con una plantilla, así que añade un paso Enviar plantilla."
+        },
+        "messageReceived": {
+          "help": "Empieza con cada mensaje que envía un contacto, junto a cualquier flujo de chat que lo responda, como mucho una vez cada 30 segundos por contacto."
+        },
+        "buttonReply": {
+          "help": "Empieza cuando alguien pulsa un botón u opción de lista con uno de estos ids y ningún flujo espera esa pulsación.",
+          "ids": "Ids de respuesta",
+          "placeholder": "si, menu_1",
+          "hint": "Separa los ids con comas. Coincidencia exacta, hasta 20."
+        },
+        "schedule": {
+          "help": "Empieza según una programación repetida para cada contacto de la audiencia que elijas.",
+          "cron": "Programación (cron)",
+          "cronHint": "Cinco campos: minuto, hora, día, mes, día de la semana. \"0 9 * * 1\" es cada lunes a las 09:00.",
+          "timezone": "Zona horaria",
+          "timezoneHint": "Vacía usa la predeterminada del servidor y luego UTC.",
+          "audience": "Para quién se ejecuta",
+          "audienceChoose": "Elige para quién",
+          "audiences": {
+            "all": "Todos los contactos",
+            "tags": "Contactos con las etiquetas elegidas",
+            "custom_field": "Contactos que coinciden con un campo personalizado",
+            "segment": "Un segmento guardado"
+          },
+          "tagsLegend": "Coincide con cualquier etiqueta elegida",
+          "noTags": "Crea primero una etiqueta de contacto.",
+          "field": "Campo personalizado",
+          "fieldChoose": "Elige un campo personalizado",
+          "operator": "Comparación",
+          "operators": {
+            "is": "Es igual a",
+            "is_not": "No es igual a",
+            "contains": "Contiene"
+          },
+          "value": "Valor a buscar",
+          "segment": "Segmento",
+          "segmentChoose": "Elige un segmento",
+          "noSegments": "Aún no hay segmentos guardados",
+          "oncePerContact": "Una vez por contacto",
+          "oncePerContactHint": "Omite los contactos para los que este flujo ya se ejecutó.",
+          "cap": "Cada ejecución llega a un máximo de 10.000 contactos.",
+          "templateNote": "En WhatsApp un mensaje programado necesita un paso Enviar plantilla.",
+          "instagramOff": "Las automatizaciones programadas de Instagram están desactivadas por ahora, así que este flujo aún no se ejecuta en Instagram."
+        }
       }
     },
     "nodes": {
@@ -5097,7 +5182,14 @@
         "appointment_cancelled": "Cita cancelada",
         "appointment_rescheduled": "Cita reprogramada",
         "appointment_completed": "Cita completada",
-        "appointment_no_show": "Cita no presentada"
+        "appointment_no_show": "Cita no presentada",
+        "tag_removed": "Etiqueta quitada",
+        "field_changed": "Campo cambiado",
+        "conversation_assigned": "Chat asignado",
+        "contact_date": "Fecha del contacto",
+        "message_received": "Cualquier mensaje",
+        "button_reply": "Botón pulsado",
+        "schedule": "Programado"
       }
     },
     "canvas": {
@@ -20207,7 +20299,14 @@
       "posts": "{count, plural, one {# publicación} other {# publicaciones}}",
       "ads": "{count, plural, one {# anuncio} other {# anuncios}}",
       "messages": "{count, plural, one {# mensaje} other {# mensajes}}",
-      "more": "+{count}"
+      "more": "+{count}",
+      "tagRemoved": "Se quita una etiqueta",
+      "fieldChanged": "Cambia un campo del contacto",
+      "conversationAssigned": "Se asigna un chat",
+      "contactDate": "Llega una fecha de un campo del contacto",
+      "messageReceived": "Llega cualquier mensaje",
+      "buttonReply": "Alguien pulsa",
+      "schedule": "Según una programación"
     },
     "gallery": {
       "goalFilter": "Objetivo",

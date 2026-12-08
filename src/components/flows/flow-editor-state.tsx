@@ -68,6 +68,7 @@ import type { Channel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
+import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
 // ============================================================
@@ -284,9 +285,9 @@ const BUILDER_TRIGGER_ORDER = {
   order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
   tag_removed: 31, field_changed: 32, conversation_assigned: 33, contact_date: 34, message_received: 35, button_reply: 36, schedule: 37,
 } satisfies Record<FlowTriggerType, number>;
-// The Rules-into-Flows triggers (P3 row 10a) are engine-only until the picker gains their forms (row 10b).
-const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[]).filter((trigger) => !(RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(trigger))
+const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[])
   .sort((a, b) => BUILDER_TRIGGER_ORDER[a] - BUILDER_TRIGGER_ORDER[b]);
+const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(trigger);
 
 /**
  * The add-step menu for a scope: steps every channel it runs on offers ('any'
@@ -302,10 +303,16 @@ export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): N
   return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
 }
 
-/** The trigger picker for a scope: triggers every channel it runs on offers. */
-export function triggerTypesForScope(scope: FlowChannelScope | null | undefined): BuilderState["trigger_type"][] {
+/**
+ * The trigger picker for a scope: triggers every channel it runs on offers.
+ * The Rules-into-Flows triggers (P3 row 10a, forms in row 10c) join only while
+ * the workspace's switch is on (useRulesIntoFlows().enabled); off or still
+ * loading, the picker is exactly as before.
+ */
+export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false): BuilderState["trigger_type"][] {
   const channels = scopeChannels(scope);
-  return BUILDER_TRIGGERS.filter((trigger) => channels.every((channel) => triggerAvailableOn(trigger, channel)));
+  return BUILDER_TRIGGERS.filter((trigger) => (rulesIntoFlows || !isRulesIntoFlows(trigger))
+    && channels.every((channel) => triggerAvailableOn(trigger, channel)));
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
@@ -628,7 +635,8 @@ export function FlowEditorProvider({
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
     [channelScope, commentTrigger, state.nodes]);
-  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope), [channelScope]);
+  const { enabled: rulesIntoFlows } = useRulesIntoFlows();
+  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows), [channelScope, rulesIntoFlows]);
 
   // ---- Dirty tracking: history.seq counts edits; savedSeq is the seq the last save included. ----
   const seqRef = useRef(history.seq);

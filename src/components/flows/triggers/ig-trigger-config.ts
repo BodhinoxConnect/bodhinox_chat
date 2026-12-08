@@ -51,7 +51,21 @@ export function defaultTriggerConfig(type: FlowTriggerType): Config {
       // An away flow answers once a day per person, not every message of the night.
       return { frequency: "once_per_24h" satisfies TriggerFrequency };
     case "tag_added":
+    case "tag_removed":
       return { tag_id: "" };
+    // P3 row 10c: the Rules-into-Flows triggers' starting settings (validate.ts checks the rest).
+    case "field_changed":
+      return { field: "name" };
+    case "contact_date":
+      return { field_id: "", yearly: true, hour: 9 };
+    case "button_reply":
+      return { reply_ids: [] };
+    case "schedule":
+      // No audience until the author picks one: the validator refuses a schedule without one.
+      return { schedule: "0 9 * * *" };
+    case "conversation_assigned":
+    case "message_received":
+      return {};
     case "first_inbound_message":
     case "contact_created":
     case "order_received":
