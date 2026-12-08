@@ -5,8 +5,11 @@
 // header, a retried clientRef stores one message (also two first sends racing), the database refuses
 // staff messages from the app role and never lets it read staff_ref or staff_email, a staff reply
 // shows a first name only, the switch hides everything, hand-off works from a thread whose Khaga
-// answer never came, and a solved thread is rated once. Khaga is mocked. Files, drafts and retention
-// are in support-files.integration.test.ts.
+// answer never came, and a solved thread is rated once. A first message with handoff (page notes sent
+// as a ticket) goes straight to the team without Khaga, lands once on a retry, finishes a hand-off whose
+// second step never ran, refuses another member's or workspace's notes without writing anything, and
+// keeps the session, Origin, CSRF and switch checks. Khaga is mocked. Files, drafts and retention are in
+// support-files.integration.test.ts.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,6 +88,8 @@ describe.skipIf(!databases)('Khaga Support on PostgreSQL', { timeout: 120_000 },
       const response = await call(a, 'agent', method, url, method === 'POST' ? { message: 'Hi' } : undefined);
       expect(response, url).toMatchObject({ status: 404, json: { code: 'support_disabled' } });
     }
+    expect(await call(a, 'agent', 'POST', '/api/support/conversations', { message: 'Hi', handoff: { topic: 'broken' } }))
+      .toMatchObject({ status: 404, json: { code: 'support_disabled' } });
     vi.stubEnv('KHAGA_SUPPORT_ENABLED', 'true');
     vi.stubEnv('KHAGA_SUPPORT_ACCOUNTS', b.accountId);
     expect((await call(a, 'agent', 'GET', '/api/support/conversations')).status).toBe(404);
@@ -171,6 +176,15 @@ describe.skipIf(!databases)('Khaga Support on PostgreSQL', { timeout: 120_000 },
     expect((await call(a, 'agent', 'POST', url, { message: 'x', extra: 1 })).status).toBe(400);
     expect((await call(a, 'agent', 'POST', url, { message: 'x'.repeat(2001) })).status).toBe(400);
     expect((await call(a, 'agent', 'PATCH', `/api/support/conversations/${agentThread}`, { action: 'delete' })).status).toBe(400);
+    // A first message that goes straight to the team keeps every check.
+    const start = { message: `Straight to the team ${SECRET}`, handoff: { topic: 'broken' } };
+    const anonStart = await callRoute(list.POST, new Request('https://crm.tenancy.test/api/support/conversations', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(start) }));
+    expect(anonStart.status).toBe(401);
+    expect((await call(a, 'agent', 'POST', '/api/support/conversations', start, { omitCsrf: true })).status).toBe(403);
+    expect((await call(a, 'agent', 'POST', '/api/support/conversations', start, { origin: 'https://evil.example' })).status).toBe(403);
+    expect(await fixtureOwnerPool().query('SELECT 1 FROM support_messages WHERE account_id=$1 AND body=$2', [a.accountId, start.message])
+      .then((r) => r.rowCount)).toBe(0);
   });
 
   it('refuses staff and system messages to the app role, and never lets it read staff_ref or staff_email', async () => {
@@ -265,6 +279,102 @@ describe.skipIf(!databases)('Khaga Support on PostgreSQL', { timeout: 120_000 },
     const own = await call(a, 'agent', 'POST', '/api/support/conversations', { message: 'Quick question' });
     await call(a, 'agent', 'PATCH', `/api/support/conversations/${own.json.id}`, { action: 'resolve' });
     expect((await call(a, 'agent', 'POST', `/api/support/conversations/${own.json.id}/csat`, { rating: 'good' })).json.code).toBe('csat_not_open');
+  });
+
+  const threadsOf = (t: TenantFixture, role: FixtureRole) => fixtureOwnerPool()
+    .query<{ n: number }>('SELECT count(*)::int AS n FROM support_conversations WHERE account_id=$1 AND user_id=$2', [t.accountId, t.users[role].userId])
+    .then((r) => r.rows[0].n);
+  const events = (conversationId: string) => fixtureOwnerPool()
+    .query<{ kind: string }>('SELECT kind FROM support_link_outbox WHERE conversation_id=$1 ORDER BY seq', [conversationId]).then((r) => r.rows.map((x) => x.kind));
+  const draftOf = (t: TenantFixture, role: FixtureRole, kind: string) => fixtureOwnerPool().query<{ id: string }>(
+    `INSERT INTO support_drafts(account_id,user_id,path,selector,element,note,details) VALUES($1,$2,'/contacts','main','{"tag":"main"}',$3,$4)
+     RETURNING id::text`, [t.accountId, t.users[role].userId, `Note ${tag}`, JSON.stringify({ report: { kind, did: null, expected: null, happened: null } })])
+    .then((r) => r.rows[0].id);
+
+  it('starts a thread straight with the team when the first message carries handoff, once on a retry', async () => {
+    const calls = khaga.calls;
+    const clientRef = randomUUID();
+    const body = { message: `The table is empty ${SECRET}`, clientRef, handoff: { topic: 'broken', page: { path: '/contacts?q=x#row', viewport: '1440x900' } } };
+    const first = await call(a, 'admin', 'POST', '/api/support/conversations', body);
+    expect(first.status).toBe(201);
+    const id = String(first.json.id);
+    expect(first.json.thread!.conversation).toMatchObject({ status: 'open', handedOff: true, topic: 'broken', own: true });
+    expect(first.json.thread!.messages.map((m) => [m.author, m.notice])).toEqual([['member', null], ['khaga', 'handed_off']]);
+    expect(khaga.calls).toBe(calls);
+    expect(await events(id)).toEqual(['ticket.created']);
+
+    // The answer was lost and the browser sends again: same thread, nothing new.
+    const retry = await call(a, 'admin', 'POST', '/api/support/conversations', body);
+    expect(retry.status).toBe(200);
+    expect(retry.json.id).toBe(id);
+    expect(retry.json.thread!.messages).toHaveLength(2);
+    expect(await events(id)).toEqual(['ticket.created']);
+    expect(khaga.calls).toBe(calls);
+  });
+
+  it('finishes the hand-off on a retry when the process died between the two steps', async () => {
+    // The member's message committed with its clientRef; the hand-off never ran.
+    const clientRef = randomUUID();
+    const user = a.users.admin.userId;
+    const stuck = (await fixtureOwnerPool().query<{ id: string }>(
+      "INSERT INTO support_conversations(account_id,user_id,subject) VALUES($1,$2,'Half sent') RETURNING id", [a.accountId, user])).rows[0].id;
+    await fixtureOwnerPool().query("INSERT INTO support_messages(account_id,conversation_id,author,user_id,body,client_ref) VALUES($1,$2,'member',$3,'Half sent',$4)",
+      [a.accountId, stuck, user, clientRef]);
+    const calls = khaga.calls;
+    const body = { message: 'Half sent', clientRef, handoff: { topic: 'idea' } };
+    const retry = await call(a, 'admin', 'POST', '/api/support/conversations', body);
+    expect(retry.status).toBe(200);
+    expect(retry.json.id).toBe(stuck);
+    expect(retry.json.thread!.conversation).toMatchObject({ status: 'open', handedOff: true, topic: 'idea' });
+    expect(retry.json.thread!.messages.map((m) => m.notice)).toEqual([null, 'handed_off']);
+    // Once more: nothing changes and nothing is queued again.
+    await call(a, 'admin', 'POST', '/api/support/conversations', body);
+    expect(await events(stuck)).toEqual(['ticket.created']);
+    const notices = await fixtureOwnerPool().query("SELECT count(*)::int AS n FROM support_messages WHERE conversation_id=$1 AND notice='handed_off'", [stuck]);
+    expect(notices.rows[0].n).toBe(1);
+    expect(khaga.calls).toBe(calls);
+  });
+
+  it("refuses another member's or another workspace's notes with handoff, and writes nothing", async () => {
+    const before = await threadsOf(a, 'admin');
+    const outbox = () => fixtureOwnerPool().query<{ n: number }>('SELECT count(*)::int AS n FROM support_link_outbox WHERE account_id=$1', [a.accountId])
+      .then((r) => r.rows[0].n);
+    const queued = await outbox();
+    const teammate = await draftOf(a, 'agent', 'bug');
+    const elsewhere = await draftOf(b, 'admin', 'bug');
+    for (const draftId of [teammate, elsewhere]) {
+      const refused = await call(a, 'admin', 'POST', '/api/support/conversations',
+        { message: `Borrowed ${tag}`, draftIds: [draftId], handoff: { topic: 'broken' } });
+      expect(refused).toMatchObject({ status: 400, json: { code: 'invalid' } });
+    }
+    expect(await threadsOf(a, 'admin')).toBe(before);
+    expect(await outbox()).toBe(queued);
+    expect(await fixtureOwnerPool().query('SELECT 1 FROM support_messages WHERE body=$1', [`Borrowed ${tag}`]).then((r) => r.rowCount)).toBe(0);
+    expect(await fixtureOwnerPool().query('SELECT count(*)::int AS n FROM support_drafts WHERE id = ANY($1::uuid[])', [[teammate, elsewhere]])
+      .then((r) => r.rows[0].n)).toBe(2);
+
+    // The member's own note goes; the other workspace cannot read the ticket.
+    const own = await draftOf(a, 'admin', 'idea');
+    const sent = await call(a, 'admin', 'POST', '/api/support/conversations', { message: `Own note ${tag}`, draftIds: [own], handoff: { topic: 'idea' } });
+    expect(sent.status).toBe(201);
+    expect(sent.json.thread!.messages[0].annotations).toEqual([expect.objectContaining({ id: own, report: expect.objectContaining({ kind: 'idea' }) })]);
+    for (const role of ['owner', 'admin', 'agent'] as const) {
+      expect((await call(b, role, 'GET', `/api/support/conversations/${sent.json.id}`)).status).toBe(404);
+    }
+    await fixtureOwnerPool().query('DELETE FROM support_drafts WHERE id = ANY($1::uuid[])', [[teammate, elsewhere]]);
+  });
+
+  it('takes handoff on a first message only, and refuses any other shape', async () => {
+    const before = await threadsOf(a, 'admin');
+    for (const handoff of [{ topic: 'refund' }, {}, { topic: 'broken', extra: 1 }, 'broken', ['broken'], { topic: 'broken', page: 'x' }]) {
+      const bad = await call(a, 'admin', 'POST', '/api/support/conversations', { message: 'Bad hand-off', handoff });
+      expect(bad, JSON.stringify(handoff)).toMatchObject({ status: 400, json: { code: 'invalid' } });
+    }
+    expect(await threadsOf(a, 'admin')).toBe(before);
+    const own = await call(a, 'admin', 'POST', '/api/support/conversations', { message: `Plain chat ${tag}` });
+    const url = `/api/support/conversations/${own.json.id}/messages`;
+    expect((await call(a, 'admin', 'POST', url, { message: 'Next', handoff: { topic: 'broken' } })).status).toBe(400);
+    expect((await call(a, 'admin', 'GET', `/api/support/conversations/${own.json.id}`)).json.conversation).toMatchObject({ status: 'bot', handedOff: false });
   });
 
   it('never stores the member text outside the support tables', async () => {

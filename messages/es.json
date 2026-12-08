@@ -21726,7 +21726,6 @@
     "copy": "Copiar informe",
     "copied": "Copiado",
     "copyFailed": "No se pudo copiar el informe.",
-    "sendNotes": "Enviar a soporte",
     "reportHeading": "Informe de Soporte Khaga",
     "loadFailed": "No se pudo cargar. Revisa tu conexión.",
     "retry": "Reintentar",
@@ -21762,9 +21761,7 @@
     "stillNeedHelp": "¿Necesitas más ayuda? Haz una pregunta",
     "removeHint": "Haz clic para quitar",
     "removeNumbered": "Quitar nota {number}",
-    "notePlaceholder": "¿Qué falla aquí?",
-    "noteLabel": "Nota",
-    "writing": "Escribe lo que falla",
+    "writing": "Escribe tu nota",
     "pickHint": "Haz clic en cualquier cosa para añadir una nota",
     "full": "Tienes el máximo de notas. Envíalas o bórralas primero.",
     "done": "Listo",
@@ -21798,7 +21795,7 @@
       }
     },
     "topic": {
-      "title": "¿De qué se trata?",
+      "title": "Hablar con una persona sobre",
       "question": "Una pregunta",
       "broken": "Algo no funciona",
       "billing": "Facturación",
@@ -21816,13 +21813,18 @@
       "kindLabel": "Tipo",
       "kinds": {
         "bug": "Error",
-        "idea": "Idea",
+        "idea": "Función",
         "question": "Pregunta"
       },
       "did": "¿Qué estabas haciendo?",
       "expected": "¿Qué esperabas?",
       "happened": "¿Qué pasó en su lugar?",
-      "noPersonal": "No incluyas correos ni teléfonos"
+      "noPersonal": "No incluyas correos ni teléfonos",
+      "prompt": {
+        "bug": "¿Qué falla?",
+        "idea": "¿Qué te gustaría ver?",
+        "question": "¿Cuál es tu pregunta?"
+      }
     },
     "screenshotOf": "Captura de la nota {number}",
     "noScreenshot": "Sin captura",
@@ -21863,6 +21865,20 @@
     "sendErrors": {
       "too_large": "Los archivos de este mensaje suman más de 25 MB.",
       "invalid": "Revisa el mensaje y sus adjuntos y vuelve a enviarlo."
+    },
+    "pickMore": "Haz clic para añadir otra",
+    "movePill": "Mover la barra",
+    "ticketCreating": "Creando tu ticket…",
+    "noteSend": {
+      "title": "Enviar {count, plural, one {# nota} other {# notas}}",
+      "toTeam": "Va directo al equipo de Bodhinox como ticket.",
+      "toKhaga": "Khaga Support responde primero. Una persona está a un toque.",
+      "extraPlaceholder": "Añade una línea (opcional)",
+      "extraLabel": "Contexto adicional",
+      "sending": "Enviando…",
+      "failed": "Tus notas no se enviaron. Inténtalo de nuevo.",
+      "partly": "Algunas notas no se enviaron. Envía de nuevo para añadirlas al mismo ticket.",
+      "changed": "Tus notas han cambiado. Revísalas y envía de nuevo."
     }
   },
   "SupportLink": {

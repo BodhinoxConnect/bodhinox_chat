@@ -2,7 +2,7 @@
 
 // Khaga Support attachment cards (plan §7), the same in the messenger and in the support app:
 //   Page note   a 96×60 screenshot thumbnail that opens a lightbox, the element as a monospace chip
-//               (`<button/>`) with its safe label, the kind (Bug / Idea / Question), the breadcrumb
+//               (`<button/>`) with its safe label, the kind (Bug / Feature / Question; wire value idea), the breadcrumb
 //               (or the page path for older notes), and "More details" (note, the member's three
 //               answers, route, selector, window size, capture time).
 //   File        icon, name, size and Download; images also get a thumbnail.

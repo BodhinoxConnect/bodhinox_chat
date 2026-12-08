@@ -51,7 +51,12 @@ export interface OutgoingMessage {
   attachmentIds: string[];
   draftIds: string[];
   clientRef: string;
+  /** First message only: send it straight to the Bodhinox team as a ticket (Khaga does not answer). */
+  handoff?: { topic: SupportTopic; page?: HandoffPageView };
 }
+
+/** Where the member is when the thread goes to the team (the ticket's context; no query or hash). */
+export interface HandoffPageView { path?: string; viewport?: string }
 
 /** The URL a member's browser reads one support file from (session-checked, never cached). */
 export const supportFileUrl = (id: string) => `/api/support/attachments/${encodeURIComponent(id)}`;
@@ -65,8 +70,8 @@ export const supportApi = {
     call<{ thread: SupportThread }>(`/api/support/conversations/${id}/messages`, { method: "POST", body: m }),
   seen: (id: string) => call<{ thread: SupportThread }>(`/api/support/conversations/${id}`, { method: "PATCH", body: { action: "seen" } }),
   resolve: (id: string) => call<{ thread: SupportThread }>(`/api/support/conversations/${id}`, { method: "PATCH", body: { action: "resolve" } }),
-  handoff: (id: string, topic: SupportTopic | null) =>
-    call<{ thread: SupportThread }>(`/api/support/conversations/${id}`, { method: "PATCH", body: { action: "handoff", topic } }),
+  handoff: (id: string, topic: SupportTopic | null, page?: HandoffPageView) =>
+    call<{ thread: SupportThread }>(`/api/support/conversations/${id}`, { method: "PATCH", body: { action: "handoff", topic, page } }),
   rate: (id: string, rating: "good" | "bad", comment: string | null) =>
     call<{ thread: SupportThread }>(`/api/support/conversations/${id}/csat`, { method: "POST", body: { rating, comment } }),
   search: (q: string) => call<{ articles: HelpResult[] }>(`/api/support/help?q=${encodeURIComponent(q)}`),

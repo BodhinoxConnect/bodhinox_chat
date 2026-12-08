@@ -12,8 +12,13 @@ import {
   parseGeneratedFlow,
   type GeneratedFlow,
   GENERATOR_NODE_TYPES,
+  generatorNodeTypesFor,
+  generatorTriggersFor,
+  parseGeneratorChannel,
   supportedGeneratorNodeTypes,
 } from './flow-generator'
+import { nodeAvailableOn, triggerAvailableOn } from '@/lib/channels/capabilities'
+import type { FlowNodeType } from '@/lib/flows/types'
 import { AiError, type AiConfig, type GenerateResult } from './types'
 
 const TAG = '11111111-1111-4111-8111-111111111111'
@@ -243,7 +248,7 @@ describe('insertDraftFlow', () => {
     const { db, calls } = fakeDb()
     const created = await insertDraftFlow(db, { accountId: 'acc', userId: 'u' }, flow)
     expect(created.id).toBe('flow-1')
-    expect(calls[0].payload).toMatchObject({ status: 'draft', account_id: 'acc', user_id: 'u', entry_node_id: 'start' })
+    expect(calls[0].payload).toMatchObject({ status: 'draft', account_id: 'acc', user_id: 'u', entry_node_id: 'start', channel_scope: 'whatsapp' })
     expect((calls[1].payload as unknown[]).length).toBe(flow.nodes.length)
   })
 
@@ -279,5 +284,109 @@ describe('node type allowlist', () => {
   it('never lets a generated draft report ad conversions to Meta', () => {
     expect(GENERATOR_NODE_TYPES as readonly string[]).not.toContain('conversion_event')
     expect(supportedGeneratorNodeTypes() as string[]).not.toContain('conversion_event')
+  })
+})
+
+describe('channel (Instagram)', () => {
+  const ig = { tags: [{ id: TAG, name: 'VIP' }], channel: 'instagram' as const }
+  const igFlow = {
+    name: 'Comment helper',
+    trigger: { type: 'keyword', keywords: ['price'] },
+    entry: 'menu',
+    nodes: [
+      { key: 'menu', type: 'send_buttons', config: { text: 'Hi! Pick one', buttons: [{ title: 'Price', next: 'done' }] } },
+      { key: 'done', type: 'end', config: {} },
+    ],
+  }
+
+  it('accepts only whatsapp or instagram, and a missing channel means WhatsApp', () => {
+    expect(parseGeneratorChannel(undefined)).toBe('whatsapp')
+    expect(parseGeneratorChannel('whatsapp')).toBe('whatsapp')
+    expect(parseGeneratorChannel('instagram')).toBe('instagram')
+    for (const bad of ['any', 'Instagram', 'telegram', '', null, 1, {}]) expect(parseGeneratorChannel(bad)).toBeNull()
+  })
+
+  it('narrows node types and triggers to the channel lists and never widens them', () => {
+    const wide = [...GENERATOR_NODE_TYPES, 'send_template', 'send_form', 'ask_location'] as never[]
+    const types = generatorNodeTypesFor('instagram', wide) as string[]
+    expect(types).not.toContain('send_template')
+    expect(types).not.toContain('send_form')
+    expect(types).not.toContain('ask_location')
+    for (const type of types) expect(nodeAvailableOn(type as FlowNodeType, 'instagram').ok || type === 'send_list').toBe(true)
+    for (const trigger of generatorTriggersFor('instagram')) expect(triggerAvailableOn(trigger, 'instagram')).toBe(true)
+    expect(generatorTriggersFor('whatsapp')).toEqual(['keyword', 'first_inbound_message', 'manual'])
+  })
+
+  it('tells the model it designs Instagram flows, with quick-reply list limits', () => {
+    const prompt = buildFlowGeneratorPrompt({ ...ig, nodeTypes: ['send_message', 'send_list', 'end'] })
+    expect(prompt).toContain('Instagram Direct')
+    expect(prompt).not.toContain('WhatsApp')
+    expect(prompt).toContain('at most 11 rows')
+    const wa = buildFlowGeneratorPrompt({ tags: [], nodeTypes: ['send_message', 'end'] })
+    expect(wa).toContain('You design WhatsApp chatbot flows')
+    expect(wa).toContain('{"type": "keyword", "keywords": [string, ...] (1-10)} | {"type": "first_inbound_message"} | {"type": "manual"}')
+  })
+
+  it('stamps the draft with its channel; a missing channel means WhatsApp', () => {
+    expect(normalizeGeneratedFlow(igFlow, ig).value!.channel_scope).toBe('instagram')
+    expect(normalizeGeneratedFlow(igFlow, { tags: [] }).value!.channel_scope).toBe('whatsapp')
+    expect(normalizeGeneratedFlow(igFlow, ig).errors).toEqual([])
+  })
+
+  it('refuses WhatsApp-only steps, a WhatsApp-only trigger and a list that does not fit quick replies', () => {
+    const input = structuredClone(igFlow) as Record<string, unknown> & typeof igFlow
+    input.trigger = { type: 'order_received' } as never
+    input.nodes = [
+      { key: 'menu', type: 'send_template', config: { template: 'x' } } as never,
+      { key: 'list', type: 'send_list', config: { text: 'Pick', button_label: 'Open', rows: Array.from({ length: 3 }, (_, i) => ({ title: `A much longer option title ${i}`, next: 'done' })) } } as never,
+      { key: 'done', type: 'end', config: {} },
+    ]
+    const { value, errors } = normalizeGeneratedFlow(input, { ...ig, nodeTypes: [...GENERATOR_NODE_TYPES, 'send_template' as never] })
+    expect(value!.trigger_type).toBe('manual')
+    expect(errors.some((e) => e.includes('order_received'))).toBe(true)
+    expect(errors.some((e) => e.includes('send_template'))).toBe(true)
+    expect(errors.some((e) => e.includes('send_list'))).toBe(true)
+    // Nothing the channel cannot run survives into the draft.
+    for (const node of value!.nodes.filter((n) => n.node_type !== 'start')) {
+      expect(nodeAvailableOn(node.node_type as FlowNodeType, 'instagram', node.config).ok).toBe(true)
+    }
+    expect(triggerAvailableOn(value!.trigger_type, 'instagram')).toBe(true)
+    // The same long list is fine on WhatsApp.
+    const wa = normalizeGeneratedFlow({ ...input, trigger: { type: 'manual' }, nodes: input.nodes.slice(1) }, { tags: [] })
+    expect(wa.value!.nodes.find((n) => n.node_key === 'list')!.node_type).toBe('send_list')
+  })
+
+  it('an Instagram-only trigger the generator does not offer is refused too', () => {
+    const { value, errors } = normalizeGeneratedFlow({ ...igFlow, trigger: { type: 'ig_comment' } }, ig)
+    expect(value!.trigger_type).toBe('manual')
+    expect(errors.some((e) => e.includes('ig_comment'))).toBe(true)
+  })
+
+  it('the corrective retry replaces disallowed steps; the result is Instagram-only', async () => {
+    const bad = { ...igFlow, trigger: { type: 'order_received' }, nodes: [{ key: 'menu', type: 'send_template', config: {} }, igFlow.nodes[1]] }
+    const generate = vi.fn().mockResolvedValueOnce(ok(JSON.stringify(bad))).mockResolvedValueOnce(ok(JSON.stringify(igFlow)))
+    const { flow, issues, attempts } = await generateFlowDraft({ config, goal: 'reply to price comments', context: ig, generate })
+    expect(attempts).toBe(2)
+    expect(issues).toEqual([])
+    expect(flow.channel_scope).toBe('instagram')
+    expect(flow.trigger_type).toBe('keyword')
+    expect(flow.nodes.map((n) => n.node_type)).toEqual(['start', 'send_buttons', 'end'])
+    const retry = generate.mock.calls[1][0].messages.at(-1).content as string
+    expect(retry).toContain('send_template')
+    expect(retry).toContain('order_received')
+    expect(generate.mock.calls[0][0].systemPrompt).toContain('Instagram Direct')
+  })
+
+  it('inserts the draft with channel_scope from the channel', async () => {
+    const calls: Array<{ table: string; payload: unknown }> = []
+    const db = { from: (table: string) => ({
+      insert(payload: unknown) {
+        calls.push({ table, payload })
+        if (table === 'flows') return { select: () => ({ single: async () => ({ data: { id: 'f', ...(payload as object) }, error: null }) }) }
+        return Promise.resolve({ error: null })
+      },
+    }) }
+    await insertDraftFlow(db as never, { accountId: 'acc', userId: 'u' }, normalizeGeneratedFlow(igFlow, ig).value!)
+    expect(calls[0].payload).toMatchObject({ status: 'draft', channel_scope: 'instagram', account_id: 'acc' })
   })
 })
