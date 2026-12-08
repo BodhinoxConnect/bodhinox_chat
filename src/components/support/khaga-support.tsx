@@ -6,7 +6,10 @@
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga Support
 //             answers from the Bodhinox help first, then the team), the member's saved page notes with
 //             their own Send, "Search for help" over the help articles, and "Annotate this page".
-//   Messages  the member's support conversations; each opens its chat.
+//   Messages  the member's support conversations in three sections (support-buckets.ts): Waiting on you,
+//             Open, and Resolved closed up behind one row (it opens by itself while one has news). Each
+//             row (conversation-row.tsx) opens its chat (support-thread.tsx). Expand buttons here and in a
+//             thread open the full /support page (src/components/support-center/) and close the panel.
 // In a plain chat, "Talk to a person about" shows four topic chips at once (the topic picks the support
 // queue); one tap turns the chat into a ticket for the Bodhinox support team. A thread that carries page
 // notes already knows its topic, so it shows one "Talk to a person" button.

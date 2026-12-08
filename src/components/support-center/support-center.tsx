@@ -90,8 +90,13 @@ function SupportCenterOn() {
   const onSeen = useCallback(() => { refreshSupport(); refreshList(); }, [refreshList]);
   const onMissing = useCallback(() => go(null), [go]);
 
-  const pick = (id: string) => { setAsking(false); setThread(null); if (id !== selected) go(id, true); };
-  const ask = () => { setAsking(true); setThread(null); go(null); };
+  const pick = (id: string) => {
+    setAsking(false);
+    if (id === threadId) return;
+    setThread(null);
+    go(id, true);
+  };
+  const ask = () => { setAsking(true); setCreated(null); setThread(null); go(null); };
   const back = () => { setAsking(false); setThread(null); go(null); };
 
   const textarea = () => composerRef.current?.querySelector("textarea") ?? null;
@@ -108,9 +113,10 @@ function SupportCenterOn() {
   const groups = useMemo(() => groupConversations(shown), [shown]);
   const teammates = !!list?.some((c) => !c.own);
   const filtered = filter.query.trim() !== "" || filter.status !== "all" || filter.topic !== "all" || filter.scope !== "everyone";
-  const threadId = asking ? null : selected;
+  // A question asked here stays in the thread column once sent (its id arrives in the URL just after).
+  const threadId = asking ? created?.conversation.id ?? null : selected;
   const showThread = asking || selected !== null;
-  const current = thread && thread.conversation.id === selected ? thread : null;
+  const current = thread && thread.conversation.id === threadId ? thread : null;
 
   const rows = (items: SupportConversationView[], labelledBy?: string) => (
     <ul className="flex flex-col gap-0.5" data-support-redact="" aria-labelledby={labelledBy}>
@@ -208,7 +214,7 @@ function SupportCenterOn() {
             <ThreadView
               key={threadId ?? "new"} id={threadId} initial={created && created.conversation.id === threadId ? created : undefined} notes={[]} variant="page"
               onClose={back} onBack={back} onSentNotes={noop} onSeen={onSeen} onThread={onThread} onMissing={onMissing}
-              onCreated={(id, initial) => { setCreated(initial); setAsking(false); go(id); refreshList(); }}
+              onCreated={(id, initial) => { setCreated(initial); go(id); refreshList(); }}
               onArticle={setArticle} onDetails={() => setDetailsOpen(true)} composerRef={composerRef}
             />
           ) : (
