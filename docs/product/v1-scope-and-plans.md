@@ -30,8 +30,8 @@ This is what the code ships with today, from the plan migrations. Your productio
 
 | | Free | Starter | Growth | Scale | Enterprise |
 |---|---|---|---|---|---|
-| **Suggested price / month (+GST)**, Decide | ₹0 | ₹1,499 | ₹3,499 | ₹8,999 | Contact us |
-| Yearly price (about 20% off), Decide | | ₹1,199/mo | ₹2,799/mo | ₹7,199/mo | |
+| **Price / month (+GST)**, locked 9 Dec | ₹0 | ₹1,499 | ₹3,499 | ₹8,999 | Contact us |
+| Yearly price (about 20% off), to confirm | | ₹1,199/mo | ₹2,799/mo | ₹7,199/mo | |
 | Team seats | lowest | 3 | 8 | 20 | Custom |
 | WhatsApp numbers | 1 | 1 | 2 | 5 | Custom |
 | Instagram accounts | 1 | 1 | 2 | 5 | Custom |
@@ -48,7 +48,7 @@ This is what the code ships with today, from the plan migrations. Your productio
 
 ## 3. Decisions for the owner
 
-1. **Prices:** accept ₹0 / ₹1,499 / ₹3,499 / ₹8,999, or set your own.
+1. ~~Prices~~ **Decided 9 Dec:** ₹0 / ₹1,499 / ₹3,499 / ₹8,999 a month plus GST.
 2. **Free plan:** keep it without broadcasting (like AiSensy), or remove it and rely on the trial.
 3. **Instagram and Ads:** what is the current Meta approval status? This decides whether they're in V1.
 4. **Khaga Support:** V1 or V1.1.
