@@ -19071,7 +19071,8 @@
           "emailPrompt": "Almost there! What email should we send updates to?",
           "emailError": "That doesn't look like an email. Try again, like name@example.com.",
           "followPrompt": "One last step: this link is for our followers. Follow us, then tap below.",
-          "followedButton": "I followed"
+          "followedButton": "I followed",
+          "followUp": "Still interested? Tap the link above to open it 👆"
         },
         "growFollowers": {
           "publicReply": "Check your DMs 🎁",
@@ -21676,6 +21677,15 @@
     "byModel": "By model"
   },
   "KhagaSupport": {
+    "mood": {
+      "label": "Khaga's mood",
+      "hint": "Click for a surprise mood · right-click to close Support",
+      "happy": "Happy",
+      "angry": "Angry",
+      "funny": "Funny",
+      "lovely": "Lovely",
+      "shining": "Shining"
+    },
     "title": "Khaga Support",
     "open": "Khaga Support",
     "button": "Support",
@@ -21716,7 +21726,6 @@
     "copy": "Copy report",
     "copied": "Copied",
     "copyFailed": "Could not copy the report.",
-    "sendNotes": "Send to support",
     "reportHeading": "Khaga Support report",
     "loadFailed": "Could not load. Check your connection.",
     "retry": "Try again",
@@ -21752,9 +21761,7 @@
     "stillNeedHelp": "Still need help? Ask a question",
     "removeHint": "Click to remove",
     "removeNumbered": "Remove note {number}",
-    "notePlaceholder": "What is wrong here?",
-    "noteLabel": "Note",
-    "writing": "Write what is wrong",
+    "writing": "Write your note",
     "pickHint": "Click anything to add a note",
     "full": "You have the most notes allowed. Send or clear them first.",
     "done": "Done",
@@ -21788,7 +21795,7 @@
       }
     },
     "topic": {
-      "title": "What is it about?",
+      "title": "Talk to a person about",
       "question": "A question",
       "broken": "Something's broken",
       "billing": "Billing",
@@ -21806,13 +21813,18 @@
       "kindLabel": "Kind",
       "kinds": {
         "bug": "Bug",
-        "idea": "Idea",
+        "idea": "Feature",
         "question": "Question"
       },
       "did": "What were you doing?",
       "expected": "What did you expect?",
       "happened": "What happened instead?",
-      "noPersonal": "Leave out emails and phone numbers"
+      "noPersonal": "Leave out emails and phone numbers",
+      "prompt": {
+        "bug": "What's wrong?",
+        "idea": "What would you like to see?",
+        "question": "What's your question?"
+      }
     },
     "screenshotOf": "Screenshot of note {number}",
     "noScreenshot": "No screenshot",
@@ -21853,6 +21865,20 @@
     "sendErrors": {
       "too_large": "The files on this message add up to more than 25 MB.",
       "invalid": "Check the message and its attachments, then send it again."
+    },
+    "pickMore": "Click to add another",
+    "movePill": "Move toolbar",
+    "ticketCreating": "Creating your ticket…",
+    "noteSend": {
+      "title": "Send {count, plural, one {# note} other {# notes}}",
+      "toTeam": "Goes straight to the Bodhinox team as a ticket.",
+      "toKhaga": "Khaga Support answers first. A person is one tap away.",
+      "extraPlaceholder": "Add a line (optional)",
+      "extraLabel": "Extra context",
+      "sending": "Sending…",
+      "failed": "Your notes were not sent. Try again.",
+      "partly": "Some notes were not sent. Send again to add them to the same ticket.",
+      "changed": "Your notes changed. Check them and send again."
     }
   },
   "SupportLink": {

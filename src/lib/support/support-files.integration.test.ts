@@ -4,7 +4,8 @@
 // mismatch, SVG refused) and images re-encoded (EXIF gone); a draft is readable by its uploader only;
 // a sent file follows its thread's visibility (owners and admins yes, other members and other
 // workspaces no); download headers never let a file run; drafts are private even from owners; a
-// message takes drafts and files in one transaction or not at all; the 30-draft limit holds; the
+// message takes drafts and files in one transaction or not at all; six screenshot notes go as two messages
+// (5, then 1) to one handed-off thread; the 30-draft limit holds; the
 // retention sweep removes old drafts and files (objects first); and workspace deletion removes rows.
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -223,6 +224,36 @@ describe.skipIf(!databases)('Khaga Support files and drafts on PostgreSQL', { ti
     expect((await send(a, 'agent', attachment.DELETE, 'DELETE', `/api/support/attachments/${shotId}`, undefined, { id: shotId })).status).toBe(404);
     expect((await send(a, 'agent', messages.POST, 'POST', `/api/support/conversations/${sent.json.id}/messages`,
       { message: 'Again', attachmentIds: [file.json.attachment.id] }, { id: sent.json.id })).status).toBe(400);
+  });
+
+  it('sends six screenshot notes as two messages (5, then 1) to one handed-off thread', async () => {
+    const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#eee' } }).png().toBuffer();
+    const ids: string[] = [];
+    const shots: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const shot = await upload(a, 'admin', { bytes: png, name: 'screen.png', type: 'image/png' }, 'screenshot');
+      shots.push(shot.json.attachment.id);
+      const created = await send(a, 'admin', drafts.POST, 'POST', '/api/support/drafts',
+        note({ note: `Note ${i + 1}`, screenshotId: shot.json.attachment.id, report: { kind: 'bug', did: null, expected: null, happened: null } }));
+      ids.push(created.json.draft.id);
+    }
+    // One message takes at most 5 screenshots: all six at once is refused and nothing moves.
+    expect((await send(a, 'admin', conversations.POST, 'POST', '/api/support/conversations',
+      { message: 'All six', draftIds: ids, handoff: { topic: 'broken' } })).status).toBe(400);
+    const first = await send(a, 'admin', conversations.POST, 'POST', '/api/support/conversations',
+      { message: 'Notes 1-5', draftIds: ids.slice(0, 5), clientRef: randomUUID(), handoff: { topic: 'broken' } });
+    expect(first.status).toBe(201);
+    const id = first.json.id as string;
+    expect(first.json.thread.conversation).toMatchObject({ status: 'open', handedOff: true, topic: 'broken' });
+    const second = await send(a, 'admin', messages.POST, 'POST', `/api/support/conversations/${id}/messages`,
+      { message: 'Note 6', draftIds: ids.slice(5), clientRef: randomUUID() }, { id });
+    expect(second.status).toBe(201);
+    const attached = await fixtureOwnerPool().query('SELECT count(*)::int AS n FROM support_attachments WHERE id = ANY($1::uuid[]) AND state=$2 AND conversation_id=$3',
+      [shots, 'attached', id]);
+    expect(attached.rows[0].n).toBe(6);
+    expect((await send(a, 'admin', drafts.GET, 'GET', '/api/support/drafts')).json.drafts).toEqual([]);
+    const events = await fixtureOwnerPool().query<{ kind: string }>('SELECT kind FROM support_link_outbox WHERE conversation_id=$1 ORDER BY seq', [id]);
+    expect(events.rows.map((r) => r.kind)).toEqual(['ticket.created', 'message.created']);
   });
 
   it('deletes a draft file and its object', async () => {

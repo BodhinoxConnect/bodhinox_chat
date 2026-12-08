@@ -4,23 +4,36 @@
 // (support-button.tsx), opens a panel beside it (360 wide, at most 520 tall; full screen on a phone)
 // with two tabs. Home is only as tall as its content and does not scroll:
 //   Home      a greeting, the member's latest support conversation, "Ask a question" (Khaga Support
-//             answers from the Bodhinox help first, then the team), the member's saved page notes,
-//             "Search for help" over the help articles, and "Annotate this page".
+//             answers from the Bodhinox help first, then the team), the member's saved page notes with
+//             their own Send, "Search for help" over the help articles, and "Annotate this page".
 //   Messages  the member's support conversations; each opens its chat.
-// In a chat, "Talk to a person" (with a topic) turns it into a ticket for the Bodhinox support team.
+// In a plain chat, "Talk to a person about" shows four topic chips at once (the topic picks the support
+// queue); one tap turns the chat into a ticket for the Bodhinox support team. A thread that carries page
+// notes already knows its topic, so it shows one "Talk to a person" button.
 // The header then shows the ticket (CS-0042 · In queue / Assigned / Waiting on you / Resolved), the
 // team's status lines appear in the thread, and a solved ticket asks for a rating.
 // The panel polls while it is open (no realtime channel); the Support row's badge shows unseen replies.
 // A support_update notification links to ?support=<conversation id>, which opens the panel on that chat.
+// On desktop, opening Support sends the small 3D Khaga orb (khaga-sun-3d.tsx) flying from the sidebar's
+// Support row to the bottom-right corner, and the panel opens just above him. He arrives in a random
+// mood (happy, angry, funny, lovely or shining) and each click on him spins him into another one;
+// right-clicking him closes Support, and he flies back home to the row.
 //
 // Annotate turns the page into a picker: hover outlines an element, click pins a note to it with a
-// masked screenshot (screenshot.ts) the member sees before saving. Notes are saved on the server as
-// the member's private drafts (plan §8) until a message takes them. A note names its element only
-// by { tag, role, safe label } (annotation-meta.ts), never by customer content. It also says where the
-// element is (location.ts: breadcrumb, area, source files, route, page state), the error codes of the
-// last 5 minutes (support-errors.ts) and the member's kind and three short answers (note-report.tsx).
+// masked screenshot (screenshot.ts) the member sees before saving. The note card has three tabs, Bug |
+// Feature | Question: a bug asks what's wrong, what they expected and what happened instead; a feature or
+// a question asks one thing (note-report.tsx). Notes are saved on the server as the member's private
+// drafts (plan §8) until a message takes them. A note names its element only by { tag, role, safe label }
+// (annotation-meta.ts), never by customer content. It also says where the element is (location.ts:
+// breadcrumb, area, source files, route, page state) and the error codes of the last 5 minutes
+// (support-errors.ts). The annotate bar (annotate-pill.tsx) can be dragged anywhere and has Send: the
+// notes become the message, with no retyping (note-send.ts). Bug and feature notes go straight to the
+// team as a ticket; questions go to Khaga first. A message takes at most 5 notes; more go as several
+// messages to the same ticket. After a hand-off the thread polls faster for up to 30 s until the ticket
+// number arrives ("Creating your ticket…").
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
@@ -38,18 +51,28 @@ import { buildReport, describeElement, findElement, notePath, rectOf, selectorFo
 import { captureLocation, pageNow, type CapturedLocation } from "./location";
 import { recentErrors, startSupportErrors } from "./support-errors";
 import { NoteKindPicker, NoteReportFields, emptyReport, reportOf, reportBlocked, type ReportDraft } from "./note-report";
+import { NoteSendError, notesRoute, sendNotes, threadTopic, type NotesRoute } from "./note-send";
+import { AnnotatePill } from "./annotate-pill";
 import { captureElement, type Screenshot } from "./screenshot";
 import {
-  supportApi, SupportApiError, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportDraftView,
+  supportApi, SupportApiError, type HandoffPageView, type HelpArticleBody, type HelpResult, type SupportConversationView, type SupportDraftView,
   type SupportMessageView, type SupportThread,
 } from "./support-api";
 import { AnnotationCard, ElementChip, FileCard, Lightbox, useSupportFile } from "./support-cards";
 import { SupportComposer, type ComposerSend } from "./support-composer";
 import { ticketChip } from "./support-files";
+import { KhagaSun3D, type KhagaMood } from "./khaga-sun-3d";
+import { ORB, flyHome, flyIn, orbAnchor, prefersReducedMotion } from "./khaga-flight";
+import { nextMood, useKhagaReactions } from "./khaga-reactions";
 
 // Everything Khaga Support draws carries this, so the picker never picks itself and screenshots leave it out.
 const OWN = "data-khaga-support";
 const POLL_MS = 8_000;
+// Right after a hand-off: poll faster until the ticket number arrives, for at most this long.
+const FAST_POLL_MS = 2_000;
+const FAST_POLL_FOR = 30_000;
+/** One message takes at most this many notes (the per-message file limit: one screenshot each). */
+const NOTES_PER_MESSAGE = SUPPORT_FILE_LIMITS.filesPerMessage;
 const MAX_NOTES = SUPPORT_FILE_LIMITS.drafts;
 /** At most 520 px tall, and never past the top of the window. */
 const panelH = (a: { bottom: number }) => `min(520px, calc(100dvh - ${a.bottom + 16}px))`;
@@ -133,8 +156,19 @@ function useNotes(enabled: boolean) {
     }
   }, [t]);
 
-  return { notes, add, remove };
+  // The server's list is the truth (after a send it refused): keep only notes still being saved.
+  const reload = useCallback(() => {
+    supportApi.drafts().then((r) => setNotes((prev) => [...r.drafts, ...prev.filter((n) => n.pending)]), () => undefined);
+  }, []);
+
+  return { notes, add, remove, reload };
 }
+
+const pageView = (pathname: string): HandoffPageView => ({
+  path: notePath(pathname), viewport: `${window.innerWidth}x${window.innerHeight}`,
+});
+
+type NoteSendState = { state: "idle" | "sending" | "error"; error: string | null };
 
 export function KhagaSupport() {
   const t = useTranslations("KhagaSupport");
@@ -143,7 +177,7 @@ export function KhagaSupport() {
   const { open, enabled, thread } = useSupport();
   // Error codes are recorded from the first render, so a note can show what failed just before it.
   useEffect(() => { startSupportErrors(); }, []);
-  const { notes, add: addNote, remove: removeNotes } = useNotes(enabled === true);
+  const { notes, add: addNote, remove: removeNotes, reload: reloadNotes } = useNotes(enabled === true);
   const setOpen = useCallback((value: boolean) => setSupport({ open: value }), []);
   const [annotating, setAnnotating] = useState(false);
   const [view, setView] = useState<View>({ kind: "home" });
@@ -175,21 +209,67 @@ export function KhagaSupport() {
 
   // Share the counts with the Support row.
   useEffect(() => { setSupport({ unread, drafts: notes.length }); }, [unread, notes.length]);
-  // Each time the panel opens it starts on Home, beside the sidebar's Support row on desktop.
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  // Khaga's mood (khaga-sun-3d.tsx): random each time he arrives, and on each click.
+  const [mood, setMood] = useState<KhagaMood>("happy");
+  // Each time the panel opens it starts on Home. On desktop it sits above Khaga in the bottom-right corner;
+  // fx/fy: how far the Support row is from him, the start (and end) of his flight (khaga-flight.ts).
+  const [anchor, setAnchor] = useState<{ right: number; bottom: number; fx: number; fy: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reset the view and place the panel when the row opens it */
     setView({ kind: "home" });
+    // He arrives in a surprise mood each time.
+    setMood((m) => nextMood(m));
     const button = document.querySelector<HTMLElement>('[data-testid="khaga-launcher"]');
-    const r = button?.getBoundingClientRect();
-    // Beside the sidebar (expanded or rail), level with the bottom of the row.
-    const edge = button?.closest("aside")?.getBoundingClientRect().right ?? r?.right ?? 0;
-    setAnchor(r && r.width > 0 && window.innerWidth >= 1024
-      ? { left: Math.round(edge + 12), bottom: Math.max(12, Math.round(window.innerHeight - r.bottom)) }
-      : null);
+    setAnchor(orbAnchor(button?.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [open]);
+  // Khaga flies out of the Support row each time the panel opens ("in") and back home ("out", then gone)
+  // when it closes. With reduced motion he simply appears and goes.
+  const [robot, setRobot] = useState<"in" | "out" | null>(null);
+  // While he lands, the panel's rows come in one after another (studio.css .khaga-panel-intro).
+  const [intro, setIntro] = useState(false);
+  const [robotFor, setRobotFor] = useState(open);
+  if (robotFor !== open) {
+    setRobotFor(open);
+    setRobot(open ? "in" : robot && !prefersReducedMotion() ? "out" : null);
+    setIntro(open);
+  }
+  useEffect(() => {
+    if (!intro) return;
+    const id = window.setTimeout(() => setIntro(false), 1400);
+    return () => window.clearTimeout(id);
+  }, [intro]);
+  const orbRef = useRef<HTMLButtonElement>(null);
+  // In his corner he follows the pointer: looks, leans, tilts, spins up and hops (khaga-reactions.ts).
+  useKhagaReactions(orbRef, robot === "in" && anchor !== null);
+  const fx = anchor?.fx;
+  const fy = anchor?.fy;
+  useLayoutEffect(() => {
+    const el = orbRef.current;
+    if (!el || fx === undefined || fy === undefined || robot === null) return;
+    if (robot === "in") {
+      const flight = flyIn(el, { fx, fy });
+      return () => flight?.cancel();
+    }
+    // Home to the Support row; gone when he gets there.
+    const flight = flyHome(el, { fx, fy });
+    const done = () => setRobot((r) => (r === "out" ? null : r));
+    if (flight) flight.onfinish = done;
+    const backup = window.setTimeout(done, flight ? 1200 : 0);
+    return () => { window.clearTimeout(backup); if (flight) { flight.onfinish = null; flight.cancel(); } };
+  }, [robot, fx, fy]);
+  // Desktop only: on a phone the panel fills the screen.
+  const showRobot = robot !== null && anchor !== null;
+  // A click on him: a spin and a pop into another random mood (rotate and scale properties, so his
+  // float carries on underneath).
+  const shuffleMood = () => {
+    setMood((m) => nextMood(m));
+    if (!prefersReducedMotion())
+      orbRef.current?.querySelector("svg")?.animate(
+        [{ rotate: "0deg", scale: "1" }, { rotate: "200deg", scale: "1.22" }, { rotate: "360deg", scale: "1" }],
+        { duration: 560, easing: "cubic-bezier(0.3, 1.3, 0.5, 1)" });
+  };
   // A notification asked for one conversation: after the open effect above put the panel on Home.
   useEffect(() => {
     if (!open || !thread) return;
@@ -215,9 +295,47 @@ export function KhagaSupport() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
+  // Sending the saved notes (the annotate bar and Home share it). One clientRef per set of notes, so the
+  // same notes sent again after a lost answer land once; partialThread: a send that went part way, so
+  // the next Send adds the rest to the same ticket.
+  const savedNotes = useMemo(() => notes.filter((n) => !n.pending), [notes]);
+  const [noteSend, setNoteSend] = useState<NoteSendState>({ state: "idle", error: null });
+  const [partialThread, setPartialThread] = useState<string | null>(null);
+  const refs = useRef(new Map<string, string>());
+  if (partialThread && notes.length === 0) setPartialThread(null);
+  const sendAllNotes = useCallback(async (extra: string): Promise<{ id: string; thread: SupportThread } | null> => {
+    if (noteSend.state === "sending" || savedNotes.length === 0) return null;
+    setNoteSend({ state: "sending", error: null });
+    try {
+      const r = await sendNotes(supportApi, {
+        notes: savedNotes, extra, page: pageView(pathname), threadId: partialThread,
+        refFor: (ids) => {
+          const key = ids.join(",");
+          let ref = refs.current.get(key);
+          if (!ref) { ref = crypto.randomUUID(); refs.current.set(key, ref); }
+          return ref;
+        },
+        onSent: (ids) => removeNotes(ids, false),
+      });
+      refs.current.clear();
+      setPartialThread(null);
+      setNoteSend({ state: "idle", error: null });
+      return r;
+    } catch (e) {
+      const err = e instanceof NoteSendError ? e : new NoteSendError("failed", null, []);
+      if (err.id) setPartialThread(err.id);
+      let message: string;
+      if (err.code === "invalid") { reloadNotes(); message = t("noteSend.changed"); }
+      else if (err.sent.length) message = t("noteSend.partly");
+      else message = t.has(`sendErrors.${err.code}`) ? t(`sendErrors.${err.code}`) : t("noteSend.failed");
+      setNoteSend({ state: "error", error: message });
+      return null;
+    }
+  }, [noteSend.state, savedNotes, pathname, partialThread, removeNotes, reloadNotes, t]);
+
   if (enabled !== true) return <Suspense fallback={null}><SupportLinkOpener enabled={enabled} /></Suspense>;
-  const startAnnotating = () => { setOpen(false); setAnnotating(true); };
-  const savedNotes = notes.filter((n) => !n.pending);
+  const startAnnotating = () => { setOpen(false); setNoteSend({ state: "idle", error: null }); setAnnotating(true); };
+  const route = notesRoute(savedNotes);
 
   return (
     <>
@@ -227,16 +345,16 @@ export function KhagaSupport() {
           ref={panelRef}
           {...{ [OWN]: "" }}
           role="dialog"
-          style={anchor ? { left: anchor.left, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
+          style={anchor ? { right: anchor.right, bottom: anchor.bottom, ...(view.kind === "home" ? { maxHeight: panelH(anchor) } : { height: panelH(anchor) }) } : undefined}
           aria-label={t("title")}
           tabIndex={-1}
           data-testid="khaga-panel"
           className={cn(
             "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden outline-none",
-            // Full screen on phones; on desktop a compact card beside the sidebar's Support row (left and
-            // bottom come from the row).
-            "inset-0 lg:inset-auto lg:bottom-4 lg:left-4 lg:max-h-[min(520px,calc(100dvh-32px))] lg:w-[360px] lg:origin-bottom-left lg:rounded-[22px]",
-            "animate-in fade-in-0 duration-200 ease-out lg:zoom-in-95 lg:slide-in-from-left-2 motion-reduce:animate-none",
+            // Full screen on phones; on desktop a compact card just above Khaga in the bottom-right corner,
+            // popping out of him once he lands (studio.css .khaga-panel-pop).
+            "inset-0 lg:inset-auto lg:right-6 lg:bottom-[100px] lg:max-h-[min(520px,calc(100dvh-116px))] lg:w-[360px] lg:rounded-[22px]",
+            "khaga-panel-pop animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none", intro && "khaga-panel-intro",
             "lg:shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35),0_6px_16px_-6px_rgb(0_0_0/0.15)] lg:ring-1 lg:ring-black/[0.06] dark:lg:ring-white/10",
           )}
         >
@@ -246,6 +364,12 @@ export function KhagaSupport() {
               onClose={close} onOpenThread={(id) => setView({ kind: "thread", id })} onAsk={() => setView({ kind: "thread", id: null })}
               onArticle={(id) => setView({ kind: "article", id, back: { kind: "home" } })} onAnnotate={startAnnotating}
               onRemoveNote={(id) => removeNotes([id])} onClearNotes={() => removeNotes(savedNotes.map((n) => n.id))}
+              savedCount={savedNotes.length} route={route} sendState={noteSend}
+              onSendNotes={async (extra) => {
+                const r = await sendAllNotes(extra);
+                if (r) setView({ kind: "thread", id: r.id, initial: r.thread });
+                return !!r;
+              }}
             />
           )}
           {view.kind === "messages" && (
@@ -286,6 +410,33 @@ export function KhagaSupport() {
         </div>
       )}
 
+      {showRobot && createPortal(
+        // Khaga, the small 3D orb (khaga-sun-3d.tsx): he flies from the Support row to the bottom-right
+        // corner (khaga-flight.ts), floats and blinks there with his eyes on the pointer, and flies back home
+        // when the panel closes. On <body>, so the shell's raised-sheet frame never boxes him.
+        <button
+          ref={orbRef}
+          type="button"
+          {...{ [OWN]: "" }}
+          data-testid="khaga-robot"
+          data-state={robot}
+          onClick={shuffleMood}
+          onContextMenu={(e) => { e.preventDefault(); close(); }}
+          aria-label={`${t("mood.label")}: ${t(`mood.${mood}`)}`}
+          title={t("mood.hint")}
+          tabIndex={robot === "in" ? 0 : -1}
+          style={{ right: ORB.inset, bottom: ORB.inset, width: ORB.size, height: ORB.size }}
+          className={cn("khaga-orb-fly khaga-orb-dock fixed z-50 hidden rounded-full select-none lg:block", FOCUS)}
+        >
+          <span aria-hidden="true" className="khaga-orb pointer-events-none relative block size-full">
+            <span className="khaga-orb-glow" />
+            <span className="khaga-orb-shadow" />
+            <KhagaSun3D mood={mood} className="relative size-full" />
+          </span>
+        </button>,
+        document.body,
+      )}
+
       {annotating && (
         <AnnotateLayer
           pathname={pathname}
@@ -296,6 +447,16 @@ export function KhagaSupport() {
           role={accountRole}
           onRemove={(id) => removeNotes([id])}
           onDone={() => { setAnnotating(false); setView({ kind: "home" }); setOpen(true); }}
+          pill={{
+            count: savedNotes.length, pending: notes.some((n) => n.pending), route, state: noteSend.state, error: noteSend.error,
+            onSend: (extra) => {
+              void sendAllNotes(extra).then((r) => {
+                if (!r) return;
+                setAnnotating(false);
+                openSupportThread(r.id);
+              });
+            },
+          }}
         />
       )}
     </>
@@ -423,12 +584,21 @@ function NoteThumb({ note }: { note: Note }) {
   );
 }
 
-function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpenThread, onAsk, onArticle, onAnnotate, onRemoveNote, onClearNotes }: {
+function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpenThread, onAsk, onArticle, onAnnotate, onRemoveNote, onClearNotes,
+  savedCount, route, sendState, onSendNotes }: {
   firstName: string; list: SupportConversationView[] | null; listError: boolean; notes: Note[]; pathname: string;
   onClose: () => void; onOpenThread: (id: string) => void; onAsk: () => void; onArticle: (id: string) => void;
   onAnnotate: () => void; onRemoveNote: (id: string) => void; onClearNotes: () => void;
+  /** Saved notes (not still saving), where they would go, and the shared send state. */
+  savedCount: number; route: NotesRoute; sendState: NoteSendState; onSendNotes: (extra: string) => Promise<boolean>;
 }) {
   const t = useTranslations("KhagaSupport");
+  const [extra, setExtra] = useState("");
+  const sendingNotes = sendState.state === "sending";
+  const submitNotes = async () => {
+    if (sendingNotes || savedCount === 0) return;
+    if (await onSendNotes(extra)) setExtra("");
+  };
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<HelpResult[] | null>(null);
   const [searchError, setSearchError] = useState(false);
@@ -536,18 +706,33 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
                   </li>
                 ))}
               </ol>
-              <div className="border-border/70 grid grid-cols-2 gap-2 border-t p-3">
-                <button type="button" onClick={copyReport}
-                  className={cn("bg-muted hover:bg-muted/70 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium transition-colors", FOCUS)}>
-                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                  {copied ? t("copied") : t("copy")}
-                </button>
-                <button type="button" onClick={onAsk}
-                  className={cn("bg-primary text-primary-foreground hover:bg-primary/90 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-colors", FOCUS)}>
-                  <Send className="size-4" />
-                  {t("sendNotes")}
-                </button>
-              </div>
+              <form className="border-border/70 border-t p-3" onSubmit={(e) => { e.preventDefault(); void submitNotes(); }}>
+                <input
+                  value={extra}
+                  maxLength={300}
+                  disabled={sendingNotes}
+                  onChange={(e) => setExtra(e.target.value)}
+                  placeholder={t("noteSend.extraPlaceholder")}
+                  aria-label={t("noteSend.extraLabel")}
+                  className={cn("bg-muted placeholder:text-muted-foreground block h-9 w-full rounded-xl px-3 text-[13px] disabled:opacity-60", FOCUS)}
+                />
+                <p className="text-muted-foreground mt-1 px-1 text-[11px] leading-snug">{route === "team" ? t("noteSend.toTeam") : t("noteSend.toKhaga")}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={copyReport} disabled={sendingNotes}
+                    className={cn("bg-muted hover:bg-muted/70 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium transition-colors disabled:opacity-50", FOCUS)}>
+                    {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    {copied ? t("copied") : t("copy")}
+                  </button>
+                  <button type="submit" disabled={sendingNotes || savedCount === 0} data-testid="khaga-notes-send"
+                    className={cn("bg-primary text-primary-foreground hover:bg-primary/90 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold transition-colors disabled:opacity-50", FOCUS)}>
+                    {sendingNotes ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                    {sendingNotes ? t("noteSend.sending") : t("noteSend.title", { count: savedCount })}
+                  </button>
+                </div>
+                {sendState.state === "error" && sendState.error && (
+                  <p role="alert" className="text-destructive mt-1.5 px-1 text-[12px] leading-snug">{sendState.error}</p>
+                )}
+              </form>
             </div>
           )}
         </div>
@@ -753,11 +938,12 @@ export function CsatCard({ conversation, onRate }: {
   );
 }
 
-function TopicPicker({ busy, onPick, onCancel }: { busy: boolean; onPick: (topic: SupportTopic) => void; onCancel: () => void }) {
+/** "Talk to a person about": the four topics as chips, shown at once; one tap hands the chat off. */
+export function TopicPicker({ busy, onPick }: { busy: boolean; onPick: (topic: SupportTopic) => void }) {
   const t = useTranslations("KhagaSupport");
   return (
     <div data-testid="khaga-topic" className={cn(CARD, "p-3")}>
-      <p className="text-[13px] font-semibold">{t("topic.title")}</p>
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold"><UserRound className="size-4" />{t("topic.title")}</p>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         {SUPPORT_TOPICS.map((topic) => (
           <button key={topic} type="button" disabled={busy} onClick={() => onPick(topic)}
@@ -766,7 +952,6 @@ function TopicPicker({ busy, onPick, onCancel }: { busy: boolean; onPick: (topic
           </button>
         ))}
       </div>
-      <button type="button" onClick={onCancel} className={cn("text-muted-foreground mt-2 w-full rounded-md text-[12px]", FOCUS)}>{t("cancel")}</button>
     </div>
   );
 }
@@ -777,12 +962,18 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
   onSentNotes: (ids: string[]) => void; onArticle: (id: string) => void; onSeen: () => void;
 }) {
   const t = useTranslations("KhagaSupport");
+  const pathname = usePathname();
   const [thread, setThread] = useState<SupportThread | null>(initial ?? null);
   const [loadError, setLoadError] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
+  // For the first 30 s in this view, a handed-off thread without its ticket number polls faster.
+  const [fastWindow, setFastWindow] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFastWindow(false), FAST_POLL_FOR);
+    return () => window.clearTimeout(timer);
+  }, []);
   // One id per message being written, so a retried send after a lost answer lands once.
   const clientRef = useRef<string>(crypto.randomUUID());
   const endRef = useRef<HTMLDivElement>(null);
@@ -799,7 +990,8 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
     if (!id) return;
     supportApi.thread(id).then(accept, () => setLoadError(true));
   }, [id, accept]);
-  usePoll(refresh, POLL_MS, id !== null);
+  const creatingTicket = fastWindow && thread?.conversation.handedOff === true && !thread.conversation.ticketKey;
+  usePoll(refresh, creatingTicket ? FAST_POLL_MS : POLL_MS, id !== null);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [thread?.messages.length, sending, thread?.conversation.ticketStatus]);
 
@@ -809,7 +1001,8 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
 
   async function send(m: ComposerSend): Promise<boolean> {
     if (sending) return false;
-    const draftIds = m.attachNotes ? notes.map((n) => n.id) : [];
+    // One message takes at most 5 notes (one screenshot each); the rest stay for the next.
+    const draftIds = m.attachNotes ? notes.slice(0, NOTES_PER_MESSAGE).map((n) => n.id) : [];
     setSending(m.text);
     setError(null);
     try {
@@ -842,7 +1035,6 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
     setError(null);
     try {
       setThread((await run()).thread);
-      setPicking(false);
     } catch {
       setError(t("actionFailed"));
     } finally {
@@ -862,6 +1054,9 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
 
   const messages = thread?.messages ?? [];
   const hasKhagaAnswer = messages.some((m) => m.author === "khaga");
+  // A thread that carries page notes knows its topic: "Talk to a person" needs no picker.
+  const knownTopic = threadTopic(messages);
+  const handoffPage = () => pageView(pathname);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -915,21 +1110,27 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
                 )}
               </>
             )}
+            {creatingTicket && (
+              <li role="status" data-testid="khaga-ticket-creating" className="text-muted-foreground mx-auto self-center text-center text-[12px]">
+                {t("ticketCreating")}
+              </li>
+            )}
             {conversation && <li className="flex"><CsatCard conversation={conversation} onRate={rate} /></li>}
             <div ref={endRef} />
           </ol>
         )}
       </div>
 
-      {own && conversation && status === "bot" && hasKhagaAnswer && !sending && (
+      {own && conversation && status === "bot" && !sending && (hasKhagaAnswer || knownTopic) && (
         <div className="shrink-0 px-4 pb-2">
-          {picking ? (
-            <TopicPicker busy={busy} onCancel={() => setPicking(false)} onPick={(topic) => act(() => supportApi.handoff(conversation.id, topic))} />
-          ) : (
-            <button type="button" onClick={() => setPicking(true)} disabled={busy} data-testid="khaga-handoff"
+          {knownTopic ? (
+            <button type="button" onClick={() => act(() => supportApi.handoff(conversation.id, knownTopic, handoffPage()))} disabled={busy}
+              data-testid="khaga-handoff"
               className={cn("bg-card hover:bg-muted/60 flex w-full items-center justify-center gap-2 rounded-full py-2 text-[13px] font-semibold ring-1 ring-black/[0.08] disabled:opacity-50 dark:ring-white/15", FOCUS)}>
               <UserRound className="size-4" />{t("handoff")}
             </button>
+          ) : (
+            <TopicPicker busy={busy} onPick={(topic) => act(() => supportApi.handoff(conversation.id, topic, handoffPage()))} />
           )}
         </div>
       )}
@@ -941,8 +1142,8 @@ function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onSentNote
       {own ? (
         <SupportComposer
           placeholder={status === "bot" ? t("placeholderKhaga") : t("placeholderTeam")}
-          notes={notes.length}
-          defaultAttachNotes={notes.length > 0 && id === null}
+          notes={Math.min(notes.length, NOTES_PER_MESSAGE)}
+          defaultAttachNotes={false}
           sending={!!sending}
           onSend={send}
         />
@@ -1004,8 +1205,14 @@ function pickAt(x: number, y: number): Element | null {
 
 type Shot = { state: "capturing" } | { state: "ready"; shot: Screenshot; url: string } | { state: "none" };
 
-function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDone, role }: {
+/** What the annotate bar shows besides the layer's own state (annotate-pill.tsx). */
+interface PillProps {
+  count: number; pending: boolean; route: NotesRoute; state: NoteSendState["state"]; error: string | null; onSend: (extra: string) => void;
+}
+
+function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDone, role, pill }: {
   pathname: string;
+  pill: PillProps;
   role: string | null;
   notes: Note[];
   numberOf: (id: string) => number;
@@ -1050,7 +1257,8 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || zoom) return;
+      // defaultPrevented: the bar's send box closed on this Escape (annotate-pill.tsx).
+      if (e.key !== "Escape" || zoom || e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
       if (draft) cancel();
@@ -1099,7 +1307,7 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
     const width = Math.min(320, window.innerWidth - 24);
     const left = Math.min(Math.max(12, draft.box.left), window.innerWidth - width - 12);
     const below = draft.box.top + draft.box.height + 10;
-    const top = below + 470 < window.innerHeight ? below : Math.max(12, draft.box.top - 480);
+    const top = below + 400 < window.innerHeight ? below : Math.max(12, draft.box.top - 410);
     return { width, left, top };
   })();
   const element = draft ? describeElement(draft.el) : null;
@@ -1208,8 +1416,8 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
             rows={2}
             value={draft.note}
             maxLength={SUPPORT_LIMITS.annotationNote}
-            placeholder={t("notePlaceholder")}
-            aria-label={t("noteLabel")}
+            placeholder={t(`report.prompt.${draft.report.kind}`)}
+            aria-label={t(`report.prompt.${draft.report.kind}`)}
             onChange={(e) => setDraft({ ...draft, note: e.target.value })}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } }}
             className={cn("bg-muted placeholder:text-muted-foreground block w-full resize-none rounded-xl px-3 py-2 text-[13px] leading-snug", FOCUS)}
@@ -1229,21 +1437,8 @@ function AnnotateLayer({ pathname, notes, numberOf, full, onAdd, onRemove, onDon
       )}
       {zoom && shot.state === "ready" && <Lightbox src={shot.url} alt={t("viewScreenshot")} onClose={() => setZoom(false)} />}
 
-      {/* The annotate toolbar. */}
-      <div className="fixed top-3 left-1/2 z-[95] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-neutral-900/90 py-1.5 pr-1.5 pl-2 text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)] ring-1 ring-white/10 backdrop-blur">
-        <KhagaIcon character="support" className="size-6" />
-        <span className="min-w-0 truncate text-[13px] font-medium">
-          {full ? t("full") : draft ? t("writing") : t("pickHint")}
-        </span>
-        {notes.length > 0 && (
-          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums">{notes.length}</span>
-        )}
-        <button type="button" onClick={onDone}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-white px-3 text-[12px] font-semibold text-neutral-900 transition-colors outline-none hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-white/60">
-          <Check className="size-3.5" />
-          {t("done")}
-        </button>
-      </div>
+      {/* The annotate bar: movable, with Send once a note is saved. */}
+      <AnnotatePill {...pill} full={full} writing={draft !== null} onDone={onDone} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import es from '../../../messages/es.json'
 import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
 import { validateFlowForActivation } from './validate'
-import { FLOW_TEMPLATE_CATEGORIES, flowTemplateChannels, getFlowTemplate, INSTAGRAM_TEMPLATE_LINKS_TO_BIND, listFlowTemplates,
+import { commentLinkNodes, FLOW_TEMPLATE_CATEGORIES, flowTemplateChannels, getFlowTemplate, INSTAGRAM_TEMPLATE_LINKS_TO_BIND, listFlowTemplates,
   TEMPLATE_TAGS_TO_BIND, type FlowTemplate } from './templates'
 import { startsFromComment } from './types'
 
@@ -363,5 +363,52 @@ describe('Instagram starters (Stage 5, template parity)', () => {
     expect(getFlowTemplate('ig_ai_question')!.meta!.uses_ai).toBe(true)
     expect(getFlowTemplate('ig_ai_question')!.trigger_config).toMatchObject({ match_type: 'intent' })
     expect(getFlowTemplate('ig_ai_conversation')!.meta!.uses_ai).toBe(true)
+  })
+})
+
+describe('commentLinkNodes follow-up (guided setup)', () => {
+  const copy = {
+    opening: 'Thanks!', optInLabel: 'Send me the link', cardTitle: 'Your link', buttonLabel: 'Open', url: 'https://shop.example.com',
+    moreLinks: [{ label: 'Second', url: 'https://shop.example.com/2' }],
+    email: { prompt: 'Email?', error: 'Try again' }, follow: { prompt: 'Follow us', followedLabel: 'I followed' },
+  }
+  /** Every step a node can go to next (top-level `*next*` keys and button options). */
+  const nextOf = (config: Record<string, unknown>): string[] => [
+    ...Object.entries(config).filter(([k, v]) => /next/.test(k) && typeof v === 'string').map(([, v]) => v as string),
+    ...((config.options as { next_node_key?: string }[] | undefined) ?? []).map((o) => o.next_node_key).filter((k): k is string => !!k),
+  ]
+
+  it('is the old graph without a follow-up', () => {
+    const nodes = commentLinkNodes(copy)
+    expect(nodes.map((n) => n.node_key)).toEqual(['start', 'opening', 'ask_email', 'save_email', 'check_follow', 'ask_follow', 'link', 'end'])
+    expect(nodes.find((n) => n.node_key === 'link')!.config).not.toHaveProperty('track_clicks')
+  })
+
+  it('waits inside the 24-hour window, then reminds only when no tracked link was opened, with no dead end or loop', () => {
+    const nodes = commentLinkNodes({ ...copy, followUp: { text: 'Still keen?', hours: 23 } })
+    const byKey = new Map(nodes.map((n) => [n.node_key, n]))
+    expect(byKey.get('link')!.config).toMatchObject({ track_clicks: true, next_node_key: 'wait' })
+    const wait = byKey.get('wait')!
+    expect(wait.node_type).toBe('smart_delay')
+    expect(wait.config).toMatchObject({ mode: 'duration', unit: 'hours', amount: 23 })
+    expect(byKey.get('clicked')!.config).toMatchObject({ subject: 'link_click', subject_key: 'link', true_next: 'end', false_next: 'reminder' })
+    expect(byKey.get('reminder')).toMatchObject({ node_type: 'send_message', config: { text: 'Still keen?', next_node_key: 'end' } })
+
+    // Every path from the card reaches `end` without revisiting a step, and every target exists.
+    const paths: string[][] = []
+    const walk = (key: string, seen: string[]) => {
+      expect(seen).not.toContain(key)
+      const node = byKey.get(key)
+      expect(node, `missing step ${key}`).toBeDefined()
+      const next = nextOf(node!.config as unknown as Record<string, unknown>)
+      if (key === 'end') { paths.push([...seen, key]); return }
+      expect(next.length, `dead end at ${key}`).toBeGreaterThan(0)
+      for (const k of next) walk(k, [...seen, key])
+    }
+    walk('link', [])
+    expect(paths).toEqual([['link', 'wait', 'clicked', 'end'], ['link', 'wait', 'clicked', 'reminder', 'end']])
+    // The only message after the wait is the reminder.
+    expect(nodes.filter((n) => ['send_message', 'send_card', 'send_buttons'].includes(n.node_type) && paths[1].indexOf(n.node_key) > 1)
+      .map((n) => n.node_key)).toEqual(['reminder'])
   })
 })
