@@ -1,0 +1,28 @@
+# Bodhinox Connect: Module list
+
+Source: `main` at 3faaecc4 (9 Dec 2026), docs and code. The full feature list is in `module-feature-register.csv`.
+
+| # | Module | Build | Hide | Required |
+|---|---|---|---|---|
+| 1 | Home / Dashboard | 4 | 0 | 0 |
+| 2 | Sign-in, Users & Workspaces | 6 | 0 | 0 |
+| 3 | Team Inbox | 15 | 1 | 3 |
+| 4 | Contacts (CRM) | 7 | 0 | 0 |
+| 5 | Campaigns (Broadcasts & Templates) | 9 | 0 | 0 |
+| 6 | Automation | 9 | 1 | 1 |
+| 7 | Instagram Channel | 0 | 11 | 0 |
+| 8 | Khaga AI (AI agents) | 8 | 0 | 0 |
+| 9 | Sales (Pipelines & Appointments) | 5 | 1 | 0 |
+| 10 | Commerce & Online Store | 15 | 1 | 0 |
+| 11 | Ads (Click-to-WhatsApp & Meta Ads) | 1 | 2 | 0 |
+| 12 | Analytics & Reports | 3 | 0 | 0 |
+| 13 | Integrations & Developers | 5 | 0 | 1 |
+| 14 | Billing & Plans | 6 | 0 | 0 |
+| 15 | Settings, Notifications & Compliance | 6 | 0 | 1 |
+| 16 | Khaga Support (help for your customers) | 1 | 2 | 0 |
+| 17 | Platform Console (for Bodhinox staff only) | 4 | 0 | 0 |
+| | **Total (129 features)** | **104** | **19** | **6** |
+
+**Status:** Build = in the code and switched on by default. Hide = in the code but switched off (approval or testing). Required = not built.
+
+**Not yet checked on app.bodhinoxconnect.in.** Production switches are set in Railway; confirm them there.
