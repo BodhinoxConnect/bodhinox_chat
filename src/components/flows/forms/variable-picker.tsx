@@ -159,11 +159,11 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
         title={t("insert")}
         // Keep the text field's selection: the click must not move focus first.
         onMouseDown={(e) => e.preventDefault()}
-        className={triggerClassName ?? "inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"}
+        className={triggerClassName ?? "inline-flex h-6 items-center gap-1 rounded-lg border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"}
       >
         <Braces className="size-3" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="soft-fields w-72 rounded-2xl">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-2.5 size-3.5 text-muted-foreground" />
           <Input autoFocus aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-7 text-xs" />
@@ -172,7 +172,7 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
           {groups.length === 0 && <p className="px-1 py-3 text-center text-xs text-muted-foreground">{t("empty")}</p>}
           {groups.map((g) => (
             <div key={g.source} className="mb-1.5">
-              <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{t(GROUP_LABEL[g.source])}</p>
+              <p className="px-1 py-1 text-[11px] font-semibold text-muted-foreground">{t(GROUP_LABEL[g.source])}</p>
               {g.items.map((o) => (
                 <button key={`${o.source}:${o.key}`} type="button" onClick={() => pick(o)}
                   className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary">

@@ -69,10 +69,11 @@ import { creatorLabel, type CreatorLabel } from "@/lib/flows/creator-label";
 import { channelPath } from "@/lib/channels/routes";
 import { GuidedSetupSheet, type GuidedSetupRequest } from "@/components/instagram/guided-setup-sheet";
 import { effectiveTriggers } from "@/lib/flows/flow-triggers";
-import { triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isKnownTrigger } from "@/lib/automations/trigger-meta";
 import type { FlowTriggerConfig, FlowTriggerType } from "@/lib/flows/types";
 import { splitFlow } from "./split-flow";
+import { triggerTitleKey } from "./triggers/trigger-form";
+import { channelCopyNotice } from "@/lib/flows/copy-notice";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -202,6 +203,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   const tChannelName = useTranslations("Inbox.channel");
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
+  const tBuilder = useTranslations("Flows.builder");
   const tUi = useTranslations("UiKit");
   const headerActions = useHeaderActions();
   const tRules = useTranslations("Automations.builder.triggers");
@@ -500,13 +502,11 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   /** ManyChat's "Convert channels": a draft copy of a one-channel flow on the other channel. */
   const otherChannel = (item: AutomationItem): Channel | null =>
     item.channel === "whatsapp" ? "instagram" : item.channel === "instagram" ? "whatsapp" : null;
-  // A copy keeps the flow's trigger and drops extra triggers (the duplicate route), so only a flow
-  // with one trigger that the other channel also has can be copied there.
+  // The copy keeps every trigger the other channel offers and reports the rest (the duplicate
+  // route); steps that channel lacks keep the copy a draft. Any one-channel flow can be copied.
   const canConvert = (item: AutomationItem) => {
     const other = otherChannel(item);
-    if (item.kind !== "flow" || !item.flow || !canCreate || other === null || !enabledChannels.includes(other)) return false;
-    const triggers = effectiveTriggers(item.flow);
-    return triggers.length === 1 && triggerAvailableOn(triggers[0].trigger_type, other);
+    return item.kind === "flow" && !!item.flow && canCreate && other !== null && enabledChannels.includes(other);
   };
 
   async function handleConvert(item: AutomationItem) {
@@ -519,9 +519,18 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channel_scope: target }),
       });
-      const json = (await res.json().catch(() => ({}))) as { flow?: FlowRow; error?: string };
+      const json = (await res.json().catch(() => ({}))) as { flow?: FlowRow; error?: string; issues?: unknown; dropped_triggers?: unknown };
       if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateError"));
-      toast.success(tList("converted", { name: json.flow.name, channel: tChannelName(target) }));
+      const channel = tChannelName(target);
+      const title = tList("converted", { name: json.flow.name, channel });
+      // What the copy left behind: triggers the channel lacks, and steps to replace before it can go live.
+      const notice = channelCopyNotice(json.issues, json.dropped_triggers);
+      const notes = [
+        ...(notice.dropped.length > 0 ? [tList("convertedDropped", { channel, triggers: notice.dropped.map((type) => tBuilder(triggerTitleKey(type, target))).join(", ") })] : []),
+        ...(notice.blocking > 0 ? [tList("convertedBlocking", { count: notice.blocking })] : []),
+      ];
+      if (notes.length > 0) toast.warning(title, { description: notes.join(" "), duration: 12000 });
+      else toast.success(title);
       router.push(editorPath(json.flow.id, target));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("duplicateError"));

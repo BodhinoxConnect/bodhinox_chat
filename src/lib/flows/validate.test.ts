@@ -67,7 +67,7 @@ describe("validateFlowForActivation — flow-level", () => {
       issues.some(
         (i) =>
           i.field === "entry_node_id" &&
-          i.message.includes('"ghost"'),
+          i.message.includes("first step no longer exists"),
       ),
     ).toBe(true);
   });
@@ -78,7 +78,7 @@ describe("validateFlowForActivation — flow-level", () => {
       [],
     );
     expect(
-      issues.some((i) => i.message.includes("at least one node")),
+      issues.some((i) => i.message.includes("at least one step")),
     ).toBe(true);
   });
 
@@ -95,7 +95,7 @@ describe("validateFlowForActivation — flow-level", () => {
     expect(
       issues.some(
         (i) =>
-          i.message.includes("Duplicate node_key") &&
+          i.message.includes("Two steps share the id") &&
           i.node_key === "a",
       ),
     ).toBe(true);
@@ -301,7 +301,7 @@ describe("validateFlowForActivation — nodes", () => {
       issues.some(
         (i) =>
           i.field === "buttons.0.next_node_key" &&
-          i.message.includes("ghost"),
+          i.message.includes("no longer exists"),
       ),
     ).toBe(true);
   });
@@ -414,7 +414,7 @@ describe("validateFlowForActivation — nodes", () => {
         (i) =>
           i.node_key === "orphan" &&
           i.severity === "warning" &&
-          i.message.includes("unreachable"),
+          i.message.includes("Nothing leads to this step"),
       ),
     ).toBe(true);
   });
@@ -428,7 +428,7 @@ describe("validateFlowForActivation — nodes", () => {
       nodes,
     );
     expect(
-      issues.some((i) => i.message.includes("Unknown node type")),
+      issues.some((i) => i.message.includes("kind of step")),
     ).toBe(true);
   });
 });
@@ -496,7 +496,7 @@ describe("validateFlowForActivation — send_media", () => {
         (i) =>
           i.node_key === "m" &&
           i.field === "next_node_key" &&
-          i.message.includes("ghost"),
+          i.message.includes("no longer exists"),
       ),
     ).toBe(true);
   });

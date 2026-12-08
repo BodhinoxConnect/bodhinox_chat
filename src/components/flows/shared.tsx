@@ -142,6 +142,10 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_message',
   'send_media',
+  // ST1: the shop messages sit right after the basic ones, so Content shows them near the top.
+  'send_product',
+  'send_product_list',
+  'send_catalog',
   'collect_input',
   'ask_media',
   'ask_location',
@@ -151,9 +155,6 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_storefront_link',
   'book_appointment',
   'ai_reply',
-  'send_product',
-  'send_product_list',
-  'send_catalog',
   'condition',
   'set_tag',
   'set_attribute',
@@ -606,14 +607,43 @@ export function slugify(s: string, fallback: string): string {
 // ============================================================
 
 export function truncate(s: string, max = 80): string {
-  const clean = s.replace(/\s+/g, ' ').trim();
+  // Placeholders become [Guest name] before cutting, so a cut never lands inside one.
+  const clean = friendlyPlaceholders(s).replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
   return clean.slice(0, max - 1) + '…';
 }
 
+/** "guest_name" → "Guest name": a saved answer's key as people read it. */
+export function answerName(key: string): string {
+  const words = key.replace(/[_-]+/g, ' ').trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
+}
+
+const SUMMARY_PLACEHOLDER = /\{\{\s*(?:vars|contact|workspace|custom)\.([a-z0-9_]+)\s*(?:\|[^}]*)?\}\}/gi;
+
+/**
+ * A step's one-line summary, in plain words: placeholders read as [Guest name] and saved answers by
+ * name ("→ Guests", "Slot = Lunch"), never `{{vars.guest_name}}` or `vars.slot`.
+ */
 export function summarizeNode(
   node: BuilderNode,
-  t?: (key: string, values?: Record<string, string | number>) => string
+  t?: (key: string, values?: Record<string, string | number>) => string,
+  /** Tag id → name: a tag step names its tag instead of showing the id. */
+  tagNames?: ReadonlyMap<string, string>,
+): string | null {
+  const raw = rawSummary(node, t, tagNames);
+  return raw === null ? null : friendlyPlaceholders(raw);
+}
+
+/** "Thanks, {{vars.guest_name}}!" → "Thanks, [Guest name]!": message text as a card shows it. */
+export function friendlyPlaceholders(text: string): string {
+  return text.replace(SUMMARY_PLACEHOLDER, (_m, key: string) => `[${answerName(key)}]`);
+}
+
+function rawSummary(
+  node: BuilderNode,
+  t?: (key: string, values?: Record<string, string | number>) => string,
+  tagNames?: ReadonlyMap<string, string>,
 ): string | null {
   const cfg = node.config;
   switch (node.node_type) {
@@ -683,10 +713,10 @@ export function summarizeNode(
       const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
       if (prompt.length > 0) {
         return varKey
-          ? `${truncate(prompt, 50)} → vars.${varKey}`
+          ? `${truncate(prompt, 50)} → ${answerName(varKey)}`
           : truncate(prompt);
       }
-      return varKey ? `→ vars.${varKey}` : null;
+      return varKey ? `→ ${answerName(varKey)}` : null;
     }
     case 'send_product':
       return typeof cfg.product_retailer_id === 'string' && cfg.product_retailer_id
@@ -717,7 +747,7 @@ export function summarizeNode(
       const instructions = typeof cfg.instructions === 'string' ? cfg.instructions : '';
       const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
       const text = instructions ? truncate(instructions, 50) : (t ? t('aiReplyDefault') : 'Answers with the AI agent');
-      return varKey ? `${text} → vars.${varKey}` : text;
+      return varKey ? `${text} → ${answerName(varKey)}` : text;
     }
     case 'send_storefront_link':
       return cfg.purpose === 'status'
@@ -731,7 +761,7 @@ export function summarizeNode(
       const cta = typeof cfg.cta === 'string' ? cfg.cta : '';
       const varKey = typeof cfg.var_key === 'string' ? cfg.var_key : '';
       if (!cfg.form_id) return t ? t('formNone') : 'No form picked';
-      return varKey ? `${truncate(cta || '…', 40)} → vars.${varKey}` : truncate(cta || '…', 60);
+      return varKey ? `${truncate(cta || '…', 40)} → ${answerName(varKey)}` : truncate(cta || '…', 60);
     }
     case 'send_template': {
       const name = typeof cfg.template_name === 'string' ? cfg.template_name : '';
@@ -770,7 +800,7 @@ export function summarizeNode(
       const key = typeof cfg.key === 'string' ? cfg.key : '';
       const value = typeof cfg.value === 'string' ? cfg.value : '';
       if (!key) return null;
-      const target = cfg.target === 'var' ? `vars.${key}` : cfg.target === 'custom_field' ? (t ? t('customField') : 'custom field') : key;
+      const target = cfg.target === 'var' ? answerName(key) : cfg.target === 'custom_field' ? (t ? t('customField') : 'custom field') : answerName(key);
       return `${target} = ${truncate(value, 40) || '""'}`;
     }
     case 'condition': {
@@ -791,8 +821,8 @@ export function summarizeNode(
             : 'var';
       const subjectStr =
         subject === 'tag'
-          ? t ? t('hasTag', { tag: truncate(subjectKey, 24) }) : `has tag ${truncate(subjectKey, 24)}`
-          : `${subject}.${subjectKey}`;
+          ? t ? t('hasTag', { tag: truncate(tagNames?.get(subjectKey) ?? subjectKey, 24) }) : `has tag ${truncate(tagNames?.get(subjectKey) ?? subjectKey, 24)}`
+          : subject === 'var' ? answerName(subjectKey) : `${subject}.${subjectKey}`;
       const op =
         cfg.operator === 'equals'
           ? '=='
@@ -813,11 +843,13 @@ export function summarizeNode(
     case 'set_tag': {
       const mode = cfg.mode === 'remove' ? (t ? t('modeRemove') : 'Remove') : (t ? t('modeAdd') : 'Add');
       const tagId = typeof cfg.tag_id === 'string' ? cfg.tag_id : '';
-      // No tag name available without an async lookup here; show a
-      // short prefix of the UUID so users can disambiguate between
-      // multiple set_tag nodes at a glance.
+      // The tag's name when the caller knows it. On screen, until the names load (or for a tag
+      // since deleted), just "Add tag": never the raw id. Without translations, a short id prefix.
+      const known = tagNames?.get(tagId);
+      if (tagId && t && !known) return t('tagUnnamed', { mode });
+      const tagLabel = known ?? `${tagId.slice(0, 8)}…`;
       return tagId
-        ? t ? t('tagPicked', { mode, tag: tagId.slice(0, 8) }) : `${mode} tag ${tagId.slice(0, 8)}…`
+        ? t ? t('tagPicked', { mode, tag: tagLabel }) : `${mode} tag ${tagLabel}`
         : t ? t('tagNone', { mode }) : `${mode} tag (none picked)`;
     }
     case 'handoff': {
@@ -843,7 +875,8 @@ export function summarizeNode(
       const amount = typeof cfg.amount === 'number' ? cfg.amount : 0;
       const unit = typeof cfg.unit === 'string' ? cfg.unit : 'minutes';
       if (!amount) return typeof cfg.amount_field_id === 'string' && cfg.amount_field_id ? (t ? t('delayField') : 'Waits for a field value') : null;
-      return t ? t('delayFor', { amount, unit: t(`unit_${unit}`) }) : `Wait ${amount} ${unit}`;
+      // The unit follows the number ("1 hour", "2 hours"): the message picks the word by plural rules.
+      return t ? t('delayFor', { amount, unit }) : `Wait ${amount} ${amount === 1 ? unit.replace(/s$/, '') : unit}`;
     }
     case 'google_sheets': {
       const op = typeof cfg.op === 'string' ? cfg.op : 'insert_row';
