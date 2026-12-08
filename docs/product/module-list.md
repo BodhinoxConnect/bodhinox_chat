@@ -8,20 +8,20 @@ Source: `main` at 3faaecc4 (9 Dec 2026), docs and code. The full feature list is
 | 2 | Sign-in, Users & Workspaces | 6 | 0 | 0 |
 | 3 | Team Inbox | 15 | 1 | 3 |
 | 4 | Contacts (CRM) | 7 | 0 | 0 |
-| 5 | Campaigns (Broadcasts & Templates) | 9 | 0 | 0 |
-| 6 | Automation | 9 | 1 | 1 |
+| 5 | Campaigns (Broadcasts & Templates) | 9 | 0 | 3 |
+| 6 | Automation | 9 | 1 | 2 |
 | 7 | Instagram Channel | 0 | 11 | 10 |
-| 8 | Khaga AI (AI agents) | 8 | 0 | 0 |
+| 8 | Khaga AI (AI agents) | 8 | 0 | 1 |
 | 9 | Sales (Pipelines & Appointments) | 5 | 1 | 0 |
-| 10 | Commerce & Online Store | 15 | 1 | 0 |
+| 10 | Commerce & Online Store | 15 | 1 | 1 |
 | 11 | Ads (Click-to-WhatsApp & Meta Ads) | 1 | 2 | 0 |
 | 12 | Analytics & Reports | 3 | 0 | 0 |
-| 13 | Integrations & Developers | 5 | 0 | 4 |
+| 13 | Integrations & Developers | 5 | 0 | 6 |
 | 14 | Billing & Plans | 6 | 0 | 1 |
-| 15 | Settings, Notifications & Compliance | 6 | 0 | 1 |
+| 15 | Settings, Notifications & Compliance | 6 | 0 | 2 |
 | 16 | Khaga Support (help for your customers) | 1 | 2 | 0 |
 | 17 | Platform Console (for Bodhinox staff only) | 4 | 0 | 0 |
-| | **Total (143 features)** | **104** | **19** | **20** |
+| | **Total (152 features)** | **104** | **19** | **29** |
 
 **Status:** Build = in the code and switched on by default. Hide = in the code but switched off (approval or testing). Required = not built.
 
