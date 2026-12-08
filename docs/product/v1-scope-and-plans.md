@@ -50,7 +50,7 @@ This is what the code ships with today, from the plan migrations. Your productio
 
 1. ~~Prices~~ **Decided 9 Dec:** ₹0 / ₹1,499 / ₹3,499 / ₹8,999 a month plus GST.
 2. ~~Free plan~~ **Decided 9 Dec:** keep the Free plan, without broadcasting. New sign-ups still get the Growth trial first, then drop to Free.
-3. **Instagram and Ads:** what is the current Meta approval status? This decides whether they're in V1.
+3. ~~Instagram and Ads~~ **Status 9 Dec:** not yet approved by Meta. They stay hidden at launch and are planned for V1.1; if Meta approves before 20 Dec, switch them on for V1. The pricing page must not promise Instagram or Meta Ads until then.
 4. **Khaga Support:** V1 or V1.1.
 5. **Add-ons:** prices for an extra seat (competitors charge ₹750-1,500), 1,000 AI credits and an extra number.
 6. **Who tests** the paid journey and the live app (job 4 and 5).
