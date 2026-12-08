@@ -289,12 +289,14 @@ const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[
 /**
  * The add-step menu for a scope: steps every channel it runs on offers ('any'
  * gets the overlap). The Stage 5 steps (Actions, Randomizer, Smart delay,
- * Google Sheets) join Instagram flows' menus; WhatsApp builder menus stay as
- * they were (capabilities.ts still decides per channel what can run).
+ * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
+ * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
+ * legacy flow on both channels keeps the older menu.
  */
 export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
-  const types = scope === "instagram" ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
+  const single = (scope ?? "whatsapp") !== "any";
+  const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
   return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
 }
 

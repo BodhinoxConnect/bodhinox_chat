@@ -4742,6 +4742,7 @@
         "timezone": "Zona horaria",
         "max": "Espera como máximo 365 días.",
         "instagramWarning": "Instagram solo permite mensajes automáticos dentro de las 24 horas posteriores al último mensaje de la persona. Una espera más larga suele terminar con la ventana cerrada y entonces el mensaje no se envía.",
+        "whatsappWarning": "WhatsApp solo permite mensajes libres dentro de las 24 horas posteriores al último mensaje de la persona. Después de una espera más larga, envía primero una plantilla aprobada: cualquier otro mensaje se rechaza y la automatización se detiene.",
         "invalid": "Indica cuánto esperar o hasta qué fecha."
       },
       "googleSheets": {
