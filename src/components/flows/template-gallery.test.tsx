@@ -3,7 +3,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
-import { matchesGalleryFilter, TemplateGallery, type TemplateSummary } from './template-gallery';
+import { Zap } from 'lucide-react';
+import {
+  AutomationGallery, entryMatches, galleryEntries, matchesGalleryFilter, TemplateGallery, type QuickCard, type TemplateSummary,
+} from './template-gallery';
 
 const template = (over: Partial<TemplateSummary>): TemplateSummary => ({
   slug: 's', name: 'Giveaway draw', description: 'Comment to enter', icon: 'Gift', category: 'instagram_growth',
@@ -63,5 +66,46 @@ describe('TemplateGallery layout per channel', () => {
     const html = render([plain, template({ slug: 'ig', channels: ['instagram'] })]);
     expect(html).toContain('data-template="ig"');
     expect(html).toContain('byGoal');
+  });
+});
+
+describe('the New automation gallery', () => {
+  const quick: QuickCard = {
+    id: 'welcome_message', name: 'Welcome message', description: 'Greet new people', icon: Zap,
+    trigger: 'first_inbound_message', goals: ['engage_audience'], onUse: () => {},
+  };
+  const plain = template({ slug: 'welcome_menu', name: 'Welcome menu', category: 'general', trigger_type: 'keyword', meta: undefined });
+  const starter = template({ slug: 'giveaway', meta: { ...template({}).meta!, kind: 'quick', recommended: true } });
+  const all = { goal: 'all', trigger: 'all', query: '' };
+
+  it('labels each card Quick or Flow and puts recommended starters first, quick cards before older templates', () => {
+    const entries = galleryEntries([plain, starter], [quick]);
+    expect(entries.map((e) => [e.key, e.kind])).toEqual([
+      ['template:giveaway', 'quick'], ['quick:welcome_message', 'quick'], ['template:welcome_menu', 'flow'],
+    ]);
+  });
+
+  it('filters by goal, use case, trigger and search', () => {
+    const [giveaway, welcome, menu] = galleryEntries([plain, starter], [quick]);
+    expect(entryMatches(giveaway, { ...all, goal: 'goal:grow_followers' })).toBe(true);
+    expect(entryMatches(welcome, { ...all, goal: 'goal:grow_followers' })).toBe(false);
+    expect(entryMatches(menu, { ...all, goal: 'category:general' })).toBe(true);
+    expect(entryMatches(welcome, { ...all, goal: 'category:general' })).toBe(false);
+    expect(entryMatches(welcome, { ...all, trigger: 'first_inbound_message' })).toBe(true);
+    expect(entryMatches(menu, { ...all, trigger: 'first_inbound_message' })).toBe(false);
+    expect(entryMatches(menu, { ...all, query: ' WELCOME ' })).toBe(true);
+  });
+
+  it('shows the scratch card first, then a Use this button on every card', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ key }) => key}>
+        <AutomationGallery templates={[plain]} quick={[quick]} creating={false} onUse={() => {}} leading={<span>SCRATCH</span>} />
+      </NextIntlClientProvider>,
+    );
+    expect(html.indexOf('SCRATCH')).toBeLessThan(html.indexOf('data-gallery-card'));
+    expect(html).toContain('useThis: Welcome message');
+    expect(html).toContain('useThis: Welcome menu');
+    expect(html).toContain('data-kind="quick"');
+    expect(html).toContain('data-kind="flow"');
   });
 });

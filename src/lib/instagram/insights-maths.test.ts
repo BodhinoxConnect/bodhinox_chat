@@ -28,7 +28,9 @@ describe('next moves', () => {
     const moves = nextMovesFrom({ conversationStarters: true, menu: false, defaultReply: true, refLink: false, aiComments: false, leadCapture: true });
     expect(moves.map((m) => m.key)).toEqual([...NEXT_MOVES]);
     expect(moves.filter((m) => m.done).map((m) => m.key)).toEqual(['conversationStarters', 'defaultReply', 'leadCapture']);
-    expect(moves.every((m) => m.href.startsWith('/instagram/'))).toBe(true);
+    // Each opens an Instagram page, except collecting emails: its guided setup over My Automations.
+    expect(moves.filter((m) => m.key !== 'leadCapture').every((m) => m.href.startsWith('/instagram/'))).toBe(true);
+    expect(moves.find((m) => m.key === 'leadCapture')!.href).toBe('/automation?wizard=story_leads');
   });
 });
 

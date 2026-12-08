@@ -1,4 +1,6 @@
 'use client';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { PanelIcon } from '@/components/inbox/panel-icon';
 import { authFetch } from '@/lib/auth/client';
 import {
   editConditionConfig,
@@ -20,7 +22,11 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Search,
   Plus,
   Trash2,
   GripVertical,
@@ -42,6 +48,29 @@ import {
   MousePointerClick,
   List,
   Bell,
+  MessageSquarePlus,
+  TextSearch,
+  Megaphone,
+  UserPlus,
+  TagX,
+  PenLine,
+  TrendingUp,
+  ClipboardList,
+  Clock,
+  CalendarPlus,
+  CalendarX,
+  CalendarClock,
+  CalendarCheck,
+  CalendarX2,
+  ShoppingBag,
+  CreditCard,
+  Truck,
+  PackageCheck,
+  Undo2,
+  Wallet,
+  ShoppingCart,
+  Check,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -60,10 +89,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { OptionSelect } from '@/components/ui/option-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type {
@@ -99,7 +131,9 @@ import { useIsolateOverlay } from '@/hooks/use-isolate-overlay';
 import type { ScheduledAudience } from '@/lib/automations/scheduled-contract';
 import { automationStepsFor, automationTriggersFor } from '@/lib/channels/capabilities';
 import { channelPath } from '@/lib/channels/routes';
-import { RulePhonePreview } from './rule-phone-preview';
+import { RulePhonePreview, type RuleInsights } from './rule-phone-preview';
+import { TriggerSentence, triggerSentence } from '@/components/automation/trigger-sentence';
+import { InfoHint } from '@/components/ui/info-hint';
 import { EventTriggerFilters } from './event-trigger-filters';
 import { isEventTriggerType } from '@/lib/events/types';
 
@@ -253,6 +287,110 @@ const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: 'deal_stage_changed' },
   { value: 'cart_abandoned' },
 ];
+
+/** Each trigger's icon in the trigger picker. */
+const TRIGGER_ICON: Record<AutomationTriggerType, LucideIcon> = {
+  new_message_received: MessageSquare,
+  first_inbound_message: MessageSquarePlus,
+  keyword_match: TextSearch,
+  interactive_reply: MousePointerClick,
+  ad_click: Megaphone,
+  new_contact_created: UserPlus,
+  conversation_assigned: UserCheck,
+  tag_added: Tag,
+  tag_removed: TagX,
+  field_changed: PenLine,
+  deal_stage_changed: TrendingUp,
+  form_submitted: ClipboardList,
+  time_based: Clock,
+  appointment_booked: CalendarPlus,
+  appointment_cancelled: CalendarX,
+  appointment_rescheduled: CalendarClock,
+  appointment_completed: CalendarCheck,
+  appointment_no_show: CalendarX2,
+  order_created: ShoppingBag,
+  order_paid: CreditCard,
+  order_shipped: Truck,
+  order_delivered: PackageCheck,
+  order_returned: Undo2,
+  payment_received: Wallet,
+  cart_abandoned: ShoppingCart,
+};
+
+/** The trigger picker's groups, in order, each with its tint; a trigger in none of them goes under the last. */
+const TRIGGER_GROUPS: { key: 'messages' | 'contacts' | 'schedule' | 'orders'; tone: string; triggers: AutomationTriggerType[] }[] = [
+  { key: 'messages', tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400', triggers: ['new_message_received', 'first_inbound_message', 'keyword_match', 'interactive_reply', 'ad_click'] },
+  { key: 'contacts', tone: 'bg-amber-500/14 text-amber-600 dark:text-amber-400', triggers: ['new_contact_created', 'conversation_assigned', 'tag_added', 'tag_removed', 'field_changed', 'deal_stage_changed', 'form_submitted'] },
+  { key: 'schedule', tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400', triggers: ['time_based', 'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show'] },
+  { key: 'orders', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', triggers: ['order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'cart_abandoned'] },
+];
+
+/**
+ * What starts the rule: a field showing the chosen trigger, opening every trigger the channel offers
+ * at once, grouped over two columns (one on a phone), the chosen one ticked.
+ */
+function TriggerPicker({
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  value: AutomationTriggerType;
+  options: AutomationTriggerType[];
+  label: (value: AutomationTriggerType) => string;
+  onChange: (value: AutomationTriggerType) => void;
+}) {
+  const t = useTranslations('Automations.builder');
+  const placed = new Set(TRIGGER_GROUPS.flatMap((g) => g.triggers));
+  const last = TRIGGER_GROUPS[TRIGGER_GROUPS.length - 1].key;
+  const groups = TRIGGER_GROUPS.map((g) => ({
+    ...g,
+    triggers: [...g.triggers.filter((v) => options.includes(v)), ...(g.key === last ? options.filter((v) => !placed.has(v)) : [])],
+  })).filter((g) => g.triggers.length > 0);
+  const toneOf = (v: AutomationTriggerType) => groups.find((g) => g.triggers.includes(v))?.tone ?? TRIGGER_GROUPS[0].tone;
+  const Current = TRIGGER_ICON[value] ?? Zap;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${t('triggerType')}: ${label(value)}`}
+        className="border-input hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-ring/50 data-[popup-open]:border-ring dark:bg-input/30 dark:hover:bg-input/50 flex h-10 w-full items-center gap-2.5 rounded-lg border bg-transparent pr-2 pl-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-3 pointer-coarse:h-11"
+      >
+        <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-md', toneOf(value))}>
+          <Current className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{label(value)}</span>
+        <ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover slim-scroll w-[min(34rem,calc(100vw-2rem))] p-2">
+        <div className="grid gap-x-2 gap-y-1 sm:grid-cols-2">
+          {groups.map((g) => (
+            <DropdownMenuGroup key={g.key} className="flex flex-col">
+              <DropdownMenuLabel>{t(`triggerGroups.${g.key}`)}</DropdownMenuLabel>
+              {g.triggers.map((v) => {
+                const Icon = TRIGGER_ICON[v] ?? Zap;
+                const chosen = v === value;
+                return (
+                  <DropdownMenuItem
+                    key={v}
+                    onClick={() => { if (!chosen) onChange(v); }}
+                    aria-current={chosen || undefined}
+                    className={cn('gap-3 py-1.5', chosen && 'bg-accent/60 font-medium')}
+                  >
+                    <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', g.tone)}>
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">{label(v)}</span>
+                    {chosen && <Check aria-hidden className="text-primary size-4 shrink-0" />}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 /** The steps a channel's builder offers, in menu order. */
 export function addableStepsFor(channel: Channel): AutomationStepType[] {
@@ -904,10 +1042,13 @@ function SendTemplateFields({
 export function AutomationBuilder({
   initial,
   channel = 'whatsapp',
+  insights,
 }: {
   initial: BuilderInitial;
   /** The section the automation belongs to; it never changes after create. */
   channel?: Channel;
+  /** A saved rule's run count and last run, for the Insights tab beside the preview. */
+  insights?: RuleInsights;
 }) {
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -916,7 +1057,7 @@ export function AutomationBuilder({
   useIsolateOverlay(overlayRef);
   const tSection = useTranslations('Automations.channelSection');
   const tChannels = useTranslations('Channels.names');
-  const tBasic = useTranslations('Flows.builder.basic');
+  const tQuick = useTranslations('Automations.builder.quick');
   const isEditing = !!initial.id;
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const [state, setState] = useState<BuilderInitial>(() =>
@@ -1032,8 +1173,8 @@ export function AutomationBuilder({
       <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
         <button
           type="button"
-          // Back to the one Automation list, on its Rules tab.
-          onClick={() => router.push(`/automation?kind=rule&channel=${channel}`)}
+          // Back to Automation › Rules.
+          onClick={() => router.push(`/automation/rules?channel=${channel}`)}
           className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150"
           aria-label={t('backToAutomations')}
         >
@@ -1043,8 +1184,9 @@ export function AutomationBuilder({
         <span
           data-automation-channel={channel}
           title={tSection('locked')}
-          className="bg-muted text-muted-foreground hidden flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline"
+          className="bg-muted text-muted-foreground hidden flex-shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-1 text-xs font-medium sm:inline-flex"
         >
+          <ChannelGlyph channel={channel} />
           {tSection('runsOn', { channel: tChannels(channel) })}
         </span>
         <input
@@ -1070,23 +1212,21 @@ export function AutomationBuilder({
         </Button>
       </header>
 
-      {/* Canvas, with the rule in a phone beside it on wide screens (as the flow editor). */}
+      {/* AU12, the quick editor: the rule reads as one sentence on the left ("When … then they get …"),
+          and its preview (and, once saved, its insights) sits beside it on wide screens. */}
       <div className="flex min-h-0 flex-1">
-      <div data-support-area="automation.rule-builder.canvas" className="relative min-w-0 flex-1 overflow-y-auto">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]" />
-        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10">
-          {channel === 'instagram' && (
-            <p className="border-border bg-card text-muted-foreground mb-4 w-full max-w-[320px] rounded-xl border px-3 py-2 text-center text-xs sm:w-80">
-              {tSection('instagramWindowHint')}
-            </p>
-          )}
+      <div data-support-area="automation.rule-builder.canvas" className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
+        {/* ManyChat's rule editor: "When this happens" and "Perform these actions" side by side on wide screens. */}
+        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10 xl:max-w-5xl xl:flex-row xl:items-start xl:justify-center xl:gap-8">
           <BuilderChannelContext.Provider value={channel}>
           <ResourcesProvider>
-            <p className="text-muted-foreground mb-2 w-full max-w-[320px] text-[11px] font-semibold tracking-wider uppercase sm:w-80">{tBasic('whenCaption')}</p>
+            <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="when">
+            <h2 className="text-foreground mb-2 hidden w-80 text-[13px] font-semibold xl:block">{tQuick('whenColumn')}</h2>
             <TriggerCard
               type={state.trigger_type}
               config={state.trigger_config}
               savedKeywordRule={isEditing && initial.trigger_type === 'keyword_match'}
+              defaultOpen={!isEditing}
               onTypeChange={(tVal) => {
                 patchTop('trigger_type', tVal);
                 // A new schedule runs in the workspace time zone (saved, so a later zone change never moves it).
@@ -1096,8 +1236,13 @@ export function AutomationBuilder({
               onConfigChange={(c) => patchTop('trigger_config', c)}
               t={t}
             />
-            <p className="text-muted-foreground mt-4 w-full max-w-[320px] text-[11px] font-semibold tracking-wider uppercase sm:w-80">
-              {tBasic('thenCaption', { count: state.steps.length })}
+            </section>
+            <ArrowRight className="text-muted-foreground mt-12 hidden size-5 shrink-0 xl:block" aria-hidden />
+            <section className="flex w-full flex-col items-center xl:w-auto" data-rule-column="perform">
+            <h2 className="text-foreground mb-2 hidden w-80 text-[13px] font-semibold xl:block">{tQuick('performColumn')}</h2>
+            <p className="text-muted-foreground mt-4 flex w-full max-w-[320px] items-center gap-0.5 text-sm font-medium sm:w-80 xl:mt-0">
+              {tQuick('then', { count: state.steps.length })}
+              {channel === 'instagram' && <InfoHint text={tSection('instagramWindowHint')} />}
             </p>
             <StepList
               steps={state.steps}
@@ -1110,11 +1255,12 @@ export function AutomationBuilder({
               deleteStepAt={deleteStepAt}
               moveStepAt={moveStepAt}
             />
+            </section>
           </ResourcesProvider>
           </BuilderChannelContext.Provider>
         </div>
       </div>
-      <RulePhonePreview steps={state.steps} channel={channel} />
+      <RulePhonePreview steps={state.steps} channel={channel} insights={insights} />
       </div>
     </div>
   );
@@ -1128,6 +1274,7 @@ function TriggerCard({
   type,
   config,
   savedKeywordRule = false,
+  defaultOpen = false,
   onTypeChange,
   onConfigChange,
   t,
@@ -1136,12 +1283,18 @@ function TriggerCard({
   config: Record<string, unknown>;
   /** The rule was saved as a keyword rule: a missing match keeps the old "contains". */
   savedKeywordRule?: boolean;
+  /** A new rule opens its trigger so the sentence can be finished at once. */
+  defaultOpen?: boolean;
   onTypeChange: (t: AutomationTriggerType) => void;
   onConfigChange: (c: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const channel = useContext(BuilderChannelContext);
+  const tQuick = useTranslations('Automations.builder.quick');
+  // AD3: the ad trigger names the ad it listens for (click-to-WhatsApp, or click-to-Instagram).
+  const triggerLabel = (value: AutomationTriggerType) =>
+    value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
@@ -1152,22 +1305,20 @@ function TriggerCard({
     // Card width: full on mobile, fixed 320px on sm+. The canvas wrapper
     // (max-w-2xl + px-4) keeps this tidy on tablet/desktop.
     <div className="z-10 w-full max-w-[320px] sm:w-80">
-      <div className="border-border bg-card rounded-xl border border-l-4 border-l-primary">
+      <div className="border-border bg-card rounded-2xl border shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
           className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
-          <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-[10px]">
-            <Zap className="h-4 w-4" />
-          </div>
+          <PanelIcon icon={Zap} tone="green" className="size-8 rounded-[10px] [&_svg]:size-4" />
           <div className="min-w-0 flex-1">
-            <div className="text-primary text-xs font-medium">
-              {t('trigger')}
+            {/* The rule's first words: "When" and what starts it, with its keywords as chips. */}
+            <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              {tQuick('when')}
             </div>
-            <div className="text-foreground truncate text-sm font-medium">
-              {t(`triggers.${type}.label`)}
-            </div>
+            <TriggerSentence sentence={triggerSentence(type, config)} className="text-foreground text-sm font-medium" />
           </div>
           <ChevronDown
             className={cn(
@@ -1179,22 +1330,17 @@ function TriggerCard({
         {open && (
           <div className="border-border space-y-3 border-t px-4 py-3">
             <div>
-              <label className="text-muted-foreground mb-1 block text-xs font-medium">
+              <div aria-hidden className="text-muted-foreground mb-1 block text-xs font-medium">
                 {t('triggerType')}
-              </label>
-              <OptionSelect
+              </div>
+              <TriggerPicker
                 value={type}
-                aria-label={t('triggerType')}
-                onValueChange={(next) =>
-                  onTypeChange(next as AutomationTriggerType)
-                }
-                options={triggerOptionsFor(channel, type, instagramScheduled).map((value) => ({
-                  value,
-                  label: t(`triggers.${value}.label`),
-                }))}
+                options={triggerOptionsFor(channel, type, instagramScheduled)}
+                label={triggerLabel}
+                onChange={onTypeChange}
               />
               <p className="text-muted-foreground mt-1 text-[11px]">
-                {t(`triggers.${type}.hint`)}
+                {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}
               </p>
             </div>
             {type === 'keyword_match' && (
@@ -1758,10 +1904,7 @@ function StepRenderer({
     <>
       <div className={cn('z-10 flex min-w-0 flex-col', width)}>
         <div
-          className={cn(
-            'border-border bg-card rounded-xl border border-l-4',
-            meta.border
-          )}
+          className="border-border bg-card rounded-2xl border shadow-sm"
         >
           <button
             type="button"
@@ -1772,9 +1915,9 @@ function StepRenderer({
               className="text-muted-foreground h-4 w-4 flex-shrink-0"
               aria-hidden
             />
-            <div className="bg-muted text-muted-foreground flex h-8 w-8 items-center justify-center rounded-[10px]">
-              <Icon className="h-4 w-4" />
-            </div>
+            {/* Each kind keeps its colour (the old left bar's): actions blue, a condition amber, a wait grey. */}
+            <PanelIcon icon={Icon} tone={meta.border.includes('amber') ? 'amber' : meta.border === 'border-l-border' ? 'slate' : 'blue'}
+              className="size-8 rounded-[10px] [&_svg]:size-4" />
             <div className="min-w-0 flex-1">
               <div className="text-muted-foreground text-xs font-medium">
                 {isCondition
@@ -1911,34 +2054,144 @@ function BranchColumn({
   );
 }
 
+type StepGroupKey = 'message' | 'contact' | 'conversation' | 'leads' | 'logic';
+
+/** The add-step menu's groups, in order, each with its hue (as the flow editor's + menu); a step in none of them goes under Logic. */
+const STEP_GROUPS: { key: StepGroupKey; hue: { l: number; c: number; h: number }; steps: AutomationStepType[] }[] = [
+  { key: 'message', hue: { l: 0.62, c: 0.17, h: 352 }, steps: ['send_message', 'send_buttons', 'send_list', 'send_template'] },
+  { key: 'contact', hue: { l: 0.72, c: 0.15, h: 70 }, steps: ['add_tag', 'remove_tag', 'update_contact_field'] },
+  { key: 'conversation', hue: { l: 0.62, c: 0.14, h: 240 }, steps: ['assign_conversation', 'close_conversation', 'notify_team'] },
+  { key: 'leads', hue: { l: 0.62, c: 0.13, h: 162 }, steps: ['create_deal', 'move_deal_stage'] },
+  { key: 'logic', hue: { l: 0.6, c: 0.17, h: 295 }, steps: ['wait', 'condition', 'start_flow', 'send_webhook'] },
+];
+
+/** A group's solid and soft colours, readable in both themes. */
+const stepGroupColors = ({ l, c, h }: { l: number; c: number; h: number }) => ({
+  solid: `oklch(${l} ${c} ${h})`,
+  soft: `oklch(${l} ${c} ${h} / 0.16)`,
+});
+
+/**
+ * The + between steps opens the same picker as the flow editor's + menu: a search field, a big
+ * "Send a message" tile that opens every message kind, then each other group as two columns of
+ * tiles under a coloured heading. Searching lists every group with a match.
+ */
 function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
   const t = useTranslations('Automations.builder');
   const channel = useContext(BuilderChannelContext);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<'home' | 'message'>('home');
+  const addable = addableStepsFor(channel);
+  const grouped = new Set(STEP_GROUPS.flatMap((g) => g.steps));
+  const q = query.trim().toLocaleLowerCase();
+  const label = (tp: AutomationStepType) => t(`steps.${STEP_META[tp].label}`);
+  // Every step the channel offers, by group (empty groups dropped); anything unplaced joins Logic.
+  const groups = STEP_GROUPS.map((g) => ({
+    ...g,
+    colors: stepGroupColors(g.hue),
+    steps: [...g.steps.filter((s) => addable.includes(s)), ...(g.key === 'logic' ? addable.filter((s) => !grouped.has(s)) : [])]
+      .filter((s) => !q || label(s).toLocaleLowerCase().includes(q) || t(`stepGroups.${g.key}`).toLocaleLowerCase().includes(q)),
+  })).filter((g) => g.steps.length > 0);
+  const message = groups.find((g) => g.key === 'message');
+  // One message kind needs no folder of its own: it sits with the other groups.
+  const folder = message && message.steps.length > 1 ? message : null;
+
+  const pick = (tp: AutomationStepType) => {
+    setOpen(false);
+    onPick(tp);
+  };
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    // Each time it opens it starts fresh: no search, the home tiles.
+    if (next) { setQuery(''); setView('home'); }
+  };
+
+  const tile = 'flex min-h-[52px] w-full items-center gap-2.5 rounded-xl bg-muted/50 px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary';
+  const chip = (colors: { solid: string; soft: string }, Icon: React.ElementType, big = false) => (
+    <span aria-hidden className="flex shrink-0 items-center justify-center rounded-lg"
+      style={{ width: big ? 34 : 28, height: big ? 34 : 28, background: colors.soft, color: colors.solid }}>
+      <Icon size={big ? 17 : 15} />
+    </span>
+  );
+  const stepTile = (tp: AutomationStepType, colors: { solid: string; soft: string }) => (
+    <button key={tp} type="button" data-step-type={tp} onClick={() => pick(tp)} className={tile}>
+      {chip(colors, STEP_META[tp].icon)}
+      <span className="line-clamp-2 min-w-0 leading-snug">{label(tp)}</span>
+    </button>
+  );
+  const section = (g: (typeof groups)[number]) => (
+    <section key={g.key} data-group={g.key}>
+      <h3 className="text-muted-foreground flex items-center gap-1.5 px-1 pt-3 pb-1.5 text-xs font-semibold">
+        <span className="size-2 rounded-full" style={{ background: g.colors.solid }} aria-hidden />
+        {t(`stepGroups.${g.key}`)}
+      </h3>
+      <div className="grid grid-cols-2 gap-2">{g.steps.map((tp) => stepTile(tp, g.colors))}</div>
+    </section>
+  );
+
+  let body: React.ReactNode;
+  if (!groups.length) {
+    body = <p className="text-muted-foreground px-2 py-6 text-center text-xs">{t('stepNoResults')}</p>;
+  } else if (q) {
+    body = groups.map(section);
+  } else if (view === 'message' && folder) {
+    body = (
+      <section data-group="message">
+        <button type="button" onClick={() => setView('home')} data-step-back
+          className="text-foreground hover:text-primary mt-1 flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary">
+          <ChevronLeft className="size-4" aria-hidden />
+          {t('messageTile')}
+        </button>
+        <div className="grid grid-cols-2 gap-2">{folder.steps.map((tp) => stepTile(tp, folder.colors))}</div>
+      </section>
+    );
+  } else {
+    body = (
+      <>
+        {folder && (
+          <div className="pt-2">
+            <button type="button" onClick={() => setView('message')} data-step-tile="message" className={cn(tile, 'min-h-[60px]')}>
+              {chip(folder.colors, MessageSquare, true)}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{t('messageTile')}</span>
+                <span className="text-muted-foreground truncate text-[11px] font-normal">
+                  {folder.steps.map(label).join(' · ')}
+                </span>
+              </span>
+              <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            </button>
+          </div>
+        )}
+        {groups.filter((g) => g !== folder).map(section)}
+      </>
+    );
+  }
+
   return (
     <div className="relative flex flex-col items-center">
       <div className="bg-border h-4 w-[2px]" aria-hidden />
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger
           className="border-border bg-background text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary data-[popup-open]:border-primary data-[popup-open]:bg-primary/20 data-[popup-open]:text-primary flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed transition-colors"
           aria-label={t('addStep')}
+          title={t('addStep')}
         >
           <Plus className="h-4 w-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          className="border-border bg-popover max-h-80 min-w-56 overflow-y-auto"
-        >
-          {addableStepsFor(channel).map((tp) => {
-            const Icon = STEP_META[tp].icon;
-            return (
-              <DropdownMenuItem key={tp} onClick={() => onPick(tp)}>
-                <Icon className="h-4 w-4" />
-                {t(`steps.${STEP_META[tp].label}`)}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </PopoverTrigger>
+        <PopoverContent align="center" className="flex max-h-[min(75vh,36rem)] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0">
+          <div className="border-border border-b p-2">
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-3.5" aria-hidden />
+              <Input autoFocus aria-label={t('stepSearch')} placeholder={t('stepSearch')} value={query}
+                onChange={(e) => setQuery(e.target.value)} className="bg-muted! h-9 rounded-xl border-transparent pl-8 text-[13px] shadow-none" />
+            </div>
+          </div>
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3" data-testid="rule-add-step-list" data-view={q ? 'search' : view}>
+            {body}
+          </div>
+        </PopoverContent>
+      </Popover>
       <div className="bg-border h-4 w-[2px]" aria-hidden />
     </div>
   );

@@ -33,6 +33,7 @@ import { authFetch } from '@/lib/auth/client';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
+import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import { AdPreview } from './ad-preview';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
@@ -517,19 +518,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                   options={templates.map((x) => ({ value: x.id, label: x.name }))} />
               </div>
             )}
-            <div role="radiogroup" aria-label={t('goal')} className="grid gap-3 sm:grid-cols-2">
-              {KINDS.map(({ kind: k, icon: Icon }) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  className={cn('flex items-start gap-3 rounded-xl border p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                    kind === k ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/60')}>
-                  <Icon className="mt-0.5 size-5 shrink-0 text-primary" />
-                  <span>
-                    <span className="block text-sm font-semibold text-foreground">{t(`kinds.${k}.title`)}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{t(`kinds.${k}.body`)}</span>
-                  </span>
-                </button>
+            <ChoiceList label={t('goal')}>
+              {KINDS.map(({ kind: k, icon }) => (
+                <ChoiceRow key={k} name="ad-goal" value={k} checked={kind === k} onChoose={() => setKind(k)} icon={icon}
+                  label={t(`kinds.${k}.title`)} help={t(`kinds.${k}.body`)} />
               ))}
-            </div>
+            </ChoiceList>
             {accounts.length > 1 && (
               <div className="space-y-1">
                 <Label htmlFor="create-ad-account">{t('adAccount')}</Label>
