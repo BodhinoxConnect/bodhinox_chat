@@ -77,6 +77,7 @@ function db() {
 }
 
 import { GET, POST } from './route';
+import { getFlowTemplate } from '@/lib/flows/templates';
 
 const list = (query = '') => GET(new Request(`http://localhost/api/flows${query}`));
 const create = (body: unknown) => POST(new Request('http://localhost/api/flows', { method: 'POST', body: JSON.stringify(body) }));
@@ -160,6 +161,54 @@ describe('POST /api/flows', () => {
     const refused = await create({ template_slug: 'store_locator', channel_scope: 'instagram' });
     expect(refused.status).toBe(400);
     expect((await refused.json()).error).toContain('Instagram');
+    expect(h.writes).toEqual([]);
+  });
+
+  // P3 row 4: a template's trigger can be replaced at create time.
+  it("replaces a template's trigger with one its channel offers", async () => {
+    const res = await create({ template_slug: 'welcome_menu', channel_scope: 'whatsapp', trigger_type: 'default_reply',
+      trigger_config: { frequency: 'every_time' } });
+    expect(res.status).toBe(201);
+    expect(inserted()[0]).toMatchObject({ account_id: 'account-a', user_id: 'author', status: 'draft', channel_scope: 'whatsapp',
+      trigger_type: 'default_reply', trigger_config: { frequency: 'every_time' } });
+    // The template's steps are still copied.
+    expect(h.nodes.length).toBe(getFlowTemplate('welcome_menu')!.nodes.length);
+  });
+
+  it("starts a new trigger type from an empty config, and keeps the template's trigger when only its config changes", async () => {
+    await create({ template_slug: 'welcome_menu', trigger_type: 'manual' });
+    await create({ template_slug: 'welcome_menu', trigger_config: { keywords: ['opening hours'], match_type: 'exact' } });
+    await create({ template_slug: 'welcome_menu', trigger_type: 'keyword' });
+    const [manual, config, same] = inserted();
+    expect(manual).toMatchObject({ trigger_type: 'manual', trigger_config: {} });
+    expect(config).toMatchObject({ trigger_type: 'keyword', trigger_config: { keywords: ['opening hours'], match_type: 'exact' } });
+    expect(same).toMatchObject({ trigger_type: 'keyword', trigger_config: getFlowTemplate('welcome_menu')!.trigger_config });
+  });
+
+  it('refuses a trigger the channel lacks, an unknown trigger, or a malformed config, without writing', async () => {
+    const lacking = await create({ template_slug: 'welcome_menu', channel_scope: 'whatsapp', trigger_type: 'ig_comment' });
+    expect(lacking.status).toBe(400);
+    expect((await lacking.json()).error).toContain('WhatsApp');
+    expect((await create({ template_slug: 'welcome_menu', channel_scope: 'instagram', trigger_type: 'order_received' })).status).toBe(400);
+    expect((await create({ template_slug: 'welcome_menu', trigger_type: 'drop_table' })).status).toBe(400);
+    expect((await create({ template_slug: 'welcome_menu', trigger_type: 7 })).status).toBe(400);
+    for (const trigger_config of [null, [], 'x', { blob: 'x'.repeat(17 * 1024) }]) {
+      expect((await create({ template_slug: 'welcome_menu', trigger_type: 'default_reply', trigger_config })).status).toBe(400);
+    }
+    expect(h.writes).toEqual([]);
+  });
+
+  it('creates the WhatsApp default reply ready-made on WhatsApp only', async () => {
+    expect((await create({ template_slug: 'wa_default_reply' })).status).toBe(201);
+    expect(inserted()[0]).toMatchObject({ channel_scope: 'whatsapp', trigger_type: 'default_reply', trigger_config: { frequency: 'once_per_24h' } });
+    h.writes = [];
+    expect((await create({ template_slug: 'wa_default_reply', channel_scope: 'instagram' })).status).toBe(400);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('refuses a viewer a template trigger override', async () => {
+    h.role = 'viewer';
+    expect((await create({ template_slug: 'welcome_menu', trigger_type: 'default_reply' })).status).toBe(403);
     expect(h.writes).toEqual([]);
   });
 
