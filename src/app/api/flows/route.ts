@@ -4,7 +4,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { flowTemplateChannels, getFlowTemplate } from '@/lib/flows/templates';
 import { getT } from '@/lib/i18n/translate';
 import { parseChannelScope } from '@/lib/flows/validate';
-import { isChannel } from '@/lib/channels/capabilities';
+import { isChannel, triggerAvailableOn } from '@/lib/channels/capabilities';
 import type { FlowTriggerType } from '@/lib/flows/types';
 import { requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
@@ -21,7 +21,10 @@ const tNames = getT('Channels.names');
  *   mcp-server clients).
  * POST /api/flows — create a new (draft) flow. `channel_scope` is
  *   'whatsapp' or 'instagram' (a new flow belongs to one channel); absent
- *   is WhatsApp, or for a template its first channel.
+ *   is WhatsApp, or for a template its first channel. With `template_slug`,
+ *   an optional `trigger_type` (one the flow's channel offers) and/or
+ *   `trigger_config` (a JSON object) replace the template's trigger; a new
+ *   trigger_type without a config starts from an empty config.
  *
  * Available to every authenticated user. The previous per-account
  * beta gate was removed when Flows went to soft-GA; the UI still
@@ -45,6 +48,23 @@ async function requireUser(): Promise<
     };
   }
   return { ok: true, userId: user.id, db };
+}
+
+/** The largest trigger_config a template create accepts (the editor's configs are far smaller). */
+const MAX_TRIGGER_CONFIG_BYTES = 16 * 1024;
+
+/**
+ * Parses a template create's trigger override: `trigger_type` a string (the
+ * caller then checks the channel offers it), `trigger_config` a plain object.
+ * Absent fields keep the template's own.
+ */
+function templateTriggerOverride(type: unknown, config: unknown):
+  | { ok: true; trigger_type?: FlowTriggerType; trigger_config?: Record<string, unknown> }
+  | { ok: false } {
+  if (type !== undefined && typeof type !== 'string') return { ok: false };
+  if (config !== undefined && (config === null || typeof config !== 'object' || Array.isArray(config)
+    || JSON.stringify(config).length > MAX_TRIGGER_CONFIG_BYTES)) return { ok: false };
+  return { ok: true, trigger_type: type as FlowTriggerType | undefined, trigger_config: config as Record<string, unknown> | undefined };
 }
 
 export async function GET(request: Request) {
@@ -125,7 +145,7 @@ export async function POST(request: Request) {
      * If set, clone the matching template's name + trigger +
      * entry_node_id + nodes[] into a fresh draft for this user.
      * `name` from the body overrides the template default if
-     * provided.
+     * provided, and `trigger_type` / `trigger_config` its trigger.
      */
     template_slug?: string;
     /** The flow's channel: 'whatsapp' | 'instagram' (Stage 1: never a new 'any'). */
@@ -167,6 +187,21 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    // P3 row 4: the caller may swap the template's trigger, but only for one
+    // its channel offers (a trigger the channel lacks would never fire).
+    const override = templateTriggerOverride(body.trigger_type, body.trigger_config);
+    if (!override.ok) {
+      return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
+    }
+    const trigger_type = override.trigger_type ?? template.trigger_type;
+    if (!triggerAvailableOn(trigger_type, scope)) {
+      return NextResponse.json(
+        { error: tSection('triggerUnavailable', { channel: tNames(scope) }) },
+        { status: 400 }
+      );
+    }
+    const trigger_config = override.trigger_config
+      ?? (trigger_type === template.trigger_type ? template.trigger_config : {});
     const { data: flow, error: flowErr } = await admin
       .from('flows')
       .insert({
@@ -175,8 +210,8 @@ export async function POST(request: Request) {
         name: body.name?.trim() || template.name,
         description: template.description,
         status: 'draft',
-        trigger_type: template.trigger_type,
-        trigger_config: template.trigger_config,
+        trigger_type,
+        trigger_config,
         entry_node_id: template.entry_node_id,
         channel_scope: scope,
         // Stage 5: templates may ship with sticky notes explaining each step.

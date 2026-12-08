@@ -8320,6 +8320,18 @@
           "hot": "Thanks! You look like a great fit. Someone from our team will message you shortly.",
           "handoffNote": "Quiz: start {timeline}, budget {budget}, wants help {help}.",
           "nurture": "Thanks for taking the quiz! We will send you ideas and offers when you are ready."
+        },
+        "wa_default_reply": {
+          "name": "WhatsApp default reply",
+          "description": "Answer WhatsApp messages that no other automation handles, at most once a day per person.",
+          "businessValue": "No message goes unanswered: people get a friendly reply and a quick way to reach your team.",
+          "howItWorks": "When a message matches no other automation, it gets a short reply with two buttons. \"Talk to us\" hands the chat to your team. It answers each person at most once a day.",
+          "note1": "This runs only when no other automation answers the message. Edit the reply to match your business before you set it live.",
+          "text": "Thanks for your message! How can we help?",
+          "infoButton": "Learn more",
+          "humanButton": "Talk to us",
+          "info": "You'll find everything on our website. Message us any time if you'd like a person.",
+          "handoffNote": "Asked for a person from the WhatsApp default reply."
         }
       }
     },
