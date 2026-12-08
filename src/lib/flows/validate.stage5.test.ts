@@ -199,6 +199,26 @@ describe('conditions, save to, goals and buy buttons', () => {
       .toEqual(expect.arrayContaining(['goals.0.fields', 'goals.0.on_refusal']));
   });
 
+  it('row 8: tasks that save to fields need the finish step, like a lead goal', () => {
+    const ai = (config: Record<string, unknown>) => fields(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
+    const tasks = [{ text: 'Ask for their email', save_to: { target: 'contact_field', key: 'email' } }];
+    expect(ai({ tasks })).toContain('finish_next');
+    expect(ai({ tasks, finish_next: 'end' })).not.toContain('finish_next');
+    // Tasks that save nothing keep the plain AI step (no finish port).
+    expect(ai({ tasks: [{ text: 'Be kind' }] })).not.toContain('finish_next');
+  });
+
+  it('row 8: grow followers is refused on WhatsApp, a warning on both channels, fine on Instagram', () => {
+    const steps = [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', finish_next: 'end', goals: [{ type: 'grow_followers' }] }), end];
+    const goalIssues = (scope: 'whatsapp' | 'instagram' | 'any') =>
+      validateFlowForActivation({ ...ig, channel_scope: scope }, steps).filter((i) => i.node_key === 'ai' && i.field === 'goals');
+    expect(goalIssues('whatsapp').map((i) => i.severity)).toEqual(['error']);
+    expect(goalIssues('any').map((i) => i.severity)).toEqual(['warning']);
+    expect(goalIssues('instagram')).toEqual([]);
+  });
+
   it('a buy button needs a valid amount and currency, and payments on publish', () => {
     const card = (button: Record<string, unknown>, payments?: boolean) => validateFlowForActivation(ig,
       via(n('card', 'send_card', { card: { title: 'Mug', buttons: [{ title: 'Buy', ...button }] }, next_node_key: 'end' })),

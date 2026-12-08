@@ -25,7 +25,7 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
-import { aiReplyWaits } from "./ai-reply-node";
+import { aiReplyHasGoals, aiReplyWaits } from "./ai-reply-node";
 
 const WAITING_TYPES = new Set(["send_buttons", "send_list", "send_template", "collect_input", "ask_media", "ask_location", "ask_address", "send_form", "payment_link", "book_appointment"]);
 
@@ -109,8 +109,8 @@ export function extraPorts(node: BuilderNode): Array<{ handle: string; field: st
   if (node.node_type === "ai_reply") {
     ports.push({ handle: "handoff", field: "handoff_next", label: "Handoff" });
   }
-  // An AI reply with goals (Stage 5) leaves through "Goals finished" once they are done.
-  if (node.node_type === "ai_reply" && Array.isArray(cfg.goals) && cfg.goals.length > 0) {
+  // An AI reply with goals, or tasks that save to fields (Stage 5), leaves through "Goals finished" once they are done.
+  if (node.node_type === "ai_reply" && aiReplyHasGoals(cfg)) {
     ports.push({ handle: "finish", field: "finish_next", label: "Goals finished" });
   }
   // A Google Sheets step always offers its failure outcome (Stage 5; an unwired one ends the run).

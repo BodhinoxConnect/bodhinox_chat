@@ -4937,7 +4937,8 @@
         "tooLong": "Keep this under {max} characters.",
         "tasks": "Use at most {max} tasks.",
         "taskText": "Each task needs text of up to {max} characters.",
-        "saveTo": "Choose a field to save the reply to."
+        "saveTo": "Choose a field to save the reply to.",
+        "instagramOnly": "Growing followers works on Instagram only."
       }
     },
     "buyButton": {
@@ -9618,6 +9619,7 @@
     "aiAssist": {
       "goalRequired": "Describe what you want to achieve.",
       "goalTooLong": "Keep the description under {max} characters.",
+      "followUpsInvalid": "Send up to {max} changes, each under {chars} characters.",
       "invalidOutput": "The AI could not produce a usable suggestion. Try rephrasing your goal.",
       "loadFailed": "Could not load your templates. Try again.",
       "noApprovedTemplates": "You need at least one approved template before the assistant can plan a campaign.",

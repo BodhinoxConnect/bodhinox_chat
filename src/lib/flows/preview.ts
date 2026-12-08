@@ -16,6 +16,7 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
+import { aiReplyHasGoals } from "./ai-reply-node";
 import { extraPorts } from "./edges";
 import { parseDateInput, parseNumberInput } from "./input-formats";
 
@@ -499,9 +500,9 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
         // author picks whether it answered or handed off. With more than one turn,
         // "answered" stands for the last answer the step sends.
         push({ from: "system", nodeKey, note: "ai_reply", detail: str(cfg.var_key) || undefined });
-        // Stage 5: a step with goals also leaves through "finish" once they are done.
+        // Stage 5: a step with goals (or tasks that save to fields) also leaves through "finish" once they are done.
         return wait(nodeKey, { kind: "branch", options: [{ id: "answered", label: "answered" }, { id: "handoff", label: "handoff" },
-          ...(Array.isArray(cfg.goals) && cfg.goals.length ? [{ id: "finish", label: "finish" }] : [])] }, ports);
+          ...(aiReplyHasGoals(cfg) ? [{ id: "finish", label: "finish" }] : [])] }, ports);
 
       case "send_form":
         // The form opens from its button; typed replies are off-script, as in the engine.

@@ -36,6 +36,7 @@ import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeCo
 import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, resumePaymentLinkRun, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { aiReplyHasGoals } from "./ai-reply-node";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
 // ============================================================
@@ -321,8 +322,8 @@ export async function advanceFromNodeKey(
       }
       return { outcome: "advanced" };
     }
-    if (node.node_type === "ai_reply" && Array.isArray(node.config.goals) && node.config.goals.length > 0) {
-      // Stage 5: a goal-driven step works through its goals over several messages.
+    if (node.node_type === "ai_reply" && aiReplyHasGoals(node.config)) {
+      // Stage 5: a goal-driven step (goals, or tasks that save to fields) works through them over several messages.
       const turn = await goalTurn(db, run, node, null);
       if (turn.vars && Object.keys(turn.vars).length) await setRunVars(db, run, turn.vars).catch(() => undefined);
       if (turn.next !== null) {
@@ -1131,7 +1132,7 @@ async function handleReplyForActiveRun(
   }
 
   // Stage 5: a goal-driven AI step takes the person's next message as its next turn.
-  if (currentNode.node_type === "ai_reply" && Array.isArray(currentNode.config.goals) && currentNode.config.goals.length > 0) {
+  if (currentNode.node_type === "ai_reply" && aiReplyHasGoals(currentNode.config)) {
     if (message.kind !== "text" || !message.text.trim()) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     // The turn is claimed first (transition_seq moves on), so two messages cannot both answer it.
     const seq = (run.transition_seq ?? 0) + 1;

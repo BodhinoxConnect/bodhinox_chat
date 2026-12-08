@@ -4,7 +4,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { loadAiConfig } from '@/lib/ai/config'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
-import { FLOW_GOAL_MAX, generateFlowDraft, insertDraftFlow, parseGeneratorChannel } from '@/lib/ai/flow-generator'
+import { FLOW_FOLLOW_UP_MAX, FLOW_FOLLOW_UPS_MAX, FLOW_GOAL_MAX, generateFlowDraft, insertDraftFlow, parseFollowUps, parseGeneratorChannel } from '@/lib/ai/flow-generator'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -12,7 +12,12 @@ const t = getT('Api')
 /**
  * POST /api/ai/generate-flow  (agent+, the same role that creates flows)
  *
- * Body: { goal: string, channel?: 'whatsapp' | 'instagram' } (absent channel = WhatsApp)
+ * Body: { goal: string, channel?: 'whatsapp' | 'instagram', follow_ups?: string[] } (absent channel = WhatsApp)
+ *
+ * "Start with AI chat" (row 8): `follow_ups` are the changes the person asked
+ * for after the goal, oldest first (up to 5, each up to 500 characters). The
+ * server keeps no chat state: each turn sends the goal and every change so
+ * far, and drafts a NEW flow (earlier drafts stay as they are).
  * Returns 201 { flow, issues } — a new DRAFT flow (never activated) built
  * from the goal, using only the steps and triggers that channel offers, plus any activation issues left after one corrective
  * retry so the builder can point at them. Each request is billed as one AI
@@ -35,6 +40,10 @@ export async function POST(request: Request) {
     if (goal.length > FLOW_GOAL_MAX) {
       return NextResponse.json({ error: t('aiAssist.goalTooLong', { max: FLOW_GOAL_MAX }), code: 'goal_too_long' }, { status: 400 })
     }
+    const followUps = parseFollowUps(body.follow_ups)
+    if (!followUps) {
+      return NextResponse.json({ error: t('aiAssist.followUpsInvalid', { max: FLOW_FOLLOW_UPS_MAX, chars: FLOW_FOLLOW_UP_MAX }), code: 'invalid_follow_ups' }, { status: 400 })
+    }
     const channel = parseGeneratorChannel(body.channel)
     if (!channel) {
       return NextResponse.json({ error: getT('Flows.channelSection')('anyNotAllowed'), code: 'invalid_channel' }, { status: 400 })
@@ -56,6 +65,7 @@ export async function POST(request: Request) {
     const { flow, issues } = await generateFlowDraft({
       config,
       goal,
+      followUps,
       context: { tags, channel },
       hooks: meter.hooks,
     }).catch(async (error: unknown) => {

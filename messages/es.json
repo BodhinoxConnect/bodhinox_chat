@@ -4937,7 +4937,8 @@
         "tooLong": "Usa menos de {max} caracteres.",
         "tasks": "Usa como máximo {max} tareas.",
         "taskText": "Cada tarea necesita un texto de hasta {max} caracteres.",
-        "saveTo": "Elige un campo donde guardar la respuesta."
+        "saveTo": "Elige un campo donde guardar la respuesta.",
+        "instagramOnly": "Conseguir seguidores solo funciona en Instagram."
       }
     },
     "buyButton": {
@@ -9618,6 +9619,7 @@
     "aiAssist": {
       "goalRequired": "Describe lo que quieres conseguir.",
       "goalTooLong": "La descripción debe tener menos de {max} caracteres.",
+      "followUpsInvalid": "Envía hasta {max} cambios, cada uno de menos de {chars} caracteres.",
       "invalidOutput": "La IA no pudo generar una sugerencia útil. Prueba a reformular tu objetivo.",
       "loadFailed": "No se pudieron cargar tus plantillas. Inténtalo de nuevo.",
       "noApprovedTemplates": "Necesitas al menos una plantilla aprobada para que el asistente pueda planificar una campaña.",

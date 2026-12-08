@@ -24,12 +24,13 @@ vi.mock('@/lib/jobs/dispatch', async (importOriginal) => ({ ...(await importOrig
 vi.mock('@/lib/contacts/field-write', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/contacts/field-write')>()), writeContactField: mocks.writeContactField,
 }));
+vi.mock('@/lib/db/prisma', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/db/prisma')>()), getWorkerPrisma: vi.fn(() => ({})) }));
 vi.mock('@/lib/db/tenant', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/db/tenant')>()),
   withTenant: vi.fn(async (_ctx: unknown, work: (tx: unknown) => Promise<unknown>) => work({ $queryRaw: mocks.queryRaw })),
 }));
 
-import { acceptExtracted, EXTRACTION_MIN_CONFIDENCE, extractContactPoints, runGoalTurn, validLeadValue } from './goals';
+import { acceptExtracted, EXTRACTION_MIN_CONFIDENCE, extractContactPoints, runGoalTurn, typedLeadValues, validLeadValue } from './goals';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const run = (vars: Record<string, unknown> = {}): FlowRunRow => ({
@@ -116,5 +117,53 @@ describe('runGoalTurn', () => {
     expect(await runGoalTurn(run(), node({ goals: [{ type: 'grow_followers' }] }), text('hi'))).toEqual({ outcome: 'handoff' });
     mocks.runFlowAiReply.mockResolvedValueOnce({ kind: 'unavailable', reason: 'session_closed' });
     expect(await runGoalTurn(run(), node({ goals: [{ type: 'grow_followers' }] }), text('hi'))).toEqual({ outcome: 'unavailable' });
+  });
+});
+
+describe('row 8: the AI step saves replies to fields', () => {
+  const BUDGET = '77777777-7777-4777-8777-777777777777';
+  const PLAN = '88888888-8888-4888-8888-888888888888';
+  const fieldRows = [
+    { id: BUDGET, name: 'Budget', field_type: 'number', field_options: null },
+    { id: PLAN, name: 'Plan', field_type: 'choice', field_options: ['Basic', 'Pro'] },
+  ];
+
+  it('typedLeadValues keeps only values that fit a number, date or choice field', () => {
+    const types = { [`custom:${BUDGET}`]: { field_type: 'number' }, [`custom:${PLAN}`]: { field_type: 'choice', field_options: ['Basic', 'Pro'] } };
+    expect(typedLeadValues({ [`custom:${BUDGET}`]: 'about five grand', [`custom:${PLAN}`]: 'pro', name: 'Asha' }, types))
+      .toEqual({ [`custom:${PLAN}`]: 'Pro', name: 'Asha' });
+    expect(typedLeadValues({ [`custom:${BUDGET}`]: '+05000' }, types)).toEqual({ [`custom:${BUDGET}`]: '5000' });
+    // A field this workspace does not know is checked as text, as before.
+    expect(typedLeadValues({ 'custom:x': 'Pune' }, {})).toEqual({ 'custom:x': 'Pune' });
+  });
+
+  it('a step with tasks that save to fields (and no goals) extracts and writes them', async () => {
+    model({ values: { name: 'Asha Rao' }, confidence: { name: 0.95 } });
+    const result = await runGoalTurn(run(), node({ tasks: [{ text: 'Ask their name', save_to: { target: 'contact_field', key: 'name' } }] }),
+      text('I am Asha Rao'));
+    expect(mocks.writeContactField).toHaveBeenCalledWith(expect.anything(), ACCOUNT, '55555555-5555-4555-8555-555555555555', 'name', 'Asha Rao');
+    expect(result).toMatchObject({ outcome: 'finished', vars: { ai_lead_name: 'Asha Rao' } });
+  });
+
+  it('never writes model output that does not fit the field type, and asks again', async () => {
+    mocks.queryRaw.mockImplementation(async () => fieldRows);
+    model({ values: { [`custom:${BUDGET}`]: 'not sure, maybe a lot', [`custom:${PLAN}`]: 'pro' },
+      confidence: { [`custom:${BUDGET}`]: 0.99, [`custom:${PLAN}`]: 0.99 } });
+    mocks.runFlowAiReply.mockResolvedValueOnce({ kind: 'answered', text: 'What budget do you have in mind?', whatsappMessageId: 'm', score: 1, citations: [] });
+    const result = await runGoalTurn(run(), node({ tasks: [
+      { text: 'Ask the budget', save_to: { target: 'custom_field', key: BUDGET } },
+      { text: 'Ask the plan', save_to: { target: 'custom_field', key: PLAN } },
+    ] }), text('pro plan, budget not sure'));
+    expect(mocks.writeContactField).toHaveBeenCalledTimes(1);
+    expect(mocks.writeContactField).toHaveBeenCalledWith(expect.anything(), ACCOUNT, expect.any(String), `custom:${PLAN}`, 'Pro');
+    expect(result.outcome).toBe('continue');
+    const vars = (result as { vars?: Record<string, string> }).vars ?? {};
+    expect(Object.keys(vars).some((k) => k.includes('77777777'))).toBe(false);
+    expect(Object.values(vars)).not.toContain('not sure, maybe a lot');
+    // The model is told the shape the field takes.
+    const prompt = mocks.generateReply.mock.calls[0][0].systemPrompt as string;
+    expect(prompt).toContain('Budget (a number, digits only)');
+    expect(prompt).toContain('Plan (exactly one of: Basic | Pro)');
+    mocks.queryRaw.mockImplementation(async () => []);
   });
 });
