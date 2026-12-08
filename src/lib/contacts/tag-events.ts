@@ -115,12 +115,15 @@ async function startTagFlow(input: AddContactTagAndDispatchInput, chainDepth: nu
   try {
     // Loaded on use: the flow engine imports this module (its tag steps write through it).
     const { startTagAddedFlows } = await import('@/lib/flows/engine');
+    const origin = input.context?.vars?._contact_event_id;
     await startTagAddedFlows({
       accountId: input.accountId,
       contactId: input.contactId,
       conversationId,
       tagId: input.tagId,
       chainDepth,
+      // P3 row 10a loop guard: a run started by a contact event passes its event id on.
+      ...(typeof origin === 'string' ? { contactEventId: origin } : {}),
     });
   } catch {
     console.error('[flows] tag_added start failed', { accountId: input.accountId, contactId: input.contactId, tagId: input.tagId });

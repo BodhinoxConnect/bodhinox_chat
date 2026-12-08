@@ -4139,7 +4139,14 @@
         "more": "More"
       },
       "triggerAdClickInstagramTitle": "Click-to-Instagram ad",
-      "previewFromHere": "Preview from this step"
+      "previewFromHere": "Preview from this step",
+      "triggerTagRemovedTitle": "Tag is removed",
+      "triggerFieldChangedTitle": "Contact field changes",
+      "triggerConversationAssignedTitle": "Chat is assigned",
+      "triggerContactDateTitle": "Date in a contact field",
+      "triggerMessageReceivedTitle": "Any message is received",
+      "triggerButtonReplyTitle": "Button or list option is tapped",
+      "triggerScheduleTitle": "On a schedule"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -8763,7 +8770,19 @@
       "invalidDateQuick": "Quick buttons can only be Today and Tomorrow.",
       "invalidDateMaxDays": "Days ahead must be a whole number from 1 to {max}.",
       "invalidDateOptions": "Some date options are not valid. Pick them again.",
-      "dateCalendarNotReady": "The calendar isn't ready on this number yet. Customers type the date until it is."
+      "dateCalendarNotReady": "The calendar isn't ready on this number yet. Customers type the date until it is.",
+      "triggerFieldRequired": "Choose the contact field that starts this flow.",
+      "triggerAgentInvalid": "Choose a team member, or leave it on Anyone.",
+      "triggerDateFieldRequired": "Choose the date field that starts this flow.",
+      "triggerDateHourInvalid": "Choose an hour from 0 to 23.",
+      "eventFlowWaits": "Step {key} waits for the customer. A flow started by a contact event can only send and end.",
+      "eventFlowNeedsTemplate": "A date flow messages people outside the 24-hour window, so it needs a template step.",
+      "eventFlowTemplateHint": "Outside the 24-hour window only a template is delivered. Add a template step to reach people who have not written in lately.",
+      "triggerReplyIdsRequired": "Add the button or list option ids that start this flow (up to 20).",
+      "triggerScheduleInvalid": "Enter a schedule as five cron fields, for example 0 9 * * 1.",
+      "triggerScheduleTimezoneInvalid": "Choose a valid time zone.",
+      "triggerScheduleAudienceInvalid": "Choose who this scheduled flow messages.",
+      "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -9380,7 +9399,8 @@
         "alreadySent": "This step's message was already sent; replaying would send it twice.",
         "conversationBusy": "Another flow is running in this conversation. Try again when it ends.",
         "contactOptedOut": "The contact opted out (sent STOP) after this run failed, so it cannot be replayed."
-      }
+      },
+      "triggerNotEnabled": "This trigger is not turned on for this workspace yet."
     },
     "quickReplies": {
       "kindInvalid": "kind must be \"text\" or \"interactive\"",

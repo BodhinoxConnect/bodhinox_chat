@@ -5,6 +5,7 @@ import { getT } from '@/lib/i18n/translate';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
+import { queueFlowContactEvent } from '@/lib/flows/contact-event-start';
 
 const t = getT('LibErrors');
 
@@ -153,5 +154,11 @@ export async function queueContactEvent(tx: TenantTransaction, input: {
     FROM automations a
     WHERE a.account_id=${input.accountId}::uuid AND a.is_active AND a.archived_at IS NULL AND ${match}
     ON CONFLICT (dedupe_key) DO NOTHING`);
+  // P3 row 10a: the same event for the workspace's tag_removed / field_changed flows (one job, same
+  // transaction; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off or no live flow listens).
+  await queueFlowContactEvent(tx, {
+    accountId: input.accountId, contactId: input.contactId, eventId,
+    event: event.type === 'tag_removed' ? { type: 'tag_removed', tagId: event.tagId } : { type: 'field_changed', field: event.field },
+  });
   return eventId;
 }

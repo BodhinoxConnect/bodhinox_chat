@@ -6,6 +6,7 @@ import { getT } from '@/lib/i18n/translate';
 import { parseChannelScope } from '@/lib/flows/validate';
 import { isChannel, triggerAvailableOn } from '@/lib/channels/capabilities';
 import type { FlowTriggerType } from '@/lib/flows/types';
+import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
 import { clickThroughRate, flowLinkStats, type FlowLinkStats } from '@/lib/flows/link-tracking';
@@ -194,6 +195,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
     }
     const trigger_type = override.trigger_type ?? template.trigger_type;
+    if (flowTriggerGatedOff(trigger_type)) {
+      return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
+    }
     if (!triggerAvailableOn(trigger_type, scope)) {
       return NextResponse.json(
         { error: tSection('triggerUnavailable', { channel: tNames(scope) }) },
@@ -253,6 +257,10 @@ export async function POST(request: Request) {
     );
   }
   const trigger_type = body.trigger_type ?? 'keyword';
+  // P3 row 10a: the Rules-into-Flows triggers only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
+  if (flowTriggerGatedOff(trigger_type)) {
+    return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
+  }
 
   const { data, error } = await admin
     .from('flows')

@@ -566,8 +566,25 @@ model flow_runs {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   /// Phase 12: the version the run is pinned to; null for draft test-number and legacy runs.
   flow_version_id String? @db.Uuid
+  /// P3 row 10a (20270127100200): 'chat' | 'event' (a contact-event run: send and end, alongside a chat run).
+  run_kind String @default("chat")
+  /// P3 row 10a: an event run's start key, unique per workspace and flow (flow_runs_event_start_key_idx, owned by the SQL).
+  start_key String?
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
+  // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   @@unique([account_id, id])
+}
+
+/// P3 row 10a (20270127100700): contact_date flow starts already queued, one per flow, contact and local date.
+/// Worker-only writes (forced RLS); composite FKs to flows and contacts are owned by the SQL.
+model flow_date_trigger_fires {
+  account_id String @db.Uuid
+  flow_id String @db.Uuid
+  contact_id String @db.Uuid
+  occurrence_key String
+  fired_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, flow_id, contact_id, occurrence_key])
+  @@index([account_id, contact_id], map: "flow_date_trigger_fires_contact_idx")
 }
 
 /// Phase 12: immutable published snapshot of a flow (20261110100000_flow_versions). No UPDATE or DELETE

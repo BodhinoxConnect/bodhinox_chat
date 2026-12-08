@@ -28,6 +28,8 @@ export async function loadActiveRunForConversation(
     .eq("contact_id", contactId)
     .eq("conversation_id", conversationId)
     .eq("status", "active")
+    // P3 row 10a: an event run (send and end) runs alongside and never answers an inbound message.
+    .neq("run_kind", "event")
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) {

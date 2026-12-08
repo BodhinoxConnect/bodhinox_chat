@@ -212,6 +212,30 @@ describe('POST /api/flows', () => {
     expect(h.writes).toEqual([]);
   });
 
+  // P3 row 10a: the Rules-into-Flows triggers exist only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
+  it('refuses the Rules-into-Flows triggers with the flag off, on both create paths, without writing', async () => {
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', '');
+    for (const trigger_type of ['tag_removed', 'field_changed', 'conversation_assigned', 'contact_date', 'message_received', 'button_reply', 'schedule']) {
+      const plain = await create({ name: 'x', channel_scope: 'whatsapp', trigger_type });
+      expect(plain.status).toBe(400);
+      expect((await plain.json()).code).toBe('trigger_not_enabled');
+      expect((await create({ template_slug: 'welcome_menu', channel_scope: 'whatsapp', trigger_type })).status).toBe(400);
+    }
+    expect(h.writes).toEqual([]);
+    vi.unstubAllEnvs();
+  });
+
+  it('creates a Rules-into-Flows trigger with the flag on, and still refuses a viewer', async () => {
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
+    expect((await create({ name: 'Tag gone', channel_scope: 'whatsapp', trigger_type: 'tag_removed', trigger_config: {} })).status).toBe(201);
+    expect(inserted()[0]).toMatchObject({ account_id: 'account-a', trigger_type: 'tag_removed', status: 'draft' });
+    h.writes = [];
+    h.role = 'viewer';
+    expect((await create({ name: 'x', channel_scope: 'whatsapp', trigger_type: 'tag_removed' })).status).toBe(403);
+    expect(h.writes).toEqual([]);
+    vi.unstubAllEnvs();
+  });
+
   it('refuses a viewer before reading the body', async () => {
     h.role = 'viewer';
     expect((await create({ name: 'x', channel_scope: 'whatsapp' })).status).toBe(403);

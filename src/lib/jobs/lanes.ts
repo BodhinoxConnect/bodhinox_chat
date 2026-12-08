@@ -36,6 +36,10 @@ export const BULK_JOB_TYPES = [
 export const TIMER_JOB_TYPES = [
   // Automations and flows on a clock.
   'automation.schedule', 'automation.resume', 'automation.trigger', 'flow.timer', 'flow.sweep', 'sequences.due',
+  // P3 row 10a: contact_date flow sweeps and their starts.
+  'flow.date_sweep', 'flow.date_start',
+  // P3 row 10: scheduled flow starts (queued by automation.schedule).
+  'flow.schedule_start',
   // Inbox and notification sweeps.
   'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',

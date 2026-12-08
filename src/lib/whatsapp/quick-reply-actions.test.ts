@@ -34,6 +34,8 @@ function database(overrides: Record<string, unknown> = {}) {
       return { data: filtered[0] ? { ...filtered[0] } : null, error: null };
     }
     const b = { select: () => b, eq: (key: string, value: unknown) => { filtered = filtered.filter(row => row[key] === value); return b; },
+      // P3 row 10a: an event run never blocks a chat start (rows without run_kind are chat runs).
+      neq: (key: string, value: unknown) => { filtered = filtered.filter(row => (row[key] ?? 'chat') !== value); return b; },
       limit: () => b,
       update: (value: unknown) => { patch = value; return b; },
       maybeSingle: async () => result(),
@@ -142,7 +144,7 @@ it.each(['messages', 'automations', 'conversations'])('[audit-57] a failed %s re
   const { db, updates } = database();
   const failing = { from(name: string) {
     if (name !== table) return db.from(name);
-    const b = { select: () => b, eq: () => b, limit: () => b, maybeSingle: async () => ({ data: null, error: { message: 'connection reset' } }) };
+    const b = { select: () => b, eq: () => b, neq: () => b, limit: () => b, maybeSingle: async () => ({ data: null, error: { message: 'connection reset' } }) };
     return b;
   } } as unknown as DataClient;
   const error = await dispatchQuickReplyAction(failing, input).catch((e: unknown) => e);
