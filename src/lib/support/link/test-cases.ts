@@ -43,11 +43,11 @@ export function parseTestCaseAnswer(v: unknown, id: string): TestCaseLookup | nu
   if (o.found === false) return { state: 'unknown' };
   if (o.found !== true || !o.test_case || typeof o.test_case !== 'object') return null;
   const t = o.test_case as Record<string, unknown>;
-  const module = ref(t.module);
+  const mod = ref(t.module);
   const title = line(t.title, 200);
   // The answer must be about the id asked for.
-  if (t.id !== id || !module || !title) return null;
-  return { state: 'found', testCase: { id, title, module, area: ref(t.area) } };
+  if (t.id !== id || !mod || !title) return null;
+  return { state: 'found', testCase: { id, title, module: mod, area: ref(t.area) } };
 }
 
 /** Looks a test case up in the support app. Never throws; an id off the pattern is unknown without a call. */

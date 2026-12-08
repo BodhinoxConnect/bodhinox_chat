@@ -20,7 +20,7 @@ import type { TestCaseLookup } from '@/lib/support/link/test-cases';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/support/khaga', () => ({ answerWithKhaga: async () => ({ body: 'Khaga', notice: null, articleIds: [] }) }));
-const stub = vi.hoisted(() => ({ calls: [] as string[], answer: (_id: string): TestCaseLookup => ({ state: 'unavailable' }) }));
+const stub = vi.hoisted(() => ({ calls: [] as string[], answer: ((): TestCaseLookup => ({ state: 'unavailable' })) as (id: string) => TestCaseLookup }));
 vi.mock('@/lib/support/link/test-cases', () => ({
   lookupTestCase: async (id: string) => { stub.calls.push(id); return stub.answer(id); },
 }));
