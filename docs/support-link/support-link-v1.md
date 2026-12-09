@@ -1,6 +1,6 @@
 # support-link/v1
 
-The signed server-to-server link between **Bodhinox Chat** (`app.bodhinoxconnect.in`, repo `UDAY368/bodhinox_chat`) and the
+The signed server-to-server link between **Bodhinox Chat** (`app.bodhinoxconnect.in`, repo `BodhinoxConnect/bodhinox_chat`) and the
 **support app** (`support.bodhinoxconnect.in`, this repo). The same document and `docs/test-vectors.json` live in both
 repos; both test suites check every vector. Change them together.
 
