@@ -14,7 +14,7 @@ Validate with npm run typecheck, npm run lint, npm run test:all:local, and npm r
 
 ## Two computers
 
-This repo is developed from two computers (System A and System B) with the same GitHub (`UDAY368/bodhinox_chat`) and Claude account. GitHub is the only shared state. Follow docs/two-system-workflow.md, section 10 for Claude: fetch and branch from a fresh origin/main, one change per new branch and PR, check open PRs for overlapping files before editing, push early, merge origin/main before merging, never force-push or push to main, keep migration timestamps later than main's, and use the UDAY368 gh token.
+This repo is developed from two computers (System A and System B) with the same GitHub (`BodhinoxConnect/bodhinox_chat`) and Claude account. GitHub is the only shared state. Follow docs/two-system-workflow.md, section 10 for Claude: fetch and branch from a fresh origin/main, one change per new branch and PR, check open PRs for overlapping files before editing, push early, merge origin/main before merging, never force-push or push to main, keep migration timestamps later than main's, and use the UDAY368 gh token.
 
 ## ponytail
 

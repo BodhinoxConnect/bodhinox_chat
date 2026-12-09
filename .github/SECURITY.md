@@ -1,6 +1,6 @@
 # Security reporting
 
-Report vulnerabilities privately through [Bodhinox Chat GitHub Security Advisories](https://github.com/UDAY368/bodhinox_chat/security/advisories/new). Do not include credentials or customer data in a public issue.
+Report vulnerabilities privately through [Bodhinox Chat GitHub Security Advisories](https://github.com/BodhinoxConnect/bodhinox_chat/security/advisories/new). Do not include credentials or customer data in a public issue.
 
 Include the affected commit, impact and minimal reproduction. If private reporting is unavailable, contact the repository owner privately before sharing exploit details. This project does not designate the upstream maintainer or their employer as its support team.
 

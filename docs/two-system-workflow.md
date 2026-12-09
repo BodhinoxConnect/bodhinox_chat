@@ -1,8 +1,13 @@
 # Working from two computers (System A and System B)
 
-GitHub (`UDAY368/bodhinox_chat`) is the only place the two computers share code.
+GitHub (`BodhinoxConnect/bodhinox_chat`) is the only place the two computers share code.
 Nothing syncs by itself: you **push** from the computer you worked on and **pull**
 on the other one. Follow the steps below exactly and you will not get conflicts.
+
+> **Repository moved (2026-12-09):** the repo now lives in the `BodhinoxConnect`
+> organization (Bodhinox enterprise). On each computer run once:
+> `git remote set-url origin https://github.com/BodhinoxConnect/bodhinox_chat.git`.
+> The `UDAY368` account is an owner of the organization and is still the account to push with.
 
 > **Why `main` is special:** every push to `main` runs CI ("Bodhinox validation"),
 > then applies **production** Prisma migrations, then Railway deploys. Never commit
@@ -25,7 +30,7 @@ on the other one. Follow the steps below exactly and you will not get conflicts.
    ```
 3. Clone and install:
    ```powershell
-   git clone https://github.com/UDAY368/bodhinox_chat.git E:\bodhinox_chat
+   git clone https://github.com/BodhinoxConnect/bodhinox_chat.git E:\bodhinox_chat
    cd E:\bodhinox_chat
    npm ci
    cd mcp-server; npm ci; cd ..
@@ -212,7 +217,7 @@ memory. GitHub is the only shared state. Claude on either computer must:
    computer may still be pushing to unless the user says so; if you do, `git pull`
    first. Never reuse a branch whose PR is already merged.
 3. **Check for overlap before editing.** Run
-   `gh pr list --repo UDAY368/bodhinox_chat --state open` and look at the open
+   `gh pr list --repo BodhinoxConnect/bodhinox_chat --state open` and look at the open
    PRs' files. If one already touches the same files, tell the user and wait, or
    build on that branch, instead of editing the same lines in parallel.
 4. **Push early and often.** Push the branch as soon as it has a first commit, and
@@ -229,7 +234,7 @@ memory. GitHub is the only shared state. Claude on either computer must:
    (`GH_TOKEN=$(gh auth token --user UDAY368)`); do not switch the active account.
    On System A, plain `git push` signs in as another account and gets a 403. Push
    there with the token instead, without saving it:
-   `git -c credential.helper= push "https://x-access-token:$(gh auth token --user UDAY368)@github.com/UDAY368/bodhinox_chat.git" HEAD:refs/heads/<branch>`.
+   `git -c credential.helper= push "https://x-access-token:$(gh auth token --user UDAY368)@github.com/BodhinoxConnect/bodhinox_chat.git" HEAD:refs/heads/<branch>`.
 8. **After a merge:** on this computer, `git switch main; git pull`, delete the
    merged local branch, and say so. The other computer pulls when it next starts.
 9. **Shared rules live in the repo.** Each computer's Claude memory is local and is

@@ -1,6 +1,6 @@
 # Railway deployment runbook
 
-Project: Bodhinox_Chat (`45ece5a5-786b-4ed5-848a-aaefb8589c04`). Environment: production (`6fe2fdf9-f4cb-4cad-8f55-f2912abb93f4`). GitHub repository: https://github.com/UDAY368/bodhinox_chat.
+Project: app_bodhinox_connect (renamed from Bodhinox_Chat on 2026-12-09; `45ece5a5-786b-4ed5-848a-aaefb8589c04`). Environment: production (`6fe2fdf9-f4cb-4cad-8f55-f2912abb93f4`). GitHub repository: https://github.com/BodhinoxConnect/bodhinox_chat (moved from UDAY368 on 2026-12-09). Bodhinox-Web and Bodhinox-Worker deploy from `main` with **Wait for CI** on, so production migrations apply before new code starts; reconnecting a service's source resets that switch, so turn it back on after any reconnect.
 
 | Resource | ID | Configuration |
 | --- | --- | --- |

@@ -3,7 +3,7 @@
 Status: approved by the owner 2026-12-07 with all recommended answers (§11) and the additions in §12. Build in progress.
 
 Repos:
-- **Chat**: `UDAY368/bodhinox_chat`. Paths are on `origin/main` c315ceda unless marked P2 (`origin/V1_UI_Change_P2`, read-only).
+- **Chat**: `BodhinoxConnect/bodhinox_chat`. Paths are on `origin/main` c315ceda unless marked P2 (`origin/V1_UI_Change_P2`, read-only).
 - **SOP**: `bodhinoxtech/bodhinox_connect_test`, live at https://support.bodhinoxconnect.in.
 
 Inputs: the owner's answers to the 8 P2-GAP decisions plus the new requirements (2026-12-07), and `docs/v1-ui/P2-GAP.md`.

@@ -5,13 +5,13 @@
   "description": "Bodhinox Chat: WhatsApp CRM and automation with JWT, Prisma and Railway PostgreSQL",
   "license": "MIT",
   "author": "Arnas Donauskas",
-  "homepage": "https://github.com/UDAY368/bodhinox_chat",
+  "homepage": "https://github.com/BodhinoxConnect/bodhinox_chat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/UDAY368/bodhinox_chat.git"
+    "url": "git+https://github.com/BodhinoxConnect/bodhinox_chat.git"
   },
   "bugs": {
-    "url": "https://github.com/UDAY368/bodhinox_chat/issues"
+    "url": "https://github.com/BodhinoxConnect/bodhinox_chat/issues"
   },
   "keywords": [
     "crm",
