@@ -26,7 +26,7 @@ on the other one. Follow the steps below exactly and you will not get conflicts.
 2. Tell git who you are (same values on both computers):
    ```powershell
    git config --global user.name "Bodhinox"
-   git config --global user.email "bodhinoxtech@gmail.com"
+   git config --global user.email "363076642+bodhinoxtech@users.noreply.github.com"
    ```
 3. Clone and install:
    ```powershell
