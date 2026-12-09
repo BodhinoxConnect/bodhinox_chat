@@ -10,7 +10,7 @@ For this project, the owner controls **`bodhinox.com`** and **`bodhinox.in`** an
 
 1. Sign in to your own [Resend account](https://resend.com/signup). In **Domains**, add `bodhinox.com` and `bodhinox.in`. Resend displays DNS record types, host names and values for verification/sending. In **GoDaddy → Domain Portfolio → each domain → DNS → Add New Record**, add each record with the values Resend displays for that specific domain. GoDaddy's **Name** field takes the host/prefix, not a second copy of the domain; use `@` only when Resend asks for the root. Wait until Resend marks both domains verified. Do not invent SPF/DKIM values or overwrite existing website/mail records. [Resend domain verification](https://resend.com/changelog/domain-verification-events), [GoDaddy DNS instructions](https://www.godaddy.com/en-uk/help/manage-dns-records-680).
 2. Use a **sending-only** API key scoped to the verified domains if your Resend plan supports it. Keep it in the provider's secret store/your password manager. Never put it in GitHub, documentation or screenshots. [Resend key permissions](https://resend.com/changelog/new-api-key-permissions).
-3. In Railway, open **Bodhinox_Chat → production → Bodhinox-Web → Variables**. Add:
+3. In Railway, open **app_bodhinox_connect → production → Bodhinox-Web → Variables**. Add:
 
    ```text
    SMTP_URL=smtps://resend:YOUR_URL_ENCODED_API_KEY@smtp.resend.com:465
