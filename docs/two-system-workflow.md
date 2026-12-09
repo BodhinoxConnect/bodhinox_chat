@@ -7,7 +7,7 @@ on the other one. Follow the steps below exactly and you will not get conflicts.
 > **Repository moved (2026-12-09):** the repo now lives in the `BodhinoxConnect`
 > organization (Bodhinox enterprise). On each computer run once:
 > `git remote set-url origin https://github.com/BodhinoxConnect/bodhinox_chat.git`.
-> The `UDAY368` account is an owner of the organization and is still the account to push with.
+> Since 2026-12-09 the company account `bodhinoxtech` (owner of the organization and the enterprise) is the account to work and push with on both computers. `UDAY368` is no longer used; its past commits stay as they are.
 
 > **Why `main` is special:** every push to `main` runs CI ("Bodhinox validation"),
 > then applies **production** Prisma migrations, then Railway deploys. Never commit
@@ -25,8 +25,8 @@ on the other one. Follow the steps below exactly and you will not get conflicts.
    ```
 2. Tell git who you are (same values on both computers):
    ```powershell
-   git config --global user.name "UDAY368"
-   git config --global user.email "<your GitHub email>"
+   git config --global user.name "Bodhinox"
+   git config --global user.email "bodhinoxtech@gmail.com"
    ```
 3. Clone and install:
    ```powershell
@@ -230,11 +230,9 @@ memory. GitHub is the only shared state. Claude on either computer must:
    `main` right before creating one, give it a timestamp later than every folder in
    `prisma/migrations` on `origin/main`, and if `main` gained a newer migration before
    your PR merges, rename yours to a later timestamp (only while it is not deployed).
-7. **GitHub account:** use the `UDAY368` token for every `gh`/`git push` call
-   (`GH_TOKEN=$(gh auth token --user UDAY368)`); do not switch the active account.
-   On System A, plain `git push` signs in as another account and gets a 403. Push
-   there with the token instead, without saving it:
-   `git -c credential.helper= push "https://x-access-token:$(gh auth token --user UDAY368)@github.com/BodhinoxConnect/bodhinox_chat.git" HEAD:refs/heads/<branch>`.
+7. **GitHub account:** work as `bodhinoxtech`, the active `gh` account on both
+   computers (`gh auth switch --user bodhinoxtech`, then `gh auth setup-git`), so
+   plain `gh` and `git push` use it. Never print or save its token.
 8. **After a merge:** on this computer, `git switch main; git pull`, delete the
    merged local branch, and say so. The other computer pulls when it next starts.
 9. **Shared rules live in the repo.** Each computer's Claude memory is local and is
