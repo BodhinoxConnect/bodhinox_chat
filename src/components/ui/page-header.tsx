@@ -93,7 +93,7 @@ export function PageHeader({
   return (
     <header data-slot="page-header" className={cn("mb-6 flex flex-col gap-4", className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+        <div className="min-w-36 flex-1 basis-0 sm:min-w-0 sm:basis-auto">
           <div className="flex items-center gap-1.5">
             <h1 className="text-large-title text-balance text-foreground">{title}</h1>
             {description ? <InfoHint slot="page-header-info" text={description} /> : null}
