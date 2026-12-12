@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/platform/health';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
+import { PreviewIntegrations } from './integrations/preview-integrations';
 import { PaymentsCard } from './payments-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CourierCard } from './courier-card';
@@ -154,6 +155,8 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
       <div id="integration-shipway" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="shipway" /></div>
       {/* Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED. */}
       <div id="integration-sheets" tabIndex={-1} className="scroll-mt-4 outline-none"><GoogleSheetsCard canEdit={canEditSettings} /></div>
+      {/* P4 UI preview: integrations that are not built yet (connect buttons only show a toast). */}
+      <PreviewIntegrations />
     </div>
   );
 }

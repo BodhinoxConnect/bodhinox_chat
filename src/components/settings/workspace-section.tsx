@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PreviewLanguageItems } from './preview-languages';
 import { Switch } from '@/components/ui/switch';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
@@ -286,6 +287,8 @@ export function WorkspaceSection() {
                 <SelectContent>
                   <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
                   {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                  {/* P4 UI preview: Indian languages, not selectable yet. */}
+                  <PreviewLanguageItems />
                 </SelectContent>
               </Select>
             </SettingsRow>

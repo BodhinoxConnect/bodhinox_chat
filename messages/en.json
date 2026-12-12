@@ -22603,6 +22603,259 @@
         "growthBody": "Web forms, digital product delivery, webinars and email tools.",
         "open": "Take a look"
       }
+    },
+    "integrations": {
+      "title": "Coming soon",
+      "description": "A look at integrations we are building. You can try the settings here, but nothing is saved or connected yet.",
+      "notConnected": "Preview: not connected yet",
+      "connect": "Connect",
+      "connectApp": "Connect {name}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "widget": {
+        "title": "Website chat widget",
+        "hint": "Add a floating WhatsApp button to your website so visitors can start a chat with you.",
+        "color": "Button colour",
+        "colors": {
+          "green": "WhatsApp green",
+          "teal": "Teal",
+          "blue": "Blue",
+          "black": "Black"
+        },
+        "greeting": "Greeting",
+        "greetingDefault": "Hi! How can we help you today?",
+        "position": "Position on the page",
+        "right": "Bottom right",
+        "left": "Bottom left",
+        "livePreview": "Live preview",
+        "snippet": "Paste this just before the closing body tag of your website"
+      },
+      "forms": {
+        "title": "Website lead forms and pop-ups",
+        "hint": "Collect leads on your website. Each one becomes a contact you can message on WhatsApp.",
+        "fields": "Form fields",
+        "field": {
+          "name": "Name",
+          "phone": "WhatsApp number",
+          "email": "Email",
+          "city": "City",
+          "message": "Message"
+        },
+        "phoneAlways": "The WhatsApp number is always asked.",
+        "when": "When to show the pop-up",
+        "trigger": {
+          "load": "On page load",
+          "delay": "After a delay",
+          "scroll": "Half way down",
+          "exit": "When leaving"
+        },
+        "seconds": "seconds",
+        "popupTitle": "Get a quick reply on WhatsApp",
+        "popupSend": "Send",
+        "snippet": "Paste this on the pages where the form should show"
+      },
+      "groups": {
+        "automation": {
+          "title": "Automation apps",
+          "hint": "Connect Bodhinox to thousands of other apps without code."
+        },
+        "crm": {
+          "title": "CRM connections",
+          "hint": "Keep contacts, leads and chats in step with your CRM."
+        },
+        "email": {
+          "title": "Email inbox",
+          "hint": "Answer customer emails in the same inbox as WhatsApp."
+        },
+        "more": {
+          "title": "WhatsApp groups and Tally",
+          "hint": "Message groups and send sales to your accounts."
+        }
+      },
+      "tiles": {
+        "zapier": {
+          "name": "Zapier",
+          "text": "Start zaps from new chats, contacts and tags."
+        },
+        "pabbly": {
+          "name": "Pabbly Connect",
+          "text": "Run Pabbly workflows from Bodhinox events."
+        },
+        "make": {
+          "name": "Make",
+          "text": "Build Make scenarios with Bodhinox triggers and actions."
+        },
+        "n8n": {
+          "name": "n8n",
+          "text": "Use Bodhinox nodes in your n8n workflows."
+        },
+        "hubspot": {
+          "name": "HubSpot",
+          "text": "Sync contacts and log WhatsApp chats on HubSpot records."
+        },
+        "zoho": {
+          "name": "Zoho CRM",
+          "text": "Sync leads and contacts with Zoho CRM."
+        },
+        "salesforce": {
+          "name": "Salesforce",
+          "text": "Sync leads and log chats as Salesforce activities."
+        },
+        "leadsquared": {
+          "name": "LeadSquared",
+          "text": "Send new leads to LeadSquared and keep stages in step."
+        },
+        "gmail": {
+          "name": "Gmail",
+          "text": "Add a Gmail or Google Workspace address as an inbox channel."
+        },
+        "outlook": {
+          "name": "Outlook",
+          "text": "Add an Outlook or Microsoft 365 address as an inbox channel."
+        },
+        "waGroups": {
+          "name": "WhatsApp groups",
+          "text": "Create groups, add contacts and message them from the inbox."
+        },
+        "tally": {
+          "name": "Tally",
+          "text": "Send orders and invoices to TallyPrime accounting."
+        }
+      },
+      "webhook": {
+        "title": "Incoming webhook trigger",
+        "hint": "Send data to this URL from any app to create contacts, add tags or start a flow.",
+        "url": "Your trigger URL",
+        "urlHelp": "Keep this URL private. Anyone with it can send data to your workspace.",
+        "events": "Contact and tag events",
+        "eventsHelp": "Choose the events Bodhinox sends to your webhook endpoints.",
+        "event": {
+          "contactCreated": "A new contact was added",
+          "contactUpdated": "A contact's details changed",
+          "contactDeleted": "A contact was deleted",
+          "tagAdded": "A tag was added to a contact",
+          "tagRemoved": "A tag was removed from a contact"
+        }
+      },
+      "indiamart": {
+        "title": "Import leads from IndiaMART",
+        "hint": "New IndiaMART buyer enquiries arrive as contacts, ready for a WhatsApp reply.",
+        "key": "IndiaMART CRM key",
+        "keyHelp": "Copy the CRM key from your IndiaMART seller account.",
+        "sample": "Sample",
+        "lastSynced": "Last synced {time} · {count, plural, =0 {no new leads} one {# new lead} other {# new leads}}"
+      },
+      "calling": {
+        "title": "WhatsApp calling",
+        "hint": "Let customers call your business number on WhatsApp and answer in the browser.",
+        "enable": "Turn on calling",
+        "enableHint": "Customers see a call button in their chat with you.",
+        "hours": "Hours for calls",
+        "from": "Calls from",
+        "to": "to",
+        "until": "Calls until",
+        "hoursHelp": "Outside these hours, callers get your away reply instead.",
+        "who": "Who receives calls",
+        "receivers": {
+          "assigned": "Assigned agent",
+          "team": "The chat's team",
+          "everyone": "Everyone online"
+        },
+        "button": "Show a call button in chats",
+        "buttonHint": "Agents can call the customer back from the chat."
+      },
+      "coexist": {
+        "title": "Use the same number on the WhatsApp Business app",
+        "hint": "Keep using the WhatsApp Business app on your phone while your team answers here.",
+        "connect": "Connect with the app",
+        "points": {
+          "one": "Your number stays on the WhatsApp Business app on your phone.",
+          "two": "Chats from the last 6 months copy in, and new chats show in both places.",
+          "three": "Campaigns and automations send from here at the usual WhatsApp prices."
+        },
+        "note": "Some app features, like broadcast lists and disappearing messages, turn off on the phone once connected."
+      },
+      "install": {
+        "title": "Add to your phone's home screen",
+        "hint": "Open Bodhinox like an app, full screen, with one tap.",
+        "button": "Install the app",
+        "installed": "Installed",
+        "useSteps": "Your browser cannot install it from here. Follow the steps below.",
+        "platform": "Phone type",
+        "android": "Android",
+        "iphone": "iPhone",
+        "steps": {
+          "android": {
+            "one": "Open Bodhinox in Chrome.",
+            "two": "Tap the ⋮ menu, then Add to home screen or Install app.",
+            "three": "Tap Install. Bodhinox appears with your other apps."
+          },
+          "iphone": {
+            "one": "Open Bodhinox in Safari.",
+            "two": "Tap the Share button, then Add to Home Screen.",
+            "three": "Tap Add. Bodhinox appears on your home screen."
+          }
+        }
+      },
+      "languages": {
+        "hi": "Hindi (हिन्दी)",
+        "ta": "Tamil (தமிழ்)",
+        "te": "Telugu (తెలుగు)",
+        "mr": "Marathi (मराठी)",
+        "bn": "Bengali (বাংলা)",
+        "kn": "Kannada (ಕನ್ನಡ)"
+      },
+      "holidays": {
+        "title": "Holiday dates",
+        "hint": "Add days your business is closed. Customers who message on these days get your away reply.",
+        "enable": "Use the away reply on holidays",
+        "enableHint": "All day, in your workspace time zone.",
+        "empty": "No holiday dates yet.",
+        "date": "Holiday date",
+        "name": "Holiday name",
+        "namePlaceholder": "Name (optional)",
+        "add": "Add date",
+        "remove": "Remove {date}",
+        "awayNote": "The away reply is the one set under Working hours above."
+      },
+      "rating": {
+        "title": "Customer rating",
+        "hint": "Ask customers to rate the chat after it is closed.",
+        "enable": "Ask for a rating when a chat is closed",
+        "enableHint": "Sent once per closed chat. Ratings show in reports.",
+        "question": "Question",
+        "questionDefault": "How happy are you with our help today?",
+        "thanks": "Thank-you message",
+        "thanksDefault": "Thank you for your rating!",
+        "preview": "What the customer sees",
+        "stars": "{count, plural, one {# star} other {# stars}}"
+      },
+      "plans": {
+        "title": "Plans",
+        "hint": "Prices for the first version of Bodhinox Connect.",
+        "interval": "Billing period",
+        "monthly": "Monthly",
+        "yearly": "Yearly (save 20%)",
+        "perMonth": "a month",
+        "popular": "Most popular",
+        "plusGst": "Plus GST, billed monthly",
+        "billedYearly": "{total} a year plus GST, billed yearly",
+        "gstNote": "Prices are in Indian rupees and do not include 18% GST. What each plan includes is still being finalised. Online checkout is not ready yet.",
+        "free": {
+          "name": "Free"
+        },
+        "starter": {
+          "name": "Starter"
+        },
+        "growth": {
+          "name": "Growth"
+        },
+        "scale": {
+          "name": "Scale"
+        },
+        "noFee": "No monthly fee"
+      }
     }
   }
 }

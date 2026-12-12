@@ -20,6 +20,7 @@ import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel'
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
+import { ChatRatingPreviewCard, HolidayDatesPreviewCard } from '@/components/settings/inbox/preview-inbox-cards';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
@@ -37,6 +38,7 @@ import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
+import { PreviewPlanTable } from '@/components/billing/preview-plan-table';
 import { MetaAdsCard } from '@/components/settings/meta-ads-card';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -218,6 +220,9 @@ function SettingsPageInner() {
         <InboxPanelHead />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
+        {/* P4 UI preview: holiday dates for the away reply, and a rating after a chat is closed. */}
+        <div id="holiday-dates" className="scroll-mt-4"><HolidayDatesPreviewCard /></div>
+        <div id="chat-rating" className="scroll-mt-4"><ChatRatingPreviewCard /></div>
         <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
         <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
@@ -253,6 +258,8 @@ function SettingsPageInner() {
       <div className="space-y-10">
         <PlanPanel />
         <BillingSection key={accountId} />
+        {/* P4 UI preview: the V1 plan prices (no checkout). */}
+        <PreviewPlanTable />
         <RateCardEditor />
         <HelpLink section="billing" />
       </div>

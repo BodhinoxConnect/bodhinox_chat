@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PreviewLanguageItems } from './preview-languages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
@@ -390,6 +391,8 @@ export function ProfileForm() {
               <SelectContent>
                 <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
                 {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                {/* P4 UI preview: Indian languages, not selectable yet. */}
+                <PreviewLanguageItems />
               </SelectContent>
             </Select>
           </SettingsRow>

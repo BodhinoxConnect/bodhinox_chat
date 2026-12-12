@@ -7,6 +7,7 @@ import { MODES, THEMES, type Mode, type ThemeId } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import { SettingsPanelHead } from "./settings-panel-head";
+import { PreviewInstallAppCard } from "./preview-install-app";
 
 /**
  * Appearance panel — light/dark mode + accent-color picker.
@@ -72,6 +73,11 @@ export function AppearancePanel() {
             />
           ))}
         </div>
+      </div>
+
+      {/* P4 UI preview: install the app on a phone's home screen. */}
+      <div className="mt-8">
+        <PreviewInstallAppCard />
       </div>
     </section>
   );
