@@ -11198,7 +11198,8 @@
           "revokeGo": "견적 취소",
           "revoked": "견적을 취소했습니다",
           "revokeFailed": "견적을 취소하지 못했습니다. 다시 시도하세요."
-        }
+        },
+        "moreFilters": "More filters"
       },
       "view": {
         "more": "추가 작업",
@@ -15610,7 +15611,9 @@
       "roasValue": "{value}배",
       "roasHint": "매출 ÷ 지출 금액",
       "changeUp": "이전 기간 대비 ▲ {value}%",
-      "changeDown": "이전 기간 대비 ▼ {value}%"
+      "changeDown": "이전 기간 대비 ▼ {value}%",
+      "moreMetrics": "More metrics",
+      "fewerMetrics": "Fewer metrics"
     },
     "platforms": {
       "facebook": "Facebook",

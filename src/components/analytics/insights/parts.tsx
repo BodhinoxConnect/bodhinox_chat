@@ -50,10 +50,13 @@ const toneClass = { good: 'text-emerald-600 dark:text-emerald-400', bad: 'text-r
 
 /** A row of stat cards; a card with `href` links to the tab that explains it. */
 export function StatRow({ stats, loading }: { stats: Stat[]; loading?: boolean }) {
-  const cols = stats.length >= 6 ? 'min-[761px]:grid-cols-3 min-[1281px]:grid-cols-6' : stats.length === 5 ? 'min-[761px]:grid-cols-3 min-[1281px]:grid-cols-5' : 'min-[761px]:grid-cols-4';
+  const cols = stats.length >= 6 ? 'min-[761px]:grid-cols-3 min-[1281px]:grid-cols-6' : stats.length === 5 ? 'min-[761px]:grid-cols-6 min-[1281px]:grid-cols-5' : 'min-[761px]:grid-cols-4';
   return (
     <div className={cn('grid grid-cols-2 gap-3', cols)}>
-      {stats.map((s) => {
+      {stats.map((s, i) => {
+        // Five tiles: 3 + 2 filling the row (not a lone gap) from tablet width; one row on wide screens; the odd last tile spans the phone row.
+        const span = stats.length === 5 ? (i < 3 ? 'min-[761px]:col-span-2 min-[1281px]:col-span-1' : 'min-[761px]:col-span-3 min-[1281px]:col-span-1') : '';
+        const odd = stats.length % 2 === 1 && i === stats.length - 1 ? 'col-span-2' : '';
         const body = (
           <>
             <small className="truncate text-xs font-medium text-muted-foreground">{s.label}</small>
@@ -61,7 +64,7 @@ export function StatRow({ stats, loading }: { stats: Stat[]; loading?: boolean }
             {!loading && s.delta && <em className={cn('text-xs font-semibold not-italic tabular-nums', toneClass[s.delta.tone])}>{s.delta.text}</em>}
           </>
         );
-        const cls = 'flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4 text-left';
+        const cls = cn('flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4 text-left', odd, span);
         return s.href ? (
           <Link key={s.label} href={s.href} className={cn(cls, 'transition-colors duration-150 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50')}>{body}</Link>
         ) : (

@@ -11198,7 +11198,8 @@
           "revokeGo": "Revoke quote",
           "revoked": "Quote revoked",
           "revokeFailed": "Couldn’t revoke the quote. Try again."
-        }
+        },
+        "moreFilters": "More filters"
       },
       "view": {
         "more": "More actions",
@@ -15610,7 +15611,9 @@
       "roasValue": "{value}×",
       "roasHint": "Revenue ÷ amount spent",
       "changeUp": "▲ {value}% vs previous period",
-      "changeDown": "▼ {value}% vs previous period"
+      "changeDown": "▼ {value}% vs previous period",
+      "moreMetrics": "More metrics",
+      "fewerMetrics": "Fewer metrics"
     },
     "platforms": {
       "facebook": "Facebook",

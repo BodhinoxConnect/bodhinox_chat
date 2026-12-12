@@ -6,6 +6,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Banknote, Download, Eye, FileText, Link2, Loader2, MoreHorizontal, Plus, Printer, Search, Send, Settings2, ShoppingBag, Truck, Undo2, X,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
@@ -159,6 +160,8 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   const [source, setSource] = useState<OrderSource | "">("");
   const [payment, setPayment] = useState<PaymentFilter | typeof CASH_DUE | "">("");
   const [datePreset, setDatePreset] = useState<DatePreset>("any");
+  // UI simplification: search, status and payment stay; date, source, COD and tag open with "More filters".
+  const [moreFilters, setMoreFilters] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [codConfirmation, setCodConfirmation] = useState<"pending" | "declined" | "">("");
@@ -228,6 +231,8 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   };
 
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
+  const advancedActive = [datePreset !== "any", source, codConfirmation, tag].filter(Boolean).length;
+  const showMore = moreFilters || advancedActive > 0;
   const selectable = canAdmin;
   const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {
@@ -274,43 +279,51 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
             <SelectItem value={CASH_DUE}>{tl("payment.cash_due")}</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={tl("filterDate")}>
-            <SelectValue>{(v: string) => tl(`date.${v as DatePreset}`)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {DATE_PRESETS.map((p) => <SelectItem key={p} value={p}>{tl(`date.${p}`)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {datePreset === "custom" && (
+        <Button type="button" variant="outline" className="min-h-11 rounded-full sm:min-h-9" aria-expanded={showMore} onClick={() => setMoreFilters(!moreFilters)}>
+          <SlidersHorizontal className="h-4 w-4" aria-hidden /> {tl("moreFilters")}
+          {advancedActive > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{advancedActive}</span>}
+        </Button>
+        {showMore && (
           <>
-            <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
-              aria-label={tl("dateFrom")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
-            <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
-              aria-label={tl("dateTo")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
+          <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
+            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={tl("filterDate")}>
+              <SelectValue>{(v: string) => tl(`date.${v as DatePreset}`)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {DATE_PRESETS.map((p) => <SelectItem key={p} value={p}>{tl(`date.${p}`)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {datePreset === "custom" && (
+            <>
+              <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
+                aria-label={tl("dateFrom")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
+              <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
+                aria-label={tl("dateTo")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
+            </>
+          )}
+          <Select value={source || ALL} onValueChange={(v) => setSource(v === ALL ? "" : (v as OrderSource))}>
+            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={t("filterSource")}>
+              <SelectValue>{(v: string) => (v === ALL ? t("allSources") : tSource(v as OrderSource))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t("allSources")}</SelectItem>
+              {ORDER_SOURCES.map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={codConfirmation || ALL} onValueChange={(v) => setCodConfirmation(v === ALL ? "" : (v as "pending" | "declined"))}>
+            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={t("filterCodConfirmation")}>
+              <SelectValue>{(v: string) => (v === ALL ? t("allCodConfirmations") : t(`cod.confirmation.${v as "pending" | "declined"}`))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t("allCodConfirmations")}</SelectItem>
+              <SelectItem value="pending">{t("cod.confirmation.pending")}</SelectItem>
+              <SelectItem value="declined">{t("cod.confirmation.declined")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} placeholder={t("tags.filter")} aria-label={t("tags.filter")}
+            className="min-h-11 w-full sm:min-h-9 sm:w-36" maxLength={24} />
           </>
         )}
-        <Select value={source || ALL} onValueChange={(v) => setSource(v === ALL ? "" : (v as OrderSource))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={t("filterSource")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allSources") : tSource(v as OrderSource))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allSources")}</SelectItem>
-            {ORDER_SOURCES.map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={codConfirmation || ALL} onValueChange={(v) => setCodConfirmation(v === ALL ? "" : (v as "pending" | "declined"))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={t("filterCodConfirmation")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allCodConfirmations") : t(`cod.confirmation.${v as "pending" | "declined"}`))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allCodConfirmations")}</SelectItem>
-            <SelectItem value="pending">{t("cod.confirmation.pending")}</SelectItem>
-            <SelectItem value="declined">{t("cod.confirmation.declined")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} placeholder={t("tags.filter")} aria-label={t("tags.filter")}
-          className="min-h-11 w-full sm:min-h-9 sm:w-36" maxLength={24} />
       </form>
       {payment === CASH_DUE && <p className="text-xs text-muted-foreground">{tl("cashDueHelp")}</p>}
 

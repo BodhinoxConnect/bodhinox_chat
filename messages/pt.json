@@ -11198,7 +11198,8 @@
           "revokeGo": "Revogar orçamento",
           "revoked": "Orçamento revogado",
           "revokeFailed": "Não foi possível revogar o orçamento. Tente novamente."
-        }
+        },
+        "moreFilters": "More filters"
       },
       "view": {
         "more": "Mais ações",
@@ -15610,7 +15611,9 @@
       "roasValue": "{value}×",
       "roasHint": "Receita ÷ valor gasto",
       "changeUp": "▲ {value}% vs. período anterior",
-      "changeDown": "▼ {value}% vs. período anterior"
+      "changeDown": "▼ {value}% vs. período anterior",
+      "moreMetrics": "More metrics",
+      "fewerMetrics": "Fewer metrics"
     },
     "platforms": {
       "facebook": "Facebook",

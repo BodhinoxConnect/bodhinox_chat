@@ -11198,7 +11198,8 @@
           "revokeGo": "Revocar cotización",
           "revoked": "Cotización revocada",
           "revokeFailed": "No se pudo revocar la cotización. Inténtalo de nuevo."
-        }
+        },
+        "moreFilters": "More filters"
       },
       "view": {
         "more": "Más acciones",
@@ -15610,7 +15611,9 @@
       "roasValue": "{value}×",
       "roasHint": "Ingresos ÷ importe gastado",
       "changeUp": "▲ {value}% vs. periodo anterior",
-      "changeDown": "▼ {value}% vs. periodo anterior"
+      "changeDown": "▼ {value}% vs. periodo anterior",
+      "moreMetrics": "More metrics",
+      "fewerMetrics": "Fewer metrics"
     },
     "platforms": {
       "facebook": "Facebook",

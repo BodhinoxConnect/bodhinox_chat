@@ -19,6 +19,7 @@ import {
 } from './ads-shared';
 
 type TrendMetric = 'spend' | 'conversationsStarted' | 'leads' | 'linkClicks' | 'impressions';
+const HEADLINE_TILES = ['spend', 'conversations', 'leads', 'roas'];
 const TREND: TrendMetric[] = ['spend', 'conversationsStarted', 'leads', 'linkClicks', 'impressions'];
 
 /** The change against the previous period, or null when there is nothing to compare with. */
@@ -40,6 +41,8 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
   const [metric, setMetric] = useState<TrendMetric>('spend');
+  // UI simplification: four headline tiles; the rest open with "More metrics".
+  const [moreTiles, setMoreTiles] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -107,7 +110,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tiles.map((tile) => (
+        {tiles.filter((tile) => moreTiles || HEADLINE_TILES.includes(tile.key)).map((tile) => (
           <div key={tile.key} className="rounded-xl border border-border bg-card p-4">
             <dt className="text-xs font-medium text-muted-foreground">{tile.label}</dt>
             <dd className="mt-1 break-words text-xl font-bold tabular-nums text-foreground">{tile.value}</dd>
@@ -120,6 +123,11 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
           </div>
         ))}
       </dl>
+      <div className="-mt-3 flex justify-center">
+        <Button type="button" variant="ghost" size="sm" className="rounded-full" aria-expanded={moreTiles} onClick={() => setMoreTiles(!moreTiles)}>
+          {moreTiles ? t('fewerMetrics') : t('moreMetrics')}
+        </Button>
+      </div>
 
       <section aria-labelledby="ads-trend-title" className="rounded-xl border border-border bg-card p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
