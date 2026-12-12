@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export function PreviewPill({ className }: { className?: string }) {
   const t = useTranslations("P4Preview.common");
   return (
-    <span className={cn("shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300", className)}>
+    <span className={cn("shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300", className)}>
       {t("preview")}
     </span>
   );

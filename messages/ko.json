@@ -11211,7 +11211,7 @@
           "revoked": "견적을 취소했습니다",
           "revokeFailed": "견적을 취소하지 못했습니다. 다시 시도하세요."
         },
-        "moreFilters": "More filters"
+        "moreFilters": "필터"
       },
       "view": {
         "more": "추가 작업",
@@ -20461,7 +20461,7 @@
       "export": "내보내기",
       "exported": "{count, plural, other {주문 #건을 내보냈습니다}}",
       "exportFailed": "주문을 내보내지 못했습니다",
-      "newOrder": "새 주문",
+      "newOrder": "주문 추가",
       "actions": "작업",
       "openOrderLabel": "주문 {ref} 열기",
       "orderActions": "주문 {ref} 작업",
@@ -22259,7 +22259,7 @@
         "mine": "My tasks",
         "all": "Everyone's",
         "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
-        "new": "New task",
+        "new": "Add task",
         "markDone": "Mark as done",
         "due": {
           "overdue": "Overdue",

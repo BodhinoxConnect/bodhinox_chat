@@ -96,8 +96,8 @@ export function ExceptionsQueue() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{row.amount_minor !== null && row.currency ? formatMoney(row.amount_minor, row.currency, { locale }) : "—"}</TableCell>
                   <TableCell className="text-xs">
-                    {row.order_id ? <Link href={`/commerce/orders/${row.order_id}`} className="text-primary hover:underline">{t("order")}</Link>
-                      : row.appointment_id ? <Link href={`/appointments?id=${row.appointment_id}`} className="text-primary hover:underline">{t("appointment")}</Link> : "—"}
+                    {row.order_id ? <Link href={`/commerce/orders/${row.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("order")}</Link>
+                      : row.appointment_id ? <Link href={`/appointments?id=${row.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</Link> : "—"}
                   </TableCell>
                   <TableCell className="text-right">
                     {row.status === "open" ? (

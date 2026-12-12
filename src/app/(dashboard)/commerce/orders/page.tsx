@@ -4,10 +4,13 @@ import { ShipmentExceptions } from "@/components/commerce/orders/shipment-except
 
 export default function OrdersPage() {
   return (
-    <>
-      <EventsAttention />
-      <ShipmentExceptions />
-      <OrdersList />
-    </>
+    <OrdersList
+      banners={
+        <>
+          <EventsAttention />
+          <ShipmentExceptions />
+        </>
+      }
+    />
   );
 }

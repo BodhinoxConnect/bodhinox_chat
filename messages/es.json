@@ -11211,7 +11211,7 @@
           "revoked": "Cotización revocada",
           "revokeFailed": "No se pudo revocar la cotización. Inténtalo de nuevo."
         },
-        "moreFilters": "More filters"
+        "moreFilters": "Filtros"
       },
       "view": {
         "more": "Más acciones",
@@ -20461,7 +20461,7 @@
       "export": "Exportar",
       "exported": "{count, plural, one {# pedido exportado} other {# pedidos exportados}}",
       "exportFailed": "No se pudieron exportar los pedidos",
-      "newOrder": "Nuevo pedido",
+      "newOrder": "Añadir pedido",
       "actions": "Acciones",
       "openOrderLabel": "Abrir pedido {ref}",
       "orderActions": "Acciones del pedido {ref}",
@@ -22259,7 +22259,7 @@
         "mine": "My tasks",
         "all": "Everyone's",
         "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
-        "new": "New task",
+        "new": "Add task",
         "markDone": "Mark as done",
         "due": {
           "overdue": "Overdue",

@@ -152,7 +152,7 @@ export function SegmentedControl<T extends string>({
             >
               {option.label}
               {option.count !== undefined ? (
-                <span className="text-[11px] tabular-nums text-muted-foreground">{option.count}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{option.count}</span>
               ) : null}
             </button>
           )

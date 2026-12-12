@@ -321,9 +321,9 @@ export function PaymentLinksList() {
                     <TableCell><PaymentStatusBadge status={link.status} /></TableCell>
                     <TableCell className="text-xs">
                       {link.conversation_id ? (
-                        <Link href={`/inbox?c=${link.conversation_id}`} className="text-primary hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
+                        <Link href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
                       ) : link.order_id ? (
-                        <Link href={`/commerce/orders/${link.order_id}`} className="text-primary hover:underline">{t("sourceOrder")}</Link>
+                        <Link href={`/commerce/orders/${link.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("sourceOrder")}</Link>
                       ) : (
                         <span className="text-muted-foreground">{t("sourceManual")}</span>
                       )}

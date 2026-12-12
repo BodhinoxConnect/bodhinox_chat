@@ -260,9 +260,9 @@ function StageColumn({
           className="size-2 shrink-0 rounded-full"
           style={{ backgroundColor: stage.color }}
         />
-        <h3 className="truncate text-sm font-semibold text-foreground">
+        <h2 className="truncate text-sm font-semibold text-foreground">
           {stage.name}
-        </h3>
+        </h2>
         <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
           {count}
         </span>

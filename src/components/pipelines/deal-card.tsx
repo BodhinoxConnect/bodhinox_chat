@@ -74,18 +74,18 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
               className="mt-[5px] size-2 shrink-0 rounded-full"
               style={{ backgroundColor: stage?.color ?? "var(--muted-foreground)" }}
             />
-            <h4 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground break-words">
+            <h3 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground break-words">
               {deal.title}
-            </h4>
+            </h3>
           </span>
           {deal.status === "won" && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-400">
               <Check className="h-3 w-3" />
               {t("won")}
             </span>
           )}
           {deal.status === "lost" && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
               <X className="h-3 w-3" />
               {t("lost")}
             </span>

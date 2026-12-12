@@ -11211,7 +11211,7 @@
           "revoked": "Orçamento revogado",
           "revokeFailed": "Não foi possível revogar o orçamento. Tente novamente."
         },
-        "moreFilters": "More filters"
+        "moreFilters": "Filtros"
       },
       "view": {
         "more": "Mais ações",
@@ -20461,7 +20461,7 @@
       "export": "Exportar",
       "exported": "{count, plural, one {# pedido exportado} other {# pedidos exportados}}",
       "exportFailed": "Não foi possível exportar os pedidos",
-      "newOrder": "Novo pedido",
+      "newOrder": "Adicionar pedido",
       "actions": "Ações",
       "openOrderLabel": "Abrir pedido {ref}",
       "orderActions": "Ações do pedido {ref}",
@@ -22259,7 +22259,7 @@
         "mine": "My tasks",
         "all": "Everyone's",
         "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
-        "new": "New task",
+        "new": "Add task",
         "markDone": "Mark as done",
         "due": {
           "overdue": "Overdue",

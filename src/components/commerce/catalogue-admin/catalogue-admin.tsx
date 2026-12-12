@@ -322,7 +322,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   ) : <StockState p={p} />);
 
   const chip = (active: boolean) => `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary ${
-    active ? "border-primary bg-primary/10 font-medium text-primary" : "border-border bg-card text-foreground hover:bg-muted"}`;
+    active ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border bg-card text-foreground hover:bg-muted"}`;
   const open = (e: React.MouseEvent, p: ShopProductSummary) => {
     // A plain click opens the sheet; Ctrl/Cmd-click still opens the product page in a new tab.
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

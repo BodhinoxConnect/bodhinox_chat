@@ -11211,7 +11211,7 @@
           "revoked": "Quote revoked",
           "revokeFailed": "Couldn’t revoke the quote. Try again."
         },
-        "moreFilters": "More filters"
+        "moreFilters": "Filters"
       },
       "view": {
         "more": "More actions",
@@ -20461,7 +20461,7 @@
       "export": "Export",
       "exported": "{count, plural, one {Exported # order} other {Exported # orders}}",
       "exportFailed": "Orders could not be exported",
-      "newOrder": "New order",
+      "newOrder": "Add order",
       "actions": "Actions",
       "openOrderLabel": "Open order {ref}",
       "orderActions": "Actions for order {ref}",
@@ -22259,7 +22259,7 @@
         "mine": "My tasks",
         "all": "Everyone's",
         "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
-        "new": "New task",
+        "new": "Add task",
         "markDone": "Mark as done",
         "due": {
           "overdue": "Overdue",

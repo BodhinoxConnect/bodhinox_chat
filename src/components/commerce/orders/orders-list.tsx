@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -63,7 +63,7 @@ function listStep(o: OrderListItem): "ship" | "deliver" | "confirm" | null {
  * Sales → Orders: the order list (filters run on the server, with a count and the matching CSV export), the
  * returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
-export function OrdersList() {
+export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
   const t = useTranslations("Commerce.orders");
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
@@ -113,6 +113,8 @@ export function OrdersList() {
         ) : undefined}
       />
 
+      {banners}
+
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList className="h-11 sm:h-9">
           <TabsTrigger value="orders" className="px-4">{tl("tabs.orders")}</TabsTrigger>
@@ -160,7 +162,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   const [source, setSource] = useState<OrderSource | "">("");
   const [payment, setPayment] = useState<PaymentFilter | typeof CASH_DUE | "">("");
   const [datePreset, setDatePreset] = useState<DatePreset>("any");
-  // UI simplification: search, status and payment stay; date, source, COD and tag open with "More filters".
+  // UI simplification: search stays; status, payment, date, source, COD and tag open under the one "Filters" button.
   const [moreFilters, setMoreFilters] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -231,7 +233,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   };
 
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
-  const advancedActive = [datePreset !== "any", source, codConfirmation, tag].filter(Boolean).length;
+  const advancedActive = [datePreset !== "any", status, payment, source, codConfirmation, tag].filter(Boolean).length;
   const showMore = moreFilters || advancedActive > 0;
   const selectable = canAdmin;
   const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
@@ -259,32 +261,32 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
           <Input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => setQ(draft.trim())}
             placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className="min-h-11 pl-8 sm:min-h-9" maxLength={100} />
         </div>
-        <Select value={status || ALL} onValueChange={(v) => setStatus(v === ALL ? "" : (v as OrderStatus))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-44" aria-label={t("filterStatus")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allStatuses") : tStatus(v as OrderStatus))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allStatuses")}</SelectItem>
-            {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={payment || ALL} onValueChange={(v) => setPayment(v === ALL ? "" : (v as PaymentFilter | typeof CASH_DUE))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={tl("filterPayment")}>
-            <SelectValue>{(v: string) => (v === ALL ? tl("allPayments") : tl(`payment.${v as PaymentFilter | typeof CASH_DUE}`))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tl("allPayments")}</SelectItem>
-            {PAYMENT_FILTERS.map((p) => <SelectItem key={p} value={p}>{tl(`payment.${p}`)}</SelectItem>)}
-            <SelectSeparator />
-            <SelectItem value={CASH_DUE}>{tl("payment.cash_due")}</SelectItem>
-          </SelectContent>
-        </Select>
         <Button type="button" variant="outline" className="min-h-11 rounded-full sm:min-h-9" aria-expanded={showMore} onClick={() => setMoreFilters(!moreFilters)}>
           <SlidersHorizontal className="h-4 w-4" aria-hidden /> {tl("moreFilters")}
           {advancedActive > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{advancedActive}</span>}
         </Button>
         {showMore && (
           <>
+          <Select value={status || ALL} onValueChange={(v) => setStatus(v === ALL ? "" : (v as OrderStatus))}>
+            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-44" aria-label={t("filterStatus")}>
+              <SelectValue>{(v: string) => (v === ALL ? t("allStatuses") : tStatus(v as OrderStatus))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t("allStatuses")}</SelectItem>
+              {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={payment || ALL} onValueChange={(v) => setPayment(v === ALL ? "" : (v as PaymentFilter | typeof CASH_DUE))}>
+            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={tl("filterPayment")}>
+              <SelectValue>{(v: string) => (v === ALL ? tl("allPayments") : tl(`payment.${v as PaymentFilter | typeof CASH_DUE}`))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{tl("allPayments")}</SelectItem>
+              {PAYMENT_FILTERS.map((p) => <SelectItem key={p} value={p}>{tl(`payment.${p}`)}</SelectItem>)}
+              <SelectSeparator />
+              <SelectItem value={CASH_DUE}>{tl("payment.cash_due")}</SelectItem>
+            </SelectContent>
+          </Select>
           <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
             <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={tl("filterDate")}>
               <SelectValue>{(v: string) => tl(`date.${v as DatePreset}`)}</SelectValue>
