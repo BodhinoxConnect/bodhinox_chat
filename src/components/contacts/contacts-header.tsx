@@ -8,20 +8,53 @@
 import type { ReactNode } from 'react';
 import { Building2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
+import { cn } from '@/lib/utils';
+import { MoreMenu, type PageHeaderAction } from '@/components/ui/page-header';
 
-/** `compact`: only the actions (the ... menu and the main button), for the people toolbar, which has no page title. */
-export function ContactsHeader({ primaryAction, moreActions, compact = false }: { primaryAction?: ReactNode; moreActions?: PageHeaderAction[]; compact?: boolean }) {
-  const t = useTranslations('Contacts.redesign');
+/** The actions of the people toolbar: the ... menu and the main button. */
+export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
   const tp = useTranslations('P4Preview.sales.companies');
   const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies' }];
-  if (compact) {
-    return (
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <MoreMenu actions={actions} />
-        {primaryAction}
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-2">
+      <MoreMenu actions={actions} />
+      {primaryAction}
+    </div>
+  );
+}
+
+/**
+ * The bar above a Contacts sub-page, laid out like the Inbox toolbar: a short hint on the left, the page's
+ * one main button (and, below lg, the ... menu) on the right. With no main button the bar only shows below
+ * lg, where the left list is not there. The page name stays in the top bar; an h1 is kept for screen readers.
+ */
+export function ContactsPageBar({ title, hint, primaryAction, moreActions }: { title: string; hint?: ReactNode; primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
+  const tp = useTranslations('P4Preview.sales.companies');
+  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies' }];
+  return (
+    <>
+      <h1 className="sr-only">{title}</h1>
+      <div className={cn('border-border flex shrink-0 items-center gap-3 border-b px-3 py-2.5 sm:px-4', !primaryAction && 'lg:hidden')}>
+        {hint ? <p className="text-muted-foreground min-w-0 flex-1 text-[13px] leading-snug">{hint}</p> : null}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="lg:hidden">
+            <MoreMenu actions={actions} />
+          </div>
+          {primaryAction}
+        </div>
       </div>
-    );
-  }
-  return <PageHeader title={t('title')} subtitle={t('subtitle')} primaryAction={primaryAction} moreActions={actions} className="mb-0" />;
+    </>
+  );
+}
+
+/** A Contacts sub-page: the bar, then the page body in its own scrolling, padded area. */
+export function ContactsPage({ title, hint, primaryAction, children }: { title: string; hint?: ReactNode; primaryAction?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <ContactsPageBar title={title} hint={hint} primaryAction={primaryAction} />
+      <div className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="min-w-0 space-y-5">{children}</div>
+      </div>
+    </>
+  );
 }

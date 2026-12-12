@@ -983,7 +983,6 @@ function ContactsPeople() {
             </DropdownMenuContent>
           </DropdownMenu>
           <ContactsHeader
-            compact
             primaryAction={
               <>
                 {canEditSettings && !canExport && <UpgradeBadge />}

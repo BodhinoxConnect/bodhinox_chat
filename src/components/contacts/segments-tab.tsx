@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { Tag } from '@/types';
-import { ContactsHeader } from './contacts-header';
+import { ContactsPage } from './contacts-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { downloadContactsCsv, useCustomFields } from './contacts-client';
@@ -42,6 +42,7 @@ interface SegmentCard extends SegmentSummary {
 export function SegmentsTab() {
   const t = useTranslations('Contacts.redesign');
   const ts = useTranslations('Contacts.segments');
+  const tSide = useTranslations('Sidebar');
   const tf = useTranslations('Contacts.filters');
   const locale = useLocale();
   const router = useRouter();
@@ -197,16 +198,16 @@ export function SegmentsTab() {
   }
 
   return (
-    <div className="min-w-0 space-y-5">
-      <ContactsHeader
-        primaryAction={canEdit && (
+    <ContactsPage
+      title={tSide('segments')}
+      hint={cards && cards.length > 0 ? t('segmentsTab.hint') : undefined}
+      primaryAction={canEdit && (
           <Button onClick={() => { setEditing(null); setBuilderOpen(true); }}>
             <Plus className="size-4" />
             {ts('newTitle')}
           </Button>
         )}
-      />
-
+    >
       {cards === null ? (
         <PageLoading rows={4} />
       ) : cards.length === 0 ? (
@@ -224,7 +225,6 @@ export function SegmentsTab() {
         />
       ) : (
         <>
-          <p className="text-[13px] text-muted-foreground">{t('segmentsTab.hint')}</p>
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))]">
             {cards.map((card) => (
               <article key={card.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -341,6 +341,6 @@ export function SegmentsTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </ContactsPage>
   );
 }

@@ -44,8 +44,8 @@ test.describe('segments and export', () => {
     await page.goto('/contacts');
     await expect(page.getByLabel('Segment', { exact: true })).toBeVisible();
     await page.goto('/contacts/segments');
-    // The app header repeats the page title; the Contacts tabs carry their own h1.
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Contacts', level: 1 })).toBeVisible();
+    // The app header repeats the page title; the page keeps its own (screen-reader) h1.
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Segments', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add segment' })).toHaveCount(0);
   });
 

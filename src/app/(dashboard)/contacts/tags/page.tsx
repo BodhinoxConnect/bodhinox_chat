@@ -1,17 +1,18 @@
 'use client';
 
-import { ContactsHeader } from '@/components/contacts/contacts-header';
+import { useTranslations } from 'next-intl';
+import { ContactsPage } from '@/components/contacts/contacts-header';
 import { TagManager } from '@/components/settings/tag-manager';
 
 // Contacts > Tags: the workspace's tags (create, categorise, delete). The same manager
 // also sits in Settings > Fields & tags.
 export default function ContactTagsPage() {
+  const ts = useTranslations('Sidebar');
   return (
-    <div className="min-w-0 space-y-5">
-      <ContactsHeader />
+    <ContactsPage title={ts('tags')}>
       <div className="max-w-3xl">
         <TagManager />
       </div>
-    </div>
+    </ContactsPage>
   );
 }

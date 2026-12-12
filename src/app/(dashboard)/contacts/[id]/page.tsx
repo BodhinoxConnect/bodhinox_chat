@@ -11,7 +11,9 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   if (!UUID.test(id)) notFound();
   return (
     <Suspense fallback={null}>
-      <ContactProfile key={id} contactId={id} />
+      <div className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <ContactProfile key={id} contactId={id} />
+      </div>
     </Suspense>
   );
 }

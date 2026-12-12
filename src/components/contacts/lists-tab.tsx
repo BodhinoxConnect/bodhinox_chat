@@ -24,13 +24,14 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { ContactsHeader } from './contacts-header';
+import { ContactsPage } from './contacts-header';
 import { NewListDialog } from './new-list-dialog';
 import { downloadContactsCsv } from './contacts-client';
 
 export function ListsTab() {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tSide = useTranslations('Sidebar');
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -91,9 +92,7 @@ export function ListsTab() {
   );
 
   return (
-    <div className="min-w-0 space-y-5">
-      <ContactsHeader primaryAction={newButton('default')} />
-
+    <ContactsPage title={tSide('lists')} primaryAction={newButton('default')}>
       {lists === null ? (
         <PageLoading rows={4} />
       ) : lists.length === 0 ? (
@@ -151,6 +150,6 @@ export function ListsTab() {
       )}
 
       <NewListDialog open={newOpen} onOpenChange={setNewOpen} onCreated={() => load()} />
-    </div>
+    </ContactsPage>
   );
 }
