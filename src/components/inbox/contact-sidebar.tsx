@@ -46,6 +46,7 @@ import { useInstagramAccounts } from '@/components/instagram/use-instagram-accou
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { CallButton } from '@/components/pipelines/preview/sales-preview';
+import { TicketSection } from './preview/ticket-preview';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -650,6 +651,9 @@ export function ContactSidebar({
                   </div>
                 )}
               </details>
+              <div aria-hidden className="studio-panel-gap" />
+              {/* P4 UI preview: a support ticket on this chat. */}
+              <TicketSection summaryClass={summaryClass} />
               <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
               <details data-panel-section="notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>

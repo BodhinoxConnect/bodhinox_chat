@@ -22149,7 +22149,31 @@
         "short": "Make it shorter",
         "formal": "Make it more formal"
       },
-      "sameChat": "{name} is also in this chat. Check before you reply."
+      "sameChat": "{name} is also in this chat. Check before you reply.",
+      "ticket": {
+        "title": "Ticket",
+        "open": "Open a ticket",
+        "priorityLabel": "Priority",
+        "kindLabel": "Type",
+        "priority": {
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "urgent": "Urgent"
+        },
+        "kind": {
+          "question": "Question",
+          "complaint": "Complaint",
+          "return": "Return",
+          "delivery": "Delivery"
+        },
+        "status": {
+          "open": "Open",
+          "solved": "Solved"
+        },
+        "markSolved": "Mark solved",
+        "reopen": "Reopen"
+      }
     },
     "campaigns": {
       "linkMenu": "WhatsApp link and QR code",
@@ -22368,6 +22392,26 @@
         "refundAngry": "Upset about a refund",
         "noAnswer": "Question left unanswered"
       }
+    },
+    "automation": {
+      "routingTitle": "New leads from ads and forms",
+      "routingHint": "Give every new lead an owner and send a first message straight away, even before they write to you.",
+      "routingToggle": "Route new leads automatically",
+      "sources": "From",
+      "source": {
+        "ads": "Meta lead ads",
+        "forms": "WhatsApp forms",
+        "website": "Website forms",
+        "indiamart": "IndiaMART"
+      },
+      "assign": "Owner",
+      "roundRobin": "Take turns",
+      "leastBusy": "Least busy",
+      "fixed": "Always the same person",
+      "followUp": "First message",
+      "now": "Straight away",
+      "after5m": "After 5 minutes",
+      "noMessage": "No message"
     }
   }
 }
