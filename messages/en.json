@@ -212,10 +212,10 @@
     "page": {
       "title": "Dashboard",
       "greeting": "Hello, {name}",
-      "activeConversations": "Active Conversations",
-      "newContactsToday": "New Contacts Today",
-      "openDealsValue": "Open Leads Value",
-      "messagesSentToday": "Messages Sent Today",
+      "activeConversations": "Active conversations",
+      "newContactsToday": "New contacts today",
+      "openDealsValue": "Open leads value",
+      "messagesSentToday": "Messages sent today",
       "newTodayVsYesterday": "new today vs yesterday",
       "vsYesterday": "vs yesterday",
       "openDeals": "{count} open {count, plural, =1 {lead} other {leads}}",
@@ -228,10 +228,10 @@
       "aiLabel": "BODHINOX / INTELLIGENCE"
     },
     "quickActions": {
-      "newContact": "New Contact",
-      "newDeal": "New lead",
-      "newBroadcast": "New Broadcast",
-      "newAutomation": "New Automation",
+      "newContact": "Add contact",
+      "newDeal": "Add lead",
+      "newBroadcast": "Add campaign",
+      "newAutomation": "Add automation",
       "instagramHome": "Instagram home"
     },
     "activityFeed": {
@@ -1395,7 +1395,7 @@
       "customFieldsBtn": "Custom fields",
       "selectAllOnPage": "Select all contacts on this page",
       "importBtn": "Import",
-      "addContactBtn": "Add Contact",
+      "addContactBtn": "Add contact",
       "searchPlaceholder": "Search by name, phone, or email...",
       "filterByTags": "Filter by tags",
       "clearAll": "Clear all",
@@ -1489,7 +1489,7 @@
       "goToPage": "Page {page}"
     },
     "form": {
-      "addTitle": "Add Contact",
+      "addTitle": "Add contact",
       "addDesc": "Create a new contact. Name is required.",
       "editTitle": "Edit Contact",
       "editDesc": "Update contact details and tags.",
@@ -2199,7 +2199,9 @@
           "skipped": "Skipped, already here"
         },
         "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
-      }
+      },
+      "view": "View",
+      "sortBy": "Sort by"
     },
     "activity": {
       "title": "Activity",

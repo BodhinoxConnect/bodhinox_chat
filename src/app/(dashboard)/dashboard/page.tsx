@@ -60,6 +60,7 @@ export default function DashboardPage() {
   // Named like its sidebar entry.
   const tNav = useTranslations('Sidebar');
   const { defaultCurrency, profile } = useAuth();
+  const tMore = useTranslations('Ads.overview');
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? '';
   const canCreate = useCan('send-messages');
   const { data: channels } = useWorkspaceChannels();
@@ -69,6 +70,8 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<MetricsBundle | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [replyTargetMinutes, setReplyTargetMinutes] = useState(0);
+  // One pattern: four headline tiles; the business tiles open with "More metrics".
+  const [moreTiles, setMoreTiles] = useState(false);
 
   const [range, setRange] = useState<RangeDays>(30);
   // Keep a cache per range so switching tabs doesn't re-fetch what we
@@ -276,7 +279,13 @@ export default function DashboardPage() {
       </div>
 
       {/* Business cards: revenue, bookings, ad spend, AI handled (each opens its records) */}
-      <BusinessCards currency={defaultCurrency} />
+      {moreTiles && <BusinessCards currency={defaultCurrency} />}
+      <div className="-mt-1 flex justify-center">
+        <button type="button" aria-expanded={moreTiles} onClick={() => setMoreTiles(!moreTiles)}
+          className="rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          {moreTiles ? tMore('fewerMetrics') : tMore('moreMetrics')}
+        </button>
+      </div>
 
       <OperationsPanel onReplyTarget={setReplyTargetMinutes} />
 

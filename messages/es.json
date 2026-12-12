@@ -228,10 +228,10 @@
       "aiLabel": "BODHINOX / INTELIGENCIA"
     },
     "quickActions": {
-      "newContact": "Nuevo contacto",
-      "newDeal": "Nuevo lead",
-      "newBroadcast": "Nueva difusión",
-      "newAutomation": "Nueva automatización",
+      "newContact": "Añadir contacto",
+      "newDeal": "Añadir lead",
+      "newBroadcast": "Añadir campaña",
+      "newAutomation": "Añadir automatización",
       "instagramHome": "Inicio de Instagram"
     },
     "activityFeed": {
@@ -2199,7 +2199,9 @@
           "skipped": "Omitidos, ya existían"
         },
         "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}"
-      }
+      },
+      "view": "View",
+      "sortBy": "Sort by"
     },
     "activity": {
       "title": "Actividad",

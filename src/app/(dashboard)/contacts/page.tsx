@@ -54,7 +54,6 @@ import {
   Loader2,
   Users,
   SlidersHorizontal,
-  Columns3,
   ShieldCheck,
   AtSign,
   Download,
@@ -751,6 +750,24 @@ function ContactsPeople() {
   const ownerName = (id: string) => (id === 'none' ? tr('owner.noOne') : members.find((m) => m.user_id === id)?.full_name || tr('owner.unnamedMember'));
   const filterCategories: FilterCategory[] = [
     {
+      id: 'segment',
+      label: t('segments.selectLabel'),
+      icon: <Users />,
+      options: [
+        { id: '', label: t('segments.allContacts'), reset: true, selected: segmentId === '', onSelect: () => selectSegment('') },
+        ...segments.map((sg) => ({ id: sg.id, label: sg.name, selected: segmentId === sg.id, onSelect: () => selectSegment(sg.id) })),
+      ],
+    },
+    {
+      id: 'list',
+      label: t('lists.selectLabel'),
+      icon: <List />,
+      options: [
+        { id: '', label: t('lists.none'), reset: true, selected: listId === '', onSelect: () => selectList('') },
+        ...lists.map((l) => ({ id: l.id, label: `${l.name} (${l.member_count})`, selected: listId === l.id, onSelect: () => selectList(l.id) })),
+      ],
+    },
+    {
       id: 'owner',
       label: tr('filters.owner'),
       icon: <UserRound />,
@@ -921,13 +938,13 @@ function ContactsPeople() {
             />
           </div>
 
-          <OptionSelect
-            aria-label={t('segments.selectLabel')}
-            value={segmentId}
-            onValueChange={selectSegment}
-            className={cn(CHIP, 'w-auto', segmentId && CHIP_ON)}
-            options={[{ value: '', label: t('segments.allContacts') }, ...segments.map((s) => ({ value: s.id, label: s.name }))]}
+          <InboxFilterPicker
+            categories={filterCategories}
+            activeCount={moreFilters + (segmentId ? 1 : 0) + (listId ? 1 : 0)}
+            onClear={() => { clearMoreFilters(); selectSegment(''); }}
+            save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
+
           {canEdit && selectedSegment && (
             <>
               <Button
@@ -951,13 +968,6 @@ function ContactsPeople() {
             </>
           )}
 
-          <OptionSelect
-            aria-label={t('lists.selectLabel')}
-            value={listId}
-            onValueChange={selectList}
-            className={cn(CHIP, 'w-auto', listId && CHIP_ON)}
-            options={[{ value: '', label: t('lists.none') }, ...lists.map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
-          />
           {canEdit && listId && (
             <Button
               variant="ghost"
@@ -970,53 +980,45 @@ function ContactsPeople() {
             </Button>
           )}
 
-          <InboxFilterPicker
-            categories={filterCategories}
-            activeCount={moreFilters}
-            onClear={clearMoreFilters}
-            save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
-          />
-
-          {/* Which optional columns the table shows (a display preference of this browser). */}
+          {/* One View menu: how the list is ordered and which columns it shows (a display preference of this browser). */}
           <DropdownMenu>
             <DropdownMenuTrigger
               data-contact-columns
-              render={<button type="button" className={cn(CHIP, 'ml-auto inline-flex items-center gap-1.5')} aria-label={tr('columns.picker')} />}
-            >
-              <Columns3 className="size-3.5" aria-hidden />
-              <span className="hidden sm:inline">{tr('columns.picker')}</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-popover border-border w-48">
-              {CONTACT_COLUMNS.map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column}
-                  checked={visibleColumns.has(column)}
-                  onCheckedChange={(checked) => setVisibleColumns(column, checked === true)}
-                >
-                  {columnLabel(column)}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<button type="button" className={cn(CHIP, 'inline-flex items-center gap-1.5')} aria-label={tr('sort.label', { order: sortLabel(sort.key) })} />}
+              render={<button type="button" className={cn(CHIP, 'ml-auto inline-flex items-center gap-1.5')} aria-label={tr('view')} />}
             >
               <ArrowUpDown className="size-3.5" aria-hidden />
-              {sortLabel(sort.key)}
+              {tr('view')}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-popover border-border">
-              <DropdownMenuRadioGroup value={sort.key} onValueChange={(value) => sortBy(value as ContactSort, defaultDir(value as ContactSort))}>
-                {SORTS.map((key) => (
-                  <DropdownMenuRadioItem key={key} value={key}>{sortLabel(key)}</DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={() => sortBy(sort.key, sort.dir === 'asc' ? 'desc' : 'asc')}>
-                <ArrowUpDown className="size-4" />
-                {tr('sort.reverse')}
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="bg-popover border-border w-52">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{tr('sortBy')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="bg-popover border-border">
+                  <DropdownMenuRadioGroup value={sort.key} onValueChange={(value) => sortBy(value as ContactSort, defaultDir(value as ContactSort))}>
+                    {SORTS.map((key) => (
+                      <DropdownMenuRadioItem key={key} value={key}>{sortLabel(key)}</DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem onClick={() => sortBy(sort.key, sort.dir === 'asc' ? 'desc' : 'asc')}>
+                    <ArrowUpDown className="size-4" />
+                    {tr('sort.reverse')}
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{tr('columns.picker')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="bg-popover border-border w-48">
+                  {CONTACT_COLUMNS.map((column) => (
+                    <DropdownMenuCheckboxItem
+                      key={column}
+                      checked={visibleColumns.has(column)}
+                      onCheckedChange={(checked) => setVisibleColumns(column, checked === true)}
+                    >
+                      {columnLabel(column)}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
