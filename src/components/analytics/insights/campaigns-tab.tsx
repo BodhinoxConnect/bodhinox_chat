@@ -143,7 +143,7 @@ export function CampaignsTab() {
                 key: `${x.kind}-${x.id}`, name: x.name, value: metric === 'runs' ? x.runs : x.clickRate ?? 0,
                 text: metric === 'runs' ? n(x.runs) : `${x.clickRate}%`, href: automationHref(x),
                 action: t('openAutomation', { name: x.name }),
-                lead: <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{t(`kinds.${x.kind}One`)}</span>,
+                lead: <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{t(`kinds.${x.kind}One`)}</span>,
               }))} />
             ) : <Empty title={t('noAutomations')} text={metric === 'runs' ? t('noAutomationsHint') : t('noClicksHint')} />}
           </Loadable>

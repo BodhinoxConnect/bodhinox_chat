@@ -14715,7 +14715,7 @@
       "to": "Hasta",
       "pickDates": "Elige una fecha de inicio y una de fin.",
       "emailMe": "Enviarme por correo un enlace de descarga cuando esté listo",
-      "request": "Crear informe",
+      "request": "Solicitar informe",
       "requestFailed": "No se pudo solicitar el informe. Inténtalo de nuevo.",
       "listTitle": "Informes recientes",
       "listDescription": "Los informes se generan en segundo plano. Para usar los enlaces de descarga debes haber iniciado sesión.",
@@ -14991,7 +14991,7 @@
         },
         "campaigns": {
           "title": "Campañas",
-          "description": "Cómo rindieron tus difusiones y automatizaciones."
+          "description": "Cómo rindieron tus campañas y automatizaciones."
         }
       },
       "overview": {
@@ -15141,7 +15141,7 @@
       },
       "campaigns": {
         "stats": {
-          "broadcasts": "Difusiones enviadas",
+          "broadcasts": "Campañas enviadas",
           "sent": "Mensajes enviados",
           "delivered": "Entregados",
           "read": "Leídos",
@@ -15157,7 +15157,7 @@
           "sequenceOne": "Secuencia"
         },
         "cols": {
-          "broadcast": "Difusión",
+          "broadcast": "Campaña",
           "sentOn": "Enviada el",
           "template": "Plantilla",
           "step": "Paso",
@@ -15166,13 +15166,13 @@
         },
         "openBroadcast": "Abrir el embudo de {name}",
         "fileName": "difusiones",
-        "whatsappOnly": "Las cifras de difusiones son solo de WhatsApp. Las automatizaciones se muestran para el canal elegido.",
-        "funnelTitle": "Rendimiento de las difusiones",
-        "funnelSub": "{count, plural, one {# difusión} other {# difusiones}} en este rango",
+        "whatsappOnly": "Las cifras de campañas son solo de WhatsApp. Las automatizaciones se muestran para el canal elegido.",
+        "funnelTitle": "Rendimiento de las campañas",
+        "funnelSub": "{count, plural, one {# campaña} other {# campañas}} en este rango",
         "funnelMode": "Mostrar cantidades o tasas",
         "counts": "Cantidades",
         "rates": "Tasas",
-        "noBroadcasts": "No hay difusiones en este rango",
+        "noBroadcasts": "No hay campañas en este rango",
         "noBroadcastsHint": "Elige un rango más largo o envía una desde Campañas.",
         "openCampaigns": "Abrir campañas",
         "topTitle": "Automatizaciones principales",
@@ -15185,8 +15185,8 @@
         "noAutomations": "No hay ejecuciones aquí",
         "noAutomationsHint": "Ningún flujo, regla o secuencia se ejecutó en este rango.",
         "noClicksHint": "Ningún flujo con enlace de seguimiento se ejecutó en este rango.",
-        "tableTitle": "Difusiones",
-        "tableSub": "Elige una difusión para ver su embudo",
+        "tableTitle": "Campañas",
+        "tableSub": "Elige una campaña para ver su embudo",
         "exportCsv": "Exportar CSV",
         "nothingSent": "No se envió nada en este rango.",
         "kindsTitle": "Ejecuciones por tipo",

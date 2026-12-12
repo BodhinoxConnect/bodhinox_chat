@@ -14715,7 +14715,7 @@
       "to": "종료",
       "pickDates": "시작일과 종료일을 선택하세요.",
       "emailMe": "준비되면 다운로드 링크를 이메일로 받기",
-      "request": "보고서 만들기",
+      "request": "보고서 요청",
       "requestFailed": "보고서를 요청하지 못했습니다. 다시 시도하세요.",
       "listTitle": "최근 보고서",
       "listDescription": "보고서는 백그라운드에서 생성됩니다. 다운로드 링크를 사용하려면 로그인해야 합니다.",
@@ -14991,7 +14991,7 @@
         },
         "campaigns": {
           "title": "캠페인",
-          "description": "브로드캐스트와 자동화의 성과를 보여 줍니다."
+          "description": "캠페인과 자동화의 성과를 보여 줍니다."
         }
       },
       "overview": {
@@ -15141,7 +15141,7 @@
       },
       "campaigns": {
         "stats": {
-          "broadcasts": "보낸 브로드캐스트",
+          "broadcasts": "보낸 캠페인",
           "sent": "보낸 메시지",
           "delivered": "전달됨",
           "read": "읽음",
@@ -15157,7 +15157,7 @@
           "sequenceOne": "시퀀스"
         },
         "cols": {
-          "broadcast": "브로드캐스트",
+          "broadcast": "캠페인",
           "sentOn": "보낸 날짜",
           "template": "템플릿",
           "step": "단계",
@@ -15166,13 +15166,13 @@
         },
         "openBroadcast": "{name}의 퍼널 열기",
         "fileName": "broadcasts",
-        "whatsappOnly": "브로드캐스트 수치는 WhatsApp 전용입니다. 자동화는 선택한 채널 기준으로 표시됩니다.",
-        "funnelTitle": "브로드캐스트 성과",
-        "funnelSub": "이 기간의 브로드캐스트 {count, plural, other {#개}}",
+        "whatsappOnly": "캠페인 수치는 WhatsApp 전용입니다. 자동화는 선택한 채널 기준으로 표시됩니다.",
+        "funnelTitle": "캠페인 성과",
+        "funnelSub": "이 기간의 캠페인 {count, plural, other {#개}}",
         "funnelMode": "건수 또는 비율 보기",
         "counts": "건수",
         "rates": "비율",
-        "noBroadcasts": "이 기간에 브로드캐스트가 없습니다",
+        "noBroadcasts": "이 기간에 캠페인이 없습니다",
         "noBroadcastsHint": "더 긴 기간을 고르거나 캠페인에서 하나 보내세요.",
         "openCampaigns": "캠페인 열기",
         "topTitle": "주요 자동화",
@@ -15185,8 +15185,8 @@
         "noAutomations": "실행된 자동화가 없습니다",
         "noAutomationsHint": "이 기간에 실행된 플로우, 규칙, 시퀀스가 없습니다.",
         "noClicksHint": "이 기간에 추적 링크가 있는 플로우가 실행되지 않았습니다.",
-        "tableTitle": "브로드캐스트",
-        "tableSub": "브로드캐스트를 선택해 퍼널을 확인하세요",
+        "tableTitle": "캠페인",
+        "tableSub": "캠페인을 선택해 퍼널을 확인하세요",
         "exportCsv": "CSV 내보내기",
         "nothingSent": "이 기간에 보낸 것이 없습니다.",
         "kindsTitle": "유형별 실행",

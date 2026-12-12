@@ -108,12 +108,12 @@ export function XYChart({
   const names = long ?? labels;
   if (!n) return <p className="py-6 text-center text-sm text-muted-foreground">{t('nothing')}</p>;
 
-  const pl = 46, pr = 10, pt = 10, pb = 24;
+  const pl = 56, pr = 10, pt = 10, pb = 24;
   const iw = Math.max(40, width - pl - pr), ih = height - pt - pb, gw = iw / n, base = pt + ih;
   const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0))), integer);
   const X = (i: number) => (bars || n === 1 ? pl + (i + 0.5) * gw : pl + (i * iw) / (n - 1));
   const Y = (v: number | null) => base - ((v ?? 0) / max) * ih;
-  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 62))));
+  const every = bars && n <= 6 ? 1 : Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 70))));
   const axis = axisFormat ?? ((v: number) => format(v));
   const point = (i: number) => Math.max(0, Math.min(n - 1, i));
   const fromPointer = (clientX: number, rect: DOMRect) => {
@@ -155,13 +155,13 @@ export function XYChart({
             return (
               <g key={tick}>
                 <line x1={pl} x2={width - pr} y1={y} y2={y} className="stroke-border" strokeWidth={1} />
-                <text x={pl - 8} y={y + 4} textAnchor="end" className="fill-muted-foreground text-[11px] tabular-nums">{axis((max * tick) / 4)}</text>
+                <text x={pl - 8} y={y + 4} textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{axis((max * tick) / 4)}</text>
               </g>
             );
           })}
           {labels.map((l, i) =>
             i % every === 0 && (n - 1 - i >= every / 2 || i === n - 1 || every === 1) ? (
-              <text key={i} x={X(i)} y={height - 5} textAnchor="middle" className="fill-muted-foreground text-[11px]">{l}</text>
+              <text key={i} x={X(i)} y={height - 5} textAnchor="middle" className="fill-muted-foreground text-xs">{l}</text>
             ) : null,
           )}
           {active != null && bars && <rect x={pl + active * gw} y={pt} width={gw} height={ih} rx={4} className="fill-muted" />}
@@ -302,7 +302,7 @@ export function Donut({
           })}
         </g>
         <text x={60} y={62} textAnchor="middle" className="fill-foreground text-[19px] font-bold">{centre}</text>
-        <text x={60} y={76} textAnchor="middle" className="fill-muted-foreground text-[9px]">{sub}</text>
+        <text x={60} y={76} textAnchor="middle" className="fill-muted-foreground text-[10px]">{sub}</text>
       </svg>
       {current && (
         <Tooltip x={74} y={8} width={148} title={current.name} rows={[[current.color, format(current.value), share(current.value)]]} />
@@ -330,7 +330,7 @@ export function KeyRow({ color, name, value, share, pressed, onClick }: {
       <i className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <b className="font-semibold tabular-nums">{value}</b>
-      {share !== undefined && <small className="w-9 text-right text-muted-foreground tabular-nums">{share}</small>}
+      {share !== undefined && <small className="w-9 text-right text-xs text-muted-foreground tabular-nums">{share}</small>}
     </>
   );
   const cls = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]';
@@ -414,7 +414,7 @@ export function Heatmap({ values, hourLabel, describe }: { values: number[]; hou
           />
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
+      <div className="mt-1.5 flex justify-between text-xs text-muted-foreground" aria-hidden>
         {[0, 6, 12, 18, 23].map((h) => <span key={h}>{hourLabel(h)}</span>)}
       </div>
       {active != null && (

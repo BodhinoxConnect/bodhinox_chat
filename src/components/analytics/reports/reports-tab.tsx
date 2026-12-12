@@ -192,7 +192,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
               {t("emailMe")}
             </label>
             <div className="sm:col-span-2 lg:col-span-5">
-              <Button type="submit" className="min-h-11 sm:min-h-8" disabled={submitting}>
+              <Button type="submit" variant="outline" className="min-h-11 sm:min-h-8" disabled={submitting}>
                 {submitting && <Loader2 className="size-4 animate-spin" />}
                 {t("request")}
               </Button>

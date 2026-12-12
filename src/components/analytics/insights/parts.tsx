@@ -140,7 +140,7 @@ export function SortableTable<R>({ caption, columns, rows, rowKey, initial, limi
                   <button
                     type="button"
                     onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? (s.dir === 1 ? -1 : 1) : c.numeric ? -1 : 1 }))}
-                    className={cn('inline-flex items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', on && 'text-foreground')}
+                    className={cn('inline-flex min-h-6 items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', on && 'text-foreground')}
                   >
                     {c.label}
                     <span aria-hidden className={cn('text-[9px]', !on && 'opacity-0')}>{on && sort.dir < 0 ? '▼' : '▲'}</span>

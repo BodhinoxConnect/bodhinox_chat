@@ -14715,7 +14715,7 @@
       "to": "Até",
       "pickDates": "Escolha uma data de início e uma de término.",
       "emailMe": "Enviar um link de download por e-mail quando estiver pronto",
-      "request": "Criar relatório",
+      "request": "Solicitar relatório",
       "requestFailed": "Não foi possível solicitar o relatório. Tente novamente.",
       "listTitle": "Relatórios recentes",
       "listDescription": "Os relatórios são gerados em segundo plano. Os links de download exigem que você esteja conectado.",
@@ -14991,7 +14991,7 @@
         },
         "campaigns": {
           "title": "Campanhas",
-          "description": "Como seus disparos e automações se saíram."
+          "description": "Como suas campanhas e automações se saíram."
         }
       },
       "overview": {
@@ -15141,7 +15141,7 @@
       },
       "campaigns": {
         "stats": {
-          "broadcasts": "Disparos enviados",
+          "broadcasts": "Campanhas enviadas",
           "sent": "Mensagens enviadas",
           "delivered": "Entregues",
           "read": "Lidas",
@@ -15157,7 +15157,7 @@
           "sequenceOne": "Sequência"
         },
         "cols": {
-          "broadcast": "Disparo",
+          "broadcast": "Campanha",
           "sentOn": "Enviado em",
           "template": "Modelo",
           "step": "Etapa",
@@ -15166,13 +15166,13 @@
         },
         "openBroadcast": "Abrir o funil de {name}",
         "fileName": "disparos",
-        "whatsappOnly": "Os números de disparos são só do WhatsApp. As automações aparecem para o canal escolhido.",
-        "funnelTitle": "Desempenho dos disparos",
-        "funnelSub": "{count, plural, one {# disparo} other {# disparos}} neste período",
+        "whatsappOnly": "Os números de campanhas são só do WhatsApp. As automações aparecem para o canal escolhido.",
+        "funnelTitle": "Desempenho das campanhas",
+        "funnelSub": "{count, plural, one {# campanha} other {# campanhas}} neste período",
         "funnelMode": "Mostrar quantidades ou taxas",
         "counts": "Quantidades",
         "rates": "Taxas",
-        "noBroadcasts": "Nenhum disparo neste período",
+        "noBroadcasts": "Nenhuma campanha neste período",
         "noBroadcastsHint": "Escolha um período maior ou envie um em Campanhas.",
         "openCampaigns": "Abrir campanhas",
         "topTitle": "Principais automações",
@@ -15185,8 +15185,8 @@
         "noAutomations": "Nenhuma execução aqui",
         "noAutomationsHint": "Nenhum fluxo, regra ou sequência rodou neste período.",
         "noClicksHint": "Nenhum fluxo com link rastreado rodou neste período.",
-        "tableTitle": "Disparos",
-        "tableSub": "Escolha um disparo para ver o funil",
+        "tableTitle": "Campanhas",
+        "tableSub": "Escolha uma campanha para ver o funil",
         "exportCsv": "Exportar CSV",
         "nothingSent": "Nada foi enviado neste período.",
         "kindsTitle": "Execuções por tipo",
