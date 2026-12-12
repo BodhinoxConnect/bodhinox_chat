@@ -71,7 +71,11 @@ const TIMELINE_PREVIEW = 5;
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
-export function ContactProfile({ contactId }: { contactId: string }) {
+/**
+ * One contact's profile. Full page at /contacts/[id]; `embedded` is the Contacts screen's right-hand panel
+ * (no back link, one column, the panel scrolls). `onChanged` tells the list a row changed or went away.
+ */
+export function ContactProfile({ contactId, embedded = false, onChanged }: { contactId: string; embedded?: boolean; onChanged?: () => void }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
   const td = useTranslations('Contacts.detailView');
@@ -183,7 +187,8 @@ export function ContactProfile({ contactId }: { contactId: string }) {
 
   const refreshAfterChange = useCallback(() => {
     void loadOverview();
-  }, [loadOverview]);
+    onChanged?.();
+  }, [loadOverview, onChanged]);
 
   const errorText = (code: string) => {
     const known = ['too_long', 'invalid_email', 'invalid_phone', 'duplicate_phone', 'phone_masked', 'phone_required', 'not_member',
@@ -410,6 +415,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       return;
     }
     toast.success(tp('toastDeleted'));
+    onChanged?.();
     router.push('/contacts');
   }
 
@@ -423,6 +429,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       return;
     }
     toast.success(tp('toastEraseQueued'));
+    onChanged?.();
     router.push('/contacts');
   }
 
@@ -469,11 +476,11 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const hasInstagram = overview?.has_instagram ?? false;
 
   return (
-    <div className="min-w-0 space-y-5">
-      <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+    <div className={cn('min-w-0 space-y-5', embedded && 'p-4 sm:p-5')} data-contact-embedded={embedded || undefined}>
+      {!embedded && <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <ArrowLeft className="size-4" aria-hidden />
         {t('profile.backToPeople')}
-      </Link>
+      </Link>}
 
       {/* Header */}
       <header className="flex flex-wrap items-center gap-4">
@@ -540,7 +547,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
+      <div className={cn('grid grid-cols-1 items-start gap-4', !embedded && 'min-[1100px]:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="flex min-w-0 flex-col gap-4">
           {/* Details */}
           <section className={CARD} aria-labelledby="ct-details">

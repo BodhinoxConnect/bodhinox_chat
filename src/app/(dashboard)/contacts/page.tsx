@@ -1,12 +1,13 @@
 'use client';
 
-// Contacts > People: the contact table with search, filters (segment, list,
-// labels, owner, channel, consent), sorting, bulk actions and 25-per-page
+// Contacts > All contacts, laid out like the Inbox: one toolbar bar (search, filters, view, add), the
+// contact list on the left and the open contact beside it. Search, filters (segment, list,
+// tags, owner, channel, consent), sorting, bulk actions and 25-per-page
 // pagination. Every row lists through GET /api/contacts/bulk/view, so the
 // count shown is the count a bulk action on "every matching contact" checks.
-// A row opens the full-page profile at /contacts/[id].
+// From xl a row opens the profile in the panel (?c=<id>); below that it opens /contacts/[id].
 
-import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
@@ -14,14 +15,6 @@ import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
@@ -29,7 +22,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
@@ -92,15 +84,13 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { CustomFieldInput } from '@/components/contacts/custom-field-input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
-import { formatDay, formatLastSeen } from '@/components/contacts/format';
-import { CONTACT_COLUMNS, useContactColumns, type ContactColumn } from '@/components/contacts/contact-columns';
+import { ContactProfile } from '@/components/contacts/contact-profile';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { GatedButton } from '@/components/ui/gated-button';
-import { useLocale, useTranslations } from 'next-intl';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { ContactSort } from '@/lib/contacts/bulk';
 
@@ -123,7 +113,6 @@ function FilterChip({ label, onRemove, removeLabel }: { label: string; onRemove:
     </span>
   );
 }
-const TH = 'h-11 text-xs font-medium text-muted-foreground';
 
 /** A row of the table: the contact, its tags and the columns the list endpoint adds. */
 interface ContactRow extends Contact {
@@ -158,15 +147,24 @@ export default function ContactsPage() {
   );
 }
 
+/** True from xl (1280px), where the open contact shows beside the list. */
+function subscribeWide(notify: () => void) {
+  const query = window.matchMedia('(min-width: 1280px)');
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+}
+function useIsWide() {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia('(min-width: 1280px)').matches, () => false);
+}
+
 function ContactsPeople() {
   const t = useTranslations('Contacts.page');
   const tr = useTranslations('Contacts.redesign');
   const tGate = useTranslations('GatedButton');
   const tDup = useTranslations('Contacts.duplicates');
-  const locale = useLocale();
-  const { timeZone } = useWorkspaceTime();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isWide = useIsWide();
   const db = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
@@ -202,7 +200,6 @@ function ContactsPeople() {
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
   // "Save as segment": the filters in use as the new segment's conditions.
   const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
-  const [visibleColumns, setVisibleColumns] = useContactColumns();
   // Static list view; like a segment, it replaces the tag filter. ?list= comes from the Lists tab.
   const [lists, setLists] = useState<ListSummary[]>([]);
   const [listId, setListId] = useState(() => {
@@ -279,14 +276,17 @@ function ContactsPeople() {
     }
   }, [db]);
 
-  const fetchContacts = useCallback(async () => {
+  const fetchContacts = useCallback(async (opts?: { quiet?: boolean }) => {
+    const quiet = opts?.quiet === true;
     const seq = ++fetchSeq.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     // The visible rows are about to change — drop any selection that
     // referred to the old page/search results so the bulk bar can't
     // act on rows the user can no longer see.
-    setSelected(new Set());
-    setAllMatching(false);
+    if (!quiet) {
+      setSelected(new Set());
+      setAllMatching(false);
+    }
 
     const term = searchTerm;
     const query = new URLSearchParams({ offset: String(page * PAGE_SIZE), limit: String(PAGE_SIZE), sort: sort.key, dir: sort.dir });
@@ -533,6 +533,15 @@ function ContactsPeople() {
     setDeleteConfirmOpen(true);
   }
 
+  /** Close the panel when the contact it shows was deleted. */
+  function closePanelIf(ids: string[]) {
+    if (!selectedId || !ids.includes(selectedId)) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete('c');
+    const query = next.toString();
+    router.replace(query ? `/contacts?${query}` : '/contacts', { scroll: false });
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -546,6 +555,7 @@ function ContactsPeople() {
       toast.error(t('toastFailedDelete'));
     } else {
       toast.success(t('toastDeleted'));
+      closePanelIf([deleteTarget.id]);
       fetchContacts();
     }
 
@@ -620,6 +630,7 @@ function ContactsPeople() {
       toast.error(t('toastBulkFailedDelete'));
     } else {
       toast.success(t('toastBulkDeleted', { count }));
+      closePanelIf(ids);
       setSelected(new Set());
       setAllMatching(false);
       fetchContacts();
@@ -860,66 +871,31 @@ function ContactsPeople() {
   }
 
   const sortLabel = (key: ContactSort) => tr(`sort.${key}`);
-  const columnLabel = (column: ContactColumn) =>
-    column === 'tags' ? t('tableColumns.tags') : column === 'email' || column === 'company' ? tr(`fields.${column}`) : tr(`columns.${column}`);
-  const show = (column: ContactColumn) => visibleColumns.has(column);
-  // The checkbox, name and actions columns always show.
-  const columnCount = 3 + CONTACT_COLUMNS.filter(show).length;
+  const selectedId = (() => { const c = searchParams.get('c'); return c && UUID.test(c) ? c : null; })();
 
-  /** A sortable column header (aria-sort names the order). */
-  function sortHead(id: ContactSort, label: string, className?: string) {
-    const on = sort.key === id;
-    return (
-      <TableHead className={cn(TH, className)} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-        <button
-          type="button"
-          onClick={() => sortBy(id)}
-          className={cn('inline-flex max-w-full items-center gap-1 rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50', on && 'text-foreground')}
-        >
-          <span className="truncate">{label}</span>
-          {on && (sort.dir === 'asc' ? <ArrowUp className="size-3 shrink-0" aria-hidden /> : <ArrowDown className="size-3 shrink-0" aria-hidden />)}
-        </button>
-      </TableHead>
-    );
+  /** From xl a row opens in the panel beside the list (?c=); below that it opens the full page. */
+  function contactUrl(id: string) {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('c', id);
+    return `/contacts?${next.toString()}`;
+  }
+  function openContact(e: React.MouseEvent, id: string) {
+    if (!isWide || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    router.replace(contactUrl(id), { scroll: false });
+  }
+  function openContactById(id: string) {
+    if (isWide) router.replace(contactUrl(id), { scroll: false });
+    else router.push(`/contacts/${id}`);
   }
 
   const exportQuery = segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
 
   return (
-    <div className="min-w-0 space-y-5">
-      <ContactsHeader
-        primaryAction={
-          <>
-            {canEditSettings && !canExport && <UpgradeBadge />}
-            <GatedButton
-              canAct={canEdit}
-              gateReason={tGate('reasons.addOrImportContacts')}
-              onClick={openAddForm}
-            >
-              <Plus className="size-4" />
-              {t('addContactBtn')}
-            </GatedButton>
-          </>
-        }
-        moreActions={[
-          ...(canEdit ? [{ label: t('lists.newList'), icon: List, onSelect: () => setNewListOpen(true) }] : []),
-          { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
-          ...(canEditSettings
-            ? [{
-                label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
-                icon: Download,
-                disabled: exporting || !canExport,
-                onSelect: () => exportCsv(exportQuery),
-              }]
-            : []),
-          // Find duplicates and merge are for admins and owners.
-          ...(canEditSettings ? [{ label: tDup('findDuplicates'), icon: UsersRound, href: '/contacts/duplicates' }] : []),
-        ]}
-      />
-
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
       {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
           The filters in use show underneath as chips, each removable on its own. */}
-      <div className="space-y-2">
+      <div className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -980,11 +956,10 @@ function ContactsPeople() {
             </Button>
           )}
 
-          {/* One View menu: how the list is ordered and which columns it shows (a display preference of this browser). */}
+          {/* One View menu: how the list is ordered. */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              data-contact-columns
-              render={<button type="button" className={cn(CHIP, 'ml-auto inline-flex items-center gap-1.5')} aria-label={tr('view')} />}
+              render={<button type="button" className={cn(CHIP, 'inline-flex items-center gap-1.5')} aria-label={tr('view')} />}
             >
               <ArrowUpDown className="size-3.5" aria-hidden />
               {tr('view')}
@@ -1000,27 +975,43 @@ function ContactsPeople() {
                   </DropdownMenuRadioGroup>
                   <DropdownMenuSeparator className="bg-border" />
                   <DropdownMenuItem onClick={() => sortBy(sort.key, sort.dir === 'asc' ? 'desc' : 'asc')}>
-                    <ArrowUpDown className="size-4" />
+                    {sort.dir === 'asc' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
                     {tr('sort.reverse')}
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>{tr('columns.picker')}</DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="bg-popover border-border w-48">
-                  {CONTACT_COLUMNS.map((column) => (
-                    <DropdownMenuCheckboxItem
-                      key={column}
-                      checked={visibleColumns.has(column)}
-                      onCheckedChange={(checked) => setVisibleColumns(column, checked === true)}
-                    >
-                      {columnLabel(column)}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ContactsHeader
+            compact
+            primaryAction={
+              <>
+                {canEditSettings && !canExport && <UpgradeBadge />}
+                <GatedButton
+                  canAct={canEdit}
+                  gateReason={tGate('reasons.addOrImportContacts')}
+                  onClick={openAddForm}
+                >
+                  <Plus className="size-4" />
+                  {t('addContactBtn')}
+                </GatedButton>
+              </>
+            }
+            moreActions={[
+              ...(canEdit ? [{ label: t('lists.newList'), icon: List, onSelect: () => setNewListOpen(true) }] : []),
+              { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
+              ...(canEditSettings
+                ? [{
+                    label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
+                    icon: Download,
+                    disabled: exporting || !canExport,
+                    onSelect: () => exportCsv(exportQuery),
+                  }]
+                : []),
+              // Find duplicates and merge are for admins and owners.
+              ...(canEditSettings ? [{ label: tDup('findDuplicates'), icon: UsersRound, href: '/contacts/duplicates' }] : []),
+            ]}
+          />
         </div>
 
         {/* The filters from the Filters menu that are in use, each removable on its own. */}
@@ -1075,13 +1066,20 @@ function ContactsPeople() {
         )}
       </div>
 
-      {/* Bulk action bar: shown once rows are ticked, pinned above the table while it scrolls.
+
+      <div className="flex min-h-0 flex-1">
+        <section
+          aria-label={tr('title')}
+          data-contact-list
+          className="flex min-h-0 min-w-0 flex-1 flex-col xl:w-[380px] xl:flex-none xl:border-r xl:border-border"
+        >
+      {/* Bulk action bar: shown once rows are ticked, at the top of the list.
           The everyday actions sit on the bar; the rest wait under More. */}
       {selected.size > 0 && (
         <div
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
-          className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 py-1.5 pl-2 pr-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
+          className="mx-2 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-1.5 shadow-sm"
         >
           <Button
             variant="ghost"
@@ -1235,299 +1233,203 @@ function ContactsPeople() {
         </div>
       )}
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-        <div className="overflow-x-auto">
-        <Table className="table-fixed">
-          <TableHeader>
-            <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
-              <TableHead className="h-11 w-12 pl-5">
-                <Checkbox
-                  checked={allOnPageSelected}
-                  indeterminate={!allOnPageSelected && someOnPageSelected}
-                  onCheckedChange={toggleSelectAll}
-                  disabled={contacts.length === 0}
-                  aria-label={t('selectAllOnPage')}
-                />
-              </TableHead>
-              {sortHead('name', t('tableColumns.name'))}
-              {show('channels') && <TableHead className={cn(TH, 'hidden w-[20%] truncate sm:table-cell')}>{tr('columns.channels')}</TableHead>}
-              {show('tags') && <TableHead className={cn(TH, 'hidden w-[15%] truncate md:table-cell')}>{t('tableColumns.tags')}</TableHead>}
-              {show('owner') && sortHead('owner', tr('columns.owner'), 'hidden w-[12%] lg:table-cell')}
-              {show('city') && sortHead('city', tr('columns.city'), 'hidden w-[10%] xl:table-cell')}
-              {show('lastSeen') && sortHead('seen', tr('columns.lastSeen'), 'hidden w-[10%] xl:table-cell')}
-              {show('email') && <TableHead className={cn(TH, 'hidden w-[15%] truncate lg:table-cell')}>{tr('fields.email')}</TableHead>}
-              {show('company') && <TableHead className={cn(TH, 'hidden w-[12%] truncate lg:table-cell')}>{tr('fields.company')}</TableHead>}
-              {show('created') && sortHead('created', tr('columns.created'), 'hidden w-[10%] xl:table-cell')}
-              <TableHead className="w-12"><span className="sr-only">{tr('columns.actions')}</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={columnCount} className="p-0">
-                  <PageLoading rows={8} />
-                </TableCell>
-              </TableRow>
-            ) : loadError ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={columnCount} className="whitespace-normal">
-                  <InlineError message={t('toastFailedLoad')} onRetry={() => void fetchContacts()} />
-                </TableCell>
-              </TableRow>
-            ) : contacts.length === 0 ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={columnCount} className="whitespace-normal">
-                  <EmptyState
-                    icon={hasActiveFilters ? Search : Users}
-                    title={hasActiveFilters ? t('noContactsMatch') : t('noContactsYet')}
-                    className="py-16"
-                    action={hasActiveFilters ? (
-                      <Button variant="outline" onClick={() => { clearFilters(); setSearch(''); }}>
-                        {tr('filters.clearAll')}
-                      </Button>
-                    ) : (
-                      <GatedButton
-                        canAct={canEdit}
-                        gateReason={tGate('reasons.addOrImportContacts')}
-                        variant="outline"
-                        onClick={openAddForm}
-                      >
-                        <Plus className="size-4" />
-                        {t('addFirstContact')}
-                      </GatedButton>
-                    )}
-                  />
-                </TableCell>
-              </TableRow>
-            ) : (
-              contacts.map((contact) => {
-                const label = contact.name || contact.phone || contact.instagram_username || '';
-                const sub = contact.email || contact.city || '';
-                return (
-                <TableRow
-                  key={contact.id}
-                  data-state={selected.has(contact.id) ? 'selected' : undefined}
-                  className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
-                  onClick={() => router.push(`/contacts/${contact.id}`)}
-                >
-                  <TableCell className="pl-5" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selected.has(contact.id)}
-                      onCheckedChange={() => toggleSelect(contact.id)}
-                      aria-label={t('selectContact', { name: label })}
-                    />
-                  </TableCell>
-                  <TableCell className="min-w-0 font-medium text-foreground">
-                    <Link
-                      href={`/contacts/${contact.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
-                      >
-                        {initials(contact.name)}
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-[14px] font-semibold">
-                            {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
-                          </span>
-                          <LeadScoreCell entry={leadScores[contact.id]} />
-                        </span>
-                        {sub && <span className="truncate text-xs font-normal text-muted-foreground">{sub}</span>}
-                        {/* Narrow screens: the hidden Channels and Labels columns, stacked under the name. */}
-                        {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
-                          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
-                            {(contact.phone || contact.instagram_username) && (
-                              <span className="min-w-0 truncate tabular-nums">{contact.phone || `@${contact.instagram_username}`}</span>
-                            )}
-                            {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
-                            {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
-                          </span>
-                        )}
-                        {contact.tags && contact.tags.length > 0 && (
-                          <span className="mt-1 flex min-w-0 flex-wrap gap-1 md:hidden">
-                            {contact.tags.slice(0, 2).map((tag) => (
-                              <span key={tag.id} className="max-w-[9rem] truncate rounded-full px-2 py-px text-[11px] font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
-                                {tag.name}
-                              </span>
-                            ))}
-                            {contact.tags.length > 2 && <span className="text-[11px] tabular-nums text-muted-foreground">+{contact.tags.length - 2}</span>}
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  </TableCell>
-                  {show('channels') && <TableCell className="hidden min-w-0 sm:table-cell">
-                    <div className="flex min-w-0 flex-col gap-1 text-[13px] text-foreground/80">
-                      {contact.phone && (
-                        <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                          <span className="truncate">{contact.phone}</span>
-                        </span>
-                      )}
-                      {contact.instagram_username && (
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-pink-500" />
-                          <span className="truncate">@{contact.instagram_username}</span>
-                        </span>
-                      )}
-                      <span className="flex flex-wrap gap-1">
-                        {contact.opted_out_at && (
-                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>
-                        )}
-                        {contact.blocked_at && (
-                          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">{tr('badges.blocked')}</span>
-                        )}
-                        {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
-                          <span
-                            data-testid="contact-instagram-status"
-                            className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium',
-                              igStatus[contact.id] === 'subscribed'
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-muted text-muted-foreground')}
-                          >
-                            {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </TableCell>}
-                  {show('tags') && <TableCell className="hidden md:table-cell">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {contact.tags && contact.tags.length > 0 ? (
-                        contact.tags.slice(0, 3).map((tag) => (
-                          <span
-                            key={tag.id}
-                            className="inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-medium"
-                            style={{
-                              backgroundColor: tag.color + '20',
-                              color: tag.color,
-                            }}
-                          >
-                            {tag.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span aria-hidden className="text-xs text-muted-foreground">—</span>
-                      )}
-                      {contact.tags && contact.tags.length > 3 && (
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          +{contact.tags.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>}
-                  {show('owner') && <TableCell className="hidden text-[13px] lg:table-cell">
-                    {contact.owner_id ? (
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-                        <span aria-hidden className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold', avatarTone(contact.owner_name || contact.owner_id))}>
-                          {initials(contact.owner_name || '')}
-                        </span>
-                        <span className="truncate">{contact.owner_name || tr('owner.formerMember')}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">{tr('owner.noOne')}</span>
-                    )}
-                  </TableCell>}
-                  {show('city') && <TableCell className="hidden truncate text-[13px] text-muted-foreground xl:table-cell">
-                    {contact.city || <span aria-hidden>—</span>}
-                  </TableCell>}
-                  {show('lastSeen') && <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
-                    {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, timeZone, tr) : <span aria-hidden>—</span>}
-                  </TableCell>}
-                  {show('email') && (
-                    <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
-                      {contact.email || <span aria-hidden>—</span>}
-                    </TableCell>
-                  )}
-                  {show('company') && (
-                    <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
-                      {contact.company || <span aria-hidden>—</span>}
-                    </TableCell>
-                  )}
-                  {show('created') && (
-                    <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
-                      {formatDay(contact.created_at, locale, timeZone)}
-                    </TableCell>
-                  )}
-                  <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-muted-foreground hover:text-foreground"
-                            aria-label={t('rowActions', { name: label })}
-                          />
-                        }
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="bg-popover border-border"
-                      >
-                        <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}`)}>
-                          <UserRound className="size-4" />
-                          {tr('row.open')}
-                        </DropdownMenuItem>
-                        {canEdit && (
-                          <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
-                            <Send className="size-4" />
-                            {tr('row.message')}
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          onClick={() => openEditForm(contact)}
-                          className="text-popover-foreground focus:bg-muted focus:text-foreground"
-                        >
-                          <Pencil className="size-4" />
-                          {t('editAction')}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-border" />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => confirmDelete(contact)}
-                        >
-                          <Trash2 className="size-4" />
-                          {t('deleteAction')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-        </div>
 
-        {!loading && !loadError && totalCount > 0 && (
-          <TablePagination
-            className="border-t border-border"
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            summary={t('showingPagination', {
-              start: page * PAGE_SIZE + 1,
-              end: Math.min((page + 1) * PAGE_SIZE, totalCount),
-              total: totalCount
-            })}
-            labels={{
-              nav: t('paginationLabel'),
-              previous: t('previousPage'),
-              next: t('nextPage'),
-              page: (n) => t('goToPage', { page: n }),
-            }}
-          />
+          {!loading && !loadError && contacts.length > 0 && (
+            <div className="text-muted-foreground flex shrink-0 items-center gap-3 px-4 pt-2.5 pb-1 text-xs">
+              <Checkbox
+                checked={allOnPageSelected}
+                indeterminate={!allOnPageSelected && someOnPageSelected}
+                onCheckedChange={toggleSelectAll}
+                aria-label={t('selectAllOnPage')}
+              />
+              <span className="tabular-nums">{tr('countLabel', { count: totalCount })}</span>
+            </div>
+          )}
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+            {loading ? (
+              <PageLoading rows={8} />
+            ) : loadError ? (
+              <div className="p-4"><InlineError message={t('toastFailedLoad')} onRetry={() => void fetchContacts()} /></div>
+            ) : contacts.length === 0 ? (
+              <EmptyState
+                icon={hasActiveFilters ? Search : Users}
+                title={hasActiveFilters ? t('noContactsMatch') : t('noContactsYet')}
+                className="py-16"
+                action={hasActiveFilters ? (
+                  <Button variant="outline" onClick={() => { clearFilters(); setSearch(''); }}>
+                    {tr('filters.clearAll')}
+                  </Button>
+                ) : (
+                  <GatedButton
+                    canAct={canEdit}
+                    gateReason={tGate('reasons.addOrImportContacts')}
+                    variant="outline"
+                    onClick={openAddForm}
+                  >
+                    <Plus className="size-4" />
+                    {t('addFirstContact')}
+                  </GatedButton>
+                )}
+              />
+            ) : (
+              <ul className="px-2 pb-2">
+                {contacts.map((contact) => {
+                  const label = contact.name || contact.phone || contact.instagram_username || '';
+                  const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : '');
+                  const sub = [handle, contact.email || contact.city].filter(Boolean).join(' · ');
+                  const open = isWide && selectedId === contact.id;
+                  return (
+                    <li
+                      key={contact.id}
+                      data-contact-row
+                      data-state={selected.has(contact.id) ? 'selected' : undefined}
+                      className={cn(
+                        'relative flex items-start gap-2 rounded-xl px-2 py-2 transition-colors duration-150',
+                        open ? 'bg-primary/10' : selected.has(contact.id) ? 'bg-primary/5' : 'hover:bg-muted/60'
+                      )}
+                    >
+                      <span className="flex h-9 shrink-0 items-center">
+                        <Checkbox
+                          checked={selected.has(contact.id)}
+                          onCheckedChange={() => toggleSelect(contact.id)}
+                          aria-label={t('selectContact', { name: label })}
+                        />
+                      </span>
+                      <Link
+                        href={`/contacts/${contact.id}`}
+                        onClick={(e) => openContact(e, contact.id)}
+                        aria-current={open ? 'true' : undefined}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <span
+                          aria-hidden
+                          className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
+                        >
+                          {initials(contact.name)}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-[14px] font-semibold text-foreground">
+                              {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                            </span>
+                            <LeadScoreCell entry={leadScores[contact.id]} />
+                            {contact.opted_out_at && <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
+                            {contact.blocked_at && <span className="shrink-0 text-[11px] text-destructive">{tr('badges.blocked')}</span>}
+                          </span>
+                          {sub && <span className="truncate text-xs tabular-nums text-muted-foreground">{sub}</span>}
+                          {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
+                            <span
+                              data-testid="contact-instagram-status"
+                              className={cn('mt-1 w-fit rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                igStatus[contact.id] === 'subscribed'
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-muted text-muted-foreground')}
+                            >
+                              {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
+                            </span>
+                          )}
+                          {contact.tags && contact.tags.length > 0 && (
+                            <span className="mt-1 flex min-w-0 flex-wrap gap-1">
+                              {contact.tags.slice(0, 3).map((tag) => (
+                                <span key={tag.id} className="max-w-[9rem] truncate rounded-full px-2 py-px text-[11px] font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
+                                  {tag.name}
+                                </span>
+                              ))}
+                              {contact.tags.length > 3 && <span className="text-[11px] tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>}
+                            </span>
+                          )}
+                        </span>
+                      </Link>
+                      <span className="flex h-9 shrink-0 items-center">
+                        <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label={t('rowActions', { name: label })}
+                  />
+                    }
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="bg-popover border-border"
+                  >
+                    <DropdownMenuItem onClick={() => openContactById(contact.id)}>
+                  <UserRound className="size-4" />
+                  {tr('row.open')}
+                    </DropdownMenuItem>
+                    {canEdit && (
+                  <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
+                    <Send className="size-4" />
+                    {tr('row.message')}
+                  </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                  onClick={() => openEditForm(contact)}
+                  className="text-popover-foreground focus:bg-muted focus:text-foreground"
+                    >
+                  <Pencil className="size-4" />
+                  {t('editAction')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="bg-border" />
+                    <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => confirmDelete(contact)}
+                    >
+                  <Trash2 className="size-4" />
+                  {t('deleteAction')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {!loading && !loadError && totalCount > 0 && (
+            <TablePagination
+              className="shrink-0 border-t border-border"
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              summary={t('showingPagination', {
+                start: page * PAGE_SIZE + 1,
+                end: Math.min((page + 1) * PAGE_SIZE, totalCount),
+                total: totalCount
+              })}
+              labels={{
+                nav: t('paginationLabel'),
+                previous: t('previousPage'),
+                next: t('nextPage'),
+                page: (n) => t('goToPage', { page: n }),
+              }}
+            />
+          )}
+        </section>
+
+        {/* The open contact, beside the list (xl and up; below that a row opens the full page). */}
+        {isWide && (
+          <div className="slim-scroll bg-card min-h-0 min-w-0 flex-1 overflow-y-auto" data-contact-detail>
+            {selectedId ? (
+              <ContactProfile key={selectedId} contactId={selectedId} embedded onChanged={() => void fetchContacts({ quiet: true })} />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                <span className="bg-muted flex size-14 items-center justify-center rounded-2xl">
+                  <UserRound className="text-muted-foreground size-6" aria-hidden />
+                </span>
+                <p className="text-sm font-semibold text-foreground">{tr('selectContact')}</p>
+              </div>
+            )}
+          </div>
         )}
       </div>
+
       {/* Contact Form Dialog */}
       <ContactForm
         open={formOpen}

@@ -2206,7 +2206,9 @@
         "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
       },
       "view": "View",
-      "sortBy": "Sort by"
+      "sortBy": "Sort by",
+      "countLabel": "{count, plural, one {# contact} other {# contacts}}",
+      "selectContact": "Select a contact"
     },
     "activity": {
       "title": "Activity",

@@ -8,11 +8,20 @@
 import type { ReactNode } from 'react';
 import { Building2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
+import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
 
-export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
+/** `compact`: only the actions (the ... menu and the main button), for the people toolbar, which has no page title. */
+export function ContactsHeader({ primaryAction, moreActions, compact = false }: { primaryAction?: ReactNode; moreActions?: PageHeaderAction[]; compact?: boolean }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('P4Preview.sales.companies');
   const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies' }];
+  if (compact) {
+    return (
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <MoreMenu actions={actions} />
+        {primaryAction}
+      </div>
+    );
+  }
   return <PageHeader title={t('title')} subtitle={t('subtitle')} primaryAction={primaryAction} moreActions={actions} className="mb-0" />;
 }

@@ -2206,7 +2206,9 @@
         "fieldsRejected": "{count, plural, one {# valor personalizado não combinava com o campo e foi ignorado} other {# valores personalizados não combinavam com os campos e foram ignorados}}"
       },
       "view": "View",
-      "sortBy": "Sort by"
+      "sortBy": "Sort by",
+      "countLabel": "{count, plural, one {# contato} other {# contatos}}",
+      "selectContact": "Selecione um contato"
     },
     "activity": {
       "title": "Atividade",

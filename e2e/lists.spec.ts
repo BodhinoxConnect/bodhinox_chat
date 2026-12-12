@@ -27,10 +27,10 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await expect(page.getByText(`1 added to Event ${runId}`)).toBeVisible();
 
     await pickOption(page, selector, `Event ${runId} (1)`);
-    await expect(page.getByRole('cell', { name: contact.name, exact: true })).toBeVisible();
+    await expect(page.locator('[data-contact-row]').filter({ hasText: contact.name })).toBeVisible();
     await page.getByLabel(`Select ${contact.name}`).click();
     await page.getByRole('button', { name: 'Remove from list' }).click();
-    await expect(page.getByRole('cell', { name: contact.name, exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-contact-row]').filter({ hasText: contact.name })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Delete list' }).click();
     await confirmInApp(page, 'Delete list');

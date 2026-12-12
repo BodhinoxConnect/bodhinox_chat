@@ -45,7 +45,7 @@ export type PageHeaderProps = {
   className?: string
 }
 
-function MoreMenu({ actions }: { actions: PageHeaderAction[] }) {
+export function MoreMenu({ actions }: { actions: PageHeaderAction[] }) {
   const t = useTranslations("UiKit")
   return (
     <DropdownMenu>
