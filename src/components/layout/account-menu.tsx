@@ -45,7 +45,7 @@ export function AccountMenu() {
           disabled={!!switcher.switching}
           data-testid="account-menu"
           aria-label={tHeader('openAccountMenu')}
-          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none"
+          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span className="relative shrink-0">
             <Avatar className="size-8">

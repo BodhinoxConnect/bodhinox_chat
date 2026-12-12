@@ -130,7 +130,7 @@
     "onlineStore": "Tienda en línea",
     "reviews": "Reseñas",
     "shopReports": "Informes de la tienda",
-    "people": "Personas",
+    "people": "Todos los contactos",
     "segments": "Segmentos",
     "customFields": "Campos personalizados",
     "whatsappSync": "Sincronización con WhatsApp",
@@ -147,7 +147,8 @@
     "basic": "Básico",
     "myAutomations": "Mis automatizaciones",
     "keywords": "Palabras clave",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "more": "Más"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -1447,7 +1448,7 @@
       "segments": {
         "selectLabel": "Segmento",
         "allContacts": "Todos los contactos",
-        "newSegment": "Nuevo segmento",
+        "newSegment": "Añadir segmento",
         "editSegment": "Editar segmento",
         "deleteSegment": "Eliminar segmento",
         "deleted": "Segmento eliminado",
@@ -1462,18 +1463,18 @@
       "lists": {
         "selectLabel": "Lista",
         "none": "Sin lista",
-        "newList": "Nueva lista",
+        "newList": "Añadir lista",
         "deleteList": "Eliminar lista",
         "deleted": "Lista eliminada",
         "deleteFailed": "No se pudo eliminar la lista",
         "loadFailed": "No se pudieron cargar las listas",
         "created": "Lista creada",
         "createFailed": "No se pudo crear la lista",
-        "newTitle": "Nueva lista",
+        "newTitle": "Añadir lista",
         "newDesc": "Una lista fija de contactos que eliges. Selecciona contactos con las casillas y usa Añadir a lista.",
         "nameLabel": "Nombre",
         "namePlaceholder": "p. ej. Asistentes al evento",
-        "create": "Crear lista",
+        "create": "Añadir lista",
         "addToList": "Añadir a lista",
         "added": "{count} añadidos a {name}",
         "removeFromList": "Quitar de la lista",
@@ -1490,7 +1491,7 @@
     },
     "form": {
       "addTitle": "Agregar contacto",
-      "addDesc": "Crea un nuevo contacto. El nombre es obligatorio.",
+      "addDesc": "Añade un contacto. El número de teléfono es obligatorio.",
       "editTitle": "Editar contacto",
       "editDesc": "Actualiza los datos y las etiquetas del contacto.",
       "nameLabel": "Nombre",
@@ -1505,11 +1506,11 @@
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "Selecciona etiquetas...",
       "noTagsFound": "No se encontraron etiquetas.",
-      "createTagAction": "Crear etiqueta \"{value}\"",
+      "createTagAction": "Añadir etiqueta \"{value}\"",
       "cancel": "Cancelar",
       "save": "Guardar contacto",
       "update": "Actualizar",
-      "create": "Crear",
+      "create": "Añadir contacto",
       "toastSuccessAdd": "Contacto creado correctamente",
       "toastSuccessEdit": "Contacto actualizado correctamente",
       "toastError": "Error al guardar el contacto",
@@ -1679,7 +1680,7 @@
       "toastDeleted": "\"{name}\" eliminado."
     },
     "segments": {
-      "newTitle": "Nuevo segmento",
+      "newTitle": "Añadir segmento",
       "editTitle": "Editar segmento",
       "builderDesc": "Un filtro guardado que se actualiza cuando cambian los contactos.",
       "nameLabel": "Nombre",
@@ -1764,7 +1765,10 @@
         "replied": "respondió",
         "failed": "no la pudo recibir (falló)",
         "not_read": "la recibió pero no la leyó",
-        "not_received": "no la recibió"
+        "not_received": "no la recibió",
+        "read_not_replied": "la leyó pero no respondió",
+        "delivered_not_read": "se le entregó pero no la leyó",
+        "clicked": "hizo clic en su enlace"
       },
       "olderCampaign": "(una campaña anterior)",
       "adIdsLabel": "ID de anuncios",
@@ -1795,7 +1799,8 @@
       "shopProductOne": "un producto",
       "shopCategoryOne": "una categoría",
       "olderProduct": "Otro producto",
-      "olderCategory": "Otra categoría"
+      "olderCategory": "Otra categoría",
+      "add": "Añadir segmento"
     },
     "identity": {
       "title": "Identidades de canal",
@@ -1877,7 +1882,7 @@
       "cancel": "Cancelar",
       "tabs": {
         "label": "Secciones de contactos",
-        "people": "Personas",
+        "people": "Todos los contactos",
         "segments": "Segmentos",
         "fields": "Campos personalizados"
       },
@@ -1945,7 +1950,7 @@
         "at": "{day}, {time}"
       },
       "profile": {
-        "backToPeople": "Personas",
+        "backToPeople": "Todos los contactos",
         "added": "Agregado el {date}",
         "lastSeen": "Última actividad: {when}",
         "more": "Más acciones",
@@ -1965,7 +1970,7 @@
         "noCustomFields": "Aún no hay campos personalizados. Crea uno para guardar más datos aquí.",
         "notes": "Notas",
         "notesHint": "Solo tu equipo ve las notas.",
-        "newNote": "Nueva nota",
+        "newNote": "Añadir nota",
         "notePlaceholder": "Escribe una nota sobre {name}",
         "addNote": "Agregar nota",
         "deleteNoteTitle": "¿Eliminar esta nota?",
@@ -2097,8 +2102,8 @@
       },
       "fieldsTab": {
         "hint": "Los campos personalizados aparecen en cada contacto y se pueden usar en segmentos.",
-        "newField": "Nuevo campo",
-        "newTitle": "Nuevo campo",
+        "newField": "Añadir campo",
+        "newTitle": "Añadir campo",
         "editTitle": "Editar campo",
         "dialogDesc": "Guarda datos como el plan, el tamaño del equipo o la fecha de renovación en cada contacto.",
         "name": "Nombre",
@@ -2119,7 +2124,7 @@
           "date": "Fecha",
           "choice": "Opción"
         },
-        "create": "Crear campo",
+        "create": "Añadir campo",
         "save": "Guardar",
         "created": "Campo «{name}» creado",
         "saved": "Campo guardado",
@@ -22300,7 +22305,7 @@
       "companies": {
         "menu": "Companies",
         "intro": "Group the people who work at the same business.",
-        "new": "New company",
+        "new": "Add company",
         "newPreview": "Preview: companies are not saved yet.",
         "gstin": "GSTIN",
         "summary": "{leads, plural, one {# lead} other {# leads}} · {value}"

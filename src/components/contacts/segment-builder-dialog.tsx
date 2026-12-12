@@ -14,13 +14,13 @@ import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -194,12 +194,12 @@ export function SegmentBuilderDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="xl" className="gap-0 p-0">
-        <SheetHeader className="border-b border-border/50 pr-12">
-          <SheetTitle>{segment ? t('editTitle') : t('newTitle')}</SheetTitle>
-          <SheetDescription>{t('builderDesc')}</SheetDescription>
-        </SheetHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
+        <DialogHeader className="border-b border-border/50 p-4 pr-12">
+          <DialogTitle>{segment ? t('editTitle') : t('newTitle')}</DialogTitle>
+          <DialogDescription>{t('builderDesc')}</DialogDescription>
+        </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="space-y-1.5">
@@ -464,16 +464,16 @@ export function SegmentBuilderDialog({
           </p>
         </div>
 
-        <SheetFooter className="flex-row justify-end border-t border-border/50">
+        <DialogFooter className="m-0 flex-row justify-end rounded-none border-t border-border/50 bg-transparent p-4">
           <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground hover:bg-muted">
             {t('cancel')}
           </Button>
           <Button onClick={save} disabled={saving || !ready || !name.trim()}>
             {saving && <Loader2 className="size-4 animate-spin" />}
-            {t('save')}
+            {segment ? t('save') : t('add')}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

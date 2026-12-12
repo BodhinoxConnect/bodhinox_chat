@@ -10,9 +10,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { activeTab, buildSections, featureForPath, sectionFor } from './sections';
 
@@ -26,10 +28,17 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const current = activeTab(pathname, section);
   const label = (tab: (typeof section.tabs)[number]) =>
     tab.channel ? `${t(tab.labelKey)} · ${t(`groups.${tab.channel}`)}` : t(tab.labelKey);
+  const row = section.tabs.filter((tab) => !tab.more);
+  const overflow = section.tabs.filter((tab) => tab.more);
+  const moreActive = overflow.some((tab) => tab.href === current?.href);
+  const pill = (active: boolean) => cn(
+    'flex h-8 pointer-coarse:h-11 items-center rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+    active ? 'bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]' : 'text-muted-foreground hover:text-foreground',
+  );
   return (
     <nav aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : '-mx-1 mb-5 px-1 lg:hidden')}>
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
-        {section.tabs.map((tab) => {
+        {row.map((tab) => {
           const active = current?.href === tab.href;
           const feature = featureForPath(tab.href);
           return (
@@ -37,12 +46,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
               <Link
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'flex h-8 pointer-coarse:h-11 items-center rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary',
-                  active
-                    ? 'bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
+                className={pill(active)}
               >
                 {label(tab)}
                 {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
@@ -50,6 +54,23 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
             </li>
           );
         })}
+        {overflow.length > 0 && (
+          <li>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<button type="button" className={cn(pill(moreActive), 'gap-1')} />}>
+                {t('more')}
+                <ChevronDown className="size-3.5" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="bg-popover border-border min-w-44">
+                {overflow.map((tab) => (
+                  <DropdownMenuItem key={tab.href} render={<Link href={tab.href} aria-current={current?.href === tab.href ? 'page' : undefined} />}>
+                    {label(tab)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        )}
       </ul>
     </nav>
   );

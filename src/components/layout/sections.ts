@@ -14,6 +14,8 @@ export interface SectionTab {
   labelKey: string;
   /** Names the channel when a section has one tab per channel ("Rules · Instagram"). */
   channel?: Channel;
+  /** Shown under the "More" tab instead of in the row, so a section shows four tabs plus More (the UI pattern). */
+  more?: boolean;
 }
 
 export interface Section {
@@ -63,7 +65,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
         { href: '/contacts/segments', labelKey: 'segments' },
         { href: '/contacts/lists', labelKey: 'lists' },
         { href: '/contacts/tags', labelKey: 'tags' },
-        { href: '/contacts/fields', labelKey: 'customFields' },
+        { href: '/contacts/fields', labelKey: 'customFields', more: true },
       ],
     },
     {

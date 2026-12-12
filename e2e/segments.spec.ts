@@ -9,7 +9,7 @@ test.describe('segments and export', () => {
     await login(page, fixtures().users.agent);
     // Segments live on their own tab (Contacts > Segments) as cards.
     await page.goto('/contacts/segments');
-    await page.getByRole('button', { name: 'New segment' }).first().click();
+    await page.getByRole('button', { name: 'Add segment' }).first().click();
 
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Consent contacts ${runId}`);
@@ -17,7 +17,7 @@ test.describe('segments and export', () => {
     await pickOption(page, row.getByLabel('Field'), 'Name');
     await row.getByLabel('Value').fill(contact.name);
     await expect(dialog.getByTestId('segment-count')).toHaveText(/1 contacts match · 1 can receive marketing/);
-    await dialog.getByRole('button', { name: 'Save segment' }).click();
+    await dialog.getByRole('button', { name: 'Add segment' }).click();
     await expect(dialog).toBeHidden();
 
     // The card shows the live count; View people opens the People tab filtered by it.
@@ -46,7 +46,7 @@ test.describe('segments and export', () => {
     await page.goto('/contacts/segments');
     // The app header repeats the page title; the Contacts tabs carry their own h1.
     await expect(page.getByRole('main').getByRole('heading', { name: 'Contacts', level: 1 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New segment' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add segment' })).toHaveCount(0);
   });
 
   test('an admin exports contacts as CSV', async ({ page }) => {

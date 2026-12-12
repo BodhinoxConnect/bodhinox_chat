@@ -75,13 +75,13 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await login(page, fixtures().users.agent);
     // Segments live on their own tab (Contacts > Segments) as cards.
     await page.goto('/contacts/segments');
-    await page.getByRole('button', { name: 'New segment' }).first().click();
+    await page.getByRole('button', { name: 'Add segment' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Ad clickers ${fixtures().runId}`);
     const row = dialog.getByTestId('segment-condition');
     await pickOption(page, row.getByLabel('Field'), 'Clicked an ad');
     await expect(dialog.getByTestId('segment-count')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Save segment' }).click();
+    await dialog.getByRole('button', { name: 'Add segment' }).click();
     await expect(dialog).toBeHidden();
     // View people opens the People tab filtered by the new segment.
     const card = page.locator('article').filter({ hasText: `Ad clickers ${fixtures().runId}` });

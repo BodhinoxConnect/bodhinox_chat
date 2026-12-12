@@ -16,7 +16,6 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { authFetch } from '@/lib/auth/client';
 import { CUSTOM_FIELD_TYPES, MAX_FIELD_NAME, checkChoices, parseChoices, type CustomFieldType } from '@/lib/contacts/custom-field-types';
 import { useCan } from '@/hooks/use-can';
@@ -243,14 +242,14 @@ export function FieldDialog({ field, onClose, onSaved }: { field: CustomFieldSum
   }
 
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent size="md" className="overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{field ? t('fieldsTab.editTitle') : t('fieldsTab.newTitle')}</SheetTitle>
-          <SheetDescription>{t('fieldsTab.dialogDesc')}</SheetDescription>
-        </SheetHeader>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{field ? t('fieldsTab.editTitle') : t('fieldsTab.newTitle')}</DialogTitle>
+          <DialogDescription>{t('fieldsTab.dialogDesc')}</DialogDescription>
+        </DialogHeader>
         <form
-          className="space-y-4 px-4"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -285,15 +284,15 @@ export function FieldDialog({ field, onClose, onSaved }: { field: CustomFieldSum
               )}
             </div>
           )}
-          <SheetFooter className="flex-row justify-end px-0">
+          <DialogFooter className="flex-row justify-end">
             <Button type="button" variant="outline" onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="size-4 animate-spin" />}
               {confirming ? t('fieldsTab.saveAndUpdateSegments') : field ? t('fieldsTab.save') : t('fieldsTab.create')}
             </Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

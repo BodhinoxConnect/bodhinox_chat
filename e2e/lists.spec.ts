@@ -9,10 +9,10 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await page.goto('/contacts');
 
     await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'New list' }).click();
+    await page.getByRole('menuitem', { name: 'Add list' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Event ${runId}`);
-    await dialog.getByRole('button', { name: 'Create list' }).click();
+    await dialog.getByRole('button', { name: 'Add list' }).click();
     await expect(dialog).toBeHidden();
 
     const selector = page.getByLabel('List', { exact: true });

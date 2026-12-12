@@ -77,7 +77,7 @@ export function GroupedListRow({
     "relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-body",
     "not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator",
     leading && "not-first:before:left-14",
-    interactive && "transition-colors duration-(--motion-fast) outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted",
+    interactive && "transition-colors duration-(--motion-fast) outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 active:bg-muted",
     destructive ? "text-destructive" : "text-foreground",
     className
   )

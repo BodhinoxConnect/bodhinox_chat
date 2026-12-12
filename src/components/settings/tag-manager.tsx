@@ -19,7 +19,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
@@ -252,12 +251,12 @@ export function TagManager() {
         {categories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      <Sheet open={adding} onOpenChange={setAdding}>
-        <SheetContent size="sm" className="w-full gap-4 overflow-y-auto p-4">
-          <SheetHeader className="p-0 pr-8">
-            <SheetTitle>{t('addTag')}</SheetTitle>
-            <SheetDescription>{t('tagsDesc')}</SheetDescription>
-          </SheetHeader>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto p-4 sm:max-w-sm">
+          <DialogHeader className="p-0 pr-8">
+            <DialogTitle>{t('addTag')}</DialogTitle>
+            <DialogDescription>{t('tagsDesc')}</DialogDescription>
+          </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="new-tag-name">{t('tagNameLabel')}</Label>
@@ -305,8 +304,8 @@ export function TagManager() {
               {t('addTag')}
             </Button>
           </form>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit category */}
       <Dialog open={editTag !== null} onOpenChange={(open) => !open && setEditTag(null)}>

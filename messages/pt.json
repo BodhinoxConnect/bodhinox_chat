@@ -130,7 +130,7 @@
     "onlineStore": "Loja online",
     "reviews": "Avaliações",
     "shopReports": "Relatórios da loja",
-    "people": "Pessoas",
+    "people": "Todos os contatos",
     "segments": "Segmentos",
     "customFields": "Campos personalizados",
     "whatsappSync": "Sincronização com WhatsApp",
@@ -147,7 +147,8 @@
     "basic": "Básico",
     "myAutomations": "Minhas automações",
     "keywords": "Palavras-chave",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "more": "Mais"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -1447,7 +1448,7 @@
       "segments": {
         "selectLabel": "Segmento",
         "allContacts": "Todos os contatos",
-        "newSegment": "Novo segmento",
+        "newSegment": "Adicionar segmento",
         "editSegment": "Editar segmento",
         "deleteSegment": "Excluir segmento",
         "deleted": "Segmento excluído",
@@ -1462,18 +1463,18 @@
       "lists": {
         "selectLabel": "Lista",
         "none": "Sem lista",
-        "newList": "Nova lista",
+        "newList": "Adicionar lista",
         "deleteList": "Excluir lista",
         "deleted": "Lista excluída",
         "deleteFailed": "Não foi possível excluir a lista",
         "loadFailed": "Não foi possível carregar as listas",
         "created": "Lista criada",
         "createFailed": "Não foi possível criar a lista",
-        "newTitle": "Nova lista",
+        "newTitle": "Adicionar lista",
         "newDesc": "Uma lista fixa de contatos que você escolhe. Selecione contatos nas caixas e use Adicionar à lista.",
         "nameLabel": "Nome",
         "namePlaceholder": "ex.: Participantes do evento",
-        "create": "Criar lista",
+        "create": "Adicionar lista",
         "addToList": "Adicionar à lista",
         "added": "{count} adicionados a {name}",
         "removeFromList": "Remover da lista",
@@ -1490,7 +1491,7 @@
     },
     "form": {
       "addTitle": "Adicionar contato",
-      "addDesc": "Crie um novo contato. O nome é obrigatório.",
+      "addDesc": "Adicione um contato. O número de telefone é obrigatório.",
       "editTitle": "Editar contato",
       "editDesc": "Atualize os dados e as tags do contato.",
       "nameLabel": "Nome",
@@ -1505,11 +1506,11 @@
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Selecione tags...",
       "noTagsFound": "Nenhuma tag encontrada.",
-      "createTagAction": "Criar tag \"{value}\"",
+      "createTagAction": "Adicionar tag \"{value}\"",
       "cancel": "Cancelar",
       "save": "Salvar contato",
       "update": "Atualizar",
-      "create": "Criar",
+      "create": "Adicionar contato",
       "toastSuccessAdd": "Contato criado com sucesso",
       "toastSuccessEdit": "Contato atualizado com sucesso",
       "toastError": "Falha ao salvar o contato",
@@ -1679,7 +1680,7 @@
       "toastDeleted": "\"{name}\" excluído."
     },
     "segments": {
-      "newTitle": "Novo segmento",
+      "newTitle": "Adicionar segmento",
       "editTitle": "Editar segmento",
       "builderDesc": "Um filtro salvo que se atualiza conforme os contatos mudam.",
       "nameLabel": "Nome",
@@ -1764,7 +1765,10 @@
         "replied": "respondeu",
         "failed": "falhou ao receber",
         "not_read": "recebeu mas não leu",
-        "not_received": "não recebeu"
+        "not_received": "não recebeu",
+        "read_not_replied": "leu mas não respondeu",
+        "delivered_not_read": "teve entregue mas não leu",
+        "clicked": "clicou no link"
       },
       "olderCampaign": "(uma campanha anterior)",
       "adIdsLabel": "IDs de anúncios",
@@ -1795,7 +1799,8 @@
       "shopProductOne": "um produto",
       "shopCategoryOne": "uma categoria",
       "olderProduct": "Outro produto",
-      "olderCategory": "Outra categoria"
+      "olderCategory": "Outra categoria",
+      "add": "Adicionar segmento"
     },
     "identity": {
       "title": "Identidades de canal",
@@ -1877,7 +1882,7 @@
       "cancel": "Cancelar",
       "tabs": {
         "label": "Seções de contatos",
-        "people": "Pessoas",
+        "people": "Todos os contatos",
         "segments": "Segmentos",
         "fields": "Campos personalizados"
       },
@@ -1945,7 +1950,7 @@
         "at": "{day}, {time}"
       },
       "profile": {
-        "backToPeople": "Pessoas",
+        "backToPeople": "Todos os contatos",
         "added": "Adicionado em {date}",
         "lastSeen": "Última atividade: {when}",
         "more": "Mais ações",
@@ -1965,7 +1970,7 @@
         "noCustomFields": "Ainda não há campos personalizados. Crie um para guardar mais informações aqui.",
         "notes": "Anotações",
         "notesHint": "Só sua equipe vê as anotações.",
-        "newNote": "Nova anotação",
+        "newNote": "Adicionar anotação",
         "notePlaceholder": "Escreva uma anotação sobre {name}",
         "addNote": "Adicionar anotação",
         "deleteNoteTitle": "Excluir esta anotação?",
@@ -2097,8 +2102,8 @@
       },
       "fieldsTab": {
         "hint": "Os campos personalizados aparecem em cada contato e podem ser usados em segmentos.",
-        "newField": "Novo campo",
-        "newTitle": "Novo campo",
+        "newField": "Adicionar campo",
+        "newTitle": "Adicionar campo",
         "editTitle": "Editar campo",
         "dialogDesc": "Guarde informações como plano, tamanho da equipe ou data de renovação em cada contato.",
         "name": "Nome",
@@ -2119,7 +2124,7 @@
           "date": "Data",
           "choice": "Opção"
         },
-        "create": "Criar campo",
+        "create": "Adicionar campo",
         "save": "Salvar",
         "created": "Campo \"{name}\" criado",
         "saved": "Campo salvo",
@@ -22300,7 +22305,7 @@
       "companies": {
         "menu": "Companies",
         "intro": "Group the people who work at the same business.",
-        "new": "New company",
+        "new": "Add company",
         "newPreview": "Preview: companies are not saved yet.",
         "gstin": "GSTIN",
         "summary": "{leads, plural, one {# lead} other {# leads}} · {value}"
