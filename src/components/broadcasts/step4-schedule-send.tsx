@@ -35,6 +35,7 @@ import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/u
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { DeliveryOptionsCard } from './preview/campaign-preview';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -294,6 +295,9 @@ export function Step4ScheduleSend({
           </Button>
         </div>
       </div>
+
+      {/* P4 UI preview: A/B test, automatic retry, Marketing Messages Lite, SMS backup. */}
+      <DeliveryOptionsCard />
 
       {/* When to send */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-3">

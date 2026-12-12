@@ -22149,6 +22149,41 @@
         "formal": "Make it more formal"
       },
       "sameChat": "{name} is also in this chat. Check before you reply."
+    },
+    "campaigns": {
+      "linkMenu": "WhatsApp link and QR code",
+      "link": {
+        "title": "WhatsApp link and QR code",
+        "description": "Share a link or QR code that opens a chat with your business, with the first message already typed.",
+        "phone": "Your WhatsApp number",
+        "message": "Message the customer starts with",
+        "phoneNeeded": "Enter your number to make the link",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "qrLabel": "QR code for the WhatsApp link",
+        "download": "Download QR"
+      },
+      "delivery": {
+        "title": "Delivery options",
+        "previewTag": "Preview",
+        "abTitle": "A/B test",
+        "abHint": "Send two versions to part of the audience; the better one goes to everyone else.",
+        "abSplit": "Test group",
+        "abVersionB": "Version B",
+        "abVersionBOption": "Version B: {name}",
+        "abWinner": "Winner by",
+        "abRead": "Reads",
+        "abClick": "Clicks",
+        "abReply": "Replies",
+        "retryTitle": "Retry failed messages automatically",
+        "retryHint": "Messages that fail for a temporary reason are sent again later.",
+        "retryTries": "Tries",
+        "retryGap": "2 hours apart",
+        "mmLiteTitle": "Marketing Messages Lite",
+        "mmLiteHint": "Send through Meta's newer marketing route for better delivery.",
+        "smsTitle": "SMS backup",
+        "smsHint": "If WhatsApp cannot deliver, send the text as an SMS instead."
+      }
     }
   }
 }
