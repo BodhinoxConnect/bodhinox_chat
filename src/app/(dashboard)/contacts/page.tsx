@@ -100,7 +100,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A filter rendered as a soft chip (a menu or a popover trigger). */
 const CHIP =
   'h-8 max-w-56 shrink-0 cursor-pointer truncate rounded-full border border-border bg-card px-3 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
-const CHIP_ON = 'border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15';
 
 /** One filter in use, shown under the bar with a way to remove it. */
 function FilterChip({ label, onRemove, removeLabel }: { label: string; onRemove: () => void; removeLabel: string }) {
@@ -893,6 +892,7 @@ function ContactsPeople() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
+      <h1 className="sr-only">{t('title')}</h1>
       {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
           The filters in use show underneath as chips, each removable on its own. */}
       <div className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
@@ -1047,9 +1047,9 @@ function ContactsPeople() {
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  style={{ backgroundColor: tag.color + '20', color: tag.color }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground"
                 >
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
                   {tag.name}
                   <button type="button" onClick={() => toggleTagFilter(id)} aria-label={t('removeTagFilter', { name: tag.name })} className="hover:opacity-70">
                     <X className="size-3" />
@@ -1313,14 +1313,14 @@ function ContactsPeople() {
                               {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
                             </span>
                             <LeadScoreCell entry={leadScores[contact.id]} />
-                            {contact.opted_out_at && <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
-                            {contact.blocked_at && <span className="shrink-0 text-[11px] text-destructive">{tr('badges.blocked')}</span>}
+                            {contact.opted_out_at && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
+                            {contact.blocked_at && <span className="shrink-0 text-xs text-destructive">{tr('badges.blocked')}</span>}
                           </span>
                           {sub && <span className="truncate text-xs tabular-nums text-muted-foreground">{sub}</span>}
                           {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
                             <span
                               data-testid="contact-instagram-status"
-                              className={cn('mt-1 w-fit rounded-full px-2 py-0.5 text-[11px] font-medium',
+                              className={cn('mt-1 w-fit rounded-full px-2 py-0.5 text-xs font-medium',
                                 igStatus[contact.id] === 'subscribed'
                                   ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                   : 'bg-muted text-muted-foreground')}
@@ -1331,11 +1331,12 @@ function ContactsPeople() {
                           {contact.tags && contact.tags.length > 0 && (
                             <span className="mt-1 flex min-w-0 flex-wrap gap-1">
                               {contact.tags.slice(0, 3).map((tag) => (
-                                <span key={tag.id} className="max-w-[9rem] truncate rounded-full px-2 py-px text-[11px] font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
-                                  {tag.name}
+                                <span key={tag.id} className="inline-flex max-w-[9rem] items-center gap-1.5 rounded-full bg-muted px-2 py-px text-xs font-medium text-foreground">
+                                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                                  <span className="truncate">{tag.name}</span>
                                 </span>
                               ))}
-                              {contact.tags.length > 3 && <span className="text-[11px] tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>}
+                              {contact.tags.length > 3 && <span className="text-xs tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>}
                             </span>
                           )}
                         </span>
