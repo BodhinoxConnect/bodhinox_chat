@@ -29,7 +29,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { GitBranch, Plus, ChevronDown, Settings, Search, User, Check, BarChart3, AlertCircle } from "lucide-react";
+import { GitBranch, Plus, ChevronDown, Settings, Search, User, Check, BarChart3, AlertCircle, FileText, FileSpreadsheet } from "lucide-react";
+import { LeadCsvDialog } from "@/components/pipelines/preview/sales-preview";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -131,6 +132,8 @@ function PipelinesBoard() {
 
   // Dialog / sheet state
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const tPreview = useTranslations("P4Preview.sales");
   const [newPipelineName, setNewPipelineName] = useState("");
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -485,7 +488,12 @@ function PipelinesBoard() {
       <PageHeader
         title={tNav("pipelines")}
         className="mb-0"
-        moreActions={canEditSettings ? [{ label: t("addPipeline"), icon: Plus, onSelect: () => setNewPipelineOpen(true) }] : undefined}
+        moreActions={[
+          ...(canEditSettings ? [{ label: t("addPipeline"), icon: Plus, onSelect: () => setNewPipelineOpen(true) }] : []),
+          // P4 UI preview: quotes and lead CSV import/export (sample data, see sales-preview.tsx).
+          { label: tPreview("quotes.menu"), icon: FileText, href: "/pipelines/quotes" },
+          { label: tPreview("csv.menu"), icon: FileSpreadsheet, onSelect: () => setCsvOpen(true) },
+        ]}
         primaryAction={
           <GatedButton
             canAct={canCreateDeals}
@@ -741,6 +749,7 @@ function PipelinesBoard() {
         onSaved={refreshBoard}
         onDelete={(deal) => setDeletingDeal(deal)}
       />
+      <LeadCsvDialog open={csvOpen} onOpenChange={setCsvOpen} />
     </div>
   );
 }

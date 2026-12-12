@@ -146,7 +146,8 @@
     "tags": "Tags",
     "basic": "Basic",
     "myAutomations": "My Automations",
-    "keywords": "Keywords"
+    "keywords": "Keywords",
+    "tasks": "Tasks"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -22210,6 +22211,108 @@
       "cartWithDiscount": "Reminder with a discount code",
       "cartWoo": "Also for my WooCommerce store",
       "cartWooHint": "Needs the WooCommerce connection."
+    },
+    "sales": {
+      "tasks": {
+        "pageTitle": "Tasks",
+        "pageSubtitle": "Follow-ups on contacts, leads and chats, with reminders when they are due.",
+        "show": "Show",
+        "mine": "My tasks",
+        "all": "Everyone's",
+        "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
+        "new": "New task",
+        "markDone": "Mark as done",
+        "due": {
+          "overdue": "Overdue",
+          "today": "Today",
+          "upcoming": "Upcoming"
+        },
+        "titlePlaceholder": "What needs doing?",
+        "linkTo": "Linked to",
+        "link": {
+          "contact": "Contact",
+          "lead": "Lead",
+          "chat": "Chat"
+        },
+        "dueLabel": "Due",
+        "alert": "Alert me when it is due",
+        "cancel": "Cancel",
+        "create": "Add task",
+        "laterToday": "Later today",
+        "tomorrow": "Tomorrow"
+      },
+      "quotes": {
+        "menu": "Quotes",
+        "pageTitle": "Quotes",
+        "intro": "Send a quote with GST as a PDF on WhatsApp, with a payment link.",
+        "new": "New quote",
+        "builderHint": "Add items; GST is worked out for each line.",
+        "item": "Item",
+        "qty": "Qty",
+        "price": "Price (₹)",
+        "gst": "GST",
+        "remove": "Remove item",
+        "addItem": "Add item",
+        "withPayLink": "Add a payment link",
+        "subtotal": "Subtotal",
+        "gstTotal": "GST",
+        "total": "Total",
+        "downloadPdf": "Download PDF",
+        "send": "Send on WhatsApp",
+        "pdfPreview": "Preview: the PDF is made once this is live.",
+        "sentPreview": "Preview: nothing was sent.",
+        "status": {
+          "draft": "Draft",
+          "sent": "Sent",
+          "accepted": "Accepted",
+          "paid": "Paid"
+        }
+      },
+      "companies": {
+        "menu": "Companies",
+        "intro": "Group the people who work at the same business.",
+        "new": "New company",
+        "newPreview": "Preview: companies are not saved yet.",
+        "gstin": "GSTIN",
+        "summary": "{leads, plural, one {# lead} other {# leads}} · {value}"
+      },
+      "csv": {
+        "menu": "Import or export leads",
+        "title": "Import or export leads",
+        "hint": "Move leads in and out with a CSV file.",
+        "import": "Import",
+        "export": "Export",
+        "drop": "Drop a CSV file here",
+        "columns": "Columns: name, phone, lead title, value, stage, owner",
+        "exportHint": "All leads in this pipeline, with stage, value, owner and dates.",
+        "chooseFile": "Choose file",
+        "download": "Download CSV",
+        "done": "Preview: no file was read or made."
+      },
+      "call": {
+        "call": "Call",
+        "howWent": "How did the call with {name} go?",
+        "hint": "Saved on the contact's timeline.",
+        "result": {
+          "connected": "Talked",
+          "noAnswer": "No answer",
+          "busy": "Busy",
+          "callBack": "Call back later",
+          "wrongNumber": "Wrong number"
+        },
+        "notePlaceholder": "Notes from the call (optional)",
+        "skip": "Skip",
+        "save": "Save",
+        "saved": "Preview: the call note is not saved yet."
+      },
+      "calendar": {
+        "title": "Google Calendar",
+        "hint": "Show bookings in Google Calendar, and block times that are busy there.",
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "connectedAs": "Connected as {email}",
+        "twoWay": "Two-way sync (busy times in Google block booking slots)"
+      }
     }
   }
 }

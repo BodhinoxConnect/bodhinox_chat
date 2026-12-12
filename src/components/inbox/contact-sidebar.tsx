@@ -45,6 +45,7 @@ import { ConversationAccountBadge } from '@/components/instagram/conversation-ac
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { CallButton } from '@/components/pipelines/preview/sales-preview';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -341,6 +342,10 @@ export function ContactSidebar({
                 <span className="truncate">{tChannel(channel)}</span>
                 {accountBadge}
               </span>
+              {/* P4 UI preview: tap to call, then note how the call went. */}
+              {handle && !handleMasked && channel === 'whatsapp' && (
+                <div className="mt-2"><CallButton phone={handle} name={current.name} /></div>
+              )}
               {/* When the last message came (either channel); the exact date on hover. */}
               {lastMessageAt && (
                 <span

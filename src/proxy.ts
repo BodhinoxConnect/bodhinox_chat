@@ -33,6 +33,8 @@ const protectedPaths = [
   '/commerce',
   '/agents',
   '/appointments',
+  // P4 UI preview: Sales › Tasks.
+  '/tasks',
   '/notifications',
   '/workspaces',
   '/reports',

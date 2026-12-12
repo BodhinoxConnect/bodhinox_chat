@@ -98,6 +98,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
       id: 'sales', href: '/pipelines', labelKey: 'sales',
       tabs: [
         { href: '/pipelines', labelKey: 'pipelines' },
+        // P4 UI preview: follow-up tasks (sample data until System A adds the tasks routes).
+        { href: '/tasks', labelKey: 'tasks' },
         { href: '/appointments', labelKey: 'appointments' },
         { href: '/commerce/orders', labelKey: 'orders' },
         { href: '/commerce/payments', labelKey: 'payments' },

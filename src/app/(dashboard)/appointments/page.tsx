@@ -30,6 +30,7 @@ import { ScheduleView } from '@/components/appointments/schedule-view';
 import { ServicesPanel } from '@/components/appointments/services-panel';
 import { DealStageCard, SettingsPanel } from '@/components/appointments/settings-panel';
 import { StaffPanel } from '@/components/appointments/staff-panel';
+import { GoogleCalendarCard } from '@/components/pipelines/preview/sales-preview';
 import { TasksPanel } from '@/components/appointments/tasks-panel';
 import {
   abilitiesFor, APPOINTMENT_SCREEN_TABS, parseView, resolveTab, useAppointmentConfig,
@@ -172,6 +173,8 @@ function AppointmentsContent() {
               <Section id="deals" title={t('screen.settingsDeals')}>
                 <DealStageCard canEdit={abilities.settings} />
               </Section>
+              {/* P4 UI preview: two-way Google Calendar sync. */}
+              <GoogleCalendarCard />
             </div>}
           </div>
 
