@@ -22132,5 +22132,23 @@
     "today": "Hoje",
     "message": "Mensagem",
     "seen": "Visto"
+  },
+  "P4Preview": {
+    "inbox": {
+      "detailsLabel": "Add customer detail:",
+      "detail": {
+        "first_name": "First name",
+        "name": "Full name",
+        "phone": "Phone"
+      },
+      "polish": "Polish with AI",
+      "polishStyle": {
+        "fix": "Fix spelling and grammar",
+        "friendly": "Make it friendlier",
+        "short": "Make it shorter",
+        "formal": "Make it more formal"
+      },
+      "sameChat": "{name} is also in this chat. Check before you reply."
+    }
   }
 }

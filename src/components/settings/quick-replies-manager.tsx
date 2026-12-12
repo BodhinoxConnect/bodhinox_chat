@@ -12,6 +12,7 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ReplyDetailChips } from "@/components/inbox/preview/inbox-preview";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SettingsPanelHead } from "./settings-panel-head";
 import {
@@ -236,6 +237,9 @@ export function QuickRepliesManager() {
                   placeholder={t("textPlaceholder")}
                   className="min-h-28 bg-muted text-foreground"
                 />
+              ) : null}
+              {draft.kind === "text" ? (
+                <ReplyDetailChips onInsert={(token) => setDraft({ ...draft, content_text: draft.content_text + token })} />
               ) : (
                 <InteractiveBuilder
                   value={draft.interactive_payload}

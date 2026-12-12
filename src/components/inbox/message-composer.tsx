@@ -86,6 +86,7 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
+import { fillReplyDetails, PolishMenu, SameChatWarning } from "./preview/inbox-preview";
 import type { ComposerAiTools } from "./ai-thread-banner";
 import { useFollowUps } from "./follow-up-bar";
 import { PanelIcon } from "./panel-icon";
@@ -634,7 +635,7 @@ export function MessageComposer({
         openInteractiveBuilder(qr.interactive_payload);
         return;
       }
-      const body = qr.content_text ?? "";
+      const body = fillReplyDetails(qr.content_text ?? "", contact);
       // Separate the snippet from any existing draft with a newline so the
       // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
       setText((prev) =>
@@ -649,7 +650,7 @@ export function MessageComposer({
         }
       });
     },
-    [openInteractiveBuilder, adjustHeight, isInstagram, tc],
+    [openInteractiveBuilder, adjustHeight, isInstagram, tc, contact],
   );
 
   // A "/" pick replaces the slash command with the saved reply.
@@ -877,6 +878,7 @@ export function MessageComposer({
       {!draft && !recording && !noteMode && followUps.list}
       {followUps.dialogs}
 
+      {!readOnly && !noteMode && <SameChatWarning conversationId={conversationId} />}
       {!readOnly && <TranslationPanel state={translate} />}
 
       {suggestionsOpen && !readOnly && (
@@ -1167,6 +1169,13 @@ export function MessageComposer({
                     </DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+              )}
+              {!readOnly && (
+                <PolishMenu
+                  draft={text}
+                  disabled={windowClosed}
+                  onDraft={(next) => { setText(next); requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); }); }}
+                />
               )}
               </DropdownMenuGroup>
               )}
