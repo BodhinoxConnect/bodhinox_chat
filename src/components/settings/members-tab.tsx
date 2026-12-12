@@ -421,7 +421,7 @@ export function MembersTab() {
                           {member.full_name || t('unnamed')}
                         </span>
                         {isSelf && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('you')}
                           </Badge>
                         )}
@@ -431,7 +431,7 @@ export function MembersTab() {
                           const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
                           if (count === null) return null;
                           return (
-                            <Badge className={`border-transparent text-[11px] font-medium ${count === 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>
+                            <Badge className={`border-transparent text-xs font-medium ${count === 0 ? 'bg-destructive/10 text-red-700 dark:text-destructive' : 'bg-muted text-muted-foreground'}`}>
                               {count === 0 ? tChannels('badgeNone') : tChannels('badge', { count })}
                             </Badge>
                           );
@@ -564,7 +564,7 @@ export function MembersTab() {
                           {inv.label || t('untitledInvite')}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${inviteRoleMeta.className}`}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${inviteRoleMeta.className}`}
                         >
                           <InviteRoleIcon className="size-3" />
                           {tRoles(inv.role)}

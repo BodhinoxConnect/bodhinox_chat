@@ -65,7 +65,7 @@ export function InvoicesTable({ invoices }: { invoices: InvoiceRow[] }) {
                   </TableCell>
                   <TableCell className="text-right">{formatMajor(inv.totalMinor / 100, inv.currency, { locale })}</TableCell>
                   <TableCell className="text-right">
-                    <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline"
+                    <button type="button" className="-my-1 inline-flex min-h-6 items-center gap-1 text-primary hover:underline"
                       onClick={() => void viewInvoice(inv.id).then((r) => { if (r === 'signed_out') toast.error(t('signedOut')); })}>
                       {t('view')}<ExternalLink className="size-3.5" />
                     </button>

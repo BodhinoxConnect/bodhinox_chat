@@ -199,7 +199,7 @@ export function TagManager() {
                           className="group inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors"
                           style={{
                             backgroundColor: `${tag.color}20`,
-                            color: tag.color,
+                            color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))`,
                             border: `1px solid ${tag.color}40`,
                           }}
                         >
@@ -215,7 +215,7 @@ export function TagManager() {
                               setEditCategory(tag.category ?? '');
                             }}
                             aria-label={t('editAria', { name: tag.name })}
-                            className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                            className="-m-1 ml-0 rounded-full p-1.5 opacity-70 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                           >
                             <Pencil className="size-3" />
                           </button>
@@ -223,7 +223,7 @@ export function TagManager() {
                             type="button"
                             onClick={() => confirmDelete(tag)}
                             aria-label={t('deleteAria', { name: tag.name })}
-                            className="rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                            className="-m-1 rounded-full p-1.5 opacity-70 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                           >
                             <X className="size-3" />
                           </button>

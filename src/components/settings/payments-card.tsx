@@ -120,7 +120,7 @@ export function PaymentsCard() {
         }
         footer={canEdit ? t("keysHelp") : t("adminOnly")}
         action={canEdit ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
+          <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
             {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
             {status?.connected ? t("replace") : t("connect")}
           </Button>

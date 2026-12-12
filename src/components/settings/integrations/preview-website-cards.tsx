@@ -148,7 +148,7 @@ export function LeadFormsPreviewCard() {
             return (
               <button key={f} type="button" aria-pressed={on} disabled={f === "phone"} onClick={() => toggle(f)}
                 className={cn("min-h-11 rounded-full border px-3.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 sm:min-h-8 disabled:cursor-default",
-                  on ? "border-primary/40 bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+                  on ? "border-primary/40 bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
                 {t(`forms.field.${f}`)}
               </button>
             );

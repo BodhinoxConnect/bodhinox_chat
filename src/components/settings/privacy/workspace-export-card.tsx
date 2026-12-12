@@ -101,7 +101,7 @@ export function WorkspaceExportCard() {
       title={t('title')}
       footer={<><p>{t('description')}</p><p className="mt-1">{t('note')}</p></>}
       action={configured ? (
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={request} disabled={busy || pending || (mfa?.enabled === true && !code)}>
+        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={request} disabled={busy || pending || (mfa?.enabled === true && !code)}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
           {pending ? t('inProgress') : t('request')}
         </Button>

@@ -352,7 +352,7 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
             {canEdit && commentsReady && (
               <>
                 {' · '}
-                <Link href={channelPath('instagram', 'comments')} className="text-primary font-medium underline-offset-2 hover:underline">
+                <Link href={channelPath('instagram', 'comments')} className="text-primary -my-1 inline-flex min-h-6 items-center font-medium underline-offset-2 hover:underline">
                   {tChannels('manage')}
                 </Link>
               </>

@@ -109,7 +109,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
             {a.lastErrorCode ? ` · ${t('syncError', { code: a.lastErrorCode })}` : a.insightsSyncedAt ? ` · ${t('synced', { time: formatWith(a.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}` : ''}
           </>}
           trailing={a.isPrimary
-            ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t('primary')}</span>
+            ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{t('primary')}</span>
             : canEdit && (
               <SettingsMoreMenu
                 label={t('moreFor', { name: a.name ?? a.adAccountId })}

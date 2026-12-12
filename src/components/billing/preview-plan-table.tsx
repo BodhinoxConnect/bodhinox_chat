@@ -49,7 +49,7 @@ export function PreviewPlanTable({ className }: { className?: string }) {
               className={cn("flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4", plan.popular && "border-primary/50 ring-1 ring-primary/30")}>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold text-foreground">{t(`plans.${plan.id}.name`)}</h3>
-                {plan.popular && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{t("plans.popular")}</span>}
+                {plan.popular && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{t("plans.popular")}</span>}
               </div>
               <div>
                 <p className="text-2xl font-semibold tracking-tight text-foreground">

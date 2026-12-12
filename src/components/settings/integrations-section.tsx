@@ -134,7 +134,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
                     )}
                   </div>
                 </div>
-                <Button type="button" size="sm" variant={action === 'connect' ? 'default' : 'outline'}
+                <Button type="button" size="sm" variant="outline"
                   className="mt-auto min-h-11 self-start sm:min-h-8" onClick={() => open(id, target)}
                   aria-label={`${action === 'connect' ? t('connect') : t('manage')} ${name}`}>
                   {action === 'connect' ? t('connect') : t('manage')}

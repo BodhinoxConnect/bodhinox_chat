@@ -56,7 +56,7 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline sm:min-h-0"
+                    className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline sm:min-h-6"
                   >
                     {t(`steps.${key}.link`)}
                     <ExternalLink aria-hidden className="size-3.5" />

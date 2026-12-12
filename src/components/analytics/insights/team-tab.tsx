@@ -48,7 +48,7 @@ const presenceClass: Record<Presence, string> = {
 
 function Initials({ name }: { name: string }) {
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
-  return <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-blue-800 dark:text-primary">{letters}</span>;
+  return <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{letters}</span>;
 }
 
 export function TeamTab() {

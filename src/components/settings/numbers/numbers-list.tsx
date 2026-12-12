@@ -23,9 +23,9 @@ import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../setti
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
 
 const QUALITY_CLASSES: Record<string, string> = {
-  GREEN: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
-  YELLOW: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  RED: 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400',
+  GREEN: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
+  YELLOW: 'bg-amber-500/10 text-amber-800 border-amber-500/20 dark:text-amber-400',
+  RED: 'bg-red-500/10 text-red-700 border-red-500/20 dark:text-red-400',
   UNKNOWN: 'bg-muted text-muted-foreground border-border',
 };
 
@@ -161,16 +161,16 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-foreground truncate text-sm font-medium">{numberLabel(n, t)}</span>
                     {n.is_default && (
-                      <span className="bg-primary/10 text-primary border-primary/20 rounded-full border px-2 py-0.5 text-[10px] font-medium">
+                      <span className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary border-primary/20 rounded-full border px-2 py-0.5 text-xs font-medium">
                         {t('defaultBadge')}
                       </span>
                     )}
                     <span
                       className={cn(
-                        'rounded-full border px-2 py-0.5 text-[10px]',
+                        'rounded-full border px-2 py-0.5 text-xs',
                         n.status === 'connected'
-                          ? 'border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                          : 'border-red-500/20 text-red-600 dark:text-red-400'
+                          ? 'border-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                          : 'border-red-500/20 text-red-700 dark:text-red-400'
                       )}
                     >
                       {n.status === 'connected' ? t('settings.statusConnected') : t('settings.statusDisconnected')}
@@ -192,7 +192,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   {n.waba_id && <span>{t('settings.wabaIdLabel', { id: n.waba_id })}</span>}
                   <span className="inline-flex items-center gap-1">
                     {t('settings.quality')}
-                    <span className={cn('rounded-full border px-1.5 text-[10px]', QUALITY_CLASSES[quality])}>
+                    <span className={cn('rounded-full border px-1.5 text-xs', QUALITY_CLASSES[quality])}>
                       {t(`settings.ratings.${quality}`)}
                     </span>
                   </span>

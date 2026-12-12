@@ -606,7 +606,7 @@ export function WhatsAppConfig() {
   // them to Meta support (issue #505). The step names are wire values
   // from the route, shown verbatim.
   const renderMetaDetails = (meta: MetaErrorMeta) => (
-    <div className="text-muted-foreground mt-2 space-y-0.5 text-[11px] leading-relaxed break-all">
+    <div className="text-muted-foreground mt-2 space-y-0.5 text-xs leading-relaxed break-all">
       <p>
         {t('metaErrorStep')}: <code>{meta.step}</code>
         {meta.code !== null && meta.code !== undefined && (
@@ -742,7 +742,7 @@ export function WhatsAppConfig() {
                 className={
                   'mt-1 text-xs ' +
                   (wabaSubscription.subscribed === false
-                    ? 'text-amber-700 dark:text-amber-300'
+                    ? 'text-amber-800 dark:text-amber-300'
                     : 'text-muted-foreground')
                 }
               >
@@ -802,7 +802,7 @@ export function WhatsAppConfig() {
                   {t('verifyWithMeta')}
                 </Button>
               </div>
-              <AlertDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
+              <AlertDescription className="text-foreground/80 mt-2 text-xs leading-relaxed">
                 {isRegistered ? (
                   <span
                     dangerouslySetInnerHTML={{
@@ -827,13 +827,13 @@ export function WhatsAppConfig() {
               </AlertDescription>
 
               {registrationProbe && (
-                <div className="border-border bg-card/60 mt-3 space-y-1.5 rounded border px-3 py-2 text-[11px]">
+                <div className="border-border bg-card/60 mt-3 space-y-1.5 rounded border px-3 py-2 text-xs">
                   <p className="text-foreground font-medium">
                     {t('diagnosticLastRun')}
                     <span
                       className={
                         registrationProbe.live
-                          ? 'text-emerald-600 dark:text-emerald-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : 'text-amber-500'
                       }
                     >
@@ -1192,7 +1192,7 @@ export function WhatsAppConfig() {
                   href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:text-primary/80 inline-flex items-center gap-1.5 text-sm transition-colors"
+                  className="text-primary hover:text-primary/80 inline-flex min-h-6 items-center gap-1.5 text-sm transition-colors"
                 >
                   <ExternalLink className="size-3.5" />
                   {t('metaDocs')}

@@ -177,7 +177,7 @@ export function ShopifyCard() {
         title={<span className="inline-flex items-center gap-2"><ShoppingBag className="size-4" /> {t("title")}</span>}
         footer={t("description")}
         action={state?.configured && !installed && canEdit ? (
-          <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} {t("connect")}
           </Button>
         ) : undefined}

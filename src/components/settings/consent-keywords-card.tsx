@@ -29,7 +29,7 @@ function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly str
           <li key={`b-${word}`} className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">{word}</li>
         ))}
         {own.map((word) => (
-          <li key={`o-${word}`} className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs text-primary">{word}</li>
+          <li key={`o-${word}`} className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{word}</li>
         ))}
       </ul>
     </div>

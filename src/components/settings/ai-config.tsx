@@ -71,7 +71,7 @@ function ChoiceRow({ selected, onSelect, disabled, icon: Icon, title, badge, bod
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-[15px] font-semibold text-foreground">{title}</span>
-          {badge ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{badge}</span> : null}
+          {badge ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{badge}</span> : null}
         </span>
         <span className="mt-0.5 block text-[13px] text-muted-foreground">{body}</span>
         {note ? <span className="mt-1 block text-[13px]">{note}</span> : null}

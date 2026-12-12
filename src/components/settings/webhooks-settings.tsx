@@ -154,7 +154,7 @@ export function WebhooksSettings() {
         description={t('description')}
         action={
           <RequireRole min="admin">
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button variant="outline" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" />
               {t('add')}
             </Button>
@@ -178,14 +178,14 @@ export function WebhooksSettings() {
                     <div className="flex items-center gap-2">
                       <span className="text-foreground truncate font-mono text-xs">{w.url}</span>
                       {!w.is_active && (
-                        <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                        <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                           {t('paused')}
                         </Badge>
                       )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {w.events.map((e) => (
-                        <Badge key={e} className="border-border bg-muted text-muted-foreground text-[10px]">
+                        <Badge key={e} className="border-border bg-muted text-muted-foreground text-xs">
                           {e}
                         </Badge>
                       ))}

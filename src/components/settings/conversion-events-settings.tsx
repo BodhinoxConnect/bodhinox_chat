@@ -162,7 +162,7 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
                       {t('recent')}: {t('count', { count: type.recent_count })}
                     </p>
                   </div>
-                  {type.archived && <Badge variant="outline" className="text-[10px]">{t('archived')}</Badge>}
+                  {type.archived && <Badge variant="outline" className="text-xs">{t('archived')}</Badge>}
                   {canEdit && (
                     <div className="flex gap-1">
                       {!type.archived && (

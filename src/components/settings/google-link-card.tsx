@@ -135,7 +135,7 @@ export function GoogleLinkCard() {
         title={t('title')}
         footer={footer}
         action={
-          <Button type="submit" size="sm" variant={status.linked ? 'outline' : 'default'} disabled={busy || !password} className="min-h-11 sm:min-h-8">
+          <Button type="submit" size="sm" variant="outline" disabled={busy || !password} className="min-h-11 sm:min-h-8">
             {status.linked ? t('unlink') : t('link')}
           </Button>
         }

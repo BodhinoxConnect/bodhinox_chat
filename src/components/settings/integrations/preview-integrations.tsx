@@ -69,7 +69,7 @@ function Tiles({ group }: { group: GroupId }) {
                   <p className="mt-0.5 text-xs text-muted-foreground">{t(`tiles.${id}.text`)}</p>
                 </div>
               </div>
-              <Button type="button" size="sm" className="mt-auto min-h-11 self-start rounded-full sm:min-h-8" onClick={notConnected}
+              <Button type="button" size="sm" variant="outline" className="mt-auto min-h-11 self-start rounded-full sm:min-h-8" onClick={notConnected}
                 aria-label={t("connectApp", { name })}>
                 {t("connect")}
               </Button>
@@ -131,7 +131,7 @@ function IndiaMartCard() {
   const [key, setKey] = useState("");
   return (
     <PreviewCard icon={KeyRound} title={t("indiamart.title")} hint={t("indiamart.hint")}
-      action={<Button type="button" size="sm" className="min-h-11 rounded-full sm:min-h-8" disabled={key.trim().length < 8} onClick={notConnected}>{t("connect")}</Button>}>
+      action={<Button type="button" size="sm" variant="outline" className="min-h-11 rounded-full sm:min-h-8" disabled={key.trim().length < 8} onClick={notConnected}>{t("connect")}</Button>}>
       <div className="space-y-2">
         <label htmlFor="indiamart-key" className="text-[13px] font-medium text-foreground">{t("indiamart.key")}</label>
         <Input id="indiamart-key" type="password" autoComplete="off" spellCheck={false} value={key} maxLength={200}
@@ -187,7 +187,7 @@ function CoexistenceCard() {
   const notConnected = useNotConnected();
   return (
     <PreviewCard icon={Smartphone} title={t("coexist.title")} hint={t("coexist.hint")}
-      action={<Button type="button" size="sm" className="min-h-11 rounded-full sm:min-h-8" onClick={notConnected}>{t("coexist.connect")}</Button>}>
+      action={<Button type="button" size="sm" variant="outline" className="min-h-11 rounded-full sm:min-h-8" onClick={notConnected}>{t("coexist.connect")}</Button>}>
       <ul className="space-y-2 text-[13px] text-foreground">
         {(["one", "two", "three"] as const).map((k) => (
           <li key={k} className="flex gap-2">

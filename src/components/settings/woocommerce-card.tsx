@@ -169,7 +169,7 @@ function WooCommerceCardInner() {
             title={t('connectTitle')}
             footer={stores.length === 0 ? t('empty') : undefined}
             action={
-              <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('connect')}
               </Button>

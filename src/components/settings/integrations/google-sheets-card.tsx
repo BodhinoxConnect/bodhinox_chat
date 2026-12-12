@@ -99,7 +99,7 @@ export function GoogleSheetsCard({ canEdit }: { canEdit: boolean }) {
           {needsAttention && <Badge variant="outline">{t('statusAttention')}</Badge>}</>}
       footer={state?.available && !canEdit ? <>{t('description')} {t('readOnly')}</> : t('description')}
       action={state?.available && canEdit && !state.connected ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect()} disabled={busy}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connect()} disabled={busy}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
           {t('connect')}
         </Button>

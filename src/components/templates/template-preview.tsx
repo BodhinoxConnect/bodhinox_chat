@@ -39,7 +39,7 @@ function VarText({
         ) : (
           <span
             key={i}
-            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-[0.7rem] text-primary"
+            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-xs text-primary"
           >
             {`{{${seg.index}}}`}
           </span>
@@ -78,9 +78,9 @@ function MediaPlaceholder({
       )}
     >
       <Icon className="size-6" aria-hidden />
-      <span className="text-[0.7rem]">{t(`media.${type}`)}</span>
+      <span className="text-xs">{t(`media.${type}`)}</span>
       {fileName && (
-        <span className="max-w-full truncate px-2 text-[0.65rem]">{fileName}</span>
+        <span className="max-w-full truncate px-2 text-xs">{fileName}</span>
       )}
     </div>
   );
@@ -141,7 +141,7 @@ export function TemplatePreview({ template, bare = false }: {
             }}
           />
         </div>
-        <p className="mt-2 text-[0.7rem] text-muted-foreground">{t('authNote')}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t('authNote')}</p>
       </div>
     );
   }
@@ -178,7 +178,7 @@ export function TemplatePreview({ template, bare = false }: {
                 {template.lto.text || t('ltoPlaceholder')}
               </p>
               {template.lto.has_expiration && (
-                <p className="text-[0.7rem] text-muted-foreground">{t('ltoExpires')}</p>
+                <p className="text-xs text-muted-foreground">{t('ltoExpires')}</p>
               )}
             </div>
           </div>
