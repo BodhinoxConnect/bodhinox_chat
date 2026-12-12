@@ -22184,6 +22184,32 @@
         "smsTitle": "SMS backup",
         "smsHint": "If WhatsApp cannot deliver, send the text as an SMS instead."
       }
+    },
+    "common": {
+      "preview": "Preview"
+    },
+    "shop": {
+      "reminder": "Remind the customer if it is still unpaid",
+      "reminderAfter": "Send the reminder after",
+      "after6h": "6 hours",
+      "after1d": "1 day",
+      "after3d": "3 days",
+      "codTitle": "Ask cash-on-delivery buyers to pay online",
+      "codHint": "After a cash-on-delivery order, offer a small discount to pay now. Fewer returns, faster money.",
+      "codToggle": "Send a pay-online offer after each cash-on-delivery order",
+      "codDiscount": "Discount",
+      "codMessage": "Thanks for order {order}! Pay online now and save {discount}%. Tap the link to pay.",
+      "cartTitle": "Abandoned-cart reminder series",
+      "cartHint": "Up to three reminders when someone leaves items in the cart. The last can carry a discount.",
+      "cartStep": {
+        "1h": "1 hour after",
+        "24h": "1 day after",
+        "72h": "3 days after"
+      },
+      "cartPlain": "Reminder with the cart items",
+      "cartWithDiscount": "Reminder with a discount code",
+      "cartWoo": "Also for my WooCommerce store",
+      "cartWooHint": "Needs the WooCommerce connection."
     }
   }
 }

@@ -23,6 +23,7 @@ import { CoreSettingsForm, type CorePart } from "./core-settings-form";
 import { DeliveryOptionsCard } from "./delivery-options";
 import { AutoDiscounts, Coupons } from "./discounts";
 import { MarketingPanel } from "./marketing-panel";
+import { CartRecoverySeriesCard, CodToOnlineCard } from "../preview/shop-preview";
 import { NoticeTemplates } from "./notice-templates";
 import { PriceRulesPanel } from "./price-rules-panel";
 import { DirtyScope, useDirtyRegistry } from "./section-dirty";
@@ -184,7 +185,13 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
   }
   switch (section) {
     case "taxes": return core("taxes");
-    case "checkout": return core("checkout");
+    case "checkout":
+      return (
+        <>
+          {core("checkout")}
+          <CodToOnlineCard />
+        </>
+      );
     case "shipping":
       return (
         <>
@@ -208,7 +215,13 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
           <NoticeTemplates canEdit={canEdit} />
         </>
       );
-    case "marketing": return <MarketingPanel canEdit={canEdit} currency={currency} />;
+    case "marketing":
+      return (
+        <>
+          <MarketingPanel canEdit={canEdit} currency={currency} />
+          <CartRecoverySeriesCard />
+        </>
+      );
     case "advanced": return core("advanced");
   }
 }
