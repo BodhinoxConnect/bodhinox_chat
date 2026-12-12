@@ -116,7 +116,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
             <dd className="mt-1 break-words text-xl font-bold tabular-nums text-foreground">{tile.value}</dd>
             {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
             {tile.change && (
-              <dd className={cn('mt-1 text-[11px] font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">
+              <dd className={cn('mt-1 text-xs font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">
                 {t(tile.change.pct > 0 ? 'changeUp' : 'changeDown', { value: Math.abs(tile.change.pct).toFixed(0) })}
               </dd>
             )}

@@ -68,7 +68,7 @@
     "workspaces": "워크스페이스",
     "contacts": "연락처",
     "pipelines": "파이프라인",
-    "broadcasts": "브로드캐스트",
+    "broadcasts": "캠페인",
     "automations": "자동화",
     "flows": "플로우",
     "aiAgents": "Khaga AI",
@@ -2437,11 +2437,11 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "브로드캐스트",
+      "title": "캠페인",
       "subtitle": "승인된 템플릿을 사용해 연락처에 대량 메시지를 보내세요.",
-      "newBroadcast": "새 브로드캐스트",
+      "newBroadcast": "캠페인 추가",
       "noBroadcastsYet": "아직 브로드캐스트가 없습니다",
-      "createFirst": "첫 브로드캐스트를 만들어 연락처에 대규모로 도달해보세요.",
+      "createFirst": "첫 캠페인을 추가해 연락처에 대규모로 도달해보세요.",
       "table": {
         "name": "이름",
         "template": "템플릿",
@@ -2568,7 +2568,7 @@
       }
     },
     "new": {
-      "title": "새 브로드캐스트",
+      "title": "새 캠페인",
       "subtitle": "연락처에 보낼 브로드캐스트 메시지를 만듭니다.",
       "steps": {
         "template": "템플릿",
@@ -2597,7 +2597,7 @@
         "createFirst": "템플릿 만들기",
         "errorLoad": "템플릿을 불러오지 못했습니다",
         "authNotForCampaigns": "인증 템플릿은 캠페인에서 사용할 수 없습니다. 받은편지함이나 API에서 보내세요.",
-        "newTemplate": "새 템플릿",
+        "newTemplate": "템플릿 추가",
         "waitingTitle": "승인 대기 중",
         "checkStatus": "상태 확인",
         "waitingHint": "Meta가 새 템플릿을 검토하며 보통 몇 분 안에 끝납니다. 승인되면 아래 목록에서 선택할 수 있습니다."
@@ -5283,9 +5283,9 @@
       "submitFailedHttp": "제출에 실패했습니다 (HTTP {status})",
       "syncing": "동기화 중…",
       "syncTitle": "Meta WhatsApp 비즈니스 계정에서 승인된 템플릿 가져오기",
-      "newTemplate": "새 템플릿",
+      "newTemplate": "템플릿 추가",
       "noTemplates": "아직 템플릿이 없습니다.",
-      "createFirst": "시작할 첫 메시지 템플릿을 만드세요.",
+      "createFirst": "시작할 첫 템플릿을 추가하세요.",
       "editTitle": "수정하면 Meta 재검토가 트리거되어 상태가 대기 중으로 바뀝니다.",
       "editLabel": "템플릿 수정",
       "edit": "수정",
@@ -9669,7 +9669,7 @@
       "order": "새 주문",
       "product": "새 상품",
       "booking": "새 예약",
-      "broadcast": "새 브로드캐스트"
+      "broadcast": "캠페인 추가"
     }
   },
   "inboxSettings": {
@@ -10278,10 +10278,10 @@
       "description": "가입, 예약, 설문 응답을 WhatsApp 안에서 받으세요. 연락처는 채팅을 벗어나지 않고 양식을 작성합니다.",
       "loading": "양식을 불러오는 중",
       "loadError": "양식을 불러오지 못했습니다.",
-      "newForm": "새 양식",
+      "newForm": "양식 추가",
       "emptyTitle": "아직 양식이 없습니다",
       "emptyDesc": "양식을 한 번 만들어 두고 플로우나 대화에서 보내세요.",
-      "createFirst": "첫 양식 만들기",
+      "createFirst": "첫 양식 추가",
       "colName": "이름",
       "colCategory": "카테고리",
       "colStatus": "상태",
@@ -20571,7 +20571,7 @@
   "AiStudio": {
     "title": "AI",
     "description": "대신 답장하는 에이전트, 에이전트가 아는 내용, 그리고 얼마나 잘하고 있는지 확인하세요.",
-    "newAgent": "새 에이전트",
+    "newAgent": "에이전트 추가",
     "addSource": "소스 추가",
     "sectionsLabel": "AI 섹션",
     "tabs": {
@@ -20601,7 +20601,7 @@
       "orderHint": "대화마다 에이전트 한 명이 답합니다. 이미 그 대화에 답한 에이전트가 먼저이고, 없으면 해당 채널과 시간에 켜져 있는 이 목록의 첫 번째 에이전트가 답합니다.",
       "emptyTitle": "아직 에이전트가 없습니다",
       "emptyBody": "에이전트는 지식 베이스를 사용해 고객에게 대신 답합니다.",
-      "createFirst": "에이전트 만들기",
+      "createFirst": "에이전트 추가",
       "noMatchTitle": "일치하는 에이전트가 없습니다",
       "noMatchBody": "다른 검색어나 필터를 사용해 보세요.",
       "clearFilters": "필터 지우기",

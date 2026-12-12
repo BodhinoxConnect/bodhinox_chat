@@ -68,7 +68,7 @@
     "workspaces": "Workspaces",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
-    "broadcasts": "Broadcasts",
+    "broadcasts": "Campaigns",
     "automations": "Automations",
     "flows": "Flows",
     "aiAgents": "Khaga AI",
@@ -2437,11 +2437,11 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Broadcasts",
+      "title": "Campaigns",
       "subtitle": "Send bulk messages to your contacts using approved templates.",
-      "newBroadcast": "New Broadcast",
+      "newBroadcast": "Add campaign",
       "noBroadcastsYet": "No broadcasts yet",
-      "createFirst": "Create your first broadcast to reach your contacts at scale.",
+      "createFirst": "Add your first campaign to reach your contacts at scale.",
       "table": {
         "name": "Name",
         "template": "Template",
@@ -2568,7 +2568,7 @@
       }
     },
     "new": {
-      "title": "New Broadcast",
+      "title": "New campaign",
       "subtitle": "Create and send a broadcast message to your contacts.",
       "steps": {
         "template": "Template",
@@ -2597,7 +2597,7 @@
         "createFirst": "Create a template",
         "errorLoad": "Failed to load templates",
         "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API.",
-        "newTemplate": "New template",
+        "newTemplate": "Add template",
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
         "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick."
@@ -5283,9 +5283,9 @@
       "submitFailedHttp": "Submit failed (HTTP {status})",
       "syncing": "Syncing…",
       "syncTitle": "Pull approved templates from your Meta WhatsApp Business Account",
-      "newTemplate": "New Template",
+      "newTemplate": "Add template",
       "noTemplates": "No templates yet.",
-      "createFirst": "Create your first message template to get started.",
+      "createFirst": "Add your first template to get started.",
       "editTitle": "Editing triggers Meta re-review — status flips to PENDING.",
       "editLabel": "Edit template",
       "edit": "Edit",
@@ -9669,7 +9669,7 @@
       "order": "New order",
       "product": "New product",
       "booking": "New booking",
-      "broadcast": "New broadcast"
+      "broadcast": "Add campaign"
     }
   },
   "inboxSettings": {
@@ -10278,10 +10278,10 @@
       "description": "Collect sign-ups, bookings and survey answers inside WhatsApp. Contacts fill the form without leaving the chat.",
       "loading": "Loading forms",
       "loadError": "Couldn't load your forms.",
-      "newForm": "New form",
+      "newForm": "Add form",
       "emptyTitle": "No forms yet",
       "emptyDesc": "Build a form once, then send it from a flow or a conversation.",
-      "createFirst": "Create your first form",
+      "createFirst": "Add your first form",
       "colName": "Name",
       "colCategory": "Category",
       "colStatus": "Status",
@@ -20571,7 +20571,7 @@
   "AiStudio": {
     "title": "AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
-    "newAgent": "New agent",
+    "newAgent": "Add agent",
     "addSource": "Add source",
     "sectionsLabel": "AI sections",
     "tabs": {
@@ -20601,7 +20601,7 @@
       "orderHint": "Each conversation is answered by one agent: the one that already replied there, otherwise the first agent in this list that is on for the channel at that hour.",
       "emptyTitle": "No agents yet",
       "emptyBody": "An agent answers customers for you, using your knowledge base.",
-      "createFirst": "Create an agent",
+      "createFirst": "Add an agent",
       "noMatchTitle": "No agents match",
       "noMatchBody": "Try a different search or filter.",
       "clearFilters": "Clear filters",

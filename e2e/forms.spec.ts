@@ -5,7 +5,7 @@ test('an admin creates and saves a WhatsApp form; publishing needs a connected n
   const name = `Demo booking ${fixtures().runId}`;
   await login(page, fixtures().users.admin);
   await page.goto('/forms');
-  await page.getByRole('button', { name: /New form|Create your first form/ }).first().click();
+  await page.getByRole('button', { name: /Add form|Add your first form/ }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Form name').fill(name);
   await dialog.getByRole('button', { name: 'Create form' }).click();

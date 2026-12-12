@@ -168,7 +168,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
               return (
                 <li key={tpl.id} className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2">
                   <span className="min-w-0 truncate font-mono text-[13px] text-foreground">{tpl.name}</span>
-                  <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium', status?.classes)}>
+                  <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium', status?.classes)}>
                     {status?.label ?? tpl.status}
                   </span>
                 </li>
@@ -237,18 +237,18 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 truncate font-mono text-[13px] font-semibold text-foreground">{template.name}</h3>
                   <span
-                    className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${catColor}`}
+                    className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${catColor}`}
                   >
                     {template.category}
                   </span>
                 </div>
                 <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
                 {refused && (
-                  <p id={`tpl-refused-${template.id}`} className="text-[11px] text-amber-700 dark:text-amber-400">
+                  <p id={`tpl-refused-${template.id}`} className="text-xs text-amber-700 dark:text-amber-400">
                     {t('chooseTemplate.authNotForCampaigns')}
                   </p>
                 )}
-                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span>{template.language ?? 'en_US'}</span>
                   {/* Status is omitted on purpose: every template
                       in this grid is already filtered to APPROVED,

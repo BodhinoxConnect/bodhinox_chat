@@ -27,7 +27,7 @@ export function PreviewCard({ title, hint, icon: Icon, action, children, classNa
         {Icon && <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" aria-hidden /></span>}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+            <h2 className="text-sm font-semibold text-foreground">{title}</h2>
             <PreviewPill />
           </div>
           {hint && <p className="mt-0.5 text-[13px] text-muted-foreground">{hint}</p>}

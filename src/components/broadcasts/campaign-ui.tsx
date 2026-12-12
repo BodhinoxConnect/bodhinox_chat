@@ -63,11 +63,11 @@ export function SearchField({
 export type PillTone = 'neutral' | 'ok' | 'warn' | 'bad' | 'accent';
 
 const PILL_TONES: Record<PillTone, string> = {
-  neutral: 'bg-muted text-muted-foreground',
-  ok: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
-  warn: 'bg-amber-500/12 text-amber-700 dark:text-amber-400',
-  bad: 'bg-red-500/12 text-red-600 dark:text-red-400',
-  accent: 'bg-primary/10 text-primary',
+  neutral: 'bg-muted text-foreground/80 dark:text-muted-foreground',
+  ok: 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-400',
+  warn: 'bg-amber-500/12 text-amber-800 dark:text-amber-400',
+  bad: 'bg-red-500/12 text-red-700 dark:text-red-400',
+  accent: 'bg-primary/10 text-blue-800 dark:text-primary',
 };
 
 export function StatusPill({

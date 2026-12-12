@@ -68,7 +68,7 @@
     "workspaces": "Espacios de trabajo",
     "contacts": "Contactos",
     "pipelines": "Pipelines",
-    "broadcasts": "Difusiones",
+    "broadcasts": "Campañas",
     "automations": "Automatizaciones",
     "flows": "Flujos",
     "aiAgents": "Khaga AI",
@@ -2437,11 +2437,11 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Difusiones",
+      "title": "Campañas",
       "subtitle": "Envía mensajes masivos a tus contactos usando plantillas aprobadas.",
-      "newBroadcast": "Nueva difusión",
+      "newBroadcast": "Añadir campaña",
       "noBroadcastsYet": "Aún no hay difusiones",
-      "createFirst": "Crea tu primera difusión para llegar a tus contactos a gran escala.",
+      "createFirst": "Añade tu primera campaña para llegar a tus contactos a gran escala.",
       "table": {
         "name": "Nombre",
         "template": "Plantilla",
@@ -2568,7 +2568,7 @@
       }
     },
     "new": {
-      "title": "Nueva difusión",
+      "title": "Nueva campaña",
       "subtitle": "Crea y envía un mensaje masivo a tus contactos.",
       "steps": {
         "template": "Plantilla",
@@ -2597,7 +2597,7 @@
         "createFirst": "Crear una plantilla",
         "errorLoad": "Error al cargar las plantillas",
         "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API.",
-        "newTemplate": "Nueva plantilla",
+        "newTemplate": "Añadir plantilla",
         "waitingTitle": "Esperando aprobación",
         "checkStatus": "Ver estado",
         "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla."
@@ -5283,9 +5283,9 @@
       "submitFailedHttp": "Error al enviar (HTTP {status})",
       "syncing": "Sincronizando…",
       "syncTitle": "Traer las plantillas aprobadas de tu cuenta de WhatsApp Business en Meta",
-      "newTemplate": "Nueva plantilla",
+      "newTemplate": "Añadir plantilla",
       "noTemplates": "Aún no hay plantillas.",
-      "createFirst": "Crea tu primera plantilla de mensaje para empezar.",
+      "createFirst": "Añade tu primera plantilla para empezar.",
       "editTitle": "Editar provoca una nueva revisión de Meta: el estado vuelve a PENDIENTE.",
       "editLabel": "Editar plantilla",
       "edit": "Editar",
@@ -9669,7 +9669,7 @@
       "order": "Nuevo pedido",
       "product": "Nuevo producto",
       "booking": "Nueva reserva",
-      "broadcast": "Nueva difusión"
+      "broadcast": "Añadir campaña"
     }
   },
   "inboxSettings": {
@@ -10278,10 +10278,10 @@
       "description": "Recoge registros, reservas y respuestas de encuestas dentro de WhatsApp. Los contactos completan el formulario sin salir del chat.",
       "loading": "Cargando formularios",
       "loadError": "No se pudieron cargar tus formularios.",
-      "newForm": "Nuevo formulario",
+      "newForm": "Añadir formulario",
       "emptyTitle": "Aún no hay formularios",
       "emptyDesc": "Crea un formulario una vez y envíalo desde un flujo o una conversación.",
-      "createFirst": "Crea tu primer formulario",
+      "createFirst": "Añade tu primer formulario",
       "colName": "Nombre",
       "colCategory": "Categoría",
       "colStatus": "Estado",
@@ -20571,7 +20571,7 @@
   "AiStudio": {
     "title": "IA",
     "description": "Agentes que responden por ti, lo que saben y qué tan bien lo están haciendo.",
-    "newAgent": "Nuevo agente",
+    "newAgent": "Añadir agente",
     "addSource": "Añadir fuente",
     "sectionsLabel": "Secciones de IA",
     "tabs": {
@@ -20601,7 +20601,7 @@
       "orderHint": "Cada conversación la responde un solo agente: el que ya respondió en ella o, si no, el primer agente de esta lista que esté activo para ese canal a esa hora.",
       "emptyTitle": "Aún no hay agentes",
       "emptyBody": "Un agente responde a tus clientes por ti usando tu base de conocimiento.",
-      "createFirst": "Crear un agente",
+      "createFirst": "Añadir un agente",
       "noMatchTitle": "Ningún agente coincide",
       "noMatchBody": "Prueba otra búsqueda u otro filtro.",
       "clearFilters": "Quitar filtros",

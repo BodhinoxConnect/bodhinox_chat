@@ -53,7 +53,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <span className="flex min-w-0 flex-col leading-tight">
       <b className="text-sm font-semibold tabular-nums text-foreground">{value}</b>
-      <small className="truncate text-[11px] text-muted-foreground">{label}</small>
+      <small className="truncate text-xs text-muted-foreground">{label}</small>
     </span>
   );
 }
@@ -316,7 +316,7 @@ export default function BroadcastsPage() {
                 <div className="order-1 flex min-w-0 flex-[1_1_calc(100%-60px)] items-center gap-3 @5xl:order-none @5xl:flex-[1_1_220px]">
                   <IconTile icon={Radio} />
                   <div className="flex min-w-0 flex-col leading-snug">
-                    <Link href={`/broadcasts/${broadcast.id}`} className="truncate rounded-sm font-semibold text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href={`/broadcasts/${broadcast.id}`} className="-my-1 truncate rounded-sm py-1 font-semibold text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
                       {broadcast.name}
                     </Link>
                     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

@@ -68,7 +68,7 @@
     "workspaces": "Espaços de trabalho",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
-    "broadcasts": "Disparos",
+    "broadcasts": "Campanhas",
     "automations": "Automações",
     "flows": "Fluxos",
     "aiAgents": "Khaga AI",
@@ -2437,11 +2437,11 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Disparos",
+      "title": "Campanhas",
       "subtitle": "Envie mensagens em massa para seus contatos usando modelos aprovados.",
-      "newBroadcast": "Novo disparo",
+      "newBroadcast": "Adicionar campanha",
       "noBroadcastsYet": "Nenhum disparo ainda",
-      "createFirst": "Crie seu primeiro disparo para alcançar seus contatos em escala.",
+      "createFirst": "Adicione sua primeira campanha para alcançar seus contatos em escala.",
       "table": {
         "name": "Nome",
         "template": "Modelo",
@@ -2568,7 +2568,7 @@
       }
     },
     "new": {
-      "title": "Novo disparo",
+      "title": "Nova campanha",
       "subtitle": "Crie e envie uma mensagem em massa para seus contatos.",
       "steps": {
         "template": "Modelo",
@@ -2597,7 +2597,7 @@
         "createFirst": "Criar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
         "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API.",
-        "newTemplate": "Novo modelo",
+        "newTemplate": "Adicionar modelo",
         "waitingTitle": "Aguardando aprovação",
         "checkStatus": "Verificar status",
         "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher."
@@ -5283,9 +5283,9 @@
       "submitFailedHttp": "Falha no envio (HTTP {status})",
       "syncing": "Sincronizando…",
       "syncTitle": "Importar modelos aprovados da sua conta do WhatsApp Business na Meta",
-      "newTemplate": "Novo modelo",
+      "newTemplate": "Adicionar modelo",
       "noTemplates": "Nenhum modelo ainda.",
-      "createFirst": "Crie seu primeiro modelo de mensagem para começar.",
+      "createFirst": "Adicione seu primeiro modelo para começar.",
       "editTitle": "Editar aciona uma nova análise da Meta — o status volta para PENDENTE.",
       "editLabel": "Editar modelo",
       "edit": "Editar",
@@ -9669,7 +9669,7 @@
       "order": "Novo pedido",
       "product": "Novo produto",
       "booking": "Novo agendamento",
-      "broadcast": "Nova transmissão"
+      "broadcast": "Adicionar campanha"
     }
   },
   "inboxSettings": {
@@ -10278,10 +10278,10 @@
       "description": "Receba cadastros, agendamentos e respostas de pesquisas dentro do WhatsApp. Os contatos preenchem o formulário sem sair da conversa.",
       "loading": "Carregando formulários",
       "loadError": "Não foi possível carregar seus formulários.",
-      "newForm": "Novo formulário",
+      "newForm": "Adicionar formulário",
       "emptyTitle": "Nenhum formulário ainda",
       "emptyDesc": "Crie um formulário uma vez e envie-o por um fluxo ou uma conversa.",
-      "createFirst": "Crie seu primeiro formulário",
+      "createFirst": "Adicione seu primeiro formulário",
       "colName": "Nome",
       "colCategory": "Categoria",
       "colStatus": "Status",
@@ -20571,7 +20571,7 @@
   "AiStudio": {
     "title": "IA",
     "description": "Agentes que respondem por você, o que eles sabem e como estão se saindo.",
-    "newAgent": "Novo agente",
+    "newAgent": "Adicionar agente",
     "addSource": "Adicionar fonte",
     "sectionsLabel": "Seções de IA",
     "tabs": {
@@ -20601,7 +20601,7 @@
       "orderHint": "Cada conversa é respondida por um único agente: o que já respondeu nela ou, se não houver, o primeiro agente desta lista que esteja ligado para o canal naquele horário.",
       "emptyTitle": "Nenhum agente ainda",
       "emptyBody": "Um agente responde aos clientes por você usando sua base de conhecimento.",
-      "createFirst": "Criar um agente",
+      "createFirst": "Adicionar um agente",
       "noMatchTitle": "Nenhum agente encontrado",
       "noMatchBody": "Tente outra busca ou outro filtro.",
       "clearFilters": "Limpar filtros",

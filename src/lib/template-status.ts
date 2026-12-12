@@ -25,34 +25,34 @@ export const templateStatusConfig: Record<
 > = {
   DRAFT: {
     get label() { return t('DRAFT'); },
-    classes: 'bg-slate-600/20 text-muted-foreground border-slate-600/30',
+    classes: 'bg-slate-600/15 text-slate-700 border-slate-600/30 dark:bg-slate-600/20 dark:text-muted-foreground',
   },
   PENDING: {
     get label() { return t('PENDING'); },
-    classes: 'bg-yellow-600/20 text-yellow-400 border-yellow-600/30',
+    classes: 'bg-yellow-600/20 text-yellow-800 border-yellow-600/30 dark:text-yellow-400',
   },
   APPROVED: {
     get label() { return t('APPROVED'); },
-    classes: 'bg-primary/20 text-primary border-primary/30',
+    classes: 'bg-primary/15 text-blue-800 border-primary/30 dark:bg-primary/20 dark:text-primary',
   },
   REJECTED: {
     get label() { return t('REJECTED'); },
-    classes: 'bg-red-600/20 text-red-400 border-red-600/30',
+    classes: 'bg-red-600/15 text-red-700 border-red-600/30 dark:bg-red-600/20 dark:text-red-400',
   },
   PAUSED: {
     get label() { return t('PAUSED'); },
-    classes: 'bg-orange-600/20 text-orange-400 border-orange-600/30',
+    classes: 'bg-orange-600/15 text-orange-800 border-orange-600/30 dark:bg-orange-600/20 dark:text-orange-400',
   },
   DISABLED: {
     get label() { return t('DISABLED'); },
-    classes: 'bg-red-900/30 text-red-500 border-red-900/40',
+    classes: 'bg-red-900/15 text-red-800 border-red-900/30 dark:bg-red-900/30 dark:text-red-500 dark:border-red-900/40',
   },
   IN_APPEAL: {
     get label() { return t('IN_APPEAL'); },
-    classes: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
+    classes: 'bg-blue-600/15 text-blue-800 border-blue-600/30 dark:bg-blue-600/20 dark:text-blue-400',
   },
   PENDING_DELETION: {
     get label() { return t('PENDING_DELETION'); },
-    classes: 'bg-slate-700/30 text-muted-foreground border-slate-700/40',
+    classes: 'bg-slate-700/15 text-slate-700 border-slate-700/30 dark:bg-slate-700/30 dark:text-muted-foreground dark:border-slate-700/40',
   },
 };

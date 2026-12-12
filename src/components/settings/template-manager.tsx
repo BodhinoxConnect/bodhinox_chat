@@ -69,16 +69,16 @@ import {
 } from '@/components/templates/template-manager-helpers';
 
 const categoryColors: Record<string, string> = {
-  Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
-  Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
-  Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
+  Marketing: 'bg-purple-600/15 text-purple-800 border-purple-600/30 dark:bg-purple-600/20 dark:text-purple-400',
+  Utility: 'bg-blue-600/15 text-blue-800 border-blue-600/30 dark:bg-blue-600/20 dark:text-blue-400',
+  Authentication: 'bg-amber-600/15 text-amber-800 border-amber-600/30 dark:bg-amber-600/20 dark:text-amber-400',
 };
 
 const healthClasses: Record<TemplateHealth, string> = {
-  green: 'bg-emerald-600/15 text-emerald-500 border-emerald-600/30',
-  yellow: 'bg-yellow-600/15 text-yellow-500 border-yellow-600/30',
-  red: 'bg-red-600/15 text-red-500 border-red-600/30',
-  unknown: 'bg-muted text-muted-foreground border-border',
+  green: 'bg-emerald-600/15 text-emerald-800 border-emerald-600/30 dark:text-emerald-500',
+  yellow: 'bg-yellow-600/15 text-yellow-800 border-yellow-600/30 dark:text-yellow-500',
+  red: 'bg-red-600/15 text-red-700 border-red-600/30 dark:text-red-500',
+  unknown: 'bg-muted text-foreground/80 border-border dark:text-muted-foreground',
 };
 
 const healthDot: Record<TemplateHealth, string> = {
@@ -432,15 +432,15 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                   role="tab"
                   aria-selected={tab === key}
                   size="sm"
-                  variant={tab === key ? 'default' : 'outline'}
+                  variant={tab === key ? 'secondary' : 'outline'}
                   onClick={() => setTab(key)}
                   className="h-8 text-xs"
                 >
                   {tabLabel[key]}
                   <span
                     className={cn(
-                      'ml-1 rounded-full px-1.5 text-[10px] tabular-nums',
-                      tab === key ? 'bg-primary-foreground/20' : 'bg-muted',
+                      'ml-1 rounded-full px-1.5 text-xs tabular-nums',
+                      tab === key ? 'bg-foreground/10' : 'bg-muted',
                     )}
                   >
                     {counts[key]}
@@ -576,7 +576,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 return (
                   <Card key={template.id} className="transition-shadow duration-150 hover:shadow-md">
                     <CardContent className="flex h-full flex-col gap-3 pt-4">
-                      <h3 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h3>
+                      <h2 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h2>
                       <div className="space-y-2 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <Badge
@@ -599,7 +599,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           )}
                           {!local && (
                             <Badge
-                              className={`text-[10px] border gap-1 ${healthClasses[health]}`}
+                              className={`text-xs border gap-1 ${healthClasses[health]}`}
                               title={t('qualityScoreTitle')}
                             >
                               <span
