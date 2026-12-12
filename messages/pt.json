@@ -2207,6 +2207,9 @@
       },
       "view": "View",
       "sortBy": "Sort by",
+      "layout": "Layout",
+      "layoutTable": "Tabela",
+      "layoutList": "Lista",
       "countLabel": "{count, plural, one {# contato} other {# contatos}}",
       "selectContact": "Selecione um contato"
     },

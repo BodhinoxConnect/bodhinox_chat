@@ -16,10 +16,12 @@ import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuRadioGroup,
@@ -55,6 +57,8 @@ import {
   PauseCircle,
   BellOff,
   ArrowUpDown,
+  LayoutList,
+  Table2,
   ArrowUp,
   ArrowDown,
   UserRound,
@@ -85,12 +89,15 @@ import { CustomFieldInput } from '@/components/contacts/custom-field-input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
 import { ContactProfile } from '@/components/contacts/contact-profile';
+import { CONTACT_COLUMNS, useContactColumns, useContactsLayout, type ContactColumn } from '@/components/contacts/contact-columns';
+import { formatDay, formatLastSeen } from '@/components/contacts/format';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { GatedButton } from '@/components/ui/gated-button';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { ContactSort } from '@/lib/contacts/bulk';
 
@@ -135,6 +142,7 @@ type Stage5BulkAction =
   | { type: 'set_field'; fieldId: string; value: string }
   | { type: 'assign_owner'; ownerId: string | null };
 
+const TH = 'h-11 text-xs font-medium text-muted-foreground';
 const SORTS: ContactSort[] = ['name', 'city', 'owner', 'seen', 'created'];
 const defaultDir = (sort: ContactSort): 'asc' | 'desc' => (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
 
@@ -164,6 +172,11 @@ function ContactsPeople() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isWide = useIsWide();
+  const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
+  const [layout, setLayout] = useContactsLayout();
+  const [visibleColumns, setVisibleColumns] = useContactColumns();
+  const tableMode = layout === 'table';
   const db = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
@@ -870,6 +883,26 @@ function ContactsPeople() {
   }
 
   const sortLabel = (key: ContactSort) => tr(`sort.${key}`);
+  const columnLabel = (column: ContactColumn) =>
+    column === 'tags' ? t('tableColumns.tags') : column === 'email' || column === 'company' ? tr(`fields.${column}`) : tr(`columns.${column}`);
+  const show = (column: ContactColumn) => visibleColumns.has(column);
+
+  /** A sortable column header (aria-sort names the order). */
+  function sortHead(id: ContactSort, label: string, className?: string) {
+    const on = sort.key === id;
+    return (
+      <TableHead className={cn(TH, className)} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button
+          type="button"
+          onClick={() => sortBy(id)}
+          className={cn('inline-flex max-w-full items-center gap-1 rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50', on && 'text-foreground')}
+        >
+          <span className="truncate">{label}</span>
+          {on && (sort.dir === 'asc' ? <ArrowUp className="size-3 shrink-0" aria-hidden /> : <ArrowDown className="size-3 shrink-0" aria-hidden />)}
+        </button>
+      </TableHead>
+    );
+  }
   const selectedId = (() => { const c = searchParams.get('c'); return c && UUID.test(c) ? c : null; })();
 
   /** From xl a row opens in the panel beside the list (?c=); below that it opens the full page. */
@@ -965,6 +998,11 @@ function ContactsPeople() {
               {tr('view')}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-popover border-border w-52">
+              <DropdownMenuRadioGroup value={layout} onValueChange={(value) => setLayout(value === 'list' ? 'list' : 'table')}>
+                <DropdownMenuRadioItem value="table">{tr('layoutTable')}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="list">{tr('layoutList')}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>{tr('sortBy')}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="bg-popover border-border">
@@ -980,8 +1018,45 @@ function ContactsPeople() {
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
+              {tableMode && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{tr('columns.picker')}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="bg-popover border-border w-48">
+                    {CONTACT_COLUMNS.map((column) => (
+                      <DropdownMenuCheckboxItem
+                        key={column}
+                        checked={visibleColumns.has(column)}
+                        onCheckedChange={(checked) => setVisibleColumns(column, checked === true)}
+                      >
+                        {columnLabel(column)}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
+          {/* The layout switch: every detail in a table, or a list with the open contact beside it. */}
+          <div role="radiogroup" aria-label={tr('layout')} className="border-border bg-card hidden h-8 shrink-0 items-center rounded-full border p-0.5 sm:inline-flex">
+            {(['table', 'list'] as const).map((value) => {
+              const Icon = value === 'table' ? Table2 : LayoutList;
+              const on = layout === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={value === 'table' ? tr('layoutTable') : tr('layoutList')}
+                  title={value === 'table' ? tr('layoutTable') : tr('layoutList')}
+                  onClick={() => setLayout(value)}
+                  className={cn('flex size-7 cursor-pointer items-center justify-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50', on ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  <Icon className="size-4" aria-hidden />
+                </button>
+              );
+            })}
+          </div>
           <ContactsHeader
             primaryAction={
               <>
@@ -1070,7 +1145,7 @@ function ContactsPeople() {
         <section
           aria-label={tr('title')}
           data-contact-list
-          className="flex min-h-0 min-w-0 flex-1 flex-col xl:w-[380px] xl:flex-none xl:border-r xl:border-border"
+          className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !tableMode && 'xl:w-[380px] xl:flex-none xl:border-r xl:border-border')}
         >
       {/* Bulk action bar: shown once rows are ticked, at the top of the list.
           The everyday actions sit on the bar; the rest wait under More. */}
@@ -1233,7 +1308,7 @@ function ContactsPeople() {
       )}
 
 
-          {!loading && !loadError && contacts.length > 0 && (
+          {!tableMode && !loading && !loadError && contacts.length > 0 && (
             <div className="text-muted-foreground flex shrink-0 items-center gap-3 px-4 pt-2.5 pb-1 text-xs">
               <Checkbox
                 checked={allOnPageSelected}
@@ -1270,6 +1345,210 @@ function ContactsPeople() {
                   </GatedButton>
                 )}
               />
+            ) : tableMode ? (
+              <Table className="table-fixed">
+                <TableHeader className="bg-card sticky top-0 z-10">
+                  <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
+                    <TableHead className="h-11 w-12 pl-4">
+                      <Checkbox
+                        checked={allOnPageSelected}
+                        indeterminate={!allOnPageSelected && someOnPageSelected}
+                        onCheckedChange={toggleSelectAll}
+                        disabled={contacts.length === 0}
+                        aria-label={t('selectAllOnPage')}
+                      />
+                    </TableHead>
+                    {sortHead('name', t('tableColumns.name'))}
+                    {show('channels') && <TableHead className={cn(TH, 'hidden w-[20%] truncate sm:table-cell')}>{tr('columns.channels')}</TableHead>}
+                    {show('tags') && <TableHead className={cn(TH, 'hidden w-[15%] truncate md:table-cell')}>{t('tableColumns.tags')}</TableHead>}
+                    {show('owner') && sortHead('owner', tr('columns.owner'), 'hidden w-[12%] lg:table-cell')}
+                    {show('city') && sortHead('city', tr('columns.city'), 'hidden w-[10%] xl:table-cell')}
+                    {show('lastSeen') && sortHead('seen', tr('columns.lastSeen'), 'hidden w-[10%] xl:table-cell')}
+                    {show('email') && <TableHead className={cn(TH, 'hidden w-[15%] truncate lg:table-cell')}>{tr('fields.email')}</TableHead>}
+                    {show('company') && <TableHead className={cn(TH, 'hidden w-[12%] truncate lg:table-cell')}>{tr('fields.company')}</TableHead>}
+                    {show('created') && sortHead('created', tr('columns.created'), 'hidden w-[10%] xl:table-cell')}
+                    <TableHead className="w-12"><span className="sr-only">{tr('columns.actions')}</span></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {contacts.map((contact) => {
+                    const label = contact.name || contact.phone || contact.instagram_username || '';
+                    const sub = contact.email || contact.city || '';
+                    return (
+                      <TableRow
+                        key={contact.id}
+                        data-contact-row
+                        data-state={selected.has(contact.id) ? 'selected' : undefined}
+                        className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
+                        onClick={() => router.push(`/contacts/${contact.id}`)}
+                      >
+                        <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selected.has(contact.id)}
+                            onCheckedChange={() => toggleSelect(contact.id)}
+                            aria-label={t('selectContact', { name: label })}
+                          />
+                        </TableCell>
+                        <TableCell className="min-w-0 font-medium text-foreground">
+                          <Link
+                            href={`/contacts/${contact.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          >
+                            <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}>
+                              {initials(contact.name)}
+                            </span>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-[14px] font-semibold">
+                                  {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                                </span>
+                                <LeadScoreCell entry={leadScores[contact.id]} />
+                              </span>
+                              {sub && <span className="truncate text-xs font-normal text-muted-foreground">{sub}</span>}
+                              {/* Narrow screens: the hidden Channels and Tags columns, stacked under the name. */}
+                              {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
+                                <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
+                                  {(contact.phone || contact.instagram_username) && (
+                                    <span className="min-w-0 truncate tabular-nums">{contact.phone || `@${contact.instagram_username}`}</span>
+                                  )}
+                                  {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
+                                  {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
+                                </span>
+                              )}
+                            </span>
+                          </Link>
+                        </TableCell>
+                        {show('channels') && (
+                          <TableCell className="hidden min-w-0 sm:table-cell">
+                            <div className="flex min-w-0 flex-col gap-1 text-[13px] text-foreground/80">
+                              {contact.phone && (
+                                <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                  <span className="truncate">{contact.phone}</span>
+                                </span>
+                              )}
+                              {contact.instagram_username && (
+                                <span className="inline-flex min-w-0 items-center gap-2">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-pink-500" />
+                                  <span className="truncate">@{contact.instagram_username}</span>
+                                </span>
+                              )}
+                              <span className="flex flex-wrap gap-1">
+                                {contact.opted_out_at && (
+                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>
+                                )}
+                                {contact.blocked_at && (
+                                  <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{tr('badges.blocked')}</span>
+                                )}
+                                {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
+                                  <span
+                                    data-testid="contact-instagram-status"
+                                    className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
+                                      igStatus[contact.id] === 'subscribed'
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-muted text-muted-foreground')}
+                                  >
+                                    {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          </TableCell>
+                        )}
+                        {show('tags') && (
+                          <TableCell className="hidden md:table-cell">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {contact.tags && contact.tags.length > 0 ? (
+                                contact.tags.slice(0, 3).map((tag) => (
+                                  <span key={tag.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                                    <span className="truncate">{tag.name}</span>
+                                  </span>
+                                ))
+                              ) : (
+                                <span aria-hidden className="text-xs text-muted-foreground">—</span>
+                              )}
+                              {contact.tags && contact.tags.length > 3 && (
+                                <span className="text-xs tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
+                        {show('owner') && (
+                          <TableCell className="hidden text-[13px] lg:table-cell">
+                            {contact.owner_id ? (
+                              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                                <span aria-hidden className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold', avatarTone(contact.owner_name || contact.owner_id))}>
+                                  {initials(contact.owner_name || '')}
+                                </span>
+                                <span className="truncate">{contact.owner_name || tr('owner.formerMember')}</span>
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">{tr('owner.noOne')}</span>
+                            )}
+                          </TableCell>
+                        )}
+                        {show('city') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground xl:table-cell">
+                            {contact.city || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('lastSeen') && (
+                          <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
+                            {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, timeZone, tr) : <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('email') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
+                            {contact.email || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('company') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
+                            {contact.company || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('created') && (
+                          <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
+                            {formatDay(contact.created_at, locale, timeZone)}
+                          </TableCell>
+                        )}
+                        <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t('rowActions', { name: label })} />}
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="bg-popover border-border">
+                              <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}`)}>
+                                <UserRound className="size-4" />
+                                {tr('row.open')}
+                              </DropdownMenuItem>
+                              {canEdit && (
+                                <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
+                                  <Send className="size-4" />
+                                  {tr('row.message')}
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem onClick={() => openEditForm(contact)}>
+                                <Pencil className="size-4" />
+                                {t('editAction')}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator className="bg-border" />
+                              <DropdownMenuItem variant="destructive" onClick={() => confirmDelete(contact)}>
+                                <Trash2 className="size-4" />
+                                {t('deleteAction')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             ) : (
               <ul className="px-2 pb-2">
                 {contacts.map((contact) => {
@@ -1414,7 +1693,7 @@ function ContactsPeople() {
         </section>
 
         {/* The open contact, beside the list (xl and up; below that a row opens the full page). */}
-        {isWide && (
+        {isWide && !tableMode && (
           <div className="slim-scroll bg-card min-h-0 min-w-0 flex-1 overflow-y-auto" data-contact-detail>
             {selectedId ? (
               <ContactProfile key={selectedId} contactId={selectedId} embedded onChanged={() => void fetchContacts({ quiet: true })} />

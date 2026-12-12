@@ -2207,6 +2207,9 @@
       },
       "view": "View",
       "sortBy": "Sort by",
+      "layout": "레이아웃",
+      "layoutTable": "표",
+      "layoutList": "목록",
       "countLabel": "연락처 {count}개",
       "selectContact": "연락처를 선택하세요"
     },
