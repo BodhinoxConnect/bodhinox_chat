@@ -22412,6 +22412,197 @@
       "now": "Straight away",
       "after5m": "After 5 minutes",
       "noMessage": "No message"
+    },
+    "instagram": {
+      "previewToast": "Preview: this is not live yet",
+      "toolsTab": "Tools",
+      "dmRulesTitle": "How comment DMs are sent",
+      "oldComments": {
+        "title": "Run on old comments",
+        "hint": "Send your automation's DM to people who commented before it was switched on.",
+        "post": "Post",
+        "range": "Comments from",
+        "last7": "Last 7 days",
+        "last30": "Last 30 days",
+        "last90": "Last 90 days",
+        "summary": "{count} comments found. {skipped} people were already messaged and will be skipped.",
+        "run": "Run on {count, plural, one {# old comment} other {# old comments}}"
+      },
+      "moderation": {
+        "title": "Hide or delete comments",
+        "hint": "Hidden comments stay visible to the person who wrote them and their followers only.",
+        "autoSpam": "Auto-hide spam",
+        "autoSpamHint": "Hide comments that look like spam, scams or fake follower offers as soon as they arrive.",
+        "words": "Also hide comments with these words",
+        "wordsPlaceholder": "Separate words with commas",
+        "spam": "Spam",
+        "hidden": "Hidden",
+        "hide": "Hide",
+        "unhide": "Unhide",
+        "delete": "Delete",
+        "deleted": "Preview: comment removed from this list only"
+      },
+      "ads": {
+        "title": "Comment DMs on an ad or boosted post",
+        "hint": "Pick an ad. Anyone who comments the keyword on it gets your DM.",
+        "ad": "Ad",
+        "boost": "Boosted post",
+        "active": "Active",
+        "ended": "Ended",
+        "keyword": "Keyword",
+        "save": "Use this ad"
+      },
+      "scheduled": {
+        "title": "Auto DM ready before the post goes live",
+        "hint": "Set up the comment DM now. It switches on the moment the post is published.",
+        "samplePost": "Festive collection launch",
+        "sampleWhen": "Scheduled for Friday, 7:00 PM",
+        "status": "Scheduled",
+        "keyword": "Keyword",
+        "dm": "DM to send",
+        "goLive": "Turn on when the post goes live",
+        "goLiveHint": "Until then the automation stays off."
+      },
+      "variations": {
+        "title": "DM variations",
+        "hint": "Write 2 or 3 versions of the DM. Varied messages look less automated.",
+        "version": "Version {n}",
+        "remove": "Remove version {n}",
+        "add": "Add a version",
+        "order": "Send",
+        "inTurn": "In turn",
+        "random": "At random"
+      },
+      "backup": {
+        "title": "Backup public reply",
+        "hint": "If Instagram refuses the DM, reply to the comment in public instead.",
+        "toggle": "Reply in public when the DM fails"
+      },
+      "limits": {
+        "title": "Sending limits",
+        "hint": "Stay well inside Instagram's limits so your account is never flagged.",
+        "hourly": "DMs per hour",
+        "hourlyHint": "Extra DMs wait for the next hour.",
+        "perPost": "Cap public replies per post",
+        "perPostHint": "After this many, comments still get the DM but no public reply.",
+        "perPostUnit": "replies per post",
+        "ignoreNested": "Ignore replies under other people's comments",
+        "ignoreNestedHint": "Only comments made directly on the post start the automation."
+      },
+      "shareTrigger": {
+        "title": "When someone shares your post to your DMs",
+        "hint": "A new trigger: reply when a person sends one of your posts or reels to you in a DM.",
+        "toggle": "Reply to shared posts",
+        "which": "Which posts",
+        "anyPost": "Any post",
+        "chosenPosts": "Chosen posts",
+        "reply": "Reply with"
+      },
+      "faq": {
+        "title": "Write my FAQ with AI",
+        "hint": "AI drafts common questions and answers from your profile and recent posts. Check them before saving.",
+        "write": "Write with AI",
+        "rewrite": "Write again",
+        "empty": "No questions yet. Tap Write with AI to get a first draft.",
+        "question": "Question {n}",
+        "answer": "Answer {n}",
+        "remove": "Remove question {n}",
+        "review": "AI can be wrong. Read each answer before saving.",
+        "save": "Save {count, plural, one {# answer} other {# answers}}"
+      },
+      "audience": {
+        "title": "Followers and audience",
+        "followers": "Followers",
+        "growthNote": "+{pct}% in 30 days",
+        "newFollowers": "New followers",
+        "last30": "Last 30 days",
+        "reach": "Accounts reached",
+        "reachNote": "+{pct}% in 30 days",
+        "bestTime": "Best time to post",
+        "bestDay": "Best day: {day}",
+        "growthChart": "New followers per week",
+        "weekValue": "Week {n}: {value}",
+        "growthAxis": "Last 12 weeks",
+        "activeHours": "When your followers are online",
+        "topCities": "Top cities"
+      },
+      "linkPage": {
+        "title": "Link in bio",
+        "description": "A link page for your Instagram bio. No shop needed.",
+        "pageTitle": "Your page",
+        "pageHint": "Put this address in your Instagram bio.",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "bio": "Short bio",
+        "linksTitle": "Links",
+        "linksHint": "Add as many links as you like. The number shows clicks in the last 30 days.",
+        "add": "Add link",
+        "linkTitle": "Button text",
+        "linkTitleN": "Button text for link {n}",
+        "linkUrlN": "Address for link {n}",
+        "removeN": "Remove link {n}",
+        "signupTitle": "Email sign-up",
+        "signupHint": "Collect emails from visitors. They are added to your contacts.",
+        "signupToggle": "Show the sign-up box",
+        "signupHeading": "Heading",
+        "statsTitle": "Last 30 days",
+        "views": "Page views",
+        "clicks": "Link clicks",
+        "signups": "Sign-ups",
+        "phoneLabel": "Preview of your link page",
+        "emailPlaceholder": "Your email",
+        "signupButton": "Sign up"
+      },
+      "growth": {
+        "title": "Growth tools",
+        "description": "Forms, digital products, events and email tools for your Instagram leads."
+      },
+      "forms": {
+        "title": "Web forms sent from a DM",
+        "hint": "Send a short form in a DM. Answers are saved to the contact.",
+        "new": "New form",
+        "fields": "{count, plural, one {# field} other {# fields}}",
+        "answers": "{count, plural, one {# answer} other {# answers}}",
+        "dmSample": "DM: \"Tap here to fill in {name}. It takes a minute.\""
+      },
+      "digital": {
+        "title": "Digital product delivery",
+        "hint": "After someone pays, send the file or link in their DM automatically.",
+        "autoSend": "Send after payment",
+        "autoSendHint": "The download link expires after 14 days.",
+        "file": "File",
+        "link": "Link",
+        "sent": "{count} sent"
+      },
+      "events": {
+        "title": "Webinars and events",
+        "hint": "People register from a DM and get reminders before it starts.",
+        "sampleName": "Free styling masterclass",
+        "sampleWhen": "Saturday, 6:00 PM · Online",
+        "open": "Registrations open",
+        "registrations": "Registrations",
+        "keyword": "People register by commenting or sending MASTERCLASS.",
+        "reminders": "Reminder DMs",
+        "reminderDay": "1 day before",
+        "reminderHour": "1 hour before",
+        "reminderLive": "When it starts"
+      },
+      "email": {
+        "title": "Send leads to email tools",
+        "hint": "New Instagram leads with an email are added to your mailing list.",
+        "notConnected": "Not connected",
+        "connect": "Connect",
+        "toast": "Preview: not connected yet",
+        "list": "List to add leads to"
+      },
+      "home": {
+        "title": "Coming soon",
+        "linkPage": "Link in bio",
+        "linkPageBody": "A link page for your bio with unlimited links, email sign-up and click counts.",
+        "growth": "Growth tools",
+        "growthBody": "Web forms, digital product delivery, webinars and email tools.",
+        "open": "Take a look"
+      }
     }
   }
 }

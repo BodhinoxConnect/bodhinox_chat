@@ -20,6 +20,8 @@ import { ArrowRight, Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-rea
 import { NextMovesList } from '@/components/dashboard/onboarding-checklist';
 import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
+// P4 UI preview: links to the Link in bio and Growth tools preview pages.
+import { InstagramPreviewLinks } from '@/components/instagram/preview/growth-tools-preview';
 
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -189,6 +191,8 @@ export default function InstagramHomePage() {
           </section>
         </div>
       )}
+
+      <InstagramPreviewLinks />
     </div>
   );
 }

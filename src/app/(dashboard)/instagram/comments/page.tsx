@@ -19,6 +19,10 @@ import { InstagramCommentAccounts, type InstagramStatus } from '@/components/ins
 import { instagramCall } from '@/components/instagram/comment-rules-editor';
 import { createInstagramFlow, useInstagramFlows } from '@/components/instagram/use-instagram-flows';
 import { AiCommentsPanel } from '@/components/instagram/ai-comments-panel';
+// P4 UI preview: the Tools view and the AI FAQ writer (sample data, nothing saved).
+import { CommentToolsPreview } from '@/components/instagram/preview/comment-tools-preview';
+import { DmRulesPreview } from '@/components/instagram/preview/dm-rules-preview';
+import { FaqWriterPreview } from '@/components/instagram/preview/faq-writer-preview';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -37,11 +41,12 @@ export default function InstagramCommentsPage() {
   const tRules = useTranslations('Settings.instagram.commentRules');
   const tSettings = useTranslations('Settings.instagram');
   const tStatus = useTranslations('Instagram.defaultReply');
+  const tPreview = useTranslations('P4Preview.instagram');
   const router = useRouter();
   const { accountId } = useAuth();
   const canEdit = useCan('edit-settings');
   const canCreateFlow = useCan('send-messages');
-  const [view, setView] = useState<'flows' | 'ai'>('flows');
+  const [view, setView] = useState<'flows' | 'ai' | 'tools'>('flows');
   const [status, setStatus] = useState<InstagramStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -97,7 +102,7 @@ export default function InstagramCommentsPage() {
         primaryAction={view === 'flows' && canCreateFlow ? newFlowButton : undefined}
       >
         <SegmentedControl aria-label={t('title')} value={view} onValueChange={setView}
-          options={[{ value: 'flows', label: t('title') }, { value: 'ai', label: tAi('tab') }]} />
+          options={[{ value: 'flows', label: t('title') }, { value: 'ai', label: tAi('tab') }, { value: 'tools', label: tPreview('toolsTab') }]} />
       </PageHeader>
 
       {view === 'flows' ? (
@@ -131,8 +136,16 @@ export default function InstagramCommentsPage() {
             <InstagramCommentAccounts status={status} failed={failed} canEdit={canEdit} onRetry={() => void load()} />
           </section>
         </div>
+      ) : view === 'ai' ? (
+        <div className="space-y-8">
+          <AiCommentsPanel />
+          <FaqWriterPreview />
+        </div>
       ) : (
-        <AiCommentsPanel />
+        <div className="space-y-8">
+          <CommentToolsPreview />
+          <DmRulesPreview />
+        </div>
       )}
     </div>
   );
