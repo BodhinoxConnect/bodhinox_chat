@@ -23,6 +23,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   requestedActivitySection, requestedTab, visibleActivitySections, visibleAgentTabs, type ActivitySection, type AgentTab,
 } from '@/components/agents/agent-tabs';
+import { AiSkillsPreview } from '@/components/agents/preview/ai-preview';
 
 type Tab = AgentTab;
 
@@ -125,6 +126,8 @@ export default function AgentsPage() {
 
           <TabsContent value="agents" className="mt-5">
             <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={() => setTab('setup')} />
+            {/* P4 UI preview: more things the agent can do (not saved yet). */}
+            <div className="mt-6"><AiSkillsPreview /></div>
           </TabsContent>
 
           <TabsContent value="knowledge" className="mt-5">

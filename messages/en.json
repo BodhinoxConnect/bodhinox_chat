@@ -22313,6 +22313,61 @@
         "connectedAs": "Connected as {email}",
         "twoWay": "Two-way sync (busy times in Google block booking slots)"
       }
+    },
+    "ai": {
+      "skillsTitle": "More your agent can do",
+      "skillsHint": "Switch on what the AI may do in chats. Each one uses AI credits.",
+      "skill": {
+        "fillDetails": {
+          "title": "Fill contact details and move the lead",
+          "hint": "Saves name, city, budget and more from the chat, and moves the lead to the right stage."
+        },
+        "salesAgent": {
+          "title": "Sales agent",
+          "hint": "Builds the cart from what the customer asks for and sends the payment link."
+        },
+        "voiceNotes": {
+          "title": "Understand voice notes",
+          "hint": "Listens to voice notes and answers them; the team sees them as text."
+        },
+        "richReplies": {
+          "title": "Reply with buttons, photos and documents",
+          "hint": "Answers with product photos, brochures and quick-reply buttons, not only text."
+        }
+      },
+      "actionsTitle": "Actions in your other systems",
+      "actionsHint": "Let the agent look things up or make changes in the tools you connect.",
+      "action": {
+        "orderStatus": "Check order status",
+        "createTicket": "Create a support ticket",
+        "checkStock": "Check stock",
+        "bookSlot": "Book a slot"
+      },
+      "memoryTitle": "Remember each customer",
+      "memoryHint": "Keeps short notes (sizes, preferences, past issues) and uses them next time.",
+      "showText": "Show as text",
+      "transcript": "Voice note as text"
+    },
+    "reports": {
+      "salesTitle": "Sales by salesperson",
+      "salesHint": "Won leads this month against each person's target.",
+      "setTargets": "Set targets",
+      "done": "Done",
+      "wonLine": "{count, plural, one {# won} other {# won}} · {value}",
+      "ofTarget": "target {target}",
+      "targetFor": "Monthly target for {name}",
+      "reviewTitle": "AI chat review",
+      "reviewHint": "The AI reads every closed chat and flags unhappy customers and slow or wrong answers.",
+      "mood": {
+        "happy": "Happy",
+        "neutral": "Neutral",
+        "unhappy": "Unhappy"
+      },
+      "why": {
+        "waitedLong": "Waited 3 hours for a reply",
+        "refundAngry": "Upset about a refund",
+        "noAnswer": "Question left unanswered"
+      }
     }
   }
 }

@@ -23,6 +23,7 @@ import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta } from './format';
 import { Empty, Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
+import { ChatReviewCard, SalesTargetsCard } from '../preview/reports-preview';
 
 interface TeamResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
@@ -146,6 +147,11 @@ export function TeamTab() {
           </Loadable>
         </InsightCard>
       </Grid>
+      {/* P4 UI preview: sales targets and the AI chat review (sample numbers). */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SalesTargetsCard />
+        <ChatReviewCard />
+      </div>
       {open && <MemberDialog member={open} roleName={role(open.role)} name={name(open)} onClose={() => setOpen(null)} />}
     </div>
   );
