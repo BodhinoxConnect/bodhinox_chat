@@ -23,6 +23,9 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   uploadFlowJson: async () => ({ validation_errors: [] }),
   publishFlow: async () => undefined,
   getFlow: async () => ({ status: 'PUBLISHED' }),
+  // An admin's number disconnect tells Meta (best effort): never the network here.
+  unsubscribeWabaFromApp: async () => undefined,
+  deregisterPhoneNumber: async () => undefined,
 }));
 
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');

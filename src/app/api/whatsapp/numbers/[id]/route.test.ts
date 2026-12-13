@@ -88,7 +88,7 @@ it("disconnecting the default names the oldest remaining number as the new defau
   // The disconnect and the new-default lookup share one tenant transaction, attributed to the admin.
   expect(h.transactions).toBe(1);
   expect(h.tenants[0]).toEqual({ accountId: ACCOUNT, userId: "u-1", role: "admin" });
-  expect(h.disconnectAndReport).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID, "u-1");
+  expect(h.disconnectAndReport).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID, "u-1", { release: false });
 });
 
 it("reports campaigns held (not cancelled) and flows drafted, and says when no default is left", async () => {
@@ -122,4 +122,39 @@ it("refuses to make a disconnected number the default", async () => {
   );
   expect(res.status).toBe(409);
   expect(await res.json()).toMatchObject({ code: "whatsapp_number_disconnected" });
+});
+
+const delWith = (body: string) =>
+  DELETE(new Request(`http://localhost/api/whatsapp/numbers/${ID}`, { method: "DELETE", body, headers: { "content-type": "application/json" } }),
+    { params: Promise.resolve({ id: ID }) });
+
+it("releases the number in Meta only on an explicit { release_number: true }, and says whether Meta did", async () => {
+  h.disconnectAndReport.mockResolvedValueOnce({
+    result: { newDefaultId: null, pausedFlows: 0, heldCampaigns: [], metaUnsubscribe: { outcome: "done" }, metaRelease: { outcome: "failed", meta_code: 133016 } },
+    newDefault: null,
+    noDefaultLeft: true,
+  });
+  const res = await delWith(JSON.stringify({ release_number: true }));
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body.released).toBe(false);
+  expect(body.message).toMatch(/did not release/);
+  expect(h.disconnectAndReport).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID, "u-1", { release: true });
+
+  // A plain disconnect never releases, and reports no release outcome.
+  h.disconnectAndReport.mockResolvedValueOnce({
+    result: { newDefaultId: null, pausedFlows: 0, heldCampaigns: [], metaUnsubscribe: { outcome: "skipped", reason: "other_numbers" }, metaRelease: null },
+    newDefault: null,
+    noDefaultLeft: false,
+  });
+  expect((await (await del()).json()).released).toBeNull();
+  expect(h.disconnectAndReport).toHaveBeenLastCalledWith({ tx: true }, ACCOUNT, ID, "u-1", { release: false });
+});
+
+it("refuses a malformed disconnect body, and a non-admin release, before touching anything", async () => {
+  expect((await delWith("{not json")).status).toBe(400);
+  expect((await delWith(JSON.stringify({ release_number: true, extra: 1 }))).status).toBe(400);
+  h.requireRole.mockRejectedValueOnce(new ForbiddenError("Insufficient workspace role"));
+  expect((await delWith(JSON.stringify({ release_number: true }))).status).toBe(403);
+  expect(h.disconnectAndReport).not.toHaveBeenCalled();
 });

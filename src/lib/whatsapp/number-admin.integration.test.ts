@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { createAdminClient } from '@/lib/data/admin';
 import { conversationNumberDisconnected, loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { createBroadcast } from './broadcast-core';
+import { MetaApiError } from './meta-api';
 import { planBroadcastResume } from './broadcast-resume';
 import { disconnectAndReport, disconnectNumber, renameNumber, toNumberDto } from './number-admin';
 import { getNumberConfig, listNumbers, setDefaultNumber } from './numbers';
@@ -163,11 +164,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number admin on Po
     expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, newest))).toMatchObject({ newDefaultId: null, pausedFlows: 1 });
     expect((await campaignRow(scheduledOnNewest)).status).toBe('scheduled');
     // Removing the last connected number leaves the workspace with no default and no fallback.
-    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, oldest))).toEqual({ newDefaultId: null, pausedFlows: 0, heldCampaigns: [] });
+    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, oldest))).toEqual({ newDefaultId: null, pausedFlows: 0, heldCampaigns: [], metaUnsubscribe: { outcome: 'skipped', reason: 'not_requested' }, metaRelease: null });
     expect((await withTenant(asAdminA, (tx) => listNumbers(tx, accountA))).every((n) => n.removed && !n.is_default)).toBe(true);
     await expect(withTenant(asAgentA, (tx) => getNumberConfig(tx, accountA))).rejects.toMatchObject({ reason: 'none' });
     // Disconnecting again is harmless.
-    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, oldest))).toEqual({ newDefaultId: null, pausedFlows: 0, heldCampaigns: [] });
+    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, oldest))).toEqual({ newDefaultId: null, pausedFlows: 0, heldCampaigns: [], metaUnsubscribe: { outcome: 'skipped', reason: 'not_requested' }, metaRelease: null });
     // Workspace B is untouched throughout.
     expect((await owner.query('SELECT is_default, status FROM whatsapp_config WHERE account_id=$1', [accountB])).rows).toEqual([{ is_default: true, status: 'connected' }]);
   });
@@ -239,5 +240,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number admin on Po
     const z = (await owner.query('SELECT id FROM whatsapp_config WHERE account_id=$1 AND is_default', [accountC])).rows[0].id;
     const report = await withTenant(asAdminC, (tx) => disconnectAndReport(tx, accountC, z, adminC));
     expect(report).toMatchObject({ newDefault: null, noDefaultLeft: true, result: { heldCampaigns: [] } });
+  });
+
+  it('an admin disconnect unsubscribes the WABA only with its last number, releases only on request, and never blocks on Meta', async () => {
+    await owner.query('DELETE FROM whatsapp_config WHERE account_id=$1', [accountA]);
+    const first = await addNumber(accountA, adminA, `67${seed}`, '2026-05-01T00:00:00Z');
+    const second = await addNumber(accountA, adminA, `68${seed}`, '2026-06-01T00:00:00Z');
+    const wabaA = (await owner.query('SELECT waba_id FROM whatsapp_config WHERE id=$1', [first])).rows[0].waba_id as string;
+    await owner.query('UPDATE whatsapp_config SET subscribed_apps_at=now(), registered_at=now() WHERE account_id=$1', [accountA]);
+    const metaState = async (id: string) => (await owner.query(
+      'SELECT subscribed_apps_at IS NOT NULL AS subscribed, registered_at IS NOT NULL AS registered FROM whatsapp_config WHERE id=$1', [id])).rows[0];
+    const meta = { unsubscribe: vi.fn(async () => {}), deregister: vi.fn(async () => {}) };
+    const audited = async (id: string) => (await owner.query(
+      "SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='whatsapp_number.disconnected' AND resource_id=$2 ORDER BY created_at DESC LIMIT 1",
+      [accountA, id])).rows[0].metadata;
+
+    // An agent or another workspace's admin reaches nothing, and Meta is never called.
+    expect(await withTenant(asAgentA, (tx) => disconnectNumber(tx, accountA, first, agentA, { release: true, meta }))).toBeNull();
+    expect(await withTenant(asB, (tx) => disconnectNumber(tx, accountA, first, ownerB, { release: true, meta }))).toBeNull();
+    expect(meta.unsubscribe).not.toHaveBeenCalled();
+    expect(meta.deregister).not.toHaveBeenCalled();
+
+    // Another number still uses the WABA: no unsubscribe; no release unless asked.
+    const kept = await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, first, adminA, { meta }));
+    expect(kept).toMatchObject({ metaUnsubscribe: { outcome: 'skipped', reason: 'other_numbers' }, metaRelease: null });
+    expect(meta.unsubscribe).not.toHaveBeenCalled();
+    expect(meta.deregister).not.toHaveBeenCalled();
+    expect((await audited(first)).meta_unsubscribe).toEqual({ outcome: 'skipped', reason: 'other_numbers' });
+    expect(await metaState(second)).toEqual({ subscribed: true, registered: true });
+
+    // The last number: release (asked) and unsubscribe both fail in Meta, the disconnect still happens.
+    meta.deregister.mockRejectedValueOnce(new MetaApiError('Too many deregistrations: secret detail', { code: 133016, httpStatus: 400 }));
+    meta.unsubscribe.mockRejectedValueOnce(new MetaApiError('Unsupported request', { code: 100, httpStatus: 400 }));
+    const last = await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, second, adminA, { release: true, meta }));
+    expect(last).toMatchObject({ metaUnsubscribe: { outcome: 'failed', meta_code: 100 }, metaRelease: { outcome: 'failed', meta_code: 133016 } });
+    // Called with the number's own decrypted token, before it was cleared.
+    expect(meta.deregister).toHaveBeenCalledWith({ phoneNumberId: `68${seed}`, accessToken: 'test-only-token' });
+    expect(meta.unsubscribe).toHaveBeenCalledWith({ wabaId: wabaA, accessToken: 'test-only-token' });
+    expect(await numberRow(second)).toEqual({ status: 'disconnected', access_token: '', is_default: false });
+    const metadata = await audited(second);
+    expect(metadata).toMatchObject({ meta_unsubscribe: { outcome: 'failed', meta_code: 100 }, meta_release: { outcome: 'failed', meta_code: 133016 } });
+    expect(JSON.stringify(metadata)).not.toMatch(/secret detail|test-only-token/);
+    // A later Embedded Signup subscribes the WABA and registers the released number again.
+    expect(await metaState(second)).toEqual({ subscribed: false, registered: false });
+    expect(await metaState(first)).toEqual({ subscribed: false, registered: true });
+
+    // Disconnecting it again has no token left to use: nothing is called.
+    meta.unsubscribe.mockClear();
+    meta.deregister.mockClear();
+    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, second, adminA, { release: true, meta })))
+      .toMatchObject({ metaUnsubscribe: { outcome: 'skipped', reason: 'no_token' }, metaRelease: { outcome: 'skipped', reason: 'no_token' } });
+    expect(meta.unsubscribe).not.toHaveBeenCalled();
+    expect(meta.deregister).not.toHaveBeenCalled();
+
+    // A successful unsubscribe of a lone number on its WABA is recorded as done.
+    const lone = await addNumber(accountA, adminA, `69${seed}`, '2026-07-01T00:00:00Z');
+    expect(await withTenant(asAdminA, (tx) => disconnectNumber(tx, accountA, lone, adminA, { meta })))
+      .toMatchObject({ metaUnsubscribe: { outcome: 'done' }, metaRelease: null });
+    expect((await audited(lone)).meta_unsubscribe).toEqual({ outcome: 'done' });
   });
 });

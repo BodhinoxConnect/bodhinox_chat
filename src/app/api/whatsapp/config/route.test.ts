@@ -297,11 +297,11 @@ it("resets one number: the named one, or the only connected one, never all of se
   expect(body).not.toHaveProperty("cancelled_campaigns");
   expect(typeof body.message).toBe("string");
   // Attributed to the admin who reset it.
-  expect(h.disconnectAndReport).toHaveBeenLastCalledWith(tx, ACCOUNT, ID, ctx.userId);
+  expect(h.disconnectAndReport).toHaveBeenLastCalledWith(tx, ACCOUNT, ID, ctx.userId, {});
 
   h.listNumbers.mockResolvedValueOnce([{ id: "only" }, { id: "gone", removed: true }]);
   expect((await del()).status).toBe(200);
-  expect(h.disconnectAndReport).toHaveBeenLastCalledWith(tx, ACCOUNT, "only", ctx.userId);
+  expect(h.disconnectAndReport).toHaveBeenLastCalledWith(tx, ACCOUNT, "only", ctx.userId, {});
 
   // Only disconnected numbers left: nothing to reset.
   h.listNumbers.mockResolvedValueOnce([{ id: "gone", removed: true }]);
