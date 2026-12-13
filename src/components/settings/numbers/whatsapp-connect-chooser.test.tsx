@@ -1,17 +1,23 @@
 // Settings › WhatsApp: the "Connect WhatsApp" chooser hides Embedded Signup
 // when this build has no Embedded Signup configuration, keeps the WhatsApp
 // Business app choice information-only, and sends API details to the existing
-// "Add number manually" form.
+// "Add number manually" form. Once Embedded Signup is configured, API details
+// are only an "Advanced" option for owners and platform admins.
 import { describe, expect, it, vi } from 'vitest';
 
 import { runWhatsAppChoice, whatsappChoices } from './whatsapp-connect-chooser';
 
 describe('whatsappChoices', () => {
-  it('hides Embedded Signup without its configuration', () => {
-    expect(whatsappChoices(false)).toEqual(['businessApp', 'manual']);
+  it('keeps API details as a normal choice without Embedded Signup', () => {
+    expect(whatsappChoices(false)).toEqual({ choices: ['businessApp', 'manual'], advanced: false });
+    expect(whatsappChoices(false, true)).toEqual({ choices: ['businessApp', 'manual'], advanced: false });
   });
-  it('lists Embedded Signup first when configured', () => {
-    expect(whatsappChoices(true)).toEqual(['signup', 'businessApp', 'manual']);
+  it('shows only Connect with Facebook to normal workspace admins when configured', () => {
+    expect(whatsappChoices(true)).toEqual({ choices: ['signup', 'businessApp'], advanced: false });
+    expect(whatsappChoices(true, false).choices).not.toContain('manual');
+  });
+  it('offers API details behind Advanced to owners and platform admins when configured', () => {
+    expect(whatsappChoices(true, true)).toEqual({ choices: ['signup', 'businessApp'], advanced: true });
   });
 });
 

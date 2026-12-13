@@ -1,21 +1,35 @@
 // GET /api/whatsapp/numbers[?connected=1] — the workspace's WhatsApp numbers,
 // default first (any member: the inbox filter and the campaign and flow pickers
-// use it). Answers { numbers: WhatsAppNumberDto[] }; every entry carries
-// `removed` (true for a number an admin disconnected, which stays listed so
-// records that still point at it can name it). `?connected=1` leaves those
-// out. Never includes access or verify tokens: the list comes from
+// use it). Answers { numbers: WhatsAppNumberDto[], manualConnect: boolean }; every
+// entry carries `removed` (true for a number an admin disconnected, which stays
+// listed so records that still point at it can name it). `?connected=1` leaves
+// those out. Never includes access or verify tokens: the list comes from
 // listNumbers' fixed select and toNumberDto's allow-list. Each entry also says
 // whether the caller may work on it (`accessible`, per-channel team access): the
 // new-message "Send from" picker lists only those; the send route enforces it.
+// A number connected through Embedded Signup whose finish-setup checklist is
+// still showing carries `setup` (approved template, test message sent).
+// `manualConnect`: the caller may connect a number by pasting an access token
+// (workspace owners and platform admins); Settings shows only "Connect with
+// Facebook" to everyone else once Embedded Signup is configured.
 
 import { NextResponse } from 'next/server';
 
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { getCurrentAccount, toErrorResponse, type AccountContext } from '@/lib/auth/account';
+import { requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
+import { isPlatformAdmin } from '@/lib/billing/prices';
 import { withTenant } from '@/lib/db/tenant';
 import { toNumberDto } from '@/lib/whatsapp/number-admin';
-import { listNumbers } from '@/lib/whatsapp/numbers';
+import { listNumbers, loadSetupProgress, needsSetupChecklist } from '@/lib/whatsapp/numbers';
 import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
+
+/** Owners always; admins only when their verified email is a platform admin. */
+async function canConnectManually(ctx: AccountContext, request: Request): Promise<boolean> {
+  if (ctx.role === 'owner') return true;
+  if (ctx.role !== 'admin') return false;
+  return isPlatformAdmin((await requireSession(request)).user.email);
+}
 
 export async function GET(request: Request) {
   try {
@@ -24,10 +38,12 @@ export async function GET(request: Request) {
     const tenant = tenantOf(ctx);
     const numbers = await withTenant(tenant, async (tx) => {
       const access = await loadChannelAccess(tx, tenant);
-      return (await listNumbers(tx, ctx.accountId)).map((n) => ({ ...toNumberDto(n), accessible: allowsNumber(access, n.id) }));
+      const rows = await listNumbers(tx, ctx.accountId);
+      const progress = await loadSetupProgress(tx, ctx.accountId, rows.filter(needsSetupChecklist));
+      return rows.map((n) => ({ ...toNumberDto(n), accessible: allowsNumber(access, n.id), setup: progress.get(n.id) ?? null }));
     });
     return NextResponse.json(
-      { numbers: connectedOnly ? numbers.filter((n) => !n.removed) : numbers },
+      { numbers: connectedOnly ? numbers.filter((n) => !n.removed) : numbers, manualConnect: await canConnectManually(ctx, request) },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (error) {

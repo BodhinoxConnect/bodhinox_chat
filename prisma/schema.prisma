@@ -249,6 +249,14 @@ model whatsapp_config {
   /// Per-number webhooks (20270128110000_whatsapp_webhook_safety): Meta's display phone number (digits) to match them, and the newest applied event.
   display_phone_number String?
   health_event_at DateTime? @db.Timestamptz(6)
+  /// Health sync (20270128130000_whatsapp_account_status): the WABA's payment method ('added' | 'missing'),
+  /// owning business verification and account review status (Meta enums). NULL = not known.
+  payment_method_status String?
+  business_verification_status String?
+  account_review_status String?
+  /// 'embedded_signup' when connected through Embedded Signup (shows the finish-setup checklist).
+  onboarded_via String?
+  setup_checklist_dismissed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, phone_number_id])
   @@unique([account_id, id])
 }

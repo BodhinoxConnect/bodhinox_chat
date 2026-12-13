@@ -1,6 +1,6 @@
-// PATCH  /api/whatsapp/numbers/[id] { display_name?: string | null, is_default?: true }
-//        Rename a number and/or make it the workspace default (admin).
-//        Answers { number: WhatsAppNumberDto }.
+// PATCH  /api/whatsapp/numbers/[id] { display_name?: string | null, is_default?: true, dismiss_setup_checklist?: true }
+//        Rename a number, make it the workspace default and/or hide its
+//        finish-setup checklist (admin). Answers { number: WhatsAppNumberDto }.
 // DELETE /api/whatsapp/numbers/[id] — disconnect one number (admin), in one
 //        transaction. The row is kept (status 'disconnected', token cleared)
 //        so conversations, campaigns and flows keep their number and nothing
@@ -23,7 +23,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
-import { DISPLAY_NAME_MAX, disconnectAndReport, disconnectResponse, renameNumber, toNumberDto } from '@/lib/whatsapp/number-admin';
+import { DISPLAY_NAME_MAX, disconnectAndReport, dismissSetupChecklist, disconnectResponse, renameNumber, toNumberDto } from '@/lib/whatsapp/number-admin';
 import { listNumbers, NoNumberError, setDefaultNumber } from '@/lib/whatsapp/numbers';
 
 const t = getT('whatsappNumbers');
@@ -32,7 +32,8 @@ type Context = { params: Promise<{ id: string }> };
 const Body = z.object({
   display_name: z.string().max(DISPLAY_NAME_MAX).nullable().optional(),
   is_default: z.literal(true).optional(),
-}).strict().refine((b) => b.display_name !== undefined || b.is_default !== undefined);
+  dismiss_setup_checklist: z.literal(true).optional(),
+}).strict().refine((b) => b.display_name !== undefined || b.is_default !== undefined || b.dismiss_setup_checklist !== undefined);
 
 const notFound = () => NextResponse.json({ error: t('errors.notFound') }, { status: 404 });
 
@@ -50,6 +51,7 @@ export async function PATCH(request: Request, context: Context) {
       if (parsed.data.display_name !== undefined && !(await renameNumber(tx, ctx.accountId, id, parsed.data.display_name))) {
         throw new NoNumberError('not_found');
       }
+      if (parsed.data.dismiss_setup_checklist && !(await dismissSetupChecklist(tx, ctx.accountId, id))) throw new NoNumberError('not_found');
       return (await listNumbers(tx, ctx.accountId)).find((n) => n.id === id) ?? null;
     });
     if (!number) return notFound();
