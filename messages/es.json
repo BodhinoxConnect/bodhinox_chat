@@ -2573,7 +2573,8 @@
       "pauseReason": {
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
-        "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada."
+        "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
+        "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda."
       },
       "recipientReason": {
         "131026": "No entregado: este número no puede recibir mensajes de WhatsApp (no usa WhatsApp o tiene una app desactualizada).",
@@ -10750,7 +10751,14 @@
         "unknown": "Desconocido"
       },
       "paymentMissing": "Añade un método de pago en WhatsApp Manager para poder enviar.",
-      "openWhatsAppManager": "Abrir WhatsApp Manager"
+      "openWhatsAppManager": "Abrir WhatsApp Manager",
+      "releaseNumber": "Desconectar y liberar número",
+      "releaseConfirmTitle": "¿Desconectar y liberar {name}?",
+      "releaseConfirmBody": "El número deja de funcionar en la API de WhatsApp hasta que se registre de nuevo; Meta limita cuántas veces se puede registrar un número. Sus conversaciones, campañas y flujos se quedan en este espacio de trabajo, igual que al desconectar.",
+      "releaseConfirm": "Desconectar y liberar",
+      "reconnectNeeded": "Hay que reconectar",
+      "reconnectHint": "Meta rechazó el token de acceso de este número. No se envía nada desde él y sus campañas en curso están en pausa hasta que lo reconectes; después, reanúdalas.",
+      "reconnectWithFacebook": "Reconectar con Facebook"
     },
     "api": {
       "invalidChange": "Envía un nombre visible de hasta 200 caracteres, o is_default con valor true.",
@@ -10760,7 +10768,9 @@
       "flowsDrafted": "{count, plural, one {# flujo que solo se activaba en este número volvió a borrador.} other {# flujos que solo se activaban en este número volvieron a borrador.}}",
       "campaignsCancelled": "{count, plural, one {Se canceló # campaña que esperaba enviarse desde este número. Créala de nuevo en otro número si todavía la necesitas.} other {Se cancelaron # campañas que esperaban enviarse desde este número. Créalas de nuevo en otro número si todavía las necesitas.}}",
       "noDefaultLeft": "No queda ningún número conectado, así que el espacio de trabajo no tiene número predeterminado hasta que conectes uno.",
-      "campaignsHeld": "{count, plural, one {# campaña de este número está en espera. No se cancela y no envía nada hasta que este número se vuelva a conectar.} other {# campañas de este número están en espera. No se cancelan y no envían nada hasta que este número se vuelva a conectar.}}"
+      "campaignsHeld": "{count, plural, one {# campaña de este número está en espera. No se cancela y no envía nada hasta que este número se vuelva a conectar.} other {# campañas de este número están en espera. No se cancelan y no envían nada hasta que este número se vuelva a conectar.}}",
+      "released": "El número se liberó de la API de WhatsApp.",
+      "releaseFailed": "Meta no liberó el número de la API de WhatsApp; aquí queda desconectado de todos modos."
     },
     "picker": {
       "allNumbers": "Todos los números",

@@ -2225,7 +2225,7 @@
         "nullable": true,
         "default": null,
         "reference": null,
-        "definition": "pause_reason text CONSTRAINT broadcasts_pause_reason_check CHECK (pause_reason IS NULL OR pause_reason IN ('spam_limit', 'payment_issue', 'template_unavailable'))"
+        "definition": "pause_reason text CONSTRAINT broadcasts_pause_reason_check CHECK (pause_reason IS NULL OR pause_reason IN ('spam_limit', 'payment_issue', 'template_unavailable', 'token_invalid'))"
       }
     ],
     "broadcast_recipients": [

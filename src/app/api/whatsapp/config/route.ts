@@ -489,6 +489,9 @@ export async function POST(request: Request) {
       registered_at: registrationError ? null : registeredAt,
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,
+      // A new token Meta just accepted ends a "reconnect needed" state.
+      health_error: null,
+      health_error_at: null,
       updated_at: new Date().toISOString(),
       // Meta's per-number webhooks (quality, name, security) name the number by it.
       ...(displayPhoneDigits(phoneInfo?.display_phone_number) ? { display_phone_number: displayPhoneDigits(phoneInfo?.display_phone_number) } : {}),
@@ -627,8 +630,9 @@ export async function DELETE(request: Request) {
         if (numbers.length > 1) return 'ambiguous' as const
         id = numbers[0].id
       }
-      return (await disconnectAndReport(tx, accountId, id, ctx.userId)) ?? ('not_found' as const)
-    })
+      // An admin disconnect: unsubscribes the WABA in Meta when this was its last number (best effort).
+      return (await disconnectAndReport(tx, accountId, id, ctx.userId, {})) ?? ('not_found' as const)
+    }, undefined, { timeoutMs: 45_000 })
 
     if (outcome === 'ambiguous') {
       return NextResponse.json({ error: tn('api.chooseNumber') }, { status: 400 })
