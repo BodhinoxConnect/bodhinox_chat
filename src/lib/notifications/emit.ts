@@ -70,7 +70,7 @@ export async function notifyAssignedMessage(
 }
 
 /** Owners and admins of the workspace, for workspace-level alerts. */
-async function workspaceAdmins(tx: TenantTransaction, accountId: string): Promise<string[]> {
+export async function workspaceAdmins(tx: TenantTransaction, accountId: string): Promise<string[]> {
   const rows = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id::text AS user_id FROM account_memberships
     WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id LIMIT 200`;

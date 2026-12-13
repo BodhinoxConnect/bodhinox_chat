@@ -58,6 +58,12 @@ import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
+import {
+  finalRecipientMessage,
+  haltReasonFor,
+  templateUnavailable,
+  type CampaignHaltReason,
+} from '@/lib/whatsapp/send-refusals';
 
 /** Map a sending-number failure to a BroadcastError (the old message when none is connected). */
 export function broadcastNumberError(error: unknown): unknown {
@@ -160,7 +166,7 @@ const MAX_RECIPIENTS = 1000;
  * How often (in recipients) a dispatch pass re-reads whether the campaign was
  * paused, cancelled or left its send window. Every recipient, so "Cancel
  * remaining" lets no further send start once it commits (one primary-key read
- * beside a ~150 ms pacing pause and a Meta call).
+ * beside the number's pacing wait and a Meta call).
  */
 export const STOP_CHECK_EVERY = 1;
 
@@ -237,6 +243,11 @@ export async function createBroadcast(
   // their old behaviour (no pre-check).
   const refusal = templateSendRefusal(templateRow, 'campaign');
   if (refusal) throw new BroadcastError('template_kind_not_allowed', refusal, 422);
+  // Meta refuses every send of a paused, disabled or rejected template: refuse before anyone is queued.
+  if (templateUnavailable(templateRow)) {
+    throw new BroadcastError('template_unavailable',
+      `Template "${templateName}" is ${String(templateRow?.status).toLowerCase()} in Meta and cannot be sent; use an approved template`, 422);
+  }
   if (templateRow && (templateKindOf(templateRow) !== 'standard' || templateRow.header_type === 'location')) {
     try {
       buildSendComponents(templateRow, { body: Array.from({ length: 99 }, () => 'x') });
@@ -424,8 +435,15 @@ export async function deliverBroadcast(
      * rest of the plan left pending (status not settled) for the next pass the caller queues.
      */
     deadline?: number;
+    /**
+     * Waits for this number's next bulk send slot (lib/whatsapp/send-pacing), shared by every campaign
+     * and automation sending from it. Called before each recipient; omitted (tests), no pacing.
+     */
+    pace?: () => Promise<void>;
   }
-): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean }> {
+): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason }> {
+  // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
+  if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
   let sent = 0;
   let index = 0;
   const tracked = trackedButtonIndex(plan.templateRow);
@@ -443,9 +461,9 @@ export async function deliverBroadcast(
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
     if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
-    // shortcut: fixed ~6 sends/s; pace by the number's messaging tier once the health job (Phase 2c) reports it.
-    if (options) await new Promise(resolve => setTimeout(resolve, 150));
-    // Pause, cancel and the send window are read after the pacing pause, right before the send starts.
+    // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
+    if (options?.pace) await options.pace();
+    // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
     if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
     const variants = phoneVariants(recipient.phone);
@@ -453,6 +471,8 @@ export async function deliverBroadcast(
     let lastError: string | null = null;
     let uncertain = false;
     let throttled = false;
+    let halted: CampaignHaltReason | null = null;
+    let errorCode: number | null = null;
     // A FLOW button gets this recipient's own form session. Its key is the
     // recipient's (not the variant's), so every variant, retry and resumed
     // pass reuses the same sessions; they are made before the send intent.
@@ -510,11 +530,16 @@ export async function deliverBroadcast(
         const message = error instanceof Error ? error.message : 'Unknown error';
         uncertain = error instanceof UncertainDispatchError;
         lastError = uncertain ? UNCERTAIN_SEND_MESSAGE : message;
+        errorCode = error instanceof MetaApiError ? error.code : null;
         // Meta refused for rate reasons: nothing was sent, so pause and retry the same recipient later.
         if (options && isThrottled(error)) {
           throttled = true;
           break;
         }
+        // Spam limit, payment problem or an unavailable template: nothing was sent and the rest would be
+        // refused too, so the campaign pauses with this recipient still pending (lib/whatsapp/send-refusals).
+        halted = options ? haltReasonFor(error) : null;
+        if (halted) break;
         // Only a "recipient not allowed" error is worth another variant.
         if (!isRecipientNotAllowedError(message)) break;
       }
@@ -522,6 +547,8 @@ export async function deliverBroadcast(
 
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
     if (throttled) return done({ throttled: true, sent });
+    // Likewise pending: the caller pauses the campaign and Resume sends to it.
+    if (halted) return done({ throttled: false, sent, halted });
 
     // The intent replayed the message already on the row (Meta accepted it and a
     // status webhook later failed it): nothing new was sent, so the row keeps
@@ -558,6 +585,7 @@ export async function deliverBroadcast(
           sent_at: new Date().toISOString(),
           whatsapp_message_id: sentMessageId,
           error_message: null,
+          error_code: null,
           outcome_uncertain_at: null,
         })
         .eq('id', recipient.recipientRowId);
@@ -569,7 +597,9 @@ export async function deliverBroadcast(
         .from('broadcast_recipients')
         .update({
           status: 'failed',
-          error_message: lastError || 'Unknown error',
+          // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
+          error_message: (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error'),
+          error_code: uncertain ? null : errorCode,
           // Uncertain rows leave "Retry failed" until staff reconcile them on the campaign page.
           outcome_uncertain_at: uncertain ? new Date().toISOString() : null,
         })

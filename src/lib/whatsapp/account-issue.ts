@@ -12,6 +12,8 @@ export const ACCOUNT_ISSUE_EVENTS = new Set([
   'ACCOUNT_RESTRICTION',
   'ACCOUNT_VIOLATION',
   'ACCOUNT_OFFBOARDED',
+  // Set by us, not by a webhook: Meta refused a send with 131042 (lib/whatsapp/send-refusals), for a day.
+  'PAYMENT_ISSUE',
 ]);
 
 export interface AccountIssue {
