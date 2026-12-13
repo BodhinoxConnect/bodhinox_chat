@@ -64,6 +64,9 @@ class FakeTx {
   };
   notifications = new Map<string, Record<string, unknown>>();
   admins = [ADMIN, OWNER];
+  /** Ids of campaigns sending from this number (paused by a token error). */
+  sending: string[] = [];
+  audits: { action: string; metadata: Record<string, unknown> }[] = [];
   $queryRaw = async (strings: TemplateStringsArray) => {
     const sql = strings.join('?');
     // createNotification's recipient lookup: members with their (default) preferences.
@@ -71,6 +74,8 @@ class FakeTx {
       return [...this.admins].sort().map((user_id) => ({ user_id, in_app: true, email: false }));
     if (sql.includes('FROM account_memberships')) return this.admins.map((user_id) => ({ user_id }));
     if (sql.includes('FROM whatsapp_config')) return this.row ? [{ ...this.row }] : [];
+    // markNumberTokenInvalid pauses this number's sending campaigns.
+    if (sql.includes('UPDATE broadcasts')) return this.sending.splice(0).map((id) => ({ id }));
     throw new Error(`unexpected query ${sql}`);
   };
   $executeRaw = async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -99,6 +104,10 @@ class FakeTx {
       const key = `${user_id}|${dedupe_key}`;
       if (this.notifications.has(key)) return 0; // ON CONFLICT DO NOTHING
       this.notifications.set(key, { user_id, title, body, dedupe_key });
+      return 1;
+    }
+    if (sql.includes('INSERT INTO audit_logs')) {
+      this.audits.push({ action: sql.includes("'campaigns.paused'") ? 'campaigns.paused' : 'other', metadata: JSON.parse(String(values.at(-1))) });
       return 1;
     }
     throw new Error(`unexpected statement ${sql}`);
@@ -299,6 +308,22 @@ describe('syncNumberHealth', () => {
     // Logs carry neither the token nor Meta's message.
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/plain-token|secret details/);
     warn.mockRestore();
+  });
+
+  it('pauses campaigns sending from a number whose token Meta refused, with the reason audited, even when already marked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchHealth = vi.fn(async () => { throw new MetaApiError('Invalid OAuth access token', { code: 190, httpStatus: 401 }); });
+    tx.sending = ['b-1'];
+    await syncNumberHealth({ accountId: ACCOUNT, configId: CONFIG, fetchHealth, db: {} as never });
+    // A campaign that started sending after the first alert is paused by the next token error too.
+    tx.sending = ['b-2'];
+    await syncNumberHealth({ accountId: ACCOUNT, configId: CONFIG, fetchHealth, db: {} as never });
+    expect(tx.audits).toEqual([
+      { action: 'campaigns.paused', metadata: { broadcast_id: 'b-1', reason: 'whatsapp_token_invalid', whatsapp_config_id: CONFIG } },
+      { action: 'campaigns.paused', metadata: { broadcast_id: 'b-2', reason: 'whatsapp_token_invalid', whatsapp_config_id: CONFIG } },
+    ]);
+    // Still connected: a dead token never disconnects the number by itself.
+    expect(tx.row).toMatchObject({ status: 'connected', health_error: 'token' });
   });
 
   it('skips disconnected and unknown numbers without calling Meta', async () => {

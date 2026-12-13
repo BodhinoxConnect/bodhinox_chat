@@ -70,6 +70,14 @@ For businesses that already manage their own WhatsApp app in Meta for Developers
 
 Broadcasts, automations, away messages and chat order or appointment notices are not available on Instagram.
 
+## Disconnecting a WhatsApp number, and what happens to your data
+
+- **Disconnect (owners and admins).** Settings → WhatsApp → a number's **⋯** menu → **Disconnect**. Nothing can send from the number until you connect the same number again. Live flows that trigger only on it go back to draft; campaigns scheduled or sending from it are held, not cancelled. When it was the last number of its WhatsApp Business account in this workspace, Bodhinox also stops receiving Meta's events for that account.
+- **Disconnect and release number.** The same menu has **Disconnect and release number**, which also deregisters the number from the WhatsApp API in Meta. The number then stops working on the WhatsApp API until it is registered again, and Meta limits how often a number can be registered, so use it only when you are moving the number elsewhere. Bodhinox never does this on its own.
+- **Reconnect needed.** When Meta refuses a number's access token (for example after a password change or when the business removed our access), the number shows **Reconnect needed**. Nothing sends from it and its running campaigns are paused. Press **Reconnect with Facebook** and pick the same number: the token is replaced and the warning disappears. Then open each paused campaign and resume it. The number is not disconnected on its own.
+- **When the business removes Bodhinox in Meta** (or Meta disables the account), the numbers of that WhatsApp Business account are disconnected automatically, the same way.
+- **Your conversations stay.** Disconnecting, releasing or losing access to a number never deletes its conversations, contacts, campaigns or flows. They stay in the workspace, read-only for that number, until the workspace deletes them (contacts and their conversations can be deleted at any time) or the workspace itself is deleted. Connecting the same number again picks up where it left off.
+
 ## Using a WhatsApp Business app number (coming soon)
 
 This is not switched on yet. When it is, **Connect WhatsApp → A WhatsApp Business app number** lets you keep using the WhatsApp Business app on your phone and also reply from Bodhinox Connect. Follow the steps in the Facebook window and on your phone. If you agree in the app, your contacts and up to 6 months of chats are imported; imported chats never start automations or AI replies. Open the WhatsApp Business app on your phone at least every 14 days, or Meta disconnects the number.
