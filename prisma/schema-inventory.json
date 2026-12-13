@@ -2194,6 +2194,14 @@
         "default": null,
         "reference": null,
         "definition": "csv_consent_at TIMESTAMPTZ"
+      },
+      {
+        "name": "pause_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "pause_reason text CONSTRAINT broadcasts_pause_reason_check CHECK (pause_reason IS NULL OR pause_reason IN ('spam_limit', 'payment_issue', 'template_unavailable', 'token_invalid'))"
       }
     ],
     "broadcast_recipients": [
@@ -2356,6 +2364,14 @@
           "onDelete": "SET NULL"
         },
         "definition": "conversation_id UUID"
+      },
+      {
+        "name": "error_code",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "error_code integer"
       }
     ],
     "automations": [
@@ -21116,6 +21132,36 @@
         "default": "now()",
         "reference": null,
         "definition": "fired_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "whatsapp_send_pacing": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "phone_number_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "phone_number_id text NOT NULL CHECK (char_length(phone_number_id) BETWEEN 1 AND 64)"
+      },
+      {
+        "name": "next_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "next_at timestamptz NOT NULL"
       }
     ]
   }

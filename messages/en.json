@@ -2569,6 +2569,18 @@
         "revenue": "Revenue",
         "hint": "Paid orders from people who got this campaign in the 7 days before buying, when it was the last campaign they got. Refunds are taken off.",
         "none": "No orders yet"
+      },
+      "pauseReason": {
+        "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
+        "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
+        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume."
+      },
+      "recipientReason": {
+        "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
+        "131042": "Refused because of a payment problem on the WhatsApp Business Account; the campaign was paused.",
+        "131048": "Refused by Meta's spam rate limit for this number; the campaign was paused.",
+        "131049": "Not delivered: Meta's marketing message limit for this person was reached. Not retried in this campaign."
       }
     },
     "new": {
@@ -2759,7 +2771,8 @@
         "testSent": "Test sent to {phone}",
         "testNotSent": "Not sent to {phone}: {error}",
         "confirmSendFrom": "It will be sent from {number}.",
-        "reachFailed": "Couldn't count"
+        "reachFailed": "Couldn't count",
+        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days."
       }
     },
     "sending": {
@@ -10654,6 +10667,11 @@
       "manual": {
         "title": "I already have API details",
         "help": "Enter your Phone Number ID and access token yourself."
+      },
+      "advanced": {
+        "summary": "Advanced: connect with an access token",
+        "help": "Only if you already manage your WhatsApp app in Meta yourself. You will paste a Phone Number ID and a permanent access token.",
+        "action": "Enter API details"
       }
     },
     "settings": {
@@ -10707,8 +10725,26 @@
         "ACCOUNT_REVIEW_UPDATE": "Meta rejected the review of this WhatsApp Business Account. Open WhatsApp Manager to see why and request another review.",
         "ACCOUNT_ALERT": "Meta sent an alert about this WhatsApp account. Open WhatsApp Manager for the details.",
         "detail": "Meta's details: {detail}",
-        "until": "Until {date}"
+        "until": "Until {date}",
+        "PAYMENT_ISSUE": "Meta refused messages because of a payment problem on this WhatsApp Business Account. Fix the payment method in WhatsApp Manager; Meta bills you directly. Campaigns from it are paused."
       },
+      "payment": "Payment method",
+      "paymentStatus": {
+        "added": "Added",
+        "missing": "Missing"
+      },
+      "businessVerification": "Business",
+      "accountReview": "Account review",
+      "accountStatus": {
+        "verified": "Verified",
+        "approved": "Approved",
+        "pending": "In review",
+        "notVerified": "Not verified",
+        "rejected": "Not approved",
+        "unknown": "Unknown"
+      },
+      "paymentMissing": "Add a payment method in WhatsApp Manager before you can send.",
+      "openWhatsAppManager": "Open WhatsApp Manager",
       "releaseNumber": "Disconnect and release number",
       "releaseConfirmTitle": "Disconnect and release {name}?",
       "releaseConfirmBody": "This stops the number working on the WhatsApp API until it is registered again; Meta limits how often a number can be registered. Its conversations, campaigns and flows stay in this workspace, as with a plain disconnect.",
@@ -10745,6 +10781,70 @@
       "flowNumberInvalid": "Choose one of this workspace's numbers, or all numbers.",
       "flowNotFound": "Flow not found.",
       "disconnectedSuffix": "{name} (disconnected)"
+    },
+    "setup": {
+      "title": "Finish setting up {name}",
+      "description": "{done} of {total} done. Meta bills your business directly for WhatsApp messages, so a few steps happen in Meta’s own tools.",
+      "checkAgain": "Check again",
+      "checked": "Status updated from Meta",
+      "hide": "Hide",
+      "hidden": "Checklist hidden for this number",
+      "opensInNewTab": "(opens in a new tab)",
+      "status": {
+        "done": "done",
+        "todo": "to do",
+        "pending": "in review",
+        "rejected": "needs attention",
+        "unknown": "check in Meta"
+      },
+      "steps": {
+        "payment": {
+          "title": "Add a payment method",
+          "done": "Your WhatsApp account has a payment method.",
+          "todo": "Add a payment method in WhatsApp Manager before you can send.",
+          "pending": "Meta is checking your payment method.",
+          "rejected": "Meta could not use your payment method. Update it in WhatsApp Manager.",
+          "unknown": "In WhatsApp Manager, open Payment settings and add a card or other payment method. You pay Meta directly for messages.",
+          "link": "Open WhatsApp Manager",
+          "link2": "How to add a payment method"
+        },
+        "displayName": {
+          "title": "Display name approved",
+          "done": "Meta approved your display name.",
+          "todo": "Your display name is not approved yet. Check it in WhatsApp Manager.",
+          "pending": "Meta is reviewing your display name. This usually takes a day or two.",
+          "rejected": "Meta rejected your display name. Edit it in WhatsApp Manager and submit it again.",
+          "unknown": "Check your display name status in WhatsApp Manager, under Phone numbers.",
+          "link": "Phone numbers in WhatsApp Manager"
+        },
+        "businessVerification": {
+          "title": "Verify your business",
+          "done": "Meta verified your business.",
+          "todo": "Verify your business in Meta Business Settings to raise your messaging limits.",
+          "pending": "Meta is reviewing your business verification.",
+          "rejected": "Meta did not approve your business verification. Review it in Business Settings.",
+          "unknown": "Check Security center in Meta Business Settings. Verifying your business raises your messaging limits.",
+          "link": "Open Business Settings"
+        },
+        "template": {
+          "title": "Get a template approved",
+          "done": "You have at least one approved message template.",
+          "todo": "Create a message template and submit it. You need an approved template to start conversations.",
+          "pending": "Meta is reviewing your template.",
+          "rejected": "Meta rejected your template. Edit it and submit it again.",
+          "unknown": "Create a message template and submit it for review.",
+          "link": "Go to Templates"
+        },
+        "testMessage": {
+          "title": "Send a test message",
+          "done": "A message from this number reached WhatsApp.",
+          "todo": "Message this number from your own phone, then reply from the Inbox. Or start a chat with an approved template.",
+          "pending": "Waiting for your test message.",
+          "rejected": "Your test message failed. Open it in the Inbox to see why.",
+          "unknown": "Send a message from the Inbox to check everything works.",
+          "link": "Open the Inbox"
+        }
+      }
     }
   },
   "Commerce": {

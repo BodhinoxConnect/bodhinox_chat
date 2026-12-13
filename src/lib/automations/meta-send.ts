@@ -31,6 +31,7 @@ import {
 } from '@/lib/whatsapp/template-body'
 import { databaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing'
 
 const t = getT('LibErrors')
 
@@ -237,6 +238,9 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   const attempt = async (phone: string): Promise<string> => {
     await assertMaySend(input)
     if (input.kind === 'template') {
+      // A business-initiated template from a rule or flow can run for a whole audience: it shares the
+      // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
+      await paceBulkSend(input.accountId, config.phone_number_id)
       const r = await sendTemplateMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,

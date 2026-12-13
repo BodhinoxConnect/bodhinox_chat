@@ -2569,6 +2569,18 @@
         "revenue": "매출",
         "hint": "구매 전 7일 안에 이 캠페인을 받은 사람의 결제된 주문으로, 마지막으로 받은 캠페인이 이 캠페인인 경우입니다. 환불 금액은 제외됩니다.",
         "none": "아직 주문이 없습니다"
+      },
+      "pauseReason": {
+        "spam_limit": "Meta 스팸 한도(131048)로 일시중지됨: 이 번호의 최근 메시지 중 반응이 없는 메시지가 너무 많습니다. 품질이 회복된 뒤 재개하고 하루에 보내는 사람 수를 줄이세요.",
+        "payment_issue": "WhatsApp Business 계정의 결제 문제(131042)로 일시중지됨. Meta가 직접 청구합니다: WhatsApp Manager에서 결제 수단을 수정한 뒤 재개하세요.",
+        "template_unavailable": "Meta가 이 캠페인의 템플릿을 일시중지, 비활성화 또는 거부하여 일시중지됨. Meta가 다시 승인하면 재개하거나, 승인된 템플릿으로 캠페인을 복제하세요.",
+        "token_invalid": "Meta가 이 번호의 액세스 토큰을 거부해(만료 또는 취소) 일시 중지되었습니다. 설정 > WhatsApp에서 Facebook으로 번호를 다시 연결한 뒤 재개하세요."
+      },
+      "recipientReason": {
+        "131026": "전송되지 않음: 이 번호는 WhatsApp 메시지를 받을 수 없습니다(WhatsApp 미사용 또는 오래된 앱).",
+        "131042": "WhatsApp Business 계정의 결제 문제로 거부됨. 캠페인이 일시중지되었습니다.",
+        "131048": "이 번호에 대한 Meta 스팸 한도로 거부됨. 캠페인이 일시중지되었습니다.",
+        "131049": "전송되지 않음: 이 사람에 대한 Meta의 마케팅 메시지 한도에 도달했습니다. 이 캠페인에서는 다시 시도하지 않습니다."
       }
     },
     "new": {
@@ -2759,7 +2771,8 @@
         "testSent": "{phone}에 테스트를 보냈습니다",
         "testNotSent": "{phone}에 보내지 못함: {error}",
         "confirmSendFrom": "{number}에서 발송됩니다.",
-        "reachFailed": "집계할 수 없음"
+        "reachFailed": "집계할 수 없음",
+        "dailyLimitWarning": "이 캠페인은 {reach}명에게 도달하지만, 이 번호는 오늘 약 {room}명과 더 대화를 시작할 수 있습니다(하루 한도 {limit}명). 나머지는 Meta가 거부합니다: 대상을 나누거나 며칠에 걸쳐 보내세요."
       }
     },
     "sending": {
@@ -10654,6 +10667,11 @@
       "manual": {
         "title": "API 정보가 이미 있어요",
         "help": "전화번호 ID와 액세스 토큰을 직접 입력합니다."
+      },
+      "advanced": {
+        "summary": "고급: 액세스 토큰으로 연결",
+        "help": "Meta에서 WhatsApp 앱을 직접 관리하고 있는 경우에만 사용하세요. 전화번호 ID와 영구 액세스 토큰을 붙여 넣습니다.",
+        "action": "API 정보 입력"
       }
     },
     "settings": {
@@ -10707,8 +10725,26 @@
         "ACCOUNT_REVIEW_UPDATE": "Meta가 이 WhatsApp 비즈니스 계정의 검토를 거부했습니다. WhatsApp 관리자에서 이유를 확인하고 다시 검토를 요청하세요.",
         "ACCOUNT_ALERT": "Meta가 이 WhatsApp 계정에 대한 알림을 보냈습니다. 자세한 내용은 WhatsApp 관리자에서 확인하세요.",
         "detail": "Meta 세부 정보: {detail}",
-        "until": "{date}까지"
+        "until": "{date}까지",
+        "PAYMENT_ISSUE": "Meta가 이 WhatsApp Business 계정의 결제 문제로 메시지를 거부했습니다. WhatsApp Manager에서 결제 수단을 수정하세요. Meta가 직접 청구합니다. 이 계정의 캠페인은 일시중지되었습니다."
       },
+      "payment": "결제 수단",
+      "paymentStatus": {
+        "added": "추가됨",
+        "missing": "없음"
+      },
+      "businessVerification": "비즈니스",
+      "accountReview": "계정 검토",
+      "accountStatus": {
+        "verified": "인증됨",
+        "approved": "승인됨",
+        "pending": "검토 중",
+        "notVerified": "인증 안 됨",
+        "rejected": "승인 안 됨",
+        "unknown": "알 수 없음"
+      },
+      "paymentMissing": "메시지를 보내려면 먼저 WhatsApp 관리자에서 결제 수단을 추가하세요.",
+      "openWhatsAppManager": "WhatsApp 관리자 열기",
       "releaseNumber": "연결 해제 후 번호 해제",
       "releaseConfirmTitle": "{name}의 연결을 끊고 번호를 해제할까요?",
       "releaseConfirmBody": "다시 등록할 때까지 이 번호는 WhatsApp API에서 작동하지 않습니다. Meta는 번호를 등록할 수 있는 횟수를 제한합니다. 일반 연결 해제와 마찬가지로 대화, 캠페인, 플로는 이 워크스페이스에 남습니다.",
@@ -10745,6 +10781,70 @@
       "flowNumberInvalid": "이 워크스페이스의 번호 하나 또는 모든 번호를 선택하세요.",
       "flowNotFound": "플로우를 찾을 수 없습니다.",
       "disconnectedSuffix": "{name} (연결 해제됨)"
+    },
+    "setup": {
+      "title": "{name} 설정 마무리",
+      "description": "{total}개 중 {done}개 완료. WhatsApp 메시지 요금은 Meta가 비즈니스에 직접 청구하므로 일부 단계는 Meta 도구에서 진행합니다.",
+      "checkAgain": "다시 확인",
+      "checked": "Meta에서 상태를 업데이트했습니다",
+      "hide": "숨기기",
+      "hidden": "이 번호의 체크리스트를 숨겼습니다",
+      "opensInNewTab": "(새 탭에서 열림)",
+      "status": {
+        "done": "완료",
+        "todo": "할 일",
+        "pending": "검토 중",
+        "rejected": "확인 필요",
+        "unknown": "Meta에서 확인"
+      },
+      "steps": {
+        "payment": {
+          "title": "결제 수단 추가",
+          "done": "WhatsApp 계정에 결제 수단이 있습니다.",
+          "todo": "메시지를 보내려면 먼저 WhatsApp 관리자에서 결제 수단을 추가하세요.",
+          "pending": "Meta가 결제 수단을 확인하고 있습니다.",
+          "rejected": "Meta가 결제 수단을 사용할 수 없습니다. WhatsApp 관리자에서 업데이트하세요.",
+          "unknown": "WhatsApp 관리자에서 결제 설정을 열고 카드 등 결제 수단을 추가하세요. 메시지 요금은 Meta에 직접 지불합니다.",
+          "link": "WhatsApp 관리자 열기",
+          "link2": "결제 수단 추가 방법"
+        },
+        "displayName": {
+          "title": "표시 이름 승인",
+          "done": "Meta가 표시 이름을 승인했습니다.",
+          "todo": "표시 이름이 아직 승인되지 않았습니다. WhatsApp 관리자에서 확인하세요.",
+          "pending": "Meta가 표시 이름을 검토하고 있습니다. 보통 하루나 이틀 걸립니다.",
+          "rejected": "Meta가 표시 이름을 거절했습니다. WhatsApp 관리자에서 수정한 뒤 다시 제출하세요.",
+          "unknown": "WhatsApp 관리자의 전화번호 메뉴에서 표시 이름 상태를 확인하세요.",
+          "link": "WhatsApp 관리자의 전화번호"
+        },
+        "businessVerification": {
+          "title": "비즈니스 인증",
+          "done": "Meta가 비즈니스를 인증했습니다.",
+          "todo": "Meta 비즈니스 설정에서 비즈니스를 인증하면 메시지 한도가 늘어납니다.",
+          "pending": "Meta가 비즈니스 인증을 검토하고 있습니다.",
+          "rejected": "Meta가 비즈니스 인증을 승인하지 않았습니다. 비즈니스 설정에서 확인하세요.",
+          "unknown": "Meta 비즈니스 설정의 보안 센터를 확인하세요. 비즈니스를 인증하면 메시지 한도가 늘어납니다.",
+          "link": "비즈니스 설정 열기"
+        },
+        "template": {
+          "title": "템플릿 승인받기",
+          "done": "승인된 메시지 템플릿이 하나 이상 있습니다.",
+          "todo": "메시지 템플릿을 만들어 제출하세요. 대화를 시작하려면 승인된 템플릿이 필요합니다.",
+          "pending": "Meta가 템플릿을 검토하고 있습니다.",
+          "rejected": "Meta가 템플릿을 거절했습니다. 수정한 뒤 다시 제출하세요.",
+          "unknown": "메시지 템플릿을 만들어 검토를 요청하세요.",
+          "link": "템플릿으로 이동"
+        },
+        "testMessage": {
+          "title": "테스트 메시지 보내기",
+          "done": "이 번호에서 보낸 메시지가 WhatsApp에 전달되었습니다.",
+          "todo": "내 휴대폰으로 이 번호에 메시지를 보낸 뒤 받은편지함에서 답장하세요. 또는 승인된 템플릿으로 대화를 시작하세요.",
+          "pending": "테스트 메시지를 기다리는 중입니다.",
+          "rejected": "테스트 메시지가 실패했습니다. 받은편지함에서 열어 이유를 확인하세요.",
+          "unknown": "받은편지함에서 메시지를 보내 모든 것이 작동하는지 확인하세요.",
+          "link": "받은편지함 열기"
+        }
+      }
     }
   },
   "Commerce": {

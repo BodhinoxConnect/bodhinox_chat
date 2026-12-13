@@ -10,13 +10,16 @@ import { getT } from '@/lib/i18n/translate';
 import type { AccountIssue } from './account-issue';
 import { decrypt } from './encryption';
 import { deregisterPhoneNumber, MetaApiError, unsubscribeWabaFromApp } from './meta-api';
-import { listNumbers, type WhatsAppNumber } from './numbers';
+import { listNumbers, type SetupProgress, type WhatsAppNumber } from './numbers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DISPLAY_NAME_MAX = 200;
 
 /** A number as the browser receives it: WhatsAppNumber with ISO dates. */
-export type WhatsAppNumberDto = Omit<WhatsAppNumber, 'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue' | 'needs_reconnect'> & {
+export type WhatsAppNumberDto = Omit<
+  WhatsAppNumber,
+  'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue' | 'setup_checklist_dismissed_at' | 'needs_reconnect'
+> & {
   /** Meta refused the number's token: show "Reconnect needed" and the Facebook reconnect button. */
   needs_reconnect: boolean;
   /** Disconnected by an admin: listed for history, cannot send until reconnected. */
@@ -28,6 +31,8 @@ export type WhatsAppNumberDto = Omit<WhatsAppNumber, 'health_checked_at' | 'conn
   created_at: string | null;
   /** GET /api/whatsapp/numbers only: the caller may work on this number (per-channel team access). */
   accessible?: boolean;
+  /** GET /api/whatsapp/numbers only, for a number whose finish-setup checklist is showing. */
+  setup?: SetupProgress | null;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
@@ -50,7 +55,22 @@ export function toNumberDto(n: WhatsAppNumber): WhatsAppNumberDto {
     removed: n.removed ?? false,
     account_issue: n.account_issue ?? null,
     needs_reconnect: n.needs_reconnect ?? false,
+    payment_method_status: n.payment_method_status ?? null,
+    business_verification_status: n.business_verification_status ?? null,
+    account_review_status: n.account_review_status ?? null,
+    onboarded_via: n.onboarded_via ?? null,
   };
+}
+
+/** Hides a number's finish-setup checklist. False when the number is not this workspace's. */
+export async function dismissSetupChecklist(tx: TenantTransaction, accountId: string, configId: string, now = new Date()): Promise<boolean> {
+  if (!UUID.test(configId)) return false;
+  const { count } = await tx.whatsapp_config.updateMany({
+    where: { account_id: accountId, id: configId, setup_checklist_dismissed_at: null },
+    data: { setup_checklist_dismissed_at: now },
+  });
+  if (count > 0) return true;
+  return (await tx.whatsapp_config.count({ where: { account_id: accountId, id: configId } })) > 0;
 }
 
 /** Sets or clears (null / blank) a number's label. False when the number is not this workspace's. */

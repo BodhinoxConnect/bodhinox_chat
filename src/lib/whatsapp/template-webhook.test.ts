@@ -8,6 +8,13 @@ import {
 const webhook = vi.hoisted(() => ({ dispatch: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: webhook.dispatch }));
 const history = vi.hoisted(() => ({ record: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1) }));
+const halts = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (scope: unknown, fn: (tx: unknown) => unknown) => fn({ scope }) }));
+vi.mock('./send-refusals', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./send-refusals')>()),
+  haltCampaigns: async (...args: unknown[]) => { halts.calls.push(args); return []; },
+}));
 vi.mock('./template-events', async (importOriginal) => ({
   normalizeRejectionReason: (await importOriginal<typeof import('./template-events')>()).normalizeRejectionReason,
   recordTemplateEvents: history.record,
@@ -765,5 +772,30 @@ describe('handleTemplateWebhookChange — WABA scope (multi-number)', () => {
       stub,
     );
     expect(calls[2].insert).toMatchObject({ account_id: 'acc-1', user_id: 'admin-2', waba_id: '1001' });
+  });
+});
+
+describe('handleTemplateWebhookChange — campaigns on an unavailable template (batch 5)', () => {
+  beforeEach(() => {
+    halts.calls = [];
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+  });
+
+  for (const event of ['PAUSED', 'DISABLED', 'REJECTED']) {
+    it(`pauses the campaigns still sending a template Meta marked ${event}, in its own workspace`, async () => {
+      const row = { id: 'row-1', account_id: 'acc-1', name: 'flash', language: 'en_US', status: event };
+      const { stub } = makeDbStub({ data: [row], error: null });
+      await handleTemplateWebhookChange({ field: 'message_template_status_update', value: { event, message_template_id: 12345 } }, stub);
+      expect(halts.calls).toEqual([[{ scope: { accountId: 'acc-1', role: 'owner' } }, 'acc-1',
+        { reason: 'template_unavailable', templateName: 'flash', templateLanguage: 'en_US' }]]);
+    });
+  }
+
+  it('leaves campaigns alone for an approved template', async () => {
+    const row = { id: 'row-1', account_id: 'acc-1', name: 'flash', language: 'en_US', status: 'APPROVED' };
+    const { stub } = makeDbStub({ data: [row], error: null });
+    await handleTemplateWebhookChange({ field: 'message_template_status_update', value: { event: 'APPROVED', message_template_id: 12345 } }, stub);
+    expect(halts.calls).toEqual([]);
   });
 });

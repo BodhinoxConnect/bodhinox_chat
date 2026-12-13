@@ -82,8 +82,13 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
   return call(`/api/broadcasts/${encodeURIComponent(id)}/cancel-remaining`, { method: 'POST', body: '{}' }, 'Could not cancel the campaign');
 }
 
-/** Who a WhatsApp campaign reaches now, by the rules creation applies; and the workspace time zone. */
-export function campaignReach(audience: AudienceConfig): Promise<{ count: number; timeZone: string }> {
+/**
+ * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
+ * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours.
+ */
+export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
+  count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
+}> {
   const { csvText: _text, csvFileName: _file, ...rest } = audience;
   void _text; void _file;
   const body = {
@@ -93,7 +98,9 @@ export function campaignReach(audience: AudienceConfig): Promise<{ count: number
     allowDuplicates: audience.type === 'csv' && audience.allowDuplicates ? true : undefined,
     consentConfirmed: undefined,
   };
-  return call('/api/broadcasts/reach', { method: 'POST', body: JSON.stringify({ audience: body }) }, 'Could not count the audience');
+  return call('/api/broadcasts/reach', {
+    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}) }),
+  }, 'Could not count the audience');
 }
 
 /** A draft as the wizard saves and reopens it (lib/broadcasts/drafts). */

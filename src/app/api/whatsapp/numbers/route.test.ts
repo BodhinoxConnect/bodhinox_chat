@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   setDefaultNumber: vi.fn(async () => {}),
   disconnectAndReport: vi.fn(),
   renameNumber: vi.fn(async () => true),
+  dismissSetupChecklist: vi.fn(async () => true),
+  loadSetupProgress: vi.fn(),
+  sessionEmail: "admin@example.com",
   tenants: [] as unknown[],
   /** Per-channel team access: the numbers the caller may work on (null = every number). */
   allowed: null as string[] | null,
@@ -31,12 +34,16 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 vi.mock("@/lib/whatsapp/numbers", async () => {
   const actual = await vi.importActual<typeof import("@/lib/whatsapp/numbers")>("@/lib/whatsapp/numbers");
-  return { NoNumberError: actual.NoNumberError, listNumbers: h.listNumbers, setDefaultNumber: h.setDefaultNumber };
+  return {
+    NoNumberError: actual.NoNumberError, needsSetupChecklist: actual.needsSetupChecklist,
+    listNumbers: h.listNumbers, setDefaultNumber: h.setDefaultNumber, loadSetupProgress: h.loadSetupProgress,
+  };
 });
 vi.mock("@/lib/whatsapp/number-admin", async () => {
   const actual = await vi.importActual<typeof import("@/lib/whatsapp/number-admin")>("@/lib/whatsapp/number-admin");
-  return { ...actual, disconnectAndReport: h.disconnectAndReport, renameNumber: h.renameNumber };
+  return { ...actual, disconnectAndReport: h.disconnectAndReport, renameNumber: h.renameNumber, dismissSetupChecklist: h.dismissSetupChecklist };
 });
+vi.mock("@/lib/auth/session", () => ({ requireSession: async () => ({ user: { email: h.sessionEmail } }) }));
 
 import { GET } from "./route";
 import { DELETE, PATCH } from "./[id]/route";
@@ -65,6 +72,51 @@ beforeEach(() => {
   h.requireRole.mockResolvedValue(ctx);
   h.listNumbers.mockResolvedValue([row({ is_default: true })]);
   h.renameNumber.mockResolvedValue(true);
+  h.dismissSetupChecklist.mockResolvedValue(true);
+  h.loadSetupProgress.mockImplementation(async (_tx: unknown, _account: string, numbers: { id: string }[]) =>
+    new Map(numbers.map((n) => [n.id, { approved_template: false, test_message_sent: true }])));
+  h.sessionEmail = "admin@example.com";
+  vi.unstubAllEnvs();
+});
+
+it("adds finish-setup progress only to Embedded Signup numbers whose checklist is showing", async () => {
+  const ES = "55555555-5555-4555-8555-555555555555";
+  const HIDDEN = "66666666-6666-4666-8666-666666666666";
+  h.listNumbers.mockResolvedValue([
+    row({ is_default: true }),
+    row({ id: ES, onboarded_via: "embedded_signup", payment_method_status: "missing", business_verification_status: "NOT_VERIFIED", account_review_status: "PENDING" }),
+    row({ id: HIDDEN, onboarded_via: "embedded_signup", setup_checklist_dismissed_at: new Date() }),
+  ]);
+  const body = await (await list()).json();
+  expect(h.loadSetupProgress).toHaveBeenCalledWith({ tx: true }, ACCOUNT, [expect.objectContaining({ id: ES })]);
+  expect(body.numbers.map((n: { id: string; setup: unknown }) => [n.id, n.setup])).toEqual([
+    [ID, null], [ES, { approved_template: false, test_message_sent: true }], [HIDDEN, null],
+  ]);
+  expect(body.numbers[1]).toMatchObject({ payment_method_status: "missing", business_verification_status: "NOT_VERIFIED", account_review_status: "PENDING", onboarded_via: "embedded_signup" });
+  expect(JSON.stringify(body)).not.toContain("setup_checklist_dismissed_at");
+});
+
+it("lets owners and platform admins connect with a token, not other admins or agents", async () => {
+  expect((await (await list()).json()).manualConnect).toBe(false); // agent
+  h.getCurrentAccount.mockResolvedValue({ ...ctx, role: "owner" });
+  expect((await (await list()).json()).manualConnect).toBe(true);
+  h.getCurrentAccount.mockResolvedValue({ ...ctx, role: "admin" });
+  vi.stubEnv("PLATFORM_ADMIN_EMAILS", "ops@bodhinox.example");
+  expect((await (await list()).json()).manualConnect).toBe(false);
+  h.sessionEmail = "OPS@bodhinox.example";
+  expect((await (await list()).json()).manualConnect).toBe(true);
+});
+
+it("hides a number's finish-setup checklist for admins only", async () => {
+  h.listNumbers.mockResolvedValue([row({ is_default: true })]);
+  expect((await patch({ dismiss_setup_checklist: true })).status).toBe(200);
+  expect(h.dismissSetupChecklist).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID);
+  expect((await patch({ dismiss_setup_checklist: false })).status).toBe(400);
+  h.dismissSetupChecklist.mockResolvedValueOnce(false);
+  expect((await patch({ dismiss_setup_checklist: true })).status).toBe(404);
+  h.requireRole.mockRejectedValueOnce(new ForbiddenError("Insufficient workspace role"));
+  expect((await patch({ dismiss_setup_checklist: true })).status).toBe(403);
+  expect(h.dismissSetupChecklist).toHaveBeenCalledTimes(2);
 });
 
 it("lists the workspace's numbers to any member, scoped to their tenant, with no token fields", async () => {
