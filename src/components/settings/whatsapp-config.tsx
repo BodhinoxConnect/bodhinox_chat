@@ -959,7 +959,7 @@ export function WhatsAppConfig() {
             <SettingsRow
               label={<>{t('twoStepPin')}<span className="text-muted-foreground ml-1 font-normal">{t('optional')}</span></>}
               htmlFor="wa-two-step-pin"
-              hint={<span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />}
+              hint={t('pinHint')}
             >
               <Input
                 id="wa-two-step-pin"
