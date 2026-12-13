@@ -33,7 +33,8 @@ async function addNumber(accountId: string, userId: string, phoneNumberId: strin
   return (await owner.query(
     `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,verify_token,status,created_at)
      VALUES($1,$2,$3,$4,$5,$6,'connected',$7) RETURNING id`,
-    [accountId, userId, phoneNumberId, `9${seed}`, encrypt('test-only-token'), encrypt('test-only-verify'), createdAt],
+    // One WABA per workspace: a WABA cannot be connected in two workspaces at once.
+    [accountId, userId, phoneNumberId, `9${seed}${[accountA, accountB, accountC].indexOf(accountId)}`, encrypt('test-only-token'), encrypt('test-only-verify'), createdAt],
   )).rows[0].id;
 }
 

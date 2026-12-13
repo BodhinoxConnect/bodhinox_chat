@@ -226,13 +226,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(a.map(outcome)).toEqual(['connect:registerFailed', 'connect:connected', 'connect:connected', 'retry:notFound']);
     expect(a[0]).toMatchObject({ user_id: adminA, resource_id: wabaA, metadata: { step: 'register', meta_code: 1 } });
     const b = await audits(accountB);
-    // B's refused attempt on A's number is recorded in B only.
+    // B's refused attempts on A's number and on A's WABA are recorded in B only.
     expect(b.map(outcome)).toEqual([
-      'connect:numberLinkedElsewhere', 'connect:connected', 'connect:connected',
+      'connect:numberLinkedElsewhere', 'connect:wabaLinkedElsewhere', 'connect:connected', 'connect:connected',
       'connect:pinMismatch', 'retry:pinLocked', 'retry:connected', 'retry:connected',
     ]);
     expect(b[0]).toMatchObject({ user_id: ownerB, metadata: { step: null } });
-    expect(b[3]).toMatchObject({ metadata: { step: 'register', meta_code: 133005 } });
+    expect(b[1]).toMatchObject({ user_id: ownerB, resource_id: wabaA, metadata: { step: null } });
+    expect(b[4]).toMatchObject({ metadata: { step: 'register', meta_code: 133005 } });
     expect(JSON.stringify([...a, ...b])).not.toMatch(/test-only-token|test-only-secret|135790|111111|004321|"c[1-7]"/);
   });
 });

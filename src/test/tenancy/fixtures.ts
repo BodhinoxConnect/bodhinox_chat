@@ -157,7 +157,7 @@ async function createWorkspace(label: string, tag: string): Promise<TenantFixtur
     }
     const a = accountId, u = owner;
     ids.whatsapp_config = await insert(client, "INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,is_default) VALUES($1,$2,$3,$4,$5,'connected',true)",
-      [a, u, `p15-${randomUUID()}`, `p15-waba-${tag}`, encrypt(`p15-dummy-token-${tag}`)]);
+      [a, u, `p15-${randomUUID()}`, `p15-waba-${tag}-${randomUUID()}`, encrypt(`p15-dummy-token-${tag}`)]);
     ids.contacts = await insert(client, "INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4)",
       [a, u, phone, `${label} contact ${tag}`]);
     ids.conversations = await insert(client, "INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,last_message_text,last_message_at) VALUES($1,$2,$3,$4,'hello',NOW())",
