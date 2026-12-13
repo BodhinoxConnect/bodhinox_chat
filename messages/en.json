@@ -18216,7 +18216,8 @@
       "ai": "AI keys",
       "aiUsage": "AI usage and cost",
       "aiPrices": "AI prices",
-      "tickets": "Customer tickets"
+      "tickets": "Customer tickets",
+      "whatsapp": "WhatsApp accounts"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -19368,6 +19369,83 @@
         "mfaOff": "Not set up",
         "inactive": "inactive",
         "away": "away"
+      }
+    },
+    "whatsapp": {
+      "title": "WhatsApp accounts",
+      "intro": "Every WhatsApp number across workspaces, recent Embedded Signup attempts and this week's onboarding against Meta's limit. Ids and statuses only, never tokens or messages.",
+      "loadFailed": "Could not load WhatsApp accounts.",
+      "onboarding": {
+        "title": "New WhatsApp accounts this week",
+        "hint": "Business accounts (WABAs) first connected through Embedded Signup in the last 7 days. Meta limits how many a Tech Provider can onboard in any rolling 7 days.",
+        "count": "{count} of {limit}",
+        "levels": {
+          "ok": "Within the limit",
+          "warning": "Close to the limit",
+          "limit": "Limit reached"
+        },
+        "nearLimit": "Over 80% of the weekly limit is used. New sign-ups may soon be refused by Meta until older ones leave the 7-day window.",
+        "atLimit": "The weekly limit is reached. Meta may refuse new Embedded Signups until older ones leave the 7-day window."
+      },
+      "numbers": {
+        "title": "Numbers",
+        "statusFilter": "Connection",
+        "filters": {
+          "all": "All",
+          "connected": "Connected",
+          "disconnected": "Disconnected"
+        },
+        "problemOnly": "Only numbers with a problem",
+        "empty": "No WhatsApp numbers match.",
+        "noProblems": "No number has a problem.",
+        "truncated": "Showing the first {count} numbers. Narrow the filters to see the rest.",
+        "needsLook": "Needs a look",
+        "lowQuality": "Low quality",
+        "via": {
+          "embedded_signup": "Embedded Signup",
+          "token": "Access token"
+        },
+        "columns": {
+          "workspace": "Workspace",
+          "number": "Number",
+          "status": "Status",
+          "via": "Connected with",
+          "quality": "Quality",
+          "tier": "Messaging tier",
+          "nameStatus": "Name status",
+          "problem": "Problem",
+          "wabaId": "WABA id",
+          "connectedAt": "Connected",
+          "payment": "Payment method",
+          "verification": "Business verification",
+          "review": "Account review"
+        },
+        "payment": {
+          "added": "Added",
+          "missing": "Missing"
+        }
+      },
+      "signups": {
+        "title": "Embedded Signup log",
+        "hint": "The 100 most recent attempts. Meta's code and trace id help when asking Meta support about a failure.",
+        "failuresOnly": "Failures only",
+        "empty": "No Embedded Signup attempts yet.",
+        "noFailures": "No failed attempts.",
+        "newNumber": "New number",
+        "retry": "Retry",
+        "outcomes": {
+          "connected": "Connected",
+          "failed": "Failed"
+        },
+        "columns": {
+          "at": "Time",
+          "workspace": "Workspace",
+          "outcome": "Outcome",
+          "failure": "Failure",
+          "step": "Step",
+          "metaCode": "Meta code",
+          "trace": "Trace id"
+        }
       }
     }
   },
