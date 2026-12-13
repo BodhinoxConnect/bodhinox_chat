@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // A WABA resolves to the one workspace holding one of its numbers connected:
 // a number an admin disconnected (status 'disconnected', access_token '') no
-// longer counts, as in crm_resolve_whatsapp_account.
+// longer counts, as in crm_resolve_whatsapp_account. The
+// whatsapp_config_waba_single_workspace trigger (20270128110000) keeps a WABA
+// in one workspace, also under concurrent connects, without rechecking a split
+// that already exists.
 config({ path: ".env.test", quiet: true });
 const connectionString = process.env.TEST_DATABASE_URL;
 const accountX = randomUUID(), accountY = randomUUID(), accountZ = randomUUID();
@@ -62,18 +65,55 @@ describe.skipIf(!connectionString)("crm_resolve_waba_account with disconnected n
     await expect(tenant(accountY, db => db.query("SELECT crm_resolve_waba_account($1)", [waba]))).rejects.toMatchObject({ code: "42501" });
   });
 
-  it("keeps failing closed when two workspaces hold numbers of one WABA connected", async () => {
+  it("refuses a second workspace a WABA another holds connected, but lets one workspace hold several of its numbers", async () => {
     const waba = randomUUID();
     await connect(accountX, randomUUID(), waba);
-    await connect(accountZ, randomUUID(), waba);
-    expect(await resolveWaba(waba)).toBeNull();
+    await connect(accountX, randomUUID(), waba);
+    await expect(connect(accountZ, randomUUID(), waba)).rejects.toMatchObject({ message: "waba_held_elsewhere" });
+    // Moving a row to the WABA, or reconnecting a removed row of it, is refused the same way.
+    const rowZ = await connect(accountZ, randomUUID(), randomUUID());
+    await expect(tenant(accountZ, db => db.query("UPDATE whatsapp_config SET waba_id=$1 WHERE id=$2", [waba, rowZ]))).rejects.toMatchObject({ message: "waba_held_elsewhere" });
+    expect(await resolveWaba(waba)).toBe(accountX);
   });
 
   it("still counts a disconnected row that kept its token (failed registration)", async () => {
     const waba = randomUUID();
     await tenant(accountY, db => db.query("INSERT INTO whatsapp_config(user_id,phone_number_id,waba_id,access_token,status) VALUES($1,$2,$3,'test-only-encrypted-token','disconnected')", [userY, randomUUID(), waba]));
     expect(await resolveWaba(waba)).toBe(accountY);
-    await connect(accountZ, randomUUID(), waba);
+    await expect(connect(accountZ, randomUUID(), waba)).rejects.toMatchObject({ message: "waba_held_elsewhere" });
+    expect(await resolveWaba(waba)).toBe(accountY);
+  });
+
+  it("lets only one of two concurrent connects from different workspaces win", async () => {
+    for (let round = 0; round < 5; round++) {
+      const waba = randomUUID();
+      const results = await Promise.allSettled([connect(accountX, randomUUID(), waba), connect(accountZ, randomUUID(), waba)]);
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter(r => r.status === "rejected").map(r => (r as PromiseRejectedResult).reason.message)).toEqual(["waba_held_elsewhere"]);
+      expect(await resolveWaba(waba)).not.toBeNull();
+    }
+  });
+
+  it("keeps an existing split working (never rechecked) and failing closed until one side leaves", async () => {
+    // A split from before the rule: written with triggers off, as old data would be.
+    const waba = randomUUID();
+    const owner = await pool.connect();
+    let rowX: string;
+    try {
+      await owner.query("BEGIN");
+      await owner.query("SET LOCAL session_replication_role = replica");
+      const insert = "INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,is_default) VALUES($1,$2,$3,$4,'test-only-encrypted-token','connected',false) RETURNING id";
+      rowX = (await owner.query(insert, [accountX, userX, randomUUID(), waba])).rows[0].id;
+      await owner.query(insert, [accountZ, userZ, randomUUID(), waba]);
+      await owner.query("COMMIT");
+    } catch (error) { await owner.query("ROLLBACK"); throw error; }
+    finally { owner.release(); }
     expect(await resolveWaba(waba)).toBeNull();
+    // A token refresh or health write on a split row is not a new claim.
+    await tenant(accountX, db => db.query("UPDATE whatsapp_config SET access_token='test-only-refreshed-token', quality_rating='GREEN' WHERE id=$1", [rowX]));
+    await disconnect(accountX, rowX);
+    expect(await resolveWaba(waba)).toBe(accountZ);
+    // Reconnecting the removed side now conflicts with the remaining one.
+    await expect(tenant(accountX, db => db.query("UPDATE whatsapp_config SET access_token='test-only-encrypted-token', status='connected' WHERE id=$1", [rowX]))).rejects.toMatchObject({ message: "waba_held_elsewhere" });
   });
 });

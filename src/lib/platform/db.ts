@@ -18,6 +18,7 @@ import {
   type PlatformDeletionPreview,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
+  type PlatformUnroutableWebhookRow,
   type PlatformOverview,
   type SubscriptionState,
   type SubscriptionStatusValue,
@@ -229,6 +230,15 @@ export async function platformJobBacklog(): Promise<PlatformJobBacklogRow[]> {
   return rows.map((r) => ({
     source: r.source as PlatformJobBacklogRow['source'], type: String(r.type), status: String(r.status),
     workspaces: r.workspaces == null ? null : num(r.workspaces), items: num(r.items), oldest: isoOrNull(r.oldest),
+  }));
+}
+
+/** WhatsApp webhook entries no workspace or number took, most recently seen first (at most 100). */
+export async function platformUnroutableWebhooks(): Promise<PlatformUnroutableWebhookRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_unroutable_webhooks()`);
+  return rows.map((r) => ({
+    field: String(r.field), entryId: String(r.entry_id), phoneNumberId: String(r.phone_number_id), event: String(r.event),
+    reason: r.reason as PlatformUnroutableWebhookRow['reason'], hits: num(r.hits), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
   }));
 }
 

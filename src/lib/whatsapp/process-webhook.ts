@@ -16,10 +16,11 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/lib/whatsapp/account-update'
+import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
-import { resolveWhatsAppAccount, resolveWabaAccount } from '@/lib/repositories/routing';
+import { recordUnroutableWebhook, resolveWhatsAppAccount, resolveWabaAccount } from '@/lib/repositories/routing';
 import { createServerStorageFacade } from '@/lib/storage/server';
 import { applyProviderStatus, ingestInboundMessage, type ProviderStatus } from '@/lib/whatsapp/ingest';
 import { enqueueJob } from '@/lib/jobs/queue';
@@ -137,28 +138,57 @@ interface WhatsAppWebhookEntry {
   }>
 }
 
+/**
+ * Routes every change of a signed delivery: account_update by the WABA it
+ * names, template and other WABA-level fields (waba-webhooks.ts) by entry.id,
+ * everything else by metadata.phone_number_id. A change no workspace (or no
+ * number) takes, or one we do not understand, is counted in the platform's
+ * unroutable record (ids and enum names only) instead of vanishing.
+ */
 export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, assertLease: () => void = () => {}) {
   if (!body.entry) return;
   for (const entry of body.entry) {
-    for (const change of entry.changes) {
+    const entryId = String(entry.id ?? '');
+    for (const change of entry.changes ?? []) {
       assertLease();
-      if (change.field === ACCOUNT_UPDATE_FIELD) {
-        // Partner removed, app uninstalled, account banned or restricted: routed by its WABA.
-        const update = parseAccountUpdate(entry.id, entry.time, change.value as unknown);
-        const owner = update ? await resolveWabaAccount(update.wabaId) : null;
-        if (update && owner) await withJobScope({ accountId: owner, role: 'owner' }, () => applyAccountUpdate(owner, update));
+      const field = String(change.field ?? '');
+      const raw = (change.value ?? {}) as unknown as Record<string, unknown>;
+      if (field === ACCOUNT_UPDATE_FIELD) {
+        // Partner added or removed, app uninstalled, account banned or restricted: routed by its WABA.
+        const update = parseAccountUpdate(entry.id, entry.time, raw);
+        if (!update) {
+          await recordUnroutableWebhook({ field, entryId, event: metaEnum(raw.event), reason: 'unhandled' });
+          continue;
+        }
+        const owner = await resolveWabaAccount(update.wabaId);
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId: update.wabaId, event: update.event, reason: 'no_workspace' });
+          continue;
+        }
+        await withJobScope({ accountId: owner, role: 'owner' }, () => applyAccountUpdate(owner, update));
         continue;
       }
-      const templateEvent = isTemplateWebhookField(change.field);
-      // A malformed provider id is unroutable (skipped), not a retryable error that burns every attempt.
-      const phoneNumberId = change.value.metadata?.phone_number_id;
-      const accountId = templateEvent
-        ? (PROVIDER_ID.test(String(entry.id ?? '')) ? await resolveWabaAccount(entry.id) : null)
+      const templateEvent = isTemplateWebhookField(field);
+      const wabaEvent = isWabaWebhookField(field);
+      // A malformed provider id is unroutable (recorded), not a retryable error that burns every attempt.
+      const phoneNumberId = change.value?.metadata?.phone_number_id;
+      const accountId = templateEvent || wabaEvent
+        ? (PROVIDER_ID.test(entryId) ? await resolveWabaAccount(entryId) : null)
         : typeof phoneNumberId === 'string' && PROVIDER_ID.test(phoneNumberId) ? await resolveWhatsAppAccount(phoneNumberId) : null;
-      if (!accountId) continue;
+      if (!accountId) {
+        await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof phoneNumberId === 'string' ? phoneNumberId : null,
+          event: metaEnum(raw.event), reason: 'no_workspace' });
+        continue;
+      }
+      if (wabaEvent) {
+        const outcome = await withJobScope({ accountId, role: 'owner' },
+          () => handleWabaWebhookChange(accountId, { field, value: raw, wabaId: entryId, entryTime: entry.time }));
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, event: outcome.event, reason: outcome.reason });
+        continue;
+      }
       await withJobScope({ accountId, role: 'owner' }, async () => {
         if (templateEvent) {
-          await handleTemplateWebhookChange({ field: change.field, value: change.value as unknown, wabaId: entry.id }, databaseAdmin());
+          await handleTemplateWebhookChange({ field, value: raw, wabaId: entry.id, entryTime: entry.time }, databaseAdmin());
           return;
         }
         const value = change.value;

@@ -8,6 +8,8 @@ type Row = {
 const h = vi.hoisted(() => ({
   rows: [] as Row[],
   owner: null as string | null,
+  wabaElsewhere: false,
+  createFails: null as Error | null,
   exchange: vi.fn(),
   verify: vi.fn(),
   list: vi.fn(),
@@ -44,6 +46,7 @@ const tx = {
       return { count: hit.length };
     },
     create: async ({ data }: { data: Partial<Row> }) => {
+      if (h.createFails) throw h.createFails;
       const row: Row = {
         id: `cfg-${h.rows.length + 1}`, is_default: !h.rows.some((r) => r.account_id === data.account_id),
         registered_at: null, subscribed_apps_at: null, connected_at: null, last_registration_error: null,
@@ -62,7 +65,11 @@ vi.mock('@/lib/billing/entitlements', async (orig) => {
 });
 vi.mock('@/lib/billing/limits', () => ({ requireWhatsAppNumberRoom: h.numberRoom }));
 vi.mock('@/lib/channels/workspace', () => ({ ensureChannelEnabled: h.ensureChannel }));
-vi.mock('@/lib/repositories/routing', () => ({ resolveWhatsAppAccount: async () => h.owner }));
+vi.mock('@/lib/repositories/routing', async (orig) => ({
+  isWabaHeldElsewhereError: (await orig<typeof import('@/lib/repositories/routing')>()).isWabaHeldElsewhereError,
+  resolveWhatsAppAccount: async () => h.owner,
+  wabaHeldElsewhere: async () => h.wabaElsewhere,
+}));
 vi.mock('@/lib/whatsapp/encryption', () => ({
   encrypt: (v: string) => `enc(${v})`,
   decrypt: (v: string) => v.replace(/^enc\((.*)\)$/, '$1'),
@@ -164,6 +171,8 @@ describe('connectEmbeddedSignup', () => {
     vi.clearAllMocks();
     h.rows = [];
     h.owner = null;
+    h.wabaElsewhere = false;
+    h.createFails = null;
     h.failUpdateWith = null;
     process.env.NEXT_PUBLIC_META_APP_ID = '1234';
     process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID = '5678';
@@ -288,6 +297,21 @@ describe('connectEmbeddedSignup', () => {
     expect(h.rows).toHaveLength(0);
     expect(h.subscribe).not.toHaveBeenCalled();
     expect(h.register).not.toHaveBeenCalled();
+  });
+
+  it('refuses a WABA another workspace holds, before any Meta change, and maps a racing save to the same answer', async () => {
+    h.wabaElsewhere = true;
+    expect(await connectEmbeddedSignup(tenant, input)).toMatchObject({ ok: false, status: 409, code: 'wabaLinkedElsewhere', step: null });
+    expect(h.rows).toHaveLength(0);
+    expect(h.subscribe).not.toHaveBeenCalled();
+    expect(h.register).not.toHaveBeenCalled();
+
+    // The early check passed but another workspace connected the WABA first: the trigger refuses the checkpoint.
+    h.wabaElsewhere = false;
+    h.createFails = new Error('Invalid `prisma.whatsapp_config.create()` invocation: ERROR: waba_held_elsewhere');
+    expect(await connectEmbeddedSignup(tenant, input)).toMatchObject({ ok: false, status: 409, code: 'wabaLinkedElsewhere' });
+    expect(h.rows).toHaveLength(0);
+    expect(h.subscribe).not.toHaveBeenCalled();
   });
 
   it('records the checkpoint before a subscribe failure', async () => {

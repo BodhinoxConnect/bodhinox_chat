@@ -9574,6 +9574,7 @@
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
       "validateFailed": "Error al validar la configuración",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Bodhinox Connect.",
+      "wabaLinkedElsewhere": "Esta cuenta de WhatsApp Business ya tiene un número conectado en otro espacio de trabajo. Una cuenta de WhatsApp Business solo puede conectarse a un espacio de trabajo; desconéctala allí primero o usa un número de otra cuenta.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
@@ -9714,6 +9715,7 @@
       "numberNotAccessible": "Meta no dio acceso al número de teléfono que elegiste. Vuelve a iniciar Conectar con Facebook y asegúrate de concederle acceso.",
       "wabaMismatch": "El número que elegiste no pertenece a la cuenta de WhatsApp Business que elegiste. Empieza de nuevo y elígelos juntos.",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está conectado a otro espacio de trabajo.",
+      "wabaLinkedElsewhere": "Esta cuenta de WhatsApp Business ya tiene un número conectado en otro espacio de trabajo. Desconéctalo allí primero o usa un número de otra cuenta de WhatsApp Business.",
       "subscribeFailed": "Meta no suscribió esta app a tu cuenta de WhatsApp Business, así que no llegarían mensajes. Inténtalo de nuevo en unos minutos.",
       "registerFailed": "Meta no registró el número para mensajería. El número está guardado; vuelve a usar Conectar con Facebook para terminar.",
       "saveFailed": "No se pudo guardar el número. Vuelve a usar Conectar con Facebook; si se muestra un PIN de verificación en dos pasos, guárdalo.",
@@ -10702,6 +10704,8 @@
         "ACCOUNT_RESTRICTION": "Meta restringió lo que puede hacer esta cuenta de WhatsApp Business. Los envíos que Meta no permita fallarán hasta que termine la restricción.",
         "ACCOUNT_VIOLATION": "Meta informó una infracción de políticas en esta cuenta de WhatsApp Business. Revísala en WhatsApp Manager.",
         "ACCOUNT_OFFBOARDED": "Meta indica que esta cuenta de WhatsApp se dio de baja tras un cambio de dispositivo o un nuevo registro. Los envíos pueden fallar hasta que se reconecte.",
+        "ACCOUNT_REVIEW_UPDATE": "Meta rechazó la revisión de esta cuenta de WhatsApp Business. Abre WhatsApp Manager para ver el motivo y solicitar otra revisión.",
+        "ACCOUNT_ALERT": "Meta envió una alerta sobre esta cuenta de WhatsApp. Abre WhatsApp Manager para ver los detalles.",
         "detail": "Detalles de Meta: {detail}",
         "until": "Hasta el {date}"
       }
@@ -18459,6 +18463,25 @@
         "dismissedBy": "Descartado por {email}",
         "showDismissed": "Mostrar descartados",
         "dismissFailed": "No se pudo descartar el trabajo."
+      },
+      "unroutable": {
+        "title": "Webhooks de WhatsApp que ningún espacio de trabajo recibió",
+        "hint": "Eventos firmados de Meta que no coincidieron con ningún espacio de trabajo o número conectado, o que aún no gestionamos. Solo identificadores de Meta y nombres de eventos, contados; las filas sin actividad en 30 días se eliminan.",
+        "columns": {
+          "field": "Campo",
+          "event": "Evento",
+          "entry": "Id de cuenta (entry)",
+          "phoneNumber": "Id de número",
+          "reason": "Motivo",
+          "hits": "Veces",
+          "lastSeen": "Visto por última vez"
+        },
+        "reasons": {
+          "no_workspace": "Sin espacio de trabajo",
+          "no_number": "Sin número coincidente",
+          "unhandled": "No gestionado",
+          "overflow": "Otros (lista llena)"
+        }
       },
       "intro": "Conexiones que conviene revisar, trabajo en segundo plano pendiente y tareas que fallaron esta semana.",
       "headline": {
