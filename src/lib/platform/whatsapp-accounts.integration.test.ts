@@ -10,6 +10,7 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
 import { platformEmbeddedSignups, platformEmbeddedSignupWeek, platformWhatsAppNumbers } from './db';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -141,6 +142,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(mine(await platformWhatsAppNumbers('disconnected', false, 1001)).map((r) => r.id)).toEqual([n2]);
     expect(mine(await platformWhatsAppNumbers('connected', true, 1001)).map((r) => r.id).sort()).toEqual([n3, n5].sort());
     noSecrets(all);
+  });
+
+  it('knows every account issue event Settings shows (src/lib/whatsapp/account-issue.ts)', async () => {
+    const { rows } = await owner.query<{ def: string }>("SELECT pg_get_functiondef('crm_platform_whatsapp_numbers(text,boolean,integer)'::regprocedure) AS def");
+    for (const event of ACCOUNT_ISSUE_EVENTS) expect(rows[0].def, event).toContain(`'${event}'`);
   });
 
   it('returns only fixed, non-secret columns from the numbers function', async () => {
