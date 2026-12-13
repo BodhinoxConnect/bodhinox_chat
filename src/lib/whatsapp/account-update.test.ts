@@ -3,8 +3,8 @@
 // Payloads follow Meta's account_update reference examples.
 import { describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ apply: vi.fn(), resolveWaba: vi.fn(), resolvePhone: vi.fn() }));
-vi.mock('@/lib/repositories/routing', () => ({ resolveWhatsAppAccount: h.resolvePhone, resolveWabaAccount: h.resolveWaba }));
+const h = vi.hoisted(() => ({ apply: vi.fn(), resolveWaba: vi.fn(), resolvePhone: vi.fn(), record: vi.fn() }));
+vi.mock('@/lib/repositories/routing', () => ({ resolveWhatsAppAccount: h.resolvePhone, resolveWabaAccount: h.resolveWaba, recordUnroutableWebhook: h.record }));
 vi.mock('@/lib/whatsapp/account-update', async (original) => ({
   ...(await original<typeof import('./account-update')>()),
   applyAccountUpdate: h.apply,
@@ -64,10 +64,15 @@ describe('parseAccountUpdate', () => {
     expect(parse({ event: 'DISABLED_UPDATE', ban_info: { waba_ban_state: 'REINSTATE' } })).toMatchObject({ action: 'clear', detail: 'REINSTATE' });
     expect(parse({ event: 'ACCOUNT_RECONNECTED' })).toMatchObject({ action: 'clear' });
     expect(parse({ event: 'VOLUME_BASED_PRICING_TIER_UPDATE' })).toBeNull();
-    expect(parse({ event: 'PARTNER_ADDED', waba_info: { waba_id: WABA } })).toBeNull();
     expect(parse({ event: 'lowercase' })).toBeNull();
     expect(parse({ event: 'ACCOUNT_DELETED' }, 'not-an-id')).toBeNull();
     expect(parse(null)).toBeNull();
+  });
+
+  it('notes a partner added for the WABA it names (audit only)', () => {
+    expect(parse({ event: 'PARTNER_ADDED', waba_info: { waba_id: '980198427658004', owner_business_id: '2329417887457253',
+      solution_id: '1715120619246906', solution_partner_business_ids: [PARTNER] } }, PARTNER))
+      .toMatchObject({ wabaId: '980198427658004', event: 'PARTNER_ADDED', action: 'note', detail: null });
   });
 
   it('never stores free text from the payload', () => {
@@ -120,13 +125,20 @@ describe('processWebhook routes account_update by WABA', () => {
     expect(h.resolvePhone).not.toHaveBeenCalled();
   });
 
-  it('skips an unknown WABA or an ignored event without touching anything', async () => {
+  it('records an unknown WABA or an ignored event instead of touching anything', async () => {
     h.apply.mockReset();
     h.resolveWaba.mockReset();
+    h.record.mockReset();
     h.resolveWaba.mockResolvedValue(null);
     await processWebhook(body({ event: 'ACCOUNT_DELETED' }));
     await processWebhook(body({ event: 'VOLUME_BASED_PRICING_TIER_UPDATE' }));
+    await processWebhook(body({ event: 'PARTNER_ADDED', waba_info: { waba_id: '980198427658004' } }, PARTNER));
     expect(h.apply).not.toHaveBeenCalled();
-    expect(h.resolveWaba).toHaveBeenCalledTimes(1);
+    expect(h.resolveWaba).toHaveBeenCalledTimes(2);
+    expect(h.record.mock.calls.map(([call]) => call)).toEqual([
+      { field: 'account_update', entryId: WABA, event: 'ACCOUNT_DELETED', reason: 'no_workspace' },
+      { field: 'account_update', entryId: WABA, event: 'VOLUME_BASED_PRICING_TIER_UPDATE', reason: 'unhandled' },
+      { field: 'account_update', entryId: '980198427658004', event: 'PARTNER_ADDED', reason: 'no_workspace' },
+    ]);
   });
 });

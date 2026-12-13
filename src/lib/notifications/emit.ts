@@ -175,6 +175,41 @@ export async function notifyTemplateRejected(row: {
   }
 }
 
+/**
+ * Meta recategorised a template (template_category_update webhook): an advance
+ * notice (effectiveAt, nothing changed yet) or a completed change. Owners and
+ * admins hear once per template, change and Meta event (the template alerts
+ * preference). Never throws.
+ */
+export async function notifyTemplateCategory(
+  row: { id?: unknown; account_id?: unknown; name?: unknown },
+  change: { from: string | null; to: string; effectiveAt: Date | null; eventKey: string },
+): Promise<CreateNotificationResult> {
+  if (typeof row.id !== 'string' || typeof row.account_id !== 'string') return EMPTY;
+  if (!UUID.test(row.id) || !UUID.test(row.account_id)) return EMPTY;
+  const accountId = row.account_id;
+  const templateId = row.id;
+  const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim().slice(0, 120) : 'A message template';
+  const pending = change.effectiveAt !== null;
+  const from = change.from ? ` from ${change.from}` : '';
+  try {
+    return await withTenant({ accountId, role: 'owner' }, async (tx) => createNotification(tx, {
+      accountId,
+      userIds: await workspaceAdmins(tx, accountId),
+      event: 'template_rejected',
+      title: pending ? `Meta will change the category of template "${name}"` : `Meta changed the category of template "${name}"`,
+      body: pending
+        ? `It moves${from} to ${change.to} on ${change.effectiveAt!.toISOString().slice(0, 10)}. Messages are priced by category; edit the template before then if that category is wrong.`
+        : `It moved${from} to ${change.to}. Messages are priced by category.`,
+      link: '/templates',
+      dedupeKey: `template-category:${templateId}:${pending ? 'pending' : 'changed'}:${change.to}:${change.eventKey}`.slice(0, 200),
+    }), getWorkerPrisma());
+  } catch {
+    console.error('[notifications] template category alert failed', { templateId });
+    return EMPTY;
+  }
+}
+
 export type AutomationNoticeAudience = 'assignee' | 'admins';
 
 export interface AutomationNoticeInput {

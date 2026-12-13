@@ -11,6 +11,13 @@ export interface PhoneHealth {
   limit: MessagingLimit | null
 }
 
+/** Meta's display phone number as digits only ("+1 555-078-3881" -> "15550783881"), or null. */
+export function displayPhoneDigits(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const digits = raw.replace(/\D/g, '')
+  return /^\d{4,20}$/.test(digits) ? digits : null
+}
+
 export function parseQualityRating(raw: string | null | undefined): QualityRating {
   const value = (raw ?? '').toUpperCase()
   return value === 'GREEN' || value === 'YELLOW' || value === 'RED' ? value : 'UNKNOWN'

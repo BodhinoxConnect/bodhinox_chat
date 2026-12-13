@@ -84,8 +84,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
   it('stores health, alerts owners and admins once per change, and never twice', async () => {
     const first = await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED' }) });
     expect(first).toMatchObject({ status: 'synced', changes: [], notified: 0 });
-    const row = (await owner.query('SELECT quality_rating,messaging_limit_tier,name_status,code_verification_status,health_checked_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
-    expect(row).toMatchObject({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED' });
+    const row = (await owner.query('SELECT quality_rating,messaging_limit_tier,name_status,code_verification_status,health_checked_at,display_phone_number FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
+    // The display phone is kept as digits, so Meta's per-number webhooks can find the number.
+    expect(row).toMatchObject({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED', display_phone_number: '15550100' });
     expect(row.health_checked_at).toBeInstanceOf(Date);
 
     const drop = await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW', messaging_limit_tier: 'TIER_1K' }) });

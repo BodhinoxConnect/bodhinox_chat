@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
     platformIntegrationHealth: vi.fn(async () => []),
     platformJobBacklog: vi.fn(async () => []),
     platformFailedJobs: vi.fn(async () => []),
+    platformUnroutableWebhooks: vi.fn(async () => []),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
