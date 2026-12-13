@@ -7,6 +7,7 @@ class StatusAwaitingPersistenceError extends Error {
 vi.mock('@/lib/repositories/routing', () => ({
   resolveWhatsAppAccount: async () => '11111111-1111-4111-8111-111111111111',
   resolveWabaAccount: async () => null,
+  recordUnroutableWebhook: async () => undefined,
 }));
 vi.mock('@/lib/whatsapp/ingest', () => ({ applyProviderStatus: h.applyProviderStatus, ingestInboundMessage: vi.fn() }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueueJob }));

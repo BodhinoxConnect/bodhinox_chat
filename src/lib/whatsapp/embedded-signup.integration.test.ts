@@ -24,6 +24,8 @@ vi.mock('@/lib/whatsapp/meta-api', async (orig) => ({
   setBusinessEncryptionKey: async () => undefined,
 }));
 
+import { isWabaHeldElsewhereError, wabaHeldElsewhere } from '@/lib/repositories/routing';
+import { withTenant } from '@/lib/db/tenant';
 import { connectEmbeddedSignup, retryEmbeddedSignupRegistration } from './embedded-signup-connect';
 import { MetaApiError } from './meta-api';
 
@@ -39,7 +41,7 @@ const adminA = randomUUID(), ownerB = randomUUID();
 const asA = { accountId: accountA, userId: adminA, role: 'admin' } satisfies TenantContext;
 const asB = { accountId: accountB, userId: ownerB, role: 'owner' } satisfies TenantContext;
 const seed = String(Date.now()).slice(-9);
-const phone1 = `61${seed}`, phone2 = `62${seed}`, wabaA = `91${seed}`;
+const phone1 = `61${seed}`, phone2 = `62${seed}`, wabaA = `91${seed}`, wabaB = `92${seed}`;
 let owner: pg.Client;
 
 const rowsOf = async (accountId: string) =>
@@ -123,15 +125,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(meta.subscribe).not.toHaveBeenCalled();
   });
 
+  it("refuses another number of a WABA another workspace holds, before any Meta change", async () => {
+    const phone9 = `69${seed}`;
+    meta.list.mockResolvedValue([{ id: phone9 }]);
+    const result = await connectEmbeddedSignup(asB, { code: 'c4b', waba_id: wabaA, phone_number_id: phone9 });
+    expect(result).toMatchObject({ ok: false, status: 409, code: 'wabaLinkedElsewhere' });
+    expect(await rowsOf(accountB)).toEqual([]);
+    expect(meta.subscribe).not.toHaveBeenCalled();
+    expect(meta.register).not.toHaveBeenCalled();
+  });
+
+  it("recognises the trigger's refusal of a racing checkpoint (another workspace won after the early check)", async () => {
+    const waba = `93${seed}`;
+    expect(await wabaHeldElsewhere(waba, accountB)).toBe(false);
+    await owner.query(
+      "INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status) VALUES($1,$2,$3,$4,$5,'connected')",
+      [accountA, adminA, `67${seed}`, waba, encrypt('test-only-other')],
+    );
+    expect(await wabaHeldElsewhere(waba, accountB)).toBe(true);
+    // The checkpoint write as upsertRow does it (app role, tenant transaction).
+    const error = await withTenant(asB, (tx) => tx.whatsapp_config.create({
+      data: { account_id: accountB, user_id: ownerB, phone_number_id: `68${seed}`, waba_id: waba, access_token: encrypt('test-only-token'), status: 'disconnected' },
+    })).catch((e: unknown) => e);
+    expect(isWabaHeldElsewhereError(error)).toBe(true);
+    expect(await rowsOf(accountB)).toEqual([]);
+  });
+
   it('keeps an existing manual connection and only refreshes its token', async () => {
     const phone3 = `63${seed}`;
     await owner.query(
       `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,registered_at,subscribed_apps_at,connected_at)
        VALUES($1,$2,$3,$4,$5,'connected',now(),now(),now())`,
-      [accountB, ownerB, phone3, wabaA, encrypt('test-only-manual')],
+      [accountB, ownerB, phone3, wabaB, encrypt('test-only-manual')],
     );
     meta.list.mockResolvedValue([{ id: phone3 }]);
-    const result = await connectEmbeddedSignup(asB, { code: 'c5', waba_id: wabaA, phone_number_id: phone3 });
+    const result = await connectEmbeddedSignup(asB, { code: 'c5', waba_id: wabaB, phone_number_id: phone3 });
     expect(result).toMatchObject({ ok: true, created: false, pin: null, number: { status: 'connected', is_default: true } });
     expect(meta.register).not.toHaveBeenCalled();
     expect(meta.subscribe).not.toHaveBeenCalled();
@@ -141,7 +169,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
   it("registers with the admin's existing PIN and does not echo it back", async () => {
     const phone4 = `64${seed}`;
     meta.list.mockResolvedValue([{ id: phone4 }]);
-    const result = await connectEmbeddedSignup(asB, { code: 'c6', waba_id: wabaA, phone_number_id: phone4 }, { pin: '004321' });
+    const result = await connectEmbeddedSignup(asB, { code: 'c6', waba_id: wabaB, phone_number_id: phone4 }, { pin: '004321' });
     expect(result).toMatchObject({ ok: true, created: true, pin: null, number: { phone_number_id: phone4, status: 'connected' } });
     expect(meta.register).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: phone4, pin: '004321' }));
   });
@@ -151,7 +179,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     meta.list.mockResolvedValue([{ id: phone5 }]);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     meta.register.mockRejectedValueOnce(new MetaApiError('PIN mismatch', { httpStatus: 400, code: 133005 }));
-    const first = await connectEmbeddedSignup(asB, { code: 'c7', waba_id: wabaA, phone_number_id: phone5 });
+    const first = await connectEmbeddedSignup(asB, { code: 'c7', waba_id: wabaB, phone_number_id: phone5 });
     expect(first).toMatchObject({ ok: false, status: 400, code: 'pinMismatch', step: 'register' });
     expect(first.ok ? null : first.pin).toBeUndefined();
     const configId = first.ok ? '' : first.config_id!;
@@ -198,13 +226,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(a.map(outcome)).toEqual(['connect:registerFailed', 'connect:connected', 'connect:connected', 'retry:notFound']);
     expect(a[0]).toMatchObject({ user_id: adminA, resource_id: wabaA, metadata: { step: 'register', meta_code: 1 } });
     const b = await audits(accountB);
-    // B's refused attempt on A's number is recorded in B only.
+    // B's refused attempts on A's number and on A's WABA are recorded in B only.
     expect(b.map(outcome)).toEqual([
-      'connect:numberLinkedElsewhere', 'connect:connected', 'connect:connected',
+      'connect:numberLinkedElsewhere', 'connect:wabaLinkedElsewhere', 'connect:connected', 'connect:connected',
       'connect:pinMismatch', 'retry:pinLocked', 'retry:connected', 'retry:connected',
     ]);
     expect(b[0]).toMatchObject({ user_id: ownerB, metadata: { step: null } });
-    expect(b[3]).toMatchObject({ metadata: { step: 'register', meta_code: 133005 } });
+    expect(b[1]).toMatchObject({ user_id: ownerB, resource_id: wabaA, metadata: { step: null } });
+    expect(b[4]).toMatchObject({ metadata: { step: 'register', meta_code: 133005 } });
     expect(JSON.stringify([...a, ...b])).not.toMatch(/test-only-token|test-only-secret|135790|111111|004321|"c[1-7]"/);
   });
 });

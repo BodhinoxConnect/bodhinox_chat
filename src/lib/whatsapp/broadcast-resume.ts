@@ -23,6 +23,7 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { marketingSuppression, type ConsentState } from '@/lib/contacts/consent';
+import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 
 /** Which recipients a resume pass picks up. */
 export type ResumeScope = 'pending' | 'failed' | 'all';
@@ -184,6 +185,8 @@ export async function planBroadcastResume(
     .in('status', statuses)
     // An uncertain send waits for staff to reconcile it; never resent blindly.
     .is('outcome_uncertain_at', null)
+    // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
+    .or(RETRYABLE_RECIPIENT_FILTER)
     // Oldest first, so repeated capped passes chew through the backlog
     // in a stable order instead of re-picking the same slice.
     .order('created_at', { ascending: true })

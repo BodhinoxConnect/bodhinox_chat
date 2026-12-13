@@ -2569,6 +2569,17 @@
         "revenue": "Ingresos",
         "hint": "Pedidos pagados de personas que recibieron esta campaña en los 7 días anteriores a la compra, cuando fue la última campaña que recibieron. Se descuentan los reembolsos.",
         "none": "Aún no hay pedidos"
+      },
+      "pauseReason": {
+        "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
+        "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
+        "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada."
+      },
+      "recipientReason": {
+        "131026": "No entregado: este número no puede recibir mensajes de WhatsApp (no usa WhatsApp o tiene una app desactualizada).",
+        "131042": "Rechazado por un problema de pago en la cuenta de WhatsApp Business; la campaña se pausó.",
+        "131048": "Rechazado por el límite de spam de Meta para este número; la campaña se pausó.",
+        "131049": "No entregado: se alcanzó el límite de mensajes de marketing de Meta para esta persona. No se reintenta en esta campaña."
       }
     },
     "new": {
@@ -2759,7 +2770,8 @@
         "testSent": "Prueba enviada a {phone}",
         "testNotSent": "No se envió a {phone}: {error}",
         "confirmSendFrom": "Se enviará desde {number}.",
-        "reachFailed": "No se pudo contar"
+        "reachFailed": "No se pudo contar",
+        "dailyLimitWarning": "Esta campaña llega a {reach} personas, pero este número puede iniciar conversaciones con unas {room} más hoy (límite de {limit} por día). Meta rechaza el resto: divide la audiencia o envíala en varios días."
       }
     },
     "sending": {
@@ -9574,6 +9586,7 @@
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
       "validateFailed": "Error al validar la configuración",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Bodhinox Connect.",
+      "wabaLinkedElsewhere": "Esta cuenta de WhatsApp Business ya tiene un número conectado en otro espacio de trabajo. Una cuenta de WhatsApp Business solo puede conectarse a un espacio de trabajo; desconéctala allí primero o usa un número de otra cuenta.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
@@ -9714,6 +9727,7 @@
       "numberNotAccessible": "Meta no dio acceso al número de teléfono que elegiste. Vuelve a iniciar Conectar con Facebook y asegúrate de concederle acceso.",
       "wabaMismatch": "El número que elegiste no pertenece a la cuenta de WhatsApp Business que elegiste. Empieza de nuevo y elígelos juntos.",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está conectado a otro espacio de trabajo.",
+      "wabaLinkedElsewhere": "Esta cuenta de WhatsApp Business ya tiene un número conectado en otro espacio de trabajo. Desconéctalo allí primero o usa un número de otra cuenta de WhatsApp Business.",
       "subscribeFailed": "Meta no suscribió esta app a tu cuenta de WhatsApp Business, así que no llegarían mensajes. Inténtalo de nuevo en unos minutos.",
       "registerFailed": "Meta no registró el número para mensajería. El número está guardado; vuelve a usar Conectar con Facebook para terminar.",
       "saveFailed": "No se pudo guardar el número. Vuelve a usar Conectar con Facebook; si se muestra un PIN de verificación en dos pasos, guárdalo.",
@@ -10707,8 +10721,11 @@
         "ACCOUNT_RESTRICTION": "Meta restringió lo que puede hacer esta cuenta de WhatsApp Business. Los envíos que Meta no permita fallarán hasta que termine la restricción.",
         "ACCOUNT_VIOLATION": "Meta informó una infracción de políticas en esta cuenta de WhatsApp Business. Revísala en WhatsApp Manager.",
         "ACCOUNT_OFFBOARDED": "Meta indica que esta cuenta de WhatsApp se dio de baja tras un cambio de dispositivo o un nuevo registro. Los envíos pueden fallar hasta que se reconecte.",
+        "ACCOUNT_REVIEW_UPDATE": "Meta rechazó la revisión de esta cuenta de WhatsApp Business. Abre WhatsApp Manager para ver el motivo y solicitar otra revisión.",
+        "ACCOUNT_ALERT": "Meta envió una alerta sobre esta cuenta de WhatsApp. Abre WhatsApp Manager para ver los detalles.",
         "detail": "Detalles de Meta: {detail}",
-        "until": "Hasta el {date}"
+        "until": "Hasta el {date}",
+        "PAYMENT_ISSUE": "Meta rechazó mensajes por un problema de pago en esta cuenta de WhatsApp Business. Corrige el método de pago en WhatsApp Manager; Meta te factura directamente. Sus campañas están pausadas."
       },
       "payment": "Método de pago",
       "paymentStatus": {
@@ -18545,6 +18562,25 @@
         "dismissedBy": "Descartado por {email}",
         "showDismissed": "Mostrar descartados",
         "dismissFailed": "No se pudo descartar el trabajo."
+      },
+      "unroutable": {
+        "title": "Webhooks de WhatsApp que ningún espacio de trabajo recibió",
+        "hint": "Eventos firmados de Meta que no coincidieron con ningún espacio de trabajo o número conectado, o que aún no gestionamos. Solo identificadores de Meta y nombres de eventos, contados; las filas sin actividad en 30 días se eliminan.",
+        "columns": {
+          "field": "Campo",
+          "event": "Evento",
+          "entry": "Id de cuenta (entry)",
+          "phoneNumber": "Id de número",
+          "reason": "Motivo",
+          "hits": "Veces",
+          "lastSeen": "Visto por última vez"
+        },
+        "reasons": {
+          "no_workspace": "Sin espacio de trabajo",
+          "no_number": "Sin número coincidente",
+          "unhandled": "No gestionado",
+          "overflow": "Otros (lista llena)"
+        }
       },
       "intro": "Conexiones que conviene revisar, trabajo en segundo plano pendiente y tareas que fallaron esta semana.",
       "headline": {

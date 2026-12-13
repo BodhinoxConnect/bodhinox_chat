@@ -2569,6 +2569,17 @@
         "revenue": "Revenue",
         "hint": "Paid orders from people who got this campaign in the 7 days before buying, when it was the last campaign they got. Refunds are taken off.",
         "none": "No orders yet"
+      },
+      "pauseReason": {
+        "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
+        "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template."
+      },
+      "recipientReason": {
+        "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
+        "131042": "Refused because of a payment problem on the WhatsApp Business Account; the campaign was paused.",
+        "131048": "Refused by Meta's spam rate limit for this number; the campaign was paused.",
+        "131049": "Not delivered: Meta's marketing message limit for this person was reached. Not retried in this campaign."
       }
     },
     "new": {
@@ -2759,7 +2770,8 @@
         "testSent": "Test sent to {phone}",
         "testNotSent": "Not sent to {phone}: {error}",
         "confirmSendFrom": "It will be sent from {number}.",
-        "reachFailed": "Couldn't count"
+        "reachFailed": "Couldn't count",
+        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days."
       }
     },
     "sending": {
@@ -9574,6 +9586,7 @@
       "pinDigits": "PIN must be exactly 6 digits.",
       "validateFailed": "Failed to validate configuration",
       "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one Bodhinox Connect user.",
+      "wabaLinkedElsewhere": "This WhatsApp Business Account already has a number connected in another workspace. One WhatsApp Business Account can only be connected to one workspace; disconnect it there first, or use a number from another account.",
       "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
@@ -9714,6 +9727,7 @@
       "numberNotAccessible": "Meta did not give access to the phone number you picked. Start Connect with Facebook again and make sure you grant access to it.",
       "wabaMismatch": "The phone number you picked is not in the WhatsApp Business Account you picked. Start again and choose them together.",
       "numberLinkedElsewhere": "This WhatsApp number is already connected to another workspace.",
+      "wabaLinkedElsewhere": "This WhatsApp Business Account already has a number connected in another workspace. Disconnect it there first, or use a number from another WhatsApp Business Account.",
       "subscribeFailed": "Meta did not subscribe this app to your WhatsApp Business Account, so no messages would arrive. Try again in a few minutes.",
       "registerFailed": "Meta did not register the phone number for messaging. The number is saved; try Connect with Facebook again to finish.",
       "saveFailed": "The number could not be saved. Try Connect with Facebook again; if a two-step PIN is shown, keep it.",
@@ -10707,8 +10721,11 @@
         "ACCOUNT_RESTRICTION": "Meta restricted what this WhatsApp Business Account can do. Sends Meta does not allow will fail until the restriction ends.",
         "ACCOUNT_VIOLATION": "Meta reported a policy violation on this WhatsApp Business Account. Review it in WhatsApp Manager.",
         "ACCOUNT_OFFBOARDED": "Meta reports this WhatsApp account was offboarded after a device change or re-registration. Sends may fail until it is reconnected.",
+        "ACCOUNT_REVIEW_UPDATE": "Meta rejected the review of this WhatsApp Business Account. Open WhatsApp Manager to see why and request another review.",
+        "ACCOUNT_ALERT": "Meta sent an alert about this WhatsApp account. Open WhatsApp Manager for the details.",
         "detail": "Meta's details: {detail}",
-        "until": "Until {date}"
+        "until": "Until {date}",
+        "PAYMENT_ISSUE": "Meta refused messages because of a payment problem on this WhatsApp Business Account. Fix the payment method in WhatsApp Manager; Meta bills you directly. Campaigns from it are paused."
       },
       "payment": "Payment method",
       "paymentStatus": {
@@ -18545,6 +18562,25 @@
         "dismissedBy": "Dismissed by {email}",
         "showDismissed": "Show dismissed",
         "dismissFailed": "Could not dismiss the job."
+      },
+      "unroutable": {
+        "title": "WhatsApp webhooks no workspace took",
+        "hint": "Signed events from Meta that matched no connected workspace or number, or that we do not handle yet. Meta ids and event names only, counted; rows unseen for 30 days are removed.",
+        "columns": {
+          "field": "Field",
+          "event": "Event",
+          "entry": "Account id (entry)",
+          "phoneNumber": "Phone number id",
+          "reason": "Why",
+          "hits": "Times",
+          "lastSeen": "Last seen"
+        },
+        "reasons": {
+          "no_workspace": "No workspace",
+          "no_number": "No matching number",
+          "unhandled": "Not handled",
+          "overflow": "Other (list full)"
+        }
       },
       "intro": "Connections that need a look, background work waiting to run, and jobs that failed this week.",
       "headline": {

@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   verifyPhoneNumber: vi.fn(async () => ({ id: "123", verified_name: "Acme", display_phone_number: "+1 555 0100" })),
   subscribeWabaToApp: vi.fn(async () => {}),
   claimed: null as string | null,
+  wabaElsewhere: false,
+  raceError: null as Error | null,
   numberRoom: vi.fn(async () => {}),
   reuploadFormsKey: vi.fn(async () => "uploaded"),
   ensureChannel: vi.fn(async () => {}),
@@ -61,6 +63,7 @@ const tx = {
     },
     create: async ({ data }: { data: Record<string, unknown> }) => {
       h.ops.push({ table: "whatsapp_config", op: "insert", values: data, filters: [] });
+      if (h.raceError) throw h.raceError;
       if (h.insertError) throw prismaError(h.insertError.code);
       return { id: "new-id" };
     },
@@ -86,7 +89,11 @@ vi.mock("@/lib/billing/entitlements", async () => {
 });
 vi.mock("@/lib/billing/limits", () => ({ requireWhatsAppNumberRoom: h.numberRoom }));
 vi.mock("@/lib/channels/workspace", () => ({ ensureChannelEnabled: h.ensureChannel }));
-vi.mock("@/lib/repositories/routing", () => ({ resolveWhatsAppAccount: async () => h.claimed }));
+vi.mock("@/lib/repositories/routing", async (orig) => ({
+  isWabaHeldElsewhereError: (await orig<typeof import("@/lib/repositories/routing")>()).isWabaHeldElsewhereError,
+  resolveWhatsAppAccount: async () => h.claimed,
+  wabaHeldElsewhere: async () => h.wabaElsewhere,
+}));
 vi.mock("@/lib/whatsapp/encryption", () => ({ encrypt: (v: string) => `enc:${v}`, decrypt: (v: string) => v.replace(/^enc:/, "") }));
 vi.mock("@/lib/whatsapp/meta-api", () => ({
   verifyPhoneNumber: h.verifyPhoneNumber,
@@ -124,6 +131,8 @@ beforeEach(() => {
   h.insertError = null;
   h.updateError = null;
   h.claimed = null;
+  h.wabaElsewhere = false;
+  h.raceError = null;
   h.demo = false;
   h.requireRole.mockResolvedValue(ctx);
   h.getCurrentAccount.mockResolvedValue({ ...ctx, role: "agent" });
@@ -210,6 +219,27 @@ it("refuses a number another workspace has, and maps a racing insert to 409", as
   h.claimed = null;
   h.insertError = { code: "P2002" };
   expect((await post(save)).status).toBe(409);
+});
+
+it("refuses a WABA another workspace holds before any Meta call, and maps the trigger's race refusal to the same 409", async () => {
+  h.wabaElsewhere = true;
+  const refused = await post(save);
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({ field: "waba_id" });
+  expect(h.ops).toEqual([]);
+  expect(h.verifyPhoneNumber).not.toHaveBeenCalled();
+  expect(h.subscribeWabaToApp).not.toHaveBeenCalled();
+
+  h.wabaElsewhere = false;
+  h.raceError = new Error("db error: ERROR: waba_held_elsewhere");
+  const raced = await post(save);
+  expect(raced.status).toBe(409);
+  expect(await raced.json()).toMatchObject({ field: "waba_id" });
+});
+
+it("stores Meta's display phone number as digits, for the per-number webhooks", async () => {
+  await post(save);
+  expect(h.ops.find((op) => op.op === "insert")?.values).toMatchObject({ display_phone_number: "15550100" });
 });
 
 it("reconnects a number another workspace only disconnected, but not one it holds connected", async () => {
