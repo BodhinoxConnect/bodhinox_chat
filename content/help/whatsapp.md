@@ -69,3 +69,7 @@ For businesses that already manage their own WhatsApp app in Meta for Developers
 - **Replying from the Instagram app.** When someone on your team replies to a customer from the Instagram app (or Meta Business Suite), Bodhinox pauses automatic replies (AI, flows and automations) in that conversation for 1 hour, so the AI does not talk over them. The chat shows **Automation paused for this chat** with the time it turns back on; choose **Resume automation** in the chat menu to switch it back on sooner. Messages sent from Bodhinox itself never cause this pause.
 
 Broadcasts, automations, away messages and chat order or appointment notices are not available on Instagram.
+
+## Using a WhatsApp Business app number (coming soon)
+
+This is not switched on yet. When it is, **Connect WhatsApp → A WhatsApp Business app number** lets you keep using the WhatsApp Business app on your phone and also reply from Bodhinox Connect. Follow the steps in the Facebook window and on your phone. If you agree in the app, your contacts and up to 6 months of chats are imported; imported chats never start automations or AI replies. Open the WhatsApp Business app on your phone at least every 14 days, or Meta disconnects the number.

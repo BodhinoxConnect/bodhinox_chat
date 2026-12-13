@@ -51,7 +51,11 @@ export async function recordBroadcastThreadMessage(m: BroadcastThreadMessage): P
   }, getWorkerPrisma());
 }
 
-async function conversationFor(tx: TenantTransaction, m: BroadcastThreadMessage): Promise<string | null> {
+/**
+ * The contact's WhatsApp thread on the number: found, adopted (unnumbered) or created closed.
+ * Also used for WhatsApp Business app history and echoes (src/lib/whatsapp/coexistence-webhooks.ts).
+ */
+export async function conversationFor(tx: TenantTransaction, m: Pick<BroadcastThreadMessage, 'accountId' | 'contactId' | 'whatsappConfigId'>): Promise<string | null> {
   const find = () => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM conversations
     WHERE account_id=${m.accountId}::uuid AND contact_id=${m.contactId}::uuid AND whatsapp_config_id=${m.whatsappConfigId}::uuid
     ORDER BY created_at ASC LIMIT 1`;
