@@ -1193,6 +1193,7 @@ export function AutomationBuilder({
           value={state.name}
           onChange={(e) => patchTop('name', e.target.value)}
           placeholder={t('untitled')}
+          aria-label={t('untitled')}
           className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
         <div className="text-muted-foreground flex items-center gap-2 text-xs">

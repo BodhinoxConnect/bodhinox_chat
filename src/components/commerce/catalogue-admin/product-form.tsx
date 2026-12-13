@@ -212,7 +212,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
       <div className="grid grid-cols-1 gap-6 px-4 py-4 @3xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-6">
         <section className="space-y-2" aria-label={t("photos.title")}>
-          <h3 className="text-sm font-semibold text-foreground">{t("photos.title")}</h3>
+          <h2 className="text-sm font-semibold text-foreground">{t("photos.title")}</h2>
           <ProductPhotos images={form.images} readOnly={readOnly} onChange={(fn) => update((f) => ({ images: fn(f.images) }))} />
         </section>
 
@@ -282,7 +282,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-foreground">{t("sections.options")}</h3>
+          <h2 className="text-sm font-semibold text-foreground">{t("sections.options")}</h2>
           <OptionsBuilder form={form} update={update} pool={pool} readOnly={readOnly} />
           {hasOptions && <VariantMatrix form={form} update={update} currency={currency} readOnly={readOnly} errors={errors.rows} physical={physical} />}
           {single && single.id && single.waiting > 0 && <p className="text-xs text-muted-foreground">{t("waiting", { count: single.waiting })}</p>}
@@ -303,7 +303,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
       </div>
       <aside className="hidden @3xl:block" aria-label={t("previewTitle")}>
         <div className="sticky top-0 space-y-2">
-          <h3 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h3>
+          <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
           <ProductMessagePreview form={form} currency={currency} />
         </div>
       </aside>

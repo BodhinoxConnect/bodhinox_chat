@@ -115,7 +115,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="h-full">
       <CardContent className="space-y-3">
-        <h3 className="text-foreground text-[15px] font-semibold tracking-tight">{title}</h3>
+        <h2 className="text-foreground text-[15px] font-semibold tracking-tight">{title}</h2>
         {children}
       </CardContent>
     </Card>
@@ -369,9 +369,9 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
               {t('flows')}
             </Link>
           </div>
-          <h4 className="border-border border-t pt-3 text-sm font-medium">
+          <h3 className="border-border border-t pt-3 text-sm font-medium">
             {t('latestBroadcast')}
-          </h4>
+          </h3>
           {data.latestBroadcast ? (
             <>
               <Link href="/broadcasts" className="text-primary font-medium hover:underline">

@@ -104,7 +104,7 @@ export function AiQuality() {
               {t('assessments', { model: view.assessments.model, keyword: view.assessments.deterministic })}
             </div>
             <div>
-              <h3 className="text-foreground mb-2 text-sm font-medium">{t('guardFlags')}</h3>
+              <h2 className="text-foreground mb-2 text-sm font-medium">{t('guardFlags')}</h2>
               {view.guard_flags.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t('noFlags')}</p>
               ) : (

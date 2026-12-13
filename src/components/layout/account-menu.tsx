@@ -50,7 +50,7 @@ export function AccountMenu() {
           <span className="relative shrink-0">
             <Avatar className="size-8">
               {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">{initial}</AvatarFallback>
+              <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-sm font-medium">{initial}</AvatarFallback>
             </Avatar>
             {/* Your availability: green when new chats can be assigned to you, amber when away. */}
             <span
@@ -69,7 +69,7 @@ export function AccountMenu() {
             <span className="relative shrink-0">
               <Avatar className="size-10">
                 {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
-                <AvatarFallback className="bg-primary/10 text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
+                <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
               </Avatar>
               <span aria-hidden className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
             </span>

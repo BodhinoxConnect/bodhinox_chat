@@ -215,6 +215,7 @@ export function QuickRepliesManager() {
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   placeholder={t("namePlaceholder")}
+                  aria-label={t("nameLabel")}
                   className="bg-muted text-foreground"
                 />
               </div>
@@ -235,6 +236,7 @@ export function QuickRepliesManager() {
                   value={draft.content_text}
                   onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
                   placeholder={t("textPlaceholder")}
+                  aria-label={t("textPlaceholder")}
                   className="min-h-28 bg-muted text-foreground"
                 />
               ) : null}

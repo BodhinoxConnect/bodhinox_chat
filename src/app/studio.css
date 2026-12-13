@@ -118,7 +118,7 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
 [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
-[data-slot="table-head"] { color: var(--muted-foreground); font-size: .75rem; letter-spacing: .04em; font-weight: 600; }
+[data-slot="table-head"] { white-space: nowrap; color: var(--muted-foreground); font-size: .75rem; letter-spacing: .04em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }
 [data-slot="tabs-list"] { border: 1px solid var(--border); background: var(--card-2); }
 [data-slot="badge"] { font-weight: 550; }
@@ -373,3 +373,10 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 .edge-fade-x[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .edge-fade-x[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
 .edge-fade-x[data-fade="start end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+
+/* Nothing is smaller than 12px (ui-pattern.md). Older 9-11px utilities in components are lifted here, in one place. */
+.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\] { font-size: 12px; }
+
+/* Primary-coloured text on its own pale tint (chips, avatar initials) passes 4.5:1 in light mode; dark mode keeps the plain accent. */
+.bg-primary\/10.text-primary, .bg-primary\/15.text-primary, .bg-primary\/12.text-primary { color: color-mix(in srgb, var(--primary) 70%, black); }
+.dark .bg-primary\/10.text-primary, .dark .bg-primary\/15.text-primary, .dark .bg-primary\/12.text-primary, [data-mode="dark"] .bg-primary\/10.text-primary, [data-mode="dark"] .bg-primary\/15.text-primary, [data-mode="dark"] .bg-primary\/12.text-primary { color: var(--primary); }

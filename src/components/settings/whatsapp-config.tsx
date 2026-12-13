@@ -84,6 +84,7 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  const tPw = useTranslations('PasswordInput');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const db = createClient();
@@ -920,6 +921,7 @@ export function WhatsAppConfig() {
                 <button
                   type="button"
                   onClick={() => setShowToken(!showToken)}
+                  aria-label={showToken ? tPw('hide') : tPw('show')}
                   className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center transition-colors sm:size-9"
                 >
                   {showToken ? (

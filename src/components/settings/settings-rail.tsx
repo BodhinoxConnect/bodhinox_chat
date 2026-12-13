@@ -114,7 +114,7 @@ export function SettingsRail({
             className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5"
           >
             {label ? (
-              <div className="hidden px-2.5 pt-3.5 pb-1 text-xs font-semibold text-muted-foreground/80 lg:block">
+              <div className="hidden px-2.5 pt-3.5 pb-1 text-xs font-semibold text-muted-foreground lg:block">
                 {group === 'account' ? t('members.you') : t(`groups.${group === 'billing' ? 'account' : group}`)}
               </div>
             ) : null}

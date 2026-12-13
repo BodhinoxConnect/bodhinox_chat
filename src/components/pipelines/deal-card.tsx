@@ -106,13 +106,13 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
           <span className="truncate">{contactLabel}</span>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span className="text-sm font-semibold tabular-nums text-foreground">
             {formatCurrency(deal.value, deal.currency)}
           </span>
           <span className="flex items-center gap-2">
             {deal.expected_close_date && (
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
                 <Calendar className="h-3 w-3" />
                 {formatDate(deal.expected_close_date)}
               </span>
@@ -120,7 +120,7 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
             {assigneeLabel && (
               <span
                 title={assigneeLabel}
-                className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
+                className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary"
               >
                 {initials(assigneeLabel)}
               </span>

@@ -37,7 +37,7 @@ export function TemplateCarousel({ channel }: { channel: Channel }) {
   return (
     <section aria-labelledby="home-templates" data-testid="home-templates" className="space-y-2.5">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="home-templates" className="text-foreground text-[15px] font-semibold tracking-tight">{t('title')}</h3>
+        <h2 id="home-templates" className="text-foreground text-[15px] font-semibold tracking-tight">{t('title')}</h2>
         <Link href={galleryHref(channel)} className="text-primary text-[13px] font-medium hover:underline">
           {t('seeAll')}
         </Link>

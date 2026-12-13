@@ -307,6 +307,7 @@ export function InviteMemberDialog({
                 </Label>
                 <Input
                   placeholder={t('labelPlaceholder')}
+                  aria-label={t('labelTitle')}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   maxLength={MAX_LABEL_LEN}
