@@ -18,6 +18,7 @@
 import type { DataClient } from '@/lib/data/types'
 import type { TenantContext } from '@/lib/db/tenant'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { WHATSAPP_GRAPH_BASE } from '@/lib/whatsapp/graph-version'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import {
   normalizeRejectionReason,
@@ -264,8 +265,8 @@ export interface SyncTemplatesArgs {
   userId: string
   /** One connected number per WABA to fetch with (lib/whatsapp/template-number listTemplateWabaNumbers). */
   wabaNumbers: SenderConfigRow[]
-  /** Graph API base URL including the version. */
-  apiBase: string
+  /** Graph API base URL including the version (lib/whatsapp/graph-version by default). */
+  apiBase?: string
   /** Where the status history is recorded (the request's tenant, or the worker's owner scope). */
   events: { context: TenantContext; worker?: boolean }
 }
@@ -276,7 +277,7 @@ export interface SyncTemplatesArgs {
  * timeout, before anything is written.
  */
 export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<TemplateSyncResult> {
-  const { db, accountId, userId, wabaNumbers, apiBase } = args
+  const { db, accountId, userId, wabaNumbers, apiBase = WHATSAPP_GRAPH_BASE } = args
   const metaTemplates: (MetaTemplate & { waba_id: string })[] = []
   let truncated = false
 

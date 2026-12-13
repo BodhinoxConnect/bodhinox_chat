@@ -23,8 +23,6 @@ function isTimeout(error: unknown): boolean {
  * (lib/whatsapp/template-sync, shared with the daily whatsapp.template_sync job).
  */
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 /**
  * The optional `{ whatsapp_config_id }` body: sync only that number's WABA.
@@ -103,7 +101,7 @@ export async function POST(request: Request) {
     }
 
     const result = await syncTemplatesFromMeta({
-      db, accountId, userId, wabaNumbers, apiBase: META_API_BASE, events: { context: tenantOf(ctx) },
+      db, accountId, userId, wabaNumbers, events: { context: tenantOf(ctx) },
     })
 
     return NextResponse.json({

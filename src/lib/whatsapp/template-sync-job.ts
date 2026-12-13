@@ -17,8 +17,6 @@ export const TEMPLATE_SYNC_JOB = 'whatsapp.template_sync';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How often the scheduler looks for workspaces (a newly connected one waits at most this long). */
 const SCHEDULE_CHECK_MS = 60 * 60 * 1000;
-// Batch 1 moves the Graph API version to one shared constant; point this at it then.
-const META_API_BASE = 'https://graph.facebook.com/v21.0';
 
 /** One job per workspace per UTC day. */
 export function templateSyncDedupeKey(accountId: string, now: number): string {
@@ -64,7 +62,7 @@ export async function runScheduledTemplateSync(accountId: string): Promise<Templ
       db, accountId,
       // The audit user on synced rows: the owner of the number whose token read them.
       userId: wabaNumbers[0].user_id as string,
-      wabaNumbers, apiBase: META_API_BASE,
+      wabaNumbers,
       events: { context: { accountId, role: 'owner' }, worker: true },
     });
   } catch (err) {
