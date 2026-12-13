@@ -6,8 +6,10 @@ import {
   hasUsableIdentity,
   identityDisplayName,
   resolveInboundIdentity,
+  parseBsuidChange,
   type WaContactPayload,
   type WaIdentity,
+  type WaSystemPayload,
 } from '@/lib/whatsapp/wa-identity'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
@@ -88,6 +90,12 @@ interface WhatsAppMessage {
   }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
+  /**
+   * `type: 'system'`: the user changed number or BSUID. `user_changed_user_id`
+   * carries no `from`, `from_user_id` or contacts[]: only the new `user_id` and
+   * the `previous_user_id` (lib/whatsapp/wa-identity applyBsuidChange).
+   */
+  system?: WaSystemPayload
   /** Present on the first message after the customer taps a click-to-WhatsApp ad or post. Untrusted. */
   referral?: WhatsAppReferral
 }
@@ -124,7 +132,9 @@ interface WhatsAppWebhookEntry {
         id: string
         status: string
         timestamp: string
-        recipient_id: string
+        recipient_id?: string
+        /** BSUID; the only recipient id when a send went to one and Meta withholds the number. */
+        recipient_user_id?: string
         /**
          * Only present when `status === 'failed'`. Meta's reason for the
          * failure — `code` is a stable numeric error code (e.g. 131049),
@@ -199,14 +209,22 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
         const decryptedAccessToken = decrypt(config.access_token);
         await withJobScope({ accountId, userId: config.user_id, role: 'owner' }, async () => {
           for (let index = 0; index < value.messages!.length; index++) {
-            await processMessage(value.messages![index], value.contacts?.[index] || value.contacts?.[0], accountId, config.user_id, decryptedAccessToken, config.mirror_inbound_media !== false, config.id);
+            const outcome = await processMessage(value.messages![index], value.contacts?.[index] || value.contacts?.[0], accountId, config.user_id, decryptedAccessToken, config.mirror_inbound_media !== false, config.id);
+            // Neither a phone number nor a BSUID: no contact can be keyed on it, so it is
+            // counted in the unroutable record (ids and an enum only) instead of vanishing.
+            if (outcome === 'no_sender') {
+              await recordUnroutableWebhook({ field, entryId, phoneNumberId: value.metadata.phone_number_id,
+                event: 'MESSAGE_NO_SENDER', reason: 'unhandled' });
+            }
           }
         });
       });
     }
   }
 }
-async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id: string; errors?: MetaStatusError[] }) {
+// recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
+// recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
+async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[] }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
@@ -366,19 +384,26 @@ async function processMessage(
   // The number (whatsapp_config.id) the message arrived on; the
   // conversation is per (contact, number).
   whatsappConfigId: string
-) {
+): Promise<'no_sender' | void> {
+  // The user's BSUID rotated (e.g. after a number change): move it on the
+  // contact so their next message still lands in the same thread. Not a
+  // chat message, and it carries no phone number or sender id.
+  if (message.type === 'system') {
+    const change = parseBsuidChange(message.system)
+    if (change) {
+      await applyBsuidChange(accountId, change)
+      return
+    }
+  }
+
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
   const identity = resolveInboundIdentity(message, contact)
   if (!hasUsableIdentity(identity)) {
     // Neither key present. Creating a row anyway would mean an
-    // unreachable contact that can never be matched again, so drop the
-    // delivery loudly instead of silently accumulating them.
-    console.error(
-      '[webhook] inbound message carries neither a phone number nor a BSUID; skipping:',
-      message.id
-    )
-    return
+    // unreachable contact that can never be matched again; the caller
+    // records it as unroutable rather than dropping it silently.
+    return 'no_sender'
   }
 
   // Find or create contact
@@ -728,6 +753,29 @@ async function findContactByWaUserId(
     throw new Error('Inbound contact identity lookup failed')
   }
   return data ?? null
+}
+
+/**
+ * `user_changed_user_id`: move the contact holding the previous BSUID to the
+ * new one. Nobody holds the previous id (a stranger, or already moved): nothing
+ * to do; their next message is matched or created as usual. The new id already
+ * on another contact (a message beat this event): both rows are left as they
+ * are for staff to merge, never guessed.
+ */
+async function applyBsuidChange(
+  accountId: string,
+  change: { previousUserId: string; userId: string; parentUserId: string | null }
+): Promise<void> {
+  const { error } = await databaseAdmin()
+    .from('contacts')
+    .update({
+      wa_user_id: change.userId,
+      ...(change.parentUserId ? { wa_parent_user_id: change.parentUserId } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('account_id', accountId)
+    .eq('wa_user_id', change.previousUserId)
+  if (error && !isUniqueViolation(error)) throw new Error('Inbound BSUID change persistence failed')
 }
 
 /**

@@ -121,10 +121,40 @@ export function resolveInboundIdentity(
   }
 }
 
+/** `messages[].system` on a `type: 'system'` webhook message. */
+export interface WaSystemPayload {
+  type?: string
+  /** The user's current BSUID. */
+  user_id?: string
+  previous_user_id?: string
+  parent_user_id?: string
+  previous_parent_user_id?: string
+  /** New phone number (user_changed_number only). */
+  wa_id?: string
+}
+
+/**
+ * A `user_changed_user_id` system message as a BSUID move, or null when it
+ * is anything else or either id is missing or malformed. Meta sends this
+ * when a user's BSUID is regenerated (e.g. they changed phone number); the
+ * webhook has no `from`, no `from_user_id` and no contacts[].
+ */
+export function parseBsuidChange(system: WaSystemPayload | undefined): {
+  previousUserId: string
+  userId: string
+  parentUserId: string | null
+} | null {
+  if (system?.type !== 'user_changed_user_id') return null
+  const userId = cleanBsuid(system.user_id)
+  const previousUserId = cleanBsuid(system.previous_user_id)
+  if (!userId || !previousUserId || userId === previousUserId) return null
+  return { previousUserId, userId, parentUserId: cleanBsuid(system.parent_user_id) }
+}
+
 /**
  * False when Meta gave us neither a phone nor a BSUID — there is no key
- * to find or create a contact under, so the delivery has to be dropped
- * rather than turned into an anonymous row.
+ * to find or create a contact under, so the delivery is recorded as
+ * unroutable rather than turned into an anonymous row.
  */
 export function hasUsableIdentity(identity: WaIdentity): boolean {
   return !!identity.phone || !!identity.waUserId

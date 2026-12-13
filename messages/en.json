@@ -871,7 +871,8 @@
       "payments": "Payments",
       "noPayments": "No payments",
       "seeAll": "See all {count}",
-      "orderRef": "Order {ref}"
+      "orderRef": "Order {ref}",
+      "whatsappUsername": "WhatsApp username"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -1399,7 +1400,8 @@
       "sendFailed": "The template was not sent: {reason}",
       "started": "Conversation with {name} started",
       "cancel": "Cancel",
-      "start": "Start conversation"
+      "start": "Start conversation",
+      "whatsappUser": "WhatsApp user"
     }
   },
   "Contacts": {
@@ -2215,7 +2217,8 @@
           "skipped": "Skipped, already here"
         },
         "fieldsRejected": "{count, plural, one {# custom value did not fit its field and was skipped} other {# custom values did not fit their fields and were skipped}}"
-      }
+      },
+      "whatsappUser": "WhatsApp user"
     },
     "activity": {
       "title": "Activity",

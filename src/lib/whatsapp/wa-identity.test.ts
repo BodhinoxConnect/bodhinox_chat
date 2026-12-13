@@ -4,6 +4,7 @@ import {
   hasUsableIdentity,
   identityDisplayName,
   isBusinessScopedUserId,
+  parseBsuidChange,
   resolveContactSendTarget,
   resolveInboundIdentity,
 } from './wa-identity'
@@ -257,5 +258,31 @@ describe('contactHandle', () => {
   it('is empty only when the contact carries no identity at all', () => {
     expect(contactHandle({})).toBe('')
     expect(contactHandle({ phone: null, wa_username: null, wa_user_id: null })).toBe('')
+  })
+})
+
+describe('parseBsuidChange', () => {
+  // user_changed_user_id, as in Meta's system webhook reference: no from, no wa_id.
+  const CHANGE = {
+    type: 'user_changed_user_id',
+    body: 'User changed from US.10230984751029384756 to US.13491208655302741918',
+    user_id: 'US.13491208655302741918',
+    previous_user_id: 'US.10230984751029384756',
+  }
+
+  it('reads the previous and the current BSUID', () => {
+    expect(parseBsuidChange(CHANGE)).toEqual({
+      previousUserId: 'US.10230984751029384756', userId: 'US.13491208655302741918', parentUserId: null,
+    })
+    expect(parseBsuidChange({ ...CHANGE, parent_user_id: 'US.ENT.11815799212886844830' })?.parentUserId)
+      .toBe('US.ENT.11815799212886844830')
+  })
+
+  it('ignores a number change, a missing or malformed id and a no-op', () => {
+    expect(parseBsuidChange(undefined)).toBeNull()
+    expect(parseBsuidChange({ ...CHANGE, type: 'user_changed_number' })).toBeNull()
+    expect(parseBsuidChange({ ...CHANGE, previous_user_id: undefined })).toBeNull()
+    expect(parseBsuidChange({ ...CHANGE, user_id: '15551230000' })).toBeNull()
+    expect(parseBsuidChange({ ...CHANGE, previous_user_id: CHANGE.user_id })).toBeNull()
   })
 })

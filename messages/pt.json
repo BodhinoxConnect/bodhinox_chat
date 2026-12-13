@@ -871,7 +871,8 @@
       "payments": "Pagamentos",
       "noPayments": "Sem pagamentos",
       "seeAll": "Ver todos os {count}",
-      "orderRef": "Pedido {ref}"
+      "orderRef": "Pedido {ref}",
+      "whatsappUsername": "Nome de usuário do WhatsApp"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -1399,7 +1400,8 @@
       "sendFailed": "O modelo não foi enviado: {reason}",
       "started": "Conversa com {name} iniciada",
       "cancel": "Cancelar",
-      "start": "Iniciar conversa"
+      "start": "Iniciar conversa",
+      "whatsappUser": "Usuário do WhatsApp"
     }
   },
   "Contacts": {
@@ -2215,7 +2217,8 @@
           "skipped": "Ignorados, já existiam"
         },
         "fieldsRejected": "{count, plural, one {# valor personalizado não combinava com o campo e foi ignorado} other {# valores personalizados não combinavam com os campos e foram ignorados}}"
-      }
+      },
+      "whatsappUser": "Usuário do WhatsApp"
     },
     "activity": {
       "title": "Atividade",

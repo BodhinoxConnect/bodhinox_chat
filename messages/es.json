@@ -871,7 +871,8 @@
       "payments": "Pagos",
       "noPayments": "Sin pagos",
       "seeAll": "Ver los {count}",
-      "orderRef": "Pedido {ref}"
+      "orderRef": "Pedido {ref}",
+      "whatsappUsername": "Nombre de usuario de WhatsApp"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está en pausa aquí",
@@ -1399,7 +1400,8 @@
       "sendFailed": "La plantilla no se envió: {reason}",
       "started": "Conversación con {name} iniciada",
       "cancel": "Cancelar",
-      "start": "Iniciar conversación"
+      "start": "Iniciar conversación",
+      "whatsappUser": "Usuario de WhatsApp"
     }
   },
   "Contacts": {
@@ -2215,7 +2217,8 @@
           "skipped": "Omitidos, ya existían"
         },
         "fieldsRejected": "{count, plural, one {# valor personalizado no encajaba con su campo y se omitió} other {# valores personalizados no encajaban con sus campos y se omitieron}}"
-      }
+      },
+      "whatsappUser": "Usuario de WhatsApp"
     },
     "activity": {
       "title": "Actividad",
