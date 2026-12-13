@@ -29,6 +29,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { leaseFetch } from '@/lib/jobs/lease';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { decrypt } from './encryption';
+import { WHATSAPP_GRAPH_BASE } from './graph-version';
 import { getPhoneNumberHealth, isTokenError } from './meta-api';
 import { displayPhoneDigits, parseMessagingLimit } from './phone-health';
 import { createNotification } from '@/lib/inbox/notify';
@@ -40,7 +41,6 @@ export const HEALTH_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const HEALTH_SCHEDULE_CHECK_MS = 10 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const GRAPH = 'https://graph.facebook.com/v21.0';
 
 export interface HealthSnapshot {
   quality_rating: string | null;
@@ -204,7 +204,7 @@ export async function recordSendTokenError(phoneNumberId: string, now: Date = ne
 export const fetchNumberHealth: HealthFetcher = async ({ phoneNumberId, accessToken }) => {
   const info = await getPhoneNumberHealth({ phoneNumberId, accessToken });
   const extra = await leaseFetch(
-    `${GRAPH}/${encodeURIComponent(phoneNumberId)}?fields=name_status,code_verification_status,messaging_limit_tier`,
+    `${WHATSAPP_GRAPH_BASE}/${encodeURIComponent(phoneNumberId)}?fields=name_status,code_verification_status,messaging_limit_tier`,
     { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) }
   )
     .then(async (response) => (response.ok ? ((await response.json()) as Record<string, unknown>) : null))

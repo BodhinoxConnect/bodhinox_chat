@@ -6,7 +6,7 @@
  *
  * Every validator throws `Error(message)` — callers catch and surface
  * to the UI. Caps follow Meta's published limits for the Cloud API
- * template surface (v21.0):
+ * template surface (checked at v21.0):
  *   https://developers.facebook.com/docs/whatsapp/business-management-api/message-templates
  *
  * Per-element button validation lives here rather than as a JSONB CHECK

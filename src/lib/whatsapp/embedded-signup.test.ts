@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   numberRoom: vi.fn(async () => {}),
   reupload: vi.fn(async () => 'uploaded'),
   ensureChannel: vi.fn(async () => {}),
+  audits: [] as unknown[][],
+  failAudit: false,
 }));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -29,6 +31,13 @@ const pick = (r: Row, select?: Record<string, boolean>) =>
 const matches = (r: Row, where: Record<string, unknown>) =>
   Object.entries(where).every(([k, v]) => r[k as keyof Row] === v);
 const tx = {
+  // Only the audit insert uses raw SQL here: record its bound values.
+  $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    if (h.failAudit) throw new Error('db down');
+    expect(strings.join('?')).toContain('INSERT INTO audit_logs');
+    h.audits.push(values);
+    return 1;
+  },
   whatsapp_config: {
     findFirst: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, boolean> }) => {
       const r = h.rows.find((row) => matches(row, where));
@@ -174,6 +183,8 @@ describe('connectEmbeddedSignup', () => {
     h.wabaElsewhere = false;
     h.createFails = null;
     h.failUpdateWith = null;
+    h.audits = [];
+    h.failAudit = false;
     process.env.NEXT_PUBLIC_META_APP_ID = '1234';
     process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID = '5678';
     process.env.META_APP_SECRET = 'first,second';
@@ -385,6 +396,91 @@ describe('connectEmbeddedSignup', () => {
     const logged = JSON.stringify(spy.mock.calls);
     expect(logged).not.toContain('the-code');
     expect(logged).not.toContain('tok');
+    spy.mockRestore();
+  });
+});
+
+describe('audit trail', () => {
+  // Bound values of the INSERT: account_id, user_id, action, resource_id, metadata JSON.
+  const audit = (i: number) => {
+    const [accountId, userId, action, resourceId, metadata] = h.audits[i] as [string, string, string, string | null, string];
+    return { accountId, userId, action, resourceId, metadata: JSON.parse(metadata) as Record<string, unknown> };
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.rows = [];
+    h.owner = null;
+    h.failUpdateWith = null;
+    h.audits = [];
+    h.failAudit = false;
+    process.env.NEXT_PUBLIC_META_APP_ID = '1234';
+    process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID = '5678';
+    process.env.META_APP_SECRET = 'first,second';
+    h.exchange.mockResolvedValue({ accessToken: 'tok' });
+    h.verify.mockResolvedValue({ id: '777', verified_name: 'Acme' });
+    h.list.mockResolvedValue([{ id: '777' }]);
+    h.subscribe.mockResolvedValue(undefined);
+    h.register.mockResolvedValue({ success: true, alreadyRegistered: false });
+  });
+
+  it('records a success in this workspace, without the code, token or PIN', async () => {
+    const result = await connectEmbeddedSignup(tenant, input);
+    expect(h.audits).toHaveLength(1);
+    expect(audit(0)).toEqual({
+      accountId: ACCOUNT, userId: USER, action: 'whatsapp_number.embedded_signup_connected', resourceId: 'cfg-1',
+      metadata: { attempt: 'connect', created: true, pin_generated: true },
+    });
+    const pin = result.ok ? result.pin! : '';
+    expect(JSON.stringify(h.audits)).not.toMatch(new RegExp(`the-code|tok|${pin}`));
+  });
+
+  it('records each failure with the step reached and only Meta code, subcode and fbtrace_id', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.exchange.mockRejectedValueOnce(new MetaApiError('bad the-code', { httpStatus: 400, code: 100, subcode: 36007, fbtraceId: 'TRACE1' }));
+    await connectEmbeddedSignup(tenant, input);
+    h.subscribe.mockRejectedValueOnce(new MetaApiError('tok rejected', { httpStatus: 403, code: 200, fbtraceId: 'TRACE2' }));
+    await connectEmbeddedSignup(tenant, input);
+    h.register.mockRejectedValueOnce(new MetaApiError('PIN mismatch', { code: 133005, httpStatus: 400, fbtraceId: 'TRACE3' }));
+    await connectEmbeddedSignup(tenant, input, { pin: '246802' });
+    h.owner = '33333333-3333-4333-8333-333333333333';
+    await connectEmbeddedSignup(tenant, input);
+
+    expect(h.audits.map((_, i) => audit(i).action)).toEqual(Array(4).fill('whatsapp_number.embedded_signup_failed'));
+    expect(audit(0)).toMatchObject({ resourceId: '555', metadata: {
+      attempt: 'connect', code: 'codeExchangeFailed', step: 'exchange_code', status: 400, meta_code: 100, meta_subcode: 36007, fbtrace_id: 'TRACE1',
+    } });
+    expect(audit(1).metadata).toEqual({
+      attempt: 'connect', code: 'subscribeFailed', step: 'subscribe_waba', status: 400, meta_code: 200, meta_subcode: null, fbtrace_id: 'TRACE2',
+    });
+    expect(audit(2)).toMatchObject({ resourceId: 'cfg-1', metadata: { code: 'pinMismatch', step: 'register', meta_code: 133005, fbtrace_id: 'TRACE3' } });
+    expect(audit(3).metadata).toMatchObject({ code: 'numberLinkedElsewhere', step: null, meta_code: null, fbtrace_id: null });
+    // Meta's message text can echo request data: it is not audited, nor the code, token or PIN.
+    expect(JSON.stringify(h.audits)).not.toMatch(/the-code|tok|246802|rejected|PIN mismatch/);
+    spy.mockRestore();
+  });
+
+  it('records a registration retry and a thrown plan limit, then rethrows', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.register.mockRejectedValueOnce(new MetaApiError('PIN mismatch', { code: 133005, httpStatus: 400 }));
+    await connectEmbeddedSignup(tenant, input);
+    await retryEmbeddedSignupRegistration(tenant, { config_id: 'cfg-1', pin: '135790' });
+    expect(audit(1)).toMatchObject({ action: 'whatsapp_number.embedded_signup_connected', resourceId: 'cfg-1', metadata: { attempt: 'retry', pin_generated: false } });
+
+    h.numberRoom.mockRejectedValueOnce(new PlanLimitError('Upgrade for more.'));
+    h.verify.mockResolvedValue({ id: '888' });
+    h.list.mockResolvedValue([{ id: '888' }]);
+    await expect(connectEmbeddedSignup(tenant, { ...input, phone_number_id: '888' })).rejects.toBeInstanceOf(PlanLimitError);
+    expect(audit(2)).toMatchObject({ action: 'whatsapp_number.embedded_signup_failed', metadata: { attempt: 'connect', code: 'planLimit' } });
+    expect(JSON.stringify(h.audits)).not.toContain('135790');
+    spy.mockRestore();
+  });
+
+  it('a failed audit write never changes the outcome or loses a generated PIN', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.failAudit = true;
+    const result = await connectEmbeddedSignup(tenant, input);
+    expect(result).toMatchObject({ ok: true, pin: expect.stringMatching(/^\d{6}$/) });
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/the-code|tok/);
     spy.mockRestore();
   });
 });

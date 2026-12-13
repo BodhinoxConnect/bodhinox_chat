@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST, GET } from './route';
 import { persistWebhook } from '@/lib/jobs/queue';
 import { verifyWebhookTokenHash } from '@/lib/repositories/routing';
@@ -72,4 +72,42 @@ it('[WA-01] replays the docs-derived inbound and status payloads signed with a t
   const raw = JSON.stringify(fixtureBody(loadProviderFixture('whatsapp', 'webhook-inbound-text')));
   expect((await POST(request(raw, false))).status).toBe(401);
   expect(vi.mocked(persistWebhook)).not.toHaveBeenCalled();
+});
+describe('platform verify token (META_WEBHOOK_VERIFY_TOKEN)', () => {
+  const verify = (token: string) =>
+    GET(new Request(`https://example.test/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=challenge`));
+  afterEach(() => {
+    delete process.env.META_WEBHOOK_VERIFY_TOKEN;
+  });
+
+  it('accepts the platform token without any connected per-row token', async () => {
+    process.env.META_WEBHOOK_VERIFY_TOKEN = 'platform-token';
+    vi.mocked(verifyWebhookTokenHash).mockResolvedValue(false);
+    const result = await verify('platform-token');
+    expect(result.status).toBe(200);
+    expect(await result.text()).toBe('challenge');
+    expect(vi.mocked(verifyWebhookTokenHash)).not.toHaveBeenCalled();
+  });
+
+  it('rejects a wrong token when neither the platform token nor a row matches', async () => {
+    process.env.META_WEBHOOK_VERIFY_TOKEN = 'platform-token';
+    vi.mocked(verifyWebhookTokenHash).mockResolvedValue(false);
+    expect((await verify('platform-tokem')).status).toBe(403);
+    expect((await verify('platform-token-longer')).status).toBe(403);
+  });
+
+  it('still accepts a per-row token while the platform token is set', async () => {
+    process.env.META_WEBHOOK_VERIFY_TOKEN = 'platform-token';
+    vi.mocked(verifyWebhookTokenHash).mockResolvedValue(true);
+    expect((await verify('row-token')).status).toBe(200);
+    expect(vi.mocked(verifyWebhookTokenHash)).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the old behaviour when unset or blank: only the per-row check decides', async () => {
+    vi.mocked(verifyWebhookTokenHash).mockResolvedValue(false);
+    expect((await verify('platform-token')).status).toBe(403);
+    process.env.META_WEBHOOK_VERIFY_TOKEN = '   ';
+    expect((await verify('platform-token')).status).toBe(403);
+    expect(vi.mocked(verifyWebhookTokenHash)).toHaveBeenCalledTimes(2);
+  });
 });

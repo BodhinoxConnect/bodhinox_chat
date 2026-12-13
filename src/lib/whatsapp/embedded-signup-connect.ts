@@ -20,7 +20,11 @@
  *      token and the admin's PIN, without a new signup code.
  *   7. mark connected
  *
- * The code, token and PIN are never logged; the token is never returned.
+ * Every attempt writes one audit_logs row: whatsapp_number.embedded_signup_connected,
+ * or whatsapp_number.embedded_signup_failed with the failure code, step reached and
+ * Meta's code/subcode/fbtrace_id.
+ *
+ * The code, token and PIN are never logged or audited; the token is never returned.
  */
 import { randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -89,7 +93,11 @@ export type EmbeddedSignupResult =
       pin?: string;
       /** The saved row, on pinMismatch/pinLocked, for retryEmbeddedSignupRegistration. */
       config_id?: string;
+      /** Meta's error code/subcode and trace id, for the audit row only; the route never returns it. */
+      metaTrace?: MetaTrace;
     };
+
+type MetaTrace = { code: number | null; subcode: number | null; fbtrace_id: string | null };
 
 export interface EmbeddedSignupOptions {
   /** The number's existing two-step PIN (6 digits), when the admin knows one is set. */
@@ -139,10 +147,62 @@ function metaFail(err: unknown, code: EmbeddedSignupErrorCode, step: MetaConnect
   return fail(explained.httpStatus, code, step, { meta: metaErrorPayload(explained) });
 }
 
+type Tenant = TenantContext & { userId: string };
+
+/**
+ * One audit row per attempt outcome: the outcome, failure code, step reached and
+ * Meta's code/subcode/fbtrace_id. Never the signup code, token or PIN. A failed
+ * audit write never changes the outcome (a PIN shown once must still reach the admin).
+ */
+async function auditAttempt(tenant: Tenant, attempt: 'connect' | 'retry', resourceId: string | null, result: EmbeddedSignupResult | { thrown: 'planLimit' | 'unexpected' }): Promise<void> {
+  let action: string;
+  let metadata: Record<string, unknown>;
+  if ('thrown' in result) {
+    action = 'whatsapp_number.embedded_signup_failed';
+    metadata = { attempt, code: result.thrown, step: null };
+  } else if (result.ok) {
+    action = 'whatsapp_number.embedded_signup_connected';
+    resourceId = result.number.id;
+    metadata = { attempt, created: result.created, pin_generated: result.pin !== null };
+  } else {
+    action = 'whatsapp_number.embedded_signup_failed';
+    resourceId = result.config_id ?? resourceId;
+    const trace = result.metaTrace ?? (result.meta ? { code: result.meta.code, subcode: result.meta.subcode, fbtrace_id: result.meta.fbtrace_id } : null);
+    metadata = { attempt, code: result.code, step: result.step, status: result.status, meta_code: trace?.code ?? null, meta_subcode: trace?.subcode ?? null, fbtrace_id: trace?.fbtrace_id ?? null };
+  }
+  try {
+    await withTenant(tenant, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${tenant.accountId}::uuid,${tenant.userId}::uuid,${action},${resourceId},${JSON.stringify(metadata)}::jsonb)`);
+  } catch (err) {
+    console.error('[embedded-signup] audit write failed', err instanceof Error ? err.name : 'unknown');
+  }
+}
+
+/** Run one attempt and audit its outcome, including a thrown plan limit or unexpected error. */
+async function audited(tenant: Tenant, attempt: 'connect' | 'retry', resourceId: string | null, run: () => Promise<EmbeddedSignupResult>): Promise<EmbeddedSignupResult> {
+  let result: EmbeddedSignupResult;
+  try {
+    result = await run();
+  } catch (err) {
+    await auditAttempt(tenant, attempt, resourceId, { thrown: err instanceof PlanLimitError ? 'planLimit' : 'unexpected' });
+    throw err;
+  }
+  await auditAttempt(tenant, attempt, resourceId, result);
+  return result;
+}
+
 export async function connectEmbeddedSignup(
-  tenant: TenantContext & { userId: string },
+  tenant: Tenant,
   input: EmbeddedSignupRequest,
   options: EmbeddedSignupOptions = {}
+): Promise<EmbeddedSignupResult> {
+  return audited(tenant, 'connect', input.waba_id, () => connectAttempt(tenant, input, options));
+}
+
+async function connectAttempt(
+  tenant: Tenant,
+  input: EmbeddedSignupRequest,
+  options: EmbeddedSignupOptions
 ): Promise<EmbeddedSignupResult> {
   const publicConfig = embeddedSignupPublicConfig();
   const secret = codeExchangeSecret();
@@ -154,11 +214,9 @@ export async function connectEmbeddedSignup(
     ({ accessToken } = await exchangeEmbeddedSignupCode({ appId: publicConfig.appId, appSecret: secret, code: input.code }));
   } catch (err) {
     const status = err instanceof MetaApiError && err.httpStatus < 500 ? 400 : 502;
-    console.error('[embedded-signup] exchange_code failed', {
-      code: err instanceof MetaApiError ? err.code : null,
-      fbtrace_id: err instanceof MetaApiError ? err.fbtraceId : null,
-    });
-    return fail(status, 'codeExchangeFailed', 'exchange_code');
+    const metaTrace = err instanceof MetaApiError ? { code: err.code, subcode: err.subcode, fbtrace_id: err.fbtraceId } : undefined;
+    console.error('[embedded-signup] exchange_code failed', { code: metaTrace?.code ?? null, fbtrace_id: metaTrace?.fbtrace_id ?? null });
+    return fail(status, 'codeExchangeFailed', 'exchange_code', metaTrace ? { metaTrace } : {});
   }
 
   // 2. The token must reach the number, and the number must be in the WABA.
@@ -216,7 +274,14 @@ export async function connectEmbeddedSignup(
  * code. Same steps 5-7 and checkpoints as connectEmbeddedSignup.
  */
 export async function retryEmbeddedSignupRegistration(
-  tenant: TenantContext & { userId: string },
+  tenant: Tenant,
+  input: { config_id: string; pin: string }
+): Promise<EmbeddedSignupResult> {
+  return audited(tenant, 'retry', input.config_id, () => retryAttempt(tenant, input));
+}
+
+async function retryAttempt(
+  tenant: Tenant,
   input: { config_id: string; pin: string }
 ): Promise<EmbeddedSignupResult> {
   let row: {

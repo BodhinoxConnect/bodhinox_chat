@@ -2,6 +2,8 @@ import { leaseFetch as fetch } from '@/lib/jobs/lease'
 import { INTERACTIVE_LIMITS } from './interactive-limits'
 import type { InteractiveButtonAction, InteractiveMedia } from './interactive'
 export { INTERACTIVE_LIMITS } from './interactive-limits'
+import { WHATSAPP_GRAPH_BASE as META_API_BASE } from './graph-version'
+export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
 /**
  * Meta WhatsApp Cloud API helpers.
  *
@@ -18,8 +20,6 @@ import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-export const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
   messageId: string

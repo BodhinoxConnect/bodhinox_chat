@@ -87,7 +87,7 @@ Result words: `pass`, `fail`, `blocked` (external approval or keys), `owner-pend
 
 | Capability | Status | Needs |
 |---|---|---|
-| WhatsApp Embedded Signup | approval-blocked | Meta Tech Provider approval |
+| WhatsApp Embedded Signup | approved by Meta (App Review 11 Dec 2026, Tech Provider confirmed); not yet switched on | build variables and `META_WEBHOOK_VERIFY_TOKEN` on Bodhinox-Web ([railway.md](../deployment/railway.md)), then a first live signup |
 | WhatsApp sends, templates, health | simulated (docs-derived contracts) | a pilot number on Cloud API |
 | Token revoked on send (Meta 190) | resolved for detection: a send refused with 190 / 401 marks the number `health_error='token'` at once and alerts owners and admins once (`health-sync.integration.test.ts`, `meta-api.token-health.test.ts`). Remaining: a running broadcast cannot be paused or stopped on the first token error | owner decision on broadcast pause/stop ([token-revocation.md](../runbooks/token-revocation.md)) |
 | Instagram (IG-01, IG-02) | approval-blocked | Meta App Review |

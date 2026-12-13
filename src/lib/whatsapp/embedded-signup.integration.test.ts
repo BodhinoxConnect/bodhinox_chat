@@ -213,4 +213,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(logged).not.toMatch(/135790|111111|test-only-token/);
     errors.mockRestore();
   });
+
+  it('audits every attempt in its own workspace, without the code, token or PIN', async () => {
+    const audits = async (accountId: string) => (await owner.query(
+      "SELECT user_id, action, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action LIKE 'whatsapp_number.embedded_signup%' ORDER BY created_at, id",
+      [accountId],
+    )).rows;
+    const outcome = (r: { action: string; metadata: { attempt: string; code?: string } }) =>
+      `${r.metadata.attempt}:${r.action === 'whatsapp_number.embedded_signup_connected' ? 'connected' : r.metadata.code}`;
+    const a = await audits(accountA);
+    // A: registerFailed, connected on a fresh code, a second number, then its 404 retry of B's row id.
+    expect(a.map(outcome)).toEqual(['connect:registerFailed', 'connect:connected', 'connect:connected', 'retry:notFound']);
+    expect(a[0]).toMatchObject({ user_id: adminA, resource_id: wabaA, metadata: { step: 'register', meta_code: 1 } });
+    const b = await audits(accountB);
+    // B's refused attempt on A's number is recorded in B only.
+    expect(b.map(outcome)).toEqual([
+      'connect:numberLinkedElsewhere', 'connect:connected', 'connect:connected',
+      'connect:pinMismatch', 'retry:pinLocked', 'retry:connected', 'retry:connected',
+    ]);
+    expect(b[0]).toMatchObject({ user_id: ownerB, metadata: { step: null } });
+    expect(b[3]).toMatchObject({ metadata: { step: 'register', meta_code: 133005 } });
+    expect(JSON.stringify([...a, ...b])).not.toMatch(/test-only-token|test-only-secret|135790|111111|004321|"c[1-7]"/);
+  });
 });
