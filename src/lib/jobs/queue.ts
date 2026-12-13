@@ -30,7 +30,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
   'support.link_deliver',
   // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
-  'whatsapp.template_sync']);
+  'whatsapp.template_sync',
+  // Batch 7: a WhatsApp Business app number's one-time contacts and history requests (queued by the coexistence connect).
+  'whatsapp.coexistence_sync']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

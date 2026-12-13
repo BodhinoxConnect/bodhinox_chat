@@ -51,6 +51,8 @@ export interface WhatsAppNumber {
   account_issue?: AccountIssue | null;
   /** Meta refused the stored token (health_error 'token'): reconnect with Facebook. Still connected. */
   needs_reconnect?: boolean;
+  /** Connected while still on the WhatsApp Business app (coexistence): the sync state Settings shows. */
+  coexistence?: NumberCoexistence | null;
   /** The WABA's status from the health sync (null = not known yet): 'added' | 'missing'. */
   payment_method_status?: string | null;
   /** Meta enums from the health sync: the owning business's verification, the account review. */
@@ -97,6 +99,15 @@ export async function loadSetupProgress(
     progress.set(n.id, { approved_template: Boolean(row?.approved_template), test_message_sent: Boolean(row?.test_message_sent) });
   }
   return progress;
+}
+
+/** A coexistence number's one-time contacts and history requests (src/lib/whatsapp/coexistence-sync.ts). */
+export interface NumberCoexistence {
+  onboarded_at: string;
+  contacts: string | null;
+  history: string | null;
+  /** Meta's 0-100 history progress, once a chunk arrived. */
+  history_progress: number | null;
 }
 
 /** 'other_channel': the conversation is not on WhatsApp (Phase 11 Instagram). */
@@ -206,16 +217,31 @@ export async function listNumbers(tx: TenantTransaction, accountId: string): Pro
     select: { id: true },
   });
   const refusedIds = new Set((Array.isArray(refused) ? refused : []).map((row) => row.id));
-  // account_update columns are read raw (they carry Meta enum values only, never a token).
+  // account_update and coexistence columns are read raw (Meta enum values, ids and a percentage only, never a token).
   const events = await tx.$queryRaw<AccountEventRow[]>`SELECT id::text AS id, meta_account_event, meta_account_detail,
-      meta_account_event_at, meta_account_until FROM whatsapp_config
-    WHERE account_id=${accountId}::uuid AND meta_account_event IS NOT NULL`;
+      meta_account_event_at, meta_account_until, coexistence_onboarded_at, coexistence_contacts_sync,
+      coexistence_history_sync, coexistence_history_progress FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND (meta_account_event IS NOT NULL OR coexistence_onboarded_at IS NOT NULL)`;
   const eventById = new Map((Array.isArray(events) ? events : []).map((row) => [row.id, row]));
   return rows.map((row) => {
     const event = eventById.get(row.id);
-    const issue = event ? accountIssue({ ...event, connected_at: row.connected_at }) : null;
-    return { ...row, removed: removedIds.has(row.id), account_issue: issue, needs_reconnect: refusedIds.has(row.id) };
+    const issue = event?.meta_account_event ? accountIssue({ ...event, connected_at: row.connected_at }) : null;
+    return {
+      ...row, removed: removedIds.has(row.id), account_issue: issue,
+      needs_reconnect: refusedIds.has(row.id), coexistence: event ? coexistenceOf(event) : null,
+    };
   });
+}
+
+function coexistenceOf(row: AccountEventRow): NumberCoexistence | null {
+  if (!row.coexistence_onboarded_at) return null;
+  const progress = row.coexistence_history_progress;
+  return {
+    onboarded_at: new Date(row.coexistence_onboarded_at).toISOString(),
+    contacts: row.coexistence_contacts_sync ?? null,
+    history: row.coexistence_history_sync ?? null,
+    history_progress: progress === null || progress === undefined ? null : Number(progress),
+  };
 }
 
 type AccountEventRow = {
@@ -224,6 +250,10 @@ type AccountEventRow = {
   meta_account_detail: string | null;
   meta_account_event_at: Date | null;
   meta_account_until: Date | null;
+  coexistence_onboarded_at?: Date | null;
+  coexistence_contacts_sync?: string | null;
+  coexistence_history_sync?: string | null;
+  coexistence_history_progress?: number | null;
 };
 
 /**

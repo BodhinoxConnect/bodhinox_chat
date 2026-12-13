@@ -426,6 +426,58 @@ export async function deregisterPhoneNumber(args: { phoneNumberId: string; acces
 }
 
 // ============================================================
+// WhatsApp Business app coexistence
+// ============================================================
+
+/**
+ * Whether a number is on the WhatsApp Business app and Cloud API together
+ * (Meta: is_on_biz_app true and platform_type CLOUD_API after onboarding).
+ */
+export async function getPhoneNumberCoexistence(
+  args: { phoneNumberId: string; accessToken: string }
+): Promise<{ isOnBizApp: boolean; platformType: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}?fields=is_on_biz_app,platform_type`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { is_on_biz_app?: unknown; platform_type?: unknown }
+  return {
+    isOnBizApp: data.is_on_biz_app === true,
+    platformType: typeof data.platform_type === 'string' ? data.platform_type : null,
+  }
+}
+
+export type SmbAppDataSyncType = 'smb_app_state_sync' | 'history'
+
+/**
+ * Ask Meta to send a coexistence number's WhatsApp Business app contacts
+ * (smb_app_state_sync) or chat history (history) as webhooks. Meta accepts each
+ * once per onboarding, within 24 hours of it. Returns Meta's request id (kept for
+ * support), or null when Meta sent none.
+ */
+export async function requestSmbAppDataSync(
+  args: { phoneNumberId: string; accessToken: string; syncType: SmbAppDataSyncType }
+): Promise<{ requestId: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}/smb_app_data`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: args.syncType }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json().catch(() => ({}))) as { request_id?: unknown }
+  const requestId = typeof data.request_id === 'string' ? data.request_id.slice(0, 200) : null
+  return { requestId }
+}
+
+// ============================================================
 // Sending
 // ============================================================
 

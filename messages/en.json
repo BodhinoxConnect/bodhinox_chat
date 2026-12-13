@@ -6344,7 +6344,11 @@
       "continue": "Continue with Facebook",
       "retryPinTitle": "Enter the number's existing PIN",
       "retryPinDescription": "The number is saved. Enter its current two-step verification PIN to finish connecting; you do not need to sign in with Facebook again.",
-      "retryPin": "Finish connecting"
+      "retryPin": "Finish connecting",
+      "bizAppConnected": "{name} is connected. Keep the WhatsApp Business app open on your phone while we import your contacts and chats.",
+      "bizAppTitle": "Connect your WhatsApp Business app number",
+      "bizAppDescription": "You keep using the WhatsApp Business app on your phone, and you can also reply from Bodhinox Connect. In the Facebook window, enter the number and follow the steps it shows on your phone.",
+      "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies."
     },
     "businessProfile": {
       "title": "Business profile",
@@ -9735,7 +9739,9 @@
       "invalidPin": "Enter the number's two-step verification PIN as exactly 6 digits.",
       "pinMismatch": "Meta rejected the two-step verification PIN. This number already has a PIN: enter the 6-digit PIN from WhatsApp Manager → Phone numbers → Two-step verification (or reset it there) and try again.",
       "pinLocked": "Meta has temporarily locked PIN attempts for this number after too many wrong PINs. Wait a while, then try again with the correct PIN.",
-      "notFound": "This number is no longer saved in this workspace. Start Connect with Facebook again."
+      "notFound": "This number is no longer saved in this workspace. Start Connect with Facebook again.",
+      "coexistenceDisabled": "Connecting a number that is on the WhatsApp Business app is not available yet. Use a number that is not on the app.",
+      "notOnBusinessApp": "Meta did not report this number as connected from the WhatsApp Business app. Start again and finish every step in the app on your phone."
     },
     "businessProfile": {
       "readFailed": "Could not load the business profile from WhatsApp. Try again.",
@@ -10662,7 +10668,8 @@
       },
       "businessApp": {
         "title": "A number on the WhatsApp Business app",
-        "help": "Not supported yet. Use another number for now."
+        "help": "Not supported yet. Use another number for now.",
+        "helpEnabled": "Keep using the app on your phone and reply here too. Have the phone with the app nearby."
       },
       "manual": {
         "title": "I already have API details",
@@ -10845,6 +10852,16 @@
           "link": "Open the Inbox"
         }
       }
+    },
+    "coexistence": {
+      "badge": "Also used in the WhatsApp Business app",
+      "historyImporting": "Importing chats from the app: {progress}%",
+      "historyComplete": "Chats from the app imported.",
+      "historyDeclined": "Chat history was not shared from the app; new chats appear here.",
+      "historyProblem": "Chats from the app could not be requested. Reconnect the number to try again.",
+      "contactsProblem": "Contacts from the app could not be requested. Reconnect the number to try again.",
+      "keepOpen": "Open the WhatsApp Business app on your phone at least every 14 days, or Meta disconnects the number.",
+      "disconnectHint": "Numbers also used in the WhatsApp Business app are disconnected when the app is not opened for 14 days: open the WhatsApp Business app on your phone at least every 14 days, then connect the number again."
     }
   },
   "Commerce": {
