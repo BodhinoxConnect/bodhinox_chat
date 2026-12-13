@@ -18219,7 +18219,8 @@
       "ai": "Claves de IA",
       "aiUsage": "Uso y coste de IA",
       "aiPrices": "Precios de IA",
-      "tickets": "Tickets de clientes"
+      "tickets": "Tickets de clientes",
+      "whatsapp": "Cuentas de WhatsApp"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -19371,6 +19372,83 @@
         "mfaOff": "Sin configurar",
         "inactive": "inactivo",
         "away": "ausente"
+      }
+    },
+    "whatsapp": {
+      "title": "Cuentas de WhatsApp",
+      "intro": "Todos los números de WhatsApp de los espacios de trabajo, los intentos recientes de registro integrado y las altas de esta semana frente al límite de Meta. Solo ids y estados, nunca tokens ni mensajes.",
+      "loadFailed": "No se pudieron cargar las cuentas de WhatsApp.",
+      "onboarding": {
+        "title": "Nuevas cuentas de WhatsApp esta semana",
+        "hint": "Cuentas empresariales (WABA) conectadas por primera vez con el registro integrado en los últimos 7 días. Meta limita cuántas puede dar de alta un proveedor tecnológico en cualquier periodo de 7 días.",
+        "count": "{count} de {limit}",
+        "levels": {
+          "ok": "Dentro del límite",
+          "warning": "Cerca del límite",
+          "limit": "Límite alcanzado"
+        },
+        "nearLimit": "Se ha usado más del 80 % del límite semanal. Meta podría rechazar pronto nuevos registros hasta que los anteriores salgan del periodo de 7 días.",
+        "atLimit": "Se alcanzó el límite semanal. Meta podría rechazar nuevos registros integrados hasta que los anteriores salgan del periodo de 7 días."
+      },
+      "numbers": {
+        "title": "Números",
+        "statusFilter": "Conexión",
+        "filters": {
+          "all": "Todos",
+          "connected": "Conectados",
+          "disconnected": "Desconectados"
+        },
+        "problemOnly": "Solo números con un problema",
+        "empty": "Ningún número de WhatsApp coincide.",
+        "noProblems": "Ningún número tiene problemas.",
+        "truncated": "Se muestran los primeros {count} números. Ajusta los filtros para ver el resto.",
+        "needsLook": "Revisar",
+        "lowQuality": "Calidad baja",
+        "via": {
+          "embedded_signup": "Registro integrado",
+          "token": "Token de acceso"
+        },
+        "columns": {
+          "workspace": "Espacio de trabajo",
+          "number": "Número",
+          "status": "Estado",
+          "via": "Conectado con",
+          "quality": "Calidad",
+          "tier": "Nivel de mensajería",
+          "nameStatus": "Estado del nombre",
+          "problem": "Problema",
+          "wabaId": "Id de WABA",
+          "connectedAt": "Conectado",
+          "payment": "Método de pago",
+          "verification": "Verificación del negocio",
+          "review": "Revisión de la cuenta"
+        },
+        "payment": {
+          "added": "Añadido",
+          "missing": "Falta"
+        }
+      },
+      "signups": {
+        "title": "Registro de altas integradas",
+        "hint": "Los 100 intentos más recientes. El código y el id de traza de Meta ayudan al consultar un fallo con el soporte de Meta.",
+        "failuresOnly": "Solo fallos",
+        "empty": "Aún no hay intentos de registro integrado.",
+        "noFailures": "No hay intentos fallidos.",
+        "newNumber": "Número nuevo",
+        "retry": "Reintento",
+        "outcomes": {
+          "connected": "Conectado",
+          "failed": "Fallido"
+        },
+        "columns": {
+          "at": "Hora",
+          "workspace": "Espacio de trabajo",
+          "outcome": "Resultado",
+          "failure": "Fallo",
+          "step": "Paso",
+          "metaCode": "Código de Meta",
+          "trace": "Id de traza"
+        }
       }
     }
   },

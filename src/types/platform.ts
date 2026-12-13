@@ -216,6 +216,78 @@ export interface PlatformUnroutableWebhookRow {
   lastSeenAt: string;
 }
 
+/**
+ * A WhatsApp number in the console's WhatsApp accounts list (crm_platform_whatsapp_numbers). Ids, Meta's
+ * stored status values and categories only: never a token, verify token, forms key, account detail or message.
+ */
+export interface PlatformWhatsAppNumberRow {
+  id: string;
+  accountId: string;
+  accountName: string;
+  displayName: string | null;
+  /** Digits only, as Meta reports it; null until the health sync or a connect fills it. */
+  displayPhoneNumber: string | null;
+  phoneNumberId: string;
+  wabaId: string | null;
+  status: string;
+  /** Not 'disconnected' and a token is stored. */
+  connected: boolean;
+  /** 'embedded_signup' when an Embedded Signup connected it, else 'token' (manual connect with a token). */
+  connectedVia: 'embedded_signup' | 'token';
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  nameStatus: string | null;
+  /** The current health check failure category ('token', 'unavailable', ...), null when the last check passed. */
+  healthError: string | null;
+  healthCheckedAt: string | null;
+  /** Meta's current account problem event name (account_update and friends), null when none. */
+  accountIssue: string | null;
+  accountIssueAt: string | null;
+  connectedAt: string | null;
+  /** The WABA's payment method ('added' | 'missing'), business verification and account review status; null until the health sync reads them. */
+  paymentMethodStatus: string | null;
+  businessVerificationStatus: string | null;
+  accountReviewStatus: string | null;
+  /** Disconnected, failing its health check, quality RED or a current Meta account problem. */
+  hasProblem: boolean;
+}
+
+/** One Embedded Signup attempt (audit_logs whatsapp_number.embedded_signup_*), fixed fields only. */
+export interface PlatformEmbeddedSignupRow {
+  id: string;
+  at: string;
+  accountId: string | null;
+  accountName: string | null;
+  outcome: 'connected' | 'failed';
+  attempt: 'connect' | 'retry' | null;
+  /** The failure code ('codeExchangeFailed', 'pinMismatch', ...); null on success. */
+  code: string | null;
+  step: string | null;
+  httpStatus: number | null;
+  metaCode: string | null;
+  metaSubcode: string | null;
+  fbtraceId: string | null;
+  /** A success that created a new number (counts toward the weekly onboarding limit). */
+  created: boolean;
+}
+
+/** WABAs newly onboarded through Embedded Signup in the last rolling 7 days, against Meta's limit. */
+export interface PlatformOnboardingWeek {
+  count: number;
+  limit: number;
+  /** 'warning' from 80% of the limit, 'limit' at 100%. */
+  level: 'ok' | 'warning' | 'limit';
+}
+
+/** GET /api/platform/whatsapp response. */
+export interface PlatformWhatsAppAccounts {
+  numbers: PlatformWhatsAppNumberRow[];
+  /** More numbers match than the list shows (the first 1000). */
+  truncated: boolean;
+  signups: PlatformEmbeddedSignupRow[];
+  onboarding: PlatformOnboardingWeek;
+}
+
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {
   id: string;
