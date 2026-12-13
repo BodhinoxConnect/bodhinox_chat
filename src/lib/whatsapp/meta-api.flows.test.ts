@@ -12,7 +12,7 @@ import {
   uploadFlowJson,
 } from './meta-api'
 
-const BASE = 'https://graph.facebook.com/v21.0'
+const BASE = 'https://graph.facebook.com/v27.0'
 let calls: Array<{ url: string; init: RequestInit }> = []
 let reply: () => Response = () => new Response(JSON.stringify({ success: true }), { status: 200 })
 

@@ -36,9 +36,9 @@ import {
 } from "@/components/ui/dialog";
 import { authFetch } from "@/lib/auth/client";
 import { EMBEDDED_SIGNUP_EXTRAS, embeddedSignupPublicConfig, parseEmbeddedSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import { WHATSAPP_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 
 const SDK_SRC = "https://connect.facebook.net/en_US/sdk.js";
-const GRAPH_VERSION = "v21.0";
 
 type FbLoginResponse = { authResponse?: { code?: string; accessToken?: string } | null; status?: string };
 type FbSdk = {
@@ -57,13 +57,13 @@ function loadSdk(appId: string): Promise<FbSdk> {
   if (sdkPromise) return sdkPromise;
   sdkPromise = new Promise<FbSdk>((resolve, reject) => {
     if (window.FB) {
-      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: GRAPH_VERSION });
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: WHATSAPP_GRAPH_VERSION });
       resolve(window.FB);
       return;
     }
     window.fbAsyncInit = () => {
       if (!window.FB) return reject(new Error("sdk"));
-      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: GRAPH_VERSION });
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: WHATSAPP_GRAPH_VERSION });
       resolve(window.FB);
     };
     const script = document.createElement("script");
