@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 5 December 2026*
+*Last updated: 14 December 2026*
 
 This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
@@ -80,7 +80,7 @@ Some of these providers store or process data outside India. Where they do, we r
 - **Billing, invoice and tax records:** for as long as Indian tax and accounting law requires.
 - **Logs and security records:** for as long as needed to secure the service and investigate incidents, then deleted.
 
-A workspace can delete individual contacts and their conversations at any time.
+A workspace can delete individual contacts and their conversations at any time. Disconnecting a WhatsApp number (or Meta removing our access to it) does not delete its messages: they stay in the workspace until the workspace deletes them or the workspace is deleted.
 
 ## 7. Security
 

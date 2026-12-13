@@ -10708,7 +10708,14 @@
         "ACCOUNT_ALERT": "A Meta enviou um alerta sobre esta conta do WhatsApp. Abra o WhatsApp Manager para ver os detalhes.",
         "detail": "Detalhes da Meta: {detail}",
         "until": "Até {date}"
-      }
+      },
+      "releaseNumber": "Desconectar e liberar número",
+      "releaseConfirmTitle": "Desconectar e liberar {name}?",
+      "releaseConfirmBody": "O número deixa de funcionar na API do WhatsApp até ser registrado de novo; a Meta limita quantas vezes um número pode ser registrado. As conversas, campanhas e fluxos dele ficam neste espaço de trabalho, como numa desconexão simples.",
+      "releaseConfirm": "Desconectar e liberar",
+      "reconnectNeeded": "Reconexão necessária",
+      "reconnectHint": "A Meta recusou o token de acesso deste número. Nada é enviado por ele e as campanhas em andamento ficam pausadas até você reconectá-lo; depois, retome-as.",
+      "reconnectWithFacebook": "Reconectar com o Facebook"
     },
     "api": {
       "invalidChange": "Envie um nome de exibição de até 200 caracteres, ou is_default como true.",
@@ -10718,7 +10725,9 @@
       "flowsDrafted": "{count, plural, one {# fluxo que era acionado apenas neste número voltou para rascunho.} other {# fluxos que eram acionados apenas neste número voltaram para rascunho.}}",
       "campaignsCancelled": "{count, plural, one {# campanha que aguardava envio por este número foi cancelada. Crie-a novamente em outro número se ainda precisar dela.} other {# campanhas que aguardavam envio por este número foram canceladas. Crie-as novamente em outro número se ainda precisar delas.}}",
       "noDefaultLeft": "Não resta nenhum número conectado, então o espaço de trabalho fica sem número padrão até você conectar um.",
-      "campaignsHeld": "{count, plural, one {# campanha deste número está em espera. Ela não foi cancelada e não envia nada até este número ser reconectado.} other {# campanhas deste número estão em espera. Elas não foram canceladas e não enviam nada até este número ser reconectado.}}"
+      "campaignsHeld": "{count, plural, one {# campanha deste número está em espera. Ela não foi cancelada e não envia nada até este número ser reconectado.} other {# campanhas deste número estão em espera. Elas não foram canceladas e não enviam nada até este número ser reconectado.}}",
+      "released": "O número foi liberado da API do WhatsApp.",
+      "releaseFailed": "A Meta não liberou o número da API do WhatsApp; aqui ele fica desconectado mesmo assim."
     },
     "picker": {
       "allNumbers": "Todos os números",

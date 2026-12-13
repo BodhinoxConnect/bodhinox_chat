@@ -423,6 +423,9 @@ async function upsertRow(
         data: {
           access_token: encryptedToken,
           waba_id: input.waba_id,
+          // Reconnecting with a fresh token ends a "reconnect needed" (health_error 'token') state.
+          health_error: null,
+          health_error_at: null,
           ...(verifiedName ? { display_name: verifiedName } : {}),
           ...(qualityRating ? { quality_rating: qualityRating } : {}),
           ...(wabaChanged ? { subscribed_apps_at: null } : {}),

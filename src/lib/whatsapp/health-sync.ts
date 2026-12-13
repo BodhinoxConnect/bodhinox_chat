@@ -144,9 +144,12 @@ export function categorizeHealthError(error: unknown): HealthErrorCategory {
 export function describeTokenError(numberLabel: string): { title: string; body: string } {
   return {
     title: 'WhatsApp number needs reconnecting',
-    body: `${numberLabel}: Meta refused this number's access token (expired or revoked). Messages from it fail until you reconnect it in Settings, WhatsApp.`,
+    body: `${numberLabel}: Meta refused this number's access token (expired or revoked). Messages from it fail and its running campaigns are paused until you reconnect it with Facebook in Settings, WhatsApp; then resume the campaigns.`,
   };
 }
+
+/** Audit reason on a campaign paused because its number's token was refused. */
+export const TOKEN_INVALID_REASON = 'whatsapp_token_invalid';
 
 /**
  * Records health_error='token' on one connected number (by config id or Meta phone number id) and,
@@ -169,6 +172,20 @@ export async function markNumberTokenInvalid(
   if (!row) return false;
   await tx.$executeRaw`UPDATE whatsapp_config SET health_error='token', health_error_at=${now}
     WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`;
+  // Campaigns sending from this number would fail recipient after recipient: pause them
+  // (the dispatcher checks the status before each recipient; unsent recipients stay pending
+  // with their outbound intents). On every call, so one that starts sending after the first
+  // alert is paused too. An admin resumes them after reconnecting. API campaigns take
+  // recipients per request and refuse on their own.
+  const paused = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE broadcasts SET status='paused', paused_at=${now}, updated_at=${now}
+    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${row.id}::uuid AND status='sending' AND kind<>'api'
+    RETURNING id::text AS id`;
+  for (const campaign of paused) {
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${accountId}::uuid,NULL,'campaigns.paused',${campaign.id},
+        ${JSON.stringify({ broadcast_id: campaign.id, reason: TOKEN_INVALID_REASON, whatsapp_config_id: row.id })}::jsonb)`;
+  }
   if (row.health_error === 'token') return false;
   const admins = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id`;

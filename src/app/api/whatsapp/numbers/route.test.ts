@@ -156,7 +156,7 @@ it("disconnects one number for admins only", async () => {
   const res = await del();
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({ disconnected: true, new_default_id: "n2", paused_flows: 1, held_campaigns: [] });
-  expect(h.disconnectAndReport).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID, "u-1");
+  expect(h.disconnectAndReport).toHaveBeenCalledWith({ tx: true }, ACCOUNT, ID, "u-1", { release: false });
 
   h.requireRole.mockRejectedValueOnce(new ForbiddenError("Insufficient workspace role"));
   expect((await del()).status).toBe(403);

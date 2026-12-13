@@ -2,18 +2,23 @@
  * Admin changes to a workspace's WhatsApp numbers: rename and (soft) disconnect.
  * Every function takes a tenant transaction (withTenant), so RLS limits it to
  * that workspace and to the caller's role; accountId is also filtered
- * explicitly. Nothing here reads or returns token columns.
+ * explicitly. Nothing here returns token columns; only an admin disconnect
+ * reads the number's own token, to make its Meta exit calls before clearing it.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import type { AccountIssue } from './account-issue';
+import { decrypt } from './encryption';
+import { deregisterPhoneNumber, MetaApiError, unsubscribeWabaFromApp } from './meta-api';
 import { listNumbers, type WhatsAppNumber } from './numbers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DISPLAY_NAME_MAX = 200;
 
 /** A number as the browser receives it: WhatsAppNumber with ISO dates. */
-export type WhatsAppNumberDto = Omit<WhatsAppNumber, 'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue'> & {
+export type WhatsAppNumberDto = Omit<WhatsAppNumber, 'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue' | 'needs_reconnect'> & {
+  /** Meta refused the number's token: show "Reconnect needed" and the Facebook reconnect button. */
+  needs_reconnect: boolean;
   /** Disconnected by an admin: listed for history, cannot send until reconnected. */
   removed: boolean;
   /** A problem Meta reported for the number's WABA (Meta enum values only). */
@@ -44,6 +49,7 @@ export function toNumberDto(n: WhatsAppNumber): WhatsAppNumberDto {
     created_at: iso(n.created_at),
     removed: n.removed ?? false,
     account_issue: n.account_issue ?? null,
+    needs_reconnect: n.needs_reconnect ?? false,
   };
 }
 
@@ -74,6 +80,72 @@ export interface DisconnectResult {
    * from them until this number is reconnected.
    */
   heldCampaigns: { id: string; name: string; status: string }[];
+  /** DELETE /{waba_id}/subscribed_apps, best effort, before the token is cleared. */
+  metaUnsubscribe: MetaExitOutcome;
+  /** POST /{phone_number_id}/deregister; null unless the admin asked to release the number. */
+  metaRelease: MetaExitOutcome | null;
+}
+
+/**
+ * What happened to one Meta exit call. Only Meta's numeric error code is kept,
+ * never its message. Skip reasons: not_requested (Meta removed us, or not an
+ * admin disconnect: the token is dead or not ours to use), no_token (already
+ * disconnected), token_unreadable, no_waba, other_numbers (another number of
+ * this workspace still uses the WABA).
+ */
+export type MetaExitOutcome =
+  | { outcome: 'done' }
+  | { outcome: 'failed'; meta_code: number | null }
+  | { outcome: 'skipped'; reason: 'not_requested' | 'no_token' | 'token_unreadable' | 'no_waba' | 'other_numbers' };
+
+/** An admin's disconnect: tell Meta we are leaving. Absent for Meta-side removals. */
+export interface AdminExit {
+  /** Also release (deregister) the number in Meta; the admin confirmed it explicitly. */
+  release?: boolean;
+  /** Test seam for the two Meta calls. */
+  meta?: { unsubscribe: typeof unsubscribeWabaFromApp; deregister: typeof deregisterPhoneNumber };
+}
+
+const skipped = (reason: Extract<MetaExitOutcome, { outcome: 'skipped' }>['reason']): MetaExitOutcome => ({ outcome: 'skipped', reason });
+
+async function metaCall(call: () => Promise<void>): Promise<MetaExitOutcome> {
+  try {
+    await call();
+    return { outcome: 'done' };
+  } catch (error) {
+    // Best effort: the disconnect goes ahead. No message or token is logged.
+    return { outcome: 'failed', meta_code: error instanceof MetaApiError ? error.code : null };
+  }
+}
+
+/** The admin-exit Meta calls, with the token read before it was cleared. Never throws. */
+async function tellMeta(
+  exit: AdminExit,
+  own: { phone_number_id: string; waba_id: string | null; access_token: string } | null,
+  othersOnWaba: boolean
+): Promise<{ metaUnsubscribe: MetaExitOutcome; metaRelease: MetaExitOutcome | null }> {
+  const meta = exit.meta ?? { unsubscribe: unsubscribeWabaFromApp, deregister: deregisterPhoneNumber };
+  let accessToken: string | null = null;
+  let noToken = skipped('no_token');
+  if (own?.access_token) {
+    try {
+      accessToken = decrypt(own.access_token);
+    } catch {
+      noToken = skipped('token_unreadable');
+    }
+  }
+  const token = accessToken;
+  if (!own || !token) return { metaUnsubscribe: noToken, metaRelease: exit.release ? noToken : null };
+  const metaRelease = exit.release
+    ? await metaCall(() => meta.deregister({ phoneNumberId: own.phone_number_id, accessToken: token }))
+    : null;
+  const wabaId = own.waba_id;
+  const metaUnsubscribe = !wabaId
+    ? skipped('no_waba')
+    : othersOnWaba
+      ? skipped('other_numbers')
+      : await metaCall(() => meta.unsubscribe({ wabaId, accessToken: token }));
+  return { metaUnsubscribe, metaRelease };
 }
 
 /** Why a campaign is held when its number is disconnected (audit metadata). */
@@ -98,20 +170,42 @@ export const NUMBER_DISCONNECTED_REASON = 'whatsapp_number_disconnected';
  * updates this row in place and revives it. Running it again on a
  * disconnected number is harmless. Null when the number is not this
  * workspace's.
+ *
+ * With `exit` (an admin's disconnect, never a Meta-side removal) the number's
+ * stored token is used once more before it is cleared, best effort (a failure
+ * never blocks the disconnect; the outcome is in the audit row):
+ * - exit.release: POST /{phone_number_id}/deregister, only when asked.
+ * - DELETE /{waba_id}/subscribed_apps when no other number of this workspace
+ *   still uses the WABA (one WABA belongs to one workspace).
+ * The token is read before it is cleared; the calls run after the update
+ * succeeded (so RLS has confirmed the caller may disconnect it) and before
+ * commit, with the workspace's numbers locked, so a concurrent disconnect of
+ * another number on the WABA cannot make both skip (or both call). A brand-new
+ * number connected on the same WABA in that instant is not locked; Embedded
+ * Signup subscribes the WABA again on connect (subscribed_apps_at).
  */
 export async function disconnectNumber(
   tx: TenantTransaction,
   accountId: string,
   configId: string,
-  actorUserId: string | null = null
+  actorUserId: string | null = null,
+  exit?: AdminExit
 ): Promise<DisconnectResult | null> {
   if (!UUID.test(configId)) return null;
   // Lock the workspace's numbers (same order as setDefaultNumber) so a
   // concurrent default switch or disconnect serialises behind this one.
-  const locked = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`SELECT id, is_default FROM whatsapp_config
+  const locked = await tx.$queryRaw<{ id: string; is_default: boolean; waba_id: string | null; removed: boolean }[]>`
+    SELECT id, is_default, waba_id, (status='disconnected' AND access_token='') AS removed FROM whatsapp_config
     WHERE account_id=${accountId}::uuid ORDER BY id FOR UPDATE`;
   const target = locked.find((row) => row.id === configId);
   if (!target) return null;
+
+  // The number's own Meta ids and token, read before the token is cleared below.
+  const own = exit
+    ? (await tx.$queryRaw<{ phone_number_id: string; waba_id: string | null; access_token: string }[]>`
+        SELECT phone_number_id, waba_id, access_token FROM whatsapp_config
+        WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`)[0] ?? null
+    : null;
 
   const paused = await tx.flows.updateMany({
     where: { account_id: accountId, whatsapp_config_id: configId, status: 'active' },
@@ -143,6 +237,21 @@ export async function disconnectNumber(
   });
   if (updated.count !== 1) return null;
 
+  // Only now that this caller may disconnect it (RLS let the update through) is Meta told.
+  const { metaUnsubscribe, metaRelease } = exit
+    ? await tellMeta(exit, own, locked.some((row) => row.id !== configId && !row.removed && row.waba_id === own?.waba_id))
+    : { metaUnsubscribe: skipped('not_requested'), metaRelease: null };
+  // Whatever Meta answered, the next connect must not trust the old state: Embedded Signup
+  // subscribes the WABA again when subscribed_apps_at is empty and registers the number
+  // again when registered_at is empty (both calls are idempotent in Meta).
+  if (metaUnsubscribe.outcome !== 'skipped' && own?.waba_id) {
+    await tx.$executeRaw`UPDATE whatsapp_config SET subscribed_apps_at=NULL
+      WHERE account_id=${accountId}::uuid AND waba_id=${own.waba_id}`;
+  }
+  if (metaRelease && metaRelease.outcome !== 'skipped') {
+    await tx.whatsapp_config.updateMany({ where: { account_id: accountId, id: configId }, data: { registered_at: null } });
+  }
+
   let newDefaultId: string | null = null;
   if (target.is_default) {
     // The oldest remaining connected number; one whose registration failed
@@ -157,8 +266,11 @@ export async function disconnectNumber(
   }
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${accountId}::uuid,${actorUserId}::uuid,'whatsapp_number.disconnected',${configId},
-      ${JSON.stringify({ new_default_id: newDefaultId, paused_flows: paused.count, held_campaigns: held.length })}::jsonb)`;
-  return { newDefaultId, pausedFlows: paused.count, heldCampaigns: held };
+      ${JSON.stringify({
+        new_default_id: newDefaultId, paused_flows: paused.count, held_campaigns: held.length,
+        meta_unsubscribe: metaUnsubscribe, ...(metaRelease ? { meta_release: metaRelease } : {}),
+      })}::jsonb)`;
+  return { newDefaultId, pausedFlows: paused.count, heldCampaigns: held, metaUnsubscribe, metaRelease };
 }
 
 export interface DisconnectReport {
@@ -173,9 +285,10 @@ export async function disconnectAndReport(
   tx: TenantTransaction,
   accountId: string,
   configId: string,
-  actorUserId: string | null
+  actorUserId: string | null,
+  exit?: AdminExit
 ): Promise<DisconnectReport | null> {
-  const result = await disconnectNumber(tx, accountId, configId, actorUserId);
+  const result = await disconnectNumber(tx, accountId, configId, actorUserId, exit);
   if (!result) return null;
   const numbers = await listNumbers(tx, accountId);
   return {
@@ -194,6 +307,8 @@ export function disconnectResponse({ result, newDefault, noDefaultLeft }: Discon
     noDefaultLeft ? t('api.noDefaultLeft') : null,
     result.pausedFlows > 0 ? t('api.flowsDrafted', { count: result.pausedFlows }) : null,
     result.heldCampaigns.length > 0 ? t('api.campaignsHeld', { count: result.heldCampaigns.length }) : null,
+    result.metaRelease?.outcome === 'done' ? t('api.released') : null,
+    result.metaRelease && result.metaRelease.outcome !== 'done' ? t('api.releaseFailed') : null,
   ].filter(Boolean).join(' ');
   return {
     deleted: false,
@@ -203,6 +318,8 @@ export function disconnectResponse({ result, newDefault, noDefaultLeft }: Discon
     no_default_left: noDefaultLeft,
     paused_flows: result.pausedFlows,
     held_campaigns: result.heldCampaigns,
+    /** Only when the admin asked to release the number: whether Meta deregistered it. */
+    released: result.metaRelease ? result.metaRelease.outcome === 'done' : null,
     message,
   };
 }

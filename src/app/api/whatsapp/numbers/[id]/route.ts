@@ -12,6 +12,10 @@
 //        { disconnected: true, new_default_id, new_default, no_default_left,
 //        paused_flows, held_campaigns: [{ id, name, status }], message }
 //        where message says, in words, what changed.
+//        Before the token is cleared it unsubscribes our app from the WABA
+//        when this was the workspace's last number on it, and, only with
+//        { release_number: true }, deregisters the number in Meta (answer
+//        field `released`). Both best effort; outcomes go in the audit row.
 // Tenant scoped through withTenant; mutation origin/CSRF is enforced by the
 // proxy for every /api mutation. Responses never include token columns.
 
@@ -63,13 +67,29 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_request: Request, context: Context) {
+// Optional body: { release_number: true } also deregisters the number in Meta (the
+// UI asks the admin to confirm it separately). No body means a plain disconnect.
+const DisconnectBody = z.object({ release_number: z.boolean().optional() }).strict();
+
+export async function DELETE(request: Request, context: Context) {
   try {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`whatsappNumbers:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const { id } = await context.params;
-    const outcome = await withTenant(tenantOf(ctx), (tx) => disconnectAndReport(tx, ctx.accountId, id, ctx.userId));
+    const raw = await request.text().catch(() => '');
+    let body: unknown = {};
+    try {
+      body = raw.trim() ? JSON.parse(raw) : {};
+    } catch {
+      body = null;
+    }
+    const parsed = DisconnectBody.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: t('api.invalidChange') }, { status: 400 });
+    const exit = { release: parsed.data.release_number === true };
+    // Meta exit calls (up to 10 s each) run inside the transaction, before the token is cleared.
+    const outcome = await withTenant(tenantOf(ctx), (tx) => disconnectAndReport(tx, ctx.accountId, id, ctx.userId, exit),
+      undefined, { timeoutMs: 45_000 });
     if (!outcome) return notFound();
     return NextResponse.json(disconnectResponse(outcome));
   } catch (error) {

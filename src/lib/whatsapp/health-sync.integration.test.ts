@@ -9,6 +9,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError, sendTextMessage } from './meta-api';
 import { healthSyncDedupeKey, HEALTH_SYNC_JOB, syncNumberHealth, type FetchedHealth } from './health-sync';
+import { listNumbers } from './numbers';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -131,6 +132,42 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
     await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW' }) });
     row = (await owner.query('SELECT health_error,health_error_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
     expect(row).toEqual({ health_error: null, health_error_at: null });
+  });
+
+  it('a refused token shows "reconnect needed" and pauses only that number\'s sending campaigns, without disconnecting it', async () => {
+    const campaign = async (accountId: string, userId: string, configId: string, status: string, kind = 'standard') => (await owner.query(
+      `INSERT INTO broadcasts(account_id,user_id,name,template_name,status,kind,whatsapp_config_id)
+       VALUES($1,$2,'Token test','hello_world',$3,$4,$5) RETURNING id`, [accountId, userId, status, kind, configId],
+    )).rows[0].id as string;
+    const sending = await campaign(accountA, ownerA, numberA, 'sending');
+    const scheduled = await campaign(accountA, ownerA, numberA, 'scheduled');
+    const api = await campaign(accountA, ownerA, numberA, 'sending', 'api');
+    const otherWorkspace = await campaign(accountB, ownerB, numberB, 'sending');
+    const statusOf = async (id: string) => (await owner.query('SELECT status, paused_at FROM broadcasts WHERE id=$1', [id])).rows[0];
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await syncNumberHealth({ accountId: accountA, configId: numberA,
+      fetchHealth: async () => { throw new MetaApiError('Invalid OAuth access token', { code: 190, httpStatus: 401 }); } });
+    expect((await statusOf(sending)).status).toBe('paused');
+    expect((await statusOf(sending)).paused_at).toBeInstanceOf(Date);
+    expect((await statusOf(scheduled)).status).toBe('scheduled');
+    expect((await statusOf(api)).status).toBe('sending');
+    expect((await statusOf(otherWorkspace)).status).toBe('sending');
+    const audit = (await owner.query("SELECT resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action='campaigns.paused'", [accountA])).rows;
+    expect(audit).toEqual([{ resource_id: sending, metadata: { broadcast_id: sending, reason: 'whatsapp_token_invalid', whatsapp_config_id: numberA } }]);
+
+    // Still connected; listed as needing a reconnect (to every member), the other workspace's number not.
+    expect((await owner.query('SELECT status FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].status).toBe('connected');
+    const listed = await withTenant({ accountId: accountA, userId: agentA, role: 'agent' }, (tx) => listNumbers(tx, accountA));
+    expect(listed.find((n) => n.id === numberA)?.needs_reconnect).toBe(true);
+    expect((await withTenant({ accountId: accountB, userId: ownerB, role: 'owner' }, (tx) => listNumbers(tx, accountB)))[0].needs_reconnect).toBe(false);
+
+    // A good sync (as after reconnecting) clears it; the paused campaign waits for an admin to resume it.
+    await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW' }) });
+    expect((await withTenant({ accountId: accountA, userId: agentA, role: 'agent' }, (tx) => listNumbers(tx, accountA)))
+      .find((n) => n.id === numberA)?.needs_reconnect).toBe(false);
+    expect((await statusOf(sending)).status).toBe('paused');
+    await owner.query('DELETE FROM broadcasts WHERE id=ANY($1::uuid[])', [[sending, scheduled, api, otherWorkspace]]);
   });
 
   it('lets an admin sync on demand under tenant RLS, but not an agent or another workspace', async () => {
