@@ -2,6 +2,10 @@
 //   { code, waba_id, phone_number_id, pin? }  connect the number the admin picked in
 //       Meta's Embedded Signup popup. pin is the number's existing 6-digit two-step
 //       PIN, if it has one; without it a fresh PIN is set and returned once.
+//   { onboarding: 'biz_app', code, waba_id, phone_number_id? }  a WhatsApp Business app
+//       (coexistence) number: only with WHATSAPP_COEXISTENCE_ENABLED=true (else 403
+//       coexistenceDisabled). No registration and no PIN; the contacts and history
+//       requests are queued with the connected state.
 //   { config_id, pin }  retry registration of that saved number with the admin's PIN
 //       and its stored token, after 'pinMismatch' / 'pinLocked' (no new signup code).
 // The code is exchanged server side; the token is stored encrypted and never
@@ -19,8 +23,9 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/translate';
 import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
-import { parseEmbeddedSignupRequest } from '@/lib/whatsapp/embedded-signup';
+import { parseCoexistenceSignupRequest, parseEmbeddedSignupRequest } from '@/lib/whatsapp/embedded-signup';
 import {
+  connectCoexistenceSignup,
   connectEmbeddedSignup,
   embeddedSignupConfigured,
   isTwoStepPin,
@@ -55,7 +60,11 @@ export async function POST(request: Request) {
     const tenant = { accountId: ctx.accountId, userId: ctx.userId, role: ctx.role };
 
     let result;
-    if (fields.config_id !== undefined) {
+    if (fields.onboarding !== undefined) {
+      const input = parseCoexistenceSignupRequest(body);
+      if (!input) return NextResponse.json({ error: t('invalidRequest'), code: 'invalidRequest' }, { status: 400 });
+      result = await connectCoexistenceSignup(tenant, input);
+    } else if (fields.config_id !== undefined) {
       if (typeof fields.config_id !== 'string' || !UUID.test(fields.config_id) || pin === null) {
         return NextResponse.json({ error: t('invalidPin'), code: 'invalidPin' }, { status: 400 });
       }

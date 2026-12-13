@@ -20,6 +20,10 @@
  *      token and the admin's PIN, without a new signup code.
  *   7. mark connected
  *
+ * A WhatsApp Business app (coexistence) finish goes through connectCoexistenceSignup
+ * instead (WHATSAPP_COEXISTENCE_ENABLED): no registration, and the one-time contacts
+ * and history requests are queued with the connected state.
+ *
  * Every attempt writes one audit_logs row: whatsapp_number.embedded_signup_connected,
  * or whatsapp_number.embedded_signup_failed with the failure code, step reached and
  * Meta's code/subcode/fbtrace_id.
@@ -39,6 +43,7 @@ import { explainMetaError, metaErrorPayload, type MetaConnectStep } from '@/lib/
 import {
   MetaApiError,
   exchangeEmbeddedSignupCode,
+  getPhoneNumberCoexistence,
   listWabaPhoneNumbers,
   registerPhoneNumber,
   subscribeWabaToApp,
@@ -47,7 +52,8 @@ import {
 import { phoneNumberBelongsToWaba } from '@/lib/whatsapp/waba-pairing';
 import { parseAppSecrets } from '@/lib/whatsapp/webhook-signature';
 import { reuploadFormsKey } from '@/lib/whatsapp/forms/keys';
-import { embeddedSignupPublicConfig, type EmbeddedSignupRequest } from './embedded-signup';
+import { embeddedSignupPublicConfig, type CoexistenceSignupRequest, type EmbeddedSignupRequest } from './embedded-signup';
+import { COEXISTENCE_SYNC_JOB, coexistenceEnabled } from './coexistence-sync';
 
 export type EmbeddedSignupStep = 'exchange_code' | MetaConnectStep | 'save';
 
@@ -62,7 +68,11 @@ export type EmbeddedSignupErrorCode =
   | 'pinMismatch'
   | 'pinLocked'
   | 'notFound'
-  | 'saveFailed';
+  | 'saveFailed'
+  /** A WhatsApp Business app finish while WHATSAPP_COEXISTENCE_ENABLED is off. */
+  | 'coexistenceDisabled'
+  /** The WABA has no single number Meta reports as on the WhatsApp Business app (is_on_biz_app). */
+  | 'notOnBusinessApp';
 
 export interface EmbeddedSignupNumber {
   id: string;
@@ -153,7 +163,9 @@ type Tenant = TenantContext & { userId: string };
  * Meta's code/subcode/fbtrace_id. Never the signup code, token or PIN. A failed
  * audit write never changes the outcome (a PIN shown once must still reach the admin).
  */
-async function auditAttempt(tenant: Tenant, attempt: 'connect' | 'retry', resourceId: string | null, result: EmbeddedSignupResult | { thrown: 'planLimit' | 'unexpected' }): Promise<void> {
+type Attempt = 'connect' | 'retry' | 'coexistence';
+
+async function auditAttempt(tenant: Tenant, attempt: Attempt, resourceId: string | null, result: EmbeddedSignupResult | { thrown: 'planLimit' | 'unexpected' }): Promise<void> {
   let action: string;
   let metadata: Record<string, unknown>;
   if ('thrown' in result) {
@@ -178,7 +190,7 @@ async function auditAttempt(tenant: Tenant, attempt: 'connect' | 'retry', resour
 }
 
 /** Run one attempt and audit its outcome, including a thrown plan limit or unexpected error. */
-async function audited(tenant: Tenant, attempt: 'connect' | 'retry', resourceId: string | null, run: () => Promise<EmbeddedSignupResult>): Promise<EmbeddedSignupResult> {
+async function audited(tenant: Tenant, attempt: Attempt, resourceId: string | null, run: () => Promise<EmbeddedSignupResult>): Promise<EmbeddedSignupResult> {
   let result: EmbeddedSignupResult;
   try {
     result = await run();
@@ -208,15 +220,9 @@ async function connectAttempt(
   if (!publicConfig || !secret) return fail(503, 'notConfigured', null);
 
   // 1. Code -> token.
-  let accessToken: string;
-  try {
-    ({ accessToken } = await exchangeEmbeddedSignupCode({ appId: publicConfig.appId, appSecret: secret, code: input.code }));
-  } catch (err) {
-    const status = err instanceof MetaApiError && err.httpStatus < 500 ? 400 : 502;
-    const metaTrace = err instanceof MetaApiError ? { code: err.code, subcode: err.subcode, fbtrace_id: err.fbtraceId } : undefined;
-    console.error('[embedded-signup] exchange_code failed', { code: metaTrace?.code ?? null, fbtrace_id: metaTrace?.fbtrace_id ?? null });
-    return fail(status, 'codeExchangeFailed', 'exchange_code', metaTrace ? { metaTrace } : {});
-  }
+  const exchanged = await exchangeCode(publicConfig.appId, secret, input.code);
+  if (!exchanged.ok) return exchanged.result;
+  const { accessToken } = exchanged;
 
   // 2. The token must reach the number, and the number must be in the WABA.
   let verifiedName: string | null;
@@ -260,6 +266,19 @@ async function connectAttempt(
     return fail(500, 'saveFailed', 'save');
   }
   return finishConnection(tenant, row, { phone_number_id: input.phone_number_id, waba_id: input.waba_id }, accessToken, options.pin ?? null);
+}
+
+/** Step 1: the signup code for a business token (server side; the app secret never leaves here). */
+async function exchangeCode(appId: string, appSecret: string, code: string): Promise<{ ok: true; accessToken: string } | { ok: false; result: EmbeddedSignupResult }> {
+  try {
+    const { accessToken } = await exchangeEmbeddedSignupCode({ appId, appSecret, code });
+    return { ok: true, accessToken };
+  } catch (err) {
+    const status = err instanceof MetaApiError && err.httpStatus < 500 ? 400 : 502;
+    const metaTrace = err instanceof MetaApiError ? { code: err.code, subcode: err.subcode, fbtrace_id: err.fbtraceId } : undefined;
+    console.error('[embedded-signup] exchange_code failed', { code: metaTrace?.code ?? null, fbtrace_id: metaTrace?.fbtrace_id ?? null });
+    return { ok: false, result: fail(status, 'codeExchangeFailed', 'exchange_code', metaTrace ? { metaTrace } : {}) };
+  }
 }
 
 /**
@@ -392,6 +411,156 @@ async function finishConnection(
   return { ok: true, number: final, created: row.created, pin };
 }
 
+/**
+ * WhatsApp Business app (coexistence) connect: a number the business keeps using
+ * in the WhatsApp Business app on its phone. Only with WHATSAPP_COEXISTENCE_ENABLED=true.
+ * Same checkpoints and idempotence as connectEmbeddedSignup, except:
+ *   2. the number is the one Meta reports as on the WhatsApp Business app
+ *      (is_on_biz_app): the one the popup returned (v5), or the WABA's only such number
+ *   6. no /register and no PIN: Meta already registered the number for Cloud API
+ *   7. connected, marked coexistence_onboarded_at, and the one-time contacts and
+ *      history requests queued (whatsapp.coexistence_sync), all in one transaction,
+ *      so the job exists before the admin sees "connected". Meta allows 24 hours.
+ * A retry of a finished connect changes nothing and queues nothing; connecting the
+ * number again after it was removed is a new onboarding with fresh requests.
+ * Audited as attempt 'coexistence'.
+ */
+export async function connectCoexistenceSignup(tenant: Tenant, input: CoexistenceSignupRequest): Promise<EmbeddedSignupResult> {
+  return audited(tenant, 'coexistence', input.waba_id, () => coexistenceAttempt(tenant, input));
+}
+
+const META_NUMBER_ID = /^\d{1,32}$/;
+/** A coexistence WABA holds the app's number; a few more are checked at most. */
+const MAX_COEXISTENCE_CANDIDATES = 10;
+
+async function coexistenceAttempt(tenant: Tenant, input: CoexistenceSignupRequest): Promise<EmbeddedSignupResult> {
+  if (!coexistenceEnabled()) return fail(403, 'coexistenceDisabled', null);
+  const publicConfig = embeddedSignupPublicConfig();
+  const secret = codeExchangeSecret();
+  if (!publicConfig || !secret) return fail(503, 'notConfigured', null);
+
+  // 1. Code -> token.
+  const exchanged = await exchangeCode(publicConfig.appId, secret, input.code);
+  if (!exchanged.ok) return exchanged.result;
+  const { accessToken } = exchanged;
+
+  // 2. The number: in the WABA, and on the WhatsApp Business app.
+  const ids = { phone_number_id: input.phone_number_id ?? '', waba_id: input.waba_id };
+  let candidates: string[];
+  try {
+    const numbers = await listWabaPhoneNumbers({ wabaId: input.waba_id, accessToken });
+    if (input.phone_number_id) {
+      if (!phoneNumberBelongsToWaba(numbers, input.phone_number_id)) return fail(400, 'wabaMismatch', 'waba_phone_numbers');
+      candidates = [input.phone_number_id];
+    } else {
+      candidates = numbers.map((n) => n.id).filter((id) => META_NUMBER_ID.test(id)).slice(0, MAX_COEXISTENCE_CANDIDATES);
+    }
+  } catch (err) {
+    return metaFail(err, 'numberNotAccessible', 'waba_phone_numbers', ids);
+  }
+  const onApp: string[] = [];
+  for (const id of candidates) {
+    try {
+      if ((await getPhoneNumberCoexistence({ phoneNumberId: id, accessToken })).isOnBizApp) onApp.push(id);
+    } catch (err) {
+      return metaFail(err, 'numberNotAccessible', 'verify_number', { ...ids, phone_number_id: id });
+    }
+  }
+  if (onApp.length !== 1) return fail(400, 'notOnBusinessApp', 'verify_number');
+  const phoneNumberId = onApp[0];
+  const numberIds = { phone_number_id: phoneNumberId, waba_id: input.waba_id };
+  let verifiedName: string | null;
+  let qualityRating: string | null;
+  try {
+    const info = await verifyPhoneNumber({ phoneNumberId, accessToken });
+    verifiedName = info.verified_name?.trim() || null;
+    qualityRating = info.quality_rating ?? null;
+  } catch (err) {
+    return metaFail(err, 'numberNotAccessible', 'verify_number', numberIds);
+  }
+
+  // 3. A number another workspace holds connected stays theirs.
+  const owner = await resolveWhatsAppAccount(phoneNumberId);
+  if (owner && owner !== tenant.accountId) return fail(409, 'numberLinkedElsewhere', null);
+
+  // 4. Checkpoint the row. Reviving a row an admin or Meta removed clears its coexistence
+  //    mark (upsertRow), so connecting it again is a new onboarding with fresh requests.
+  let row: RowState;
+  const request = { code: input.code, waba_id: input.waba_id, phone_number_id: phoneNumberId };
+  const encryptedToken = encrypt(accessToken);
+  try {
+    row = await upsertRow(tenant, request, encryptedToken, verifiedName, qualityRating).catch((err) => {
+      if (isUniqueViolation(err)) return upsertRow(tenant, request, encryptedToken, verifiedName, qualityRating);
+      throw err;
+    });
+  } catch (err) {
+    if (err instanceof PlanLimitError) throw err;
+    if (isUniqueViolation(err)) return fail(409, 'numberLinkedElsewhere', null);
+    console.error('[embedded-signup] save failed', err instanceof Error ? err.name : 'unknown');
+    return fail(500, 'saveFailed', 'save');
+  }
+
+  // 5. Subscribe the app to the WABA (skipped once recorded for this WABA).
+  if (!row.subscribed_apps_at) {
+    try {
+      await subscribeWabaToApp({ wabaId: input.waba_id, accessToken });
+    } catch (err) {
+      return metaFail(err, 'subscribeFailed', 'subscribe_waba', numberIds);
+    }
+    try {
+      await update(tenant, row.id, { subscribed_apps_at: new Date() });
+    } catch {
+      return fail(500, 'saveFailed', 'save');
+    }
+  }
+
+  // 6. No registration: Meta registered the number when the business connected it in the app.
+  // 7. Connected, marked, and the one-time requests queued, together.
+  const configId = row.id;
+  let final: EmbeddedSignupNumber;
+  try {
+    final = await withTenant(tenant, async (tx) => {
+      const now = new Date();
+      await tx.whatsapp_config.updateMany({
+        where: { account_id: tenant.accountId, id: configId, connected_at: null },
+        data: { connected_at: now },
+      });
+      const onboarded = await tx.whatsapp_config.updateMany({
+        where: { account_id: tenant.accountId, id: configId, coexistence_onboarded_at: null },
+        data: {
+          coexistence_onboarded_at: now,
+          coexistence_contacts_sync: 'pending',
+          coexistence_contacts_request_id: null,
+          coexistence_history_sync: 'pending',
+          coexistence_history_request_id: null,
+          coexistence_history_progress: null,
+          coexistence_sync_updated_at: now,
+        },
+      });
+      await tx.whatsapp_config.updateMany({
+        where: { account_id: tenant.accountId, id: configId },
+        data: {
+          status: 'connected',
+          ...(row.registered_at ? {} : { registered_at: now }),
+          last_registration_error: null,
+          updated_at: now,
+        },
+      });
+      if (onboarded.count === 1) {
+        const payload = JSON.stringify({ accountId: tenant.accountId, configId });
+        await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+          VALUES(${COEXISTENCE_SYNC_JOB},${tenant.accountId}::uuid,${payload}::jsonb,${`coexistence-sync:${configId}:${now.getTime()}`},5)
+          ON CONFLICT(dedupe_key) DO NOTHING`;
+      }
+      const saved = await tx.whatsapp_config.findFirstOrThrow({ where: { account_id: tenant.accountId, id: configId }, select: numberSelect });
+      return publicNumber(saved);
+    });
+  } catch {
+    return fail(500, 'saveFailed', 'save');
+  }
+  return { ok: true, number: final, created: row.created, pin: null };
+}
+
 type RowState = { id: string; registered_at: Date | null; subscribed_apps_at: Date | null; created: boolean };
 
 /** Create or update this workspace's row for the number. */
@@ -410,7 +579,8 @@ async function upsertRow(
     });
     if (existing) {
       // Reviving a number an admin removed takes a slot again, so it must fit the plan too.
-      if (isNumberDisconnected(existing)) await requireWhatsAppNumberRoom(tx, tenant.accountId);
+      const revived = isNumberDisconnected(existing);
+      if (revived) await requireWhatsAppNumberRoom(tx, tenant.accountId);
       const wabaChanged = existing.waba_id !== input.waba_id;
       await tx.whatsapp_config.updateMany({
         where: { account_id: tenant.accountId, id: existing.id },
@@ -420,6 +590,8 @@ async function upsertRow(
           ...(verifiedName ? { display_name: verifiedName } : {}),
           ...(qualityRating ? { quality_rating: qualityRating } : {}),
           ...(wabaChanged ? { subscribed_apps_at: null } : {}),
+          // A removed number connected again is a new onboarding: the coexistence path marks it again.
+          ...(revived ? { coexistence_onboarded_at: null } : {}),
           updated_at: now,
         },
       });

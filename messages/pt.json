@@ -6331,7 +6331,11 @@
       "continue": "Continuar com o Facebook",
       "retryPinTitle": "Digite o PIN atual do número",
       "retryPinDescription": "O número está salvo. Digite o PIN de verificação em duas etapas atual para concluir a conexão; não é preciso entrar com o Facebook novamente.",
-      "retryPin": "Concluir conexão"
+      "retryPin": "Concluir conexão",
+      "bizAppConnected": "{name} está conectado. Mantenha o app WhatsApp Business aberto no seu celular enquanto importamos seus contatos e conversas.",
+      "bizAppTitle": "Conecte seu número do app WhatsApp Business",
+      "bizAppDescription": "Você continua usando o app WhatsApp Business no celular e também pode responder pelo Bodhinox Connect. Na janela do Facebook, informe o número e siga os passos mostrados no seu celular.",
+      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA."
     },
     "businessProfile": {
       "title": "Perfil comercial",
@@ -9720,7 +9724,9 @@
       "invalidPin": "Digite o PIN de verificação em duas etapas do número com exatamente 6 dígitos.",
       "pinMismatch": "A Meta recusou o PIN de verificação em duas etapas. Este número já tem um PIN: digite o PIN de 6 dígitos do WhatsApp Manager → Números de telefone → Verificação em duas etapas (ou redefina-o lá) e tente novamente.",
       "pinLocked": "A Meta bloqueou temporariamente as tentativas de PIN deste número após muitos PINs incorretos. Aguarde um pouco e tente novamente com o PIN correto.",
-      "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente."
+      "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente.",
+      "coexistenceDisabled": "Ainda não é possível conectar um número que está no app WhatsApp Business. Use um número que não esteja no app.",
+      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular."
     },
     "businessProfile": {
       "readFailed": "Não foi possível carregar o perfil comercial do WhatsApp. Tente novamente.",
@@ -10647,7 +10653,8 @@
       },
       "businessApp": {
         "title": "Um número no app WhatsApp Business",
-        "help": "Ainda não é compatível. Por enquanto, use outro número."
+        "help": "Ainda não é compatível. Por enquanto, use outro número.",
+        "helpEnabled": "Continue usando o app no celular e responda aqui também. Tenha o celular com o app por perto."
       },
       "manual": {
         "title": "Já tenho os dados da API",
@@ -10732,6 +10739,16 @@
       "flowNumberInvalid": "Escolha um dos números deste espaço de trabalho, ou todos os números.",
       "flowNotFound": "Fluxo não encontrado.",
       "disconnectedSuffix": "{name} (desconectado)"
+    },
+    "coexistence": {
+      "badge": "Também usado no app WhatsApp Business",
+      "historyImporting": "Importando conversas do app: {progress}%",
+      "historyComplete": "Conversas do app importadas.",
+      "historyDeclined": "O histórico de conversas não foi compartilhado pelo app; novas conversas aparecem aqui.",
+      "historyProblem": "Não foi possível solicitar as conversas do app. Conecte o número novamente para tentar de novo.",
+      "contactsProblem": "Não foi possível solicitar os contatos do app. Conecte o número novamente para tentar de novo.",
+      "keepOpen": "Abra o app WhatsApp Business no celular pelo menos a cada 14 dias, ou a Meta desconecta o número.",
+      "disconnectHint": "Números também usados no app WhatsApp Business são desconectados quando o app não é aberto por 14 dias: abra o app WhatsApp Business no celular pelo menos a cada 14 dias e conecte o número novamente."
     }
   },
   "Commerce": {

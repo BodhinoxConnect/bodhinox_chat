@@ -135,8 +135,12 @@ describe('origin and message helpers', () => {
     expect(parseEmbeddedSignupMessage(fb, v5({ ...base, messaging_account_ids: ['555', '556'] }))).toBeNull();
     expect(parseEmbeddedSignupMessage(fb, v5({ ...base, messaging_account_ids: ['5/5'] }))).toBeNull();
     // WhatsApp Business app (coexistence) numbers must not be registered with a PIN.
-    expect(parseEmbeddedSignupMessage(fb, v5({ ...base, is_on_biz_app: true }, 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'))).toEqual({ kind: 'bizApp' });
-    expect(parseEmbeddedSignupMessage(fb, v5({ ...base, is_on_biz_app: true }))).toEqual({ kind: 'bizApp' });
+    // They are reported as 'bizApp' with the ids they carried (v5 sends the number; the coexistence path handles them).
+    expect(parseEmbeddedSignupMessage(fb, v5({ ...base, is_on_biz_app: true }, 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'))).toEqual({ kind: 'bizApp', wabaId: '555', phoneNumberId: '777' });
+    expect(parseEmbeddedSignupMessage(fb, v5({ ...base, is_on_biz_app: true }))).toEqual({ kind: 'bizApp', wabaId: '555', phoneNumberId: '777' });
+    // The older coexistence payload carries only waba_id; malformed ids are dropped, never passed on.
+    expect(parseEmbeddedSignupMessage(fb, v5({ waba_id: '555' }, 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'))).toEqual({ kind: 'bizApp', wabaId: '555', phoneNumberId: null });
+    expect(parseEmbeddedSignupMessage(fb, v5({ waba_id: '5/5', phone_number_id: 'x' }, 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'))).toEqual({ kind: 'bizApp', wabaId: null, phoneNumberId: null });
   });
 
   it('asks Meta for Embedded Signup v5 with WhatsApp Business app onboarding off', async () => {
