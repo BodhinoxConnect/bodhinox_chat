@@ -31,6 +31,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'support.link_deliver',
   // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
   'whatsapp.template_sync',
+  // Batch 7: a WhatsApp Business app number's one-time contacts and history requests (queued by the coexistence connect).
+  'whatsapp.coexistence_sync',
   // Batch 8: the daily per-workspace message cost sync from Meta (lib/whatsapp/message-cost-sync).
   'whatsapp.message_cost_sync']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {

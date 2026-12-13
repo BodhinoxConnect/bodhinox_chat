@@ -17,6 +17,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/lib/whatsapp/account-update'
 import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
+import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
@@ -171,6 +172,21 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
         await withJobScope({ accountId: owner, role: 'owner' }, () => applyAccountUpdate(owner, update));
         continue;
       }
+      if (isCoexistenceWebhookField(field)) {
+        // WhatsApp Business app contacts, history and echoes: routed by the number, like messages.
+        const coexistencePhone = change.value?.metadata?.phone_number_id;
+        const owner = typeof coexistencePhone === 'string' && PROVIDER_ID.test(coexistencePhone) ? await resolveWhatsAppAccount(coexistencePhone) : null;
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof coexistencePhone === 'string' ? coexistencePhone : null, event: null, reason: 'no_workspace' });
+          continue;
+        }
+        const outcome = await withJobScope({ accountId: owner, role: 'owner' }, () => handleCoexistenceChange(
+          { accountId: owner, phoneNumberId: coexistencePhone as string, field, value: raw },
+          coexistenceContactResolver(owner), assertLease));
+        // Not a coexistence number of that workspace (or the switch was never used): nothing is stored.
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, phoneNumberId: coexistencePhone as string, event: null, reason: 'unhandled' });
+        continue;
+      }
       const templateEvent = isTemplateWebhookField(field);
       const wabaEvent = isWabaWebhookField(field);
       // A malformed provider id is unroutable (recorded), not a retryable error that burns every attempt.
@@ -208,6 +224,14 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
       });
     }
   }
+}
+/** Inbound's contact matching (BSUID, then phone) for coexistence webhooks, as the number's owner. */
+function coexistenceContactResolver(accountId: string): CoexistenceContactResolver {
+  return async (userId, identity, marker) => {
+    const outcome = await withJobScope({ accountId, userId, role: 'owner' }, () => findOrCreateContact(accountId, userId, identity, marker));
+    if (!outcome) throw new Error('Coexistence contact persistence failed');
+    return String(outcome.contact.id);
+  };
 }
 async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing'] }) {
   const context=currentJobScope();

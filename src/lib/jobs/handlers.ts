@@ -504,6 +504,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.template_sync')
       // Meta failures are logged as a category and retried tomorrow, not thrown.
       await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
+    else if (job.type === 'whatsapp.coexistence_sync')
+      // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
+      await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
     else if (job.type === 'whatsapp.message_cost_sync')
       // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
       await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
