@@ -6,6 +6,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { numberDailyLimit } from '@/lib/broadcasts/create-campaign';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { applyProviderStatus } from './ingest';
 import { reserveBulkSendSlot } from './send-pacing';
 import { haltCampaigns } from './send-refusals';
 
@@ -126,6 +127,21 @@ describe.skipIf(!ownerUrl || !workerUrl)('safe sending at volume on PostgreSQL',
     expect((await statusOf(a)).pause_reason).toBe('template_unavailable');
     expect((await statusOf(b)).pause_reason).toBe('template_unavailable');
     expect((await statusOf(other)).status).toBe('sending');
+  });
+
+  it("applies refusals that arrive later in a failed status webhook: final for the person, or a pause", async () => {
+    const id = await campaign(numberA2);
+    const wamid = (n: number) => `wamid.safe-${seed}-${n}`;
+    for (const n of [1, 2])
+      await owner.query("INSERT INTO broadcast_recipients(account_id,broadcast_id,whatsapp_message_id,status) VALUES($1,$2,$3,'sent')", [accountA, id, wamid(n)]);
+    const at = String(Math.floor(Date.now() / 1000));
+    await applyProviderStatus(accountA, { id: wamid(1), status: 'failed', timestamp: at, errors: [{ code: 131049, title: 'Not delivered' }] });
+    const [first] = (await owner.query('SELECT status,error_code FROM broadcast_recipients WHERE whatsapp_message_id=$1', [wamid(1)])).rows;
+    expect(first).toEqual({ status: 'failed', error_code: 131049 });
+    // A final refusal for one person never pauses the campaign.
+    expect((await statusOf(id)).status).toBe('sending');
+    await applyProviderStatus(accountA, { id: wamid(2), status: 'failed', timestamp: at, errors: [{ code: 131048, title: 'Spam rate limit hit' }] });
+    expect(await statusOf(id)).toEqual({ status: 'paused', pause_reason: 'spam_limit' });
   });
 
   it("reports the number's daily limit and the people it reached from campaigns in the last day", async () => {

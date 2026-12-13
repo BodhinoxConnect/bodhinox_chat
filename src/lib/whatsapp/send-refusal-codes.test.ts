@@ -41,10 +41,10 @@ describe('Meta send refusals', () => {
 
   it('has every pause reason, recipient reason and warning in all four languages', () => {
     for (const messages of [en, es, ko, pt]) {
-      const detail = messages.Broadcasts.detail as Record<string, Record<string, string>>;
+      const detail = messages.Broadcasts.detail as unknown as Record<string, Record<string, string>>;
       for (const reason of ['spam_limit', 'payment_issue', 'template_unavailable']) expect(detail.pauseReason[reason]).toBeTruthy();
       for (const code of EXPLAINED_RECIPIENT_CODES) expect(detail.recipientReason[String(code)]).toBeTruthy();
-      expect(messages.Broadcasts.wizard.scheduleSend.dailyLimitWarning).toMatch(/\{reach\}.*\{room\}.*\{limit\}/s);
+      expect(messages.Broadcasts.wizard.scheduleSend.dailyLimitWarning).toMatch(/\{reach\}[^]*\{room\}[^]*\{limit\}/);
       expect((messages.whatsappNumbers.settings.metaIssue as Record<string, string>).PAYMENT_ISSUE).toBeTruthy();
     }
   });
