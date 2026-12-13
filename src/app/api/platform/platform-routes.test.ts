@@ -24,6 +24,9 @@ const h = vi.hoisted(() => ({
     platformJobBacklog: vi.fn(async () => []),
     platformFailedJobs: vi.fn(async () => []),
     platformUnroutableWebhooks: vi.fn(async () => []),
+    platformWhatsAppNumbers: vi.fn(async () => []),
+    platformEmbeddedSignups: vi.fn(async () => []),
+    platformEmbeddedSignupWeek: vi.fn(async () => 0),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -90,6 +93,7 @@ import { GET as tenantsGET } from './tenants/route';
 import { DELETE as tenantDELETE, GET as tenantGET } from './tenants/[id]/route';
 import { GET as deletionGET } from './tenants/[id]/deletion/route';
 import { GET as healthGET } from './health/route';
+import { GET as whatsappGET } from './whatsapp/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
 import { GET as auditGET } from './audit/route';
 import { POST as lifecyclePOST } from './lifecycle/route';
@@ -123,6 +127,7 @@ const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
   ['tenant', () => tenantGET(req(`/api/platform/tenants/${ACCOUNT}`), params(ACCOUNT))],
   ['health', () => healthGET(req('/api/platform/health'))],
+  ['whatsapp accounts', () => whatsappGET(req('/api/platform/whatsapp?status=disconnected&problem=1&failures=1'))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
   ['requeue job', () => requeuePOST(req(`/api/platform/health/jobs/${JOB}/requeue`, { reason: 'Storage outage is over' }), params(JOB))],
   ['lifecycle', () => lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: 'Abuse report filed' }))],
@@ -149,7 +154,7 @@ const calls: [string, () => Promise<Response>][] = [
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
 const NEEDS: Record<string, PlatformPermission> = {
   tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
-  health: 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
+  health: 'health', 'whatsapp accounts': 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
