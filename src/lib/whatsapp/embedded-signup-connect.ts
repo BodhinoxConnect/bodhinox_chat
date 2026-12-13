@@ -10,7 +10,8 @@
  *   4. checkpoint: create or update the row (encrypted token, display_name from
  *      Meta's verified_name), status 'disconnected' until the steps finish, and
  *      turn the WhatsApp channel on in the same transaction (connected implies
- *      enabled, src/lib/channels/workspace.ts)
+ *      enabled, src/lib/channels/workspace.ts); onboarded_via='embedded_signup'
+ *      gives the number the finish-setup checklist in Settings
  *   5. subscribe the app to the WABA            -> subscribed_apps_at
  *   6. register the number -> registered_at. With the admin's existing two-step
  *      PIN when they gave one; otherwise with a fresh 6-digit PIN, which the
@@ -599,6 +600,8 @@ async function upsertRow(
           ...(verifiedName ? { display_name: verifiedName } : {}),
           ...(qualityRating ? { quality_rating: qualityRating } : {}),
           ...(wabaChanged ? { subscribed_apps_at: null } : {}),
+          // Now owned through Embedded Signup: the finish-setup checklist applies (a dismissal is kept).
+          onboarded_via: 'embedded_signup',
           // A removed number connected again is a new onboarding: the coexistence path marks it again.
           ...(revived ? { coexistence_onboarded_at: null } : {}),
           updated_at: now,
@@ -624,6 +627,7 @@ async function upsertRow(
         display_name: verifiedName,
         quality_rating: qualityRating,
         status: 'disconnected',
+        onboarded_via: 'embedded_signup',
       },
       select: { id: true },
     });

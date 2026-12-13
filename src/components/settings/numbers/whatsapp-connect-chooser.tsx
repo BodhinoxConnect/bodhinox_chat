@@ -8,7 +8,9 @@
  * on its WhatsApp Business app path when coexistence is on
  * (NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED and Embedded Signup configured), and
  * is information only otherwise; API details open the existing "Add number
- * manually" form. Nothing here talks to a server.
+ * manually" form. Once Embedded Signup is configured, API details are only
+ * offered to workspace owners and platform admins, behind a small "Advanced"
+ * disclosure. Nothing here talks to a server.
  */
 
 import { useRef, useState } from 'react';
@@ -22,9 +24,16 @@ import { EmbeddedSignupButton, type EmbeddedSignupConnected } from './embedded-s
 
 export type WhatsAppChoice = 'signup' | 'businessApp' | 'manual';
 
-/** The choices to show, in order; Embedded Signup only when it is configured on this build. */
-export function whatsappChoices(signupConfigured: boolean): WhatsAppChoice[] {
-  return signupConfigured ? ['signup', 'businessApp', 'manual'] : ['businessApp', 'manual'];
+/**
+ * The choices to show, in order. With Embedded Signup configured on this build,
+ * Connect with Facebook is the path and API details move to `advanced` (shown
+ * only to callers allowed to paste a token); without it, API details stay a
+ * normal choice as before.
+ */
+export function whatsappChoices(signupConfigured: boolean, manualAllowed = false): { choices: WhatsAppChoice[]; advanced: boolean } {
+  return signupConfigured
+    ? { choices: ['signup', 'businessApp'], advanced: manualAllowed }
+    : { choices: ['businessApp', 'manual'], advanced: false };
 }
 
 /** Runs a choice. Returns true when the chooser should close (the information-only choice keeps it open). */
@@ -41,9 +50,11 @@ export function runWhatsAppChoice(
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected, onAddManually }: {
+export function WhatsAppConnectChooser({ onConnected, onAddManually, manualAllowed = false }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
   onAddManually: () => void;
+  /** The caller may connect with an access token (owners and platform admins; GET /api/whatsapp/numbers). */
+  manualAllowed?: boolean;
 }) {
   const t = useTranslations('whatsappNumbers.chooser');
   const [open, setOpen] = useState(false);
@@ -51,7 +62,7 @@ export function WhatsAppConnectChooser({ onConnected, onAddManually }: {
   const startSignup = useRef<(() => void) | null>(null);
   const startBizApp = useRef<(() => void) | null>(null);
   const signupConfigured = embeddedSignupPublicConfig() !== null;
-  const choices = whatsappChoices(signupConfigured);
+  const { choices, advanced } = whatsappChoices(signupConfigured, manualAllowed);
   // Coexistence on and Embedded Signup configured: a WhatsApp Business app number can be connected.
   const bizApp = signupConfigured && coexistencePublicEnabled();
   const choose = (choice: WhatsAppChoice) => {
@@ -85,6 +96,17 @@ export function WhatsAppConnectChooser({ onConnected, onAddManually }: {
               />
             ))}
           </GroupedList>
+          {advanced && (
+            <details className="text-sm" data-testid="whatsapp-connect-advanced">
+              <summary className="w-fit cursor-pointer rounded-md text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground">
+                {t('advanced.summary')}
+              </summary>
+              <div className="mt-2 space-y-2">
+                <p className="text-xs text-muted-foreground">{t('advanced.help')}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => choose('manual')}>{t('advanced.action')}</Button>
+              </div>
+            </details>
+          )}
         </DialogContent>
       </Dialog>
     </>

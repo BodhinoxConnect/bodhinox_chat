@@ -119,7 +119,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Business app coexi
     const jobs = await all("SELECT type, payload, dedupe_key FROM jobs WHERE tenant_id=$1", [accountA]);
     expect(jobs).toEqual([{ type: 'whatsapp.coexistence_sync', payload: { accountId: accountA, configId: configA }, dedupe_key: expect.stringMatching(/^coexistence-sync:/) }]);
     const audit = await all("SELECT action, metadata FROM audit_logs WHERE account_id=$1 AND action LIKE 'whatsapp_number.embedded_signup%'", [accountA]);
-    expect(audit.at(-1)).toMatchObject({ action: 'whatsapp_number.embedded_signup_connected', metadata: { attempt: 'coexistence' } });
+    // Both attempts are audited (the refused one and the connect); order is not asserted.
+    expect(audit).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'whatsapp_number.embedded_signup_failed', metadata: expect.objectContaining({ attempt: 'coexistence', code: 'coexistenceDisabled' }) }),
+      expect.objectContaining({ action: 'whatsapp_number.embedded_signup_connected', metadata: expect.objectContaining({ attempt: 'coexistence' }) }),
+    ]));
+    expect(audit).toHaveLength(2);
 
     // A second finish of the same onboarding queues nothing more.
     expect(await connectCoexistenceSignup(asA, { code: 'c2', waba_id: wabaA, phone_number_id: phoneA })).toMatchObject({ ok: true, created: false });
