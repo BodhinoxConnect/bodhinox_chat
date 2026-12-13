@@ -19,6 +19,8 @@ import {
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
   type PlatformUnroutableWebhookRow,
+  type PlatformEmbeddedSignupRow,
+  type PlatformWhatsAppNumberRow,
   type PlatformOverview,
   type SubscriptionState,
   type SubscriptionStatusValue,
@@ -240,6 +242,44 @@ export async function platformUnroutableWebhooks(): Promise<PlatformUnroutableWe
     field: String(r.field), entryId: String(r.entry_id), phoneNumberId: String(r.phone_number_id), event: String(r.event),
     reason: r.reason as PlatformUnroutableWebhookRow['reason'], hits: num(r.hits), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
   }));
+}
+
+/**
+ * Every WhatsApp number across workspaces, problems first (crm_platform_whatsapp_numbers): status 'all' | 'connected' |
+ * 'disconnected', problem=true for numbers with a problem only, at most `limit` rows (1..1001).
+ */
+export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'disconnected', problem: boolean, limit: number): Promise<PlatformWhatsAppNumberRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT * FROM crm_platform_whatsapp_numbers(${status}::text, ${problem}::boolean, ${limit}::int)`);
+  const s = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name), displayName: s(r.display_name),
+    displayPhoneNumber: s(r.display_phone_number), phoneNumberId: String(r.phone_number_id), wabaId: s(r.waba_id), status: String(r.status),
+    connected: r.connected === true, connectedVia: r.connected_via === 'embedded_signup' ? 'embedded_signup' : 'token',
+    qualityRating: s(r.quality_rating), messagingLimitTier: s(r.messaging_limit_tier), nameStatus: s(r.name_status),
+    healthError: s(r.health_error), healthCheckedAt: isoOrNull(r.health_checked_at), accountIssue: s(r.account_issue),
+    accountIssueAt: isoOrNull(r.account_issue_at), connectedAt: isoOrNull(r.connected_at), paymentMethodStatus: s(r.payment_method_status),
+    businessVerificationStatus: s(r.business_verification_status), accountReviewStatus: s(r.account_review_status), hasProblem: r.has_problem === true,
+  }));
+}
+
+/** Recent Embedded Signup attempts across workspaces, newest first (crm_platform_embedded_signups; at most 200). */
+export async function platformEmbeddedSignups(failuresOnly: boolean, limit: number): Promise<PlatformEmbeddedSignupRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT * FROM crm_platform_embedded_signups(${failuresOnly}::boolean, ${limit}::int)`);
+  const s = (v: unknown): string | null => (v == null ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id), at: iso(r.created_at), accountId: s(r.account_id), accountName: s(r.account_name),
+    outcome: r.outcome === 'connected' ? 'connected' : 'failed', attempt: r.attempt === 'connect' || r.attempt === 'retry' ? r.attempt : null,
+    code: s(r.code), step: s(r.step), httpStatus: r.http_status == null ? null : num(r.http_status), metaCode: s(r.meta_code),
+    metaSubcode: s(r.meta_subcode), fbtraceId: s(r.fbtrace_id), created: r.created === true,
+  }));
+}
+
+/** Distinct WABAs first onboarded through Embedded Signup in the last rolling 7 days. */
+export async function platformEmbeddedSignupWeek(): Promise<number> {
+  const rows = await call((db) => db.$queryRaw<{ count: unknown }[]>`SELECT crm_platform_embedded_signup_week() AS count`);
+  return num(rows[0]?.count);
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */
