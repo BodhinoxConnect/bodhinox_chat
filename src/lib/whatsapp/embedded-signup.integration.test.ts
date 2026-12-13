@@ -154,8 +154,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
   it('keeps an existing manual connection and only refreshes its token', async () => {
     const phone3 = `63${seed}`;
     await owner.query(
-      `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,registered_at,subscribed_apps_at,connected_at)
-       VALUES($1,$2,$3,$4,$5,'connected',now(),now(),now())`,
+      // Its token was refused (health_error 'token'): "Reconnect with Facebook" is this same flow.
+      `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,registered_at,subscribed_apps_at,connected_at,health_error,health_error_at)
+       VALUES($1,$2,$3,$4,$5,'connected',now(),now(),now(),'token',now())`,
       [accountB, ownerB, phone3, wabaB, encrypt('test-only-manual')],
     );
     meta.list.mockResolvedValue([{ id: phone3 }]);
@@ -164,6 +165,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(meta.register).not.toHaveBeenCalled();
     expect(meta.subscribe).not.toHaveBeenCalled();
     expect(decrypt((await rowsOf(accountB))[0].access_token)).toBe('test-only-token-1');
+    // The fresh token ends the reconnect state.
+    expect((await owner.query('SELECT health_error, health_error_at FROM whatsapp_config WHERE account_id=$1 AND phone_number_id=$2', [accountB, phone3])).rows[0])
+      .toEqual({ health_error: null, health_error_at: null });
   });
 
   it("registers with the admin's existing PIN and does not echo it back", async () => {

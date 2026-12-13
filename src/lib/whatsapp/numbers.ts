@@ -49,6 +49,8 @@ export interface WhatsAppNumber {
   removed?: boolean;
   /** A problem Meta reported for this number's WABA (account_update webhook), shown in Settings. */
   account_issue?: AccountIssue | null;
+  /** Meta refused the stored token (health_error 'token'): reconnect with Facebook. Still connected. */
+  needs_reconnect?: boolean;
   /** Connected while still on the WhatsApp Business app (coexistence): the sync state Settings shows. */
   coexistence?: NumberCoexistence | null;
   /** The WABA's status from the health sync (null = not known yet): 'added' | 'missing'. */
@@ -210,6 +212,11 @@ export async function listNumbers(tx: TenantTransaction, accountId: string): Pro
     select: { id: true },
   });
   const removedIds = new Set(removed.map((row) => row.id));
+  const refused = await tx.whatsapp_config.findMany({
+    where: { account_id: accountId, status: 'connected', health_error: 'token' },
+    select: { id: true },
+  });
+  const refusedIds = new Set((Array.isArray(refused) ? refused : []).map((row) => row.id));
   // account_update and coexistence columns are read raw (Meta enum values, ids and a percentage only, never a token).
   const events = await tx.$queryRaw<AccountEventRow[]>`SELECT id::text AS id, meta_account_event, meta_account_detail,
       meta_account_event_at, meta_account_until, coexistence_onboarded_at, coexistence_contacts_sync,
@@ -219,7 +226,10 @@ export async function listNumbers(tx: TenantTransaction, accountId: string): Pro
   return rows.map((row) => {
     const event = eventById.get(row.id);
     const issue = event?.meta_account_event ? accountIssue({ ...event, connected_at: row.connected_at }) : null;
-    return { ...row, removed: removedIds.has(row.id), account_issue: issue, coexistence: event ? coexistenceOf(event) : null };
+    return {
+      ...row, removed: removedIds.has(row.id), account_issue: issue,
+      needs_reconnect: refusedIds.has(row.id), coexistence: event ? coexistenceOf(event) : null,
+    };
   });
 }
 

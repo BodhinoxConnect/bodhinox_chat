@@ -2573,7 +2573,8 @@
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
-        "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template."
+        "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
+        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume."
       },
       "recipientReason": {
         "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
@@ -10750,7 +10751,14 @@
         "unknown": "Unknown"
       },
       "paymentMissing": "Add a payment method in WhatsApp Manager before you can send.",
-      "openWhatsAppManager": "Open WhatsApp Manager"
+      "openWhatsAppManager": "Open WhatsApp Manager",
+      "releaseNumber": "Disconnect and release number",
+      "releaseConfirmTitle": "Disconnect and release {name}?",
+      "releaseConfirmBody": "This stops the number working on the WhatsApp API until it is registered again; Meta limits how often a number can be registered. Its conversations, campaigns and flows stay in this workspace, as with a plain disconnect.",
+      "releaseConfirm": "Disconnect and release",
+      "reconnectNeeded": "Reconnect needed",
+      "reconnectHint": "Meta refused this number's access token. Nothing sends from it and its running campaigns are paused until you reconnect it; resume them afterwards.",
+      "reconnectWithFacebook": "Reconnect with Facebook"
     },
     "api": {
       "invalidChange": "Send a display name of up to 200 characters, or is_default set to true.",
@@ -10760,7 +10768,9 @@
       "flowsDrafted": "{count, plural, one {# flow that triggered only on this number was} other {# flows that triggered only on this number were}} moved back to draft.",
       "campaignsCancelled": "{count, plural, one {# campaign waiting to send from this number was cancelled. Create it again on another number if you still need it.} other {# campaigns waiting to send from this number were cancelled. Create them again on another number if you still need them.}}",
       "noDefaultLeft": "No connected number is left, so the workspace has no default number until you connect one.",
-      "campaignsHeld": "{count, plural, one {# campaign on this number is on hold. It is not cancelled and sends nothing until this number is reconnected.} other {# campaigns on this number are on hold. They are not cancelled and send nothing until this number is reconnected.}}"
+      "campaignsHeld": "{count, plural, one {# campaign on this number is on hold. It is not cancelled and sends nothing until this number is reconnected.} other {# campaigns on this number are on hold. They are not cancelled and send nothing until this number is reconnected.}}",
+      "released": "The number was released from the WhatsApp API.",
+      "releaseFailed": "Meta did not release the number from the WhatsApp API; it is disconnected here anyway."
     },
     "picker": {
       "allNumbers": "All numbers",

@@ -391,6 +391,40 @@ export async function getSubscribedApps(
   return data.data ?? []
 }
 
+/**
+ * Stop this app receiving webhooks for a WABA:
+ * DELETE /{waba_id}/subscribed_apps (Subscribed Apps API,
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-account/subscribed-apps-api).
+ * Used when an admin disconnects the workspace's last number on that WABA.
+ * Throws MetaApiError on failure.
+ */
+export async function unsubscribeWabaFromApp(args: { wabaId: string; accessToken: string }): Promise<void> {
+  const { wabaId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+/**
+ * Release a number from the Cloud API: POST /{phone_number_id}/deregister
+ * (https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/registration).
+ * The number stops working on the API until it is registered again; Meta allows
+ * 10 deregister requests per number in a 72-hour window (error 133016).
+ * Only on an admin's explicit request. Throws MetaApiError on failure.
+ */
+export async function deregisterPhoneNumber(args: { phoneNumberId: string; accessToken: string }): Promise<void> {
+  const { phoneNumberId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/deregister`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
 // ============================================================
 // WhatsApp Business app coexistence
 // ============================================================
