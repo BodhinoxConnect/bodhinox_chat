@@ -162,6 +162,10 @@ const immutable = new Set([
   'beta_features',
   'last_customer_message_at',
   'last_reply_at',
+  // messages: Meta's pricing from status webhooks (lib/whatsapp/ingest), never set by a member.
+  'pricing_category',
+  'pricing_type',
+  'pricing_billable',
   // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
   'is_demo',
 ]);

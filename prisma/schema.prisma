@@ -205,6 +205,10 @@ model messages {
   delivered_at DateTime? @db.Timestamptz(6)
   read_at DateTime? @db.Timestamptz(6)
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 20270128170000: Meta's pricing from the first delivered (or read) status webhook; never overwritten.
+  pricing_category String?
+  pricing_type String?
+  pricing_billable Boolean?
   @@unique([account_id, id])
 }
 
@@ -4791,6 +4795,22 @@ model analytics_daily_ai_usage {
   completion_tokens BigInt @default(0)
   rolled_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, day, provider, model])
+}
+
+/// Batch 8 (20270128170000_message_costs): Meta's daily pricing_analytics per WABA, category, pricing type and
+/// country (delivered volume, approximate cost in the WABA currency). Worker writes; owners and admins read.
+model whatsapp_message_costs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  day DateTime @db.Date
+  category String
+  pricing_type String
+  country String
+  volume BigInt
+  cost Decimal? @db.Decimal(18, 6)
+  currency String?
+  synced_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, waba_id, day, category, pricing_type, country])
 }
 
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).

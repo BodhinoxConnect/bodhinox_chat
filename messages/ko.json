@@ -14763,7 +14763,8 @@
       },
       "overLimit": "이 대상은 캠페인당 수신자 한도 {limit}명을 초과합니다. 캠페인을 만들기 전에 대상을 줄이세요.",
       "noCurrencyRate": "{currency} 요금이 설정되지 않았습니다",
-      "missingCountriesInCurrency": "{count, plural, other {수신자 #명}} 제외됨({currency} 요금 없음): {countries}"
+      "missingCountriesInCurrency": "{count, plural, other {수신자 #명}} 제외됨({currency} 요금 없음): {countries}",
+      "ownRate": "최근 30일 Meta 요금 기준 약 {amount}"
     },
     "loadFailed": "이 보고서를 불러오지 못했습니다.",
     "retry": "다시 시도",
@@ -15540,7 +15541,33 @@
       }
     },
     "openRecords": "{name} 열기",
-    "openRecordsLabel": "{chart}의 기록 열기"
+    "openRecordsLabel": "{chart}의 기록 열기",
+    "messageCosts": {
+      "title": "이번 달 메시지 비용",
+      "sub": "Meta에서 WhatsApp 메시지에 드는 비용",
+      "note": "Meta가 직접 청구합니다. 수치는 최대 하루 늦게 반영될 수 있습니다.",
+      "billable": "과금 메시지",
+      "cost": "예상 비용",
+      "free": "무료 메시지",
+      "freeCustomerService": "고객 서비스",
+      "freeEntryPoint": "무료 진입점",
+      "freeOther": "기타 무료",
+      "category": "카테고리",
+      "costNotReported": "보고 없음",
+      "noData": "이번 달 Meta에서 보고된 과금 메시지가 아직 없습니다.",
+      "syncedAt": "Meta 수치 업데이트: {time}",
+      "notSynced": "번호를 연결하면 Meta 수치가 하루에 한 번 들어옵니다.",
+      "billingLink": "Billing Hub 열기",
+      "categories": {
+        "marketing": "마케팅",
+        "marketing_lite": "마케팅 라이트",
+        "utility": "유틸리티",
+        "authentication": "인증",
+        "authentication_international": "인증(국제)",
+        "service": "서비스",
+        "referral_conversion": "추천 전환"
+      }
+    }
   },
   "Ads": {
     "title": "광고",

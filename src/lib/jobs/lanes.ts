@@ -31,6 +31,8 @@ export const BULK_JOB_TYPES = [
   'billing.enforce_plan_limits',
   // Batch 5: the daily template sync per workspace (Meta Graph pages for each WABA).
   'whatsapp.template_sync',
+  // Batch 8: the daily message cost sync per workspace (Meta pricing_analytics for each WABA).
+  'whatsapp.message_cost_sync',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

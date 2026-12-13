@@ -102,6 +102,9 @@ export async function scheduleWork() {
   // Template sync from Meta once a day per workspace with a connected number; likewise independent.
   await import('@/lib/whatsapp/template-sync-job').then((m) => m.scheduleTemplateSync())
     .catch(() => console.error('[worker] template sync scheduling failed'));
+  // Message costs from Meta's pricing analytics once a day per workspace; likewise independent.
+  await import('@/lib/whatsapp/message-cost-sync').then((m) => m.scheduleMessageCostSync())
+    .catch(() => console.error('[worker] message cost sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
@@ -501,6 +504,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.template_sync')
       // Meta failures are logged as a category and retried tomorrow, not thrown.
       await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
+    else if (job.type === 'whatsapp.message_cost_sync')
+      // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
+      await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);
