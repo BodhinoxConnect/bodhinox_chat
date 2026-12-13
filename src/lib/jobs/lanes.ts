@@ -29,6 +29,8 @@ export const BULK_JOB_TYPES = [
   'analytics.rollup',
   // The downgrade archive for one workspace whose plan terms changed (queued by 20261229000000_plan_feature_locks).
   'billing.enforce_plan_limits',
+  // Batch 5: the daily template sync per workspace (Meta Graph pages for each WABA).
+  'whatsapp.template_sync',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

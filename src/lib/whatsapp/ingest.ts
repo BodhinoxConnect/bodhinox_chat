@@ -12,6 +12,7 @@ import { notifyAssignedMessage } from "@/lib/notifications/emit";
 import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferralSummary } from "@/lib/meta-ads/referrals";
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
+import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
 
 export interface IngestInboundInput {
   accountId: string; userId: string; contactId: string; conversationId: string;
@@ -197,11 +198,20 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       sent_at=CASE WHEN ${event.status}='sent' THEN ${when} ELSE sent_at END,
       delivered_at=CASE WHEN ${event.status}='delivered' THEN ${when} ELSE delivered_at END,
       read_at=CASE WHEN ${event.status}='read' THEN ${when} ELSE read_at END,
-      error_message=CASE WHEN ${event.status}='failed' THEN ${failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END
+      error_message=CASE WHEN ${event.status}='failed' THEN ${failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END,
+      error_code=CASE WHEN ${event.status}='failed' THEN ${Number.isSafeInteger(failure?.code) ? failure!.code : null}::int ELSE error_code END
       WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND
         ((${event.status}='failed' AND status IN ('pending','sent')) OR
         (${event.status}<>'failed' AND array_position(ARRAY['pending','sent','delivered','read','replied'],${event.status})
           > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))`;
+    // Meta accepted a campaign message and then refused it for the spam limit or a payment problem: the
+    // campaigns it affects pause in this transaction, so the rest of their audience is not burnt.
+    const halt = event.status === "failed" ? haltReasonForCode(failure?.code) : null;
+    if (halt) {
+      const owners = await tx.$queryRaw<{ broadcast_id: string }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id
+        FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id}`;
+      for (const { broadcast_id } of owners) await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt });
+    }
     for (const row of updated) {
       const payload: StatusActionsPayload = { kind: "status", messageId: row.id, accountId,
         conversationId: row.conversation_id, metaMessageId: event.id, status: event.status };

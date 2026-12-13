@@ -2569,6 +2569,17 @@
         "revenue": "Revenue",
         "hint": "Paid orders from people who got this campaign in the 7 days before buying, when it was the last campaign they got. Refunds are taken off.",
         "none": "No orders yet"
+      },
+      "pauseReason": {
+        "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
+        "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template."
+      },
+      "recipientReason": {
+        "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
+        "131042": "Refused because of a payment problem on the WhatsApp Business Account; the campaign was paused.",
+        "131048": "Refused by Meta's spam rate limit for this number; the campaign was paused.",
+        "131049": "Not delivered: Meta's marketing message limit for this person was reached. Not retried in this campaign."
       }
     },
     "new": {
@@ -2759,7 +2770,8 @@
         "testSent": "Test sent to {phone}",
         "testNotSent": "Not sent to {phone}: {error}",
         "confirmSendFrom": "It will be sent from {number}.",
-        "reachFailed": "Couldn't count"
+        "reachFailed": "Couldn't count",
+        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days."
       }
     },
     "sending": {
@@ -10707,7 +10719,8 @@
         "ACCOUNT_REVIEW_UPDATE": "Meta rejected the review of this WhatsApp Business Account. Open WhatsApp Manager to see why and request another review.",
         "ACCOUNT_ALERT": "Meta sent an alert about this WhatsApp account. Open WhatsApp Manager for the details.",
         "detail": "Meta's details: {detail}",
-        "until": "Until {date}"
+        "until": "Until {date}",
+        "PAYMENT_ISSUE": "Meta refused messages because of a payment problem on this WhatsApp Business Account. Fix the payment method in WhatsApp Manager; Meta bills you directly. Campaigns from it are paused."
       }
     },
     "api": {

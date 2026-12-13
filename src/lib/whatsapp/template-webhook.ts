@@ -53,6 +53,9 @@ import { normalizeStatus } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
+import { getWorkerPrisma } from '@/lib/db/prisma'
+import { withTenant } from '@/lib/db/tenant'
+import { haltCampaigns, templateUnavailable } from './send-refusals'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -343,6 +346,7 @@ async function handleStatusUpdate(
   for (const row of data as Record<string, unknown>[]) {
     // Owners and admins hear about a rejection once per rejection (never throws).
     await notifyTemplateRejected(row)
+    await pauseCampaignsOnTemplate(row)
     await dispatchWebhookEvent(db, row.account_id as string, 'template.status_updated', {
       template_id: row.id,
       name: row.name,
@@ -350,6 +354,23 @@ async function handleStatusUpdate(
       status: row.status,
       rejection_reason: row.rejection_reason ?? null,
     })
+  }
+}
+
+/**
+ * A template Meta paused, disabled or rejected: campaigns still sending it pause (reason
+ * template_unavailable) instead of failing every remaining recipient; Resume continues them once the
+ * template is usable again. Never throws, like the rest of this handler's side effects.
+ */
+async function pauseCampaignsOnTemplate(row: Record<string, unknown>): Promise<void> {
+  const accountId = row.account_id
+  if (typeof accountId !== 'string' || typeof row.name !== 'string' || !templateUnavailable({ status: textOrNull(row.status) })) return
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+      reason: 'template_unavailable', templateName: row.name as string, templateLanguage: textOrNull(row.language),
+    }), getWorkerPrisma())
+  } catch {
+    console.error('[template-webhook] pausing campaigns for an unavailable template failed', { templateId: row.id })
   }
 }
 

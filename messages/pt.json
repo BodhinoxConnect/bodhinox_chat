@@ -2569,6 +2569,17 @@
         "revenue": "Receita",
         "hint": "Pedidos pagos de pessoas que receberam esta campanha nos 7 dias antes da compra, quando foi a última campanha que receberam. Os reembolsos são descontados.",
         "none": "Ainda não há pedidos"
+      },
+      "pauseReason": {
+        "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
+        "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
+        "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado."
+      },
+      "recipientReason": {
+        "131026": "Não entregue: este número não pode receber mensagens do WhatsApp (não usa WhatsApp ou o app está desatualizado).",
+        "131042": "Recusada por um problema de pagamento na conta do WhatsApp Business; a campanha foi pausada.",
+        "131048": "Recusada pelo limite de spam da Meta para este número; a campanha foi pausada.",
+        "131049": "Não entregue: o limite de mensagens de marketing da Meta para esta pessoa foi atingido. Não é reenviada nesta campanha."
       }
     },
     "new": {
@@ -2759,7 +2770,8 @@
         "testSent": "Teste enviado para {phone}",
         "testNotSent": "Não enviado para {phone}: {error}",
         "confirmSendFrom": "Será enviada de {number}.",
-        "reachFailed": "Não foi possível contar"
+        "reachFailed": "Não foi possível contar",
+        "dailyLimitWarning": "Esta campanha alcança {reach} pessoas, mas este número pode iniciar conversas com cerca de {room} a mais hoje (limite de {limit} por dia). A Meta recusa o restante: divida o público ou envie ao longo de vários dias."
       }
     },
     "sending": {
@@ -10707,7 +10719,8 @@
         "ACCOUNT_REVIEW_UPDATE": "A Meta rejeitou a análise desta conta do WhatsApp Business. Abra o WhatsApp Manager para ver o motivo e solicitar outra análise.",
         "ACCOUNT_ALERT": "A Meta enviou um alerta sobre esta conta do WhatsApp. Abra o WhatsApp Manager para ver os detalhes.",
         "detail": "Detalhes da Meta: {detail}",
-        "until": "Até {date}"
+        "until": "Até {date}",
+        "PAYMENT_ISSUE": "A Meta recusou mensagens por um problema de pagamento nesta conta do WhatsApp Business. Corrija a forma de pagamento no WhatsApp Manager; a Meta cobra você diretamente. As campanhas dela estão pausadas."
       }
     },
     "api": {
