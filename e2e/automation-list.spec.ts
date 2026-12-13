@@ -12,7 +12,7 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   await page.goto('/automation?channel=whatsapp');
 
   // A blank rule from "Start from scratch" opens its builder.
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Rule ${runId}`);
@@ -37,7 +37,7 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   await expect(page.locator('[data-automation-row^="rule:"]').filter({ hasText: `Renamed rule ${runId}` })).toHaveCount(1);
 
   // A blank flow has no steps: its Live switch refuses with the problem count and stays off.
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Empty flow ${runId}`);

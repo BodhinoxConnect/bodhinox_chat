@@ -121,7 +121,7 @@ export function ReviewsPanel() {
                 {canModerate && (
                   <div className="flex gap-2">
                     {r.status !== "published" && (
-                      <Button size="sm" disabled={busy === r.id} onClick={() => void moderate(r.id, "published")}>{t("publish")}</Button>
+                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => void moderate(r.id, "published")}>{t("publish")}</Button>
                     )}
                     {r.status !== "hidden" && (
                       <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => void moderate(r.id, "hidden")}>{t("hide")}</Button>

@@ -116,7 +116,7 @@ export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
       {banners}
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList className="h-11 sm:h-9">
+        <TabsList className="h-11 max-w-full justify-start overflow-x-auto [scrollbar-width:none] sm:h-9 *:flex-none">
           <TabsTrigger value="orders" className="px-4">{tl("tabs.orders")}</TabsTrigger>
           <TabsTrigger value="returns" className="px-4">{tl("tabs.returns")}</TabsTrigger>
           <TabsTrigger value="quotes" className="px-4">{tl("tabs.quotes")}</TabsTrigger>
@@ -390,7 +390,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                   </button>
                 }
                 subtitle={
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
                     <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>
                     <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>

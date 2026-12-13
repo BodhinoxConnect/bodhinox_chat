@@ -152,7 +152,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
           {groups.map((group) => [
             group.labelKey && (
               <p key={`${group.labelKey}-label`} data-nav-group={group.labelKey}
-                className="text-muted-foreground/80 mt-4 mb-1 px-3 text-[11px] font-semibold tracking-[0.02em]">
+                className="text-muted-foreground mt-4 mb-1 px-3 text-xs font-semibold tracking-[0.02em]">
                 {t(group.labelKey)}
               </p>
             ),
@@ -174,7 +174,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
               <Plus className="h-4 w-4" />
               <span className="flex-1">{t('addInstagram')}</span>
               {addChannel.upgrade && (
-                <span data-nav-upgrade="" className="rounded-full bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                <span data-nav-upgrade="" className="rounded-full bg-amber-500/12 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                   {t('upgrade')}
                 </span>
               )}
@@ -250,7 +250,7 @@ function SectionLink({ section, active, unread, attention = false, compact = fal
           <span
             data-nav-unread={section.unread}
             aria-label={t('unreadConversations', { count: unread })}
-            className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+            className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
           >
             {unread > 99 ? '99+' : unread}
           </span>

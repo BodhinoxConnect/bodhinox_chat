@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { readableCode } from "@/lib/readable-code";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
@@ -117,7 +118,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   };
   const set = <K extends keyof AuditFilters>(key: K, value: AuditFilters[K]) => setFilters((f) => ({ ...f, [key]: value }));
   const details = (entry: Entry) =>
-    Object.entries(entry.metadata).map(([key, value]) => `${key}: ${value === null ? "-" : String(value)}`).join(" · ");
+    Object.entries(entry.metadata).map(([key, value]) => `${readableCode(key)}: ${value === null ? "-" : String(value)}`).join(" · ");
   const filtered = JSON.stringify(query) !== JSON.stringify(EMPTY);
 
   const exportCsv = async () => {
@@ -202,11 +203,11 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
             <Label htmlFor="audit-action">{t("action")}</Label>
             <Select value={filters.action || ANY} onValueChange={(v) => set("action", !v || v === ANY ? "" : String(v))}>
               <SelectTrigger id="audit-action" className="min-h-11 w-full bg-card sm:min-h-9">
-                <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : v)}</SelectValue>
+                <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : readableCode(v))}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ANY}>{t("anyAction")}</SelectItem>
-                {actions.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                {actions.map((a) => <SelectItem key={a} value={a}>{readableCode(a)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -232,8 +233,8 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
             {entries.map((entry) => (
               <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-center sm:gap-4">
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-[13px] font-medium text-foreground">{entry.action}</p>
-                  <p className="text-xs break-all text-muted-foreground">{details(entry) || entry.resource_id || "-"}</p>
+                  <p title={entry.action} className="truncate text-[13px] font-medium text-foreground">{readableCode(entry.action)}</p>
+                  <p className="text-xs break-words text-muted-foreground">{details(entry) || entry.resource_id || "-"}</p>
                 </div>
                 <Badge variant="outline" className="w-fit">{tr(`chips.${categoryFor(entry.action) || "other"}`)}</Badge>
                 <div className="min-w-0 text-xs sm:text-right">

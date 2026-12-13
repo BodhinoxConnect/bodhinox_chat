@@ -4,6 +4,7 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
+import { useEdgeFade } from "@/components/ui/use-edge-fade"
 
 function Tabs({
   className,
@@ -43,11 +44,13 @@ function TabsList({
   variant = "default",
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  const fadeRef = useEdgeFade<HTMLDivElement>()
   return (
     <TabsPrimitive.List
+      ref={fadeRef}
       data-slot="tabs-list"
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      className={cn(tabsListVariants({ variant }), "edge-fade-x", className)}
       {...props}
     />
   )

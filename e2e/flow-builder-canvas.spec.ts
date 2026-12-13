@@ -7,7 +7,7 @@ import { fixtures, login } from './fixtures';
 
 async function newBlankFlow(page: Page, name: string) {
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
@@ -135,7 +135,7 @@ test('an Instagram flow starts on two triggers', async ({ page }) => {
   test.skip(process.env.E2E_INSTAGRAM !== '1', 'needs INSTAGRAM_ENABLED and a connected Instagram account');
   await login(page, fixtures().users.agent);
   await page.goto('/instagram/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();

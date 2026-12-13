@@ -111,7 +111,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))]", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
+          className={cn("relative isolate z-50 w-max min-w-[max(9rem,var(--anchor-width))] max-w-[min(24rem,var(--available-width))] max-h-(--available-height)", menuPopupClassName, "data-[align-trigger=true]:animate-none", className)}
           {...props}
         >
           <SelectScrollUpButton />

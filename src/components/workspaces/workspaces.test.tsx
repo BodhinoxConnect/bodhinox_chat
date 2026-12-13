@@ -85,7 +85,7 @@ describe('WorkspaceSwitcherSection', () => {
     expect(html).not.toContain('Switch workspace');
     expect(html).toContain('All workspaces');
     expect(html).toContain('href="/workspaces"');
-    expect(html).toContain('Create workspace');
+    expect(html).toContain('Add workspace');
   });
 
   it('lists the other workspaces with their channels, never the current one', () => {
@@ -126,7 +126,7 @@ describe('the shared create form', () => {
     expect(card).toContain('id="create-workspace-name"');
     expect(card).toContain('id="create-workspace-slug"');
     expect(card).toContain('Create another workspace');
-    expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Create workspace<\/button>/);
+    expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Add workspace<\/button>/);
     expect(dialog).toContain('id="create-workspace-dialog-name"');
   });
 });

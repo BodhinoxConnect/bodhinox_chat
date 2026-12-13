@@ -201,7 +201,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                     <Switch checked={a.enabled} disabled={!canEdit || a.synthetic || pending === a.id} aria-label={t('agents.toggleLabel', { name: a.name })}
                       onCheckedChange={(v: boolean) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))} />
                   </div>
-                  <p className="line-clamp-2 min-h-[2.5rem] text-[13px] text-muted-foreground">{a.instructions || t('agents.noGoal')}</p>
+                  <p title={a.instructions || undefined} className="line-clamp-3 min-h-[3.75rem] text-[13px] text-muted-foreground">{a.instructions || t('agents.noGoal')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {BINDING_CHANNELS.map((c) => {
                       // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on shows no chip.

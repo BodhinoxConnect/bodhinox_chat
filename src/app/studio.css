@@ -368,3 +368,8 @@ path.khaga-sun-hide { transform: translateY(-1.5px); }
 @media (prefers-reduced-motion: reduce) {
   .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle, .khaga-mood-tear { animation: none; }
 }
+
+/* Fade the cut-off edge of a sideways-scrolling tab or chip row (see use-edge-fade.ts). */
+.edge-fade-x[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.edge-fade-x[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.edge-fade-x[data-fade="start end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }

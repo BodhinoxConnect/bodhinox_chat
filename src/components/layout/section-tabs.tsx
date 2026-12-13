@@ -10,6 +10,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -23,6 +24,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const pathname = usePathname();
   const { data: channels } = useWorkspaceChannels();
   const plan = usePlan();
+  const fadeRef = useEdgeFade<HTMLElement>();
   const section = sectionFor(pathname, buildSections(channels?.enabled));
   if (!section || section.tabs.length < 2) return null;
   if (section.railTabs && placement === 'toolbar') return null;
@@ -37,7 +39,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
     active ? 'bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]' : 'text-muted-foreground hover:text-foreground',
   );
   return (
-    <nav aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : section.railTabs ? 'mb-0 px-3 pt-3 lg:hidden' : '-mx-1 mb-5 px-1 lg:hidden')}>
+    <nav ref={fadeRef} aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs edge-fade-x overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : section.railTabs ? 'mb-0 px-3 pt-3 lg:hidden' : '-mx-1 mb-5 px-1 lg:hidden')}>
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
         {row.map((tab) => {
           const active = current?.href === tab.href;

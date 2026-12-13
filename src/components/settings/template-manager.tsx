@@ -617,13 +617,13 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           />
                         </div>
                         {issue && (
-                          // Clamped to two lines; the full text is on hover.
+                          // Full text, wraps; also on hover.
                           <div
-                            className="flex items-start gap-1.5 text-xs text-red-400 bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5"
+                            className="flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded px-2 py-1.5"
                             title={issue}
                           >
                             <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-                            <span className="line-clamp-2">
+                            <span className="break-words">
                               <span className="sr-only">{t('issueLabel')}: </span>
                               {issue}
                             </span>

@@ -10,6 +10,7 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { useEdgeFade } from "@/components/ui/use-edge-fade"
 
 export type SegmentedOption<T extends string> = {
   value: T
@@ -70,6 +71,7 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const listRef = React.useRef<HTMLDivElement>(null)
+  const fadeRef = useEdgeFade<HTMLDivElement>()
   const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([])
   const selectedIndex = options.findIndex((option) => option.value === value)
   const [pill, setPill] = React.useState<{ left: number; width: number } | null>(null)
@@ -105,8 +107,9 @@ export function SegmentedControl<T extends string>({
 
   return (
     <div
+      ref={fadeRef}
       data-slot="segmented-control"
-      className={cn("max-w-full overflow-x-auto [scrollbar-width:none]", className)}
+      className={cn("edge-fade-x max-w-full overflow-x-auto [scrollbar-width:none]", className)}
     >
       <div
         ref={listRef}

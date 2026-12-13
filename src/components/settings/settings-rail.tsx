@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import {
   isRailSection,
   railSection,
@@ -75,6 +76,7 @@ export function SettingsRail({
   const t = useTranslations('Settings');
   const tChannels = useTranslations('Channels.settings');
   const activeRef = useRef<HTMLButtonElement>(null);
+  const fadeRef = useEdgeFade<HTMLElement>();
 
   // When horizontal (mobile), keep the active chip in view. On desktop
   // the rail is a static column, so skip.
@@ -90,9 +92,10 @@ export function SettingsRail({
 
   return (
     <nav
+      ref={fadeRef}
       aria-label={t('sectionsNav')}
       className={cn(
-        'flex gap-1 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'edge-fade-x flex gap-1 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         'border-b border-border',
         'lg:max-h-[calc(100dvh-8rem)] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:pb-4',
       )}

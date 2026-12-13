@@ -64,7 +64,7 @@ function KeywordEditor({ id, label, words, builtIn, disabled, onChange }: {
       <p className="text-muted-foreground text-xs">{t('builtIn', { words: builtIn.join(', ') })}</p>
       <div className="flex flex-wrap gap-1.5" aria-live="polite">
         {words.map((word) => (
-          <Badge key={word} variant="secondary" className="gap-1">
+          <Badge key={word} variant="secondary" className="h-auto min-h-6 gap-1 overflow-visible whitespace-normal py-1">
             {word}
             {!disabled && (
               <button type="button" aria-label={`${label}: ${word}`}

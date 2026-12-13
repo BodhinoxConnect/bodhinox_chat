@@ -130,7 +130,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
       >
         <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="bg-primary text-primary-foreground ring-card absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
+          <span className="bg-primary text-primary-foreground ring-card absolute top-0.5 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ring-2">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -183,7 +183,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
           ) : (
             groups.map((group) => (
               <section key={group.day} aria-label={t(group.day)} className="pt-1">
-                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h3>
+                <h3 className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold tracking-wide uppercase">{t(group.day)}</h3>
                 <ul className="space-y-1">
                   {group.items.map((n) => {
                     const Icon = TYPE_ICON[n.type] ?? Bell;
@@ -205,7 +205,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
                               <span className={cn("line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{n.title}</span>
-                              <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                                 {group.day === "earlier"
                                   ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" })
                                   : format.relativeTime(new Date(n.created_at), { now, style: "narrow" })}

@@ -1,4 +1,5 @@
 'use client';
+import { readableCode } from "@/lib/readable-code";
 import { authFetch } from "@/lib/auth/client";
 
 // ============================================================
@@ -185,8 +186,8 @@ export function WebhooksSettings() {
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {w.events.map((e) => (
-                        <Badge key={e} className="border-border bg-muted text-muted-foreground text-xs">
-                          {e}
+                        <Badge key={e} title={e} className="border-border bg-muted text-muted-foreground text-xs">
+                          {readableCode(e)}
                         </Badge>
                       ))}
                     </div>

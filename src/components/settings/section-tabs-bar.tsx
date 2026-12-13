@@ -3,6 +3,7 @@
 import type { KeyboardEvent } from 'react';
 
 import { cn } from '@/lib/utils';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 
 /**
  * A segmented tab switch for a settings section's sub-pages (Channels:
@@ -16,6 +17,7 @@ export function SectionTabsBar<T extends string>({ label, tabs, active, onSelect
   onSelect: (id: T) => void;
   idPrefix: string;
 }) {
+  const fadeRef = useEdgeFade<HTMLDivElement>();
   const onKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
@@ -24,7 +26,7 @@ export function SectionTabsBar<T extends string>({ label, tabs, active, onSelect
     document.getElementById(`${idPrefix}-${next.id}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-muted/60 p-1">
+    <div ref={fadeRef} role="tablist" aria-label={label} className="edge-fade-x mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-muted/60 p-1">
       {tabs.map((tab, index) => {
         const on = tab.id === active;
         return (
