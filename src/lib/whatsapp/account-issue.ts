@@ -17,6 +17,8 @@ export const ACCOUNT_ISSUE_EVENTS = new Set([
   'ACCOUNT_REVIEW_UPDATE',
   // Detail '<SEVERITY>, <ALERT_TYPE>' for an active CRITICAL or WARNING alert; 'NONE' once Meta clears it.
   'ACCOUNT_ALERT',
+  // Set by us, not by a webhook: Meta refused a send with 131042 (lib/whatsapp/send-refusals), for a day.
+  'PAYMENT_ISSUE',
 ]);
 
 export interface AccountIssue {

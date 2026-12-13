@@ -48,6 +48,7 @@ import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broad
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { EXPLAINED_RECIPIENT_CODES, FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -98,6 +99,9 @@ export default function BroadcastDetailPage() {
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
   const { formatDate } = useWorkspaceTime();
+  // Meta refusals with a known meaning are explained in the member's language; any other keeps Meta's text.
+  const recipientReason = (r: BroadcastRecipient): string | null =>
+    r.error_code && EXPLAINED_RECIPIENT_CODES.has(r.error_code) ? t(`recipientReason.${r.error_code}`) : r.error_message ?? null;
   const canSend = useCan('send-messages');
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
@@ -182,7 +186,15 @@ export default function BroadcastDetailPage() {
       const tallies = Object.fromEntries(await Promise.all(RECIPIENT_STATUSES.map(async (s) => [s, await countStatus(s)] as const))) as Record<RecipientStatus, number>;
       setStatusCounts(tallies);
       setPendingCount(tallies.pending);
-      setRetryableCount(Math.max(0, tallies.failed - uncertainCount));
+      // Meta's final refusals for a person (marketing limit, cannot receive) are never retried either.
+      const finalFailed = await db
+        .from('broadcast_recipients')
+        .select('id', { count: 'exact', head: true })
+        .eq('broadcast_id', broadcastId)
+        .eq('status', 'failed')
+        .in('error_code', [...FINAL_RECIPIENT_CODES]);
+      if (finalFailed.error) throw finalFailed.error;
+      setRetryableCount(Math.max(0, tallies.failed - uncertainCount - (finalFailed.count ?? 0)));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notFound'));
     } finally {
@@ -222,7 +234,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      r.error_message ?? '',
+      recipientReason(r) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -474,7 +486,13 @@ export default function BroadcastDetailPage() {
           actually something outstanding. */}
       {isPaused && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-          <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          <div>
+            {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
+            {broadcast.pause_reason && (
+              <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason}`)}</p>
+            )}
+            <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          </div>
         </div>
       )}
 
@@ -762,7 +780,7 @@ export default function BroadcastDetailPage() {
                         {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
-                        {recipient.error_message ?? '-'}
+                        {recipientReason(recipient) ?? '-'}
                       </TableCell>
                     </TableRow>
                   );

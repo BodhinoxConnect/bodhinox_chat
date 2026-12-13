@@ -48,7 +48,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       (c.status <> 'disconnected' AND c.access_token <> '') AS is_connected,
       (c.health_error_at IS NOT NULL AND (c.health_checked_at IS NULL OR c.health_error_at >= c.health_checked_at)) AS failing,
       CASE WHEN c.meta_account_event IN ('PARTNER_REMOVED', 'PARTNER_APP_UNINSTALLED', 'ACCOUNT_DELETED', 'DISABLED_UPDATE',
-            'ACCOUNT_RESTRICTION', 'ACCOUNT_VIOLATION', 'ACCOUNT_OFFBOARDED', 'ACCOUNT_REVIEW_UPDATE', 'ACCOUNT_ALERT')
+            'ACCOUNT_RESTRICTION', 'ACCOUNT_VIOLATION', 'ACCOUNT_OFFBOARDED', 'ACCOUNT_REVIEW_UPDATE', 'ACCOUNT_ALERT', 'PAYMENT_ISSUE')
           AND c.meta_account_event_at IS NOT NULL
           AND NOT (c.meta_account_event = 'DISABLED_UPDATE' AND c.meta_account_detail IS NOT DISTINCT FROM 'REINSTATE')
           AND NOT (c.meta_account_event = 'ACCOUNT_REVIEW_UPDATE' AND c.meta_account_detail IS DISTINCT FROM 'REJECTED')
