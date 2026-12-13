@@ -19,6 +19,7 @@ const estimate = (over: Partial<AudienceCostEstimate> = {}): AudienceCostEstimat
   category: 'marketing', recipients: 1200, capped: false, currency: 'INR', currencies: ['INR'], total: 100_000,
   byCountry: [{ countryCode: 'IN', recipients: 1000, unitPriceMinor: 100, totalMinor: 100_000 }],
   missingCountries: [{ countryCode: 'US', recipients: 200 }],
+  ownRate: null,
   ...over,
 });
 
@@ -39,6 +40,13 @@ describe('wizard cost estimate', () => {
     const none = render(<EstimateSummary estimate={estimate({ currencies: ['INR', 'USD'], byCountry: [], total: 0 })} onCurrency={noop} />);
     expect(none).toContain('Analytics.cost.noCurrencyRate');
     expect(none).not.toContain('Analytics.cost.rateNotConfigured');
+  });
+
+  it("adds the workspace's own 30-day Meta rate when it has one", () => {
+    expect(render(<EstimateSummary estimate={estimate()} onCurrency={noop} />)).not.toContain('campaign-cost-own-rate');
+    const html = render(<EstimateSummary estimate={estimate({ ownRate: { currency: 'INR', total: 912.5, pricedRecipients: 1200, days: 30 } })} onCurrency={noop} />);
+    expect(html).toContain('campaign-cost-own-rate');
+    expect(html).toContain('Analytics.cost.ownRate');
   });
 
   it('warns instead of pricing an audience over the campaign limit', () => {

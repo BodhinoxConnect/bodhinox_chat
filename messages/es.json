@@ -14876,7 +14876,8 @@
       },
       "overLimit": "Esta audiencia supera el límite de {limit} destinatarios por campaña. Redúcela antes de crear la campaña.",
       "noCurrencyRate": "No hay tarifa configurada en {currency}",
-      "missingCountriesInCurrency": "{count, plural, one {# destinatario no incluido} other {# destinatarios no incluidos}} (sin tarifa en {currency}): {countries}"
+      "missingCountriesInCurrency": "{count, plural, one {# destinatario no incluido} other {# destinatarios no incluidos}} (sin tarifa en {currency}): {countries}",
+      "ownRate": "Unos {amount} con tus propias tarifas de Meta de los últimos 30 días"
     },
     "loadFailed": "No se pudo cargar este informe.",
     "retry": "Reintentar",
@@ -15653,7 +15654,33 @@
       }
     },
     "openRecords": "Abrir {name}",
-    "openRecordsLabel": "Abrir los registros de {chart}"
+    "openRecordsLabel": "Abrir los registros de {chart}",
+    "messageCosts": {
+      "title": "Costes de mensajes este mes",
+      "sub": "Lo que te cuestan tus mensajes de WhatsApp en Meta",
+      "note": "Meta te factura directamente; las cifras pueden llegar con hasta un día de retraso.",
+      "billable": "Mensajes facturables",
+      "cost": "Coste estimado",
+      "free": "Mensajes gratuitos",
+      "freeCustomerService": "Atención al cliente",
+      "freeEntryPoint": "Punto de entrada gratuito",
+      "freeOther": "Otros gratuitos",
+      "category": "Categoría",
+      "costNotReported": "Sin datos",
+      "noData": "Meta aún no ha informado de mensajes facturables este mes.",
+      "syncedAt": "Cifras de Meta actualizadas {time}",
+      "notSynced": "Las cifras de Meta llegan una vez al día después de conectar un número.",
+      "billingLink": "Abrir Billing Hub",
+      "categories": {
+        "marketing": "Marketing",
+        "marketing_lite": "Marketing lite",
+        "utility": "Utilidad",
+        "authentication": "Autenticación",
+        "authentication_international": "Autenticación (internacional)",
+        "service": "Servicio",
+        "referral_conversion": "Conversión de referencia"
+      }
+    }
   },
   "Ads": {
     "title": "Anuncios",

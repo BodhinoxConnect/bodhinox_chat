@@ -14876,7 +14876,8 @@
       },
       "overLimit": "This audience is over the {limit} recipient limit for one campaign. Narrow it before creating the campaign.",
       "noCurrencyRate": "No {currency} rate configured",
-      "missingCountriesInCurrency": "{count, plural, one {# recipient} other {# recipients}} not included (no {currency} rate): {countries}"
+      "missingCountriesInCurrency": "{count, plural, one {# recipient} other {# recipients}} not included (no {currency} rate): {countries}",
+      "ownRate": "About {amount} at your own Meta rates from the last 30 days"
     },
     "loadFailed": "This report could not be loaded.",
     "retry": "Try again",
@@ -15653,7 +15654,33 @@
       }
     },
     "openRecords": "Open {name}",
-    "openRecordsLabel": "Open the records behind {chart}"
+    "openRecordsLabel": "Open the records behind {chart}",
+    "messageCosts": {
+      "title": "Message costs this month",
+      "sub": "What your WhatsApp messages cost at Meta",
+      "note": "Meta bills you directly; figures can lag by up to a day.",
+      "billable": "Billable messages",
+      "cost": "Estimated cost",
+      "free": "Free messages",
+      "freeCustomerService": "Customer service",
+      "freeEntryPoint": "Free entry point",
+      "freeOther": "Other free",
+      "category": "Category",
+      "costNotReported": "Not reported",
+      "noData": "No billable messages from Meta this month yet.",
+      "syncedAt": "Meta figures updated {time}",
+      "notSynced": "Meta figures arrive once a day after a number is connected.",
+      "billingLink": "Open Billing Hub",
+      "categories": {
+        "marketing": "Marketing",
+        "marketing_lite": "Marketing lite",
+        "utility": "Utility",
+        "authentication": "Authentication",
+        "authentication_international": "Authentication (international)",
+        "service": "Service",
+        "referral_conversion": "Referral conversion"
+      }
+    }
   },
   "Ads": {
     "title": "Ads",
