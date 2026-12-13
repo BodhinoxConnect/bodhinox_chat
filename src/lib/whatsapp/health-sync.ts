@@ -31,7 +31,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { decrypt } from './encryption';
 import { WHATSAPP_GRAPH_BASE } from './graph-version';
 import { getPhoneNumberHealth, isTokenError } from './meta-api';
-import { parseMessagingLimit } from './phone-health';
+import { displayPhoneDigits, parseMessagingLimit } from './phone-health';
 import { createNotification } from '@/lib/inbox/notify';
 import { resolveWhatsAppAccount } from '@/lib/repositories/routing';
 
@@ -235,12 +235,17 @@ export interface SyncOptions {
   now?: Date;
 }
 
-/** Store the new snapshot and alert admins about changes, in one transaction. */
+/**
+ * Store the new snapshot and alert admins about changes, in one transaction.
+ * `eventAt` marks a webhook-delivered change (waba-webhooks.ts): it is stored as
+ * health_event_at and keys the alert, and the sync's own state (last check,
+ * error) is left alone, since a webhook proves nothing about our token.
+ */
 export async function applyHealthSnapshot(
   tx: TenantTransaction,
-  args: { accountId: string; configId: string; fetched: FetchedHealth; now: Date }
+  args: { accountId: string; configId: string; fetched: FetchedHealth; now: Date; eventAt?: Date }
 ): Promise<Extract<HealthSyncResult, { status: 'synced' }> | null> {
-  const { accountId, configId, fetched, now } = args;
+  const { accountId, configId, fetched, now, eventAt } = args;
   const rows = await tx.$queryRaw<StoredRow[]>`
     SELECT id, display_name, quality_rating, messaging_limit_tier, name_status, code_verification_status, health_checked_at
     FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${configId}::uuid FOR UPDATE`;
@@ -248,11 +253,19 @@ export async function applyHealthSnapshot(
   if (!previous) return null;
   const snapshot = mergeSnapshot(previous, fetched);
   const changes = detectHealthChanges(previous, snapshot);
-  await tx.$executeRaw`
-    UPDATE whatsapp_config SET quality_rating=${snapshot.quality_rating}, messaging_limit_tier=${snapshot.messaging_limit_tier},
-      name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status},
-      health_checked_at=${now}, health_error=NULL, health_error_at=NULL
-    WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
+  if (eventAt) {
+    await tx.$executeRaw`
+      UPDATE whatsapp_config SET quality_rating=${snapshot.quality_rating}, messaging_limit_tier=${snapshot.messaging_limit_tier},
+        name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status}, health_event_at=${eventAt}
+      WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
+  } else {
+    await tx.$executeRaw`
+      UPDATE whatsapp_config SET quality_rating=${snapshot.quality_rating}, messaging_limit_tier=${snapshot.messaging_limit_tier},
+        name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status},
+        health_checked_at=${now}, health_error=NULL, health_error_at=NULL,
+        display_phone_number=COALESCE(${displayPhoneDigits(fetched.display_phone_number)}, display_phone_number)
+      WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
+  }
   let notified = 0;
   if (changes.length) {
     const admins = await tx.$queryRaw<{ user_id: string }[]>`
@@ -260,7 +273,7 @@ export async function applyHealthSnapshot(
     const label = previous.display_name?.trim() || fetched.display_phone_number || 'Your WhatsApp number';
     for (const change of changes) {
       const { title, body } = describeChange(change, label);
-      const dedupeKey = notificationDedupeKey(configId, change, previous.health_checked_at);
+      const dedupeKey = notificationDedupeKey(configId, change, eventAt ?? previous.health_checked_at);
       // Each admin's number_quality preference decides in-app and email digest.
       const result = await createNotification(tx, {
         accountId, userIds: admins.map(({ user_id }) => user_id), event: 'number_quality',

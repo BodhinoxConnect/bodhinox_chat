@@ -32,7 +32,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { ensureChannelEnabled } from '@/lib/channels/workspace';
 import { requireWhatsAppNumberRoom } from '@/lib/billing/limits';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { resolveWhatsAppAccount } from '@/lib/repositories/routing';
+import { isWabaHeldElsewhereError, resolveWhatsAppAccount, wabaHeldElsewhere } from '@/lib/repositories/routing';
 import { isNumberDisconnected } from '@/lib/whatsapp/numbers';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { explainMetaError, metaErrorPayload, type MetaConnectStep } from '@/lib/whatsapp/meta-error-explain';
@@ -57,6 +57,7 @@ export type EmbeddedSignupErrorCode =
   | 'numberNotAccessible'
   | 'wabaMismatch'
   | 'numberLinkedElsewhere'
+  | 'wabaLinkedElsewhere'
   | 'subscribeFailed'
   | 'registerFailed'
   | 'pinMismatch'
@@ -240,6 +241,10 @@ async function connectAttempt(
   //    unique index on connected rows backs this check against races.
   const owner = await resolveWhatsAppAccount(input.phone_number_id);
   if (owner && owner !== tenant.accountId) return fail(409, 'numberLinkedElsewhere', null);
+  //    The same for its WABA: WABA webhooks (templates, account events) reach
+  //    one workspace only. The whatsapp_config_waba_single_workspace trigger
+  //    backs this check against races.
+  if (await wabaHeldElsewhere(input.waba_id, tenant.accountId)) return fail(409, 'wabaLinkedElsewhere', null);
 
   // 4. Checkpoint the row before any step that changes Meta state.
   const encryptedToken = encrypt(accessToken);
@@ -256,6 +261,7 @@ async function connectAttempt(
     // Still conflicting: another workspace holds the number connected (also
     // when reconnecting this workspace's disconnected row).
     if (isUniqueViolation(err)) return fail(409, 'numberLinkedElsewhere', null);
+    if (isWabaHeldElsewhereError(err)) return fail(409, 'wabaLinkedElsewhere', null);
     console.error('[embedded-signup] save failed', err instanceof Error ? err.name : 'unknown');
     return fail(500, 'saveFailed', 'save');
   }
