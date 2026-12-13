@@ -24,6 +24,7 @@ let owner: pg.Client;
 let numberA = '', numberB = '';
 const dedupeKeys: string[] = [];
 
+// Account-status fields are left out (unknown) unless a test sets them.
 const health = (s: Partial<FetchedHealth>): FetchedHealth => ({
   quality_rating: null, messaging_limit_tier: null, name_status: null, code_verification_status: null,
   display_phone_number: '+1 555 0100', ...s,
@@ -183,6 +184,57 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('stores the WABA status, alerts owners and admins once about a missing payment method, and keeps unknowns', async () => {
+    const asAdmin = { accountId: accountA, userId: adminA, role: 'admin' as const };
+    const sync = (s: Partial<FetchedHealth>) =>
+      syncNumberHealth({ accountId: accountA, configId: numberA, tenant: asAdmin, db: getPrisma(), fetchHealth: fetcher(s) });
+    expect(await sync({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' }))
+      .toMatchObject({ status: 'synced', notified: 2 });
+    const status = 'SELECT payment_method_status,business_verification_status,account_review_status FROM whatsapp_config WHERE id=$1';
+    expect((await owner.query(status, [numberA])).rows[0])
+      .toEqual({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' });
+    const missing = async () => (await alerts(accountA)).filter((r) => r.title === 'Add a payment method in WhatsApp Manager');
+    expect((await missing()).map((r) => r.user_id).sort()).toEqual([ownerA, adminA].sort());
+    // A refused read (fields absent) keeps what was stored and alerts nobody again.
+    await sync({ payment_method_status: 'missing' });
+    await sync({});
+    expect((await owner.query(status, [numberA])).rows[0].account_review_status).toBe('PENDING');
+    expect(await missing()).toHaveLength(2);
+    expect((await alerts(accountB)).some((r) => r.title === 'Add a payment method in WhatsApp Manager')).toBe(false);
+    // Only Meta-shaped values fit the columns.
+    await expect(owner.query("UPDATE whatsapp_config SET payment_method_status='maybe' WHERE id=$1", [numberA])).rejects.toThrow(/check/i);
+    await expect(owner.query("UPDATE whatsapp_config SET account_review_status='<b>' WHERE id=$1", [numberA])).rejects.toThrow(/check/i);
+  });
+
+  it('finish-setup progress and dismissal stay inside the workspace', async () => {
+    const { loadSetupProgress } = await import('./numbers');
+    const { dismissSetupChecklist } = await import('./number-admin');
+    const waba = `77${seed}`;
+    await owner.query("UPDATE whatsapp_config SET waba_id=$2, onboarded_via='embedded_signup' WHERE id=$1", [numberA, waba]);
+    const asAdmin = { accountId: accountA, userId: adminA, role: 'admin' as const };
+    const progress = () => withTenant(asAdmin, (tx) => loadSetupProgress(tx, accountA, [{ id: numberA, waba_id: waba }]), getPrisma());
+    // Another workspace's approved template and sent message never count.
+    await owner.query("INSERT INTO message_templates(account_id,user_id,name,body_text,status,waba_id) VALUES($1,$2,'b_tpl','Hi','APPROVED',$3)", [accountB, ownerB, waba]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: false, test_message_sent: false });
+    await owner.query("INSERT INTO message_templates(account_id,user_id,name,body_text,status,waba_id) VALUES($1,$2,'a_tpl','Hi','PENDING',$3)", [accountA, ownerA, waba]);
+    expect((await progress()).get(numberA)?.approved_template).toBe(false);
+    await owner.query("UPDATE message_templates SET status='APPROVED' WHERE account_id=$1 AND name='a_tpl'", [accountA]);
+    const contact = randomUUID(), conversation = randomUUID();
+    await owner.query("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Setup test','14155550901')", [contact, accountA, ownerA]);
+    await owner.query('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5)', [conversation, accountA, ownerA, contact, numberA]);
+    await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_text,status) VALUES($1,$2,'customer','hello','sent')", [accountA, conversation]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: true, test_message_sent: false });
+    await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_text,status) VALUES($1,$2,'agent','hi back','delivered')", [accountA, conversation]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: true, test_message_sent: true });
+
+    // Workspace B cannot dismiss A's checklist; A's admin can.
+    expect(await withTenant({ accountId: accountB, userId: ownerB, role: 'owner' }, (tx) => dismissSetupChecklist(tx, accountB, numberA), getPrisma())).toBe(false);
+    expect((await owner.query('SELECT setup_checklist_dismissed_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].setup_checklist_dismissed_at).toBeNull();
+    expect(await withTenant(asAdmin, (tx) => dismissSetupChecklist(tx, accountA, numberA), getPrisma())).toBe(true);
+    expect((await owner.query('SELECT setup_checklist_dismissed_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].setup_checklist_dismissed_at).toBeInstanceOf(Date);
+    await owner.query('DELETE FROM message_templates WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
   });
 
   it('keeps the alert when its number is deleted', async () => {

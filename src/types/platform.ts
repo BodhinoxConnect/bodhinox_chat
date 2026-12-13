@@ -244,6 +244,10 @@ export interface PlatformWhatsAppNumberRow {
   accountIssue: string | null;
   accountIssueAt: string | null;
   connectedAt: string | null;
+  /** The WABA's payment method ('added' | 'missing'), business verification and account review status; null until the health sync reads them. */
+  paymentMethodStatus: string | null;
+  businessVerificationStatus: string | null;
+  accountReviewStatus: string | null;
   /** Disconnected, failing its health check, quality RED or a current Meta account problem. */
   hasProblem: boolean;
 }

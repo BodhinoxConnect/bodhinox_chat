@@ -10666,6 +10666,11 @@
       "manual": {
         "title": "API 정보가 이미 있어요",
         "help": "전화번호 ID와 액세스 토큰을 직접 입력합니다."
+      },
+      "advanced": {
+        "summary": "고급: 액세스 토큰으로 연결",
+        "help": "Meta에서 WhatsApp 앱을 직접 관리하고 있는 경우에만 사용하세요. 전화번호 ID와 영구 액세스 토큰을 붙여 넣습니다.",
+        "action": "API 정보 입력"
       }
     },
     "settings": {
@@ -10721,7 +10726,24 @@
         "detail": "Meta 세부 정보: {detail}",
         "until": "{date}까지",
         "PAYMENT_ISSUE": "Meta가 이 WhatsApp Business 계정의 결제 문제로 메시지를 거부했습니다. WhatsApp Manager에서 결제 수단을 수정하세요. Meta가 직접 청구합니다. 이 계정의 캠페인은 일시중지되었습니다."
-      }
+      },
+      "payment": "결제 수단",
+      "paymentStatus": {
+        "added": "추가됨",
+        "missing": "없음"
+      },
+      "businessVerification": "비즈니스",
+      "accountReview": "계정 검토",
+      "accountStatus": {
+        "verified": "인증됨",
+        "approved": "승인됨",
+        "pending": "검토 중",
+        "notVerified": "인증 안 됨",
+        "rejected": "승인 안 됨",
+        "unknown": "알 수 없음"
+      },
+      "paymentMissing": "메시지를 보내려면 먼저 WhatsApp 관리자에서 결제 수단을 추가하세요.",
+      "openWhatsAppManager": "WhatsApp 관리자 열기"
     },
     "api": {
       "invalidChange": "200자 이하의 표시 이름 또는 true로 설정한 is_default를 보내세요.",
@@ -10749,6 +10771,70 @@
       "flowNumberInvalid": "이 워크스페이스의 번호 하나 또는 모든 번호를 선택하세요.",
       "flowNotFound": "플로우를 찾을 수 없습니다.",
       "disconnectedSuffix": "{name} (연결 해제됨)"
+    },
+    "setup": {
+      "title": "{name} 설정 마무리",
+      "description": "{total}개 중 {done}개 완료. WhatsApp 메시지 요금은 Meta가 비즈니스에 직접 청구하므로 일부 단계는 Meta 도구에서 진행합니다.",
+      "checkAgain": "다시 확인",
+      "checked": "Meta에서 상태를 업데이트했습니다",
+      "hide": "숨기기",
+      "hidden": "이 번호의 체크리스트를 숨겼습니다",
+      "opensInNewTab": "(새 탭에서 열림)",
+      "status": {
+        "done": "완료",
+        "todo": "할 일",
+        "pending": "검토 중",
+        "rejected": "확인 필요",
+        "unknown": "Meta에서 확인"
+      },
+      "steps": {
+        "payment": {
+          "title": "결제 수단 추가",
+          "done": "WhatsApp 계정에 결제 수단이 있습니다.",
+          "todo": "메시지를 보내려면 먼저 WhatsApp 관리자에서 결제 수단을 추가하세요.",
+          "pending": "Meta가 결제 수단을 확인하고 있습니다.",
+          "rejected": "Meta가 결제 수단을 사용할 수 없습니다. WhatsApp 관리자에서 업데이트하세요.",
+          "unknown": "WhatsApp 관리자에서 결제 설정을 열고 카드 등 결제 수단을 추가하세요. 메시지 요금은 Meta에 직접 지불합니다.",
+          "link": "WhatsApp 관리자 열기",
+          "link2": "결제 수단 추가 방법"
+        },
+        "displayName": {
+          "title": "표시 이름 승인",
+          "done": "Meta가 표시 이름을 승인했습니다.",
+          "todo": "표시 이름이 아직 승인되지 않았습니다. WhatsApp 관리자에서 확인하세요.",
+          "pending": "Meta가 표시 이름을 검토하고 있습니다. 보통 하루나 이틀 걸립니다.",
+          "rejected": "Meta가 표시 이름을 거절했습니다. WhatsApp 관리자에서 수정한 뒤 다시 제출하세요.",
+          "unknown": "WhatsApp 관리자의 전화번호 메뉴에서 표시 이름 상태를 확인하세요.",
+          "link": "WhatsApp 관리자의 전화번호"
+        },
+        "businessVerification": {
+          "title": "비즈니스 인증",
+          "done": "Meta가 비즈니스를 인증했습니다.",
+          "todo": "Meta 비즈니스 설정에서 비즈니스를 인증하면 메시지 한도가 늘어납니다.",
+          "pending": "Meta가 비즈니스 인증을 검토하고 있습니다.",
+          "rejected": "Meta가 비즈니스 인증을 승인하지 않았습니다. 비즈니스 설정에서 확인하세요.",
+          "unknown": "Meta 비즈니스 설정의 보안 센터를 확인하세요. 비즈니스를 인증하면 메시지 한도가 늘어납니다.",
+          "link": "비즈니스 설정 열기"
+        },
+        "template": {
+          "title": "템플릿 승인받기",
+          "done": "승인된 메시지 템플릿이 하나 이상 있습니다.",
+          "todo": "메시지 템플릿을 만들어 제출하세요. 대화를 시작하려면 승인된 템플릿이 필요합니다.",
+          "pending": "Meta가 템플릿을 검토하고 있습니다.",
+          "rejected": "Meta가 템플릿을 거절했습니다. 수정한 뒤 다시 제출하세요.",
+          "unknown": "메시지 템플릿을 만들어 검토를 요청하세요.",
+          "link": "템플릿으로 이동"
+        },
+        "testMessage": {
+          "title": "테스트 메시지 보내기",
+          "done": "이 번호에서 보낸 메시지가 WhatsApp에 전달되었습니다.",
+          "todo": "내 휴대폰으로 이 번호에 메시지를 보낸 뒤 받은편지함에서 답장하세요. 또는 승인된 템플릿으로 대화를 시작하세요.",
+          "pending": "테스트 메시지를 기다리는 중입니다.",
+          "rejected": "테스트 메시지가 실패했습니다. 받은편지함에서 열어 이유를 확인하세요.",
+          "unknown": "받은편지함에서 메시지를 보내 모든 것이 작동하는지 확인하세요.",
+          "link": "받은편지함 열기"
+        }
+      }
     }
   },
   "Commerce": {
@@ -19302,7 +19388,14 @@
           "nameStatus": "이름 상태",
           "problem": "문제",
           "wabaId": "WABA ID",
-          "connectedAt": "연결일"
+          "connectedAt": "연결일",
+          "payment": "결제 수단",
+          "verification": "비즈니스 인증",
+          "review": "계정 검토"
+        },
+        "payment": {
+          "added": "추가됨",
+          "missing": "없음"
         }
       },
       "signups": {

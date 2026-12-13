@@ -258,7 +258,8 @@ export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'dis
     connected: r.connected === true, connectedVia: r.connected_via === 'embedded_signup' ? 'embedded_signup' : 'token',
     qualityRating: s(r.quality_rating), messagingLimitTier: s(r.messaging_limit_tier), nameStatus: s(r.name_status),
     healthError: s(r.health_error), healthCheckedAt: isoOrNull(r.health_checked_at), accountIssue: s(r.account_issue),
-    accountIssueAt: isoOrNull(r.account_issue_at), connectedAt: isoOrNull(r.connected_at), hasProblem: r.has_problem === true,
+    accountIssueAt: isoOrNull(r.account_issue_at), connectedAt: isoOrNull(r.connected_at), paymentMethodStatus: s(r.payment_method_status),
+    businessVerificationStatus: s(r.business_verification_status), accountReviewStatus: s(r.account_review_status), hasProblem: r.has_problem === true,
   }));
 }
 

@@ -3,10 +3,13 @@
 -- Three read-only SECURITY DEFINER functions, EXECUTE for bodhinox_platform only:
 --   crm_platform_whatsapp_numbers(status, problem, limit)
 --       every WhatsApp number across workspaces: workspace, display phone number,
---       ids, connection state, how it was connected, Meta's quality / tier / name
+--       ids, connection state, how it was connected (onboarded_via, from
+--       20270128130000_whatsapp_account_status, or an Embedded Signup success audit row for
+--       numbers connected before it), Meta's quality / tier / name
 --       status, the current health error category and Meta account issue (event
 --       name only; meta_account_detail never leaves the function) and whether the
---       number has a problem. Never a token, verify token, forms key or message.
+--       number has a problem, plus the WABA's payment method, business verification and
+--       account review status (Meta enum values). Never a token, verify token, forms key or message.
 --   crm_platform_embedded_signups(failures_only, limit)
 --       recent Embedded Signup attempts from audit_logs, only the two
 --       whatsapp_number.embedded_signup_* actions, and only fixed metadata keys
@@ -36,7 +39,7 @@ CREATE FUNCTION crm_platform_whatsapp_numbers(p_status text, p_problem boolean, 
 RETURNS TABLE(id uuid, account_id uuid, account_name text, display_name text, display_phone_number text, phone_number_id text,
   waba_id text, status text, connected boolean, connected_via text, quality_rating text, messaging_limit_tier text, name_status text,
   health_error text, health_checked_at timestamptz, account_issue text, account_issue_at timestamptz, connected_at timestamptz,
-  has_problem boolean)
+  payment_method_status text, business_verification_status text, account_review_status text, has_problem boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   WITH es AS (
     SELECT DISTINCT l.resource_id FROM audit_logs l
@@ -44,7 +47,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   ), n AS (
     SELECT c.id, c.account_id, a.name AS workspace_name, c.display_name, c.display_phone_number, c.phone_number_id, c.waba_id,
       c.status, c.quality_rating, c.messaging_limit_tier, c.name_status, c.health_error, c.health_checked_at, c.connected_at,
-      c.meta_account_event_at, c.is_default, c.created_at,
+      c.meta_account_event_at, c.is_default, c.created_at, c.onboarded_via, c.payment_method_status, c.business_verification_status,
+      c.account_review_status,
       (c.status <> 'disconnected' AND c.access_token <> '') AS is_connected,
       (c.health_error_at IS NOT NULL AND (c.health_checked_at IS NULL OR c.health_error_at >= c.health_checked_at)) AS failing,
       CASE WHEN c.meta_account_event IN ('PARTNER_REMOVED', 'PARTNER_APP_UNINSTALLED', 'ACCOUNT_DELETED', 'DISABLED_UPDATE',
@@ -62,10 +66,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
     FROM n
   )
   SELECT r.id, r.account_id, r.workspace_name, r.display_name, r.display_phone_number, r.phone_number_id, r.waba_id, r.status,
-    r.is_connected, CASE WHEN EXISTS (SELECT 1 FROM es WHERE es.resource_id = r.id::text) THEN 'embedded_signup' ELSE 'token' END,
+    r.is_connected,
+    CASE WHEN r.onboarded_via = 'embedded_signup' OR EXISTS (SELECT 1 FROM es WHERE es.resource_id = r.id::text) THEN 'embedded_signup' ELSE 'token' END,
     r.quality_rating, r.messaging_limit_tier, r.name_status,
     CASE WHEN r.failing THEN COALESCE(NULLIF(r.health_error, ''), 'health_check_failed') END, r.health_checked_at,
-    r.issue, CASE WHEN r.issue IS NOT NULL THEN r.meta_account_event_at END, r.connected_at, r.problem
+    r.issue, CASE WHEN r.issue IS NOT NULL THEN r.meta_account_event_at END, r.connected_at,
+    r.payment_method_status, r.business_verification_status, r.account_review_status, r.problem
   FROM r
   WHERE (COALESCE(p_status, 'all') = 'all' OR (p_status = 'connected' AND r.is_connected) OR (p_status = 'disconnected' AND NOT r.is_connected))
     AND (NOT COALESCE(p_problem, false) OR r.problem)

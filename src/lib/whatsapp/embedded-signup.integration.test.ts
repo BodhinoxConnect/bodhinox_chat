@@ -46,7 +46,7 @@ let owner: pg.Client;
 
 const rowsOf = async (accountId: string) =>
   (await owner.query(
-    'SELECT id,phone_number_id,waba_id,access_token,display_name,status,is_default,registered_at,subscribed_apps_at,user_id FROM whatsapp_config WHERE account_id=$1 ORDER BY created_at',
+    'SELECT id,phone_number_id,waba_id,access_token,display_name,status,is_default,registered_at,subscribed_apps_at,user_id,onboarded_via FROM whatsapp_config WHERE account_id=$1 ORDER BY created_at',
     [accountId],
   )).rows;
 
@@ -95,7 +95,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Embedded Signup on PostgreS
     expect(await channel(accountB)).toBeUndefined();
     let rows = await rowsOf(accountA);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ phone_number_id: phone1, waba_id: wabaA, status: 'disconnected', is_default: true, display_name: `Biz ${phone1}`, user_id: adminA, registered_at: null });
+    expect(rows[0]).toMatchObject({ phone_number_id: phone1, waba_id: wabaA, status: 'disconnected', is_default: true, display_name: `Biz ${phone1}`, user_id: adminA, registered_at: null, onboarded_via: 'embedded_signup' });
     expect(rows[0].subscribed_apps_at).not.toBeNull();
     expect(rows[0].access_token).not.toContain('test-only-token');
     expect(decrypt(rows[0].access_token)).toBe('test-only-token-1');

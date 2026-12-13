@@ -64,7 +64,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     // B (W3): a current restriction (its detail must never come out), a reinstated account (no problem) and a failing health check.
     const event = new Date(Date.now() - 86_400_000);
     await number(n3, accountB, W3, { meta_account_event: 'ACCOUNT_RESTRICTION', meta_account_detail: SECRET.detail, meta_account_event_at: event });
-    await number(n4, accountB, W3, { meta_account_event: 'DISABLED_UPDATE', meta_account_detail: 'REINSTATE', meta_account_event_at: event });
+    await number(n4, accountB, W3, { meta_account_event: 'DISABLED_UPDATE', meta_account_detail: 'REINSTATE', meta_account_event_at: event,
+      onboarded_via: 'embedded_signup', payment_method_status: 'missing', business_verification_status: 'VERIFIED', account_review_status: 'APPROVED' });
     await number(n5, accountB, W3, { health_error: 'token', health_error_at: new Date(Date.now() + 1000) });
     // Embedded Signup audit rows (and one unrelated audit row that must never be read).
     const audit = (account: string, action: string, resource: string | null, metadata: Record<string, unknown>, ago: string) =>
@@ -132,7 +133,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect(byId[n2]).toMatchObject({ connected: false, status: 'disconnected', hasProblem: true });
     expect(byId[n3]).toMatchObject({ connected: true, connectedVia: 'embedded_signup', accountIssue: 'ACCOUNT_RESTRICTION', hasProblem: true });
     expect(byId[n3].accountIssueAt).not.toBeNull();
-    expect(byId[n4]).toMatchObject({ connectedVia: 'token', accountIssue: null, hasProblem: false });
+    // onboarded_via (20270128130000) marks it even without an audit row; the WABA status columns come through.
+    expect(byId[n4]).toMatchObject({ connectedVia: 'embedded_signup', accountIssue: null, hasProblem: false, paymentMethodStatus: 'missing',
+      businessVerificationStatus: 'VERIFIED', accountReviewStatus: 'APPROVED' });
+    expect(byId[n5]).toMatchObject({ connectedVia: 'token' });
     expect(byId[n5]).toMatchObject({ healthError: 'token', hasProblem: true });
     // Problems come first.
     const firstHealthy = all.findIndex((r) => !r.hasProblem);
@@ -154,9 +158,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     await platform.connect();
     try {
       const { rows, fields } = await platform.query("SELECT * FROM crm_platform_whatsapp_numbers('all', false, 1001)");
-      expect(fields.map((f) => f.name).sort()).toEqual(['account_id', 'account_issue', 'account_issue_at', 'account_name', 'connected', 'connected_at',
-        'connected_via', 'display_name', 'display_phone_number', 'has_problem', 'health_checked_at', 'health_error', 'id', 'messaging_limit_tier',
-        'name_status', 'phone_number_id', 'quality_rating', 'status', 'waba_id']);
+      expect(fields.map((f) => f.name).sort()).toEqual(['account_id', 'account_issue', 'account_issue_at', 'account_name', 'account_review_status', 'business_verification_status', 'connected',
+        'connected_at', 'connected_via', 'display_name', 'display_phone_number', 'has_problem', 'health_checked_at', 'health_error', 'id',
+        'messaging_limit_tier', 'name_status', 'payment_method_status', 'phone_number_id', 'quality_rating', 'status', 'waba_id']);
       noSecrets(rows.filter((r) => r.account_id === accountA || r.account_id === accountB));
       const signups = await platform.query('SELECT * FROM crm_platform_embedded_signups(false, 200)');
       expect(signups.fields.map((f) => f.name).sort()).toEqual(['account_id', 'account_name', 'attempt', 'code', 'created', 'created_at', 'fbtrace_id',

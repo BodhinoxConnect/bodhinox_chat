@@ -360,6 +360,7 @@
   "20270127101000_flow_rules_into_flows_more_triggers_validate": "21953972bd30dfec0b0591ea6aa315cd1a77bf2a5a50c09222478e1bba94d12a",
   "20270128110000_whatsapp_webhook_safety": "eca8c51cd3eeb153a9f5a74f701e5b76246c1342aba88f5ed813f737bacbbd73",
   "20270128120000_safe_sending": "b9798d291debcb4bbb7f96de2cec04ff6da48c38813d56dbe930ac7d13e815b7",
-  "20270128160000_platform_whatsapp_operator_console": "63363e9199249c463105277a5d03b1eb390a1edc93b11fff7a1aa9a675d65f2a",
+  "20270128130000_whatsapp_account_status": "7d8acaaf9b536e778405f428e84c1a4009d4609370a723e83c7928ec413d73e3",
+  "20270128160000_platform_whatsapp_operator_console": "5770eaaf50ee8527896bbd98dcdeef884d9b3ab1ce198b78a1aa975b52b8d0f6",
   "20270128160100_audit_logs_embedded_signup_index": "2fc905bc32d13c5520478401f0fa05357f2dedf791b90727999711c6e890c94c"
 }

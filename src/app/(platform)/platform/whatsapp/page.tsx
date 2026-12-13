@@ -130,6 +130,9 @@ function WhatsAppAccountsContent() {
                       <Th hide="md">{t('numbers.columns.problem')}</Th>
                       <Th hide="3xl">{t('numbers.columns.wabaId')}</Th>
                       <Th hide="5xl">{t('numbers.columns.connectedAt')}</Th>
+                      <Th hide="6xl">{t('numbers.columns.payment')}</Th>
+                      <Th hide="7xl">{t('numbers.columns.verification')}</Th>
+                      <Th hide="7xl">{t('numbers.columns.review')}</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -138,6 +141,9 @@ function WhatsAppAccountsContent() {
                       const quality = label('quality', n.qualityRating);
                       const tier = label('tier', n.messagingLimitTier);
                       const nameStatus = label('nameStatus', n.nameStatus);
+                      const payment = n.paymentMethodStatus ? t(`numbers.payment.${n.paymentMethodStatus === 'missing' ? 'missing' : 'added'}`) : '-';
+                      const verification = label('accountStatus', n.businessVerificationStatus);
+                      const review = label('accountStatus', n.accountReviewStatus);
                       const problems = [
                         n.healthError && label('healthError', n.healthError),
                         n.accountIssue,
@@ -157,6 +163,9 @@ function WhatsAppAccountsContent() {
                         [t('numbers.columns.wabaId'), <Code key="w">{n.wabaId}</Code>, '3xl'],
                         [t('numbers.columns.nameStatus'), nameStatus, '4xl'],
                         [t('numbers.columns.connectedAt'), <ConsoleDate key="c" value={n.connectedAt} />, '5xl'],
+                        [t('numbers.columns.payment'), payment, '6xl'],
+                        [t('numbers.columns.verification'), verification, '7xl'],
+                        [t('numbers.columns.review'), review, '7xl'],
                       ];
                       return (
                         <Fragment key={n.id}>
@@ -181,8 +190,11 @@ function WhatsAppAccountsContent() {
                             <Td hide="md">{problemCell}</Td>
                             <Td hide="3xl"><Code>{n.wabaId}</Code></Td>
                             <Td hide="5xl" className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={n.connectedAt} /></Td>
+                            <Td hide="6xl" className={n.paymentMethodStatus === 'missing' ? 'text-amber-700 dark:text-amber-300' : undefined}>{payment}</Td>
+                            <Td hide="7xl">{verification}</Td>
+                            <Td hide="7xl">{review}</Td>
                           </Tr>
-                          <DetailsRow colSpan={10} items={details} />
+                          <DetailsRow colSpan={13} items={details} />
                         </Fragment>
                       );
                     })}
