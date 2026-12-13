@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ platformIntegrationHealth: vi.fn(async () => []), platformJobBacklog: vi.fn(async () => []),
-  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn() }));
+  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn(), platformUnroutableWebhooks: vi.fn(async () => []) }));
 vi.mock('./db', () => db);
 
 import { loadIntegrationHealth, loadPlatformHealth } from './health';
@@ -86,5 +86,13 @@ describe('platform health', () => {
     expect((await loadPlatformHealth(full)).sharedKeyCheck).toBe(true);
     expect(db.platformIntegrationHealth).toHaveBeenLastCalledWith('rzp_live_platform');
     expect(db.platformJobBacklog).toHaveBeenCalledTimes(3);
+    expect(db.platformUnroutableWebhooks).toHaveBeenCalledTimes(3);
+  });
+
+  it('lists the WhatsApp webhooks no workspace took', async () => {
+    const row = { field: 'account_update', entryId: '102290129340398', phoneNumberId: '', event: 'PARTNER_ADDED', reason: 'no_workspace' as const,
+      hits: 3, firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-02T00:00:00.000Z' };
+    db.platformUnroutableWebhooks.mockResolvedValueOnce([row] as never);
+    expect((await loadPlatformHealth({})).unroutableWebhooks).toEqual([row]);
   });
 });

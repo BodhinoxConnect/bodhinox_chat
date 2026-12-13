@@ -71,7 +71,7 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: (_t: unknown, op: (t: typeof tx)
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/billing/limits', () => ({ requireWhatsAppNumberRoom: async () => {} }));
 vi.mock('@/lib/channels/workspace', () => ({ ensureChannelEnabled: async () => {} }));
-vi.mock('@/lib/repositories/routing', () => ({ resolveWhatsAppAccount: async () => h.owner }));
+vi.mock('@/lib/repositories/routing', () => ({ resolveWhatsAppAccount: async () => h.owner, wabaHeldElsewhere: async () => false, isWabaHeldElsewhereError: () => false }));
 vi.mock('@/lib/whatsapp/encryption', () => ({
   encrypt: (v: string) => `enc(${v})`,
   decrypt: (v: string) => v.replace(/^enc\((.*)\)$/, '$1'),

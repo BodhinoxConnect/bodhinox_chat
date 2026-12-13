@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 import type { DataClient } from '@/lib/data/types';
 
 import { BroadcastError, UNCERTAIN_SEND_MESSAGE } from './broadcast-core';
@@ -131,6 +132,8 @@ interface PlanWrites {
   isFilters?: Record<string, unknown>;
   /** The update that flags legacy uncertain rows, with its filters. */
   legacyFlag?: { filters: Record<string, unknown>; is: Record<string, unknown> };
+  /** The `.or()` on the recipient read that leaves out final Meta refusals. */
+  orFilter?: string;
 }
 
 function planDb(fx: PlanFixture, writes: PlanWrites = {}): DataClient {
@@ -154,6 +157,11 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): DataClient {
         },
         order: () => b,
         range: () => b,
+        // Final Meta refusals (131049, 131026) are left out of every pass.
+        or: (expr: string) => {
+          if (table === 'broadcast_recipients') writes.orFilter = expr;
+          return b;
+        },
         in: (col: string, vals: unknown) => {
           if (col === 'status') writes.statusFilter = vals;
           if (col === 'id') {
@@ -487,6 +495,18 @@ describe('planBroadcastResume: retries and uncertain sends (audit findings 11, 1
     );
     expect(pending.isFilters).toEqual({ outcome_uncertain_at: null });
     expect(pending.legacyFlag).toBeUndefined();
+  });
+
+  it("leaves Meta's final refusals for a person (131049, 131026) out of every pass", async () => {
+    for (const scope of ['pending', 'failed', 'all'] as const) {
+      const writes: PlanWrites = {};
+      await planBroadcastResume(
+        planDb({ broadcast: BROADCAST, config: CONFIG, recipients: [recipient('r1', '+15551234567')] }, writes),
+        'acct-1', 'bc-1', scope,
+      );
+      expect(writes.orFilter).toBe(RETRYABLE_RECIPIENT_FILTER);
+    }
+    expect(RETRYABLE_RECIPIENT_FILTER).toBe('error_code.is.null,and(error_code.neq.131049,error_code.neq.131026)');
   });
 
   it('carries the retry generation and the message id already on the row into the plan', async () => {

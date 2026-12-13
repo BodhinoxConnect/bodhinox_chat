@@ -80,7 +80,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp forms belong to a 
     numberA = await addNumber(account, wabaOne, { isDefault: true });
     numberA2 = await addNumber(account, wabaOne, { key: 'test-only-key-a2' });
     numberB = await addNumber(account, wabaTwo, { key: 'test-only-key-b' });
-    foreignNumber = await addNumber(other, wabaTwo, { isDefault: true });
+    // Another workspace's number (its own WABA: a WABA is held by one workspace only).
+    foreignNumber = await addNumber(other, `waba-${randomUUID()}`, { isDefault: true });
   });
   afterAll(async () => {
     if (owner) {

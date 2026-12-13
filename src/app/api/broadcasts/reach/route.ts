@@ -1,7 +1,9 @@
 // POST /api/broadcasts/reach — how many people a WhatsApp campaign with this audience would reach now (agent+).
 //   { audience } with the wizard's audience (CSV rows need only { phone }); counted by the same rules campaign
 //   creation applies (consent, a WhatsApp address, excluded tags, "skip people messaged in the last X days"),
-//   so the number shown is the number sent. Answers { count, timeZone } (the workspace's, for quiet hours).
+//   so the number shown is the number sent. Answers { count, timeZone, dailyLimit } (the workspace's time zone,
+//   for quiet hours; the optional { whatsappConfigId } number's, else the default's, daily messaging limit and
+//   the people it reached from campaigns in the last 24 hours, or null; another workspace's id reads as null).
 //   Counts only; never phone numbers or names.
 
 import { NextResponse } from 'next/server';

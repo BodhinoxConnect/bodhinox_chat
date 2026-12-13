@@ -200,6 +200,22 @@ export interface PlatformJobBacklogRow {
   oldest: string | null;
 }
 
+/**
+ * A WhatsApp webhook entry no workspace or number took (deduplicated, counted). Meta ids and enum
+ * names only: never message content.
+ */
+export interface PlatformUnroutableWebhookRow {
+  field: string;
+  /** entry.id: usually the WABA id; '' when Meta sent none. */
+  entryId: string;
+  phoneNumberId: string;
+  event: string;
+  reason: 'no_workspace' | 'no_number' | 'unhandled' | 'overflow';
+  hits: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {
   id: string;

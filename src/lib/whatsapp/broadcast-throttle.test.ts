@@ -80,3 +80,45 @@ describe('broadcast throttling', () => {
     expect([1, 2, 3, 6, 10].map(throttleDelayMs)).toEqual([60_000, 120_000, 240_000, 1_800_000, 1_800_000]);
   });
 });
+
+describe('Meta refusals in a campaign pass (batch 5)', () => {
+  const refusal = (code: number) => new MetaApiError('refused', { code, httpStatus: 400 });
+
+  for (const [code, reason] of [[131048, 'spam_limit'], [131042, 'payment_issue'], [132015, 'template_unavailable']] as const) {
+    it(`stops the pass on ${code} with "${reason}", leaving the refused recipient and the rest pending`, async () => {
+      mocks.send.mockReset().mockResolvedValueOnce({ messageId: 'm1' }).mockRejectedValueOnce(refusal(code)).mockResolvedValue({ messageId: 'm' });
+      const { db, updates } = recordingDb();
+      expect(await deliverBroadcast(db, plan(['r1', 'r2', 'r3']), options)).toEqual({ throttled: false, sent: 1, halted: reason });
+      // Only the sent row is written: Resume continues from r2 and never re-sends r1.
+      expect(updates.filter((u) => u.id !== 'b').map((u) => [u.id, u.row.status])).toEqual([['r1', 'sent']]);
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+    });
+  }
+
+  it('fails 131049 and 131026 for good with a clear reason and the code, and carries on', async () => {
+    mocks.send.mockReset().mockRejectedValueOnce(refusal(131049)).mockRejectedValueOnce(refusal(131026)).mockResolvedValueOnce({ messageId: 'm3' });
+    const { db, updates } = recordingDb();
+    expect(await deliverBroadcast(db, plan(['r1', 'r2', 'r3']), options)).toEqual({ throttled: false, sent: 1 });
+    const rows = updates.filter((u) => u.id !== 'b');
+    expect(rows.map((u) => [u.id, u.row.status, u.row.error_code])).toEqual([['r1', 'failed', 131049], ['r2', 'failed', 131026], ['r3', 'sent', null]]);
+    expect(rows[0].row.error_message).toMatch(/marketing message limit/);
+    expect(rows[1].row.error_message).toMatch(/cannot receive WhatsApp messages/);
+  });
+
+  it('sends nothing while the stored template is paused, disabled or rejected', async () => {
+    mocks.send.mockReset().mockResolvedValue({ messageId: 'm' });
+    const { db, updates } = recordingDb();
+    const paused = { ...plan(['r1']), templateRow: { status: 'PAUSED' } as MessageTemplate };
+    expect(await deliverBroadcast(db, paused, options)).toEqual({ throttled: false, sent: 0, halted: 'template_unavailable' });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
+  it('waits for the shared per-number slot before every send', async () => {
+    const order: string[] = [];
+    mocks.send.mockReset().mockImplementation(async () => { order.push('send'); return { messageId: 'm' }; });
+    const { db } = recordingDb();
+    await deliverBroadcast(db, plan(['r1', 'r2']), { ...options, pace: async () => { order.push('pace'); } });
+    expect(order).toEqual(['pace', 'send', 'pace', 'send']);
+  });
+});

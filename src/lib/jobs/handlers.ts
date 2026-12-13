@@ -43,6 +43,8 @@ import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
+import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -97,6 +99,9 @@ export async function scheduleWork() {
       ON CONFLICT(name) DO UPDATE SET last_minute=GREATEST(worker_schedule_state.last_minute,EXCLUDED.last_minute),updated_at=NOW()`;
   // Number health every six hours; its failure must not stop automation scheduling.
   await scheduleHealthSync().catch(() => console.error('[worker] health sync scheduling failed'));
+  // Template sync from Meta once a day per workspace with a connected number; likewise independent.
+  await import('@/lib/whatsapp/template-sync-job').then((m) => m.scheduleTemplateSync())
+    .catch(() => console.error('[worker] template sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
@@ -288,7 +293,19 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // One shared rate per sending number, whichever campaign, automation or worker sends.
+          pace: () => paceBulkSend(accountId, plan.phoneNumberId),
         });
+        // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
+        // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
+        if (result.halted) {
+          const reason = result.halted;
+          await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+            broadcastId, reason, templateName: plan.templateName, templateLanguage: plan.templateLanguage,
+          }), getWorkerPrisma());
+          console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
+          return;
+        }
         // Paused by a member: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
@@ -481,6 +498,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === HEALTH_SYNC_JOB)
       // Meta failures are recorded on the number and retried next cycle, not thrown.
       await syncNumberHealth({ accountId, configId: uuid(job.payload.configId) });
+    else if (job.type === 'whatsapp.template_sync')
+      // Meta failures are logged as a category and retried tomorrow, not thrown.
+      await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
     else if (job.type === 'whatsapp.coexistence_sync')
       // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
       await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
