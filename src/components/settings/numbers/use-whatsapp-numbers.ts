@@ -16,11 +16,14 @@ const SHARE_MS = 30_000;
 let cached: Promise<WhatsAppNumberDto[]> | null = null;
 let cachedAt = 0;
 const listeners = new Set<(numbers: WhatsAppNumberDto[]) => void>();
+/** From the last answer: the caller may connect a number with an access token (owners, platform admins). */
+let manualConnect = false;
 
 async function fetchNumbers(): Promise<WhatsAppNumberDto[]> {
   const res = await authFetch('/api/whatsapp/numbers', { cache: 'no-store' });
   if (!res.ok) return [];
-  const body = (await res.json().catch(() => null)) as { numbers?: WhatsAppNumberDto[] } | null;
+  const body = (await res.json().catch(() => null)) as { numbers?: WhatsAppNumberDto[]; manualConnect?: unknown } | null;
+  manualConnect = body?.manualConnect === true;
   return Array.isArray(body?.numbers) ? body.numbers : [];
 }
 
@@ -40,15 +43,19 @@ export function useWhatsAppNumbers(): {
   numbers: WhatsAppNumberDto[];
   loading: boolean;
   reload: () => Promise<WhatsAppNumberDto[]>;
+  /** The caller may connect a number by pasting an access token (owners and platform admins). */
+  manualConnect: boolean;
 } {
   const [numbers, setNumbers] = useState<WhatsAppNumberDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [canConnectManually, setCanConnectManually] = useState(false);
 
   useEffect(() => {
     let live = true;
     const update = (next: WhatsAppNumberDto[]) => {
       if (!live) return;
       setNumbers(next);
+      setCanConnectManually(manualConnect);
       setLoading(false);
     };
     listeners.add(update);
@@ -60,7 +67,7 @@ export function useWhatsAppNumbers(): {
   }, []);
 
   const reload = useCallback(() => load(true), []);
-  return { numbers, loading, reload };
+  return { numbers, loading, reload, manualConnect: canConnectManually };
 }
 
 /** A number's label: its display name, else "Number <phone_number_id>". */

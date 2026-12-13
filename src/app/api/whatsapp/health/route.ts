@@ -83,6 +83,9 @@ export async function POST(request: Request) {
         messaging_limit_tier: result.snapshot.messaging_limit_tier,
         name_status: result.snapshot.name_status,
         code_verification_status: result.snapshot.code_verification_status,
+        payment_method_status: result.snapshot.payment_method_status,
+        business_verification_status: result.snapshot.business_verification_status,
+        account_review_status: result.snapshot.account_review_status,
       },
       changes: result.changes.map((change) => change.kind),
     });
