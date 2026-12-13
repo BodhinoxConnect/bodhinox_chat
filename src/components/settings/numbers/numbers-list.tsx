@@ -41,6 +41,34 @@ const QUALITY_CLASSES: Record<string, string> = {
   UNKNOWN: 'bg-muted text-muted-foreground border-border',
 };
 
+/** Meta events that end a WhatsApp Business app connection (it ends, for one, when the app is not opened for 14 days). */
+const COEXISTENCE_DISCONNECT_EVENTS = new Set(['PARTNER_REMOVED', 'ACCOUNT_OFFBOARDED']);
+
+/** What Settings says about a coexistence number's contacts and history import. */
+export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexistence']>): string {
+  const history = c.history ?? 'pending';
+  if (history === 'importing' || history === 'requested' || history === 'pending' || history === 'dispatching') return 'coexistence.historyImporting';
+  if (history === 'complete') return 'coexistence.historyComplete';
+  if (history === 'declined') return 'coexistence.historyDeclined';
+  return 'coexistence.historyProblem';
+}
+
+function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
+  const t = useTranslations('whatsappNumbers');
+  const key = coexistenceHistoryKey(coexistence);
+  const contactsProblem = coexistence.contacts === 'failed' || coexistence.contacts === 'uncertain';
+  return (
+    <div data-testid="whatsapp-number-coexistence" className="text-muted-foreground space-y-0.5 text-xs">
+      <p>
+        <span className="border-border text-foreground mr-1.5 rounded-full border px-2 py-0.5 text-[10px]">{t('coexistence.badge')}</span>
+        {t(key, { progress: coexistence.history_progress ?? 0 })}
+      </p>
+      {contactsProblem && <p className="text-amber-600 dark:text-amber-400">{t('coexistence.contactsProblem')}</p>}
+      <p>{t('coexistence.keepOpen')}</p>
+    </div>
+  );
+}
+
 interface NumbersListProps {
   numbers: WhatsAppNumberDto[];
   selectedId: string | null;
@@ -191,6 +219,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   </div>
                 )}
                 {n.removed && <p className="text-muted-foreground text-xs">{t('settings.removedHint')}</p>}
+                {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
                 {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
                   <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
                     {t(`settings.metaIssue.${n.account_issue.event}`)}
@@ -198,6 +227,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                     {n.account_issue.until
                       ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
                       : ''}
+                    {n.coexistence && COEXISTENCE_DISCONNECT_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
                   </p>
                 )}
                 <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">

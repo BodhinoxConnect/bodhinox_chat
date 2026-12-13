@@ -6343,7 +6343,11 @@
       "continue": "Facebook으로 계속",
       "retryPinTitle": "번호의 기존 PIN 입력",
       "retryPinDescription": "번호가 저장되었습니다. 현재 2단계 인증 PIN을 입력하면 연결이 완료됩니다. Facebook에 다시 로그인할 필요는 없습니다.",
-      "retryPin": "연결 완료"
+      "retryPin": "연결 완료",
+      "bizAppConnected": "{name} 번호가 연결되었습니다. 연락처와 채팅을 가져오는 동안 휴대폰에서 WhatsApp Business 앱을 열어 두세요.",
+      "bizAppTitle": "WhatsApp Business 앱 번호 연결",
+      "bizAppDescription": "휴대폰의 WhatsApp Business 앱을 계속 사용하면서 Bodhinox Connect에서도 답장할 수 있습니다. Facebook 창에서 번호를 입력하고 휴대폰에 표시되는 단계를 따르세요.",
+      "bizAppKeepOpen": "완료될 때까지 앱을 열어 두세요. 앱에서 동의하면 연락처와 최대 6개월의 채팅을 가져옵니다. 가져온 채팅은 자동화나 AI 답장을 시작하지 않습니다."
     },
     "businessProfile": {
       "title": "비즈니스 프로필",
@@ -9734,7 +9738,9 @@
       "invalidPin": "번호의 2단계 인증 PIN을 정확히 6자리 숫자로 입력하세요.",
       "pinMismatch": "Meta가 2단계 인증 PIN을 거부했습니다. 이 번호에는 이미 PIN이 있습니다. WhatsApp Manager → 전화번호 → 2단계 인증에서 확인한 6자리 PIN을 입력하거나(또는 그곳에서 재설정한 후) 다시 시도하세요.",
       "pinLocked": "잘못된 PIN 입력이 너무 많아 Meta가 이 번호의 PIN 시도를 일시적으로 잠갔습니다. 잠시 기다린 후 올바른 PIN으로 다시 시도하세요.",
-      "notFound": "이 번호는 더 이상 이 워크스페이스에 저장되어 있지 않습니다. Facebook으로 연결을 다시 시작하세요."
+      "notFound": "이 번호는 더 이상 이 워크스페이스에 저장되어 있지 않습니다. Facebook으로 연결을 다시 시작하세요.",
+      "coexistenceDisabled": "WhatsApp Business 앱에서 사용 중인 번호는 아직 연결할 수 없습니다. 앱에서 사용하지 않는 번호를 사용하세요.",
+      "notOnBusinessApp": "Meta에서 이 번호가 WhatsApp Business 앱에서 연결되었다고 확인하지 않았습니다. 다시 시작하고 휴대폰 앱에서 모든 단계를 완료하세요."
     },
     "businessProfile": {
       "readFailed": "WhatsApp에서 비즈니스 프로필을 불러오지 못했습니다. 다시 시도하세요.",
@@ -10661,7 +10667,8 @@
       },
       "businessApp": {
         "title": "WhatsApp Business 앱에서 쓰는 번호",
-        "help": "아직 지원되지 않습니다. 지금은 다른 번호를 사용하세요."
+        "help": "아직 지원되지 않습니다. 지금은 다른 번호를 사용하세요.",
+        "helpEnabled": "휴대폰에서 앱을 계속 사용하면서 여기에서도 답장하세요. 앱이 설치된 휴대폰을 가까이 두세요."
       },
       "manual": {
         "title": "API 정보가 이미 있어요",
@@ -10835,6 +10842,16 @@
           "link": "받은편지함 열기"
         }
       }
+    },
+    "coexistence": {
+      "badge": "WhatsApp Business 앱에서도 사용 중",
+      "historyImporting": "앱에서 채팅을 가져오는 중: {progress}%",
+      "historyComplete": "앱의 채팅을 가져왔습니다.",
+      "historyDeclined": "앱에서 채팅 기록을 공유하지 않았습니다. 새 채팅은 여기에 표시됩니다.",
+      "historyProblem": "앱의 채팅을 요청하지 못했습니다. 다시 시도하려면 번호를 다시 연결하세요.",
+      "contactsProblem": "앱의 연락처를 요청하지 못했습니다. 다시 시도하려면 번호를 다시 연결하세요.",
+      "keepOpen": "최소 14일마다 휴대폰에서 WhatsApp Business 앱을 여세요. 그렇지 않으면 Meta가 번호 연결을 해제합니다.",
+      "disconnectHint": "WhatsApp Business 앱에서도 사용하는 번호는 앱을 14일 동안 열지 않으면 연결이 해제됩니다. 최소 14일마다 휴대폰에서 WhatsApp Business 앱을 열고 번호를 다시 연결하세요."
     }
   },
   "Commerce": {

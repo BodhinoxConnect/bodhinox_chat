@@ -7,7 +7,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import type { AccountIssue } from './account-issue';
-import { listNumbers, type SetupProgress, type WhatsAppNumber } from './numbers';
+import { listNumbers, type NumberCoexistence, type SetupProgress, type WhatsAppNumber } from './numbers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DISPLAY_NAME_MAX = 200;
@@ -15,12 +15,14 @@ export const DISPLAY_NAME_MAX = 200;
 /** A number as the browser receives it: WhatsAppNumber with ISO dates. */
 export type WhatsAppNumberDto = Omit<
   WhatsAppNumber,
-  'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue' | 'setup_checklist_dismissed_at'
+  'health_checked_at' | 'connected_at' | 'created_at' | 'removed' | 'account_issue' | 'setup_checklist_dismissed_at' | 'coexistence'
 > & {
   /** Disconnected by an admin: listed for history, cannot send until reconnected. */
   removed: boolean;
   /** A problem Meta reported for the number's WABA (Meta enum values only). */
   account_issue?: AccountIssue | null;
+  /** Also used in the WhatsApp Business app (coexistence): contacts and history sync state. */
+  coexistence?: NumberCoexistence | null;
   health_checked_at: string | null;
   connected_at: string | null;
   created_at: string | null;
@@ -53,6 +55,7 @@ export function toNumberDto(n: WhatsAppNumber): WhatsAppNumberDto {
     business_verification_status: n.business_verification_status ?? null,
     account_review_status: n.account_review_status ?? null,
     onboarded_via: n.onboarded_via ?? null,
+    coexistence: n.coexistence ?? null,
   };
 }
 
