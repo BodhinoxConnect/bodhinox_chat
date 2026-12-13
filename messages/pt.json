@@ -10652,6 +10652,11 @@
       "manual": {
         "title": "Já tenho os dados da API",
         "help": "Informe você mesmo o ID do número de telefone e o token de acesso."
+      },
+      "advanced": {
+        "summary": "Avançado: conectar com um token de acesso",
+        "help": "Só se você já gerencia seu app do WhatsApp na Meta. Você vai colar um ID do número de telefone e um token de acesso permanente.",
+        "action": "Inserir dados da API"
       }
     },
     "settings": {
@@ -10704,7 +10709,24 @@
         "ACCOUNT_OFFBOARDED": "A Meta informa que esta conta do WhatsApp foi desligada após uma troca de aparelho ou novo registro. Os envios podem falhar até que ela seja reconectada.",
         "detail": "Detalhes da Meta: {detail}",
         "until": "Até {date}"
-      }
+      },
+      "payment": "Forma de pagamento",
+      "paymentStatus": {
+        "added": "Adicionada",
+        "missing": "Ausente"
+      },
+      "businessVerification": "Empresa",
+      "accountReview": "Análise da conta",
+      "accountStatus": {
+        "verified": "Verificada",
+        "approved": "Aprovada",
+        "pending": "Em análise",
+        "notVerified": "Não verificada",
+        "rejected": "Não aprovada",
+        "unknown": "Desconhecido"
+      },
+      "paymentMissing": "Adicione uma forma de pagamento no WhatsApp Manager antes de enviar.",
+      "openWhatsAppManager": "Abrir o WhatsApp Manager"
     },
     "api": {
       "invalidChange": "Envie um nome de exibição de até 200 caracteres, ou is_default como true.",
@@ -10732,6 +10754,70 @@
       "flowNumberInvalid": "Escolha um dos números deste espaço de trabalho, ou todos os números.",
       "flowNotFound": "Fluxo não encontrado.",
       "disconnectedSuffix": "{name} (desconectado)"
+    },
+    "setup": {
+      "title": "Conclua a configuração de {name}",
+      "description": "{done} de {total} concluídos. A Meta cobra as mensagens do WhatsApp diretamente da sua empresa, por isso algumas etapas são feitas nas ferramentas da Meta.",
+      "checkAgain": "Verificar de novo",
+      "checked": "Status atualizado pela Meta",
+      "hide": "Ocultar",
+      "hidden": "Lista oculta para este número",
+      "opensInNewTab": "(abre em uma nova aba)",
+      "status": {
+        "done": "concluído",
+        "todo": "pendente",
+        "pending": "em análise",
+        "rejected": "precisa de atenção",
+        "unknown": "verifique na Meta"
+      },
+      "steps": {
+        "payment": {
+          "title": "Adicione uma forma de pagamento",
+          "done": "Sua conta do WhatsApp tem uma forma de pagamento.",
+          "todo": "Adicione uma forma de pagamento no WhatsApp Manager antes de enviar.",
+          "pending": "A Meta está verificando sua forma de pagamento.",
+          "rejected": "A Meta não conseguiu usar sua forma de pagamento. Atualize-a no WhatsApp Manager.",
+          "unknown": "No WhatsApp Manager, abra as configurações de pagamento e adicione um cartão ou outra forma. Você paga as mensagens diretamente à Meta.",
+          "link": "Abrir o WhatsApp Manager",
+          "link2": "Como adicionar uma forma de pagamento"
+        },
+        "displayName": {
+          "title": "Nome de exibição aprovado",
+          "done": "A Meta aprovou seu nome de exibição.",
+          "todo": "Seu nome de exibição ainda não foi aprovado. Confira no WhatsApp Manager.",
+          "pending": "A Meta está analisando seu nome de exibição. Isso costuma levar um ou dois dias.",
+          "rejected": "A Meta rejeitou seu nome de exibição. Edite-o no WhatsApp Manager e envie de novo.",
+          "unknown": "Confira o status do seu nome de exibição no WhatsApp Manager, em Números de telefone.",
+          "link": "Números de telefone no WhatsApp Manager"
+        },
+        "businessVerification": {
+          "title": "Verifique sua empresa",
+          "done": "A Meta verificou sua empresa.",
+          "todo": "Verifique sua empresa nas Configurações do Negócio da Meta para aumentar seus limites de mensagens.",
+          "pending": "A Meta está analisando a verificação da sua empresa.",
+          "rejected": "A Meta não aprovou a verificação da sua empresa. Revise-a nas Configurações do Negócio.",
+          "unknown": "Confira a Central de segurança nas Configurações do Negócio da Meta. Verificar sua empresa aumenta seus limites de mensagens.",
+          "link": "Abrir Configurações do Negócio"
+        },
+        "template": {
+          "title": "Tenha um modelo aprovado",
+          "done": "Você tem pelo menos um modelo de mensagem aprovado.",
+          "todo": "Crie um modelo de mensagem e envie-o. Você precisa de um modelo aprovado para iniciar conversas.",
+          "pending": "A Meta está analisando seu modelo.",
+          "rejected": "A Meta rejeitou seu modelo. Edite-o e envie de novo.",
+          "unknown": "Crie um modelo de mensagem e envie-o para análise.",
+          "link": "Ir para Modelos"
+        },
+        "testMessage": {
+          "title": "Envie uma mensagem de teste",
+          "done": "Uma mensagem deste número chegou ao WhatsApp.",
+          "todo": "Mande uma mensagem para este número do seu celular e responda pela Caixa de entrada. Ou inicie uma conversa com um modelo aprovado.",
+          "pending": "Aguardando sua mensagem de teste.",
+          "rejected": "Sua mensagem de teste falhou. Abra-a na Caixa de entrada para ver o motivo.",
+          "unknown": "Envie uma mensagem pela Caixa de entrada para conferir se tudo funciona.",
+          "link": "Abrir a Caixa de entrada"
+        }
+      }
     }
   },
   "Commerce": {

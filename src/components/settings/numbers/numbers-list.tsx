@@ -21,6 +21,18 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
+import { WHATSAPP_MANAGER_URL } from './finish-setup-checklist';
+
+/** A Meta verification or review enum as one of the shown words. */
+export function accountStatusKey(status: string): 'verified' | 'approved' | 'pending' | 'notVerified' | 'rejected' | 'unknown' {
+  const s = status.toUpperCase();
+  if (s === 'VERIFIED') return 'verified';
+  if (s === 'APPROVED') return 'approved';
+  if (s.startsWith('PENDING')) return 'pending';
+  if (s === 'NOT_VERIFIED') return 'notVerified';
+  if (['REJECTED', 'FAILED', 'REVOKED', 'EXPIRED', 'INELIGIBLE', 'DECLINED'].includes(s)) return 'rejected';
+  return 'unknown';
+}
 
 const QUALITY_CLASSES: Record<string, string> = {
   GREEN: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
@@ -35,7 +47,8 @@ interface NumbersListProps {
   adding: boolean;
   canEdit: boolean;
   onSelect: (id: string) => void;
-  onAdd: () => void;
+  /** "Add number manually"; left out once Embedded Signup is the way to connect. */
+  onAdd?: () => void;
   /** After a change: reload the list (and the form when the selected number went away). */
   onChanged: (change: { removedId?: string }) => Promise<void> | void;
 }
@@ -113,7 +126,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
     <SettingsGroup
       title={t('settings.title')}
       footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
-      action={canEdit ? (
+      action={canEdit && onAdd ? (
         <Button variant={adding ? 'secondary' : 'ghost'} size="sm" onClick={onAdd} disabled={adding}>
           <Plus className="size-4" />
           {t('settings.addManually')}
@@ -199,7 +212,28 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   <span>
                     {t('settings.tier')} {tierLabel(n.messaging_limit_tier)}
                   </span>
+                  {/* WhatsApp account status from the health sync; shown once known. */}
+                  {n.payment_method_status && (
+                    <span data-testid="whatsapp-number-payment">
+                      {t('settings.payment')} {t(`settings.paymentStatus.${n.payment_method_status === 'added' ? 'added' : 'missing'}`)}
+                    </span>
+                  )}
+                  {n.business_verification_status && (
+                    <span>{t('settings.businessVerification')} {t(`settings.accountStatus.${accountStatusKey(n.business_verification_status)}`)}</span>
+                  )}
+                  {n.account_review_status && (
+                    <span>{t('settings.accountReview')} {t(`settings.accountStatus.${accountStatusKey(n.account_review_status)}`)}</span>
+                  )}
                 </p>
+                {n.payment_method_status === 'missing' && !n.removed && (
+                  <p role="status" data-testid="whatsapp-number-payment-missing" className="text-xs text-red-600 dark:text-red-400">
+                    {t('settings.paymentMissing')}{' '}
+                    <a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline-offset-2 hover:underline">
+                      {t('settings.openWhatsAppManager')}
+                      <span className="sr-only"> {t('setup.opensInNewTab')}</span>
+                    </a>
+                  </p>
+                )}
               </div>
               {/* Select is the row's one action; default, rename and disconnect sit in its more menu. */}
               <div className="flex items-center gap-1">

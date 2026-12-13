@@ -3,10 +3,12 @@
  *
  * Every six hours the worker refreshes each connected number's Meta health
  * (quality rating, messaging limit tier, display-name status, code
- * verification status) onto its whatsapp_config row. When quality drops
- * (GREEN to YELLOW or RED, YELLOW to RED), the tier changes or the display name
- * is rejected, each owner and admin of the workspace gets one in-app
- * notification for that change.
+ * verification status) onto its whatsapp_config row, plus its WhatsApp
+ * Business Account's status: payment method (primary_funding_id), the owning
+ * business's verification and the account review. When quality drops
+ * (GREEN to YELLOW or RED, YELLOW to RED), the tier changes, the display name
+ * is rejected or the account has no payment method, each owner and admin of
+ * the workspace gets one in-app notification for that change.
  *
  * Idempotence: the change is detected against the stored values while the row
  * is locked (FOR UPDATE), and the new values are stored in the same transaction
@@ -42,7 +44,19 @@ export const HEALTH_SCHEDULE_CHECK_MS = 10 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface HealthSnapshot {
+/** The number's WhatsApp Business Account, read best-effort with the number's token. null = not known. */
+export interface AccountStatus {
+  /** 'added' when the WABA has a primary_funding_id, 'missing' when Meta answered without one. */
+  payment_method_status: PaymentMethodStatus | null;
+  /** Meta enum, e.g. VERIFIED, NOT_VERIFIED, PENDING (the owning business's verification). */
+  business_verification_status: string | null;
+  /** Meta enum: PENDING, APPROVED or REJECTED. */
+  account_review_status: string | null;
+}
+
+export type PaymentMethodStatus = 'added' | 'missing';
+
+export interface HealthSnapshot extends AccountStatus {
   quality_rating: string | null;
   messaging_limit_tier: string | null;
   name_status: string | null;
@@ -52,7 +66,8 @@ export interface HealthSnapshot {
 export type HealthChange =
   | { kind: 'quality_drop'; from: string; to: string }
   | { kind: 'tier_change'; from: string; to: string }
-  | { kind: 'name_rejected'; from: string | null; to: string };
+  | { kind: 'name_rejected'; from: string | null; to: string }
+  | { kind: 'payment_missing'; from: string | null; to: 'missing' };
 
 export type HealthErrorCategory = 'token' | 'unavailable';
 
@@ -62,11 +77,12 @@ export type HealthSyncResult =
   | { status: 'not_found' }
   | { status: 'disconnected' };
 
-export interface FetchedHealth extends HealthSnapshot {
+/** What one fetch returned; account-status fields left out (or null) keep their stored values. */
+export interface FetchedHealth extends Omit<HealthSnapshot, keyof AccountStatus>, Partial<AccountStatus> {
   display_phone_number: string | null;
 }
 
-export type HealthFetcher = (args: { phoneNumberId: string; accessToken: string }) => Promise<FetchedHealth>;
+export type HealthFetcher = (args: { phoneNumberId: string; accessToken: string; wabaId?: string | null }) => Promise<FetchedHealth>;
 
 /** Meta enum values only (e.g. GREEN, TIER_1K, DECLINED); anything else is treated as absent. */
 export function normalizeStatus(raw: unknown): string | null {
@@ -93,16 +109,22 @@ export function detectHealthChanges(previous: HealthSnapshot, next: HealthSnapsh
     changes.push({ kind: 'tier_change', from: previous.messaging_limit_tier, to: next.messaging_limit_tier });
   if (next.name_status && REJECTED_NAMES.has(next.name_status) && previous.name_status !== next.name_status)
     changes.push({ kind: 'name_rejected', from: previous.name_status, to: next.name_status });
+  // Unlike quality, the first observation alerts too: a new number usually has no payment method yet.
+  if (next.payment_method_status === 'missing' && previous.payment_method_status !== 'missing')
+    changes.push({ kind: 'payment_missing', from: previous.payment_method_status, to: 'missing' });
   return changes;
 }
 
 /** A value Meta did not return keeps what was stored, so a partial answer never erases health. */
-export function mergeSnapshot(previous: HealthSnapshot, fetched: HealthSnapshot): HealthSnapshot {
+export function mergeSnapshot(previous: HealthSnapshot, fetched: FetchedHealth | HealthSnapshot): HealthSnapshot {
   return {
     quality_rating: fetched.quality_rating ?? previous.quality_rating,
     messaging_limit_tier: fetched.messaging_limit_tier ?? previous.messaging_limit_tier,
     name_status: fetched.name_status ?? previous.name_status,
     code_verification_status: fetched.code_verification_status ?? previous.code_verification_status,
+    payment_method_status: fetched.payment_method_status ?? previous.payment_method_status,
+    business_verification_status: fetched.business_verification_status ?? previous.business_verification_status,
+    account_review_status: fetched.account_review_status ?? previous.account_review_status,
   };
 }
 
@@ -128,6 +150,11 @@ export function describeChange(change: HealthChange, numberLabel: string): { tit
     return {
       title: 'WhatsApp messaging limit changed',
       body: `${numberLabel}: the daily messaging limit changed from ${tierLabel(change.from)} to ${tierLabel(change.to)}.`,
+    };
+  if (change.kind === 'payment_missing')
+    return {
+      title: 'Add a payment method in WhatsApp Manager',
+      body: `${numberLabel}: this WhatsApp account has no payment method. Add one in WhatsApp Manager before you can send.`,
     };
   return {
     title: 'WhatsApp display name rejected',
@@ -195,21 +222,58 @@ export async function recordSendTokenError(phoneNumberId: string, now: Date = ne
   return marked;
 }
 
-/**
- * Meta's health for one number: quality through getPhoneNumberHealth (which
- * throws on failure), plus a best-effort read of the review fields. A failed
- * best-effort read leaves those fields absent, and absent fields keep their
- * stored values.
- */
-export const fetchNumberHealth: HealthFetcher = async ({ phoneNumberId, accessToken }) => {
-  const info = await getPhoneNumberHealth({ phoneNumberId, accessToken });
-  const extra = await leaseFetch(
-    `${WHATSAPP_GRAPH_BASE}/${encodeURIComponent(phoneNumberId)}?fields=name_status,code_verification_status,messaging_limit_tier`,
+/** One best-effort Graph read: the JSON body, or null on any failure (refused field, permission, network). */
+async function graphFields(id: string, fields: string, accessToken: string): Promise<Record<string, unknown> | null> {
+  return leaseFetch(
+    `${WHATSAPP_GRAPH_BASE}/${encodeURIComponent(id)}?fields=${fields}`,
     { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) }
   )
     .then(async (response) => (response.ok ? ((await response.json()) as Record<string, unknown>) : null))
     .catch(() => null);
+}
+
+const UNKNOWN_ACCOUNT: AccountStatus = { payment_method_status: null, business_verification_status: null, account_review_status: null };
+
+/**
+ * The WABA's status, each part best-effort so a field Meta does not permit
+ * never fails the sync (it stays null = unknown). WhatsApp Business Account
+ * reference, GET /{WABA-ID}:
+ * - account_review_status (PENDING, APPROVED, REJECTED) and
+ *   business_verification_status ("business verification of Meta Business
+ *   Account which owns this WhatsApp Business Account");
+ * - primary_funding_id ("Primary funding ID for the WhatsApp Business Account
+ *   paid service"), asked for on its own: Meta answering without it means the
+ *   customer has not added a payment method in WhatsApp Manager.
+ */
+export async function fetchWabaStatus(wabaId: string, accessToken: string): Promise<AccountStatus> {
+  if (!/^\d{1,32}$/.test(wabaId)) return UNKNOWN_ACCOUNT;
+  const [review, funding] = await Promise.all([
+    graphFields(wabaId, 'account_review_status,business_verification_status', accessToken),
+    graphFields(wabaId, 'primary_funding_id', accessToken),
+  ]);
+  const fundingId = funding?.primary_funding_id;
+  const hasFunding = (typeof fundingId === 'string' && fundingId.trim() !== '') || (typeof fundingId === 'number' && fundingId > 0);
   return {
+    payment_method_status: funding ? (hasFunding ? 'added' : 'missing') : null,
+    business_verification_status: normalizeStatus(review?.business_verification_status),
+    account_review_status: normalizeStatus(review?.account_review_status),
+  };
+}
+
+/**
+ * Meta's health for one number: quality through getPhoneNumberHealth (which
+ * throws on failure), plus a best-effort read of the review fields and of the
+ * WABA's status. A failed best-effort read leaves those fields absent, and
+ * absent fields keep their stored values.
+ */
+export const fetchNumberHealth: HealthFetcher = async ({ phoneNumberId, accessToken, wabaId }) => {
+  const info = await getPhoneNumberHealth({ phoneNumberId, accessToken });
+  const [extra, account] = await Promise.all([
+    graphFields(phoneNumberId, 'name_status,code_verification_status,messaging_limit_tier', accessToken),
+    wabaId ? fetchWabaStatus(wabaId, accessToken) : UNKNOWN_ACCOUNT,
+  ]);
+  return {
+    ...account,
     display_phone_number: typeof info.display_phone_number === 'string' ? info.display_phone_number.slice(0, 40) : null,
     quality_rating: normalizeStatus(info.quality_rating),
     messaging_limit_tier:
@@ -242,7 +306,8 @@ export async function applyHealthSnapshot(
 ): Promise<Extract<HealthSyncResult, { status: 'synced' }> | null> {
   const { accountId, configId, fetched, now } = args;
   const rows = await tx.$queryRaw<StoredRow[]>`
-    SELECT id, display_name, quality_rating, messaging_limit_tier, name_status, code_verification_status, health_checked_at
+    SELECT id, display_name, quality_rating, messaging_limit_tier, name_status, code_verification_status,
+      payment_method_status, business_verification_status, account_review_status, health_checked_at
     FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${configId}::uuid FOR UPDATE`;
   const previous = rows[0];
   if (!previous) return null;
@@ -251,7 +316,8 @@ export async function applyHealthSnapshot(
   await tx.$executeRaw`
     UPDATE whatsapp_config SET quality_rating=${snapshot.quality_rating}, messaging_limit_tier=${snapshot.messaging_limit_tier},
       name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status},
-      health_checked_at=${now}, health_error=NULL, health_error_at=NULL
+      payment_method_status=${snapshot.payment_method_status}, business_verification_status=${snapshot.business_verification_status},
+      account_review_status=${snapshot.account_review_status}, health_checked_at=${now}, health_error=NULL, health_error_at=NULL
     WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
   let notified = 0;
   if (changes.length) {
@@ -286,15 +352,15 @@ export async function syncNumberHealth(options: SyncOptions): Promise<HealthSync
   const fetchHealth = options.fetchHealth ?? fetchNumberHealth;
 
   const config = await withTenant(tenant, async (tx) => (await tx.$queryRaw<
-    { phone_number_id: string; access_token: string; status: string }[]
-  >`SELECT phone_number_id, access_token, status FROM whatsapp_config
+    { phone_number_id: string; waba_id: string | null; access_token: string; status: string }[]
+  >`SELECT phone_number_id, waba_id, access_token, status FROM whatsapp_config
     WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`)[0], db);
   if (!config) return { status: 'not_found' };
   if (config.status !== 'connected' || !config.phone_number_id || !config.access_token) return { status: 'disconnected' };
 
   let fetched: FetchedHealth;
   try {
-    fetched = await fetchHealth({ phoneNumberId: config.phone_number_id, accessToken: decrypt(config.access_token) });
+    fetched = await fetchHealth({ phoneNumberId: config.phone_number_id, accessToken: decrypt(config.access_token), wabaId: config.waba_id });
   } catch (error) {
     const category = categorizeHealthError(error);
     const now = options.now ?? new Date();

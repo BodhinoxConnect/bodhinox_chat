@@ -10652,6 +10652,11 @@
       "manual": {
         "title": "I already have API details",
         "help": "Enter your Phone Number ID and access token yourself."
+      },
+      "advanced": {
+        "summary": "Advanced: connect with an access token",
+        "help": "Only if you already manage your WhatsApp app in Meta yourself. You will paste a Phone Number ID and a permanent access token.",
+        "action": "Enter API details"
       }
     },
     "settings": {
@@ -10704,7 +10709,24 @@
         "ACCOUNT_OFFBOARDED": "Meta reports this WhatsApp account was offboarded after a device change or re-registration. Sends may fail until it is reconnected.",
         "detail": "Meta's details: {detail}",
         "until": "Until {date}"
-      }
+      },
+      "payment": "Payment method",
+      "paymentStatus": {
+        "added": "Added",
+        "missing": "Missing"
+      },
+      "businessVerification": "Business",
+      "accountReview": "Account review",
+      "accountStatus": {
+        "verified": "Verified",
+        "approved": "Approved",
+        "pending": "In review",
+        "notVerified": "Not verified",
+        "rejected": "Not approved",
+        "unknown": "Unknown"
+      },
+      "paymentMissing": "Add a payment method in WhatsApp Manager before you can send.",
+      "openWhatsAppManager": "Open WhatsApp Manager"
     },
     "api": {
       "invalidChange": "Send a display name of up to 200 characters, or is_default set to true.",
@@ -10732,6 +10754,70 @@
       "flowNumberInvalid": "Choose one of this workspace's numbers, or all numbers.",
       "flowNotFound": "Flow not found.",
       "disconnectedSuffix": "{name} (disconnected)"
+    },
+    "setup": {
+      "title": "Finish setting up {name}",
+      "description": "{done} of {total} done. Meta bills your business directly for WhatsApp messages, so a few steps happen in Meta’s own tools.",
+      "checkAgain": "Check again",
+      "checked": "Status updated from Meta",
+      "hide": "Hide",
+      "hidden": "Checklist hidden for this number",
+      "opensInNewTab": "(opens in a new tab)",
+      "status": {
+        "done": "done",
+        "todo": "to do",
+        "pending": "in review",
+        "rejected": "needs attention",
+        "unknown": "check in Meta"
+      },
+      "steps": {
+        "payment": {
+          "title": "Add a payment method",
+          "done": "Your WhatsApp account has a payment method.",
+          "todo": "Add a payment method in WhatsApp Manager before you can send.",
+          "pending": "Meta is checking your payment method.",
+          "rejected": "Meta could not use your payment method. Update it in WhatsApp Manager.",
+          "unknown": "In WhatsApp Manager, open Payment settings and add a card or other payment method. You pay Meta directly for messages.",
+          "link": "Open WhatsApp Manager",
+          "link2": "How to add a payment method"
+        },
+        "displayName": {
+          "title": "Display name approved",
+          "done": "Meta approved your display name.",
+          "todo": "Your display name is not approved yet. Check it in WhatsApp Manager.",
+          "pending": "Meta is reviewing your display name. This usually takes a day or two.",
+          "rejected": "Meta rejected your display name. Edit it in WhatsApp Manager and submit it again.",
+          "unknown": "Check your display name status in WhatsApp Manager, under Phone numbers.",
+          "link": "Phone numbers in WhatsApp Manager"
+        },
+        "businessVerification": {
+          "title": "Verify your business",
+          "done": "Meta verified your business.",
+          "todo": "Verify your business in Meta Business Settings to raise your messaging limits.",
+          "pending": "Meta is reviewing your business verification.",
+          "rejected": "Meta did not approve your business verification. Review it in Business Settings.",
+          "unknown": "Check Security center in Meta Business Settings. Verifying your business raises your messaging limits.",
+          "link": "Open Business Settings"
+        },
+        "template": {
+          "title": "Get a template approved",
+          "done": "You have at least one approved message template.",
+          "todo": "Create a message template and submit it. You need an approved template to start conversations.",
+          "pending": "Meta is reviewing your template.",
+          "rejected": "Meta rejected your template. Edit it and submit it again.",
+          "unknown": "Create a message template and submit it for review.",
+          "link": "Go to Templates"
+        },
+        "testMessage": {
+          "title": "Send a test message",
+          "done": "A message from this number reached WhatsApp.",
+          "todo": "Message this number from your own phone, then reply from the Inbox. Or start a chat with an approved template.",
+          "pending": "Waiting for your test message.",
+          "rejected": "Your test message failed. Open it in the Inbox to see why.",
+          "unknown": "Send a message from the Inbox to check everything works.",
+          "link": "Open the Inbox"
+        }
+      }
     }
   },
   "Commerce": {
