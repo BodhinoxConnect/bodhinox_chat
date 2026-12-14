@@ -3,6 +3,9 @@
 // row. The flow send must still succeed (intent 'accepted', not 'unknown'), and
 // its bot row replaces the echo row under the same mid. Any other row with that
 // mid is never overwritten. Meta is never called: fetch is stubbed per test.
+// Batch D: a WhatsApp single-message send refused with a rate limit is retried
+// under the same intent (log rows ids and codes only); a 5xx, a two-message
+// interactive (media prelude) and Instagram are never retried.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -32,8 +35,15 @@ const scope = { accountId: account, role: 'owner' as const };
 let owner: pg.Client;
 let contact = '';
 let conversation = '';
+let waConversation = '';
+let waContact = '';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const graphError = (status: number, code: number) => json(status, { error: { message: `(#${code}) refused`, type: 'OAuthException', code } });
+const waAccepted = (id: string) => json(200, { messaging_product: 'whatsapp', contacts: [{ wa_id: '1' }], messages: [{ id }] });
+const retryLog = async (conv: string) => (await owner.query(
+  'SELECT outcome, attempt, reason_code, provider_message_id FROM send_retry_log WHERE account_id=$1 AND conversation_id=$2 ORDER BY created_at, attempt',
+  [account, conv])).rows.map((r) => `${r.outcome}#${r.attempt}:${r.reason_code}${r.provider_message_id ? `:${r.provider_message_id}` : ''}`);
 const storeEcho = (mid: string, text: string) => owner.query(
   `INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status,interactive_payload)
    VALUES($1,$2,'agent','text',$3,$4,'sent','{"ig":{"external_echo":true}}'::jsonb)`, [account, conversation, text, mid]);
@@ -68,6 +78,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram flow send and an 
     // An open messaging window.
     await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status)
       VALUES($1,$2,'customer','text','hi',$3,'sent')`, [account, conversation, `mid.in.${seed}`]);
+    // A connected WhatsApp number and an open WhatsApp conversation (Batch D).
+    const config = (await owner.query(
+      `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default) VALUES($1,$2,$3,$4,'connected',true) RETURNING id`,
+      [account, user, `pn-${seed}`, encrypt('test-only-wa-token')])).rows[0].id as string;
+    waContact = (await owner.query('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
+      [account, user, `+1420${seed.slice(-7)}`, 'Retry customer'])).rows[0].id;
+    waConversation = (await owner.query(
+      `INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id) VALUES($1,$2,$3,'whatsapp',$4) RETURNING id`,
+      [account, user, waContact, config])).rows[0].id;
+    await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status)
+      VALUES($1,$2,'customer','text','hi',$3,'sent')`, [account, waConversation, `wamid.in.${seed}`]);
   });
   beforeEach(() => { for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v); });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -95,6 +116,60 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram flow send and an 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ sender_type: 'bot', sender_id: null, content_text: 'Your order shipped' });
     expect(rows[0].interactive_payload).toBeNull();
+  });
+
+  // Batch D: automatic retry of rate-limited WhatsApp flow sends.
+  const waText = (key: string, text: string) => withJobScope(scope, () => flowSend({ account_id: account, conversation_id: waConversation }, key,
+    { kind: 'text', args: { accountId: account, userId: user, conversationId: waConversation, contactId: waContact, text } }));
+  const waRows = async (text: string) => (await owner.query(
+    'SELECT message_id FROM messages WHERE conversation_id=$1 AND sender_type=$2 AND content_text=$3', [waConversation, 'bot', text])).rows;
+
+  it('retries a WhatsApp text refused with a rate limit and stores one message', async () => {
+    await owner.query('DELETE FROM send_retry_log WHERE account_id=$1', [account]);
+    const wamid = `wamid.retry.${randomUUID()}`;
+    const fetchMock = vi.fn().mockResolvedValueOnce(graphError(400, 131056)).mockResolvedValueOnce(waAccepted(wamid));
+    vi.stubGlobal('fetch', fetchMock);
+    const key = `flow_test:${randomUUID()}`;
+    await expect(waText(key, 'Retry hello')).resolves.toMatchObject({ whatsapp_message_id: wamid });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await intentOf(key)).toBe('accepted');
+    expect(await waRows('Retry hello')).toEqual([{ message_id: wamid }]);
+    expect(await retryLog(waConversation)).toEqual(['retrying#1:meta_131056', `sent#1:meta_131056:${wamid}`]);
+  });
+
+  it('never retries a WhatsApp text whose outcome is ambiguous (HTTP 500)', async () => {
+    await owner.query('DELETE FROM send_retry_log WHERE account_id=$1', [account]);
+    const fetchMock = vi.fn(async () => graphError(500, 130429));
+    vi.stubGlobal('fetch', fetchMock);
+    const key = `flow_test:${randomUUID()}`;
+    await expect(waText(key, 'Ambiguous hello')).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await intentOf(key)).toBe('unknown');
+    expect(await retryLog(waConversation)).toEqual([]);
+  });
+
+  it('never retries buttons with a media prelude (two messages in one send)', async () => {
+    await owner.query('DELETE FROM send_retry_log WHERE account_id=$1', [account]);
+    const fetchMock = vi.fn(async () => graphError(400, 131056));
+    vi.stubGlobal('fetch', fetchMock);
+    const key = `flow_test:${randomUUID()}`;
+    await expect(withJobScope(scope, () => flowSend({ account_id: account, conversation_id: waConversation }, key, {
+      kind: 'buttons', args: { accountId: account, userId: user, conversationId: waConversation, contactId: waContact, bodyText: 'Pick one',
+        buttons: [{ id: 'a', title: 'A' }], media: { type: 'location', latitude: 12.97, longitude: 77.59 } },
+    }))).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await intentOf(key)).toBe('failed');
+    expect(await retryLog(waConversation)).toEqual([]);
+  });
+
+  it('never retries an Instagram send refused with a rate-limit code', async () => {
+    await owner.query('DELETE FROM send_retry_log WHERE account_id=$1', [account]);
+    const fetchMock = vi.fn(async () => graphError(400, 4));
+    vi.stubGlobal('fetch', fetchMock);
+    const key = `flow_test:${randomUUID()}`;
+    await expect(send(key, 'Instagram hello')).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await retryLog(conversation)).toEqual([]);
   });
 
   it('still stores the bot row when no echo arrived', async () => {

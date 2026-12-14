@@ -101,3 +101,23 @@ it('keeps the WhatsApp bubble for WhatsApp chats', () => {
   expect(html).toContain('studio-message-outgoing');
   expect(html).not.toContain('ig-message');
 });
+
+it('adds the automatic-retry line to the message info only when the send was retried', () => {
+  const info = { sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not delivered',
+    retrySent: 'Sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryFailed: 'Not sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryStopped: 'Automatic retry stopped: sending was no longer allowed' };
+  const text: Message = { ...message, content_type: 'text', template_name: undefined, media_url: undefined, content_text: 'Hi' };
+  const html = (msg: Message, retry?: React.ComponentProps<typeof MessageBubble>['retry']) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Inbox: { bubble: { info }, channel: {} } }}>
+      <MessageBubble message={msg} retry={retry} />
+    </NextIntlClientProvider>
+  );
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('Sent after 1 automatic retry');
+  expect(html({ ...text, status: 'failed' }, { attempts: 2, outcome: 'gave_up' })).toContain('Not sent after 2 automatic retries');
+  expect(html({ ...text, status: 'failed' }, { attempts: 1, outcome: 'stopped' })).toContain('Automatic retry stopped: sending was no longer allowed');
+  const plain = html(text);
+  expect(plain).not.toContain('data-info-step="retry"');
+  expect(plain).not.toContain('automatic retr');
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('data-info-step="retry"');
+});

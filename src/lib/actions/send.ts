@@ -5,6 +5,8 @@
 import type { DataClient } from '@/lib/data/types';
 import type { Channel } from '@/types';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
+import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
+import { databaseAdmin } from '@/lib/flows/admin-client';
 import { marketingSuppression } from '@/lib/contacts/consent';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import type { FlowSend, FlowSendResult } from '@/lib/flows/channel-send';
@@ -21,8 +23,20 @@ export async function templateConsentRefusal(db: DataClient, accountId: string, 
   return marketingSuppression(data as { opted_out_at?: string | null; blocked_at?: string | null } | null);
 }
 
-/** A WhatsApp template under the intent `key`. The caller checks consent first (templateConsentRefusal). */
+/**
+ * A WhatsApp template under the intent `key`. The caller checks consent first (templateConsentRefusal).
+ * A flow's template (`flow:` key) that Meta refuses with a throughput limit is retried at most twice in
+ * process, re-checking consent after each wait (lib/jobs/dispatch-retry.ts). Rules (`automation:`) can run
+ * in bulk, where a wait would stall the run: they keep a single dispatchOnce.
+ */
 export function sendTemplateOnce(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
+  if (key.startsWith('flow:') && args.conversationId) {
+    return dispatchWithTransientRetry(args.accountId, key, () => engineSendTemplate(args), {
+      source: 'flow', conversationId: args.conversationId,
+      providerMessageId: (r) => r.whatsapp_message_id || null,
+      recheck: async () => ((await templateConsentRefusal(databaseAdmin(), args.accountId, args.contactId)) ? 'opted_out' : null),
+    });
+  }
   return dispatchOnce(args.accountId, key, () => engineSendTemplate(args));
 }
 

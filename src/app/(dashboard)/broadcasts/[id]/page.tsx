@@ -132,6 +132,8 @@ export default function BroadcastDetailPage() {
   // Sends Meta never confirmed: left out of "Retry failed" until staff mark them.
   const [uncertainTotal, setUncertainTotal] = useState(0);
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
+  // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
+  const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
@@ -181,6 +183,10 @@ export default function BroadcastDetailPage() {
         setUncertain([]);
       }
       setUncertainTotal(uncertainCount);
+      // An extra: a failed read leaves the line out rather than failing the page.
+      const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
+      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
+      setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
       const tallies = Object.fromEntries(await Promise.all(RECIPIENT_STATUSES.map(async (s) => [s, await countStatus(s)] as const))) as Record<RecipientStatus, number>;
@@ -480,6 +486,12 @@ export default function BroadcastDetailPage() {
             </Button>
           </div>}
         </div>
+      )}
+
+      {autoRetry.retried > 0 && (
+        <p data-auto-retry-summary className="text-sm text-muted-foreground">
+          {t('autoRetrySummary', { recovered: autoRetry.recovered, retried: autoRetry.retried })}
+        </p>
       )}
 
       {/* Resume / retry (issue #472). Only rendered when there is

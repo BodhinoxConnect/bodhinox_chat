@@ -15,6 +15,7 @@ import {
   ImageOff,
   Link2,
   FileText,
+  RotateCw,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -32,6 +33,12 @@ import { InteractivePreview } from '@/components/interactive/interactive-preview
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
 import { useFormatter, useTranslations } from 'next-intl';
+
+/** The final outcome of automatic retries after Meta rate-limited this send (Batch D). */
+export interface MessageRetry {
+  attempts: number;
+  outcome: 'sent' | 'gave_up' | 'stopped';
+}
 
 interface MessageBubbleProps {
   message: Message;
@@ -53,6 +60,8 @@ interface MessageBubbleProps {
   receipt?: boolean;
   /** Inside <MessageActions>, which owns the row alignment and width cap. */
   wrapped?: boolean;
+  /** Automatic retries of this send after a rate limit, when there were any. */
+  retry?: MessageRetry;
 }
 
 /** Instagram's words for a sent message's state (it shows no ticks); null where it shows nothing. */
@@ -503,6 +512,7 @@ export function MessageBubble({
   channel,
   receipt,
   wrapped = false,
+  retry,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tc = useTranslations('Inbox.channel');
@@ -556,7 +566,8 @@ export function MessageBubble({
   const stepTimes = { sent: stepTime(message.sent_at) ?? fullTime, delivered: stepTime(message.delivered_at), read: stepTime(message.read_at) };
   const STEPS = ['sent', 'delivered', 'read'] as const;
   const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
-  const infoRows: { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean }[] = !isAgent
+  type InfoRow = { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean };
+  const baseInfoRows: InfoRow[] = !isAgent
     ? [{ key: 'received', icon: <CheckCheck className="h-3 w-3" />, label: t('info.received'), time: fullTime, lit: true }]
     : message.status === 'sending' || message.status === 'unknown'
       ? [{ key: message.status, icon: <StatusIcon status={message.status} />, label: t(`info.${message.status}`), time: fullTime, lit: true }]
@@ -572,6 +583,17 @@ export function MessageBubble({
             ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
             : []),
         ];
+  // One more line when the send was retried automatically after a rate limit.
+  const infoRows: InfoRow[] = isAgent && retry && retry.attempts > 0
+    ? [...baseInfoRows, {
+        key: 'retry',
+        icon: <RotateCw className="h-3 w-3" />,
+        label: retry.outcome === 'sent' ? t('info.retrySent', { count: retry.attempts })
+          : retry.outcome === 'gave_up' ? t('info.retryFailed', { count: retry.attempts })
+          : t('info.retryStopped'),
+        lit: true,
+      }]
+    : baseInfoRows;
 
   if (channel === 'instagram') {
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
