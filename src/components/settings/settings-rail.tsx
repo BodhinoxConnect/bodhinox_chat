@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
@@ -37,6 +37,8 @@ const linkClass = (isActive: boolean) =>
   cn(
     'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150',
     'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
+    // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
+    'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
     isActive
       ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary lg:bg-transparent'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -70,6 +72,7 @@ export function SettingsRail({
   const t = useTranslations('Settings');
   const activeRef = useRef<HTMLButtonElement>(null);
   const fadeRef = useEdgeFade<HTMLElement>();
+  const headingId = useId();
 
   // When horizontal (mobile), keep the active chip in view. On desktop
   // the rail is a static column, so skip.
@@ -102,9 +105,11 @@ export function SettingsRail({
         return (
           <div
             key={group}
+            role="group"
+            aria-labelledby={`${headingId}-${group}`}
             className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5 lg:not-first:mt-5"
           >
-            <div className="hidden px-2.5 pb-1 text-sm font-semibold text-foreground lg:block">{t(`groups.${group}`)}</div>
+            <div id={`${headingId}-${group}`} className="hidden px-2.5 pb-1 text-sm font-semibold text-foreground lg:block">{t(`groups.${group}`)}</div>
             {items.map((s) => {
               const isActive = s === activeEntry;
               const isUnsaved = unsaved?.has(s) ?? false;

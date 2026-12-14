@@ -6941,7 +6941,7 @@
         }
       },
       "title": "Privacy & access",
-      "description": "Export your data, control support access, leave or delete a workspace, and delete your account.",
+      "description": "Export your data, control support access, and delete your account.",
       "stepUp": {
         "password": "Current password",
         "code": "Authenticator or recovery code",

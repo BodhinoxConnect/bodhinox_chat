@@ -85,18 +85,19 @@ export function DeleteWorkspaceRow({
   };
 
   const suspended = lifecycle?.status === 'admin_suspended';
-  const hint = !isOwner ? t('ownerOnly')
-    : closing ? (
-      <span role="status" className="text-destructive">
-        {t('pending', { date: lifecycle?.purgeAfter ? format.dateTime(new Date(lifecycle.purgeAfter), { dateStyle: 'long' }) : '-' })}
-      </span>
-    )
+  // A pending request shows for every role (members see it read-only), and stays in view on a narrow row.
+  const hint = closing ? (
+    <span role="status" className="text-destructive">
+      {t('pending', { date: lifecycle?.purgeAfter ? format.dateTime(new Date(lifecycle.purgeAfter), { dateStyle: 'long' }) : '-' })}
+    </span>
+  )
+    : !isOwner ? t('ownerOnly')
     : suspended ? t('adminSuspended')
     : t('description');
 
   return (
     <>
-      <SettingsRow label={t('title')} hint={hint}>
+      <SettingsRow label={t('title')} hint={hint} fold={!closing && !suspended}>
         <div className="flex">
           {closing && isOwner ? (
             <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void cancel()}>

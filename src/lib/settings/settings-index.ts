@@ -58,7 +58,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('quiet-hours', 'Quiet hours', 'notifications', ['do not disturb', 'dnd', 'night', 'mute']),
   section('appearance', 'Appearance', ['theme', 'dark mode', 'light mode', 'colors']),
   section('privacy', 'Privacy & access', ['mask phone numbers', 'data', 'export', 'delete', 'gdpr']),
-  section('workspace', 'Workspace', ['name', 'time zone', 'timezone', 'default language', 'business']),
+  section('workspace', 'General', ['workspace', 'name', 'time zone', 'timezone', 'default language', 'business', 'leave workspace', 'delete workspace', 'clone', 'template']),
   setting('workspace-language', 'Default language', 'workspace', ['locale', 'language', 'team language']),
   setting('time-zone', 'Time zone', 'workspace', ['timezone', 'clock', 'region']),
   section('channels', 'Channels', ['whatsapp', 'instagram', 'connect']),

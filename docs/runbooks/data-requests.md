@@ -5,7 +5,7 @@ Requirement ids: SEC-01, SEC-04. Env var names only; no secrets, tenant ids or c
 **Scope.** This runbook covers workspace data export, workspace deletion, and requests from end customers (the workspace's contacts).
 
 **Detection.**
-- A workspace owner asks through Settings → Privacy & access, or by email.
+- A workspace owner asks through Settings → General → Delete workspace, or by email.
 - An end customer writes to the workspace or to Bodhinox.
 - Log every request in the request log (below) on the day it arrives.
 

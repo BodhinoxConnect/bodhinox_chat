@@ -26,7 +26,7 @@ import type { PageHeaderAction } from '@/components/ui/page-header';
 
 /** The hairline above every row but the first, like GroupedListRow. Use it on custom rows in a group. */
 export const SETTINGS_ROW_HAIRLINE =
-  'relative not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator';
+  'relative focus-within:z-20 not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator';
 
 /** A "more" menu action. `hidden` drops it (for role- or state-dependent actions). */
 export type SettingsMoreAction = PageHeaderAction & { hidden?: boolean };
@@ -153,6 +153,7 @@ export function SettingsRow({
   error,
   errorId,
   stacked,
+  fold = true,
   children,
   className,
 }: {
@@ -163,12 +164,14 @@ export function SettingsRow({
   errorId?: string;
   /** A wide control (a text area): title, hint, then the control full width, at every size. */
   stacked?: boolean;
+  /** Fold a sentence-long hint behind an info button on a narrow row (default). Off for a notice that must stay in view. */
+  fold?: boolean;
   children: ReactNode;
   className?: string;
 }) {
   const Label = htmlFor ? 'label' : 'span';
   const hintText = textOf(hint);
-  const folded = hintText.length > 48 ? hintText : null;
+  const folded = fold && hintText.length > 48 ? hintText : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
       <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>

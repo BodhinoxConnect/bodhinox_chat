@@ -224,7 +224,11 @@ export function WorkspaceSection() {
     <section className="max-w-3xl animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {loadFailed ? (
-        <InlineError message={t('loadFailed')} />
+        <>
+          <InlineError message={t('loadFailed')} />
+          {/* Leaving or deleting the workspace must not depend on the card above loading. */}
+          <SettingsGroup className="mt-6"><WorkspaceActions /></SettingsGroup>
+        </>
       ) : !draft ? (
         <PageLoading rows={4} />
       ) : (

@@ -1,9 +1,9 @@
 'use client';
 
-// Settings -> Privacy & access: leave this workspace (non-owners), create another
-// workspace, and delete my account. Leaving and creating move the session to the
-// other workspace and reload the app there (creating opens its Channels settings);
-// deleting the account signs out.
+// Settings -> Privacy & access: create another workspace and delete my account. Leave
+// workspace is a row of Settings -> General (LeaveWorkspaceRow, below). Leaving and creating
+// move the session to the other workspace and reload the app there (creating opens its
+// Channels settings); deleting the account signs out.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
