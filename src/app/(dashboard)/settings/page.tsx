@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PageHeader } from '@/components/ui/page-header';
+import { SoonGroup } from '@/components/settings/soon-groups';
 import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
@@ -201,13 +202,13 @@ function SettingsPageInner() {
     overview: <SettingsOverview onSelect={select} hidden={hidden} />,
     profile: <ProfileForm />,
     security: <SecurityPanel />,
-    appearance: <AppearancePanel />,
-    notifications: <NotificationPreferences key={accountId} />,
+    appearance: <div><AppearancePanel /><SoonGroup id="display" /></div>,
+    notifications: <div><NotificationPreferences key={accountId} /><SoonGroup id="notifications" /></div>,
     privacy: <PrivacySection key={accountId} />,
     workspace: <WorkspaceSection key={accountId} />,
-    channels: <ChannelsSection active="channels" />,
-    whatsapp: <ChannelsSection active="whatsapp" />,
-    instagram: <ChannelsSection active="instagram" />,
+    channels: <div><ChannelsSection active="channels" /><SoonGroup id="channels" /></div>,
+    whatsapp: <div><ChannelsSection active="whatsapp" /><SoonGroup id="whatsapp" /></div>,
+    instagram: <div><ChannelsSection active="instagram" /><SoonGroup id="instagram" /></div>,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
@@ -217,6 +218,7 @@ function SettingsPageInner() {
       <div key={accountId} className="space-y-10">
         {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
         <InboxPanelHead />
+        <SoonGroup id="inbox" />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
         {/* P4 UI preview: holiday dates for the away reply, and a rating after a chat is closed. */}
@@ -256,6 +258,7 @@ function SettingsPageInner() {
     plan: (
       <div className="space-y-10">
         <PlanPanel />
+        <SoonGroup id="billing" />
         <BillingSection key={accountId} />
         {/* P4 UI preview: the V1 plan prices (no checkout). */}
         <PreviewPlanTable />

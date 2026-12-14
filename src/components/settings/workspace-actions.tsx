@@ -7,24 +7,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { LeaveWorkspaceRow } from './privacy/account-cards';
 import { DeleteWorkspaceRow, type LifecycleState } from './privacy/delete-workspace-card';
-import { SettingsChip } from './settings-chip';
-import { SettingsRow } from './settings-row';
-
-function PreviewRow({ title, hint, action, soon }: { title: string; hint: string; action: string; soon: string }) {
-  return (
-    <SettingsRow label={title} hint={hint}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled>{action}</Button>
-        <SettingsChip>{soon}</SettingsChip>
-      </div>
-    </SettingsRow>
-  );
-}
+import { SoonRow } from './soon-groups';
 
 export function WorkspaceActions() {
   const t = useTranslations('SettingsRedesign.workspace.actions');
@@ -47,8 +34,8 @@ export function WorkspaceActions() {
   const workspaceName = account?.name ?? '';
   return (
     <>
-      <PreviewRow title={t('cloneTitle')} hint={t('cloneHint')} action={t('clone')} soon={t('soon')} />
-      <PreviewRow title={t('templateTitle')} hint={t('templateHint')} action={t('template')} soon={t('soon')} />
+      <SoonRow title={t('cloneTitle')} hint={t('cloneHint')} action={t('clone')} />
+      <SoonRow title={t('templateTitle')} hint={t('templateHint')} action={t('template')} />
       <LeaveWorkspaceRow workspaceName={workspaceName} isOwner={isOwner} />
       <DeleteWorkspaceRow workspaceName={workspaceName} isOwner={isOwner} lifecycle={lifecycle} onChange={setLifecycle} />
     </>
