@@ -10,7 +10,6 @@ import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
 import { SettingsBlock, SettingsGroup, SettingsRow } from '../settings-row';
@@ -26,7 +25,8 @@ export interface LifecycleState {
   purgeAfter: string | null;
 }
 
-export function DeleteWorkspaceCard({
+/** The Delete row of Settings > General (rows only: the page wraps them in its one group). */
+export function DeleteWorkspaceRow({
   workspaceName,
   isOwner,
   lifecycle,
@@ -84,32 +84,34 @@ export function DeleteWorkspaceCard({
     onChange(result.data.lifecycle);
   };
 
+  const suspended = lifecycle?.status === 'admin_suspended';
+  const hint = !isOwner ? t('ownerOnly')
+    : closing ? (
+      <span role="status" className="text-destructive">
+        {t('pending', { date: lifecycle?.purgeAfter ? format.dateTime(new Date(lifecycle.purgeAfter), { dateStyle: 'long' }) : '-' })}
+      </span>
+    )
+    : suspended ? t('adminSuspended')
+    : t('description');
+
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
-      {closing ? (
-        <SettingsBlock className="py-3">
-          <p role="status" className="text-sm text-destructive">
-            {t('pending', {
-              date: lifecycle?.purgeAfter ? format.dateTime(new Date(lifecycle.purgeAfter), { dateStyle: 'long' }) : '-',
-            })}
-          </p>
-        </SettingsBlock>
-      ) : null}
+    <>
+      <SettingsRow label={t('title')} hint={hint}>
+        <div className="flex">
+          {closing && isOwner ? (
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void cancel()}>
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+              {t('cancel')}
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" className="min-h-11 text-destructive sm:min-h-8" disabled={!isOwner || suspended} onClick={() => setOpen(true)}>
+              {t('start')}
+            </Button>
+          )}
+        </div>
+      </SettingsRow>
       {notice ? <SettingsBlock className="py-3"><p className="text-sm text-muted-foreground">{notice}</p></SettingsBlock> : null}
       {!open ? <GroupError error={error} /> : null}
-      {!isOwner ? (
-        <SettingsBlock className="py-3"><p className="text-sm text-muted-foreground">{t('ownerOnly')}</p></SettingsBlock>
-      ) : closing ? (
-        <GroupedListRow
-          title={<span className="text-primary">{t('cancel')}</span>}
-          trailing={busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : undefined}
-          onClick={busy ? undefined : () => void cancel()}
-        />
-      ) : lifecycle?.status === 'admin_suspended' ? (
-        <SettingsBlock className="py-3"><p className="text-sm text-muted-foreground">{t('adminSuspended')}</p></SettingsBlock>
-      ) : (
-        <GroupedListRow destructive title={t('start')} onClick={() => setOpen(true)} />
-      )}
       <Sheet open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <SheetContent size="md" className="gap-4 overflow-y-auto">
           <SheetHeader className="pr-12">
@@ -148,6 +150,6 @@ export function DeleteWorkspaceCard({
           </SheetFooter>
         </SheetContent>
       </Sheet>
-    </SettingsGroup>
+    </>
   );
 }

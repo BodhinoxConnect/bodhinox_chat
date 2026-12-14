@@ -32,13 +32,13 @@ export interface RailExtraItem {
 const RAIL_DESKTOP_MIN_PX = 1024;
 
 // One look for every rail entry, ManyChat's way: plain text, no icon. A quiet row on desktop, a soft
-// pill in the horizontal scroller; the active one sits on a muted fill in full-strength text.
+// pill in the horizontal scroller; the active one is in accent text (ManyChat's green, our blue).
 const linkClass = (isActive: boolean) =>
   cn(
     'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150',
     'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
     isActive
-      ? 'border-transparent bg-muted font-medium text-foreground'
+      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary lg:bg-transparent'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
   );
 

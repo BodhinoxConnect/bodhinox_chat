@@ -20,7 +20,8 @@ import { SettingsGroup, SettingsRow } from '../settings-row';
 
 const reloadInto = (path: string) => window.location.assign(path);
 
-export function LeaveWorkspaceCard({ workspaceName }: { workspaceName: string }) {
+/** The Leave row of Settings > General. An owner cannot leave: the row says to transfer ownership first. */
+export function LeaveWorkspaceRow({ workspaceName, isOwner }: { workspaceName: string; isOwner: boolean }) {
   const t = useTranslations('Settings.privacy.leave');
   const errorText = useActionError();
   const confirm = useConfirm();
@@ -48,15 +49,17 @@ export function LeaveWorkspaceCard({ workspaceName }: { workspaceName: string })
   };
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description', { name: workspaceName })}>
-      <GroupedListRow
-        destructive
-        title={t('start')}
-        trailing={busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : undefined}
-        onClick={busy ? undefined : () => void leave()}
-      />
+    <>
+      <SettingsRow label={t('title')} hint={isOwner ? t('ownerHint') : t('description', { name: workspaceName })}>
+        <div className="flex">
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={isOwner || busy} onClick={() => void leave()}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+            {t('start')}
+          </Button>
+        </div>
+      </SettingsRow>
       <GroupError error={error} />
-    </SettingsGroup>
+    </>
   );
 }
 

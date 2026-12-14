@@ -7024,6 +7024,7 @@
         "description": "{name}의 멤버에서 빠집니다. 다른 워크스페이스로 이동합니다.",
         "start": "이 워크스페이스 나가기",
         "confirm": "지금 나가기",
+        "ownerHint": "먼저 다른 멤버에게 소유권을 넘기세요",
         "back": "뒤로"
       },
       "create": {
@@ -21226,7 +21227,16 @@
       "linkHint": "팀을 로그인 화면으로 안내한 뒤 이 워크스페이스로 이동합니다",
       "linkNote": "링크 이름을 바꾸면 이전 링크는 더 이상 작동하지 않습니다.",
       "copyLink": "링크 복사",
-      "linkCopied": "링크를 복사했습니다"
+      "linkCopied": "링크를 복사했습니다",
+      "actions": {
+        "cloneTitle": "워크스페이스 복제",
+        "cloneHint": "모든 콘텐츠를 다른 워크스페이스로 복사합니다",
+        "clone": "이 워크스페이스 복제",
+        "templateTitle": "템플릿으로 사용",
+        "templateHint": "이 워크스페이스의 스냅샷을 만들어 링크로 공유합니다",
+        "template": "워크스페이스 템플릿 만들기",
+        "soon": "곧 제공"
+      }
     },
     "notifications": {
       "checkFields": "표시된 항목을 확인하세요",

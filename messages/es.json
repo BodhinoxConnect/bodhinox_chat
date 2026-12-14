@@ -7024,6 +7024,7 @@
         "description": "Deja de ser miembro de {name}. Pasarás a tu otro espacio de trabajo.",
         "start": "Salir de este espacio de trabajo",
         "confirm": "Salir ahora",
+        "ownerHint": "Transfiere primero la propiedad a otro miembro",
         "back": "Volver"
       },
       "create": {
@@ -21226,7 +21227,16 @@
       "linkHint": "Lleva a tu equipo al inicio de sesión y luego a este espacio de trabajo",
       "linkNote": "Si cambias el nombre del enlace, el enlace anterior deja de funcionar.",
       "copyLink": "Copiar enlace",
-      "linkCopied": "Enlace copiado"
+      "linkCopied": "Enlace copiado",
+      "actions": {
+        "cloneTitle": "Clonar espacio de trabajo",
+        "cloneHint": "Copia todo el contenido a otro espacio de trabajo",
+        "clone": "Clonar este espacio",
+        "templateTitle": "Usar como plantilla",
+        "templateHint": "Crea una instantánea de este espacio de trabajo y compártela por enlace",
+        "template": "Crear plantilla del espacio",
+        "soon": "Pronto"
+      }
     },
     "notifications": {
       "checkFields": "Revisa los campos marcados",

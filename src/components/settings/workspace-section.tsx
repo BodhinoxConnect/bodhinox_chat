@@ -36,6 +36,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
+import { WorkspaceActions } from './workspace-actions';
 
 interface Draft {
   name: string;
@@ -292,6 +293,7 @@ export function WorkspaceSection() {
                 </SelectContent>
               </Select>
             </SettingsRow>
+            <WorkspaceActions />
           </SettingsGroup>
 
           <SettingsGroup

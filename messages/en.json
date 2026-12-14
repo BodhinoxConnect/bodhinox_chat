@@ -7024,6 +7024,7 @@
         "description": "Stop being a member of {name}. You are moved to your other workspace.",
         "start": "Leave this workspace",
         "confirm": "Leave now",
+        "ownerHint": "Transfer ownership to another member first",
         "back": "Back"
       },
       "create": {
@@ -21226,7 +21227,16 @@
       "linkHint": "Takes your team to sign-in and then into this workspace",
       "linkNote": "Changing the link name stops the old link from working.",
       "copyLink": "Copy link",
-      "linkCopied": "Link copied"
+      "linkCopied": "Link copied",
+      "actions": {
+        "cloneTitle": "Clone workspace",
+        "cloneHint": "Copy all content to another workspace",
+        "clone": "Clone this workspace",
+        "templateTitle": "Use as template",
+        "templateHint": "Create a snapshot of this workspace and share it by link",
+        "template": "Create workspace template",
+        "soon": "Soon"
+      }
     },
     "notifications": {
       "checkFields": "Check the marked fields",
