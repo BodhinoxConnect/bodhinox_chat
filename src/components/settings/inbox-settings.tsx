@@ -120,7 +120,7 @@ export function InboxSettings() {
   const ready = !(loading || profileLoading) && saved !== null;
 
   return (
-    <section className="max-w-2xl">
+    <section>
       <SettingsGroup
         title={t('targetTitle')}
         footer={ready && !canEditSettings ? t('readOnly') : t('description')}

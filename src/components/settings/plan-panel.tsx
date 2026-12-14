@@ -35,7 +35,7 @@ export function PlanPanel() {
   }, []);
 
   return (
-    <section className="max-w-3xl animate-in fade-in-50 space-y-4 duration-200">
+    <section className="animate-in fade-in-50 space-y-4 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {plan === undefined ? (
         <PageLoading rows={4} />

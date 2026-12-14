@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SoonGroup } from '@/components/settings/soon-groups';
 import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -218,7 +219,6 @@ function SettingsPageInner() {
       <div key={accountId} className="space-y-10">
         {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
         <InboxPanelHead />
-        <SoonGroup id="inbox" />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
         {/* P4 UI preview: holiday dates for the away reply, and a rating after a chat is closed. */}
@@ -230,10 +230,11 @@ function SettingsPageInner() {
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
+        <SoonGroup id="inbox" />
       </div>
     ),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
-    media: <MediaLibraryCard key={accountId} />,
+    media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} /><MediaLibraryCard /></div>,
     members: <TeamSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
@@ -251,6 +252,7 @@ function SettingsPageInner() {
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
       <div className="space-y-10">
+        <SettingsPanelHead title={t('sections.ads')} className="-mb-4" />
         {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
         <MetaAdsCard key={accountId} />
       </div>
@@ -258,11 +260,11 @@ function SettingsPageInner() {
     plan: (
       <div className="space-y-10">
         <PlanPanel />
-        <SoonGroup id="billing" />
         <BillingSection key={accountId} />
         {/* P4 UI preview: the V1 plan prices (no checkout). */}
         <PreviewPlanTable />
         <RateCardEditor />
+        <SoonGroup id="billing" />
         <HelpLink section="billing" />
       </div>
     ),

@@ -38,7 +38,7 @@ const linkClass = (isActive: boolean) =>
     'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150',
     'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
-    'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
       ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary lg:bg-transparent'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -74,11 +74,20 @@ export function SettingsRail({
   const fadeRef = useEdgeFade<HTMLElement>();
   const headingId = useId();
 
-  // When horizontal (mobile), keep the active chip in view. On desktop
-  // the rail is a static column, so skip.
+  // Keep the active entry in view: a chip in the strip on a phone, a row of the column on desktop
+  // (the column is taller than a laptop screen and scrolls on its own, so scroll only that).
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.matchMedia(`(min-width: ${RAIL_DESKTOP_MIN_PX}px)`).matches) return;
+    if (window.matchMedia(`(min-width: ${RAIL_DESKTOP_MIN_PX}px)`).matches) {
+      const row = activeRef.current;
+      const nav = row?.closest('nav');
+      if (!row || !nav) return;
+      const r = row.getBoundingClientRect();
+      const n = nav.getBoundingClientRect();
+      if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 8;
+      else if (r.top < n.top) nav.scrollTop -= n.top - r.top + 8;
+      return;
+    }
     activeRef.current?.scrollIntoView({
       inline: 'center',
       block: 'nearest',
@@ -91,7 +100,7 @@ export function SettingsRail({
       ref={fadeRef}
       aria-label={t('sectionsNav')}
       className={cn(
-        'edge-fade-x flex gap-1 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'edge-fade-x flex gap-1 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:[scrollbar-width:thin]',
         'border-b border-border',
         'lg:max-h-[calc(100dvh-8rem)] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:pb-4',
       )}
