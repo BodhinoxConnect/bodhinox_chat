@@ -39,6 +39,38 @@ describe('fillPickedQuickReply', () => {
     expect(load.values).toHaveBeenCalledWith('c1');
   });
 
+  it('re-reads a stale field list once when the text names a field it lacks', async () => {
+    const load = loaders();
+    load.lists
+      .mockResolvedValueOnce({ availableTags: [], customFields: [] })
+      .mockResolvedValueOnce({ availableTags: [], customFields: [{ id: 'f1', field_name: 'Plan' }] as WorkspaceLists['customFields'] });
+    expect(await fillPickedQuickReply('{{custom.Plan}}', base, 'c1', 'a1', load)).toEqual({
+      text: 'Gold',
+      customFailed: false,
+    });
+    expect(load.lists).toHaveBeenCalledTimes(2);
+    expect(load.lists).toHaveBeenLastCalledWith('a1', { fresh: true });
+  });
+
+  it('reports a field still unknown after the fresh read, leaving its token', async () => {
+    const load = loaders();
+    expect(await fillPickedQuickReply('{{custom.Plan}} {{custom.Missing|x}}', base, 'c1', 'a1', load)).toEqual({
+      text: 'Gold {{custom.Missing|x}}',
+      customFailed: true,
+    });
+    expect(load.lists).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-read when a known field holds text that looks like a token', async () => {
+    const load = loaders();
+    load.values.mockResolvedValueOnce({ f1: '{{custom.Nope}}' });
+    expect(await fillPickedQuickReply('{{custom.plan}}', base, 'c1', 'a1', load)).toEqual({
+      text: '{{custom.Nope}}',
+      customFailed: false,
+    });
+    expect(load.lists).toHaveBeenCalledTimes(1);
+  });
+
   it('fills the built-ins and leaves custom tokens when a load fails', async () => {
     const load = loaders();
     load.values.mockRejectedValueOnce(new Error('denied'));

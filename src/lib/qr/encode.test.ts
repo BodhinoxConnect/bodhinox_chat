@@ -55,6 +55,16 @@ describe('QR encoder', () => {
     expect(() => encodeQr('x'.repeat(667))).toThrow(QrTooLongError);
   });
 
+  it('matches the level M byte capacity of every version from 11 to 20', () => {
+    // ISO 18004 level M byte-mode capacities and module sizes.
+    const table = [[251, 61], [287, 65], [331, 69], [362, 73], [412, 77], [450, 81], [504, 85], [560, 89], [624, 93], [666, 97]] as const;
+    for (const [bytes, size] of table) {
+      expect(encodeQr('x'.repeat(bytes)).length).toBe(size);
+      if (size < 97) expect(encodeQr('x'.repeat(bytes + 1)).length).toBe(size + 4);
+      else expect(() => encodeQr('x'.repeat(bytes + 1))).toThrow(QrTooLongError);
+    }
+  });
+
   it('keeps the finder patterns and timing rows on larger versions', () => {
     for (const [bytes, size] of [[214, 61], [340, 73], [666, 97]] as const) {
       const m = encodeQr('y'.repeat(bytes));

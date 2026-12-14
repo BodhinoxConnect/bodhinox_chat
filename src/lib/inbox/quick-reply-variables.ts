@@ -46,6 +46,11 @@ const ALIASES: Record<string, QuickReplyVariable> = {
   'contact.city': 'city',
 };
 
+/** Adds a chip's token to the saved text, with a space when the text does not end in one. */
+export function appendQuickReplyToken(current: string, token: string): string {
+  return current && !/\s$/.test(current) ? `${current} ${token}` : `${current}${token}`;
+}
+
 export function usesCustomVariables(text: string): boolean {
   return CUSTOM.test(text);
 }
@@ -83,6 +88,25 @@ function builtIn(key: QuickReplyVariable, ctx: QuickReplyVariableContext): strin
   }
 }
 
+type CustomFieldRef = { id: string; field_name: string };
+
+/** `key` is the lower-cased token name, e.g. `custom.plan`. */
+function findCustomField<F extends CustomFieldRef>(key: string, fields: readonly F[]): F | undefined {
+  const wanted = key.slice('custom.'.length).trim();
+  return fields.find(
+    (f) => f.id.toLowerCase() === wanted || f.field_name.trim().toLowerCase() === wanted
+  );
+}
+
+/** True when the saved text names a `{{custom.*}}` field missing from `fields` (it would be left as written). */
+export function hasUnknownCustomField(text: string, fields: readonly CustomFieldRef[]): boolean {
+  for (const match of text.matchAll(TOKEN)) {
+    const key = match[1].trim().toLowerCase();
+    if (key.startsWith('custom.') && !findCustomField(key, fields)) return true;
+  }
+  return false;
+}
+
 export function fillQuickReplyVariables(
   text: string,
   ctx: QuickReplyVariableContext
@@ -93,12 +117,7 @@ export function fillQuickReplyVariables(
     let value: string;
     if (key.startsWith('custom.')) {
       if (!ctx.customFields) return token;
-      const wanted = key.slice('custom.'.length).trim();
-      const field = ctx.customFields.find(
-        (f) =>
-          f.id.toLowerCase() === wanted ||
-          f.field_name.trim().toLowerCase() === wanted
-      );
+      const field = findCustomField(key, ctx.customFields);
       if (!field) return token;
       value = String(ctx.customValues?.[field.id] ?? '').trim();
     } else {

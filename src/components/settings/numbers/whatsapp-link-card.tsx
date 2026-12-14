@@ -55,7 +55,8 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
 
   const selected = usable.find((n) => n.id === numberId) ?? usable[0];
   const knownDigits = selected ? waMeDigits(selected.display_phone_number) : null;
-  const digits = selected?.display_phone_number ? knownDigits : waMeDigits(manualPhone);
+  // A stored number wa.me cannot use (too short, malformed) falls back to typing it.
+  const digits = knownDigits ?? waMeDigits(manualPhone);
   const link = digits ? waMeLink(digits, message) : null;
 
   const qr = useMemo(() => {
@@ -90,14 +91,18 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
             <label className="mb-1 block text-xs text-muted-foreground">{t('link.number')}</label>
             <OptionSelect
               value={selected.id}
-              onValueChange={setNumberId}
+              onValueChange={(id) => {
+                setNumberId(id);
+                // A phone typed for one number must never build another number's link.
+                setManualPhone('');
+              }}
               options={usable.map((n) => ({ value: n.id, label: label(n) }))}
               aria-label={t('link.number')}
             />
           </div>
         )}
-        {selected.display_phone_number ? (
-          knownDigits ? <p className="text-sm font-medium text-foreground">+{knownDigits}</p> : null
+        {knownDigits ? (
+          <p className="text-sm font-medium text-foreground">+{knownDigits}</p>
         ) : (
           <div>
             <label htmlFor="whatsapp-link-phone" className="mb-1 block text-xs text-muted-foreground">{t('link.phoneMissing')}</label>

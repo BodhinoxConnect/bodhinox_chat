@@ -1,9 +1,13 @@
 // Fills a picked saved reply for the composer. Custom fields are read only
 // when the text uses `{{custom.*}}`, so ordinary replies cost no request.
+// The field list is cached for the session, so a field named in the text but
+// missing from it is re-read once (it may be new or renamed); a field still
+// unknown is reported so the agent checks the draft before sending.
 // Values are never logged.
 import { loadContactCustomValues, loadWorkspaceLists } from './contact-details';
 import {
   fillQuickReplyVariables,
+  hasUnknownCustomField,
   usesCustomVariables,
   type QuickReplyVariableContext,
 } from './quick-reply-variables';
@@ -22,17 +26,21 @@ export async function fillPickedQuickReply(
     return { text: fillQuickReplyVariables(text, base), customFailed: true };
   }
   try {
-    const [lists, customValues] = await Promise.all([
+    const [cached, customValues] = await Promise.all([
       load.lists(accountId),
       load.values(contactId),
     ]);
+    let lists = cached;
+    if (hasUnknownCustomField(text, lists.customFields)) {
+      lists = await load.lists(accountId, { fresh: true });
+    }
     return {
       text: fillQuickReplyVariables(text, {
         ...base,
         customFields: lists.customFields,
         customValues,
       }),
-      customFailed: false,
+      customFailed: hasUnknownCustomField(text, lists.customFields),
     };
   } catch {
     return { text: fillQuickReplyVariables(text, base), customFailed: true };

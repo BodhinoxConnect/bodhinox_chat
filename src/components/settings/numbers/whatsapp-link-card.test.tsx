@@ -73,6 +73,14 @@ describe('WhatsAppLinkCard', () => {
     expect(html).not.toContain('https://wa.me/');
   });
 
+  it('asks for the phone when the stored number cannot make a wa.me link', () => {
+    for (const stored of ['123', 'n/a', '1234567890123456']) {
+      const html = render([number({ display_phone_number: stored })]);
+      expect(html).toContain('whatsappNumbers.link.phoneMissing');
+      expect(html).not.toContain('https://wa.me/');
+    }
+  });
+
   it('puts no script into the page', () => {
     const html = render([number({ display_name: '<script>alert(1)</script>' }), number({ id: 'n2', is_default: false })]);
     expect(html).not.toMatch(/<script/i);
