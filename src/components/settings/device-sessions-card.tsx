@@ -79,7 +79,7 @@ export function DeviceSessionsCard() {
               </p>
               <p className="text-muted-foreground text-xs">
                 {t('activity', {
-                  lastUsed: format.relativeTime(new Date(session.lastUsedAt)),
+                  lastUsed: format.relativeTime(new Date(session.lastUsedAt), new Date()),
                   signedIn: format.dateTime(new Date(session.createdAt), { dateStyle: 'medium' }),
                 })}
               </p>

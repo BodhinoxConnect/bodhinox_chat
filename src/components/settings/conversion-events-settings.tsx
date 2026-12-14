@@ -13,6 +13,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { authFetch } from '@/lib/auth/client';
 import { SettingsPanelHead } from './settings-panel-head';
+import { SettingsMoreMenu } from './settings-row';
 
 // Settings › Conversion events (Stage 5, 5F). Admins name the results a flow
 // counts with an Actions step's "Log conversion" (a booked call, a sign-up),
@@ -100,7 +101,7 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <section className="max-w-2xl" data-testid="conversion-events-settings">
+    <section data-testid="conversion-events-settings">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {!canEdit && <p className="mb-4 text-sm text-muted-foreground" role="note">{t('readOnly')}</p>}
 
@@ -164,21 +165,13 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
                   </div>
                   {type.archived && <Badge variant="outline" className="text-xs">{t('archived')}</Badge>}
                   {canEdit && (
-                    <div className="flex gap-1">
-                      {!type.archived && (
-                        <Button size="sm" variant="ghost" onClick={() => setEditing({ id: type.id, name: type.name })}
-                          aria-label={`${t('rename')}: ${type.name}`}>
-                          <Pencil className="h-3.5 w-3.5" />
-                          {t('rename')}
-                        </Button>
-                      )}
-                      <Button size="sm" variant="ghost" disabled={busy === type.id}
-                        onClick={() => void patch(type.id, { archived: !type.archived })}
-                        aria-label={`${type.archived ? t('restore') : t('archive')}: ${type.name}`}>
-                        {type.archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-                        {type.archived ? t('restore') : t('archive')}
-                      </Button>
-                    </div>
+                    <SettingsMoreMenu
+                      label={type.name}
+                      actions={[
+                        { label: t('rename'), icon: Pencil, hidden: type.archived, onSelect: () => setEditing({ id: type.id, name: type.name }) },
+                        { label: type.archived ? t('restore') : t('archive'), icon: type.archived ? RotateCcw : Archive, disabled: busy === type.id, onSelect: () => void patch(type.id, { archived: !type.archived }) },
+                      ]}
+                    />
                   )}
                 </>
               )}

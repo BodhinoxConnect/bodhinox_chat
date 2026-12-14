@@ -5135,7 +5135,7 @@
     "members": {
       "title": "Miembros del equipo",
       "description": "Personas con acceso a esta cuenta. Los roles controlan lo que cada compañero puede hacer.",
-      "inviteMember": "Invitar miembro",
+      "inviteMember": "Añadir miembro",
       "online": "en línea",
       "away": "ausente",
       "offline": "desconectado",
@@ -5147,15 +5147,15 @@
       "removedToast": "{name} eliminado",
       "updatedToast": "{name} actualizado a {role}",
       "pendingInvitations": "Invitaciones pendientes",
-      "inviteHint": "Por seguridad, la URL de la invitación en texto plano solo se muestra una vez, al crearla. Para volver a compartirla, revoca la invitación abajo y crea una nueva.",
+      "inviteHint": "Por seguridad, la URL de la invitación en texto plano solo se muestra una vez, al crearla. Para volver a compartirla, elimina la invitación abajo y añade una nueva.",
       "noPendingTitle": "No hay invitaciones pendientes.",
-      "noPendingDesc": "Haz clic en <bold>Invitar miembro</bold> arriba para generar un enlace para compartir.",
+      "noPendingDesc": "Haz clic en <bold>Añadir miembro</bold> arriba para generar un enlace para compartir.",
       "untitledInvite": "Invitación sin título",
       "created": "Creada el {date}",
       "expiresInDays": "expira en {days} {days, plural, =1 {día} other {días}}",
       "expiresInHours": "expira en {hours} {hours, plural, =1 {hora} other {horas}}",
       "expired": "expirada",
-      "revoke": "Revocar",
+      "revoke": "Eliminar",
       "revokedToast": "Invitación revocada",
       "loadFailed": "Error al cargar los miembros",
       "loadInvitationsFailed": "Error al cargar las invitaciones",
@@ -5731,7 +5731,8 @@
         },
         "noPassword": "Tu cuenta se creó con Google y aún no tiene contraseña. Establece una contraseña antes de desvincular Google o desactivar la verificación en dos pasos.",
         "setPassword": "Enviarme un enlace para establecer una contraseña",
-        "setPasswordSent": "Revisa tu bandeja de entrada: te enviamos un enlace para establecer tu contraseña."
+        "setPasswordSent": "Revisa tu bandeja de entrada: te enviamos un enlace para establecer tu contraseña.",
+        "passwordHint": "Pedimos tu contraseña para confirmar que eres tú."
       },
       "devices": {
         "title": "Dónde has iniciado sesión",
@@ -5787,7 +5788,7 @@
       "lastUsed": "último uso {date}",
       "neverUsed": "nunca usada",
       "expires": "expira {date}",
-      "revoke": "Revocar",
+      "revoke": "Eliminar",
       "revokeSuccess": "\"{name}\" revocada",
       "revokeFailed": "Error al revocar la clave",
       "loadFailed": "Error al cargar las claves de API",
@@ -6941,7 +6942,7 @@
         }
       },
       "title": "Privacidad y acceso",
-      "description": "Exporta tus datos, controla el acceso del soporte, sal o elimina un espacio de trabajo y elimina tu cuenta.",
+      "description": "Exporta tus datos, controla el acceso de soporte y elimina tu cuenta.",
       "stepUp": {
         "password": "Contraseña actual",
         "code": "Código del autenticador o de recuperación",

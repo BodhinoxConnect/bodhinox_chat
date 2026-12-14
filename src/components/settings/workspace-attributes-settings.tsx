@@ -13,7 +13,6 @@ import { Braces, Loader2, Lock, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -95,7 +94,14 @@ export function WorkspaceAttributesSettings() {
   return (
     <SettingsGroup title={<><Braces className="size-4 text-primary" />
           {t('title')}
-          {!allowed && <UpgradeBadge />}</>} footer={t('description', { example: '{{workspace.support_email}}' })}>
+          {!allowed && <UpgradeBadge />}</>}
+      action={allowed && !loading ? (
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>
+          <Plus className="size-4" aria-hidden />
+          {t('add')}
+        </Button>
+      ) : undefined}
+      footer={t('description', { example: '{{workspace.support_email}}' })}>
       {loading ? (
         <div className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')} aria-busy="true">
           <div className="h-5 w-2/3 animate-pulse rounded bg-muted" />
@@ -117,13 +123,6 @@ export function WorkspaceAttributesSettings() {
             </Button>
           </li>
         ))}</ul>
-      )}
-      {allowed && !loading && (
-        <GroupedListRow
-          leading={<Plus className="size-4 text-primary" aria-hidden />}
-          title={<span className="text-primary">{t('add')}</span>}
-          onClick={() => setAdding(true)}
-        />
       )}
       <Sheet open={adding} onOpenChange={setAdding}>
         <SheetContent size="sm" className="w-full gap-4 overflow-y-auto p-4">

@@ -18,7 +18,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
@@ -176,7 +175,13 @@ export function TagManager() {
 
   return (
     <SettingsGroup title={<><TagIcon className="size-4 text-primary" />
-          {t('tagsTitle')}</>} footer={t('tagsDesc')}>
+          {t('tagsTitle')}</>} footer={t('tagsDesc')}
+      action={loading ? undefined : (
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>
+          <Plus className="size-4" aria-hidden />
+          {t('addTag')}
+        </Button>
+      )}>
       {loading ? (
         <SettingsBlock><PageLoading rows={4} /></SettingsBlock>
       ) : (
@@ -240,11 +245,6 @@ export function TagManager() {
             )}
 
           </SettingsBlock>
-          <GroupedListRow
-            leading={<Plus className="size-4 text-primary" aria-hidden />}
-            title={<span className="text-primary">{t('addTag')}</span>}
-            onClick={() => setAdding(true)}
-          />
         </>
       )}
       <datalist id="tag-categories">

@@ -5135,7 +5135,7 @@
     "members": {
       "title": "팀원",
       "description": "이 계정에 접근 권한이 있는 사람들입니다. 역할에 따라 각 팀원이 할 수 있는 작업이 결정됩니다.",
-      "inviteMember": "멤버 초대",
+      "inviteMember": "멤버 추가",
       "online": "온라인",
       "away": "자리비움",
       "offline": "오프라인",
@@ -5147,15 +5147,15 @@
       "removedToast": "{name}을(를) 제거했습니다",
       "updatedToast": "{name}을(를) {role}(으)로 변경했습니다",
       "pendingInvitations": "대기 중인 초대",
-      "inviteHint": "보안을 위해 초대 URL 원문은 생성 시 한 번만 표시됩니다 — 다시 공유하려면 아래에서 초대를 취소하고 새로 만드세요.",
+      "inviteHint": "보안을 위해 초대 URL 원문은 생성 시 한 번만 표시됩니다 — 다시 공유하려면 아래에서 초대를 삭제하고 새로 추가하세요.",
       "noPendingTitle": "대기 중인 초대가 없습니다.",
-      "noPendingDesc": "위의 <bold>멤버 초대</bold>를 클릭해 공유 가능한 링크를 생성하세요.",
+      "noPendingDesc": "위의 <bold>멤버 추가</bold>를 클릭해 공유 가능한 링크를 생성하세요.",
       "untitledInvite": "제목 없는 초대",
       "created": "{date} 생성",
       "expiresInDays": "{days}일 후 만료",
       "expiresInHours": "{hours}시간 후 만료",
       "expired": "만료됨",
-      "revoke": "취소",
+      "revoke": "삭제",
       "revokedToast": "초대가 취소되었습니다",
       "loadFailed": "팀원을 불러오지 못했습니다",
       "loadInvitationsFailed": "초대를 불러오지 못했습니다",
@@ -5731,7 +5731,8 @@
         },
         "noPassword": "이 계정은 Google로 만들어져 아직 비밀번호가 없습니다. Google 연결을 해제하거나 2단계 인증을 끄려면 먼저 비밀번호를 설정하세요.",
         "setPassword": "비밀번호 설정 링크를 이메일로 받기",
-        "setPasswordSent": "받은편지함에서 비밀번호 설정 링크를 확인하세요."
+        "setPasswordSent": "받은편지함에서 비밀번호 설정 링크를 확인하세요.",
+        "passwordHint": "본인 확인을 위해 비밀번호를 요청합니다."
       },
       "devices": {
         "title": "로그인된 기기",
@@ -5787,7 +5788,7 @@
       "lastUsed": "마지막 사용 {date}",
       "neverUsed": "사용한 적 없음",
       "expires": "{date} 만료",
-      "revoke": "취소",
+      "revoke": "삭제",
       "revokeSuccess": "\"{name}\"을(를) 취소했습니다",
       "revokeFailed": "키를 취소하지 못했습니다",
       "loadFailed": "API 키를 불러오지 못했습니다",
@@ -6941,7 +6942,7 @@
         }
       },
       "title": "개인정보 및 접근",
-      "description": "데이터를 내보내고, 지원팀 접근을 관리하고, 워크스페이스에서 나가거나 삭제하고, 계정을 삭제합니다.",
+      "description": "데이터를 내보내고, 지원팀 접근을 관리하고, 계정을 삭제하세요.",
       "stepUp": {
         "password": "현재 비밀번호",
         "code": "인증 앱 코드 또는 복구 코드",

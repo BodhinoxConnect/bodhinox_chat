@@ -106,7 +106,7 @@ export function SupportAccess(): React.ReactElement | null {
       title={t('title')}
       footer={t('description')}
       action={
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setSheetOpen(true)}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setSheetOpen(true)}>
           {t('grant.submit')}
         </Button>
       }

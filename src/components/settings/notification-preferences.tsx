@@ -242,7 +242,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
                         onCheckedChange={(value) => toggle(pref.event, 'email', value)} />
                     </div>
                     <div role="cell" className="flex w-12 shrink-0 justify-center sm:w-16">
-                      <Switch checked={pref.push} disabled={saving || (!loaded.push_available && !pref.push)} aria-label={tr('pushFor', { event: label })}
+                      <Switch checked={loaded.push_available && pref.push} disabled={saving || !loaded.push_available} aria-label={tr('pushFor', { event: label })}
                         onCheckedChange={(value) => toggle(pref.event, 'push', value)} />
                     </div>
                   </div>

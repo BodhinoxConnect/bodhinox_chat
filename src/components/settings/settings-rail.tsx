@@ -40,7 +40,7 @@ const linkClass = (isActive: boolean) =>
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
-      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary lg:bg-transparent'
+      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
   );
 

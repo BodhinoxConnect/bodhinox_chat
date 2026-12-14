@@ -1,6 +1,6 @@
 'use client';
 
-import { isValidElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, type ReactNode } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -172,6 +172,12 @@ export function SettingsRow({
   const Label = htmlFor ? 'label' : 'span';
   const hintText = textOf(hint);
   const folded = fold && hintText.length > 48 ? hintText : null;
+  const hintId = useId();
+  // A screen reader reads the hint with the control (WCAG 1.3.1, 3.3.2): a lone control element gets aria-describedby.
+  const control =
+    hint && isValidElement<{ 'aria-describedby'?: string }>(children) && !children.props['aria-describedby']
+      ? cloneElement(children, { 'aria-describedby': hintId })
+      : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
       <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
@@ -183,12 +189,12 @@ export function SettingsRow({
         </div>
         {/* The hint is rendered once (so an id inside it stays unique) and moves: under the title, or the third column. */}
         {hint ? (
-          <span className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
+          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
             {hint}
           </span>
         ) : null}
         <div className={cn('flex min-w-0 flex-col [&>*]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
-          {children}
+          {control}
           {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-right @2xl:text-left')}>{error}</p> : null}
         </div>
       </div>

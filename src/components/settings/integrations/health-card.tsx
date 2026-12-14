@@ -46,7 +46,7 @@ export function IntegrationHealthCard(): React.ReactElement {
     void load();
   }, [load]);
 
-  const when = (value: string | null) => (value ? format.relativeTime(new Date(value)) : t('never'));
+  const when = (value: string | null) => (value ? format.relativeTime(new Date(value), new Date()) : t('never'));
   return (
     <SettingsGroup
       title={t('title')}

@@ -5135,7 +5135,7 @@
     "members": {
       "title": "Membros da equipe",
       "description": "Pessoas com acesso a esta conta. As funções controlam o que cada colega pode fazer.",
-      "inviteMember": "Convidar membro",
+      "inviteMember": "Adicionar membro",
       "online": "online",
       "away": "ausente",
       "offline": "offline",
@@ -5147,15 +5147,15 @@
       "removedToast": "{name} removido",
       "updatedToast": "{name} atualizado para {role}",
       "pendingInvitations": "Convites pendentes",
-      "inviteHint": "Por segurança, a URL do convite em texto puro só é exibida uma vez, na criação — para compartilhar de novo, revogue o convite abaixo e crie outro.",
+      "inviteHint": "Por segurança, a URL do convite em texto puro só é exibida uma vez, na criação — para compartilhar de novo, exclua o convite abaixo e adicione outro.",
       "noPendingTitle": "Nenhum convite pendente.",
-      "noPendingDesc": "Clique em <bold>Convidar membro</bold> acima para gerar um link compartilhável.",
+      "noPendingDesc": "Clique em <bold>Adicionar membro</bold> acima para gerar um link compartilhável.",
       "untitledInvite": "Convite sem título",
       "created": "Criado em {date}",
       "expiresInDays": "expira em {days} {days, plural, =1 {dia} other {dias}}",
       "expiresInHours": "expira em {hours} {hours, plural, =1 {hora} other {horas}}",
       "expired": "expirado",
-      "revoke": "Revogar",
+      "revoke": "Excluir",
       "revokedToast": "Convite revogado",
       "loadFailed": "Falha ao carregar os membros",
       "loadInvitationsFailed": "Falha ao carregar os convites",
@@ -5731,7 +5731,8 @@
         },
         "noPassword": "Sua conta foi criada com o Google e ainda não tem senha. Defina uma senha antes de desvincular o Google ou desativar a verificação em duas etapas.",
         "setPassword": "Enviar um link para definir uma senha",
-        "setPasswordSent": "Confira sua caixa de entrada: enviamos um link para definir sua senha."
+        "setPasswordSent": "Confira sua caixa de entrada: enviamos um link para definir sua senha.",
+        "passwordHint": "Pedimos sua senha para confirmar que é você."
       },
       "devices": {
         "title": "Onde você está conectado",
@@ -5787,7 +5788,7 @@
       "lastUsed": "último uso em {date}",
       "neverUsed": "nunca usada",
       "expires": "expira em {date}",
-      "revoke": "Revogar",
+      "revoke": "Excluir",
       "revokeSuccess": "\"{name}\" revogada",
       "revokeFailed": "Falha ao revogar a chave",
       "loadFailed": "Falha ao carregar as chaves de API",
@@ -6941,7 +6942,7 @@
         }
       },
       "title": "Privacidade e acesso",
-      "description": "Exporte seus dados, controle o acesso do suporte, saia ou exclua um espaço de trabalho e exclua sua conta.",
+      "description": "Exporte seus dados, controle o acesso do suporte e exclua sua conta.",
       "stepUp": {
         "password": "Senha atual",
         "code": "Código do autenticador ou de recuperação",

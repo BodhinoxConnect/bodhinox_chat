@@ -140,7 +140,7 @@ export function GoogleLinkCard() {
           </Button>
         }
       >
-        <SettingsRow label={t('passwordLabel')} htmlFor="google-link-password" hint={status.linked ? t('unlinkHint') : undefined}>
+        <SettingsRow label={t('passwordLabel')} htmlFor="google-link-password" hint={status.linked ? `${t('passwordHint')} ${t('unlinkHint')}` : t('passwordHint')}>
           <PasswordInput
             id="google-link-password"
             autoComplete="current-password"
