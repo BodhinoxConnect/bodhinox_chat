@@ -6,7 +6,8 @@
 // the monthly token budget card (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
-// The Instagram goals editor stays below when the workspace uses Instagram.
+// The holding message editor follows; the Instagram goals editor stays below
+// when the workspace uses Instagram.
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -26,6 +27,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { InstagramGoalsEditor } from '@/components/settings/ai-assistant-settings';
+import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
 import type { AiGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
 import { FEATURES, LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, type FeatureKey, type SettingKey } from './features-view';
@@ -33,9 +35,12 @@ import { FEATURES, LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, type Feat
 interface SettingsView {
   settings: Record<SettingKey, boolean> & {
     monthly_token_cap: number | null; pause_at_cap: boolean; translation_language: string; instagram_goals?: AiGoal[];
+    holding_message?: string | null;
   };
   deployment_enabled: boolean;
   configured: boolean;
+  /** The standard holding message in the workspace language. */
+  holding_message_default: string;
 }
 
 interface BudgetView {
@@ -266,6 +271,9 @@ export function FeaturesPanel() {
           </section>
         </div>
       </div>
+
+      <HoldingMessageEditor value={s.holding_message ?? null} defaultText={view.holding_message_default} busy={busy}
+        onSave={(v) => save({ holding_message: v }, t('holding.saved'))} />
 
       {instagram && (
         <section className="rounded-xl border border-border bg-card p-4">

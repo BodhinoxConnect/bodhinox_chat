@@ -16,6 +16,9 @@ vi.mock("@/lib/webhooks/ssrf", async (original) => ({
 }));
 const notice = vi.hoisted(() => ({ notify: vi.fn(async () => ["u1"]) }));
 vi.mock("@/lib/notifications/emit", () => ({ notifyAutomationNotice: notice.notify }));
+// V1 batch A: a failed rule alerts owners and admins (deduplicated per hour inside failure-alerts).
+const failureAlert = vi.hoisted(() => ({ notify: vi.fn(async () => {}) }));
+vi.mock("@/lib/notifications/failure-alerts", () => ({ notifyAutomationFailed: failureAlert.notify }));
 
 // Workspace attributes come from the database; record each lookup instead.
 const ws = vi.hoisted(() => ({ calls: [] as { text: string; secrets: boolean }[] }));
@@ -744,6 +747,19 @@ describe("tag_added — conversation policy", () => {
       status: "failed",
       error_message: "tag_added automation cannot send: contact has no existing conversation",
     }));
+    // Admins are alerted once, by id and name only (never the step's error text).
+    expect(failureAlert.notify).toHaveBeenCalledOnce();
+    expect(failureAlert.notify).toHaveBeenCalledWith({ accountId: ACCOUNT, automationId: "a1", name: "tag outreach" });
+  });
+
+  it("a failure alert that throws does not break the run", async () => {
+    failureAlert.notify.mockRejectedValueOnce(new Error("db down"));
+    h.state.owned = { id: "c1" };
+    h.state.automations = [{ id: "a1", account_id: ACCOUNT, user_id: "u1", name: "tag outreach", trigger_type: "tag_added",
+      trigger_config: { tag_id: "tag-a" }, is_active: true }];
+    h.state.steps = [{ id: "s1", automation_id: "a1", step_type: "send_message", position: 0, parent_step_id: null, step_config: { text: "Hello" } }];
+    await expect(runAutomationsForTrigger({ channel: "whatsapp", accountId: ACCOUNT, triggerType: "tag_added", contactId: "c1",
+      context: { tag_id: "tag-a" } })).resolves.not.toThrow();
   });
 });
 
@@ -1094,6 +1110,19 @@ describe("wait_for_reply", () => {
 
     expect(sentTexts()).toEqual(["in branch", "at root"]);
     expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "success" });
+    // A run that completes never alerts.
+    expect(failureAlert.notify).not.toHaveBeenCalled();
+  });
+
+  it("alerts once when a step fails after a resumed wait", async () => {
+    h.state.steps = userMenu();
+    await trigger("hello");
+    expect(failureAlert.notify).not.toHaveBeenCalled();
+    vi.mocked(engineSendText).mockRejectedValueOnce(new Error("Provider rejected the request"));
+    await reply("Website", "web");
+    expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "failed" });
+    expect(failureAlert.notify).toHaveBeenCalledOnce();
+    expect(failureAlert.notify).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, automationId: "a1" }));
   });
 
   it("does not resume a run whose 24h deadline has passed", async () => {

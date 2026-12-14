@@ -12,6 +12,7 @@ import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './co
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
+import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
 import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from './assist/guards'
 import { promptCharsOf, usageLog } from './usage'
@@ -84,8 +85,6 @@ interface DispatchArgs {
 export const AI_AUTO_REPLY_BURST_JOB = 'ai.auto_reply_burst'
 /** How long the agent waits for more messages before it answers. */
 export const AI_BURST_WAIT_MS = 7_000
-/** Sent once when the AI fails to answer, before the chat goes to a person. */
-export const AI_HOLDING_MESSAGE = "Sorry, I couldn't answer that just now. I've passed your message to our team and they'll reply here shortly."
 /** What dispatchInboundToAiReply returns when it queued the burst wait instead of answering. */
 export const AI_REPLY_DEFERRED = 'deferred'
 
@@ -193,6 +192,9 @@ export async function dispatchInboundToAiReply(
   let handoffAgentId: string | null | undefined
   const sendHoldingMessage = async () => {
     try {
+      // Sent once when the AI fails to answer, before the chat goes to a person: the workspace's own
+      // holding message, or the standard one in the workspace language (never throws).
+      const text = await resolveHoldingMessage(accountId)
       const stillOwned = async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') }
       await stillOwned()
       if (instagramSend) {
@@ -200,7 +202,7 @@ export async function dispatchInboundToAiReply(
         // (window closed, account gone) is a skip with its reason code.
         let prepared: PreparedInstagramAiReply
         try {
-          prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, AI_HOLDING_MESSAGE)
+          prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text)
         } catch (error) {
           const code = instagramSend.instagramRefusalCode(error)
           if (!code) throw error
@@ -212,7 +214,7 @@ export async function dispatchInboundToAiReply(
       }
       await engineSendText({
         accountId, userId: configOwnerUserId, conversationId, contactId,
-        text: AI_HOLDING_MESSAGE, aiGenerated: true, beforeSend: stillOwned,
+        text, aiGenerated: true, beforeSend: stillOwned,
       })
     } catch (holdError) {
       console.error('[ai auto-reply] holding message failed', { error: holdError instanceof Error ? holdError.name : 'unknown' })

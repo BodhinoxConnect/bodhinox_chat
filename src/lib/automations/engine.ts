@@ -630,6 +630,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     logId: log.id,
     triggerEvent: input.triggerType,
   })
+  if (outcome === 'failed') await alertFailed(automation)
 
   // Atomic counter update via the SQL function from migration 007.
   // Doing this with a client-side read-modify-write raced when the
@@ -916,6 +917,21 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
   }
   if (outcome === 'dropped' && owner !== null) {
     await setLogStatus(args.logId, 'partial')
+  }
+  if (outcome === 'failed') await alertFailed(args.automation)
+}
+
+/**
+ * Tell owners and admins a rule failed (at most once per automation per hour; the count goes in the
+ * alert). Best-effort and never throws; loaded on demand so the engine's module graph is unchanged.
+ * A window_closed ('dropped') run is not a failure and never alerts. No handoff or customer message.
+ */
+async function alertFailed(automation: Automation): Promise<void> {
+  try {
+    const { notifyAutomationFailed } = await import('@/lib/notifications/failure-alerts')
+    await notifyAutomationFailed({ accountId: automation.account_id, automationId: automation.id, name: automation.name })
+  } catch {
+    console.error('[automations] failure alert failed', { automationId: automation.id })
   }
 }
 

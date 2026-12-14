@@ -7508,7 +7508,8 @@
       "automation_notice": "Aviso de automação",
       "webhook_disabled": "Webhook desativado",
       "appointment_no_show": "No-show",
-      "support_update": "Suporte Khaga"
+      "support_update": "Suporte Khaga",
+      "flow_failed": "Falha na automação"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -14221,6 +14222,10 @@
     "support_update": {
       "label": "Khaga Support",
       "description": "A equipe de suporte da Bodhinox atualiza ou responde um dos seus tickets de suporte."
+    },
+    "flow_failed": {
+      "label": "Falhas de automação",
+      "description": "Um fluxo ou uma automação falha. O chat passa para a sua equipe."
     }
   },
   "TimeZonePicker": {
@@ -21729,7 +21734,21 @@
       "toastOff": "A IA está pausada.",
       "failed": "Não foi possível mudar a chave da IA. Tente novamente."
     },
-    "setupHelpers": "Ajudantes"
+    "setupHelpers": "Ajudantes",
+    "holding": {
+      "title": "Mensagem de espera",
+      "hint": "Enviada uma vez quando a IA ou uma automação não consegue continuar e o chat passa para a sua equipe.",
+      "label": "Mensagem",
+      "emptyHint": "Deixe em branco para usar a mensagem padrão.",
+      "counter": "{count}/{max}",
+      "save": "Salvar",
+      "reset": "Usar a mensagem padrão",
+      "saved": "Mensagem de espera salva",
+      "errors": {
+        "too_long": "Use até {max} caracteres.",
+        "content": "Remova marcadores como '{{'name'}}' e caracteres incomuns."
+      }
+    }
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -22855,5 +22874,8 @@
       "pending": "{key} precisa da sua resposta",
       "resolved": "{key} resolvido"
     }
+  },
+  "AiHolding": {
+    "default": "Desculpe, não consegui responder a isso agora. Passei sua mensagem para a nossa equipe, que responderá aqui em breve."
   }
 }

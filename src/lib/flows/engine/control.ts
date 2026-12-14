@@ -27,6 +27,7 @@ import { type AdminClient, loadFlow, loadRunGraph, logEvent, storedInstagramUser
 import { errorDetail, withoutAppointmentState } from "./commerce";
 import { advanceFromNodeKey, claimReplyTransition, closeActiveRun, lostReplyRace, mergeWaitingRunVars } from "../engine";
 import { startFlowById } from "./start";
+import { handleFailedRun } from "./failure";
 
 /**
  * Tiny `{{vars.foo}}` (and `{{workspace.key}}`) interpolation. Used by send_message + collect_input
@@ -196,7 +197,9 @@ export async function continueAiReplyNode(
 /**
  * Ends a run that is still active. A run an agent paused or the sweep timed
  * out meanwhile keeps that ending (and emits no flow.completed). Returns
- * whether this call ended the run.
+ * whether this call ended the run. A run this call ends 'failed' is handed to
+ * the team with one holding message and alerts admins (handleFailedRun, once
+ * per run: only the caller that moved it off 'active' gets here; never throws).
  */
 export async function endRun(
   db: AdminClient,
@@ -214,7 +217,7 @@ export async function endRun(
     })
     .eq("id", runId)
     .eq("status", "active")
-    .select("id,account_id,flow_id,contact_id,conversation_id,vars,user_id");
+    .select("id,account_id,flow_id,contact_id,conversation_id,vars,user_id,run_kind");
   if (error) throw new Error("Flow run end failed");
   const row = (data as Record<string, unknown>[] | null)?.[0];
   if (!row) return false;
@@ -222,6 +225,7 @@ export async function endRun(
   // cancelled (opted out, window closed, stopped), failed, handed off, timed out
   // or ended because its own Actions step paused automations.
   if (status === "completed" && reason !== "automations_paused") await startQueuedFlows(row);
+  if (status === "failed") await handleFailedRun(db, row, reason);
   if (status !== "completed") return true;
   // Best-effort: the run already ended and its messages went out, so a
   // failed enqueue must not mark the inbound stage uncertain.
