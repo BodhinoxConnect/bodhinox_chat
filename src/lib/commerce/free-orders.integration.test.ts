@@ -214,6 +214,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('V1 batch B free orders on P
     expect(await orderCount(racer)).toBe(FREE_ORDER_LIMIT.perContactPerDay);
   });
 
+  it('(d2) a zero-total order staff made by hand does not use up the free-order allowance', async () => {
+    const gifted = contacts[9];
+    for (let i = 0; i <= FREE_ORDER_LIMIT.perContactPerDay; i += 1)
+      await db.query(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,total_minor,tax_inclusive,status,priced_at,payment_method)
+        VALUES($1,$2,'manual',$3,'INR',0,0,true,'confirmed',now(),'online')`, [randomUUID(), accountA, gifted]);
+    await expect(place(await readySession(gifted))).resolves.toMatchObject({ created: true });
+  });
+
   it('(e) a zero-total cash-on-delivery order is paid with no COD confirmation', async () => {
     await db.query('UPDATE commerce_settings SET cod_enabled=true, cod_fee_minor=0, cod_confirm_enabled=true WHERE account_id=$1', [accountA]);
     try {

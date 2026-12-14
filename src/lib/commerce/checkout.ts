@@ -145,11 +145,11 @@ async function lockContactHoldsTx(tx: TenantTransaction, accountId: string, cont
  */
 export const FREE_ORDER_LIMIT = { perContactPerDay: 3 } as const;
 
-/** Refuse when the contact already placed the day's cap of free orders. Call under lockContactHoldsTx. */
+/** Refuse when the contact already placed the day's cap of free orders (staff-made manual orders do not count). Call under lockContactHoldsTx. */
 async function assertFreeOrderLimitTx(tx: TenantTransaction, accountId: string, contactId: string, now: Date): Promise<void> {
   const since = new Date(now.getTime() - 24 * 60 * 60_000);
   const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM orders
-    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND total_minor=0
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND total_minor=0 AND source <> 'manual'
       AND priced_at > ${since} AND status NOT IN ('cancelled','expired')`;
   if ((row?.n ?? 0) >= FREE_ORDER_LIMIT.perContactPerDay) throw new StoreError('free_order_limit');
 }
