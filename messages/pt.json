@@ -5609,7 +5609,7 @@
       "emailChangeFailed": "Falha ao alterar o e-mail: {message}",
       "profileSavedEmailCheck": "Perfil salvo — verifique seu e-mail para confirmar a alteração do endereço",
       "passwordTitle": "Senha",
-      "passwordDesc": "Use pelo menos {min} caracteres. Você continuará conectado neste dispositivo após alterá-la.",
+      "passwordDesc": "Você continuará conectado neste dispositivo após alterá-la.",
       "currentPassword": "Senha atual",
       "newPassword": "Nova senha",
       "confirmPassword": "Confirmar nova senha",

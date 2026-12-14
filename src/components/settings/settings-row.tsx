@@ -100,7 +100,7 @@ export function SettingsGroup({
   const note = title && isLongText(footer, 60) ? footer : null;
   const header = title || action || hasMore ? (
     <div className="flex min-h-9 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-footnote font-semibold tracking-wide text-muted-foreground uppercase [&_svg]:size-3.5">{title}{note ? <InfoHint text={note} className="-my-1.5" /> : null}</span>
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-base font-semibold text-foreground [&_svg]:size-4">{title}{note ? <InfoHint text={note} className="-my-1.5" /> : null}</span>
       {action || hasMore ? (
         <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
@@ -180,10 +180,10 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
         <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1')}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
-            <span className="block text-sm font-medium text-foreground">{label}</span>
+            <span className="block text-sm font-medium text-foreground @2xl:text-base">{label}</span>
           </Label>
           {folded && !stacked ? <InfoHint text={folded} className="-my-1.5 @2xl:hidden" /> : null}
         </div>

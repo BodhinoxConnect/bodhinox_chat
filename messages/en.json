@@ -5609,7 +5609,7 @@
       "emailChangeFailed": "Email change failed: {message}",
       "profileSavedEmailCheck": "Profile saved — check your email to confirm the address change",
       "passwordTitle": "Password",
-      "passwordDesc": "Use at least {min} characters. You will stay signed in on this device after changing it.",
+      "passwordDesc": "You will stay signed in on this device after changing it.",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",

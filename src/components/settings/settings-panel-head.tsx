@@ -10,11 +10,14 @@ import { InfoHint, isLongText } from '@/components/ui/info-hint';
  */
 export function SettingsPanelHead({
   title,
+  icon,
   description,
   action,
   className,
 }: {
   title: string;
+  /** A logo before the title (a channel page shows its channel's mark, ManyChat's way). */
+  icon?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   className?: string;
@@ -29,7 +32,8 @@ export function SettingsPanelHead({
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          <h2 className="text-[19px] font-bold tracking-tight text-foreground">
+          {icon ? <span className="mr-1.5 flex size-8 shrink-0 items-center justify-center">{icon}</span> : null}
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
             {title}
           </h2>
           {folded ? <InfoHint text={folded} /> : null}

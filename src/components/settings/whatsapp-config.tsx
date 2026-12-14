@@ -26,6 +26,7 @@ import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { NumbersList } from './numbers/numbers-list';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
@@ -342,7 +343,7 @@ export function WhatsAppConfig() {
   if (loading) {
     return (
       <section className="animate-in fade-in-50 duration-200">
-        <SettingsPanelHead title={t('title')} description={t('description')} />
+        <SettingsPanelHead title={t('title')} icon={<ChannelGlyph channel="whatsapp" className="size-8" />} description={t('description')} />
         <PageLoading rows={4} />
       </section>
     );
@@ -391,6 +392,7 @@ export function WhatsAppConfig() {
     <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
         title={t('title')}
+        icon={<ChannelGlyph channel="whatsapp" className="size-8" />}
         description={t('description')}
         action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} /> : undefined}
       />

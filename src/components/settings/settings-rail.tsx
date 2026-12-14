@@ -40,7 +40,7 @@ const linkClass = (isActive: boolean) =>
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
-      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] dark:text-primary'
+      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] lg:bg-transparent lg:hover:bg-muted/60 dark:text-primary'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
   );
 
@@ -74,20 +74,11 @@ export function SettingsRail({
   const fadeRef = useEdgeFade<HTMLElement>();
   const headingId = useId();
 
-  // Keep the active entry in view: a chip in the strip on a phone, a row of the column on desktop
-  // (the column is taller than a laptop screen and scrolls on its own, so scroll only that).
+  // Keep the active chip in view in the phone strip. On desktop the column scrolls with the page
+  // (ManyChat's way: one scrollbar, no inner one), so there is nothing to scroll.
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.matchMedia(`(min-width: ${RAIL_DESKTOP_MIN_PX}px)`).matches) {
-      const row = activeRef.current;
-      const nav = row?.closest('nav');
-      if (!row || !nav) return;
-      const r = row.getBoundingClientRect();
-      const n = nav.getBoundingClientRect();
-      if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + 8;
-      else if (r.top < n.top) nav.scrollTop -= n.top - r.top + 8;
-      return;
-    }
+    if (window.matchMedia(`(min-width: ${RAIL_DESKTOP_MIN_PX}px)`).matches) return;
     activeRef.current?.scrollIntoView({
       inline: 'center',
       block: 'nearest',
@@ -100,9 +91,9 @@ export function SettingsRail({
       ref={fadeRef}
       aria-label={t('sectionsNav')}
       className={cn(
-        'edge-fade-x flex gap-1 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:[scrollbar-width:thin]',
+        'edge-fade-x flex gap-1 overflow-x-auto pb-3 max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden',
         'border-b border-border',
-        'lg:max-h-[calc(100dvh-8rem)] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:pb-4',
+        'lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-4',
       )}
     >
       {RAIL_GROUPS.map(({ group, sections }) => {
@@ -118,7 +109,7 @@ export function SettingsRail({
             aria-labelledby={`${headingId}-${group}`}
             className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5 lg:not-first:mt-5"
           >
-            <div id={`${headingId}-${group}`} className="hidden px-2.5 pb-1 text-sm font-semibold text-foreground lg:block">{t(`groups.${group}`)}</div>
+            <div id={`${headingId}-${group}`} className="hidden px-2.5 pb-1 text-base font-medium text-foreground lg:block">{t(`groups.${group}`)}</div>
             {items.map((s) => {
               const isActive = s === activeEntry;
               const isUnsaved = unsaved?.has(s) ?? false;

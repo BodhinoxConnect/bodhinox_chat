@@ -75,7 +75,7 @@ export function PasswordForm() {
     <form onSubmit={onSubmit}>
       <SettingsGroup
         title={<><KeyRound className="size-4 text-primary" />{t('passwordTitle')}</>}
-        footer={<><p>{t('passwordDesc', { min: MIN_PASSWORD })}</p><PasswordRequirements id="password-requirements" /></>}
+        footer={t('passwordDesc')}
         action={
           <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={saving || !current || !next || !confirm}>
             {saving ? (
@@ -102,7 +102,7 @@ export function PasswordForm() {
         <SettingsRow label="Authenticator or recovery code (if enabled)" htmlFor="password-mfa">
           <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
         </SettingsRow>
-        <SettingsRow label={t('newPassword')} htmlFor="new-password">
+        <SettingsRow label={t('newPassword')} htmlFor="new-password" hint={<PasswordRequirements id="password-requirements" />}>
           <PasswordInput
             id="new-password"
             aria-describedby="password-requirements"
