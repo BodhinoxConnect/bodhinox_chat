@@ -13,7 +13,7 @@ import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { OptionSelect } from "@/components/ui/option-select";
 import { usePublishedForms } from "@/components/flows/forms/use-pickers";
-import { EVENT_ORDER_SOURCES, EVENT_TRIGGER_FILTERS, EVENT_TRIGGER_VARS, isAppointmentTrigger } from "@/lib/events/trigger-filters";
+import { EVENT_TRIGGER_FILTERS, EVENT_TRIGGER_VARS, SELECTABLE_ORDER_SOURCES, dormantOrderSource, isAppointmentTrigger } from "@/lib/events/trigger-filters";
 import type { EventTriggerType } from "@/lib/events/types";
 
 type Config = Record<string, unknown>;
@@ -54,6 +54,7 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
     onChange(next);
   };
   const pipelineId = value("pipeline_id");
+  const dormant = dormantOrderSource(trigger, config);
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-[11px]">{t("help")}</p>
@@ -61,7 +62,16 @@ export function EventTriggerFilters({ trigger, config, onChange }: {
         <div>
           <label htmlFor="event-source" className={LABEL}>{t("source")}</label>
           <OptionSelect id="event-source" value={value("source")} onValueChange={(source) => set({ source })}
-            options={[{ value: "", label: t("anySource") }, ...EVENT_ORDER_SOURCES.map((source) => ({ value: source, label: t(`sources.${source}`) }))]} />
+            options={[
+              { value: "", label: t("anySource") },
+              ...SELECTABLE_ORDER_SOURCES.map((source) => ({ value: source, label: t(`sources.${source}`) })),
+              ...(dormant ? [{ value: dormant, label: t("sourceNeverFiresOption", { source: t(`sources.${dormant}`) }) }] : []),
+            ]} />
+          {dormant && (
+            <p role="status" className="mt-1 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300" data-testid="event-source-never-fires">
+              {t("sourceNeverFires", { source: t(`sources.${dormant}`) })}
+            </p>
+          )}
         </div>
       )}
       {fields.includes("form_id") && (

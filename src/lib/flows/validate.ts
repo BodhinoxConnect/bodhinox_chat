@@ -40,7 +40,7 @@ import { parseDateInput } from "./input-formats";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { isEventTriggerType } from "@/lib/events/types";
-import { eventFilterProblems } from "@/lib/events/trigger-filters";
+import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
 import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
@@ -643,6 +643,8 @@ function validateTrigger(
   } else if (isEventTriggerType(trigger_type)) {
     // Batch 5: the event feed's optional filters (src/lib/events/trigger-filters.ts).
     for (const field of eventFilterProblems(trigger_type, trigger_config)) at(`trigger_config.${field}`, "triggerEventFilterInvalid");
+    // A Shopify/WooCommerce source is valid but no order event carries it yet: warn, never block.
+    if (dormantOrderSource(trigger_type, trigger_config)) at("trigger_config.source", "triggerEventSourceNeverFires", "warning");
   } else if (trigger_type === "outside_hours") {
     if (trigger_config.frequency !== "every_time" && trigger_config.frequency !== "once_per_24h") at("trigger_config.frequency", "triggerBadFrequency");
   } else if (trigger_type === "ad_click") {

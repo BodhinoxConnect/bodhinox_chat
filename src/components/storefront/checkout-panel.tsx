@@ -201,8 +201,8 @@ export function CheckoutPanel({ session, variantInfo, beforeCart, emptyCart }: {
   // Store credit and loyalty points: switches only. The server decides how much each pays, from its own balances.
   const wallet = view.wallet;
   const chooseTender = (useStoreCredit: boolean, usePoints: boolean) => void run(() => shopApi.tender(token, view.version, useStoreCredit, usePoints));
-  // Credit and points cover the whole order: nothing is left to pay, so no payment method is needed.
-  const nothingToPay = !!quote && quote.payableMinor === 0 && quote.storeCreditMinor + quote.pointsValueMinor > 0;
+  // Nothing is left to pay (credit and points cover it, or the total is zero): no payment method is needed.
+  const nothingToPay = !!quote && quote.payableMinor === 0;
   const delivery = view.delivery;
   // 'ship' is always there; pickup and local delivery only when the store offers them. The server prices the choice.
   const chooseDelivery = (method: 'ship' | 'pickup' | 'local') => {
@@ -352,7 +352,8 @@ export function CheckoutPanel({ session, variantInfo, beforeCart, emptyCart }: {
                       ))}
                     </fieldset>
                   )}
-                  {(codOffered || cod || !onlineAvailable) && (
+                  {/* A free order needs no payment method; with COD picked it stays so the buyer can switch. */}
+                  {!(nothingToPay && !cod) && (codOffered || cod || !onlineAvailable) && (
                     <fieldset className="space-y-2" disabled={busy}>
                       <legend className="mb-1 text-sm font-medium">{t('paymentHeading')}</legend>
                       <label className="flex items-center gap-2 text-sm">
