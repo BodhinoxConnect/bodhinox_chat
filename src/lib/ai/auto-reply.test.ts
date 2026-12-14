@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
   conversationNumberDisconnected: vi.fn(),
+  conversationNumberOnPhoneApp: vi.fn(),
   sendTypingIndicator: vi.fn(),
   reserveAi: vi.fn(),
   settleAi: vi.fn(),
@@ -82,6 +83,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: h.loadAccountMetaCredentials,
   conversationNumberDisconnected: h.conversationNumberDisconnected,
+  conversationNumberOnPhoneApp: h.conversationNumberOnPhoneApp,
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTypingIndicator: h.sendTypingIndicator,
@@ -206,6 +208,7 @@ beforeEach(() => {
   h.generateReply.mockResolvedValue({ text: 'Hello!', handoff: false })
   h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'm1' })
   h.conversationNumberDisconnected.mockResolvedValue(false)
+  h.conversationNumberOnPhoneApp.mockReset().mockResolvedValue(false)
   h.loadAccountMetaCredentials.mockResolvedValue({
     phoneNumberId: 'pn-1',
     accessToken: 'tok',
@@ -386,6 +389,18 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     }
     await dispatchInboundToAiReply(ARGS)
     expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('stays quiet on a number also used in the WhatsApp Business phone app', async () => {
+    h.conversationNumberOnPhoneApp.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    // No model call, no reply, no typing sign: the owner may be answering from the phone.
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    expect(h.conversationNumberOnPhoneApp).toHaveBeenCalledWith(ARGS.accountId, ARGS.conversationId)
+    expect(h.recordDailySkip).toHaveBeenCalledWith(expect.objectContaining({ conversationId: ARGS.conversationId, reason: 'phone_app_number' }))
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
   })
 
   it("stands down quietly when the thread's number was disconnected", async () => {

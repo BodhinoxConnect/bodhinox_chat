@@ -23,6 +23,7 @@ import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './rep
 import { getSessionWindow } from '@/lib/inbox/session'
 import {
   conversationNumberDisconnected,
+  conversationNumberOnPhoneApp,
   engineSendText,
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
@@ -279,6 +280,13 @@ export async function dispatchInboundToAiReply(
     if (!instagram && await conversationNumberDisconnected(db, accountId, conversationId)) {
       console.info('[ai auto-reply] skipped', { reason: 'whatsapp_number_disconnected' })
       await record('skipped', 'number_disconnected')
+      return
+    }
+    // The number is also used in the WhatsApp Business phone app: the owner may answer
+    // from the phone, so the AI stays quiet (logged once a day per thread).
+    if (!instagram && await conversationNumberOnPhoneApp(accountId, conversationId)) {
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'phone_app_number' })
       return
     }
     // Instagram: the account, its token and permission, and the window, before any model call.

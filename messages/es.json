@@ -7599,7 +7599,8 @@
         "plan_feature": "El plan no incluye respuestas con IA",
         "ai_off": "La IA está desactivada",
         "channel_off": "Las respuestas con IA están desactivadas en este canal",
-        "not_configured": "La IA aún no está configurada (sin modelo ni clave)"
+        "not_configured": "La IA aún no está configurada (sin modelo ni clave)",
+        "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
