@@ -13,8 +13,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PreviewLanguageItems } from './preview-languages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { Badge } from '@/components/ui/badge';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -275,50 +275,53 @@ export function ProfileForm() {
     <section className="animate-in fade-in-50 max-w-2xl duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
-        {/* Photo: one action (change), removing it sits in the group's more menu. */}
-        <SettingsGroup>
-          <div className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-4 px-4 py-3`}>
-            <Avatar size="lg" className="size-14 shrink-0">
-              {currentAvatar ? (
-                <AvatarImage
-                  src={currentAvatar}
-                  alt={fullName || t('avatarAlt')}
-                />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-base">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">{fullName || profile?.email || '—'}</p>
-              <p className="text-muted-foreground text-xs">{t('photoHint')}</p>
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="hidden"
-              onChange={onPickFile}
-            />
-            <div className="flex shrink-0 items-center gap-1">
+        {/* Who you are: photo, name, email, role and join date in one header. One action (change photo);
+            removing it sits in the more menu. */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <Avatar size="lg" className="size-20 shrink-0 data-[size=lg]:size-20">
+            {currentAvatar ? (
+              <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
+            ) : null}
+            <AvatarFallback className="bg-primary/10 text-primary text-2xl">
+              {initial}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xl font-semibold text-foreground">{fullName || profile?.email || '—'}</p>
+            <p className="truncate text-sm text-muted-foreground">{profile?.email ?? ''}</p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <Badge variant="secondary" className="capitalize">{profile?.role ?? 'user'}</Badge>
+              <span>{t('joined')} {joined}</span>
+            </p>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={onPickFile}
+          />
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 variant="outline"
+                className="min-h-11 sm:min-h-9"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={saving}
               >
                 <Upload className="size-4" />
-                <span className="hidden sm:inline">{currentAvatar ? t('changePhoto') : t('uploadPhoto')}</span>
-                <span className="sr-only sm:hidden">{currentAvatar ? t('changePhoto') : t('uploadPhoto')}</span>
+                {currentAvatar ? t('changePhoto') : t('uploadPhoto')}
               </Button>
               <SettingsMoreMenu
                 actions={[{ label: t('remove'), icon: Trash2, destructive: true, disabled: saving, hidden: !currentAvatar, onSelect: onRemoveAvatar }]}
               />
             </div>
+            <p className="text-xs text-muted-foreground">{t('photoHint')}</p>
           </div>
-        </SettingsGroup>
+        </div>
 
-        <SettingsGroup>
+        <SettingsGroup footer={tProfile('languageHint')}>
           <SettingsRow label={t('displayName')} htmlFor="profile-full-name">
             <Input
               id="profile-full-name"
@@ -375,10 +378,6 @@ export function ProfileForm() {
               </SettingsRow>
             </>
           )}
-        </SettingsGroup>
-
-        {/* Interface language: the member's own, else the workspace default. */}
-        <SettingsGroup footer={tProfile('languageHint')}>
           <SettingsRow label={tProfile('language')} htmlFor="profile-language">
             <Select
               value={language ?? INHERIT}
@@ -400,8 +399,6 @@ export function ProfileForm() {
 
         {/* Read-only account details. */}
         <SettingsGroup title={t('accountDetails')}>
-          <GroupedListRow title={t('role')} trailing={<span className="font-mono">{profile?.role ?? 'user'}</span>} />
-          <GroupedListRow title={t('joined')} trailing={joined} />
           <SettingsSwitchRow title={t('userId')} description={<span className="font-mono break-all">{user?.id ?? '—'}</span>} control={null} />
         </SettingsGroup>
 

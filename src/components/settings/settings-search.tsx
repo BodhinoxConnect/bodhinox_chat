@@ -2,15 +2,13 @@
 
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
-  relatedSettings,
   searchSettings,
   type SettingsIndexEntry,
-  type SettingsIndexSection,
 } from '@/lib/settings/settings-index';
 
 /** The on-screen title of an index entry, in the interface language. */
@@ -110,33 +108,5 @@ export function SettingsSearch({ entries, onOpen }: {
         </div>
       )}
     </div>
-  );
-}
-
-/** The short "Related" row a settings section shows, linking to related sections and settings. */
-export function RelatedSettings({ section, canOpen, onOpen }: {
-  section: SettingsIndexSection;
-  canOpen: (entry: SettingsIndexEntry) => boolean;
-  onOpen: (entry: SettingsIndexEntry) => void;
-}) {
-  const t = useTranslations('SettingsSearch');
-  const label = useEntryLabel();
-  const related = relatedSettings(section, canOpen);
-  if (!related.length) return null;
-  return (
-    <nav aria-label={t('related')} className="mb-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
-      <span className="mr-1 text-muted-foreground">{t('related')}</span>
-      {related.map((entry) => (
-        <button
-          key={entry.id}
-          type="button"
-          onClick={() => onOpen(entry)}
-          className="inline-flex min-h-11 items-center gap-0.5 rounded-full px-2 text-primary hover:bg-muted sm:min-h-8"
-        >
-          {label(entry)}
-          <ChevronRight className="size-3.5" aria-hidden />
-        </button>
-      ))}
-    </nav>
   );
 }

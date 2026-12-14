@@ -50,7 +50,7 @@ import { PrivacySection } from '@/components/settings/privacy/privacy-section';
 import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
-import { RelatedSettings, SettingsSearch } from '@/components/settings/settings-search';
+import { SettingsSearch } from '@/components/settings/settings-search';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
@@ -155,7 +155,7 @@ function SettingsPageInner() {
   };
   const select = (next: SettingsSection | ExtraSection) => { void go(next); };
 
-  // Search results and "Related" links: a settings entry opens its section (and
+  // Search results: a settings entry opens its section (and
   // scrolls to its card); an AI page entry opens that page.
   const canOpen = (entry: SettingsIndexEntry) => {
     if (entry.requires === 'edit-settings' && !canEditSettings) return false;
@@ -283,7 +283,6 @@ function SettingsPageInner() {
             hidden={hidden} unsaved={unsaved} />
         </div>
         <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
-          <RelatedSettings section={extra ?? section} canOpen={canOpen} onOpen={openEntry} />
           {showAi ? (
             <div key={accountId} className="space-y-10">
               <AiAssistantSettings />
