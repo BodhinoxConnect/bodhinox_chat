@@ -13,6 +13,7 @@ import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferral
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
+import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
 
 export interface IngestInboundInput {
   accountId: string; userId: string; contactId: string; conversationId: string;
@@ -139,6 +140,8 @@ export async function ingestInboundMessage(input: IngestInboundInput): Promise<{
 export interface ProviderStatus {
   id: string; status: string; timestamp: string;
   errors?: Array<{ code: number; title: string; error_data?: { details?: string } }>;
+  /** Meta's pricing object (per-message pricing): `{ billable, pricing_model, type, category }`. */
+  pricing?: MetaStatusPricing;
 }
 
 /** A callback can beat the sender's local commit; the durable receipt must retry. */
@@ -184,6 +187,13 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         delivered_at=CASE WHEN ${event.status}='delivered' THEN COALESCE(delivered_at,${when}) ELSE delivered_at END,
         read_at=CASE WHEN ${event.status}='read' THEN COALESCE(read_at,${when}) ELSE read_at END
         WHERE account_id=${accountId}::uuid AND message_id=${event.id}`;
+    }
+    // Meta's pricing for the message, from the first status that shows it reached the customer
+    // (delivered, or read when that arrived first); a later status never overwrites it.
+    const pricing = event.status === "delivered" || event.status === "read" ? statusPricing(event.pricing) : null;
+    if (pricing) {
+      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}
+        WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND pricing_category IS NULL`;
     }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${event.status},
       error_code=CASE WHEN ${event.status}='failed' THEN ${failure?.code ?? null} ELSE error_code END,

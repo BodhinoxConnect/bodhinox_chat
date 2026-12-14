@@ -26,6 +26,7 @@ import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import { recordUnroutableWebhook, resolveWhatsAppAccount, resolveWabaAccount } from '@/lib/repositories/routing';
 import { createServerStorageFacade } from '@/lib/storage/server';
 import { applyProviderStatus, ingestInboundMessage, type ProviderStatus } from '@/lib/whatsapp/ingest';
+import { statusPricing } from '@/lib/whatsapp/status-pricing';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { inboundAddress, inboundLocation, type InboundStructuredPayload } from '@/lib/whatsapp/inbound-structured';
 import { parseFormReply, type FormAnswers } from '@/lib/whatsapp/forms/responses';
@@ -143,6 +144,8 @@ interface WhatsAppWebhookEntry {
          * explanation. See #535.
          */
         errors?: MetaStatusError[]
+        /** Meta's per-message pricing (category, billable, type); stored from the first delivered status. */
+        pricing?: ProviderStatus['pricing']
       }>
     }
     field: string
@@ -248,7 +251,7 @@ function coexistenceContactResolver(accountId: string): CoexistenceContactResolv
 }
 // recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
 // recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
-async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[] }) {
+async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing'] }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
@@ -275,10 +278,12 @@ function isAwaitingPersistence(error: unknown) {
 /** Only what applyProviderStatus reads; the recipient's phone number stays out of the job row. */
 function retryableStatus(status: ProviderStatus): ProviderStatus {
   const failure = status.errors?.[0];
+  const pricing = statusPricing(status.pricing);
   return {
     id: status.id, status: status.status, timestamp: status.timestamp,
     ...(failure ? { errors: [{ code: failure.code, title: failure.title,
       ...(failure.error_data?.details ? { error_data: { details: failure.error_data.details } } : {}) }] } : {}),
+    ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable } } : {}),
   };
 }
 

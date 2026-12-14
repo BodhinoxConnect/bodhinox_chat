@@ -1158,6 +1158,30 @@
         "default": null,
         "reference": null,
         "definition": "read_at TIMESTAMPTZ"
+      },
+      {
+        "name": "pricing_category",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "pricing_category text"
+      },
+      {
+        "name": "pricing_type",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "pricing_type text"
+      },
+      {
+        "name": "pricing_billable",
+        "type": "boolean",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "pricing_billable boolean"
       }
     ],
     "whatsapp_config": [
@@ -21162,6 +21186,92 @@
         "default": null,
         "reference": null,
         "definition": "next_at timestamptz NOT NULL"
+      }
+    ],
+    "whatsapp_message_costs": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "waba_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "waba_id text NOT NULL CHECK (waba_id ~ '^[0-9]{1,32}$')"
+      },
+      {
+        "name": "day",
+        "type": "date",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "day date NOT NULL"
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "category text NOT NULL CHECK (category ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "pricing_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "pricing_type text NOT NULL CHECK (pricing_type ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "country",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "country text NOT NULL CHECK (country ~ '^[A-Z]{2}$')"
+      },
+      {
+        "name": "volume",
+        "type": "bigint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "volume bigint NOT NULL CHECK (volume >= 0)"
+      },
+      {
+        "name": "cost",
+        "type": "numeric(18,6)",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cost numeric(18,6) CHECK (cost IS NULL OR cost >= 0)"
+      },
+      {
+        "name": "currency",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "currency text CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}$')"
+      },
+      {
+        "name": "synced_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "synced_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }
