@@ -1,10 +1,13 @@
 // Flow engine: what happens once a run has ended 'failed' (V1 batch A, nothing fails silently).
 //
 // Called from endRun only, by the one caller whose update moved the run off 'active', so it runs once per
-// run. For a chat run: one holding message to the customer (when the window is open and no earlier send
-// of this run has an unknown outcome), then the chat is handed to the team exactly like fallbackHandoff
-// (status 'pending', bot paused) and a 'handoff' run event is logged. The message goes first because the
-// WhatsApp sender refuses once the bot is paused. Every run (event runs too) alerts owners and admins
+// run. For a chat run: one holding message to the customer (when the window is open, no earlier send
+// of this run has an unknown outcome, the bot is not paused and the workspace may send), then the chat
+// is handed to the team exactly like fallbackHandoff (status 'pending', bot paused) and a 'handoff' run
+// event is logged. The message goes first because the WhatsApp sender refuses once the bot is paused.
+// No hand-off when the customer has not written inside the window (window_closed): nobody is waiting,
+// and a mass failure (a paused template sent to many contacts) must not flood Pending and switch the
+// bot off on every one of those chats. Every run (event runs too) alerts owners and admins
 // (failure-alerts.ts, at most once per flow per hour).
 //
 // Once only: the holding send's intent key is flow-failed:<runId> (a second attempt can never send
@@ -15,6 +18,8 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { resolveHoldingMessage } from '@/lib/ai/holding-message';
+import { isSuspended } from '@/lib/billing/suspension';
+import { pauseActive } from '@/lib/inbox/pause-state';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import type { Channel } from '@/lib/channels/capabilities';
@@ -22,12 +27,17 @@ import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
 import { type AdminClient, logEvent } from './run';
 
-export type HoldingOutcome = 'sent' | 'window_closed' | 'send_uncertain' | 'bot_paused' | 'no_conversation' | 'send_failed';
+export type HoldingOutcome =
+  'sent' | 'window_closed' | 'send_uncertain' | 'bot_paused' | 'workspace_suspended' | 'no_conversation' | 'send_failed';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Intent key prefixes of a run's customer sends (`<account>:<prefix>:<runId>:...`). */
-export const RUN_INTENT_PREFIXES = ['flow', 'flow-ai', 'flow-fallback', 'flow-date', 'flow-replay'] as const;
+/**
+ * Intent key prefixes of a run's customer sends (`<account>:<prefix>:<runId>:...`). flow-ai-goal is the
+ * goal-driven AI step (src/lib/ai/goals.ts). failure.test.ts scans the flow and AI sources so a new
+ * `flow-*:` key family cannot be added without deciding whether it belongs here.
+ */
+export const RUN_INTENT_PREFIXES = ['flow', 'flow-ai', 'flow-ai-goal', 'flow-fallback', 'flow-date', 'flow-replay'] as const;
 
 /** The holding message's intent key (dispatchOnce adds the account). */
 export const holdingIntentKey = (runId: string) => `flow-failed:${runId}`;
@@ -37,11 +47,11 @@ interface ChatRun { accountId: string; runId: string; userId: string; conversati
 /** Send the holding message at most once for this run; never throws. */
 export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   const { accountId, runId, conversationId } = run;
-  let state: { channel: Channel; last: Date | null; ad: Date | null; uncertain: boolean } | null;
+  let state: { channel: Channel; last: Date | null; ad: Date | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const [conversation] = await tx.$queryRaw<{ channel: string | null }[]>`
-        SELECT channel FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null }[]>`
+        SELECT channel, bot_paused, bot_paused_until FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       if (!conversation) return null;
       const [messages] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>`
         SELECT max(m.created_at) AS last_customer_at,
@@ -57,6 +67,10 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         last: messages?.last_customer_at ? new Date(messages.last_customer_at) : null,
         ad: messages?.ad_referral_at ? new Date(messages.ad_referral_at) : null,
         uncertain: uncertain.length > 0,
+        // Checked here, before any intent is claimed: the WhatsApp sender checks both inside dispatchOnce,
+        // where a refusal would leave a false 'unknown' intent for a message that was never sent.
+        paused: pauseActive(conversation),
+        suspended: await isSuspended(tx, accountId),
       };
     }, getWorkerPrisma());
   } catch {
@@ -67,6 +81,8 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   // WhatsApp's 24-hour window (the WhatsApp sender does not check it); Instagram's sender checks again.
   if (!windowOpenUntil(state.channel, state.last, state.ad, new Date())) return 'window_closed';
   if (state.uncertain) return 'send_uncertain';
+  if (state.suspended) return 'workspace_suspended';
+  if (state.paused) return 'bot_paused';
   try {
     const text = await resolveHoldingMessage(accountId);
     await flowSend({ account_id: accountId, conversation_id: conversationId }, holdingIntentKey(runId), {
@@ -75,8 +91,9 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
     });
     return 'sent';
   } catch (error) {
-    // Paused by a person (or a pause already owns the chat). Anything else (provider rejection, unknown
-    // outcome, channel refusal) is not retried: the intent stays as dispatchOnce left it.
+    // Paused by a person between the check and the send (Instagram refuses before its intent). Anything
+    // else (provider rejection, unknown outcome, channel refusal) is not retried: the intent stays as
+    // dispatchOnce left it.
     return error instanceof BotRepliesPausedError ? 'bot_paused' : 'send_failed';
   }
 }
@@ -94,15 +111,18 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
       const holding = await sendHoldingOnce({
         accountId, runId, conversationId, contactId, userId: typeof row.user_id === 'string' ? row.user_id : '',
       });
-      // Same hand-off as fallbackHandoff (after the message: the sender refuses once the bot is paused).
-      const { data, error } = await db
-        .from('conversations')
-        .update({ status: 'pending', bot_paused: true, updated_at: new Date().toISOString() })
-        .eq('account_id', accountId)
-        .eq('id', conversationId)
-        .select('id');
-      handedOff = !error && Array.isArray(data) && data.length > 0;
-      await logEvent(db, runId, 'handoff', null, { reason: 'run_failed', holding_message: holding });
+      // Nobody is waiting when the customer has not written inside the window: alert only.
+      if (holding !== 'window_closed') {
+        // Same hand-off as fallbackHandoff (after the message: the sender refuses once the bot is paused).
+        const { data, error } = await db
+          .from('conversations')
+          .update({ status: 'pending', bot_paused: true, updated_at: new Date().toISOString() })
+          .eq('account_id', accountId)
+          .eq('id', conversationId)
+          .select('id');
+        handedOff = !error && Array.isArray(data) && data.length > 0;
+        await logEvent(db, runId, 'handoff', null, { reason: 'run_failed', holding_message: holding });
+      }
     }
     if (typeof row.flow_id === 'string') await notifyFlowFailed({ accountId, flowId: row.flow_id, reason, handedOff });
   } catch (error) {

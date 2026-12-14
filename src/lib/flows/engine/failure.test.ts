@@ -1,10 +1,13 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 
 const h = vi.hoisted(() => ({
   order: [] as string[],
-  conversation: { channel: 'whatsapp' } as { channel: string } | null,
+  conversation: { channel: 'whatsapp' } as { channel: string; bot_paused?: boolean; bot_paused_until?: Date | null } | null,
+  suspended: false,
   lastCustomerAt: new Date() as Date | null,
   uncertain: false,
   guardFails: false,
@@ -34,12 +37,13 @@ vi.mock('@/lib/db/tenant', () => ({
     },
   }),
 }));
+vi.mock('@/lib/billing/suspension', () => ({ isSuspended: async () => h.suspended }));
 vi.mock('@/lib/ai/holding-message', () => ({ resolveHoldingMessage: h.resolveHoldingMessage }));
 vi.mock('@/lib/notifications/failure-alerts', () => ({ notifyFlowFailed: h.notifyFlowFailed }));
 vi.mock('../channel-send', () => ({ flowSend: h.flowSend }));
 vi.mock('./run', () => ({ logEvent: h.logEvent }));
 
-import { handleFailedRun, holdingIntentKey, sendHoldingOnce } from './failure';
+import { handleFailedRun, holdingIntentKey, RUN_INTENT_PREFIXES, sendHoldingOnce } from './failure';
 
 const account = '11111111-1111-4111-8111-111111111111';
 const runId = '22222222-2222-4222-8222-222222222222';
@@ -75,7 +79,7 @@ function fakeDb() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(h, { order: [], conversation: { channel: 'whatsapp' }, lastCustomerAt: new Date(Date.now() - 60_000),
+  Object.assign(h, { order: [], conversation: { channel: 'whatsapp' }, suspended: false, lastCustomerAt: new Date(Date.now() - 60_000),
     uncertain: false, guardFails: false, intentSql: '', intentValues: [], updates: [], updateError: null });
   h.resolveHoldingMessage.mockResolvedValue(HOLDING);
   h.flowSend.mockImplementation(async () => { h.order.push('send'); return { whatsapp_message_id: 'wamid.1' }; });
@@ -104,16 +108,58 @@ describe('handleFailedRun', () => {
     const fragment = h.intentValues.find((v): v is { sql: string; values: unknown[] } => !!v && typeof v === 'object' && 'values' in v);
     expect(h.intentValues[0]).toBe(account);
     expect(fragment?.sql).toContain('idempotency_key LIKE');
-    expect(fragment?.values).toEqual(['flow', 'flow-ai', 'flow-fallback', 'flow-date', 'flow-replay']
+    expect(fragment?.values).toEqual(['flow', 'flow-ai', 'flow-ai-goal', 'flow-fallback', 'flow-date', 'flow-replay']
       .map((p) => `${account}:${p}:${runId}:%`));
   });
 
-  it('skips the message when the WhatsApp window is closed but still hands over and alerts', async () => {
+  it('knows every flow-* intent key family in the flow and AI sources', () => {
+    // A new `flow-<x>:${...}` key must be listed as a customer send (RUN_INTENT_PREFIXES) or here.
+    const NOT_RUN_SENDS = new Set([
+      'flow-failed', // the holding message itself
+      'flow-api', // an HTTP call to the member's own API, not a customer message
+      'flow-timer', 'flow-notice', 'flow-contact-event', 'flow-message-event', 'flow-date-sweep', // job keys
+    ]);
+    const root = path.resolve(__dirname, '../../..');
+    const families = new Set<string>();
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+          for (const m of readFileSync(full, 'utf8').matchAll(/`(flow(?:-[a-z]+)*):\$\{/g)) families.add(m[1]);
+      }
+    };
+    walk(path.join(root, 'lib/flows'));
+    walk(path.join(root, 'lib/ai'));
+    expect(families).toContain('flow-ai-goal');
+    const unknown = [...families].filter((f) => !(RUN_INTENT_PREFIXES as readonly string[]).includes(f) && !NOT_RUN_SENDS.has(f));
+    expect(unknown).toEqual([]);
+  });
+
+  it('skips the message and the hand-off when the customer has not written inside the window, and still alerts', async () => {
     h.lastCustomerAt = new Date(Date.now() - 25 * 3600_000);
     await handleFailedRun(fakeDb(), row(), 'send_failed');
+    h.lastCustomerAt = null;
+    await handleFailedRun(fakeDb(), row(), 'send_failed');
     expect(h.flowSend).not.toHaveBeenCalled();
-    expect(h.order).toEqual(['update:conversations', 'event', 'alert']);
-    expect(h.logEvent.mock.calls[0][4]).toEqual({ reason: 'run_failed', holding_message: 'window_closed' });
+    expect(h.updates).toHaveLength(0);
+    expect(h.logEvent).not.toHaveBeenCalled();
+    expect(h.order).toEqual(['alert', 'alert']);
+    expect(h.notifyFlowFailed.mock.calls.map((c) => c[0].handedOff)).toEqual([false, false]);
+  });
+
+  it('claims no intent when the bot is paused or the workspace is suspended, and still hands over', async () => {
+    h.conversation = { channel: 'whatsapp', bot_paused: true, bot_paused_until: null };
+    await handleFailedRun(fakeDb(), row(), 'api_request_failed');
+    h.conversation = { channel: 'whatsapp', bot_paused: true, bot_paused_until: new Date(Date.now() - 60_000) };
+    h.suspended = true;
+    await handleFailedRun(fakeDb(), row(), 'api_request_failed');
+    expect(h.flowSend).not.toHaveBeenCalled();
+    expect(h.logEvent.mock.calls.map((c) => c[4].holding_message)).toEqual(['bot_paused', 'workspace_suspended']);
+    expect(h.updates).toHaveLength(2);
+    // An expired timed pause is not a pause.
+    h.suspended = false;
+    expect(await sendHoldingOnce({ accountId: account, runId, userId, conversationId, contactId })).toBe('sent');
   });
 
   it('never stacks a message on a send with an unknown outcome, or when the check itself fails', async () => {
@@ -127,7 +173,7 @@ describe('handleFailedRun', () => {
     expect(h.updates).toHaveLength(2);
   });
 
-  it('reports a paused bot and a failed send without throwing or retrying', async () => {
+  it('reports a pause that lands after the check and a failed send without throwing or retrying', async () => {
     h.flowSend.mockRejectedValueOnce(new BotRepliesPausedError());
     await handleFailedRun(fakeDb(), row(), 'send_failed');
     h.flowSend.mockRejectedValueOnce(new UncertainDispatchError());

@@ -282,6 +282,15 @@ import { getT } from "@/lib/i18n/translate";
 
 const ACCOUNT = "acct-1";
 
+/** Make every automation_steps read throw (a lost connection mid-resume) while fn runs. */
+async function withStepsReadFailing(fn: () => Promise<unknown>) {
+  const saved = h.state.steps;
+  Object.defineProperty(h.state, "steps", { configurable: true, enumerable: true, get() { throw new Error("connection lost"); }, set() {} });
+  try { return await fn(); } finally {
+    Object.defineProperty(h.state, "steps", { configurable: true, enumerable: true, writable: true, value: saved });
+  }
+}
+
 describe("runAutomationById", () => {
   it("runs the selected active definition without matching its keyword trigger", async () => {
     h.state.owned = { id: "c1" };
@@ -1125,6 +1134,17 @@ describe("wait_for_reply", () => {
     expect(failureAlert.notify).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, automationId: "a1" }));
   });
 
+  it("alerts when resuming after a reply throws, and still consumes the reply", async () => {
+    h.state.steps = userMenu();
+    await trigger("hello");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await withStepsReadFailing(() => reply("Website", "web"))).toBe(true);
+    log.mockRestore();
+    expect(h.state.pending[0].status).toBe("failed");
+    expect(failureAlert.notify).toHaveBeenCalledOnce();
+    expect(failureAlert.notify).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, automationId: "a1" }));
+  });
+
   it("does not resume a run whose 24h deadline has passed", async () => {
     h.state.steps = userMenu();
     await trigger("Hii");
@@ -1223,6 +1243,15 @@ describe("edited delayed automation runs", () => {
     h.state.ownedConversation = { id: "conv1" };
     h.state.automations = [automationWithUpdateStep()];
     h.state.pending = [{ ...parked() }];
+  });
+  it("alerts when resuming a delayed run throws", async () => {
+    h.state.steps = [{ ...updateStep(), id: "wait1", step_type: "wait", position: 0 }];
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await withStepsReadFailing(() => resumePendingExecution(parked()));
+    log.mockRestore();
+    expect(h.state.pending[0].status).toBe("failed");
+    expect(failureAlert.notify).toHaveBeenCalledOnce();
+    expect(failureAlert.notify).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, automationId: "a1" }));
   });
   it("does not resume a paused delayed run", async () => {
     h.state.automations[0].is_active = false;

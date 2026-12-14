@@ -329,6 +329,7 @@ export async function resumePendingExecution(pending: {
   } catch (err) {
     console.error('[automations] resume failed:', err)
     await markPending(pending.id, 'failed')
+    await alertFailed(automation as Automation)
   }
 }
 
@@ -360,6 +361,7 @@ export interface AwaitingReplyInput {
  */
 export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<boolean | 'ai_fallback'> {
   let claimedId: string | null = null
+  let resumed: Automation | null = null
   try {
     const db = databaseAdmin()
     // Newest first; a park supersedes older waits, so normally there is
@@ -440,6 +442,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       await setLogError(pending.log_id, tErr('pausedWhileWaitingForReply'))
       return false
     }
+    resumed = automation as Automation
     const stopped = await contactStopsResume(db, input.accountId, pending.contact_id, automationChannel(automation as Automation))
     if (stopped) {
       await markPending(pending.id, 'expired')
@@ -476,6 +479,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       // The message was already taken by the claim; report it consumed so
       // it doesn't ALSO fan out to other automations.
       await markPending(claimedId, 'failed').catch(() => {})
+      if (resumed) await alertFailed(resumed)
       return true
     }
     return false

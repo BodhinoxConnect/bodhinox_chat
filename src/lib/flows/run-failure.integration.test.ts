@@ -130,17 +130,46 @@ describe.skipIf(!ownerUrl || !workerUrl)('failed flow runs hand off and alert (P
     expect(await counter(flow)).toEqual([{ failures: 1 }]);
   });
 
-  it('a window older than 24 hours gets the handoff and alert but no holding message', async () => {
+  it('a window older than 24 hours alerts admins but sends nothing and leaves the chat and bot as they were', async () => {
     h.template.mockRejectedValue(rejected());
     const flow = await failingFlow();
     const c = await chat(25 * 3600_000);
     const run = await addRun(flow, c);
     await fire(run);
-    expect(await conversationRow(c.conversation)).toEqual({ status: 'pending', bot_paused: true });
-    expect(await handoffs(run)).toEqual([{ payload: { reason: 'run_failed', holding_message: 'window_closed' } }]);
+    expect(await runRow(run)).toMatchObject({ status: 'failed' });
+    // Nobody is waiting: a mass template failure must not flood Pending or pause the bot on every chat.
+    expect(await conversationRow(c.conversation)).toEqual({ status: 'open', bot_paused: false });
+    expect(await handoffs(run)).toEqual([]);
     expect(h.text).not.toHaveBeenCalled();
     expect((await intents(run)).some((i) => i.idempotency_key.includes('flow-failed'))).toBe(false);
-    expect(await alerts(flow)).toHaveLength(2);
+    const rows = await alerts(flow);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].body).toContain('no chat was handed over');
+  });
+
+  it('a goal-driven AI send with an unknown outcome blocks the holding message too', async () => {
+    const flow = await failingFlow();
+    const c = await chat();
+    const run = await addRun(flow, c);
+    const key = `${account}:flow-ai-goal:${run}:n1:entry:0`;
+    await owner.query("INSERT INTO outbound_intents(account_id,idempotency_key,status,last_error) VALUES($1,$2,'unknown','Provider outcome uncertain')", [account, key]);
+    expect(await withJobScope(scope, () => endRun(databaseAdmin(), run, 'failed', 'missing_next_node'))).toBe(true);
+    expect(h.text).not.toHaveBeenCalled();
+    expect(await handoffs(run)).toEqual([{ payload: { reason: 'run_failed', holding_message: 'send_uncertain' } }]);
+    // Left for reconciliation, never cleared.
+    expect(await intents(run)).toEqual([{ idempotency_key: key, status: 'unknown' }]);
+  });
+
+  it('a paused bot gets no holding message and no intent row, and the chat is still handed over', async () => {
+    const flow = await failingFlow();
+    const c = await chat();
+    await owner.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [c.conversation]);
+    const run = await addRun(flow, c);
+    expect(await withJobScope(scope, () => endRun(databaseAdmin(), run, 'failed', 'api_request_failed'))).toBe(true);
+    expect(h.text).not.toHaveBeenCalled();
+    expect((await intents(run)).some((i) => i.idempotency_key.includes('flow-failed'))).toBe(false);
+    expect(await handoffs(run)).toEqual([{ payload: { reason: 'run_failed', holding_message: 'bot_paused' } }]);
+    expect(await conversationRow(c.conversation)).toEqual({ status: 'pending', bot_paused: true });
   });
 
   it('never sends on top of a send whose outcome is unknown, and leaves that intent for reconciliation', async () => {
@@ -178,7 +207,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('failed flow runs hand off and alert (P
     expect(await handoffs(run)).toEqual([]);
     const rows = await alerts(flow);
     expect(rows).toHaveLength(2);
-    expect(rows[0].body).toContain('There was no open chat to hand over.');
+    expect(rows[0].body).toContain('No customer was waiting on a reply, so no chat was handed over.');
   });
 
   it("leaves the other workspace's notifications, counters and conversations alone", async () => {

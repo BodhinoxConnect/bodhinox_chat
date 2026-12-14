@@ -68,7 +68,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow and automation failure
     for (let i = 0; i < 5; i += 1) await notifyFlowFailed({ accountId: A, flowId: f, reason: 'Free text: +1 415 555 0100', handedOff: true });
     alerts = await alertsFor(f);
     expect(alerts).toHaveLength(2);
-    expect(alerts[0].body).toBe('6 runs of this flow failed in the last hour (latest: step_failed). Open chats were handed to your team.');
+    expect(alerts[0].body).toBe('6 runs of this flow failed in the last hour (latest: step_failed). Chats with a waiting customer were handed to your team.');
     expect(await rows('notification_push_queue', 'account_id=$1 AND dedupe_key LIKE $2', [A, `%${f}%`])).toHaveLength(1);
     expect(await rows('notification_email_queue', 'account_id=$1 AND dedupe_key LIKE $2', [A, `%${f}%`])).toHaveLength(0);
     expect((await rows('automation_failure_alerts', 'account_id=$1 AND source_id=$2', [A, f])).map((r) => r.failures)).toEqual([6]);
@@ -89,7 +89,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow and automation failure
     await notifyFlowFailed({ accountId: A, flowId: f2, reason: 'x', handedOff: false });
     expect(await alertsFor(f1)).toHaveLength(2);
     expect(await alertsFor(f2)).toHaveLength(2);
-    expect((await alertsFor(f1))[0].body).toBe('A step failed (x). There was no open chat to hand over.');
+    expect((await alertsFor(f1))[0].body).toBe('A step failed (x). No customer was waiting on a reply, so no chat was handed over.');
+    // The earlier hour's row is trimmed; only this hour's counter stays, and other flows keep theirs.
+    expect((await rows('automation_failure_alerts', 'account_id=$1 AND source_id=$2', [A, f1])).map((r) => r.failures)).toEqual([1]);
+    expect(await rows('automation_failure_alerts', 'account_id=$1 AND source_id=$2', [A, f2])).toHaveLength(1);
   });
 
   it('alerts for automations without the step error text', async () => {
@@ -97,7 +100,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow and automation failure
     for (let i = 0; i < 3; i += 1) await notifyAutomationFailed({ accountId: A, automationId: automation, name: 'Follow up' });
     const alerts = await alertsFor(automation);
     expect(alerts).toHaveLength(2);
-    expect(alerts[0]).toMatchObject({ title: 'Automation "Follow up" failed', link: `/automations/${automation}/edit` });
+    expect(alerts[0]).toMatchObject({ title: 'Automation "Follow up" failed', link: `/automations/${automation}/logs` });
     expect(alerts[0].body).toBe('3 runs of this automation failed in the last hour. Open the automation log to see why.');
     expect(JSON.stringify(alerts)).not.toContain(STEP_ERROR);
   });
