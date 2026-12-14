@@ -50,6 +50,7 @@ import {
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
+import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -118,6 +119,7 @@ export interface CreateBroadcastParams {
 
 interface PlannedRecipient {
   recipientRowId: string;
+  /** Digits-only phone, or the BSUID of a contact who withholds their number. */
   phone: string;
   params: string[];
   /** Fills a trackable template's link button (lib/broadcasts/tracking). */
@@ -466,7 +468,8 @@ export async function deliverBroadcast(
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
     if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
-    const variants = phoneVariants(recipient.phone);
+    // A BSUID is opaque and has one correct form: no trunk-prefix variants.
+    const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
     let uncertain = false;

@@ -1369,6 +1369,12 @@ function ContactsPeople() {
                           <span className="truncate">{contact.phone}</span>
                         </span>
                       )}
+                      {!contact.phone && contact.wa_user_id && (
+                        <span className="inline-flex min-w-0 items-center gap-2">
+                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                          <span className="truncate">{contact.wa_username ? `@${contact.wa_username}` : tr('whatsappUser')}</span>
+                        </span>
+                      )}
                       {contact.instagram_username && (
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-pink-500" />

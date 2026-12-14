@@ -345,7 +345,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       toast.error(t('profile.message.blocked', { name }));
       return;
     }
-    if (!contact.phone) {
+    if (!contact.phone && !contact.wa_user_id) {
       setIgOnlyOpen(true);
       return;
     }
@@ -465,7 +465,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const contactTags = allTags.filter((tag) => tagIds.includes(tag.id));
   const timeline = overview?.timeline ?? [];
   const shownEvents = showAll ? timeline : timeline.slice(0, TIMELINE_PREVIEW);
-  const hasWhatsApp = !!contact.phone;
+  const hasWhatsApp = !!(contact.phone || contact.wa_user_id);
   const hasInstagram = overview?.has_instagram ?? false;
 
   return (

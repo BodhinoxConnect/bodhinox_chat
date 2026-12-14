@@ -352,6 +352,32 @@ describe('planBroadcastResume', () => {
     expect(plan.planned).toHaveLength(1);
   });
 
+  it('sends to the BSUID of a contact who withholds their number (WhatsApp username), phone first', async () => {
+    const writes: PlanWrites = {};
+    const { plan, unsendable } = await planBroadcastResume(
+      planDb(
+        {
+          broadcast: BROADCAST,
+          config: CONFIG,
+          recipients: [
+            { id: 'r1', template_params: ['A'], contact: { phone: '', wa_user_id: 'US.13491208655302741918' } },
+            { id: 'r2', template_params: ['B'], contact: { phone: '+15551234567', wa_user_id: 'US.99991208655302741918' } },
+            // Neither a phone nor a well-formed BSUID: still unsendable.
+            { id: 'r3', template_params: ['C'], contact: { phone: '', wa_user_id: 'not-a-bsuid' } },
+          ],
+        },
+        writes,
+      ),
+      'acct-1',
+      'bc-1',
+      'pending',
+    );
+
+    expect(plan.planned.map((p) => p.phone)).toEqual(['US.13491208655302741918', '15551234567']);
+    expect(unsendable).toBe(1);
+    expect(writes.failedIds).toEqual(['r3']);
+  });
+
   it('fails recipients who opted out or were blocked after creation, with the reason', async () => {
     const writes: PlanWrites = {};
     const { plan, unsendable } = await planBroadcastResume(

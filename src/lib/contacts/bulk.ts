@@ -232,6 +232,8 @@ export async function scopeContacts(ctx: TenantContext, rawScope: unknown,
         const contact: Record<string, unknown> = { ...row };
         delete contact.total_count;
         if (maskPhones && typeof contact.instagram_username === 'string') contact.instagram_username = maskContactIdentifier(contact.instagram_username);
+        // The table shows a phone-less contact's WhatsApp username in place of the number: masked like one.
+        if (maskPhones && typeof contact.wa_username === 'string') contact.wa_username = maskContactIdentifier(contact.wa_username);
         return maskContactRow(contact, maskPhones);
       }),
       total,

@@ -332,6 +332,11 @@ export function ContactSidebar({
                   {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
                 </button>
               )}
+              {current.phone && current.wa_username ? (
+                <span className="text-muted-foreground max-w-full truncate text-[13px]" title={t('whatsappUsername')}>
+                  @{current.wa_username}
+                </span>
+              ) : null}
               {/* The channel and its number or account, as one quiet pill. */}
               <span
                 data-panel-section="channel"
