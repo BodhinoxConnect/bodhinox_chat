@@ -76,6 +76,7 @@ export function PasswordForm() {
       <SettingsGroup
         title={<><KeyRound className="size-4 text-primary" />{t('passwordTitle')}</>}
         footer={t('passwordDesc')}
+        actionAt="row"
         action={
           <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={saving || !current || !next || !confirm}>
             {saving ? (

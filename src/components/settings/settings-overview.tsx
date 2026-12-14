@@ -16,8 +16,9 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { SECTION_META, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
-import { SettingsPanel } from './settings-row';
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import { SettingsGroup, SettingsPanel } from './settings-row';
+import { SettingsPanelHead } from './settings-panel-head';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import type { IntegrationHealthRow } from '@/lib/platform/health';
 
 /** The Overview's groups, in order: each status row sits under one short heading. */
@@ -304,6 +305,7 @@ export function SettingsOverview({
 
   return (
     <section className="animate-in fade-in-50 duration-200">
+      <SettingsPanelHead title={tSections('overview')} />
       {/* Identity */}
       <SettingsPanel className="flex min-h-11 items-center gap-4 px-4 py-4">
         <Avatar size="lg" className="size-14">
@@ -342,7 +344,7 @@ export function SettingsOverview({
           : group === 'you' ? tSettings('members.you')
           : tSettings(`groups.${group}`);
         return (
-          <GroupedList key={group} className="mt-6" header={heading}>
+          <SettingsGroup key={group} className="mt-6" title={heading}>
             {rows.map(({ section, loading, subtitle }) => {
               const meta = SECTION_META[section];
               const Icon = meta.icon;
@@ -365,7 +367,7 @@ export function SettingsOverview({
                 />
               );
             })}
-          </GroupedList>
+          </SettingsGroup>
         );
       })}
     </section>

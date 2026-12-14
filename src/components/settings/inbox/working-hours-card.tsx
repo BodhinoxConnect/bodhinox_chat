@@ -144,8 +144,9 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         {WEEKDAYS.map((day) => {
           const ranges = settings.working_hours[day] ?? [];
           return (
-            <div key={day} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start`}>
-              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground">
+            <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
+            <div className="flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start @2xl:gap-6 @2xl:px-6 @2xl:py-5">
+              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground @2xl:w-[calc(30%-0.9rem)] @2xl:text-base @2xl:font-medium">
                 <Switch
                   checked={ranges.length > 0}
                   disabled={!editable}
@@ -190,6 +191,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                   </Button>
                 )}
               </div>
+            </div>
             </div>
           );
         })}

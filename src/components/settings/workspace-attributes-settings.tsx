@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Braces, Loader2, Lock, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Lock, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -92,8 +92,7 @@ export function WorkspaceAttributesSettings() {
   }
 
   return (
-    <SettingsGroup title={<><Braces className="size-4 text-primary" />
-          {t('title')}
+    <SettingsGroup title={<>{t('title')}
           {!allowed && <UpgradeBadge />}</>}
       action={allowed && !loading ? (
         <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>

@@ -297,7 +297,7 @@ export function WorkspaceSection() {
                 </SelectContent>
               </Select>
             </SettingsRow>
-            <WorkspaceActions />
+            <WorkspaceActions name={saved?.name ?? draft.name} />
           </SettingsGroup>
 
           <SettingsGroup
@@ -313,8 +313,9 @@ export function WorkspaceSection() {
               {WEEKDAYS.map((day) => {
                 const ranges = draft.working_hours[day] ?? [];
                 return (
-                  <div key={day} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4`}>
-                    <label className="flex w-40 shrink-0 items-center gap-3 text-sm font-medium text-foreground sm:pt-1.5">
+                  <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
+                  <div className="grid min-h-11 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] @2xl:px-6 @2xl:py-5">
+                    <label className="flex items-center gap-3 text-sm font-medium text-foreground sm:pt-1.5 @2xl:text-base">
                       <Switch
                         checked={ranges.length > 0}
                         disabled={!editable}
@@ -354,6 +355,7 @@ export function WorkspaceSection() {
                         </Button>
                       )}
                     </div>
+                  </div>
                   </div>
                 );
               })}

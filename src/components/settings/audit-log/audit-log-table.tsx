@@ -24,6 +24,7 @@ import { readableCode } from "@/lib/readable-code";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
+import { SettingsPanelHead } from "../settings-panel-head";
 
 interface Entry {
   id: string;
@@ -156,102 +157,101 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-[19px] font-bold tracking-tight text-foreground">{t("title")}</h2>
-          <p className="mt-1 max-w-[62ch] text-sm text-muted-foreground">{tr("description")}</p>
-        </div>
-        <div className="shrink-0">{exportButton}</div>
-      </div>
+      <SettingsPanelHead title={t("title")} description={tr("description")} action={exportButton} />
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
-        <label className="relative block min-w-0">
-          <span className="sr-only">{tr("search")}</span>
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" value={filters.q} maxLength={80} placeholder={tr("search")} onChange={(e) => set("q", e.target.value)} className="bg-card pl-8" />
-        </label>
-        <Select value={filters.actor || ANY} onValueChange={(v) => set("actor", !v || v === ANY ? "" : String(v))}>
-          <SelectTrigger aria-label={tr("person")} className="min-h-11 w-full bg-card sm:min-h-9">
-            <SelectValue>{(v: string) => (v === ANY ? tr("everyone") : memberName(v))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>{tr("everyone")}</SelectItem>
-            {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name || m.email || m.user_id}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("categories")}>
-        {AUDIT_CHIPS.map((chip) => {
-          const on = filters.category === chip;
-          return (
-            <button key={chip || "all"} type="button" aria-pressed={on} onClick={() => set("category", chip)}
-              className={cn(
-                "min-h-8 rounded-full border px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                on ? "border-transparent bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}>
-              {tr(`chips.${chip || "all"}`)}
-            </button>
-          );
-        })}
-      </div>
-
-      <details className="rounded-lg border border-border bg-card px-3 py-2 text-sm">
-        <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">{tr("moreFilters")}</summary>
-        <div className="grid gap-3 pt-3 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-action">{t("action")}</Label>
-            <Select value={filters.action || ANY} onValueChange={(v) => set("action", !v || v === ANY ? "" : String(v))}>
-              <SelectTrigger id="audit-action" className="min-h-11 w-full bg-card sm:min-h-9">
-                <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : readableCode(v))}</SelectValue>
+      {/* One card: search, person, chips and More filters on a toolbar along its top, the entries below. */}
+      <div className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
+        <div className="space-y-3 border-b border-separator px-4 py-3 sm:px-6 sm:py-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+            <label className="relative block min-w-0">
+              <span className="sr-only">{tr("search")}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input type="search" value={filters.q} maxLength={80} placeholder={tr("search")} onChange={(e) => set("q", e.target.value)} className="bg-card pl-8" />
+            </label>
+            <Select value={filters.actor || ANY} onValueChange={(v) => set("actor", !v || v === ANY ? "" : String(v))}>
+              <SelectTrigger aria-label={tr("person")} className="min-h-11 w-full bg-card sm:min-h-9">
+                <SelectValue>{(v: string) => (v === ANY ? tr("everyone") : memberName(v))}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>{t("anyAction")}</SelectItem>
-                {actions.map((a) => <SelectItem key={a} value={a}>{readableCode(a)}</SelectItem>)}
+                <SelectItem value={ANY}>{tr("everyone")}</SelectItem>
+                {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name || m.email || m.user_id}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-from">{t("from")}</Label>
-            <Input id="audit-from" type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} className="bg-muted" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-to">{t("to")}</Label>
-            <Input id="audit-to" type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} className="bg-muted" />
-          </div>
-        </div>
-      </details>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        {failed ? (
-          <InlineError message={t("loadFailed")} onRetry={() => void fetchPage(query, null)} />
-        ) : entries.length === 0 && !loading ? (
-          <EmptyState icon={Search} title={tr("noMatch")} body={tr("noMatchHint")}
-            action={filtered ? <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setFilters(EMPTY)}>{tr("clear")}</Button> : undefined} />
-        ) : (
-          <ul className="divide-y divide-border">
-            {entries.map((entry) => (
-              <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-center sm:gap-4">
-                <div className="min-w-0">
-                  <p title={entry.action} className="truncate text-[13px] font-medium text-foreground">{readableCode(entry.action)}</p>
-                  <p className="text-xs break-words text-muted-foreground">{details(entry) || entry.resource_id || "-"}</p>
-                </div>
-                <Badge variant="outline" className="w-fit">{tr(`chips.${categoryFor(entry.action) || "other"}`)}</Badge>
-                <div className="min-w-0 text-xs sm:text-right">
-                  <p className="truncate text-foreground">{entry.actor ? entry.actor.name || t("formerMember") : t("system")}</p>
-                  <p className="text-muted-foreground">{format.dateTime(new Date(entry.created_at), { dateStyle: "medium", timeStyle: "short" })}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("categories")}>
+            {AUDIT_CHIPS.map((chip) => {
+              const on = filters.category === chip;
+              return (
+                <button key={chip || "all"} type="button" aria-pressed={on} onClick={() => set("category", chip)}
+                  className={cn(
+                    "min-h-8 rounded-full border px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    on ? "border-transparent bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}>
+                  {tr(`chips.${chip || "all"}`)}
+                </button>
+              );
+            })}
+          </div>
+
+          <details className="text-sm">
+            <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">{tr("moreFilters")}</summary>
+            <div className="grid gap-3 pt-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="audit-action">{t("action")}</Label>
+                <Select value={filters.action || ANY} onValueChange={(v) => set("action", !v || v === ANY ? "" : String(v))}>
+                  <SelectTrigger id="audit-action" className="min-h-11 w-full bg-card sm:min-h-9">
+                    <SelectValue>{(v: string) => (v === ANY ? t("anyAction") : readableCode(v))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ANY}>{t("anyAction")}</SelectItem>
+                    {actions.map((a) => <SelectItem key={a} value={a}>{readableCode(a)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="audit-from">{t("from")}</Label>
+                <Input id="audit-from" type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} className="bg-muted" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="audit-to">{t("to")}</Label>
+                <Input id="audit-to" type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} className="bg-muted" />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div>
+          {failed ? (
+            <InlineError message={t("loadFailed")} onRetry={() => void fetchPage(query, null)} />
+          ) : entries.length === 0 && !loading ? (
+            <EmptyState icon={Search} title={tr("noMatch")} body={tr("noMatchHint")}
+              action={filtered ? <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setFilters(EMPTY)}>{tr("clear")}</Button> : undefined} />
+          ) : (
+            <ul className="divide-y divide-border">
+              {entries.map((entry) => (
+                <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-3 sm:px-6 sm:py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-center sm:gap-4">
+                  <div className="min-w-0">
+                    <p title={entry.action} className="truncate text-sm font-medium text-foreground sm:text-base">{readableCode(entry.action)}</p>
+                    <p className="text-sm break-words text-muted-foreground">{details(entry) || entry.resource_id || "-"}</p>
+                  </div>
+                  <Badge variant="outline" className="w-fit">{tr(`chips.${categoryFor(entry.action) || "other"}`)}</Badge>
+                  <div className="min-w-0 text-sm sm:text-right">
+                    <p className="truncate text-foreground">{entry.actor ? entry.actor.name || t("formerMember") : t("system")}</p>
+                    <p className="text-muted-foreground">{format.dateTime(new Date(entry.created_at), { dateStyle: "medium", timeStyle: "short" })}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {loading && <Loader2 className="size-4 animate-spin text-primary" aria-label={tr("loading")} />}
         {cursor && !loading && (
-          <Button type="button" variant="outline" size="sm" onClick={() => fetchPage(query, cursor)}>{t("loadMore")}</Button>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => fetchPage(query, cursor)}>{t("loadMore")}</Button>
         )}
-        <p className="text-xs text-muted-foreground" aria-live="polite">{tr("shown", { count: entries.length })}</p>
+        {(!loading || entries.length > 0) && <p className="text-xs text-muted-foreground" aria-live="polite">{tr("shown", { count: entries.length })}</p>}
       </div>
     </section>
   );

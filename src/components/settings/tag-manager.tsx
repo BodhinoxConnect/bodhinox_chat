@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Pencil, Plus, Tag as TagIcon, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, X } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
@@ -174,8 +174,7 @@ export function TagManager() {
   }
 
   return (
-    <SettingsGroup title={<><TagIcon className="size-4 text-primary" />
-          {t('tagsTitle')}</>} footer={t('tagsDesc')}
+    <SettingsGroup title={t('tagsTitle')} footer={t('tagsDesc')}
       action={loading ? undefined : (
         <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAdding(true)}>
           <Plus className="size-4" aria-hidden />

@@ -575,10 +575,10 @@ export function MembersTab() {
                       </p>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={() => handleRevoke(inv)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="min-h-11 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8"
                     >
                       <MailX className="size-4" />
                       {t('revoke')}

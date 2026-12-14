@@ -70,7 +70,7 @@ export function HolidayDatesPreviewCard() {
             <Input type="date" aria-label={t("holidays.date")} value={date} onChange={(e) => setDate(e.target.value)} className={cn(PREVIEW_FIELD, "w-full sm:w-44")} />
             <Input aria-label={t("holidays.name")} placeholder={t("holidays.namePlaceholder")} value={name} maxLength={60}
               onChange={(e) => setName(e.target.value)} className={cn(PREVIEW_FIELD, "min-w-0 flex-1 basis-40")} />
-            <Button type="button" size="sm" className="min-h-11 rounded-full sm:min-h-8" disabled={!date} onClick={add}>
+            <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-full sm:min-h-8" disabled={!date} onClick={add}>
               <Plus className="size-3.5" aria-hidden />{t("holidays.add")}
             </Button>
           </div>

@@ -251,11 +251,11 @@ export function MetaAdsCard() {
 
   const primary = !status?.enabled || !canEdit ? undefined
     : !connection ? (
-      <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect()} disabled={busy}>
+      <Button type="button" size="sm" className="min-h-11 w-fit sm:min-h-8" onClick={() => void connect()} disabled={busy}>
         {busy && <Loader2 className="size-3.5 animate-spin" />} {busy ? t('connecting') : t('connect')}
       </Button>
     ) : pending && choices ? (
-      <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void finish()} disabled={busy || !adAccountId || !pageId}>
+      <Button type="button" size="sm" className="min-h-11 w-fit sm:min-h-8" onClick={() => void finish()} disabled={busy || !adAccountId || !pageId}>
         {busy && <Loader2 className="size-3.5 animate-spin" />} {t('finish')}
       </Button>
     ) : undefined;
@@ -263,16 +263,21 @@ export function MetaAdsCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={<><Megaphone className="size-4" /> {t('title')}</>}
-        footer={status?.enabled && !connection && !canEdit ? <>{t('description')} {t('adminOnly')}</> : t('description')}
-        action={primary}
+        title={connection ? <><Megaphone className="size-4" /> {t('title')}</> : undefined}
+        footer={status?.enabled && !connection ? undefined : t('description')}
         more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !status?.enabled || !connection, onSelect: () => void disconnect() }]}
       >
         {!status && !loadFailed && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
         {loadFailed && <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>}
         {status && !status.enabled && <SettingsBlock><p className="text-sm text-muted-foreground">{t('notConfigured')}</p></SettingsBlock>}
         {status?.enabled && !connection && (
-          <GroupedListRow title={t('title')} trailing={<Badge variant="outline">{t('statusNotConnected')}</Badge>} />
+          // One row: title | status and the Connect button | description.
+          <SettingsRow label={t('title')} hint={canEdit ? t('description') : <>{t('description')} {t('adminOnly')}</>}>
+            <div className="flex flex-col gap-2">
+              <Badge variant="outline" className="w-fit">{t('statusNotConnected')}</Badge>
+              {primary}
+            </div>
+          </SettingsRow>
         )}
 
         {status?.enabled && connection && (
@@ -309,19 +314,23 @@ export function MetaAdsCard() {
                   </Select>
                 </SettingsRow>
                 <SettingsRow label={t('page')} htmlFor="meta-page">
-                  <Select value={pageId || null} onValueChange={(v) => setPageId(v ? String(v) : '')}>
-                    <SelectTrigger id="meta-page" className="min-h-11 w-full bg-card sm:min-h-9">
-                      <SelectValue placeholder={t('choosePage')}>{(v: string | null) => {
-                        const p = choices.pages.find((x) => x.id === v);
-                        return p ? nameWithId(p) : t('choosePage');
-                      }}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {choices.pages.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>{nameWithId(p)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {/* Finish sits under the last choice it submits. */}
+                  <div className="flex flex-col gap-2">
+                    <Select value={pageId || null} onValueChange={(v) => setPageId(v ? String(v) : '')}>
+                      <SelectTrigger id="meta-page" className="min-h-11 w-full bg-card sm:min-h-9">
+                        <SelectValue placeholder={t('choosePage')}>{(v: string | null) => {
+                          const p = choices.pages.find((x) => x.id === v);
+                          return p ? nameWithId(p) : t('choosePage');
+                        }}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {choices.pages.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{nameWithId(p)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {primary}
+                  </div>
                 </SettingsRow>
               </>
             ))}
@@ -366,20 +375,23 @@ function CapiSettings({
     <SettingsGroup
       title={t('title')}
       footer={t('help')}
-      action={canEdit && numberId !== connection.capiWhatsappConfigId ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={disabled}
-          onClick={() => void onSave({ capiWhatsappConfigId: numberId })}>
-          {t('saveNumber')}
-        </Button>
-      ) : undefined}
     >
       <SettingsRow
         label={t('number')}
         htmlFor="meta-capi-number"
         hint={<>{t('numberHelp')}{connection.capiDatasetId && <span className="mt-0.5 block">{t('dataset', { id: connection.capiDatasetId })}</span>}</>}
       >
-        <NumberSelect id="meta-capi-number" numbers={numbers} value={numberId} onChange={setNumberId}
-          emptyLabel={t('chooseNumber')} disabled={disabled} />
+        {/* Save number sits under the number it saves. */}
+        <div className="flex flex-col gap-2">
+          <NumberSelect id="meta-capi-number" numbers={numbers} value={numberId} onChange={setNumberId}
+            emptyLabel={t('chooseNumber')} disabled={disabled} />
+          {canEdit && numberId !== connection.capiWhatsappConfigId && (
+            <Button type="button" variant="outline" className="min-h-11 w-fit sm:min-h-9" disabled={disabled}
+              onClick={() => void onSave({ capiWhatsappConfigId: numberId })}>
+              {t('saveNumber')}
+            </Button>
+          )}
+        </div>
       </SettingsRow>
       <SettingsSwitchRow
         title={t('enable')}

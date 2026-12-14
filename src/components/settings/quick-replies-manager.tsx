@@ -25,7 +25,7 @@ import {
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
 import type { QuickReply, QuickReplyKind } from "@/types";
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from "./settings-row";
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "./settings-row";
 
 interface DraftState {
   id?: string;
@@ -142,38 +142,37 @@ export function QuickRepliesManager() {
 
   return (
     <div>
-      <SettingsPanelHead
-        title={t("title")}
-        description={t("description")}
-        action={
-          <Button onClick={openCreate}>
+      <SettingsPanelHead title={t("title")} description={t("description")} />
+
+      {/* One card: search and the one Add button on a toolbar along its top, the list below. */}
+      <SettingsGroup>
+        <div className={`${SETTINGS_ROW_HAIRLINE} flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 sm:py-4`}>
+          {items.length > 0 && (
+            <label className="relative block min-w-0 flex-1 sm:max-w-sm">
+              <span className="sr-only">{tSearch("search")}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tSearch("search")} className="bg-card pl-8" />
+            </label>
+          )}
+          <Button className="ml-auto" onClick={openCreate}>
             <Plus className="mr-1 h-4 w-4" />
             {t("new")}
           </Button>
-        }
-      />
-
-      {items.length > 0 && (
-        <label className="relative mb-3 block sm:max-w-sm">
-          <span className="sr-only">{tSearch("search")}</span>
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tSearch("search")} className="bg-card pl-8" />
-        </label>
-      )}
-
-      {loading ? (
-        <PageLoading rows={4} />
-      ) : items.length === 0 ? (
-        <EmptyState icon={Zap} title={t("empty")} />
-      ) : visible.length === 0 ? (
-        <EmptyState icon={Search} title={tSearch("noMatch")} body={tSearch("noMatchHint")}
-          action={<Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setQuery("")}>{tSearch("clear")}</Button>} />
-      ) : (
-        <SettingsGroup>
-          {visible.map((qr) => (
+        </div>
+        {loading ? (
+          <SettingsBlock><PageLoading rows={4} /></SettingsBlock>
+        ) : items.length === 0 ? (
+          <SettingsBlock><EmptyState icon={Zap} title={t("empty")} /></SettingsBlock>
+        ) : visible.length === 0 ? (
+          <SettingsBlock>
+            <EmptyState icon={Search} title={tSearch("noMatch")} body={tSearch("noMatchHint")}
+              action={<Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setQuery("")}>{tSearch("clear")}</Button>} />
+          </SettingsBlock>
+        ) : (
+          visible.map((qr) => (
             <div
               key={qr.id}
-              className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-3 px-4 py-2.5`}
+              className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-3 px-4 py-3 sm:px-6 sm:py-4`}
             >
               {qr.kind === "interactive" ? (
                 <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -181,8 +180,8 @@ export function QuickRepliesManager() {
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{qr.title}</p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="truncate text-sm font-medium text-foreground sm:text-base">{qr.title}</p>
+                <p className="truncate text-sm text-muted-foreground">
                   {qr.kind === "interactive" && qr.interactive_payload
                     ? interactivePayloadPreviewText(qr.interactive_payload)
                     : qr.content_text}
@@ -190,7 +189,7 @@ export function QuickRepliesManager() {
               </div>
               {/* Edit is the row's action; delete sits in its more menu. */}
               <div className="flex shrink-0 items-center gap-1">
-                <Button variant="ghost" size="icon" onClick={() => openEdit(qr)} aria-label={t("edit")}>
+                <Button variant="ghost" size="icon" className="size-11 sm:size-9" onClick={() => openEdit(qr)} aria-label={t("edit")}>
                   <Pencil className="h-4 w-4" />
                 </Button>
                 <SettingsMoreMenu actions={[
@@ -198,9 +197,9 @@ export function QuickRepliesManager() {
                 ]} />
               </div>
             </div>
-          ))}
-        </SettingsGroup>
-      )}
+          ))
+        )}
+      </SettingsGroup>
 
       <Sheet open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <SheetContent size="lg" className="w-full gap-4 overflow-y-auto p-4">

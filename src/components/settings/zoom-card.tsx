@@ -133,7 +133,7 @@ export function ZoomCard() {
       title={<span className="inline-flex items-center gap-2"><Video className="size-4" aria-hidden="true" /> {t("title")}</span>}
       footer={t("description")}
       action={state?.available && state.status !== "active" && canEdit ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
           {state.status === "token_invalid" ? t("reconnect") : t("connect")}
         </Button>

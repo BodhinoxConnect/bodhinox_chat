@@ -160,7 +160,7 @@ export function CourierCard({ provider }: { provider: CourierCardProvider }) {
       }
       footer={status && (status.available || connected) ? (!canEdit ? <>{description} {t("adminOnly")}</> : description) : undefined}
       action={canEdit && status?.available ? (
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
+        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
           {busy === "save" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
           {connected ? t("save") : t("connect")}
         </Button>

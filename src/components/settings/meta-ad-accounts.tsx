@@ -82,7 +82,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
 
   const picking = canEdit && available !== null && available.length > 0;
   const action = !canEdit || !accounts ? undefined : available === null ? (
-    <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void findMore()}>
+    <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void findMore()}>
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} {t('add')}
     </Button>
   ) : (

@@ -13,7 +13,7 @@ import { LeaveWorkspaceRow } from './privacy/account-cards';
 import { DeleteWorkspaceRow, type LifecycleState } from './privacy/delete-workspace-card';
 import { SoonRow } from './soon-groups';
 
-export function WorkspaceActions() {
+export function WorkspaceActions({ name }: { name?: string } = {}) {
   const t = useTranslations('SettingsRedesign.workspace.actions');
   const { account, isOwner } = useAuth();
   const [lifecycle, setLifecycle] = useState<LifecycleState | null>(null);
@@ -31,7 +31,7 @@ export function WorkspaceActions() {
     };
   }, []);
 
-  const workspaceName = account?.name ?? '';
+  const workspaceName = name || account?.name || '';
   return (
     <>
       <SoonRow title={t('cloneTitle')} hint={t('cloneHint')} action={t('clone')} />

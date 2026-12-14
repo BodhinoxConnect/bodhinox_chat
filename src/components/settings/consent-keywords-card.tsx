@@ -22,8 +22,9 @@ type Words = { optOut: string[]; optIn: string[] };
 
 function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly string[]; own: readonly string[] }) {
   return (
-    <div className={`${SETTINGS_ROW_HAIRLINE} flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4`}>
-      <span className="w-40 shrink-0 pt-0.5 text-sm font-medium text-foreground">{label}</span>
+    <div className={`${SETTINGS_ROW_HAIRLINE} @container`}>
+    <div className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 @2xl:gap-6 @2xl:px-6 @2xl:py-5">
+      <span className="w-40 shrink-0 pt-0.5 text-sm font-medium text-foreground @2xl:w-[calc(30%-0.9rem)] @2xl:text-base">{label}</span>
       <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5">
         {builtIn.map((word) => (
           <li key={`b-${word}`} className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">{word}</li>
@@ -32,6 +33,7 @@ function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly str
           <li key={`o-${word}`} className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{word}</li>
         ))}
       </ul>
+    </div>
     </div>
   );
 }

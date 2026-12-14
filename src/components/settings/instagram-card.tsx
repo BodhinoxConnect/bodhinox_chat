@@ -297,13 +297,15 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
     : <Badge variant="destructive">{account.status === 'token_invalid' ? t('badgeReconnect') : t('badgePermission')}</Badge>;
 
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-3 px-4 py-3')}>
+    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
+    <div className="grid gap-x-6 gap-y-2 px-4 py-3 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-5">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-foreground font-medium">{handle}</span>
+        <span className="text-foreground font-medium @2xl:text-base">{handle}</span>
         {badge}
+      </div>
         {canEdit && (
           // Reconnect is the one primary action; Check now and Disconnect sit in the more menu.
-          <div className="ml-auto flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {busy === `health:${account.id}` && <Loader2 className="text-muted-foreground size-3.5 animate-spin" />}
             {(account.status === 'token_invalid' || account.status === 'permission_missing' || disconnected) && (
               <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void onReconnect()} disabled={!!busy}>
@@ -316,9 +318,8 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
             ]} />
           </div>
         )}
-      </div>
 
-      <ul className="text-muted-foreground space-y-1 text-sm">
+      <ul className="text-muted-foreground space-y-1 text-sm @2xl:col-start-3 @2xl:row-start-1">
         {account.status === 'token_invalid' && <li className="text-destructive">{t('statusTokenInvalid')}</li>}
         {account.status === 'permission_missing' && featureGap && (
           <li className="text-destructive">{t('statusPermissionMissing', featureGap)}</li>
@@ -361,6 +362,7 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
         )}
         {account.unsupportedEventCount > 0 && <li>{t('unsupportedEvents', { count: account.unsupportedEventCount })}</li>}
       </ul>
+    </div>
     </div>
   );
 }

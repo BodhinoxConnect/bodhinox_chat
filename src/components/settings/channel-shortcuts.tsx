@@ -9,9 +9,10 @@ import type { ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
 import { FileText, MessageSquareReply, MessagesSquare, Sparkle, Tags, Workflow, Zap } from 'lucide-react';
 
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import { channelPath } from '@/lib/channels/routes';
 import type { Channel } from '@/types';
+import { SettingsGroup } from './settings-row';
 
 type Shortcut = { id: string; href: string; icon: ComponentType<{ className?: string }>; label: (t: Labels) => string };
 type Labels = { nav: (key: string) => string; section: (key: string) => string };
@@ -40,11 +41,11 @@ export function ChannelShortcuts({ channel }: { channel: Channel }) {
   const section = useTranslations('Settings.sections');
   const labels: Labels = { nav: (key) => nav(key as 'automations'), section: (key) => section(key as 'fields') };
   return (
-    <GroupedList className="mt-10" header={t('shortcuts')}>
+    <SettingsGroup className="mt-10" title={t('shortcuts')}>
       {CHANNEL_SHORTCUTS[channel].map(({ id, href, icon: Icon, label }) => (
         <GroupedListRow key={id} href={href} title={label(labels)}
           leading={<span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground" aria-hidden><Icon className="size-4" /></span>} />
       ))}
-    </GroupedList>
+    </SettingsGroup>
   );
 }

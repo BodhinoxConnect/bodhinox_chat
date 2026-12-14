@@ -72,7 +72,8 @@ export function SettingsMoreMenu({ actions, label, className }: {
 /**
  * One setting group: `title` is the grouped list's header, `footer` its note underneath, `action`
  * the single primary action and `more` the rest. Children are rows (SettingsRow, SettingsSwitchRow,
- * GroupedListRow) or a padded block (SettingsBlock).
+ * GroupedListRow) or a padded block (SettingsBlock). `actionAt="row"` puts the action in a last row's middle
+ * column, under the fields it submits (ManyChat's way for a form); lists keep it in the header.
  */
 export function SettingsGroup({
   id,
@@ -84,9 +85,11 @@ export function SettingsGroup({
   children,
   className,
   testId,
+  actionAt = 'header',
 }: {
   id?: string;
   testId?: string;
+  actionAt?: 'header' | 'row';
   title?: ReactNode;
   footer?: ReactNode;
   action?: ReactNode;
@@ -98,13 +101,14 @@ export function SettingsGroup({
   const hasMore = !!more && more.some((m) => !m.hidden);
   // A sentence-long note folds behind an info button beside the title; a short one stays under the group.
   const note = title && isLongText(footer, 60) ? footer : null;
-  const header = title || action || hasMore ? (
+  const headerAction = actionAt === 'header' ? action : null;
+  const header = title || headerAction || hasMore ? (
     <div className="flex min-h-9 flex-wrap items-end justify-between gap-x-3 gap-y-1">
       <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-base font-semibold text-foreground [&_svg]:size-4">{title}{note ? <InfoHint text={note} className="-my-1.5" /> : null}</span>
-      {action || hasMore ? (
+      {headerAction || hasMore ? (
         <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
-          {action}
+          {headerAction}
         </span>
       ) : null}
     </div>
@@ -113,7 +117,19 @@ export function SettingsGroup({
     <div id={id} data-testid={testId} className={cn(id && 'scroll-mt-4', className)}>
       <GroupedList header={header} footer={note ? undefined : footer}>
         {children}
+        {action && actionAt === 'row' ? <SettingsActionRow>{action}</SettingsActionRow> : null}
       </GroupedList>
+    </div>
+  );
+}
+
+/** A group's action as its last row, in the middle column (lined up with the controls above). */
+function SettingsActionRow({ children }: { children: ReactNode }) {
+  return (
+    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
+      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-5">
+        <div className="flex min-w-0 sm:col-start-2 [&>*]:w-full">{children}</div>
+      </div>
     </div>
   );
 }
@@ -180,8 +196,8 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
-        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1')}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
+        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1 @2xl:min-h-9')}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
             <span className="block text-sm font-medium text-foreground @2xl:text-base">{label}</span>
           </Label>
@@ -189,7 +205,7 @@ export function SettingsRow({
         </div>
         {/* The hint is rendered once (so an id inside it stays unique) and moves: under the title, or the third column. */}
         {hint ? (
-          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
+          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1 @2xl:pt-2 @2xl:text-sm', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
             {hint}
           </span>
         ) : null}
@@ -215,16 +231,18 @@ export function SettingsSwitchRow({ title, description, control, className }: {
   const descriptionText = textOf(description);
   const folded = descriptionText.length > 48 ? descriptionText : null;
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3', className)}>
+    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
+    <div className="flex min-h-11 items-center gap-4 px-4 py-3 @2xl:px-6 @2xl:py-5">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1">
-          <div className="min-w-0 text-sm font-medium text-foreground">{title}</div>
+          <div className="min-w-0 text-sm font-medium text-foreground @2xl:text-base">{title}</div>
           {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
         </div>
         {folded && typeof description !== "string" ? <span className="sr-only">{description}</span> : null}
         {description && !folded ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
       </div>
       <div className="shrink-0">{control}</div>
+    </div>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Settings › Team members as a Members | Groups | Permissions segmented
- * control with counts and "N of M seats used". Each tab keeps the app's own
+ * Settings › Team members as a Members | Groups | Permissions tab strip
+ * with counts and "N of M seats used". Each tab keeps the app's own
  * card (roster with invites and roles, teams editor, editable permission
  * matrix). Permissions shows to those who can change them, as before (the
  * restriction rows are admin-only).
@@ -12,7 +12,7 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MembersTab } from './members-tab';
 import { PermissionsMatrix } from './teams/permissions-matrix';
 import { TeamsCard } from './teams/teams-card';
@@ -63,12 +63,16 @@ export function TeamSection() {
   return (
     <div key={accountId} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          aria-label={t('tabs')}
-          value={tab}
-          onValueChange={setTab}
-          options={tabs.map((item) => ({ value: item.id, label: item.label, count: item.count ?? undefined }))}
-        />
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <TabsList variant="line" aria-label={t('tabs')}>
+            {tabs.map((item) => (
+              <TabsTrigger key={item.id} value={item.id} className="px-3">
+                {item.label}
+                {item.count != null ? <span className="text-muted-foreground tabular-nums">{item.count}</span> : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         {counts.members !== null && counts.seats !== null && (
           <p className="text-xs text-muted-foreground tabular-nums">
             {counts.plan ? t('seatsOnPlan', { used: counts.members, total: counts.seats, plan: counts.plan }) : t('seats', { used: counts.members, total: counts.seats })}

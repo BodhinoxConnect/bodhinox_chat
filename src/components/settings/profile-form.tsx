@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PreviewLanguageItems } from './preview-languages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -272,7 +272,7 @@ export function ProfileForm() {
     : tProfile('languageDefault');
 
   return (
-    <section className="animate-in fade-in-50 max-w-2xl duration-200">
+    <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
         {/* Who you are: photo, name, email, role and join date in one header. One action (change photo);
@@ -321,7 +321,7 @@ export function ProfileForm() {
           </div>
         </div>
 
-        <SettingsGroup footer={tProfile('languageHint')}>
+        <SettingsGroup>
           <SettingsRow label={t('displayName')} htmlFor="profile-full-name">
             <Input
               id="profile-full-name"
@@ -378,13 +378,13 @@ export function ProfileForm() {
               </SettingsRow>
             </>
           )}
-          <SettingsRow label={tProfile('language')} htmlFor="profile-language">
+          <SettingsRow label={tProfile('language')} hint={<span id="profile-language-hint">{tProfile('languageHint')}</span>} htmlFor="profile-language">
             <Select
               value={language ?? INHERIT}
               disabled={saving}
               onValueChange={(v) => setLanguage((!v || v === INHERIT ? null : v) as AppLocale | null)}
             >
-              <SelectTrigger id="profile-language" className="min-h-11 w-full sm:min-h-9">
+              <SelectTrigger id="profile-language" aria-describedby="profile-language-hint" className="min-h-11 w-full sm:min-h-9">
                 <SelectValue>{(v: string) => (v === INHERIT ? inheritLabel : tLang(v as AppLocale))}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -399,7 +399,7 @@ export function ProfileForm() {
 
         {/* Read-only account details. */}
         <SettingsGroup title={t('accountDetails')}>
-          <SettingsSwitchRow title={t('userId')} description={<span className="font-mono break-all">{user?.id ?? '—'}</span>} control={null} />
+          <SettingsRow label={t('userId')}><span className="font-mono text-sm break-all text-foreground">{user?.id ?? '—'}</span></SettingsRow>
         </SettingsGroup>
 
         {!profile && (

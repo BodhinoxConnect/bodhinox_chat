@@ -68,7 +68,7 @@ export function CreateWorkspaceCard() {
   // The same form as the account menu's and /workspaces' dialog (components/workspaces/create-workspace.tsx).
   const form = useCreateWorkspace();
   return (
-    <SettingsGroup title={t('title')} footer={t('description')} action={<CreateWorkspaceSubmit form={form} className="min-h-11 sm:min-h-8" />}>
+    <SettingsGroup title={t('title')} footer={t('description')} actionAt="row" action={<CreateWorkspaceSubmit form={form} className="min-h-11 sm:min-h-8" />}>
       <CreateWorkspaceFields form={form} idPrefix="create-workspace" />
     </SettingsGroup>
   );

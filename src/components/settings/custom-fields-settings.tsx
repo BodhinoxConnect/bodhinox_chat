@@ -1,6 +1,6 @@
 'use client';
 
-import { Shield, SlidersHorizontal } from 'lucide-react';
+import { Shield } from 'lucide-react';
 
 import { useTranslations } from 'next-intl';
 import { CustomFieldsPanel } from '@/components/contacts/custom-fields-manager';
@@ -17,8 +17,7 @@ export function CustomFieldsSettings() {
   const t = useTranslations('Settings.tagsAndFields');
   
   return (
-    <SettingsGroup title={<><SlidersHorizontal className="size-4 text-primary" />
-          {t('fieldsTitle')}
+    <SettingsGroup title={<>{t('fieldsTitle')}
           <SettingsChip variant="admin" className="font-medium">
             <Shield />
             {t('adminRole')}

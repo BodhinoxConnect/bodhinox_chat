@@ -127,6 +127,7 @@ export function InboxSettings() {
         action={ready && canEditSettings ? (
           <Button
             size="sm"
+            variant="outline"
             className="min-h-11 sm:min-h-8"
             disabled={saving || parsed === null || parsed === saved}
             onClick={() => void save()}

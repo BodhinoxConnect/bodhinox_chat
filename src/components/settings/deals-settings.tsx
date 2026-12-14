@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Coins, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -74,29 +74,18 @@ export function DealsSettings() {
         title={t("title")}
         description={t("description")}
       />
-      <SettingsGroup
-        title={<><Coins className="size-4 text-primary" />{t("defaultCurrency")}</>}
-        footer={canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}
-        action={canEditSettings ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={handleSave} disabled={saving || !dirty}>
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {t("saving")}
-              </>
-            ) : (
-              t("save")
-            )}
-          </Button>
-        ) : undefined}
-      >
-        <SettingsRow label={t("currencyLabel")} htmlFor="deals-currency">
+      <SettingsGroup title={t("defaultCurrency")}>
+        <SettingsRow
+          label={t("currencyLabel")}
+          htmlFor="deals-currency"
+          hint={<span id="deals-currency-hint">{canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}</span>}
+        >
           <Select
             value={selected}
             onValueChange={(v) => { if (v) setSelected(String(v)); }}
             disabled={!canEditSettings || profileLoading}
           >
-            <SelectTrigger id="deals-currency" className="min-h-11 w-full sm:min-h-9">
+            <SelectTrigger id="deals-currency" aria-describedby="deals-currency-hint" className="min-h-11 w-full sm:min-h-9">
               <SelectValue>{(v: string) => currencyLabel(v)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -109,6 +98,20 @@ export function DealsSettings() {
           </Select>
         </SettingsRow>
       </SettingsGroup>
+      {canEditSettings ? (
+        <div className="mt-4 flex justify-end">
+          <Button className="min-h-11 sm:min-h-9" onClick={handleSave} disabled={saving || !dirty}>
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                {t("saving")}
+              </>
+            ) : (
+              t("save")
+            )}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -16,7 +16,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SettingsPanelHead } from './settings-panel-head';
 import { UsageMeters } from './billing/usage-meters';
-import { SettingsGroup } from './settings-row';
+import { SettingsGroup, SettingsRow } from './settings-row';
 
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
@@ -43,7 +43,15 @@ export function PlanPanel() {
         <InlineError message={t('loadFailed')} onRetry={reload} />
       ) : (
         <>
-          <p className="text-sm font-semibold text-foreground" data-testid="plan-name">{t('current', { plan: plan.planName })}</p>
+          <SettingsGroup>
+            <SettingsRow
+              label={<span data-testid="plan-name">{t('current', { plan: plan.planName })}</span>}
+              hint={<span data-testid="plan-upgrade-hint">{t(billingConfigured ? 'upgradeHintBilling' : 'upgradeHint')}</span>}
+              fold={false}
+            >
+              <span />
+            </SettingsRow>
+          </SettingsGroup>
           {FEATURE_GROUPS.map((group) => (
             <SettingsGroup key={group.id} title={groups(group.id)}>
               {group.features.map((feature) => (
@@ -61,7 +69,6 @@ export function PlanPanel() {
             </SettingsGroup>
           ))}
           <UsageMeters plan={plan} />
-          <p className="text-xs text-muted-foreground" data-testid="plan-upgrade-hint">{t(billingConfigured ? 'upgradeHintBilling' : 'upgradeHint')}</p>
         </>
       )}
     </section>

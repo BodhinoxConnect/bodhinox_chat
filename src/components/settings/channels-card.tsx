@@ -22,6 +22,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from './settings-row';
+import { SettingsPanelHead } from './settings-panel-head';
 import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
 import { useCan } from '@/hooks/use-can';
@@ -68,9 +69,10 @@ export function ChannelsCard() {
   };
 
   return (
+    <>
+    <SettingsPanelHead title={t('title')} description={t('description')} />
     <SettingsGroup
-      title={t('title')}
-      footer={data && !canEdit ? <>{t('description')} {t('adminOnly')}</> : t('description')}
+      footer={data && !canEdit ? t('adminOnly') : undefined}
     >
       {!data && loading && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
       {!data && !loading && error && (
@@ -82,6 +84,7 @@ export function ChannelsCard() {
           onToggle={(on) => void toggle(channel, on)} />
       ))}
     </SettingsGroup>
+    </>
   );
 }
 
@@ -128,7 +131,7 @@ function ChannelRow({ state, block, canEdit, busy, saving, onToggle }: {
       </div>
       {state.enabled && canEdit && (
         <Link href={channelSettingsPath(state.channel)}
-          className={buttonVariants({ variant: state.state === 'setup' ? 'default' : 'outline', size: 'sm' })}>
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11 sm:min-h-8')}>
           {state.state === 'setup' ? t('connect') : t('manage')}
         </Link>
       )}

@@ -287,7 +287,7 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
     <SettingsGroup
       title={<span className="inline-flex items-center gap-2">{eventName}{rule.event === "checkout_abandoned" && <Badge variant="outline" className="normal-case">{t("marketingBadge")}</Badge>}</span>}
       action={canEdit ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
           {saving && <Loader2 className="size-3.5 animate-spin" />} {t("saveRule")}
         </Button>
       ) : undefined}

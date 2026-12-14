@@ -134,6 +134,7 @@ export function GoogleLinkCard() {
       <SettingsGroup
         title={t('title')}
         footer={footer}
+        actionAt="row"
         action={
           <Button type="submit" size="sm" variant="outline" disabled={busy || !password} className="min-h-11 sm:min-h-8">
             {status.linked ? t('unlink') : t('link')}

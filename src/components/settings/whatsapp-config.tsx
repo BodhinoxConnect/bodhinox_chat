@@ -10,7 +10,6 @@ import {
   Zap,
   AlertTriangle,
   RotateCcw,
-  Store,
 } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -19,8 +18,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup, SettingsSwitchRow } from './settings-row';
+import { SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 import { IceBreakersCard } from './ice-breakers-card';
 import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -602,14 +600,12 @@ export function WhatsAppConfig() {
         {/* The business profile of the number the page is showing (Meta's copy).
             Hidden for a removed number: it has no token, so the route answers 409. */}
         {config && selectedNumber && !selectedNumber.removed && (
-          <SettingsGroup title={t('businessProfileTitle')}>
-            <GroupedListRow
-              leading={<Store className="size-4 text-muted-foreground" />}
-              title={canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
-              subtitle={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}
-              chevron
-              onClick={() => setProfileOpen(true)}
-            />
+          <SettingsGroup>
+            <SettingsRow label={t('businessProfileTitle')} hint={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}>
+              <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setProfileOpen(true)}>
+                {canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
+              </Button>
+            </SettingsRow>
             <BusinessProfileDialog
               key={selectedNumber.id}
               numberId={selectedNumber.id}
