@@ -24,6 +24,7 @@ import {
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
 import type { QuickReply, QuickReplyKind } from "@/types";
+import { QUICK_REPLY_VARIABLES } from "@/lib/inbox/quick-reply-variables";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from "./settings-row";
 
 interface DraftState {
@@ -230,12 +231,40 @@ export function QuickRepliesManager() {
                 />
               </div>
               {draft.kind === "text" ? (
-                <Textarea
-                  value={draft.content_text}
-                  onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
-                  placeholder={t("textPlaceholder")}
-                  className="min-h-28 bg-muted text-foreground"
-                />
+                <>
+                  <Textarea
+                    value={draft.content_text}
+                    onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
+                    placeholder={t("textPlaceholder")}
+                    className="min-h-28 bg-muted text-foreground"
+                  />
+                  <div className="space-y-1.5" data-testid="quick-reply-variables">
+                    <p className="text-xs font-medium text-muted-foreground">{t("variablesTitle")}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUICK_REPLY_VARIABLES.map((v) => {
+                        const token = `{{${v}}}`;
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => {
+                              const current = draft.content_text;
+                              const sep = current && !/\s$/.test(current) ? " " : "";
+                              setDraft({ ...draft, content_text: `${current}${sep}${token}` });
+                            }}
+                            className="rounded-full border px-2 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-muted pointer-coarse:min-h-11"
+                          >
+                            {token}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t("variablesHint", { example: "{{first_name|there}}" })}{" "}
+                      {t("variablesCustomHint", { example: "{{custom.Field name}}" })}
+                    </p>
+                  </div>
+                </>
               ) : (
                 <InteractiveBuilder
                   value={draft.interactive_payload}

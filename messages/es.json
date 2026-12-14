@@ -703,7 +703,8 @@
       "useTemplate": "Usar plantilla",
       "windowOpen": "Quedan {time} de la ventana de 24 horas",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "Respuestas rápidas (o escribe /)"
+      "quickRepliesHint": "Respuestas rápidas (o escribe /)",
+      "quickReplyVariablesError": "No se pudieron cargar los campos personalizados de este contacto. Revisa el texto antes de enviarlo."
     },
     "bubble": {
       "photo": "Foto",
@@ -6136,7 +6137,10 @@
       "textPlaceholder": "El texto del mensaje que se insertará",
       "cancel": "Cancelar",
       "save": "Guardar",
-      "delete": "Eliminar respuesta rápida"
+      "delete": "Eliminar respuesta rápida",
+      "variablesTitle": "Datos del cliente",
+      "variablesHint": "Toca uno para añadirlo. Se rellena con los datos del cliente al insertar la respuesta y aún puedes editar el texto antes de enviarlo. Añade una palabra de respaldo para un dato que falte, como {example}.",
+      "variablesCustomHint": "Para un campo personalizado, escribe {example}."
     },
     "rail": {
       "sections": {
@@ -10866,6 +10870,28 @@
       "contactsProblem": "No se pudieron solicitar los contactos de la app. Vuelve a conectar el número para intentarlo de nuevo.",
       "keepOpen": "Abre la app WhatsApp Business en tu teléfono al menos cada 14 días o Meta desconectará el número.",
       "disconnectHint": "Los números que también se usan en la app WhatsApp Business se desconectan si la app no se abre durante 14 días: abre la app WhatsApp Business en tu teléfono al menos cada 14 días y vuelve a conectar el número."
+    },
+    "link": {
+      "title": "Enlace de chat y código QR",
+      "description": "Comparte un enlace, un código QR o un botón para tu sitio web que abre un chat de WhatsApp con tu número.",
+      "number": "Número",
+      "phoneMissing": "Aún no conocemos el teléfono de este número. Escríbelo con el código de país, solo dígitos.",
+      "phonePlaceholder": "919876543210",
+      "message": "Mensaje predefinido (opcional)",
+      "messagePlaceholder": "Hola, me gustaría saber más.",
+      "linkLabel": "Enlace de chat",
+      "copyLink": "Copiar enlace",
+      "openLink": "Abrir enlace",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+      "qrLabel": "Código QR del enlace de chat",
+      "downloadPng": "Descargar PNG",
+      "downloadSvg": "Descargar SVG",
+      "qrTooLong": "Este mensaje es demasiado largo para un código QR. Acórtalo; el enlace sigue funcionando.",
+      "buttonTitle": "Botón para el sitio web",
+      "buttonLabel": "Chatear por WhatsApp",
+      "copySnippet": "Copiar código del botón",
+      "snippetHint": "Pega este código donde quieras que aparezca el botón en tu sitio web."
     }
   },
   "Commerce": {

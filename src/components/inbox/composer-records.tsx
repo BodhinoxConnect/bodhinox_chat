@@ -21,6 +21,9 @@ export interface ComposerContact {
   id: string;
   name?: string | null;
   phone?: string | null;
+  email?: string | null;
+  company?: string | null;
+  city?: string | null;
 }
 
 export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecord) => void }) {

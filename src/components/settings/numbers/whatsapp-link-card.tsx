@@ -1,0 +1,212 @@
+'use client';
+
+// Settings -> Channels -> WhatsApp: a wa.me chat link, its QR code (PNG/SVG)
+// and a website button for one of the workspace's own numbers. Everything is
+// generated in the browser: nothing is saved and nothing is sent anywhere.
+import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { Copy, Download, ExternalLink } from 'lucide-react';
+
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { OptionSelect } from '@/components/ui/option-select';
+import { SettingsBlock, SettingsGroup } from '../settings-row';
+import { numberLabel } from './use-whatsapp-numbers';
+import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
+import { encodeQr, qrSvgMarkup, qrSvgPath, QrTooLongError } from '@/lib/qr/encode';
+import { CHAT_LINK_MESSAGE_MAX, chatButtonSnippet, waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
+
+function saveBlob(blob: Blob, fileName: string) {
+  const href = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href, download: fileName });
+  a.click();
+  URL.revokeObjectURL(href);
+}
+
+function downloadPng(modules: boolean[][], fileName: string) {
+  const border = 4;
+  const cells = modules.length + border * 2;
+  const scale = Math.max(8, Math.floor(1024 / cells));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = cells * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  modules.forEach((row, y) =>
+    row.forEach((dark, x) => {
+      if (dark) ctx.fillRect((x + border) * scale, (y + border) * scale, scale, scale);
+    })
+  );
+  canvas.toBlob((blob) => {
+    if (blob) saveBlob(blob, fileName);
+  }, 'image/png');
+}
+
+export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) {
+  const t = useTranslations('whatsappNumbers');
+  const usable = numbers.filter((n) => !n.removed && n.accessible !== false);
+  const [numberId, setNumberId] = useState(() => (usable.find((n) => n.is_default) ?? usable[0])?.id ?? '');
+  const [message, setMessage] = useState('');
+  const [manualPhone, setManualPhone] = useState('');
+
+  const selected = usable.find((n) => n.id === numberId) ?? usable[0];
+  const knownDigits = selected ? waMeDigits(selected.display_phone_number) : null;
+  const digits = selected?.display_phone_number ? knownDigits : waMeDigits(manualPhone);
+  const link = digits ? waMeLink(digits, message) : null;
+
+  const qr = useMemo(() => {
+    if (!link) return null;
+    try {
+      return { modules: encodeQr(link), tooLong: false };
+    } catch (error) {
+      if (error instanceof QrTooLongError) return { modules: null, tooLong: true };
+      throw error;
+    }
+  }, [link]);
+
+  if (!selected) return null;
+
+  const buttonLabel = t('link.buttonLabel');
+  const snippet = link ? chatButtonSnippet(link, buttonLabel) : '';
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(t('link.copied'));
+    } catch {
+      toast.error(t('link.copyFailed'));
+    }
+  };
+  const label = (n: WhatsAppNumberDto) => numberLabel(n, (key, values) => t(key, values));
+
+  return (
+    <SettingsGroup title={t('link.title')} footer={t('link.description')} testId="whatsapp-link-card">
+      <SettingsBlock className="space-y-4">
+        {usable.length > 1 && (
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">{t('link.number')}</label>
+            <OptionSelect
+              value={selected.id}
+              onValueChange={setNumberId}
+              options={usable.map((n) => ({ value: n.id, label: label(n) }))}
+              aria-label={t('link.number')}
+            />
+          </div>
+        )}
+        {selected.display_phone_number ? (
+          knownDigits ? <p className="text-sm font-medium text-foreground">+{knownDigits}</p> : null
+        ) : (
+          <div>
+            <label htmlFor="whatsapp-link-phone" className="mb-1 block text-xs text-muted-foreground">{t('link.phoneMissing')}</label>
+            <Input
+              id="whatsapp-link-phone"
+              inputMode="tel"
+              autoComplete="off"
+              value={manualPhone}
+              onChange={(e) => setManualPhone(e.target.value)}
+              placeholder={t('link.phonePlaceholder')}
+              className="bg-muted text-foreground"
+            />
+          </div>
+        )}
+        <div>
+          <label htmlFor="whatsapp-link-message" className="mb-1 block text-xs text-muted-foreground">{t('link.message')}</label>
+          <Textarea
+            id="whatsapp-link-message"
+            value={message}
+            maxLength={CHAT_LINK_MESSAGE_MAX}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={t('link.messagePlaceholder')}
+            className="min-h-20 bg-muted text-foreground"
+          />
+        </div>
+
+        {link && digits && (
+          <>
+            <div>
+              <label htmlFor="whatsapp-link-url" className="mb-1 block text-xs text-muted-foreground">{t('link.linkLabel')}</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input id="whatsapp-link-url" readOnly value={link} className="min-w-0 flex-1 bg-muted font-mono text-xs text-foreground" onFocus={(e) => e.currentTarget.select()} />
+                <Button type="button" variant="outline" size="sm" onClick={() => void copy(link)}>
+                  <Copy className="size-4" />
+                  {t('link.copyLink')}
+                </Button>
+                <a
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t('link.openLink')}
+                  title={t('link.openLink')}
+                  className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                >
+                  <ExternalLink className="size-4" />
+                </a>
+              </div>
+            </div>
+
+            {qr?.modules ? (
+              <div className="flex flex-col items-start gap-2">
+                <svg
+                  viewBox={`0 0 ${qr.modules.length + 8} ${qr.modules.length + 8}`}
+                  className="size-40 rounded-md border bg-white"
+                  shapeRendering="crispEdges"
+                  role="img"
+                  aria-label={t('link.qrLabel')}
+                >
+                  <rect width="100%" height="100%" fill="#fff" />
+                  <path d={qrSvgPath(qr.modules)} fill="#000" />
+                </svg>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => downloadPng(qr.modules, `whatsapp-qr-${digits}.png`)}>
+                    <Download className="size-4" />
+                    {t('link.downloadPng')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => saveBlob(new Blob([qrSvgMarkup(qr.modules)], { type: 'image/svg+xml' }), `whatsapp-qr-${digits}.svg`)}
+                  >
+                    <Download className="size-4" />
+                    {t('link.downloadSvg')}
+                  </Button>
+                </div>
+              </div>
+            ) : qr?.tooLong ? (
+              <p className="text-xs text-muted-foreground">{t('link.qrTooLong')}</p>
+            ) : null}
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">{t('link.buttonTitle')}</p>
+              <a
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-[18px] py-2.5 text-[15px] leading-tight font-semibold text-white no-underline"
+              >
+                {buttonLabel}
+              </a>
+              <textarea
+                readOnly
+                value={snippet}
+                aria-label={t('link.buttonTitle')}
+                className="block min-h-20 w-full resize-none rounded-md border bg-muted p-2 font-mono text-xs text-foreground"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => void copy(snippet)}>
+                  <Copy className="size-4" />
+                  {t('link.copySnippet')}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t('link.snippetHint')}</p>
+              </div>
+            </div>
+          </>
+        )}
+      </SettingsBlock>
+    </SettingsGroup>
+  );
+}

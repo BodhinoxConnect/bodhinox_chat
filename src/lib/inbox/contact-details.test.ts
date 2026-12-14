@@ -5,6 +5,7 @@ import {
   clearWorkspaceListsCache,
   createAddressField,
   flowAnswers,
+  loadContactCustomValues,
   loadContactDetails,
   loadWorkspaceLists,
   saveContactBasics,
@@ -193,4 +194,26 @@ it('shows only nonempty primitive answers with their literal keys', () => {
   ]);
   expect(flowAnswers(null)).toEqual([]);
   expect(flowAnswers(['x'])).toEqual([]);
+});
+
+it('loads one contact\'s custom values by field id, scoped to that contact', async () => {
+  state.execute.mockImplementationOnce(async (spec: QuerySpec) => {
+    specs.push(spec);
+    return {
+      data: [
+        { custom_field_id: 'field1', value: 'Pune' },
+        { custom_field_id: 'field2', value: null },
+      ],
+      error: null,
+    };
+  });
+  expect(await loadContactCustomValues('c1')).toEqual({ field1: 'Pune', field2: '' });
+  expect(specs).toHaveLength(1);
+  expect(specs[0].resource).toBe('contact_custom_values');
+  expect(specs[0].filters).toContainEqual({ field: 'contact_id', op: 'eq', value: 'c1' });
+});
+
+it('throws when the custom values read fails', async () => {
+  state.execute.mockResolvedValueOnce({ data: null, error: { message: 'denied' } });
+  await expect(loadContactCustomValues('c1')).rejects.toThrow('denied');
 });
