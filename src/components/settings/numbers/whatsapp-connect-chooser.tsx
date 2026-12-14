@@ -5,8 +5,8 @@
  * the admin wants to use. A number not on WhatsApp yet starts Meta's
  * Embedded Signup (the existing EmbeddedSignupButton, hidden unless its two
  * build variables are set); a WhatsApp Business app number is not supported
- * yet (information only); API details open the existing "Add number
- * manually" form. Nothing here talks to a server.
+ * yet (information only). There is no pasted-API-key route: numbers are
+ * connected through Embedded Signup only. Nothing here talks to a server.
  */
 
 import { useRef, useState } from 'react';
@@ -18,23 +18,21 @@ import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 import { EmbeddedSignupButton, type EmbeddedSignupConnected } from './embedded-signup-button';
 
-export type WhatsAppChoice = 'signup' | 'businessApp' | 'manual';
+export type WhatsAppChoice = 'signup' | 'businessApp';
 
 /** The choices to show, in order; Embedded Signup only when it is configured on this build. */
 export function whatsappChoices(signupConfigured: boolean): WhatsAppChoice[] {
-  return signupConfigured ? ['signup', 'businessApp', 'manual'] : ['businessApp', 'manual'];
+  return signupConfigured ? ['signup', 'businessApp'] : ['businessApp'];
 }
 
 /** Runs a choice. Returns true when the chooser should close (the information-only choice keeps it open). */
-export function runWhatsAppChoice(choice: WhatsAppChoice, actions: { startSignup: () => void; addManually: () => void }): boolean {
+export function runWhatsAppChoice(choice: WhatsAppChoice, actions: { startSignup: () => void }): boolean {
   if (choice === 'signup') actions.startSignup();
-  else if (choice === 'manual') actions.addManually();
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected, onAddManually }: {
+export function WhatsAppConnectChooser({ onConnected }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
-  onAddManually: () => void;
 }) {
   const t = useTranslations('whatsappNumbers.chooser');
   const [open, setOpen] = useState(false);
@@ -42,9 +40,12 @@ export function WhatsAppConnectChooser({ onConnected, onAddManually }: {
   const startSignup = useRef<(() => void) | null>(null);
   const choices = whatsappChoices(embeddedSignupPublicConfig() !== null);
   const choose = (choice: WhatsAppChoice) => {
-    const close = runWhatsAppChoice(choice, { startSignup: () => startSignup.current?.(), addManually: onAddManually });
+    const close = runWhatsAppChoice(choice, { startSignup: () => startSignup.current?.() });
     if (close) setOpen(false);
   };
+
+  // No Embedded Signup on this build (its two build variables unset): there is nothing to start, so no button.
+  if (!choices.includes('signup')) return null;
 
   return (
     <>

@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
-import { Check, Loader2, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Star, Trash2, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
@@ -32,15 +32,13 @@ const QUALITY_CLASSES: Record<string, string> = {
 interface NumbersListProps {
   numbers: WhatsAppNumberDto[];
   selectedId: string | null;
-  adding: boolean;
   canEdit: boolean;
   onSelect: (id: string) => void;
-  onAdd: () => void;
   /** After a change: reload the list (and the form when the selected number went away). */
   onChanged: (change: { removedId?: string }) => Promise<void> | void;
 }
 
-export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, onAdd, onChanged }: NumbersListProps) {
+export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -113,16 +111,10 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
     <SettingsGroup
       title={t('settings.title')}
       footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
-      action={canEdit ? (
-        <Button variant={adding ? 'secondary' : 'ghost'} size="sm" onClick={onAdd} disabled={adding}>
-          <Plus className="size-4" />
-          {t('settings.addManually')}
-        </Button>
-      ) : undefined}
     >
         {numbers.length === 0 && <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{t('settings.empty')}</div>}
         {numbers.map((n) => {
-          const selected = !adding && n.id === selectedId;
+          const selected = n.id === selectedId;
           const busy = busyId === n.id;
           const quality = qualityKey(n.quality_rating);
           return (
