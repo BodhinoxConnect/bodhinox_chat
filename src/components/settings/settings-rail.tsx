@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import {
   isRailSection,
   railSection,
@@ -31,7 +32,7 @@ export interface RailExtraItem {
 // drives the row→column switch in the markup below — keep the two in sync.
 const RAIL_DESKTOP_MIN_PX = 1024;
 
-// One look for every rail entry, ManyChat's way: plain text, no icon. A quiet row on desktop, a soft
+// One look for every rail entry, ManyChat's way: plain text (a channel shows its small logo). A quiet row on desktop, a soft
 // pill in the horizontal scroller; the active one is in accent text (ManyChat's green, our blue).
 const linkClass = (isActive: boolean) =>
   cn(
@@ -122,6 +123,7 @@ export function SettingsRail({
                   aria-current={isActive ? 'page' : undefined}
                   className={linkClass(isActive)}
                 >
+                  {s === 'whatsapp' || s === 'instagram' ? <ChannelGlyph channel={s} /> : null}
                   <span className="flex-1">{t(`sections.${s}`)}</span>
                   {isUnsaved ? (
                     <span className="size-2 shrink-0 rounded-full bg-primary" title={t('unsavedChanges')}>
