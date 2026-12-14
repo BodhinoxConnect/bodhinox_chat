@@ -7599,7 +7599,8 @@
         "plan_feature": "Plan does not include AI replies",
         "ai_off": "AI is switched off",
         "channel_off": "AI replies are off for this channel",
-        "not_configured": "AI is not set up yet (no model or key)"
+        "not_configured": "AI is not set up yet (no model or key)",
+        "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",

@@ -36,6 +36,7 @@ import { connectCoexistenceSignup } from './embedded-signup-connect';
 import { runCoexistenceSync } from './coexistence-sync';
 import { processWebhook } from './process-webhook';
 import { listNumbers } from './numbers';
+import { conversationNumberOnPhoneApp } from '@/lib/flows/meta-send';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -230,5 +231,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Business app coexi
     await processWebhook(delivery(phoneB, 'smb_message_echoes', echo));
     expect(await all('SELECT id FROM messages WHERE account_id=$1', [accountB])).toEqual([]);
     expect((await all('SELECT type FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]])).map((j) => j.type)).toEqual(['whatsapp.coexistence_sync']);
+  });
+
+  it('tells the AI a thread is on a phone-app number, and not for an ordinary number or another workspace', async () => {
+    const conv = await one('SELECT c.id FROM conversations c JOIN contacts k ON k.id=c.contact_id WHERE c.account_id=$1 AND k.phone=$2', [accountA, customer]);
+    expect(await conversationNumberOnPhoneApp(accountA, conv.id)).toBe(true);
+
+    // Workspace B's ordinary number: a thread on it is not a phone-app thread.
+    const configB = (await one('SELECT id FROM whatsapp_config WHERE account_id=$1', [accountB])).id;
+    const contactB = (await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id', [accountB, ownerB, customer2, 'B customer'])).id;
+    const convB = (await one('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id', [accountB, ownerB, contactB, configB])).id;
+    expect(await conversationNumberOnPhoneApp(accountB, convB)).toBe(false);
+    // B cannot learn anything about A's thread, and a thread with no number of its own uses the default number.
+    expect(await conversationNumberOnPhoneApp(accountB, conv.id)).toBe(false);
   });
 });
