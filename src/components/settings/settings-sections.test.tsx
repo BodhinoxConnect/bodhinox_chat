@@ -13,7 +13,7 @@ import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/rout
 const render = (hidden?: ReadonlySet<(typeof SETTINGS_SECTIONS)[number]>) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-      <SettingsRail active="overview" onSelect={() => {}} hidden={hidden} />
+      <SettingsRail active="workspace" onSelect={() => {}} hidden={hidden} />
     </NextIntlClientProvider>,
   );
 
@@ -45,14 +45,13 @@ describe('settings sections per channel', () => {
 });
 
 describe('SettingsRail', () => {
-  it('shows one Channels entry (WhatsApp and Instagram are its tabs), and the redesign sections', () => {
+  it('lists the groups and one entry per channel (ManyChat\'s rail), with no Overview entry', () => {
     const html = render();
-    expect(html).toContain('Channels.settings.title');
+    for (const group of ['you', 'workspace', 'billing', 'inbox', 'channels', 'automation', 'extensions']) expect(html).toContain(`Settings.groups.${group}`);
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
-    expect(html).not.toContain('Settings.sections.whatsapp');
-    expect(html).not.toContain('Settings.sections.instagram');
-    for (const section of ['workspace', 'integrations', 'audit-log']) expect(html).toContain(`Settings.sections.${section}`);
+    expect(html).not.toContain('Settings.sections.overview');
+    for (const section of ['channels', 'whatsapp', 'instagram', 'workspace', 'integrations', 'audit-log']) expect(html).toContain(`Settings.sections.${section}`);
     // Payments and Meetings & shipping are cards in Integrations now.
     expect(html).not.toContain('Settings.sections.payments');
     expect(html).not.toContain('Settings.sections.connections');
@@ -61,25 +60,26 @@ describe('SettingsRail', () => {
   it('drops the templates tab of a disabled WhatsApp channel', () => {
     const instagramOnly = render(hiddenSections(['instagram']));
     expect(instagramOnly).not.toContain('Settings.sections.templates');
-    expect(instagramOnly).toContain('Channels.settings.title');
+    expect(instagramOnly).not.toContain('Settings.sections.whatsapp');
+    expect(instagramOnly).toContain('Settings.sections.instagram');
   });
 
-  it('marks the parent entry active for a child section, and sections with unsaved changes', () => {
+  it('marks the active entry, and sections with unsaved changes', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-        <SettingsRail active={railSection('whatsapp')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
+        <SettingsRail active={railSection('payments')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
       </NextIntlClientProvider>,
     );
     const current = html.split('<button').find((button) => button.includes('aria-current="page"')) ?? '';
-    expect(current).toContain('Channels.settings.title');
+    expect(current).toContain('Settings.sections.integrations');
     expect(html).toContain('Settings.unsavedChanges');
   });
 });
 
 describe('redesign sections', () => {
   it('opens old links inside their new home and keeps every old tab value valid', () => {
-    expect(railSection('whatsapp')).toBe('channels');
-    expect(railSection('instagram')).toBe('channels');
+    expect(railSection('whatsapp')).toBe('whatsapp');
+    expect(railSection('instagram')).toBe('instagram');
     expect(railSection('payments')).toBe('integrations');
     expect(railSection('connections')).toBe('integrations');
     expect(railSection('api')).toBe('api');
@@ -92,7 +92,7 @@ describe('redesign sections', () => {
     expect(isRailSection('templates')).toBe(false);
   });
 
-  it('sends a hidden audit log link to the Overview, not to Channels', () => {
-    expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('overview');
+  it('sends a hidden audit log link to General, not to Channels', () => {
+    expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
   });
 });

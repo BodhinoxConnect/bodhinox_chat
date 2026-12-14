@@ -140,13 +140,19 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-/** A label/control row: label and hint on the left (a sentence-long hint folds behind an info button), the control on the right; stacked below 640px. */
+/**
+ * A label/control row, ManyChat's three columns when the row is wide (title | control | hint, a quarter,
+ * two fifths, a third), so the hint stays in view instead of folding. Narrower, the hint sits under the title
+ * with the control on the right (a sentence-long hint folds behind an info button); below 640px all stack.
+ * The row measures its own width (a container query), so one in a pop-up keeps the narrow layout.
+ */
 export function SettingsRow({
   label,
   hint,
   htmlFor,
   error,
   errorId,
+  stacked,
   children,
   className,
 }: {
@@ -155,6 +161,8 @@ export function SettingsRow({
   htmlFor?: string;
   error?: string | null;
   errorId?: string;
+  /** A wide control (a text area): title, hint, then the control full width, at every size. */
+  stacked?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -162,18 +170,24 @@ export function SettingsRow({
   const hintText = textOf(hint);
   const folded = hintText.length > 48 ? hintText : null;
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'grid min-h-11 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center sm:gap-6', className)}>
-      <div className="flex min-w-0 items-center gap-1">
-        <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
-          <span className="block text-sm font-medium text-foreground">{label}</span>
-          {hint && !folded ? <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span> : null}
-        </Label>
-        {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
-        {folded && typeof hint !== "string" ? <span className="sr-only">{hint}</span> : null}
-      </div>
-      <div className="flex min-w-0 flex-col sm:items-end [&>*]:w-full">
-        {children}
-        {error ? <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive sm:text-right">{error}</p> : null}
+    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
+        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1')}>
+          <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
+            <span className="block text-sm font-medium text-foreground">{label}</span>
+          </Label>
+          {folded && !stacked ? <InfoHint text={folded} className="-my-1.5 @2xl:hidden" /> : null}
+        </div>
+        {/* The hint is rendered once (so an id inside it stays unique) and moves: under the title, or the third column. */}
+        {hint ? (
+          <span className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
+            {hint}
+          </span>
+        ) : null}
+        <div className={cn('flex min-w-0 flex-col [&>*]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
+          {children}
+          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-right @2xl:text-left')}>{error}</p> : null}
+        </div>
       </div>
     </div>
   );

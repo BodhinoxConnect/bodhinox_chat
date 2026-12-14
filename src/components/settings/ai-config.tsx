@@ -565,7 +565,7 @@ export function AiConfig() {
         )}
 
         <SettingsGroup title={t('behaviour')} footer={t('behaviourDesc')}>
-          <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" className="sm:grid-cols-1 sm:items-start sm:gap-2">
+          <SettingsRow label={t('businessContext')} htmlFor="ai-prompt" stacked>
             <Textarea
               id="ai-prompt"
               value={systemPrompt}

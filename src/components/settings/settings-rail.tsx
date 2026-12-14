@@ -3,14 +3,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
-import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import {
   isRailSection,
   railSection,
   RAIL_GROUPS,
-  SECTION_META,
   SETTINGS_SECTIONS,
   type SectionMeta,
   type SettingsSection,
@@ -23,7 +21,6 @@ import {
 export interface RailExtraItem {
   id: string;
   label: string;
-  icon: LucideIcon;
   group: SectionMeta['group'];
   /** A count shown at the row's end (e.g. sends that need review). */
   badge?: ReactNode;
@@ -34,19 +31,16 @@ export interface RailExtraItem {
 // drives the row→column switch in the markup below — keep the two in sync.
 const RAIL_DESKTOP_MIN_PX = 1024;
 
-// One look for every rail entry: a quiet row on desktop, a soft pill in the
-// horizontal scroller; the active one sits on a muted fill with an accent icon.
+// One look for every rail entry, ManyChat's way: plain text, no icon. A quiet row on desktop, a soft
+// pill in the horizontal scroller; the active one sits on a muted fill in full-strength text.
 const linkClass = (isActive: boolean) =>
   cn(
-    'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm font-medium whitespace-nowrap transition-colors duration-150',
+    'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150',
     'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
     isActive
-      ? 'border-transparent bg-muted text-foreground'
+      ? 'border-transparent bg-muted font-medium text-foreground'
       : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
   );
-
-const iconClass = (isActive: boolean) =>
-  cn('size-4 shrink-0', isActive ? 'text-primary' : 'text-muted-foreground');
 
 /**
  * The settings left rail — grouped, vertical on desktop and a
@@ -74,7 +68,6 @@ export function SettingsRail({
   unsaved?: ReadonlySet<string>;
 }) {
   const t = useTranslations('Settings');
-  const tChannels = useTranslations('Channels.settings');
   const activeRef = useRef<HTMLButtonElement>(null);
   const fadeRef = useEdgeFade<HTMLElement>();
 
@@ -100,27 +93,19 @@ export function SettingsRail({
         'lg:max-h-[calc(100dvh-8rem)] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:pb-4',
       )}
     >
-      {RAIL_GROUPS.map(({ label, group }) => {
-        // A section shown inside another (WhatsApp inside Channels) has no entry of its own.
-        const items = SETTINGS_SECTIONS.filter(
-          (s) => SECTION_META[s].group === group && !hidden?.has(s) && isRailSection(s),
-        );
+      {RAIL_GROUPS.map(({ group, sections }) => {
+        // A section shown inside another (Payments inside Integrations) has no entry of its own.
+        const items = sections.filter((s) => !hidden?.has(s) && isRailSection(s));
         const activeEntry = (SETTINGS_SECTIONS as readonly string[]).includes(active)
           ? railSection(active as SettingsSection)
           : active;
         return (
           <div
             key={group}
-            className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5"
+            className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5 lg:not-first:mt-5"
           >
-            {label ? (
-              <div className="hidden px-2.5 pt-3.5 pb-1 text-xs font-semibold text-muted-foreground lg:block">
-                {group === 'account' ? t('members.you') : t(`groups.${group === 'billing' ? 'account' : group}`)}
-              </div>
-            ) : null}
+            <div className="hidden px-2.5 pb-1 text-sm font-semibold text-foreground lg:block">{t(`groups.${group}`)}</div>
             {items.map((s) => {
-              const meta = SECTION_META[s];
-              const Icon = meta.icon;
               const isActive = s === activeEntry;
               const isUnsaved = unsaved?.has(s) ?? false;
               return (
@@ -132,8 +117,7 @@ export function SettingsRail({
                   aria-current={isActive ? 'page' : undefined}
                   className={linkClass(isActive)}
                 >
-                  <Icon className={iconClass(isActive)} />
-                  <span className="flex-1">{s === 'channels' ? tChannels('title') : t(`sections.${s}`)}</span>
+                  <span className="flex-1">{t(`sections.${s}`)}</span>
                   {isUnsaved ? (
                     <span className="size-2 shrink-0 rounded-full bg-primary" title={t('unsavedChanges')}>
                       <span className="sr-only">{t('unsavedChanges')}</span>
@@ -155,7 +139,6 @@ export function SettingsRail({
             {extraItems
               .filter((item) => item.group === group)
               .map((item) => {
-                const Icon = item.icon;
                 const isActive = item.id === active;
                 return (
                   <button
@@ -166,7 +149,6 @@ export function SettingsRail({
                     aria-current={isActive ? 'page' : undefined}
                     className={linkClass(isActive)}
                   >
-                    <Icon className={iconClass(isActive)} />
                     <span className="flex-1">{item.label}</span>
                     {item.badge != null ? (
                       <span className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white">

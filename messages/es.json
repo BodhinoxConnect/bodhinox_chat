@@ -5607,6 +5607,7 @@
       "copyWebhookUrl": "Copiar URL del webhook"
     },
     "sections": {
+      "channels": "Todos los canales",
       "overview": "Resumen",
       "profile": "Tu perfil",
       "security": "Acceso y seguridad",
@@ -5628,13 +5629,19 @@
       "instagram": "Instagram",
       "privacy": "Privacidad y acceso",
       "conversion-events": "Eventos de conversión",
-      "workspace": "Espacio de trabajo",
+      "workspace": "General",
       "integrations": "Integraciones",
       "audit-log": "Registro de auditoría"
     },
     "groups": {
       "account": "Cuenta",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Espacio de trabajo",
+      "you": "Tú",
+      "billing": "Facturación",
+      "inbox": "Bandeja de entrada",
+      "channels": "Canales",
+      "automation": "Automatización",
+      "extensions": "Extensiones"
     },
     "profile": {
       "title": "Tu perfil",

@@ -69,18 +69,19 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-export const DEFAULT_SECTION: SettingsSection = 'overview';
+// Settings opens on General, like ManyChat; the old Overview page is only reachable by its ?tab= link.
+export const DEFAULT_SECTION: SettingsSection = 'workspace';
 
 /**
- * Rail grouping: `account` is the signed-in member's own settings (shown as
- * "You"), `workspace` the shared setup, `billing` plan, payments and the
- * connections to other tools (shown as "Account").
+ * Rail grouping, ManyChat's way: `you` is the signed-in member's own settings, `workspace` the
+ * shared setup (General, Notifications, Team members, Audit log, Appearance), then Billing, Inbox,
+ * Channels, Automation and Extensions. `top` is the Overview, which the rail no longer lists.
  */
 export interface SectionMeta {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
-  group: 'top' | 'account' | 'workspace' | 'billing';
+  group: 'top' | 'you' | 'workspace' | 'billing' | 'inbox' | 'channels' | 'automation' | 'extensions';
   /**
    * Shown inside another section rather than as its own rail entry (the
    * redesign's one Channels and one Integrations section). Its `?tab=` still
@@ -105,65 +106,64 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     id: 'profile',
     label: 'Your profile',
     icon: User,
-    group: 'account',
+    group: 'you',
   },
   security: {
     id: 'security',
     label: 'Login & security',
     icon: Shield,
-    group: 'account',
+    group: 'you',
   },
   appearance: {
     id: 'appearance',
     label: 'Appearance',
     icon: Palette,
-    group: 'account',
+    group: 'workspace',
   },
   notifications: {
     id: 'notifications',
     label: 'Notifications',
     icon: Bell,
-    group: 'account',
+    group: 'workspace',
   },
-  privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'account' },
+  privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'you' },
   workspace: { id: 'workspace', label: 'Workspace', icon: Building2, group: 'workspace' },
-  channels: { id: 'channels', label: 'Channels', icon: Layers, group: 'workspace' },
+  channels: { id: 'channels', label: 'Channels', icon: Layers, group: 'channels' },
   whatsapp: {
     id: 'whatsapp',
     label: 'WhatsApp',
     icon: PlugZap,
-    group: 'workspace',
-    parent: 'channels',
+    group: 'channels',
   },
-  instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'workspace', parent: 'channels' },
-  inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
-  media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
+  instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
+  inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'inbox' },
+  media: { id: 'media', label: 'Media library', icon: Images, group: 'automation' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {
     id: 'templates',
     label: 'Templates',
     icon: FileText,
-    group: 'workspace',
+    group: 'automation',
     href: '/templates',
   },
   'quick-replies': {
     id: 'quick-replies',
     label: 'Quick replies',
     icon: Zap,
-    group: 'workspace',
+    group: 'inbox',
   },
   fields: {
     id: 'fields',
     label: 'Fields & tags',
     icon: Tags,
-    group: 'workspace',
+    group: 'automation',
   },
-  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'workspace' },
+  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'automation' },
   deals: {
     id: 'deals',
     label: 'Deals & currency',
     icon: Coins,
-    group: 'workspace',
+    group: 'automation',
   },
   members: {
     id: 'members',
@@ -171,23 +171,27 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: UsersRound,
     group: 'workspace',
   },
-  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'billing' },
-  payments: { id: 'payments', label: 'Payments', icon: CreditCard, group: 'billing', parent: 'integrations' },
-  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'billing', parent: 'integrations' },
-  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'billing' },
-  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'billing' },
+  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'extensions' },
+  payments: { id: 'payments', label: 'Payments', icon: CreditCard, group: 'extensions', parent: 'integrations' },
+  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'extensions', parent: 'integrations' },
+  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'extensions' },
+  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'extensions' },
   plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'billing' },
-  'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'billing' },
+  'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
 };
 
+/** The rail, top to bottom: each group's heading (`Settings.groups.<group>`) and its entries in order. */
 export const RAIL_GROUPS: {
-  label: string | null;
   group: SectionMeta['group'];
+  sections: readonly SettingsSection[];
 }[] = [
-  { label: null, group: 'top' },
-  { label: 'You', group: 'account' },
-  { label: 'Workspace', group: 'workspace' },
-  { label: 'Account', group: 'billing' },
+  { group: 'you', sections: ['profile', 'security', 'privacy'] },
+  { group: 'workspace', sections: ['workspace', 'notifications', 'members', 'audit-log', 'appearance'] },
+  { group: 'billing', sections: ['plan'] },
+  { group: 'inbox', sections: ['inbox', 'quick-replies'] },
+  { group: 'channels', sections: ['channels', 'whatsapp', 'instagram'] },
+  { group: 'automation', sections: ['fields', 'conversion-events', 'deals', 'media'] },
+  { group: 'extensions', sections: ['integrations', 'ads', 'api'] },
 ];
 
 /** The rail entry that shows a section: its parent, or itself. */
@@ -195,9 +199,9 @@ export function railSection(section: SettingsSection): SettingsSection {
   return SECTION_META[section].parent ?? section;
 }
 
-/** Sections the rail lists (no parented ones, none that live on their own page). */
+/** Sections the rail lists (no parented ones, none that live on their own page, not the old Overview). */
 export function isRailSection(section: SettingsSection): boolean {
-  return !SECTION_META[section].parent && !SECTION_META[section].href;
+  return section !== 'overview' && !SECTION_META[section].parent && !SECTION_META[section].href;
 }
 
 function isSection(value: string | null): value is SettingsSection {
@@ -249,6 +253,6 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log is hidden from members who may not read it; they land on the Overview.
+  // The audit log is hidden from members who may not read it; they land on General.
   return section === 'audit-log' ? DEFAULT_SECTION : 'channels';
 }

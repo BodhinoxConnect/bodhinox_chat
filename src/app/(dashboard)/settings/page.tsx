@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ClipboardCheck, Sparkles } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -132,8 +131,8 @@ function SettingsPageInner() {
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), icon: Sparkles, group: 'workspace' as const }] : []),
-    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), icon: ClipboardCheck, group: 'billing' as const,
+    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'automation' as const }] : []),
+    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
   const extra: ExtraSection | null = showAi ? AI_SECTION : showReview ? REVIEW_SECTION : null;
@@ -206,9 +205,9 @@ function SettingsPageInner() {
     notifications: <NotificationPreferences key={accountId} />,
     privacy: <PrivacySection key={accountId} />,
     workspace: <WorkspaceSection key={accountId} />,
-    channels: <ChannelsSection active="channels" hidden={hidden} onSelect={select} />,
-    whatsapp: <ChannelsSection active="whatsapp" hidden={hidden} onSelect={select} />,
-    instagram: <ChannelsSection active="instagram" hidden={hidden} onSelect={select} />,
+    channels: <ChannelsSection active="channels" />,
+    whatsapp: <ChannelsSection active="whatsapp" />,
+    instagram: <ChannelsSection active="instagram" />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
@@ -268,7 +267,7 @@ function SettingsPageInner() {
 
   return (
     <div>
-      <PageHeader title={t('pageTitle')} subtitle={t('pageDesc')} className="mb-0">
+      <PageHeader title={t('pageTitle')} className="mb-0">
         <SettingsSearch entries={searchable} onOpen={openEntry} />
       </PageHeader>
 

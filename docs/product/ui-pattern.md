@@ -24,8 +24,10 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 - Never scroll inside a window. If it needs more, split it into steps (Step 1 of 3).
 - Confirm questions are small windows with a plain sentence and two buttons.
 
-## 5. Settings
-- Grouped list like Apple Settings: group heading, rows with a title, a one-line summary and a chevron. One level deeper opens the page. Search at the top.
+## 5. Settings (ManyChat's layout, decided 2026-12-14)
+- Title "Settings" with search on the right, no subtitle. Left rail: text only (no icons), seven groups, each a bold heading over its pages: You, Workspace (General, Notifications, Team members, Audit log, Appearance), Billing, Inbox, Channels (All channels, then one entry per channel), Automation, Extensions. Settings opens on General.
+- A page is one white card of rows split by hairlines. A wide row has three columns, title | control | hint (a quarter, two fifths, a third); a narrow row (a pop-up, a phone) puts the hint under the title and folds a sentence-long one behind an info button.
+- Actions inside a row are outline buttons; a list page keeps one "Add ..." button. A locked feature shows an Upgrade label where its control would be.
 
 ## 6. Words (one word for one thing)
 | Use | Never |
