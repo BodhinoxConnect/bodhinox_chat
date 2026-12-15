@@ -23545,6 +23545,62 @@
     "lostCallTitle": "이 통화는 WhatsApp에서 아직 열려 있지만 이 탭에는 없습니다",
     "lostCallEnd": "통화 종료",
     "hangupUncertain": "통화가 WhatsApp에서 아직 열려 있을 수 있습니다. 계속되면 종료를 다시 누르세요.",
-    "declineFailed": "전화를 거절할 수 없습니다"
+    "declineFailed": "전화를 거절할 수 없습니다",
+    "history": {
+      "title": "통화 기록",
+      "headerLink": "통화 기록",
+      "back": "인박스",
+      "tabs": {
+        "all": "전체",
+        "missed": "부재중",
+        "incoming": "수신",
+        "outgoing": "발신"
+      },
+      "number": "WhatsApp 번호",
+      "allNumbers": "모든 번호",
+      "answeredBy": "응답한 팀원",
+      "allMembers": "전체",
+      "from": "시작일",
+      "to": "종료일",
+      "badDates": "시작일은 종료일보다 빨라야 하며 기간은 최대 366일입니다.",
+      "contact": "연락처",
+      "status": "상태",
+      "duration": "통화 시간",
+      "time": "시각",
+      "statuses": {
+        "answered": "응답함",
+        "missed": "부재중",
+        "declined": "거절됨",
+        "notConnected": "연결 안 됨",
+        "ringing": "벨 울리는 중",
+        "inCall": "통화 중"
+      },
+      "notReturned": "회신 안 함",
+      "formerMember": "이전 팀원",
+      "openChat": "채팅 열기",
+      "export": "CSV 내보내기",
+      "exporting": "준비 중…",
+      "exportTooMany": "한 번에 내보내기에는 통화가 너무 많습니다. 더 짧은 기간을 선택하세요.",
+      "exportForbidden": "현재 역할 또는 요금제로는 통화를 내보낼 수 없습니다.",
+      "exportFailed": "통화를 내보내지 못했습니다. 몇 분 후 다시 시도하세요.",
+      "empty": "아직 통화가 없습니다",
+      "emptyMissed": "부재중 전화가 없습니다",
+      "failed": "통화를 불러오지 못했습니다",
+      "loadMore": "더 보기"
+    },
+    "line": {
+      "missed": "부재중 전화",
+      "incoming": "수신 전화",
+      "outgoing": "발신 전화",
+      "declined": "거절한 전화",
+      "notConnected": "전화가 연결되지 않음",
+      "ringing": "벨 울리는 중",
+      "inCall": "통화 중",
+      "answeredBy": "{name} 님이 응답",
+      "durationSeconds": "{s}초",
+      "durationMinutes": "{m}분 {s}초",
+      "durationHours": "{h}시간 {m}분",
+      "missedGlyph": "회신하지 않은 부재중 전화"
+    }
   }
 }

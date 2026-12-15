@@ -181,3 +181,40 @@ test('a refused microphone shows a message and leaves the call ringing for other
   await expect(banner).toContainText('Allow microphone access');
   expect(await callRow(id)).toEqual({ status: 'ringing', answered_by: null });
 });
+
+test('call history lists a missed call: the header link, the Missed tab, the chat line and the row mark', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { accountA, users, runId } = fixtures();
+  const name = `History ${runId}`;
+  const conversationId = await db(async (client) => {
+    const contact = (await client.query<{ id: string }>('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
+      [accountA, users.owner.id, name, `1418${String(Date.now()).slice(-7)}`])).rows[0].id;
+    const conversation = (await client.query<{ id: string }>(
+      `INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status,last_message_text,last_message_at)
+       VALUES($1,$2,$3,$4,'open','Hello',now()) RETURNING id`, [accountA, users.owner.id, contact, numberId])).rows[0].id;
+    await client.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text','Hello',now() - interval '1 hour')",
+      [accountA, conversation]);
+    await client.query(
+      `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,answered_by,started_at,accepted_at,ended_at,duration_seconds,last_event_at)
+       VALUES($1,$2,$3,'inbound','completed',$5,$6,$7,now() - interval '30 minutes',now() - interval '29 minutes',now() - interval '27 minutes',125,now()),
+         ($1,$2,$4,'inbound','missed',$5,$6,NULL,now() - interval '5 minutes',NULL,now() - interval '4 minutes',NULL,now())`,
+      [accountA, numberId, `wacid.e2e.history.${runId}.${Date.now()}.1`, `wacid.e2e.history.${runId}.${Date.now()}.2`, contact, conversation, users.owner.id]);
+    return conversation;
+  });
+  await login(page, users.owner);
+  await page.goto(`/inbox?c=${conversationId}`);
+  // Two calls among the messages, and the mark on the chat's row.
+  await expect(page.locator('[data-call-line="missed"]').first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-call-line="completed"]').first()).toContainText('2 min 5 s');
+  await expect(page.locator('[data-row-missed-call]').first()).toBeVisible({ timeout: 40_000 });
+
+  await page.locator('[data-calls-link]').first().click();
+  await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
+  const rows = page.locator('[data-call-row]').filter({ hasText: name });
+  await expect(rows).toHaveCount(2, { timeout: 40_000 });
+  await page.getByRole('tab', { name: 'Missed' }).click();
+  await expect(rows).toHaveCount(1, { timeout: 40_000 });
+  await expect(rows).toContainText('Not returned');
+  await rows.getByRole('link', { name: 'Open chat' }).click();
+  await expect(page).toHaveURL(new RegExp(`c=${conversationId}`), { timeout: 60_000 });
+});

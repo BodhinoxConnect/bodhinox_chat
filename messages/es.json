@@ -23545,6 +23545,62 @@
     "lostCallTitle": "Esta llamada sigue abierta en WhatsApp, pero no en esta pestaña",
     "lostCallEnd": "Terminar llamada",
     "hangupUncertain": "Puede que la llamada siga abierta en WhatsApp. Pulsa Colgar de nuevo si continúa.",
-    "declineFailed": "No se pudo rechazar la llamada"
+    "declineFailed": "No se pudo rechazar la llamada",
+    "history": {
+      "title": "Historial de llamadas",
+      "headerLink": "Historial de llamadas",
+      "back": "Bandeja de entrada",
+      "tabs": {
+        "all": "Todas",
+        "missed": "Perdidas",
+        "incoming": "Entrantes",
+        "outgoing": "Salientes"
+      },
+      "number": "Número de WhatsApp",
+      "allNumbers": "Todos los números",
+      "answeredBy": "Atendida por",
+      "allMembers": "Todos",
+      "from": "Desde",
+      "to": "Hasta",
+      "badDates": "Elige una fecha inicial anterior a la final, con un máximo de 366 días entre ambas.",
+      "contact": "Contacto",
+      "status": "Estado",
+      "duration": "Duración",
+      "time": "Hora",
+      "statuses": {
+        "answered": "Atendida",
+        "missed": "Perdida",
+        "declined": "Rechazada",
+        "notConnected": "Sin conexión",
+        "ringing": "Sonando",
+        "inCall": "En llamada"
+      },
+      "notReturned": "Sin devolver",
+      "formerMember": "Antiguo miembro del equipo",
+      "openChat": "Abrir chat",
+      "export": "Exportar CSV",
+      "exporting": "Preparando…",
+      "exportTooMany": "Hay demasiadas llamadas para exportarlas a la vez. Elige un periodo más corto.",
+      "exportForbidden": "Tu rol o tu plan no permite exportar llamadas.",
+      "exportFailed": "No se pudieron exportar las llamadas. Inténtalo de nuevo en unos minutos.",
+      "empty": "Todavía no hay llamadas aquí",
+      "emptyMissed": "No hay llamadas perdidas",
+      "failed": "No se pudieron cargar las llamadas",
+      "loadMore": "Cargar más"
+    },
+    "line": {
+      "missed": "Llamada perdida",
+      "incoming": "Llamada entrante",
+      "outgoing": "Llamada saliente",
+      "declined": "Llamada rechazada",
+      "notConnected": "La llamada no se conectó",
+      "ringing": "Sonando",
+      "inCall": "En llamada",
+      "answeredBy": "atendida por {name}",
+      "durationSeconds": "{s} s",
+      "durationMinutes": "{m} min {s} s",
+      "durationHours": "{h} h {m} min",
+      "missedGlyph": "Llamada perdida sin devolver"
+    }
   }
 }

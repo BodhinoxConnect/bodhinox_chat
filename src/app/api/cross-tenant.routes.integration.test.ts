@@ -797,6 +797,40 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 
+  it('call history (v2.0-d): no B call reaches A, the export needs an admin, and every route is 404 while the switch is off', async () => {
+    const call = async (accountId: string, t: Ids) => String((await fixtureOwnerPool().query<{ id: string }>(
+      `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,ended_at,last_event_at)
+       VALUES($1,$2,$3,'inbound','missed',$4,$5,now(),now(),now()) RETURNING id`,
+      [accountId, t.whatsappConfigId, `wacid.p15d.${randomUUID()}`, t.contactId, t.conversationId])).rows[0].id);
+    const own = await call(a.accountId, a), theirs = await call(b.accountId, b);
+    const read = async (route: string, query = '', as: 'owner' | 'agent' = 'owner') => {
+      const mod = (await routeModules[`/src/app/api/${route}/route.ts`]()) as { GET: (r: Request) => Promise<Response> };
+      const response = await callRoute(mod.GET, await signedRequest(a.users[as], 'GET', `/api/${route}${query}`));
+      return { status: response.status, text: await response.text() };
+    };
+    const saved = process.env.WHATSAPP_CALLING_ENABLED;
+    try {
+      delete process.env.WHATSAPP_CALLING_ENABLED;
+      for (const route of ['calls', 'calls/missed', 'calls/export']) expect((await read(route)).status, route).toBe(404);
+      process.env.WHATSAPP_CALLING_ENABLED = 'true';
+      for (const query of [`?conversation_id=${b.conversationId}`, `?contact_id=${b.contactId}`]) {
+        const response = await read('calls', query);
+        expect([response.status, JSON.parse(response.text)]).toEqual([200, { calls: [], next_cursor: null }]);
+      }
+      for (const [route, mine] of [['calls', own], ['calls/missed', a.conversationId], ['calls/export', own]]) {
+        const response = await read(route);
+        expect(response.status, route).toBe(200);
+        expect(response.text, route).toContain(mine);
+        for (const value of [theirs, b.conversationId, b.contactId, b.extra.call]) expect(response.text, route).not.toContain(value);
+      }
+      expect((await read('calls/export', '', 'agent')).status).toBe(403);
+    } finally {
+      if (saved === undefined) delete process.env.WHATSAPP_CALLING_ENABLED;
+      else process.env.WHATSAPP_CALLING_ENABLED = saved;
+      await fixtureOwnerPool().query('DELETE FROM whatsapp_calls WHERE id=ANY($1::uuid[])', [[own, theirs]]);
+    }
+  }, 60000);
+
   // Role matrix on A's own rows: a role below the route's requirement gets 403 and nothing changes.
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
     { route: 'account/webhooks/[id]', method: 'DELETE', as: 'agent', params: id('webhookEndpointId'), target: id('webhookEndpointId') },
