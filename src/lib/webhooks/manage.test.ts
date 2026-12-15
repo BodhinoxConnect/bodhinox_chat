@@ -1,7 +1,7 @@
 // Stage 2: an endpoint's channel opt-in through the shared management module
 // (dashboard and public API). Omitting `channels` keeps the WhatsApp-only
 // default; a bad value is a 400, never stored.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({ encrypt: (value: string) => `enc:${value}` }));
@@ -53,5 +53,23 @@ describe('webhook channels', () => {
     const updated = await updateWebhook(db, 'acct', 'w1', { channels: ['instagram'] });
     expect(writes).toEqual([{ op: 'update', values: { channels: ['instagram'] } }]);
     expect(updated?.channels).toEqual(['instagram']);
+  });
+});
+
+describe('website chat webhook channel (v1.2-w2)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('refuses webchat while WEBCHAT_ENABLED is off, without writing', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    await expect(createWebhook(db, 'acct', 'user', { ...body, channels: ['webchat'] })).rejects.toThrow(/whatsapp' and\/or 'instagram/);
+    await expect(updateWebhook(db, 'acct', 'w1', { channels: ['whatsapp', 'webchat'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('accepts webchat while the switch is on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const created = await createWebhook(db, 'acct', 'user', { ...body, channels: ['webchat', 'whatsapp'] });
+    expect(created.channels).toEqual(['whatsapp', 'webchat']);
+    const updated = await updateWebhook(db, 'acct', 'w1', { channels: ['webchat'] });
+    expect(updated?.channels).toEqual(['webchat']);
   });
 });

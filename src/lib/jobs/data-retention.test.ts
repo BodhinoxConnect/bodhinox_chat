@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   failObjects: false,
 }));
 
-const KINDS: [string, string][] = [['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -87,15 +87,15 @@ describe('[SEC-01] data retention sweep', () => {
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
-      authSessions: 0, rateLimits: 0 });
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
     expect(sql.filter((q) => q.includes('webhook_receipts')).every((q) => q.includes("status='processed'"))).toBe(true);
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
-    // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts
-    expect(h.contexts).toEqual([a, a, a, a, a, b, b, b, b, b]);
+    // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans
+    expect(h.contexts).toEqual([a, a, a, a, a, a, b, b, b, b, b, b]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -118,7 +118,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(5);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(6);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -149,6 +149,22 @@ describe('[SEC-01] data retention sweep', () => {
     h.failObjects = true;
     await expect(runDataRetentionSweep()).rejects.toMatchObject({ steps: ['support_files'] });
     expect(h.statements.some((s) => kind(s.sql) === 'supportFiles')).toBe(false);
+  });
+
+  it('removes website chat visitors and sessions that never chatted, per workspace, after 30 days', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('webchatSessions', [2, 0]);
+    h.results.set('webchatVisitors', [3, 1]);
+    const result = await runDataRetentionSweep();
+    expect(result.webchatOrphans).toBe(6);
+    const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
+    expect(of('webchatSessions').map((s) => s.values)).toEqual([[A, 30, DATA_RETENTION.batchSize], [B, 30, DATA_RETENTION.batchSize]]);
+    expect(of('webchatVisitors').map((s) => s.values[0])).toEqual([A, B]);
+    for (const { sql } of [...of('webchatSessions'), ...of('webchatVisitors')]) {
+      expect(sql).toContain('contact_id IS NULL');
+      expect(sql).toContain('last_seen_at < now()');
+    }
+    expect(DATA_RETENTION.webchatOrphanDays).toBe(30);
   });
 
   it('stops after the per-run batch cap', async () => {

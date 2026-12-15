@@ -3,6 +3,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
 import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
+import { webchatEnabled } from '@/lib/webchat/config';
 
 /**
  * Routing rules (routing_rules): when a customer message leaves a conversation
@@ -84,7 +85,8 @@ export function parseConditions(value: unknown): RoutingConditions | null {
     out.whatsapp_config_id = value.whatsapp_config_id.toLowerCase();
   }
   if (value.channel !== undefined && value.channel !== null) {
-    if (value.channel !== 'whatsapp' && value.channel !== 'instagram') return null;
+    // 'webchat' only while website chat is switched on (v1.2-w2); off, it is refused as before.
+    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && webchatEnabled())) return null;
     out.channel = value.channel;
   }
   if (value.within_working_hours !== undefined && value.within_working_hours !== null) {
@@ -137,7 +139,7 @@ export interface RoutingContext {
    * matches no rule with a channel condition, so a conversation is never
    * routed by a guess at its channel.
    */
-  channel?: 'whatsapp' | 'instagram';
+  channel?: 'whatsapp' | 'instagram' | 'webchat';
   /** The Instagram account of an Instagram conversation: per-channel team access skips members without it. */
   instagramAccountId?: string | null;
   withinWorkingHours: boolean;

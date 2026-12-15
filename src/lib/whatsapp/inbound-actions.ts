@@ -98,6 +98,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       await processInstagramActions(db,{...input,contactId},stage);
       return;
     }
+    if(stored.channel==="webchat") {
+      // Website chat: routing, alerts and webhooks only (v1.2-w2). Acts for the conversation's current contact.
+      await processWebchatActions(db,{...input,contactId:stored.contactId??input.contactId},stage);
+      return;
+    }
     if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
     }));
@@ -223,16 +228,39 @@ type Db=ReturnType<typeof createAdminClient>;
 
 /**
  * The stored conversation's channel and current contact. Only a stored
- * Instagram conversation (Phase 11) takes the Instagram path; every other row
- * keeps the WhatsApp path.
+ * Instagram conversation (Phase 11) takes the Instagram path and only a stored
+ * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
  */
-async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"whatsapp";contactId:string|null;pauseExpired:boolean}> {
+async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean}> {
   const {data,error}=await db.from("conversations").select("channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null}|null;
-  return {channel:row?.channel==="instagram" ? "instagram" : "whatsapp",contactId:row?.contact_id??null,
+  const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
+  return {channel,contactId:row?.contact_id??null,
     pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row)};
+}
+
+/**
+ * Website chat inbound (v1.2-w2): the conversation.created webhook, lifecycle and routing (assignment,
+ * SLA, alerts) unless the contact is blocked, and the message.received webhook, each webhook behind its
+ * own stage checkpoint and sent only to endpoints that opted into 'webchat'. Nothing else runs on a web
+ * chat: no consent keywords, flows, automations, AI (reply, assessment, labels, routing to staff), away
+ * message, campaign reply credit, forms, orders or booking codes.
+ */
+async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
+  if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
+    conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",
+  },{channel:"webchat"}));
+  const {data:contact,error}=await db.from("contacts").select("blocked_at")
+    .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
+  if(error) throw new Error("Contact lookup failed");
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) await applyInboundLifecycle({accountId:input.accountId,
+    conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+  await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
+    conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
+    content_type:input.contentType,content_text:input.contentText,
+  },{channel:"webchat"}));
 }
 
 /**

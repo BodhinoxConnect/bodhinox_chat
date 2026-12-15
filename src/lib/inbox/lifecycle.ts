@@ -114,7 +114,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
       text: input.text,
       whatsappConfigId: row.whatsapp_config_id,
-      channel: row.channel === 'instagram' ? 'instagram' as const : 'whatsapp' as const,
+      channel: row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const,
       instagramAccountId: row.instagram_account_id,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
       withinWorkingHours: isWithinWorkingHours(settings, handled[0]?.received_at ?? now),

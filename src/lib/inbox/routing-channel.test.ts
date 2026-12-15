@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConditions, ruleMatches } from './routing';
 
 // Phase 11: routing rules can match a conversation's channel.
@@ -26,5 +26,23 @@ describe('routing channel condition', () => {
 
   it('never matches a number rule on an Instagram conversation', () => {
     expect(ruleMatches({ whatsapp_config_id: NUMBER }, { ...base, whatsappConfigId: null, channel: 'instagram' })).toBe(false);
+  });
+});
+
+describe('routing webchat channel condition (v1.2-w2)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('refuses webchat while WEBCHAT_ENABLED is off and accepts it while on', () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    expect(parseConditions({ channel: 'webchat' })).toBeNull();
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect(parseConditions({ channel: 'webchat' })).toEqual({ channel: 'webchat' });
+  });
+  it('a whatsapp rule never matches a web chat and a webchat rule never matches WhatsApp', () => {
+    const web = { ...base, whatsappConfigId: null, channel: 'webchat' as const };
+    expect(ruleMatches({ channel: 'whatsapp' }, web)).toBe(false);
+    expect(ruleMatches({ channel: 'instagram' }, web)).toBe(false);
+    expect(ruleMatches({ channel: 'webchat' }, web)).toBe(true);
+    expect(ruleMatches({ channel: 'webchat' }, { ...base, channel: 'whatsapp' })).toBe(false);
+    expect(ruleMatches({ whatsapp_config_id: NUMBER }, web)).toBe(false);
   });
 });

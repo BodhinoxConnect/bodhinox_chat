@@ -1,0 +1,82 @@
+// v1.2-w2: a website chat inbound runs only the conversation.created webhook, lifecycle and routing
+// (unless the contact is blocked) and the message.received webhook, both webhooks for 'webchat'
+// endpoints only. Flows, automations, AI, the away message and campaign reply credit never run.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  calls: [] as string[],
+  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), webhook: vi.fn(),
+  routeStaff: vi.fn(), autoLabel: vi.fn(), assess: vi.fn(), startFlow: vi.fn(), flowSend: vi.fn(), updates: [] as unknown[],
+  contact: { blocked_at: null as string | null },
+}));
+vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
+  const b: Record<string, unknown> = {};
+  Object.assign(b, {
+    select: () => b, eq: () => b, in: () => b, is: () => b, gte: () => b, order: () => b, limit: async () => ({ data: [], error: null }),
+    update: (row: unknown) => { h.updates.push([table, row]); return b; },
+    maybeSingle: async () => ({ data: table === 'conversations' ? { channel: 'webchat', contact_id: CONTACT } : table === 'contacts' ? h.contact : null, error: null }),
+    then: (resolve: (r: { error: null }) => unknown) => resolve({ error: null }),
+  });
+  return b;
+} }) }));
+vi.mock('@/lib/flows/channel-send', () => ({ flowSend: h.flowSend }));
+vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
+vi.mock('@/lib/whatsapp/quick-reply-actions', () => ({ dispatchQuickReplyAction: vi.fn() }));
+vi.mock('@/lib/automations/engine', () => ({ resumeAwaitingReply: h.resume, runAutomationsForTrigger: h.automations }));
+vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow, startFlowById: h.startFlow }));
+vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
+vi.mock('@/lib/ai/route-to-staff', () => ({ routeSensitiveInbound: h.routeStaff }));
+vi.mock('@/lib/ai/auto-label', () => ({ enqueueAutoLabelForInbound: h.autoLabel }));
+vi.mock('@/lib/ai/assess/enqueue', () => ({ enqueueAssessmentForInbound: h.assess }));
+vi.mock('@/lib/ai/gate', () => ({ aiDeploymentEnabled: () => true }));
+vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
+vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
+vi.mock('@/lib/whatsapp/ingest', () => ({ runInboundStage: async (_a: string, _m: string, stage: string, action: () => Promise<unknown>) => {
+  h.calls.push(stage);
+  return action();
+} }));
+
+import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
+import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const CONTACT = '00000000-0000-4000-8000-000000000002';
+const message = (overrides: Partial<MessageActionsPayload> = {}): MessageActionsPayload => ({
+  kind: 'message', accountId: ID, conversationId: ID, contactId: ID, userId: ID, messageId: ID,
+  metaMessageId: 'wc_0f0f0f0f-0000-4000-8000-000000000001', interactiveReplyId: null, contentType: 'text', contentText: 'STOP',
+  wasContactCreated: true, wasConversationCreated: true, isFirstInboundMessage: true, ...overrides,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.calls = [];
+  h.updates = [];
+  h.contact = { blocked_at: null };
+  h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null });
+});
+
+describe('[SEC-01] website chat inbound pipeline', () => {
+  it('runs lifecycle and the two webchat webhooks only, for the conversation\'s current contact', async () => {
+    await processInboundActions(message());
+    expect(h.calls).toEqual(['conversation_webhook', 'message_webhook']);
+    expect(h.lifecycle).toHaveBeenCalledWith({ accountId: ID, conversationId: ID, contactId: CONTACT, messageId: ID, text: 'STOP' });
+    expect(h.webhook.mock.calls.map((call) => [call[2], call[3], call[4]])).toEqual([
+      ['conversation.created', { conversation_id: ID, contact_id: CONTACT, channel: 'webchat' }, { channel: 'webchat' }],
+      ['message.received', { conversation_id: ID, contact_id: CONTACT, channel: 'webchat', webchat_message_id: ID,
+        content_type: 'text', content_text: 'STOP' }, { channel: 'webchat' }],
+    ]);
+    for (const fn of [h.flow, h.automations, h.resume, h.ai, h.mediaSkip, h.away, h.assess, h.routeStaff, h.autoLabel, h.startFlow, h.flowSend])
+      expect(fn).not.toHaveBeenCalled();
+    // No campaign reply credit and no consent keyword handling (STOP is just text here).
+    expect(h.updates).toEqual([]);
+  });
+
+  it('skips lifecycle for a blocked contact but still sends message.received', async () => {
+    h.contact = { blocked_at: '2027-01-01T00:00:00Z' };
+    await processInboundActions(message({ wasConversationCreated: false }));
+    expect(h.lifecycle).not.toHaveBeenCalled();
+    expect(h.calls).toEqual(['message_webhook']);
+  });
+});

@@ -6210,7 +6210,9 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "required": "채널을 하나 이상 선택하세요.",
-        "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다."
+        "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다.",
+        "webchat": "웹사이트 채팅",
+        "webchatNote": "웹사이트 채팅 이벤트에는 채널과 채팅 ID만 담기며 전화번호는 절대 포함되지 않습니다."
       }
     },
     "workspaceAttributes": {
@@ -6626,7 +6628,8 @@
       "channel": "채널",
       "channelAny": "모든 채널",
       "channelWhatsapp": "WhatsApp",
-      "channelInstagram": "Instagram"
+      "channelInstagram": "Instagram",
+      "channelWebchat": "웹사이트 채팅"
     },
     "teams": {
       "title": "팀",

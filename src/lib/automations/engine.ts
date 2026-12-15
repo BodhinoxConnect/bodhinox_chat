@@ -48,6 +48,7 @@ import type { FlowSend } from '@/lib/flows/channel-send'
 import { NOTIFY_TEXT_MAX, WEBHOOK_MAPPINGS_MAX, WEBHOOK_METHODS, automationChannel, webhookHeaderProblem } from './validate'
 import { isEventTriggerType } from '@/lib/events/types'
 import { eventFiltersMatch } from '@/lib/events/trigger-filters'
+import { isWebchat } from '@/lib/webchat/channel-guard'
 
 /** notify_team step config (Phase 12). */
 interface NotifyTeamStepConfig {
@@ -104,9 +105,12 @@ export interface DispatchInput {
   context?: AutomationContext
 }
 
+/** A conversation row's channel: an automation channel, or a website chat (v1.2-w2), which runs none. */
+type ConversationChannel = Channel | 'webchat'
+
 /** The conversation's channel from its row; a pre-Phase 11 row (null) is WhatsApp. */
-const rowChannel = (row: { channel?: string | null } | null | undefined): Channel =>
-  row?.channel === 'instagram' ? 'instagram' : 'whatsapp'
+const rowChannel = (row: { channel?: string | null } | null | undefined): ConversationChannel =>
+  row?.channel === 'instagram' ? 'instagram' : isWebchat(row?.channel) ? 'webchat' : 'whatsapp'
 
 /** Explicit persisted CTA: run this active definition, independent of its entry trigger. */
 export async function runAutomationById(input: {
@@ -129,6 +133,7 @@ export async function runAutomationById(input: {
   if (!automation || automation.account_id !== input.accountId || !automation.is_active) return { outcome: 'unavailable' }
   // An automation runs only on its own channel's conversations.
   const channel = rowChannel(conversation.data as { channel?: string | null })
+  if (channel === 'webchat') return { outcome: 'unavailable' }
   if (automationChannel(automation) !== channel) return { outcome: 'unavailable' }
   const started = await executeAutomation(automation, { ...input, channel, triggerType: automation.trigger_type,
   })

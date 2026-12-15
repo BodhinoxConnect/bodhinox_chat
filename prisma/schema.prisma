@@ -760,6 +760,7 @@ model webhook_endpoints {
   disabled_at DateTime? @db.Timestamptz(6)
   disabled_reason String?
   /// 20261117070600: channels whose events the endpoint receives; existing endpoints are {whatsapp}.
+  /// 20270205200000 (v1.2-w2): the check accepts 1-3 of whatsapp, instagram, webchat ('webchat' selectable only with WEBCHAT_ENABLED).
   channels String[] @default(["whatsapp"])
   @@unique([account_id, id])
 }
@@ -4987,6 +4988,7 @@ model support_link_receipts {
 /// SQL-owned: the CHECKs (name 1-80, public_key ^wk_[A-Za-z0-9_-]{24}$, at most 20 lower-case allowed_domains, jsonb
 /// objects of at most 16 KB) and the partial unique index web_widgets_account_name (account_id, lower(name))
 /// WHERE deleted_at IS NULL. Empty allowed_domains = embedded nowhere.
+/// 20270205200000 (v1.2-w2): resolve_web_widget(key) (SECURITY DEFINER, worker only) resolves an enabled, non-deleted widget's public key; policy webchat_migration_owner lets its owner read through FORCE RLS.
 model web_widgets {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

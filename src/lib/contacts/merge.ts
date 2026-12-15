@@ -70,6 +70,17 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
   if (keepId.toLowerCase() === mergedId.toLowerCase()) throw new MergeError('invalid_request');
   // A long conversation moves many messages; give it more than the default 30 s.
   const result = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
+    // Website chat (v1.2-w2): a visitor only ever reads the one chat it wrote, so two contacts that
+    // each have a visitor or a web chat on the same widget are not merged (preview and apply).
+    const [clash] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`
+      SELECT EXISTS(SELECT 1 FROM web_visitors a JOIN web_visitors b
+          ON b.account_id=a.account_id AND b.web_widget_id=a.web_widget_id
+        WHERE a.account_id=${actor.accountId}::uuid AND a.contact_id=${keepId}::uuid AND b.contact_id=${mergedId}::uuid)
+      OR EXISTS(SELECT 1 FROM conversations a JOIN conversations b
+          ON b.account_id=a.account_id AND b.web_widget_id=a.web_widget_id AND b.channel='webchat'
+        WHERE a.account_id=${actor.accountId}::uuid AND a.channel='webchat'
+          AND a.contact_id=${keepId}::uuid AND b.contact_id=${mergedId}::uuid) AS clash`);
+    if (clash?.clash) throw new MergeError('identity_conflict');
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     return row.result;
