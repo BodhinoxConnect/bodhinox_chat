@@ -208,15 +208,22 @@ export async function setMemberChannels(
         WHERE account_id=${tenant.accountId}::uuid AND id = ANY(${input.whatsapp}::uuid[]) ORDER BY id`).map((row) => row.id);
       const instagram = (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM instagram_accounts
         WHERE account_id=${tenant.accountId}::uuid AND id = ANY(${input.instagram}::uuid[]) ORDER BY id`).map((row) => row.id);
-      // Off: the webchat column is neither written nor returned (a stored value is left alone).
-      if (withWebchat)
+      // Off: the webchat column is neither written nor returned (a stored value is left alone). On, a body
+      // without the key (an older tab, a caller that only edits numbers) also leaves it alone.
+      let webchat = input.webchat === true;
+      if (withWebchat && input.webchat !== undefined)
         await tx.$executeRaw`INSERT INTO member_channel_scopes(account_id,user_id,updated_by,webchat) VALUES
-            (${tenant.accountId}::uuid,${memberId}::uuid,${tenant.userId}::uuid,${input.webchat === true})
+            (${tenant.accountId}::uuid,${memberId}::uuid,${tenant.userId}::uuid,${webchat})
           ON CONFLICT (account_id,user_id) DO UPDATE SET updated_by=EXCLUDED.updated_by, updated_at=now(), webchat=EXCLUDED.webchat`;
       else
         await tx.$executeRaw`INSERT INTO member_channel_scopes(account_id,user_id,updated_by) VALUES
             (${tenant.accountId}::uuid,${memberId}::uuid,${tenant.userId}::uuid)
           ON CONFLICT (account_id,user_id) DO UPDATE SET updated_by=EXCLUDED.updated_by, updated_at=now()`;
+      if (withWebchat && input.webchat === undefined) {
+        const [scope] = await tx.$queryRaw<{ webchat: boolean }[]>`SELECT webchat FROM member_channel_scopes
+          WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
+        webchat = scope?.webchat === true;
+      }
       await tx.$executeRaw`DELETE FROM member_channel_grants WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
       if (whatsapp.length)
         await tx.$executeRaw`INSERT INTO member_channel_grants(account_id,user_id,whatsapp_config_id)
@@ -224,7 +231,7 @@ export async function setMemberChannels(
       if (instagram.length)
         await tx.$executeRaw`INSERT INTO member_channel_grants(account_id,user_id,instagram_account_id)
           SELECT ${tenant.accountId}::uuid, ${memberId}::uuid, id FROM unnest(${instagram}::uuid[]) AS id`;
-      stored = withWebchat ? { whatsapp, instagram, webchat: input.webchat === true } : { whatsapp, instagram };
+      stored = withWebchat ? { whatsapp, instagram, webchat } : { whatsapp, instagram };
     }
     await tx.$executeRaw(Prisma.sql`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${tenant.accountId}::uuid,${tenant.userId}::uuid,'members.channels_updated',${memberId},

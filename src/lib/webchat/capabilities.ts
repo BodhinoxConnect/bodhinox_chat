@@ -82,14 +82,14 @@ export function webchatFileExt(mime: WebchatFileMime): string {
 const NAME_MAX = 120;
 
 /**
- * A safe display name for a file: path parts dropped, only letters, digits, space and ._()- kept,
+ * A safe display name for a file: path parts dropped, only letters and digits (any script), space and ._()- kept,
  * at most 120 characters, and the extension always the one of its (sniffed) type.
  */
 export function cleanUploadName(raw: unknown, mime: WebchatFileMime): string {
   const ext = EXT[mime];
   const base = typeof raw === 'string' ? raw.split(/[\\/]/).pop() ?? '' : '';
-  let stem = base.replace(/[^A-Za-z0-9 ._()-]/g, '').replace(/\.[A-Za-z0-9]{1,8}$/, '').replace(/^[.\s]+|[.\s]+$/g, '');
+  let stem = base.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, '').replace(/\.[A-Za-z0-9]{1,8}$/, '').replace(/^[.\s]+|[.\s]+$/g, '');
   const room = NAME_MAX - ext.length - 1;
-  stem = stem.slice(0, room).trim();
+  if (stem.length > room) stem = stem.slice(0, room).replace(/[\ud800-\udbff]$/, '').trim();
   return `${stem || 'file'}.${ext}`;
 }

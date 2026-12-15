@@ -6,17 +6,27 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const storage = vi.hoisted(() => ({ puts: [] as string[], removes: [] as string[],
+const storage = vi.hoisted(() => ({ real: false, s3Puts: 0, puts: [] as string[], removes: [] as string[],
   record: undefined as undefined | ((accountId: string, bucket: string, key: string, type: string, size: number) => Promise<void>) }));
-vi.mock('@/lib/storage/server', async (original) => ({
-  ...(await original<typeof import('@/lib/storage/server')>()),
-  putMedia: async (ctx: { accountId: string }, bucket: string, key: string, body: Uint8Array, type: string) => {
+// With storage.real the real putMedia runs (plan check and bytes in the database); only S3 is a stub.
+vi.mock('@aws-sdk/client-s3', async (original) => ({
+  ...(await original<typeof import('@aws-sdk/client-s3')>()),
+  S3Client: class { async send() { storage.s3Puts += 1; return {}; } },
+}));
+vi.mock('@/lib/storage/server', async (original) => {
+  const actual = await original<typeof import('@/lib/storage/server')>();
+  return {
+  ...actual,
+  putMedia: async (...args: Parameters<typeof actual.putMedia>) => {
+    if (storage.real) return actual.putMedia(...args);
+    const [ctx, bucket, key, body, type] = args;
     storage.puts.push(key);
     await storage.record?.(ctx.accountId, bucket, key, type, body.byteLength);
   },
   removeMedia: async (_ctx: unknown, _bucket: string, key: string) => { storage.removes.push(key); },
   getMedia: async () => ({ contentType: 'image/png', object: { Body: { transformToWebStream: () => new Blob(['png']).stream() } } }),
-}));
+  };
+});
 
 import { GET as mediaRoute } from '@/app/api/public/webchat/[key]/media/[messageId]/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
@@ -105,8 +115,13 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     const listed = await listVisitorMessages({ ...wA, tokenHash: token, after: null, key: KEY });
     expect(listed.find((m) => m.id === messageId)).toMatchObject({ from: 'team', text: 'Hi from the team' });
     expect((await q<{ status: string }>('SELECT status FROM messages WHERE id=$1', [messageId]))[0].status).toBe('delivered');
+    // The tick reaches an open thread: the row update is published to the live-update outbox.
+    const ticked = async (status: string) => (await q(`SELECT 1 FROM outbox_events WHERE account_id=$1 AND event_type='messages.UPDATE'
+      AND payload->'new'->>'id'=$2 AND payload->'new'->>'status'=$3`, [a.accountId, messageId, status])).length;
+    expect(await ticked('delivered')).toBeGreaterThan(0);
     // Read, and a later poll never takes it back to delivered.
     await markVisitorRead({ ...wA, tokenHash: token });
+    expect(await ticked('read')).toBeGreaterThan(0);
     await listVisitorMessages({ ...wA, tokenHash: token, after: null, key: KEY });
     const [ticks] = await q<{ status: string; delivered: boolean }>('SELECT status, delivered_at IS NOT NULL AS delivered FROM messages WHERE id=$1', [messageId]);
     expect(ticks).toEqual({ status: 'read', delivered: true });
@@ -206,6 +221,33 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
       .toBe('unauthorized');
   });
 
+  it('refuses a visitor upload when the plan storage is full: no object, no bytes, no message', async () => {
+    for (const name of ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, 'test');
+    const limit = (bytes: number) => q('UPDATE account_entitlement_overrides SET limits=$2::jsonb WHERE account_id=$1', [a.accountId, JSON.stringify({ storage_bytes: bytes })]);
+    const state = async () => (await q(`SELECT (SELECT count(*)::int FROM messages WHERE account_id=$1) AS messages,
+      (SELECT COALESCE(sum(byte_size),0)::int FROM media_objects WHERE account_id=$1 AND deleted_at IS NULL) AS bytes`, [a.accountId]))[0] as { messages: number; bytes: number };
+    const upload = () => refusal(ingestWebchatUpload({ ...wA, tokenHash: token, clientMessageId: randomUUID(), bytes: PNG, mime: 'image/png', rawName: null }));
+    storage.real = true;
+    storage.s3Puts = 0;
+    try {
+      const before = await state();
+      await limit(before.bytes + PNG.length - 1);
+      expect(await upload()).toBe('uploads_off');
+      expect(storage.s3Puts).toBe(0);
+      expect(await state()).toEqual(before);
+      // Room for exactly one more file.
+      await limit(before.bytes + PNG.length);
+      expect(await upload()).toBe('ok');
+      expect(storage.s3Puts).toBe(1);
+      expect(await upload()).toBe('uploads_off');
+      expect(await state()).toEqual({ messages: before.messages + 1, bytes: before.bytes + PNG.length });
+    } finally {
+      storage.real = false;
+      vi.unstubAllEnvs();
+      await q("UPDATE account_entitlement_overrides SET limits='{}'::jsonb WHERE account_id=$1", [a.accountId]);
+    }
+  });
+
   it('hides web chats from a limited member until website chat is ticked; owners always see them', async () => {
     const owner = { ...a.context, userId: a.users.owner.userId };
     const agent = a.users.agent.context;
@@ -224,6 +266,11 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     expect(await ids(agent, parseListQuery(new URLSearchParams({ channel: 'webchat' }), { webchat: true }))).toEqual([conversation]);
     const members = await withTenant(a.context, (tx) => listMemberChannels(tx, a.accountId));
     expect(members.get(a.users.agent.userId)).toMatchObject({ whatsapp: [a.whatsappConfigId], webchat: true });
+
+    // A body without the key (an older tab, a caller that only edits numbers) keeps the tick.
+    expect(await setMemberChannels(owner, a.users.agent.userId, { mode: 'selected', whatsapp: [a.whatsappConfigId], instagram: [] }))
+      .toEqual({ whatsapp: [a.whatsappConfigId], instagram: [], webchat: true });
+    expect(await ids(agent)).toContain(conversation);
 
     // A channel inbox never lists a web chat.
     expect(await ids(agent, parseListQuery(new URLSearchParams({ scope: 'whatsapp' }), { webchat: true }))).not.toContain(conversation);

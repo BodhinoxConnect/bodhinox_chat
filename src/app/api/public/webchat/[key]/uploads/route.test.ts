@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP, calledAny, expectNoLeak, GATE, KEY, mocks, params, resetMocks, TOKEN } from '../../_lib/route-mocks';
 
-const up = vi.hoisted(() => ({ ingest: vi.fn(), limitIp: vi.fn(), limitVisitor: vi.fn() }));
+const up = vi.hoisted(() => ({ ingest: vi.fn(), check: vi.fn(), limitIp: vi.fn(), limitVisitor: vi.fn() }));
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.widgetGate(...a) }));
 vi.mock('@/lib/webchat/limits', () => ({ limitBurst: (...a: unknown[]) => mocks.limitBurst(...a),
   limitUploadIp: (...a: unknown[]) => up.limitIp(...a), limitUploadVisitor: (...a: unknown[]) => up.limitVisitor(...a) }));
-vi.mock('@/lib/webchat/uploads', async (orig) => ({ ...(await orig<object>()), ingestWebchatUpload: (...a: unknown[]) => up.ingest(...a) }));
+vi.mock('@/lib/webchat/uploads', async (orig) => ({ ...(await orig<object>()), ingestWebchatUpload: (...a: unknown[]) => up.ingest(...a),
+  checkUploadVisitor: (...a: unknown[]) => up.check(...a) }));
 
 import { WebchatPublicError } from '@/lib/webchat/ingest';
+import { UPLOAD_BODY_TIMEOUT_MS } from '@/lib/webchat/uploads';
 import { POST } from './route';
 
 const CLIENT_ID = '0f0f0f0f-0000-4000-8000-000000000001';
@@ -27,6 +29,7 @@ function upload(body: Uint8Array | string, opts: { query?: string; headers?: Rec
 beforeEach(() => {
   resetMocks();
   up.ingest.mockReset().mockResolvedValue({ messageId: MESSAGE_ID, at: new Date('2027-02-05T10:00:00Z'), duplicate: false });
+  up.check.mockReset().mockResolvedValue(undefined);
   up.limitIp.mockReset().mockResolvedValue(null);
   up.limitVisitor.mockReset().mockResolvedValue(null);
   mocks.widgetGate.mockResolvedValue({ ...GATE, visitorUploads: true });
@@ -81,8 +84,9 @@ describe('[SEC-01] POST /api/public/webchat/[key]/uploads (v1.2-w3)', () => {
 
   it('needs the bearer token, and maps an unknown visitor to 401', async () => {
     expect((await upload(PNG, { headers: { authorization: '' } })).status).toBe(401);
-    up.ingest.mockRejectedValueOnce(new WebchatPublicError('unauthorized'));
+    up.check.mockRejectedValueOnce(new WebchatPublicError('unauthorized'));
     expect((await upload(PNG)).status).toBe(401);
+    expect(up.ingest).not.toHaveBeenCalled();
   });
 
   it('refuses SVG, HTML and other bytes with 415 whatever the header says', async () => {
@@ -110,5 +114,53 @@ describe('[SEC-01] POST /api/public/webchat/[key]/uploads (v1.2-w3)', () => {
     const input = up.ingest.mock.calls[0][0] as { limit: () => Promise<unknown> };
     await input.limit();
     expect(up.limitVisitor).toHaveBeenCalledWith(GATE.widgetId, expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  describe('upload slots', () => {
+    /** A body that sends its first bytes and then never finishes. */
+    const stalled = (ip: string) => {
+      const pulled = vi.fn();
+      const cancelled = vi.fn();
+      const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(PNG), pull: () => { pulled(); return new Promise(() => undefined); }, cancel: cancelled }, { highWaterMark: 0 });
+      const response = POST(new Request(`${APP}/api/public/webchat/${KEY}/uploads?client_message_id=${CLIENT_ID}`, { method: 'POST', body, duplex: 'half',
+        headers: { origin: APP, 'sec-fetch-site': 'same-origin', authorization: `Bearer ${TOKEN}`, 'content-length': '1000', 'x-forwarded-for': ip } } as RequestInit), params());
+      return { response, pulled, cancelled };
+    };
+    const from = (ip: string) => upload(PNG, { headers: { 'x-forwarded-for': ip } });
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('a body that never finishes answers 408 at the deadline and frees its slot', async () => {
+      const held = ['10.0.0.1', '10.0.0.2', '10.0.0.3'].map(stalled);
+      await vi.advanceTimersByTimeAsync(1);
+      const busy = await from('10.0.0.4');
+      expect(busy.status).toBe(503);
+      expect(busy.headers.get('retry-after')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(UPLOAD_BODY_TIMEOUT_MS);
+      for (const one of held) {
+        const res = await one.response;
+        expect(res.status).toBe(408);
+        expect(await res.json()).toEqual({ code: 'timeout' });
+        expect(one.cancelled).toHaveBeenCalled();
+      }
+      expect((await from('10.0.0.4')).status).toBe(201);
+    });
+
+    it('one IP holds one slot at a time; another visitor still gets through', async () => {
+      const held = stalled('10.0.0.1');
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await from('10.0.0.1')).status).toBe(503);
+      expect((await from('10.0.0.2')).status).toBe(201);
+      await vi.advanceTimersByTimeAsync(UPLOAD_BODY_TIMEOUT_MS);
+      await held.response;
+      expect((await from('10.0.0.1')).status).toBe(201);
+    });
+
+    it('an unknown token is refused before a slot is taken or the body read', async () => {
+      up.check.mockRejectedValue(new WebchatPublicError('unauthorized'));
+      const held = stalled('10.0.0.1');
+      expect((await held.response).status).toBe(401);
+      expect(held.pulled).not.toHaveBeenCalled();
+    });
   });
 });

@@ -49,14 +49,16 @@ export async function putMedia(
   body: Uint8Array,
   contentType: string,
   upsert = false,
-  worker = false
+  worker = false,
+  enforceStorage = !worker
 ) {
   authorizeObject(bucket, path, context, 'write');
   validateUpload(bucket, contentType, body.byteLength);
   // The bytes are checked and recorded in one locked transaction before the
   // put, so concurrent uploads cannot each pass on the same total. A member's
   // upload must fit the plan's storage; media the system stores for customers
-  // (inbound messages, worker) is never refused.
+  // (inbound messages, worker) is never refused, unless the caller asks (website chat
+  // visitors' uploads, which are anonymous).
   const db = worker ? getWorkerPrisma() : undefined;
   const reservation = await withTenant(
     context,
@@ -69,7 +71,7 @@ export async function putMedia(
         contentType,
         bytes: body.byteLength,
         upsert,
-        enforce: !worker,
+        enforce: enforceStorage,
       }),
     db
   );

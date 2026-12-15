@@ -274,8 +274,8 @@ export const RATE_LIMITS = {
   webchatUploadIp: { limit: 10, windowMs: 60_000 },
   webchatUploadVisitor: { limit: 5, windowMs: 60_000 },
   webchatUploadVisitorDay: { limit: 20, windowMs: 86_400_000 },
-  webchatUploadWidget: { limit: 100, windowMs: 3_600_000 },
-  webchatUploadWidgetDay: { limit: 500, windowMs: 86_400_000 },
+  webchatUploadWidget: { limit: 50, windowMs: 3_600_000 },
+  webchatUploadWidgetDay: { limit: 100, windowMs: 86_400_000 },
 } as const;
 
 /**

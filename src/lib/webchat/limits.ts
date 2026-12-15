@@ -101,7 +101,7 @@ export function limitUploadIp(request: Request, widgetId: string): Promise<RateL
 
 /**
  * v1.2-w3 POST uploads, only once the token matched a visitor: 5/min and 20/day per visitor,
- * 100/hour and 500/day per widget.
+ * 50/hour and 100/day per widget.
  */
 export function limitUploadVisitor(widgetId: string, tokenHash: string): Promise<RateLimitResult | null> {
   return firstShared([

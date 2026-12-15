@@ -46,6 +46,11 @@ describe('website chat capabilities (v1.2-w3)', () => {
     expect(cleanUploadName('photo.exe', 'image/png')).toBe('photo.png');
     expect(cleanUploadName('<script>alert(1)</script>.jpg', 'image/jpeg')).toBe('script.jpg');
     expect(cleanUploadName('a<b>"c".jpg', 'image/jpeg')).toBe('abc.jpg');
+    // Any script keeps its letters (combining marks included); controls and direction marks go.
+    expect(cleanUploadName('चालान मार्च.pdf', 'application/pdf')).toBe('चालान मार्च.pdf');
+    expect(cleanUploadName('청구서 3월.pdf', 'application/pdf')).toBe('청구서 3월.pdf');
+    expect(cleanUploadName('Factura año.pdf', 'application/pdf')).toBe('Factura año.pdf');
+    expect(cleanUploadName('a\u202Egpj\u0000\r\n.pdf', 'application/pdf')).toBe('agpj.pdf');
     expect(cleanUploadName('', 'image/gif')).toBe('file.gif');
     expect(cleanUploadName(42, 'image/webp')).toBe('file.webp');
     expect(cleanUploadName('...', 'application/pdf')).toBe('file.pdf');

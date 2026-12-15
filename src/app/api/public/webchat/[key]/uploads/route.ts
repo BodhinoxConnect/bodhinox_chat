@@ -2,17 +2,19 @@
 //   Raw body = the file (PNG, JPEG, WEBP, GIF or PDF, at most 5 MB), optional X-File-Name header
 //   (URI-encoded), bearer visitor token. Off by default per widget (settings.visitor_uploads).
 //   201 { id, at, duplicate:false }; a repeated client_message_id 200 { ..., duplicate:true } and
-//   nothing stored. Refusals, code-only: 400 invalid, 401 unauthorized, 403 uploads_off,
-//   411 length_required, 413 too_large, 415 unsupported_type (the type comes from the file's first
+//   nothing stored. Refusals, code-only: 400 invalid, 401 unauthorized, 403 uploads_off (also when the
+//   workspace's storage is full), 408 timeout (the body must arrive within 30 s), 411 length_required, 413 too_large, 415 unsupported_type (the type comes from the file's first
 //   bytes, never from a header), 429 too_many, 503 busy.
 //   Order: switch, key, IP burst, Origin, Content-Length, widget gate, upload setting, token, per-IP
-//   limit, a per-process slot, then the body is read through a counting reader. Off: 404 first thing.
+//   limit, the token against the visitors, a per-process slot (one per IP), then the body is read
+//   through a counting reader with a deadline. Off: 404 first thing.
 import { assertOrigin } from '@/lib/auth/csrf';
-import { BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
+import { clientIpOf } from '@/lib/rate-limit';
+import { BodyTimeoutError, BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
 import { sniffWebchatFile, WEBCHAT_VISITOR_MAX } from '@/lib/webchat/capabilities';
 import { limitUploadIp, limitUploadVisitor } from '@/lib/webchat/limits';
 import { widgetGate } from '@/lib/webchat/public-config';
-import { ingestWebchatUpload, withUploadSlot } from '@/lib/webchat/uploads';
+import { checkUploadVisitor, ingestWebchatUpload, UPLOAD_BODY_TIMEOUT_MS, withUploadSlot } from '@/lib/webchat/uploads';
 import { bearerToken, visitorTokenHash } from '@/lib/webchat/visitor-token';
 import { guard, json, notFound, publicError, tooMany } from '../../_lib/public';
 
@@ -55,8 +57,10 @@ export async function POST(request: Request, { params }: Params) {
     const limited = await limitUploadIp(request, gate.widgetId);
     if (limited) return tooMany(limited);
     const tokenHash = visitorTokenHash(token);
-    const stored = await withUploadSlot(async () => {
-      const bytes = await readBoundedBody(request, WEBCHAT_VISITOR_MAX);
+    // Only a known visitor of a widget that takes uploads gets a slot and has its body read.
+    await checkUploadVisitor({ accountId: gate.accountId, widgetId: gate.widgetId }, tokenHash);
+    const stored = await withUploadSlot(clientIpOf(request), async () => {
+      const bytes = await readBoundedBody(request, WEBCHAT_VISITOR_MAX, UPLOAD_BODY_TIMEOUT_MS);
       const mime = sniffWebchatFile(bytes);
       if (!mime) return null;
       return ingestWebchatUpload({ accountId: gate.accountId, widgetId: gate.widgetId, tokenHash, clientMessageId,
@@ -66,6 +70,7 @@ export async function POST(request: Request, { params }: Params) {
     return json({ id: stored.messageId, at: stored.at.toISOString(), duplicate: stored.duplicate }, stored.duplicate ? 200 : 201);
   } catch (error) {
     if (error instanceof BodyTooLargeError) return json({ code: 'too_large' }, 413);
+    if (error instanceof BodyTimeoutError) return json({ code: 'timeout' }, 408);
     return publicError(error, 'upload');
   }
 }
