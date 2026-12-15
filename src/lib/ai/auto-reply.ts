@@ -32,6 +32,7 @@ import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
 import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
+import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { planIncludes } from '@/lib/billing/feature-gate'
@@ -120,6 +121,8 @@ export async function dispatchInboundToAiReply(
     requireHandoffOnUnavailable,
     retryAttempt = 0,
   } = args
+  // v1.1-c: read once; off keeps the blanket phone-app rule and never reads the per-chat pause.
+  const phoneAppAi = aiOnPhoneAppNumbersEnabled()
 
   let db: ReturnType<typeof databaseAdmin>
   try {
@@ -179,6 +182,9 @@ export async function dispatchInboundToAiReply(
     args.onRecorded?.(outcome, reason)
     await recordReplyEvent({ ...event, ...extra, outcome, reason, latencyMs: Date.now() - started })
   }
+  // Why a reply was dropped after the gate: the owner answered from the phone app (switch on), or 'stale'.
+  const staleReason = async (): Promise<ReplyEventReason> =>
+    phoneAppAi && await phoneAppReplyPaused(accountId, conversationId) ? 'phone_app_reply' : 'stale'
   let gatePassed = false
   // Set when the sender's last ownership check refuses, so the catch below records 'stale'.
   let staleBeforeSend = false
@@ -268,7 +274,15 @@ export async function dispatchInboundToAiReply(
     }
 
     const conv = await eligible()
-    if (!conv) return
+    if (!conv) {
+      // v1.1-c: the owner answered this chat from the phone app, so the AI stands down. Logged only
+      // where the AI would otherwise answer: WhatsApp AI replies on (the pause is WhatsApp-only)
+      // and the AI not switched off in this chat.
+      if (phoneAppAi && config.autoReplyEnabled && await phoneAppReplyPaused(accountId, conversationId, { aiOnInChat: true })) {
+        await record('skipped', 'phone_app_reply')
+      }
+      return
+    }
     instagram = conv.channel === 'instagram'
     if (!autoReplyOn(config, conv.channel)) {
       await unavailable()
@@ -285,8 +299,11 @@ export async function dispatchInboundToAiReply(
       return
     }
     // The number is also used in the WhatsApp Business phone app: the owner may answer
-    // from the phone, so the AI stays quiet (logged once a day per thread).
-    if (!instagram && await conversationNumberOnPhoneApp(accountId, conversationId)) {
+    // from the phone, so the AI stays quiet (logged once a day per thread). With
+    // AI_ON_PHONE_APP_NUMBERS_ENABLED the AI answers there instead and stands down per
+    // chat while a reply from the phone app keeps it paused (checked at the gate above,
+    // after generation and in the sender's last check before the send).
+    if (!instagram && !phoneAppAi && await conversationNumberOnPhoneApp(accountId, conversationId)) {
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'phone_app_number' })
       return
@@ -530,7 +547,7 @@ export async function dispatchInboundToAiReply(
     await settleAi(reservation, { tokens: log.totalTokens, log })
     Object.assign(event, { promptTokens: log.promptTokens, completionTokens: log.completionTokens, totalTokens: log.totalTokens })
 
-    if (!await eligible()) { await record('skipped', 'stale'); return }
+    if (!await eligible()) { await record('skipped', await staleReason()); return }
 
     // Both control phrases are stripped (parseGeneration and
     // assessConfidence) before anything can be sent.
@@ -611,7 +628,7 @@ export async function dispatchInboundToAiReply(
     }
     if (claimed !== true) { await unavailable(); await record('skipped', 'slot_lost'); return }
 
-    if (!await eligible()) { await record('skipped', 'stale'); return }
+    if (!await eligible()) { await record('skipped', await staleReason()); return }
     // The sender repeats this after credentials/recipient lookup and on retries.
     const beforeSend = async () => {
       if (!await eligible()) {
@@ -675,7 +692,7 @@ export async function dispatchInboundToAiReply(
     // during the send is an ownership change, like the sender's last check.
     if (!gatePassed) return
     if (reply) await record('replied', reply.reason, { replyText: reply.text })
-    else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', 'stale')
+    else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', await staleReason())
     else await record('error', 'dispatch_failed')
   }
 }
