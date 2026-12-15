@@ -22,7 +22,8 @@ export function ChannelsSection({ active }: { active: ChannelTab }) {
   return (
     <div>
       {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} /> : <ChannelsCard key={accountId} />}
-      {active !== 'channels' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+      {/* WhatsApp shows its keywords among its own settings rows. */}
+      {active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
       {active !== 'channels' && <ChannelShortcuts channel={active} />}
     </div>
   );

@@ -10390,7 +10390,8 @@
       "businessApp": {
         "title": "Un número en la app WhatsApp Business",
         "help": "Aún no es compatible. Por ahora, usa otro número."
-      }
+      },
+      "addNumber": "Añadir número"
     },
     "settings": {
       "title": "Números conectados",
@@ -10465,6 +10466,27 @@
       "flowNumberInvalid": "Elige uno de los números de este espacio de trabajo, o todos los números.",
       "flowNotFound": "Flujo no encontrado.",
       "disconnectedSuffix": "{name} (desconectado)"
+    },
+    "summary": {
+      "title": "{name} de un vistazo",
+      "displayName": "Nombre visible",
+      "phoneNumberId": "ID del número de teléfono",
+      "wabaId": "ID de la cuenta de WhatsApp Business",
+      "limit": "Límite de mensajes",
+      "status": "Estado del número",
+      "quality": "Calificación de calidad",
+      "nameStatus": "Revisión del nombre visible",
+      "registration": "Registro",
+      "registered": "Registrado",
+      "notRegistered": "No registrado",
+      "approved": "Aprobado",
+      "inReview": "En revisión",
+      "declined": "Rechazado",
+      "verify": "Verificar con Meta",
+      "copy": "Copiar {label}",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar",
+      "details": "Detalles para el soporte de Meta"
     }
   },
   "Commerce": {

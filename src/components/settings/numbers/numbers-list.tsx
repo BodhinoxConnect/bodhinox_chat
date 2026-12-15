@@ -1,13 +1,14 @@
 'use client';
 
 // Settings → WhatsApp: the workspace's connected numbers with their label,
-// Meta ids, quality and limit, the default badge and admin actions (make
-// default, rename, disconnect). Changes go through /api/whatsapp/numbers/[id];
+// status and default badge, which one the page shows, and admin actions (make
+// default, rename, disconnect). The shown number's ids, quality and limit sit
+// in its summary card (number-summary-card.tsx). Changes go through /api/whatsapp/numbers/[id];
 // nothing here ever sees a token. A disconnected number stays listed (its
 // conversations, campaigns and flows keep it) until the same Phone Number ID
 // is connected again.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
@@ -22,12 +23,21 @@ import { Input } from '@/components/ui/input';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
 
-const QUALITY_CLASSES: Record<string, string> = {
+export const QUALITY_CLASSES: Record<string, string> = {
   GREEN: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
   YELLOW: 'bg-amber-500/10 text-amber-800 border-amber-500/20 dark:text-amber-400',
   RED: 'bg-red-500/10 text-red-700 border-red-500/20 dark:text-red-400',
   UNKNOWN: 'bg-muted text-muted-foreground border-border',
 };
+
+export const qualityKey = (q: string | null) => (q && q in QUALITY_CLASSES ? q : 'UNKNOWN');
+
+/** "1K per day", "Unlimited" or "Unknown" for a Meta messaging limit tier. */
+export function tierText(tier: string | null, t: ReturnType<typeof useTranslations<'whatsappNumbers'>>): string {
+  if (!tier) return t('settings.unknown');
+  const limit = tier.replace(/^TIER_/, '');
+  return limit === 'UNLIMITED' ? t('settings.tierUnlimited') : t('settings.tierPerDay', { limit });
+}
 
 interface NumbersListProps {
   numbers: WhatsAppNumberDto[];
@@ -36,9 +46,11 @@ interface NumbersListProps {
   onSelect: (id: string) => void;
   /** After a change: reload the list (and the form when the selected number went away). */
   onChanged: (change: { removedId?: string }) => Promise<void> | void;
+  /** The header button that adds a number (the connect chooser). */
+  action?: ReactNode;
 }
 
-export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged }: NumbersListProps) {
+export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged, action }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -50,12 +62,6 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged 
   const planUsage = useLimitUsage('whatsapp_numbers', numbers.length);
   const usage = numbers.length > 1 ? planUsage : null;
 
-  const tierLabel = (tier: string | null) => {
-    if (!tier) return t('settings.unknown');
-    const limit = tier.replace(/^TIER_/, '');
-    return limit === 'UNLIMITED' ? t('settings.tierUnlimited') : t('settings.tierPerDay', { limit });
-  };
-  const qualityKey = (q: string | null) => (q && q in QUALITY_CLASSES ? q : 'UNKNOWN');
 
   async function change(n: WhatsAppNumberDto, init: RequestInit): Promise<Record<string, unknown> | null> {
     setBusyId(n.id);
@@ -110,13 +116,13 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged 
   return (
     <SettingsGroup
       title={t('settings.title')}
+      action={action}
       footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
     >
         {numbers.length === 0 && <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{t('settings.empty')}</div>}
         {numbers.map((n) => {
           const selected = n.id === selectedId;
           const busy = busyId === n.id;
-          const quality = qualityKey(n.quality_rating);
           return (
             <div
               key={n.id}
@@ -179,19 +185,6 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged 
                       : ''}
                   </p>
                 )}
-                <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  <span>{t('settings.phoneNumberIdLabel', { id: n.phone_number_id })}</span>
-                  {n.waba_id && <span>{t('settings.wabaIdLabel', { id: n.waba_id })}</span>}
-                  <span className="inline-flex items-center gap-1">
-                    {t('settings.quality')}
-                    <span className={cn('rounded-full border px-1.5 text-xs', QUALITY_CLASSES[quality])}>
-                      {t(`settings.ratings.${quality}`)}
-                    </span>
-                  </span>
-                  <span>
-                    {t('settings.tier')} {tierLabel(n.messaging_limit_tier)}
-                  </span>
-                </p>
               </div>
               {/* Select is the row's one action; default, rename and disconnect sit in its more menu. */}
               <div className="flex items-center gap-1">

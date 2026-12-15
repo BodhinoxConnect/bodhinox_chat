@@ -38,7 +38,7 @@ function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly str
   );
 }
 
-export function ConsentKeywordsCard({ channel }: { channel: Channel }) {
+export function ConsentKeywordsCard({ channel, className = 'mt-10' }: { channel: Channel; className?: string }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
   const [own, setOwn] = useState<Words>({ optOut: [], optIn: [] });
 
@@ -61,7 +61,7 @@ export function ConsentKeywordsCard({ channel }: { channel: Channel }) {
   }, [channel]);
 
   return (
-    <SettingsGroup id="consent-keywords" className="mt-10" title={t('title')} footer={t(channel === 'instagram' ? 'instagramNote' : 'whatsappNote')}>
+    <SettingsGroup id="consent-keywords" className={className} title={t('title')} footer={t(channel === 'instagram' ? 'instagramNote' : 'whatsappNote')}>
       <WordRow label={t('optOut')} builtIn={BUILT_IN_OPT_OUT} own={own.optOut} />
       <WordRow label={t('optIn')} builtIn={BUILT_IN_OPT_IN} own={own.optIn} />
       {channel === 'instagram' && (

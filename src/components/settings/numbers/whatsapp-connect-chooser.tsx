@@ -31,8 +31,10 @@ export function runWhatsAppChoice(choice: WhatsAppChoice, actions: { startSignup
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected }: {
+export function WhatsAppConnectChooser({ onConnected, label }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
+  /** The button text; "Add number" once a number is connected (the dialog keeps its own title). */
+  label?: string;
 }) {
   const t = useTranslations('whatsappNumbers.chooser');
   const [open, setOpen] = useState(false);
@@ -49,7 +51,7 @@ export function WhatsAppConnectChooser({ onConnected }: {
 
   return (
     <>
-      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{t('title')}</Button>
+      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{label ?? t('title')}</Button>
       <EmbeddedSignupButton canEdit onConnected={onConnected} openRef={startSignup} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">

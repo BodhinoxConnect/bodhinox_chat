@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  Zap,
   AlertTriangle,
   RotateCcw,
 } from 'lucide-react';
@@ -27,6 +26,8 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { NumbersList } from './numbers/numbers-list';
+import { NumberSummaryCard } from './numbers/number-summary-card';
+import { ConsentKeywordsCard } from './consent-keywords-card';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
@@ -392,7 +393,6 @@ export function WhatsAppConfig() {
         title={t('title')}
         icon={<ChannelGlyph channel="whatsapp" className="size-8" />}
         description={t('description')}
-        action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} /> : undefined}
       />
       <div className="space-y-6">
         {/* Every connected number; picks which one the page shows below. */}
@@ -404,7 +404,18 @@ export function WhatsAppConfig() {
             if (accountId) void fetchConfig(accountId, id);
           }}
           onChanged={handleNumbersChanged}
+          action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
         />
+
+        {/* The shown number at a glance (ManyChat's account card). */}
+        {config && selectedNumber && (
+          <NumberSummaryCard
+            number={selectedNumber}
+            registered={isRegistered}
+            verifying={verifyingRegistration}
+            onVerify={handleVerifyRegistration}
+          />
+        )}
 
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
@@ -441,51 +452,35 @@ export function WhatsAppConfig() {
           </Alert>
         )}
 
-        {/* Connection Status */}
-        {config && (
-          <Alert className="bg-card border-border">
+        {/* Something to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
+        {config && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
+          <Alert className={numberDisconnected || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
             <div className="flex items-center gap-2">
-              {connectionStatus === 'connected' ? (
-                <CheckCircle2 className="text-primary size-4" />
-              ) : numberDisconnected ? (
-                <AlertTriangle className="size-4 text-amber-500" />
-              ) : (
+              {connectionStatus !== 'connected' && !numberDisconnected ? (
                 <XCircle className="size-4 text-red-500" />
+              ) : (
+                <AlertTriangle className="size-4 text-amber-500" />
               )}
               <AlertTitle className="text-foreground mb-0">
                 {connectionStatus === 'connected'
-                  ? t('credentialsValid')
+                  ? t('wabaNotSubscribed')
                   : numberDisconnected
                     ? t('numberDisconnectedTitle')
                     : t('notConnected')}
               </AlertTitle>
             </div>
-            <AlertDescription className="text-muted-foreground">
-              {connectionStatus === 'connected'
-                ? t('connectedDesc')
-                : numberDisconnected
-                  ? t('numberDisconnectedHint')
-                  : statusMessage || t('notConnectedDesc')}
-            </AlertDescription>
-            {connectionStatus === 'connected' && wabaSubscription?.checked && (
-              <p
-                className={
-                  'mt-1 text-xs ' +
-                  (wabaSubscription.subscribed === false
-                    ? 'text-amber-800 dark:text-amber-300'
-                    : 'text-muted-foreground')
-                }
-              >
-                {wabaSubscription.subscribed === false
-                  ? t('wabaNotSubscribed')
-                  : wabaSubscription.subscribed === true
-                    ? t('wabaSubscribed')
-                    : wabaSubscription.error}
-              </p>
+            {connectionStatus !== 'connected' && (
+              <AlertDescription className="text-muted-foreground">
+                {numberDisconnected ? t('numberDisconnectedHint') : t('notConnectedDesc')}
+              </AlertDescription>
             )}
-            {connectionStatus !== 'connected' &&
-              statusMeta &&
-              renderMetaDetails(statusMeta)}
+            {connectionStatus !== 'connected' && (statusMessage || statusMeta) && (
+              <details className="mt-2 text-sm">
+                <summary className="text-muted-foreground hover:text-foreground cursor-pointer">{tn('summary.details')}</summary>
+                {statusMessage && <p className="text-muted-foreground mt-2 text-xs leading-relaxed">{statusMessage}</p>}
+                {statusMeta && renderMetaDetails(statusMeta)}
+              </details>
+            )}
           </Alert>
         )}
 
@@ -494,7 +489,7 @@ export function WhatsAppConfig() {
           without a successful /register call the number won't
           receive inbound events. Surface this dimension separately
           so users don't trust a misleading green banner. */}
-        {config && (
+        {config && !isRegistered && (
           <Alert
             className={
               isRegistered
@@ -518,20 +513,6 @@ export function WhatsAppConfig() {
                   {isRegistered ? t('registered') : t('notRegistered')}
                 </AlertTitle>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleVerifyRegistration}
-                disabled={verifyingRegistration}
-                className="border-border text-foreground hover:bg-muted h-7 bg-transparent"
-              >
-                {verifyingRegistration ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Zap className="size-3.5" />
-                )}
-                {t('verifyWithMeta')}
-              </Button>
             </div>
             <AlertDescription className="text-foreground/80 mt-2 text-xs leading-relaxed">
               {isRegistered ? (
@@ -617,10 +598,13 @@ export function WhatsAppConfig() {
           </SettingsGroup>
         )}
 
-        {/* Both are per number; they start on the number the page is showing. */}
-        {config && <IceBreakersCard key={config.id} numberId={config.id} canEdit={canEditSettings} />}
+        {/* STOP / START words: who stops getting marketing and who comes back. */}
+        {config && <ConsentKeywordsCard channel="whatsapp" className="" />}
 
-        {config && <FormsEncryptionCard key={config.id} numberId={config.id} canEdit={canEditSettings} />}
+        {/* Both are per number; they start on the number the page is showing. */}
+        {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+
+        {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
 
         {/* Attachment retention. Only meaningful once a number is
           connected, since it governs what the webhook does with
