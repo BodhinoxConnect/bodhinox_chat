@@ -147,6 +147,8 @@ describe('POST /api/webchat/widgets', () => {
     ['no name', { allowed_domains: [] }, 'invalid_request'],
     ['a blank name', { name: '   ' }, 'invalid_request'],
     ['a name over 80 characters', { name: 'x'.repeat(81) }, 'invalid_request'],
+    ['a name with a NUL byte', { name: 'Ma\u0000in' }, 'invalid_request'],
+    ['a name with a newline', { name: 'Ma\nin' }, 'invalid_request'],
     ['a scheme in a domain', { name: 'Main', allowed_domains: ['https://example.com'] }, 'invalid_domain'],
     ['an IP', { name: 'Main', allowed_domains: ['10.0.0.1'] }, 'invalid_domain'],
     ['21 domains', { name: 'Main', allowed_domains: Array.from({ length: 21 }, (_, i) => `s${i}.example.com`) }, 'invalid_domain'],

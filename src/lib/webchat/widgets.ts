@@ -46,7 +46,8 @@ export interface WebWidgetDetail extends WebWidgetSummary {
 export interface WidgetCreate { name: string; allowed_domains: string[] }
 export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[] }
 
-const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX);
+// Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
+const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
 const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional() })
