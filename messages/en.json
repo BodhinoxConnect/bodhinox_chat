@@ -6514,6 +6514,7 @@
       "description": "When your team is available, what customers hear when you are not, and how quickly a first reply is due.",
       "loadFailed": "Could not load the inbox settings. Reload the page to try again.",
       "timezone": "Time zone",
+      "hours": "Working hours",
       "hoursHint": "Leave every day closed to treat the inbox as always open.",
       "openOn": "Open on {day}",
       "closed": "Closed",
@@ -7803,6 +7804,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "other": "Other date",
+      "typeDate": "Sure! Type the date as day/month/year, like DD/MM/YYYY."
+    },
     "welcome_menu": {
       "name": "Welcome menu",
       "description": "Greet customers who type a keyword and route them to the right agent based on whether they're new or existing.",

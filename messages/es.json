@@ -6514,6 +6514,7 @@
       "description": "Cuándo está disponible tu equipo, qué reciben los clientes cuando no lo está y en cuánto tiempo se debe dar la primera respuesta.",
       "loadFailed": "No se pudo cargar la configuración de la bandeja. Recarga la página para intentarlo de nuevo.",
       "timezone": "Zona horaria",
+      "hours": "Horario de atención",
       "hoursHint": "Deja todos los días cerrados para que la bandeja se considere siempre abierta.",
       "openOn": "Abierto el {day}",
       "closed": "Cerrado",
@@ -7803,6 +7804,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "other": "Otra fecha",
+      "typeDate": "¡Claro! Escribe la fecha como día/mes/año, así: DD/MM/AAAA."
+    },
     "welcome_menu": {
       "name": "Menú de bienvenida",
       "description": "Saluda a los clientes que escriben una palabra clave y dirígelos al agente adecuado según sean nuevos o existentes.",

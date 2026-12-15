@@ -6514,6 +6514,7 @@
       "description": "Quando sua equipe está disponível, o que os clientes recebem quando não está e em quanto tempo a primeira resposta é esperada.",
       "loadFailed": "Não foi possível carregar as configurações da caixa de entrada. Recarregue a página para tentar novamente.",
       "timezone": "Fuso horário",
+      "hours": "Horário de atendimento",
       "hoursHint": "Deixe todos os dias fechados para considerar a caixa de entrada sempre aberta.",
       "openOn": "Aberto: {day}",
       "closed": "Fechado",
@@ -7803,6 +7804,12 @@
     }
   },
   "StarterFlows": {
+    "dateChoice": {
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "other": "Outra data",
+      "typeDate": "Claro! Digite a data como dia/mês/ano, assim: DD/MM/AAAA."
+    },
     "welcome_menu": {
       "name": "Menu de boas-vindas",
       "description": "Cumprimente clientes que digitam uma palavra-chave e encaminhe-os ao agente certo conforme sejam novos ou já clientes.",
