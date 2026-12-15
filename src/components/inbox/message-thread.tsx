@@ -36,7 +36,7 @@ import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
-import { pauseActive } from '@/lib/inbox/pause-state';
+import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -1420,8 +1420,10 @@ export function MessageThread({
   }, [conversation, busyAction, t]);
 
   // More menu and banner: pause automated replies until resumed, or resume them.
-  const automationPaused = pauseActive(conversation as (Conversation & { bot_paused_until?: string | null }) | null);
-  const automationResumesAt = automationPaused ? (conversation as Conversation & { bot_paused_until?: string | null }).bot_paused_until ?? null : null;
+  const automationPaused = pauseActive(conversation);
+  const automationResumesAt = automationPaused ? conversation?.bot_paused_until ?? null : null;
+  // v1.1-c: the running pause is the one a reply from the WhatsApp Business phone app started.
+  const phoneAppPaused = automationPaused && phoneAppPause(conversation);
   const format = useFormatter();
   // A timed pause ends by itself: re-render then, so the banner goes without a reload.
   const [, setPauseTick] = useState(0);
@@ -1544,6 +1546,7 @@ export function MessageThread({
       return t('senderAutomation');
     }
     if (m.sender_type !== 'agent') return null;
+    if (m.coexistence_origin === 'echo') return t('senderPhoneApp');
     if (!m.sender_id) return t('senderTeam');
     return memberNames.get(m.sender_id) || t('senderFormerMember');
   };
@@ -1960,10 +1963,12 @@ export function MessageThread({
         )}
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
         {automationPaused && (
-          <div role="status" data-automation-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
+          <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold" title={t('automationPausedHint')}>{t('automationPausedBanner')}</strong>
+              <strong className="text-foreground font-semibold" title={phoneAppPaused ? t('phoneAppPausedHint') : t('automationPausedHint')}>
+                {phoneAppPaused ? t('phoneAppPausedBanner') : t('automationPausedBanner')}
+              </strong>
               {automationResumesAt && (
                 <span className="text-muted-foreground">
                   {' '}

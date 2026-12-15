@@ -349,6 +349,12 @@ export interface ScheduledReply {
 
 export interface Conversation {
   bot_paused?: boolean;
+  /** Stage 5: NULL with bot_paused pauses until resumed; a time ends the pause then. */
+  bot_paused_until?: string | null;
+  /** v1.1-c: newest reply sent from the WhatsApp Business phone app (server-managed). */
+  phone_app_reply_at?: string | null;
+  /** v1.1-c: the end time the phone-app pause wrote; equals bot_paused_until while that pause runs. */
+  phone_app_paused_until?: string | null;
   /** Fixed by the inbound pipeline; send routes derive the channel from the row, never from a client. */
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */
@@ -519,6 +525,8 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
+  coexistence_origin?: 'history' | 'echo' | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

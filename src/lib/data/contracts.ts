@@ -168,6 +168,10 @@ const immutable = new Set([
   'pricing_billable',
   // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
   'is_demo',
+  // Written only by the coexistence webhook worker (v1.1-c phone-app replies); readable, never set through the data client.
+  'phone_app_reply_at',
+  'phone_app_paused_until',
+  'coexistence_origin',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
