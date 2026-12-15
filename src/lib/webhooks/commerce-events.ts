@@ -21,7 +21,7 @@ import { dispatchWebhookEvent } from './deliver';
  * per-delivery uuid, and receivers dedupe on data.order_id / data.payment_link_id.
  */
 
-export type CommerceWebhookEvent = 'order.created' | 'order.paid' | 'payment_link.paid';
+export type CommerceWebhookEvent = 'order.created' | 'order.paid' | 'payment_link.paid' | 'whatsapp_pay.paid';
 
 export interface OrderWebhookInput {
   /** Bodhinox order id (orders.id), when the order is stored. */

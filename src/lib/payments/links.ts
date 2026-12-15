@@ -478,6 +478,13 @@ async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target
         OR (${target.appointmentId}::uuid IS NOT NULL AND appointment_id=${target.appointmentId}::uuid))
     LIMIT 1`;
   if (live[0]) throw new PaymentLinkError('link_exists');
+  // A WhatsApp Pay request still open for it counts too (v2.1-c; whatsapp-pay/requests.ts claimSubject checks the other way round).
+  const inChat = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND status IN ('claimed','sent','unknown')
+      AND (expires_at IS NULL OR expires_at>now())
+      AND (order_id=${target.orderId}::uuid OR appointment_id=${target.appointmentId}::uuid)
+    LIMIT 1`;
+  if (inChat[0]) throw new PaymentLinkError('link_exists');
 }
 
 /**

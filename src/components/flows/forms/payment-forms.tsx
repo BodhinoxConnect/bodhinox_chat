@@ -8,13 +8,16 @@
  * TimingFields.
  */
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PAYMENT_LINK_LIMITS } from "@/lib/flows/payment-node";
 import type { PaymentLinkNodeConfig } from "@/lib/flows/types";
+import { whatsappPayUiEnabled } from "@/lib/payments/whatsapp-pay/enabled";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
 
@@ -37,8 +40,28 @@ export function PaymentLinkForm({ node, allNodes, onUpdateConfig, t }: { node: B
     />
   );
   const linkOrder = cfg.link_order === true;
+  const payInChat = cfg.method === "pay_in_chat";
+  // A step opened while it stores pay in chat keeps the choice on screen, so it can be switched to the link and back.
+  const [openedInChat] = useState(payInChat);
+  const methods = [{ value: "link", label: t("paymentMethodLink") }, { value: "pay_in_chat", label: t("paymentMethodPayInChat") }];
   return (
     <>
+      {(whatsappPayUiEnabled() || payInChat || openedInChat) && (
+        <div>
+          <label htmlFor={id("method")} className={label}>{t("paymentMethod")}</label>
+          <Select
+            items={methods}
+            value={payInChat ? "pay_in_chat" : "link"}
+            onValueChange={(v) => onUpdateConfig({ method: v === "pay_in_chat" ? "pay_in_chat" : undefined })}
+          >
+            <SelectTrigger id={id("method")} className="w-full bg-muted"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {methods.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className={help}>{t("paymentMethodHelp")}</p>
+        </div>
+      )}
       <div>
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={id("link-order")} className="text-xs text-muted-foreground">{t("paymentLinkOrder")}</label>

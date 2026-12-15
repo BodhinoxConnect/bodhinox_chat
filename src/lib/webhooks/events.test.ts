@@ -18,6 +18,13 @@ describe('isWebhookEvent', () => {
   });
 });
 
+describe('whatsapp_pay.paid', () => {
+  it('is a known event about the workspace, not a channel', () => {
+    expect(isWebhookEvent('whatsapp_pay.paid')).toBe(true);
+    expect(WEBHOOK_EVENT_SCOPE['whatsapp_pay.paid']).toBe('workspace');
+  });
+});
+
 describe('every event has a description', () => {
   it('covers the vocabulary', () => {
     for (const e of WEBHOOK_EVENTS) {

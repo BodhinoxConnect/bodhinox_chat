@@ -33,6 +33,9 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { createPaymentLinkRecord, PaymentLinkError } from '@/lib/payments/links';
+import { orderBeneficiary, orderBill, type BillLine } from '@/lib/payments/whatsapp-pay/order-bill';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
+import { checkoutPayInChatReference, closePayInChat, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
@@ -67,6 +70,8 @@ export interface PrepareWhatsAppOrderJobPayload {
 export interface CheckoutLinkJobPayload {
   orderId: string;
   attempt: number;
+  /** The delayed second run (dedupe colink-chat:<orderId>:<attempt>) after the order was asked for in its chat: close that request, then use the link. */
+  replacesPayInChat?: boolean;
 }
 
 /** commerce.reservation_expiry — dedupe resv-exp:<orderId>:<attempt>, run at reservation_expires_at + 60 s. */
@@ -83,6 +88,11 @@ export const CHECKOUT_JOB_TYPES = {
 
 /** Razorpay refuses expire_by under 15 minutes; the link may outlive the hold (E6). */
 const MIN_LINK_MINUTES = 16;
+/** Meta refuses a payment request that expires in under 5 minutes. */
+const MIN_PAY_IN_CHAT_MINUTES = 6;
+/** How long an unpaid request in the chat stands before the link replaces it; shorter when its send was never confirmed. */
+const PAY_IN_CHAT_WAIT_MS = 5 * 60_000;
+const UNCLEAR_PAY_IN_CHAT_WAIT_MS = 2 * 60_000 + 30_000;
 
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
@@ -424,12 +434,13 @@ export async function expireReservation(accountId: string, payload: ReservationE
   });
 }
 
-/** Queue the existing payments.cancel_link job for the order's unpaid links. */
+/** Queue the existing payments.cancel_link job for the order's unpaid links, and the same for its open WhatsApp Pay request. */
 async function cancelLiveLinksTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId });
 }
 
 /**
@@ -452,6 +463,14 @@ async function orderReturnUrl(tx: TenantTransaction, accountId: string, orderId:
  * the hold to run out, and the admins are told why. An ambiguous create throws
  * so the job retries, and the retry reconciles the same reference instead of
  * creating a second link.
+ *
+ * An order placed from a WhatsApp cart is asked for inside that chat instead
+ * when WhatsApp Pay can be used (v2.1-c). The way out for a customer who cannot
+ * pay there (or whose request never arrived) is a second run of this job a few
+ * minutes later (`replacesPayInChat`): it cancels the unpaid request first and
+ * only then makes the link and sends it to the chat. While the request may still
+ * be paid (a payment in progress, a cancel Meta refused or never answered) no
+ * link is made, and the order is left to its hold.
  */
 export async function createCheckoutLinkJob(accountId: string, payload: CheckoutLinkJobPayload): Promise<void> {
   if (!isUuid(payload.orderId) || !Number.isInteger(payload.attempt)) throw new Error('Invalid checkout link job contract');
@@ -462,21 +481,48 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
     if (due <= 0) return null;
     const callbackUrl = await orderReturnUrl(tx, accountId, order.id);
     const holdEnd = order.reservation_expires_at?.getTime() ?? 0;
+    // Order lines and address are read only for an order that may be paid in its chat.
+    const inChat = !payload.replacesPayInChat && payload.attempt === 1 && order.source === 'whatsapp' && order.conversation_id ? {
+      conversationId: order.conversation_id, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_PAY_IN_CHAT_MINUTES * 60_000)),
+      lines: await tx.$queryRaw<BillLine[]>`SELECT name,unit_price_minor,quantity FROM order_items
+        WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid ORDER BY id LIMIT 51`,
+      address: (await tx.$queryRaw<{ shipping_address: unknown }[]>`SELECT shipping_address FROM orders
+        WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`)[0]?.shipping_address ?? null,
+    } : null;
     return {
       order, due, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_LINK_MINUTES * 60_000)),
-      callbackUrl,
+      callbackUrl, inChat,
     };
   });
   if (!plan) return;
+  if (payload.replacesPayInChat && await closePayInChat(accountId, checkoutPayInChatReference(plan.order.id, payload.attempt)) === 'open') return;
+  const linkDescription = getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) });
+  if (plan.inChat) {
+    const asked = await requestPayInChat({
+      accountId, conversationId: plan.inChat.conversationId, referenceId: checkoutPayInChatReference(plan.order.id, payload.attempt),
+      orderId: plan.order.id, currency: plan.order.currency, bill: orderBill(plan.order, plan.inChat.lines, plan.due, linkDescription),
+      message: getT('Storefront.payment')('payInChatMessage', { reference: orderReference(plan.order.id) }),
+      expireBy: plan.inChat.expireBy, beneficiary: orderBeneficiary(plan.inChat.address, null),
+    });
+    if (asked.kind !== 'use_link') {
+      const wait = asked.kind === 'uncertain' ? UNCLEAR_PAY_IN_CHAT_WAIT_MS : PAY_IN_CHAT_WAIT_MS;
+      if (asked.kind !== 'settled' || asked.outcome !== 'paid') await worker(accountId, (tx) => enqueue(tx, accountId, CHECKOUT_JOB_TYPES.createCheckoutLink,
+        { orderId: plan.order.id, attempt: payload.attempt, replacesPayInChat: true }, `colink-chat:${plan.order.id}:${payload.attempt}`, new Date(Date.now() + wait)));
+      await cancelIfClosed(accountId, plan.order.id);
+      return;
+    }
+  }
   const reference = checkoutPaymentReference(plan.order.id, payload.attempt);
+  let url: string | null;
   try {
-    const { outcome } = await createPaymentLinkRecord({
+    const { link, outcome } = await createPaymentLinkRecord({
       accountId, actor: { kind: 'bot' }, amountMinor: plan.due, currency: plan.order.currency,
-      description: getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) }),
+      description: linkDescription,
       contactId: plan.order.contact_id, conversationId: plan.order.conversation_id, orderId: plan.order.id,
       expireBy: plan.expireBy, referenceId: reference, callbackUrl: plan.callbackUrl,
     });
     if (outcome === 'unknown') throw new Error('Checkout link outcome unknown; retry reconciles the reference');
+    url = link.status === 'created' ? link.short_url : null;
   } catch (error) {
     if (error instanceof PaymentLinkError && !['provider_unreachable', 'busy'].includes(error.code)) {
       console.error('[checkout] link refused', error.code);
@@ -487,10 +533,36 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
     }
     throw error;
   }
-  // The hold may have ended while the link was being created: cancel it rather than leave it payable.
-  await worker(accountId, async (tx) => {
-    const order = await loadOrder(tx, accountId, plan.order.id);
+  const open = await cancelIfClosed(accountId, plan.order.id);
+  if (payload.replacesPayInChat && open && url && plan.order.contact_id)
+    await sendReplacementLink(accountId, plan.order.id, payload.attempt, { contactId: plan.order.contact_id, conversationId: plan.order.conversation_id, url });
+}
+
+/**
+ * The chat just showed the request as cancelled, so the link goes there too, once. A refusal leaves the link on the order
+ * page; an unclear send throws UncertainDispatchError (kept for review, never repeated).
+ */
+async function sendReplacementLink(accountId: string, orderId: string, attempt: number,
+  to: { contactId: string; conversationId: string | null; url: string }): Promise<void> {
+  try {
+    await sendStorefrontText({
+      accountId, contactId: to.contactId, conversationId: to.conversationId, intentKey: `order:${orderId}:pay_link:${attempt}`,
+      text: linkMessageText(getT('Storefront.payment')('payInChatReplaced', { reference: orderReference(orderId) }), to.url),
+      sender: { kind: 'bot', service: true },
+    });
+  } catch (error) {
+    const rejected = error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
+    if (!(error instanceof StoreError) && !rejected) throw error;
+    console.warn('[checkout] payment link not sent to the chat', { order: orderId, code: error instanceof StoreError ? error.code : 'provider_rejected' });
+  }
+}
+
+/** The hold may have ended while the link or request was being created: cancel it rather than leave it payable. True while the order awaits payment. */
+async function cancelIfClosed(accountId: string, orderId: string): Promise<boolean> {
+  return worker(accountId, async (tx) => {
+    const order = await loadOrder(tx, accountId, orderId);
     if (order && order.status !== 'awaiting_payment') await cancelLiveLinksTx(tx, accountId, order.id);
+    return order?.status === 'awaiting_payment';
   });
 }
 

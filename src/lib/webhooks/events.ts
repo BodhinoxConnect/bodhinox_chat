@@ -17,6 +17,7 @@ export const WEBHOOK_EVENTS = [
   'order.created', // a store order was recorded (src/lib/webhooks/commerce-events.ts)
   'order.paid', // a store order was paid
   'payment_link.paid', // a payment link sent from Bodhinox was paid
+  'whatsapp_pay.paid', // a WhatsApp Pay request was paid inside the chat (lib/payments/settle.ts)
   'appointment.booked', // an appointment was confirmed (src/lib/webhooks/appointment-events.ts)
   'appointment.cancelled', // an appointment was cancelled
   'appointment.rescheduled', // an appointment moved to a new time
@@ -46,6 +47,7 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'order.created': 'A store order was received (Shopify, WooCommerce or a WhatsApp cart)',
   'order.paid': 'A store order was paid',
   'payment_link.paid': 'A payment link sent from Bodhinox was paid in full',
+  'whatsapp_pay.paid': 'A payment request sent in a WhatsApp chat was paid',
   'appointment.booked': 'An appointment was booked and confirmed',
   'appointment.cancelled': 'An appointment was cancelled',
   'appointment.rescheduled': 'An appointment was moved to a new time',
@@ -120,6 +122,7 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'order.created': 'workspace',
   'order.paid': 'workspace',
   'payment_link.paid': 'workspace',
+  'whatsapp_pay.paid': 'workspace',
   'appointment.booked': 'workspace',
   'appointment.cancelled': 'workspace',
   'appointment.rescheduled': 'workspace',

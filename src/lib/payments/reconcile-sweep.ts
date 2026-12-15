@@ -144,6 +144,9 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
           (w.status='sent' AND w.sent_at < now() - interval '10 minutes'
             AND (w.created_at > now() - interval '30 days' OR w.expires_at >= now() - interval '1 day'))
           OR (w.status IN ('unknown','claimed') AND w.updated_at < now() - interval '10 minutes' AND w.created_at > now() - interval '7 days')
+          -- An unclear one a flow, order or booking waits on is looked at again once its (longer) expiry passes, to close it.
+          OR (w.status IN ('unknown','claimed') AND w.expires_at < now() AND w.expires_at > now() - interval '2 days'
+            AND (w.flow_run_id IS NOT NULL OR w.order_id IS NOT NULL OR w.appointment_id IS NOT NULL))
           OR (w.status IN ('cancelled','expired') AND COALESCE(w.last_event_at, w.sent_at, w.created_at) > now() - interval '1 day')
         )
           AND (w.reconcile_checked_at IS NULL OR w.reconcile_checked_at < now()

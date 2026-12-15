@@ -24,7 +24,7 @@ import { savePayConfig, type PayConfigInput } from './configs';
 import { decidePayInChat, loadPayInChatFacts } from './eligibility';
 import { WhatsAppPayError } from './errors';
 import { requestReference } from './payload';
-import { createWhatsAppPayRequest, type CreatePayRequestInput } from './requests';
+import { createWhatsAppPayRequest, type ManualPayRequestInput } from './requests';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -49,7 +49,7 @@ const configInput = (patch: Partial<PayConfigInput> = {}): PayConfigInput => ({
   whatsappConfigId: configA, enabled: true, configurationName: 'acme-razorpay', goodsType: 'digital-goods',
   countryOfOrigin: 'India', importerName: 'Acme Traders', importerAddress: address, ...patch,
 });
-const request = (patch: Partial<CreatePayRequestInput> = {}): CreatePayRequestInput => ({
+const request = (patch: Partial<ManualPayRequestInput> = {}): ManualPayRequestInput => ({
   accountId: accountA, userId: agentA, role: 'agent', conversationId: convA, clientRequestId: randomUUID(),
   amountMinor: 49_900, message: 'Please pay for your order', manual: true, ...patch,
 });
@@ -351,7 +351,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay foundation on 
   });
 
   describe('refusals write nothing', () => {
-    const refuses = async (conv: string, expected: string, patch: Partial<CreatePayRequestInput> = {}) => {
+    const refuses = async (conv: string, expected: string, patch: Partial<ManualPayRequestInput> = {}) => {
       const intents = await intentCount();
       expect(await codeOf(createWhatsAppPayRequest(request({ conversationId: conv, ...patch })))).toBe(expected);
       expect(await rowsFor(conv)).toEqual([]);

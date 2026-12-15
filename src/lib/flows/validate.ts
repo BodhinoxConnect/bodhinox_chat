@@ -31,7 +31,7 @@ import { WRITABLE_CONTACT_FIELDS } from "@/lib/contacts/writable-fields";
 import { parseScheduledAudience, validCronSchedule } from "@/lib/automations/scheduled-contract";
 import { commerceNodeIssues, isCommerceNodeType } from "./commerce-nodes";
 import { FALLBACK_MESSAGE_MAX, resolveFallbackMessage, resolveFallbackPolicy } from "./fallback";
-import { PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
+import { PAY_IN_CHAT_VARS, PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
 import { BOOK_APPOINTMENT_VARS, bookAppointmentEdges, bookAppointmentIssues, bookAppointmentPaidIssues } from "./appointment-node";
 import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai-reply-node";
 import { conversionEdges, conversionIssues } from "./conversion-node";
@@ -1603,7 +1603,7 @@ function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   if (node.node_type === "api_request") {
     return Array.isArray(cfg.mappings) ? (cfg.mappings as Array<{ var_key?: unknown }>).map((m) => m?.var_key).filter((k): k is string => typeof k === "string") : [];
   }
-  if (node.node_type === "payment_link") return [...PAYMENT_LINK_VARS];
+  if (node.node_type === "payment_link") return cfg.method === "pay_in_chat" ? [...PAYMENT_LINK_VARS, ...PAY_IN_CHAT_VARS] : [...PAYMENT_LINK_VARS];
   if (node.node_type === "book_appointment") return [...BOOK_APPOINTMENT_VARS];
   if (node.node_type === "google_sheets") {
     return Array.isArray(cfg.var_map) ? (cfg.var_map as Array<{ var_key?: unknown }>).map((m) => m?.var_key).filter((k): k is string => typeof k === "string") : [];

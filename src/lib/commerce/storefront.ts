@@ -816,6 +816,8 @@ export interface StorefrontOrderView {
   paymentUrl: string | null;
   /** Awaiting payment while the link is being prepared. */
   paymentPending: boolean;
+  /** Awaiting payment with a WhatsApp Pay request delivered to Meta (an unclear send counts as pending) and open in the customer's chat (there is no link to open). */
+  paymentInChat: boolean;
   /** Closed because Razorpay refused to make its payment link (not because the customer did not pay in time). */
   paymentFailed: boolean;
   /** The store's return window in days after delivery (0 = none), shown once the order has left; null before that. */
@@ -892,6 +894,11 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
     SELECT number FROM commerce_documents WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind IN ('receipt','tax_invoice')
     ORDER BY issued_at DESC LIMIT 1`;
   const awaiting = order.status === 'awaiting_payment';
+  const linkUrl = link && (link.status === 'created' || link.status === 'partially_paid') ? link.short_url : null;
+  const [inChat] = awaiting && !linkUrl ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM whatsapp_pay_requests
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status='sent'
+      AND (expires_at IS NULL OR expires_at>now())` : [];
+  const paymentInChat = (inChat?.n ?? 0) > 0;
   const [failed] = order.status === 'expired' ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM order_events
     WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='payment_link_failed'` : [];
   const shipped = order.status === 'dispatched' || order.status === 'fulfilled';
@@ -916,8 +923,9 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
     lines: items.map((i) => ({ name: i.name, sku: i.sku ?? i.retailer_id, qty: i.quantity, unitPriceMinor: minorFromDb(i.unit_price_minor) ?? 0,
       lineTotalMinor: minorFromDb(i.line_total_minor), shipsBy: i.ship_date, gift: i.is_gift })),
     preorderShipDate: order.preorder_ship_date, digitalDownloadUrl: downloadable ? digitalDownloadUrl(accountId, orderId) : null,
-    paymentUrl: awaiting && link?.short_url && (link.status === 'created' || link.status === 'partially_paid') ? link.short_url : null,
-    paymentPending: awaiting && !(link?.short_url && (link.status === 'created' || link.status === 'partially_paid')),
+    paymentUrl: awaiting ? linkUrl : null,
+    paymentPending: awaiting && !linkUrl && !paymentInChat,
+    paymentInChat,
     paymentFailed: (failed?.n ?? 0) > 0,
     // As createReturn: 7 days when the store never saved its settings.
     returnWindowDays: shipped ? (window?.days ?? 7) : null,

@@ -3886,7 +3886,11 @@
         "endHere": "Escolha o que acontece depois",
         "newMessage": "Nova mensagem",
         "newQuestion": "Fazer uma pergunta",
-        "exhaustedDefault": "Usar a configuração do fluxo"
+        "exhaustedDefault": "Usar a configuração do fluxo",
+        "paymentMethod": "Como o cliente paga",
+        "paymentMethodLink": "Link de pagamento",
+        "paymentMethodPayInChat": "Pagar no chat do WhatsApp",
+        "paymentMethodHelp": "O cliente paga dentro do chat do WhatsApp, em INR. Se não for possível, o link de pagamento é enviado."
       },
       "categories": {
         "messaging": "Mensagens",
@@ -9044,7 +9048,9 @@
       "triggerScheduleInvalid": "Informe o horário como cinco campos cron, por exemplo 0 9 * * 1.",
       "triggerScheduleTimezoneInvalid": "Escolha um fuso horário válido.",
       "triggerScheduleAudienceInvalid": "Escolha para quem este fluxo agendado escreve.",
-      "eventFlowScheduleNeedsTemplate": "Um fluxo agendado escreve fora da janela de 24 horas, então precisa de uma etapa de modelo."
+      "eventFlowScheduleNeedsTemplate": "Um fluxo agendado escreve fora da janela de 24 horas, então precisa de uma etapa de modelo.",
+      "paymentInvalidMethod": "“Como o cliente paga” deve ser link de pagamento ou pagamento no chat.",
+      "paymentPayInChatInrOnly": "O pagamento no chat funciona só em INR. Esta etapa enviará um link de pagamento."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -9397,7 +9403,9 @@
       "wp_status_processing": "Recebemos seu pagamento. Obrigado.",
       "wp_status_shipped": "Seu pedido está a caminho.",
       "wp_status_completed": "Seu pedido foi concluído. Obrigado.",
-      "wp_status_canceled": "Esta solicitação de pagamento foi cancelada."
+      "wp_status_canceled": "Esta solicitação de pagamento foi cancelada.",
+      "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
+      "wp_flow_default_body": "Revise e pague aqui no chat."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -14032,7 +14040,8 @@
       "links": "Links",
       "payments": "Pagamentos de clientes",
       "exceptions": "Exceções",
-      "reconciliation": "Conciliação"
+      "reconciliation": "Conciliação",
+      "payInChat": "No chat"
     },
     "customer": {
       "loadFailed": "Não foi possível carregar os pagamentos.",
@@ -14239,6 +14248,38 @@
       "colExternal": "Dos quais no painel da Razorpay",
       "colNet": "Líquido",
       "timezone": "Os dias estão no fuso horário do espaço de trabalho ({timezone})."
+    },
+    "payInChat": {
+      "colCreated": "Criado",
+      "colAmount": "Valor",
+      "colItem": "Item",
+      "colStatus": "Status",
+      "colSource": "Origem",
+      "colActions": "Ações",
+      "recheck": "Verificar status agora",
+      "cancel": "Cancelar solicitação",
+      "cancelConfirmTitle": "Cancelar esta solicitação de pagamento?",
+      "cancelConfirmBody": "O cliente não poderá mais pagar com ela. Se já foi paga, o pagamento será registrado.",
+      "empty": "Ainda não há solicitações de pagamento nos chats.",
+      "loadFailed": "Não foi possível carregar as solicitações de pagamento.",
+      "rechecked": "Status: {status}.",
+      "unchanged": "Nada mudou. O pagamento ainda não foi feito.",
+      "cancelled": "Solicitação cancelada.",
+      "foundPaid": "Esta solicitação já estava paga, por isso não foi cancelada.",
+      "sourceOrder": "Pedido",
+      "sourceBooking": "Agendamento",
+      "sourceFlow": "Automação",
+      "sourceChat": "Chat",
+      "statuses": {
+        "claimed": "Enviando",
+        "sent": "Aguardando pagamento",
+        "paid": "Paga",
+        "failed": "Falhou",
+        "cancelled": "Cancelada",
+        "expired": "Expirada",
+        "rejected": "Não enviada",
+        "unknown": "Verificar"
+      }
     }
   },
   "Integrations": {
@@ -17613,7 +17654,8 @@
     "actionStale": "This reminder is out of date. You can see your booking here: {link}",
     "intakeBody": "Please fill in this short form before your {service} appointment on {time}.",
     "intakeCta": "Fill in form",
-    "staffNoShow": "No-show: {service} at {time}"
+    "staffNoShow": "No-show: {service} at {time}",
+    "payInChat": "Para confirmar seu agendamento de {service} em {time}, pague {amount} aqui no chat. Sua reserva é confirmada quando recebermos o pagamento."
   },
   "Storefront": {
     "retry": "Retry",
@@ -17672,7 +17714,9 @@
     "backToOrder": "Voltar ao seu pedido",
     "payment": {
       "linkDescription": "Pedido {reference}",
-      "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:"
+      "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:",
+      "payInChatMessage": "Obrigado pelo pedido {reference}. Revise e pague aqui no chat:",
+      "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:"
     },
     "orderStatus": {
       "new": "Recebido",
@@ -17831,7 +17875,8 @@
       "gstin": "GSTIN da empresa",
       "legalName": "Razão social da empresa (opcional)",
       "invalid": "Confira o GSTIN: ele deve ter 15 caracteres e ser válido."
-    }
+    },
+    "payInChatSent": "Enviamos uma solicitação de pagamento para o seu chat do WhatsApp. Abra o WhatsApp no celular e toque em “Revisar e pagar”. Esta página é atualizada quando você pagar. Se não conseguir pagar por lá, um link de pagamento pode aparecer aqui e no chat em alguns minutos."
   },
   "OrderNotices": {
     "dispatched": "Seu pedido {ref} está a caminho.",
