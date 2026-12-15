@@ -126,6 +126,10 @@ export function AiConfig() {
   const [instagramAutoReply, setInstagramAutoReply] = useState(false);
   const anyAutoReply = autoReplyEnabled || instagramAutoReply;
   const [maxPerConversation, setMaxPerConversation] = useState(3);
+  // v1.1-c: how long a reply from the WhatsApp Business phone app pauses automated replies in that chat.
+  const [phoneAppPauseMinutes, setPhoneAppPauseMinutes] = useState(240);
+  // Shown only for a workspace with a number also used in the phone app.
+  const [phoneAppNumbers, setPhoneAppNumbers] = useState(false);
   // Empty string = leave unassigned (shared queue).
   const [handoffAgentId, setHandoffAgentId] = useState('');
   const [members, setMembers] = useState<AccountMember[]>([]);
@@ -146,6 +150,7 @@ export function AiConfig() {
         return;
       }
       setSemanticSearch(data.semantic_search === true);
+      setPhoneAppNumbers(data.phone_app_numbers === true);
       setManaged(data.managed ?? null);
       // A saved own key stays on it; anything else (never set up, no usable key) starts on Bodhinox AI.
       setKeyMode(data.configured && data.key_mode !== 'managed' && data.has_key ? 'own' : 'managed');
@@ -162,6 +167,7 @@ export function AiConfig() {
         setAutoReplyEnabled(data.auto_reply_enabled);
         setInstagramAutoReply(data.instagram_auto_reply_enabled === true);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
+        setPhoneAppPauseMinutes(data.phone_app_pause_minutes ?? 240);
         setHandoffAgentId(data.handoff_agent_id ?? '');
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
@@ -238,6 +244,7 @@ export function AiConfig() {
     auto_reply_enabled: autoReplyEnabled,
     instagram_auto_reply_enabled: instagramAutoReply,
     auto_reply_max_per_conversation: maxPerConversation,
+    phone_app_pause_minutes: phoneAppPauseMinutes,
     handoff_agent_id: handoffAgentId || null,
   } : {
     key_mode: 'own' as const,
@@ -250,6 +257,7 @@ export function AiConfig() {
     auto_reply_enabled: autoReplyEnabled,
     instagram_auto_reply_enabled: instagramAutoReply,
     auto_reply_max_per_conversation: maxPerConversation,
+    phone_app_pause_minutes: phoneAppPauseMinutes,
     handoff_agent_id: handoffAgentId || null,
   };
 
@@ -597,6 +605,28 @@ export function AiConfig() {
               />
             </div>
           </SettingsRow>
+
+          {phoneAppNumbers && (
+            <SettingsRow label={t('phoneAppPause')} htmlFor="ai-phone-app-pause" hint={t('phoneAppPauseDesc')}>
+              <div className="flex sm:justify-end">
+                <Input
+                  id="ai-phone-app-pause"
+                  type="number"
+                  min={15}
+                  max={1440}
+                  step={15}
+                  value={phoneAppPauseMinutes}
+                  onChange={(e) =>
+                    setPhoneAppPauseMinutes(
+                      Math.min(1440, Math.max(15, Math.floor(Number(e.target.value)) || 15)),
+                    )
+                  }
+                  disabled={disabled}
+                  className="w-24"
+                />
+              </div>
+            </SettingsRow>
+          )}
 
           <SettingsRow label={t('handoffTo')} htmlFor="ai-handoff" hint={t('handoffToDesc')}>
             <Select

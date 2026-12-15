@@ -156,6 +156,10 @@ model conversations {
   /// Stage 5 (20261118000300): NULL with bot_paused pauses until resumed; a time ends the pause then.
   bot_paused_until DateTime? @db.Timestamptz(6)
   bot_paused_by String? @db.Uuid
+  /// 20270203100000: newest WhatsApp Business phone-app echo (at most 24 h old when it arrived).
+  phone_app_reply_at DateTime? @db.Timestamptz(6)
+  /// 20270203100000: the end time the phone-app echo pause wrote; equals bot_paused_until while that pause runs.
+  phone_app_paused_until DateTime? @db.Timestamptz(6)
   /// The member who resolved it (20261119000000); set by the database, NULL when it resolved automatically.
   resolved_by String? @db.Uuid
   @@unique([account_id, id])
@@ -271,6 +275,8 @@ model whatsapp_config {
   coexistence_history_request_id String?
   coexistence_history_progress Int? @db.SmallInt
   coexistence_sync_updated_at DateTime? @db.Timestamptz(6)
+  /// 20270203100000: newest phone-app echo time on this number.
+  phone_app_last_seen_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, phone_number_id])
   @@unique([account_id, id])
 }
@@ -796,6 +802,8 @@ model ai_configs {
   instagram_ai_comments_daily_cap Int @default(50)
   /// 20270115000000: 'own' (the workspace's provider and key) or 'managed' (Bodhinox AI, the platform chat settings).
   key_mode String @default("own")
+  /// 20270203100000: how long a reply from the WhatsApp Business phone app pauses automated replies in that chat (15-1440 minutes).
+  phone_app_pause_minutes Int @default(240)
   @@unique([account_id, id])
 }
 

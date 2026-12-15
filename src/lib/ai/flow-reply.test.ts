@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiConfig } from './types'
 import type { AgentProfile } from './agent-profile'
 
@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   embedTexts: vi.fn(),
   engineSendText: vi.fn(),
   conversationNumberDisconnected: vi.fn(),
+  phoneAppReplyPaused: vi.fn(async () => false),
   dispatchOnce: vi.fn(),
   reserveAi: vi.fn(),
   releaseAi: vi.fn(),
@@ -49,6 +50,8 @@ vi.mock('@/lib/flows/meta-send', () => ({
   conversationNumberDisconnected: h.conversationNumberDisconnected,
 }))
 vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: h.dispatchOnce }))
+// v1.1-c: the switch is read for real (vi.stubEnv); only the per-chat pause read is a mock.
+vi.mock('./phone-app', async (importOriginal) => ({ ...(await importOriginal<typeof import('./phone-app')>()), phoneAppReplyPaused: h.phoneAppReplyPaused }))
 
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
@@ -108,6 +111,12 @@ beforeEach(() => {
     if (name === 'claim_ai_reply_slot') return { data: true, error: null }
     return { data: null, error: null }
   })
+})
+
+afterEach(() => {
+  // Switch off: the per-chat phone-app pause is never read (today's reasons, unchanged).
+  if (process.env.AI_ON_PHONE_APP_NUMBERS_ENABLED !== 'true') expect(h.phoneAppReplyPaused).not.toHaveBeenCalled()
+  vi.unstubAllEnvs()
 })
 
 describe('runFlowAiReply', () => {
@@ -431,5 +440,67 @@ describe('withStepInstructions', () => {
     expect(withStepInstructions(null, config, undefined).instructions).toBe('Legacy prompt.')
     expect(withStepInstructions(null, { systemPrompt: null }, '   ').instructions).toBeNull()
     expect(withStepInstructions(null, { systemPrompt: null }, 'x'.repeat(3000)).instructions!.length).toBeLessThan(2100)
+  })
+})
+
+describe('runFlowAiReply: a reply from the phone app (v1.1-c)', () => {
+  const KEY = 'flow:run-1:ask_ai:0:0'
+  const pausedBySend = () => h.engineSendText.mockImplementation(async (a: { beforeSend: () => Promise<void> }) => {
+    h.tables.conversations[0].bot_paused = true
+    await a.beforeSend()
+    return { whatsapp_message_id: 'never' }
+  })
+
+  describe('switch on', () => {
+    beforeEach(() => {
+      vi.stubEnv('AI_ON_PHONE_APP_NUMBERS_ENABLED', 'true')
+      h.phoneAppReplyPaused.mockResolvedValue(true)
+    })
+
+    it('reports phone_app_reply at the first check', async () => {
+      h.tables.conversations[0].bot_paused = true
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
+      expect(h.generateOpenAi).not.toHaveBeenCalled()
+      expect(h.phoneAppReplyPaused).toHaveBeenCalledWith(ACCOUNT, 'cv-1')
+    })
+
+    it('reports phone_app_reply at the ready check after generating', async () => {
+      h.generateOpenAi.mockImplementation(async () => {
+        h.tables.conversations[0].bot_paused = true
+        return { text: 'We open at 10.', usage: null }
+      })
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
+      expect(h.dispatchOnce).not.toHaveBeenCalledWith(ACCOUNT, KEY, expect.anything())
+    })
+
+    it('reports phone_app_reply when the last check before the send refuses', async () => {
+      pausedBySend()
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
+    })
+
+    it('keeps send_uncertain for an unclear send, even while paused by the phone app', async () => {
+      h.dispatchOnce.mockImplementation(async (_a: string, key: string, send: () => Promise<unknown>) => {
+        if (key === KEY) throw Object.assign(new Error('Provider outcome needs reconciliation'), { name: 'UncertainDispatchError' })
+        return send()
+      })
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'send_uncertain' })
+    })
+
+    it('keeps bot_paused for a pause that is not the phone-app one', async () => {
+      h.phoneAppReplyPaused.mockResolvedValue(false)
+      h.tables.conversations[0].bot_paused = true
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'bot_paused' })
+    })
+  })
+
+  describe('switch off', () => {
+    it('answers bot_paused and send_failed exactly as before', async () => {
+      h.phoneAppReplyPaused.mockResolvedValue(true)
+      h.tables.conversations[0].bot_paused = true
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'bot_paused' })
+      h.tables.conversations[0].bot_paused = false
+      pausedBySend()
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'send_failed' })
+    })
   })
 })

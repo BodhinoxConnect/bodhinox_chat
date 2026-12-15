@@ -138,6 +138,13 @@ export async function aiReplyTurn(
     await endRun(db, run.id, "failed", reason);
     return { next: null, ended: true };
   }
+  if (outcome.kind === "unavailable" && outcome.reason === "phone_app_reply") {
+    // v1.1-c: the owner answered this chat from the phone app. The step keeps
+    // waiting (the caller schedules the reply timeout) instead of leaving by its
+    // hand-over port; the next customer message after the pause ends is answered.
+    await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
+    return { next: null };
+  }
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
     ? { reason: outcome.reason, score: outcome.score, turn: answerNumber, citations: outcome.citations }
     : { reason: outcome.reason, turn: answerNumber });

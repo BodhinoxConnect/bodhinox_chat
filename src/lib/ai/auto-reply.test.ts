@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { AiError, type AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   loadAccountMetaCredentials: vi.fn(),
   conversationNumberDisconnected: vi.fn(),
   conversationNumberOnPhoneApp: vi.fn(),
+  phoneAppReplyPaused: vi.fn(async () => false),
   sendTypingIndicator: vi.fn(),
   reserveAi: vi.fn(),
   settleAi: vi.fn(),
@@ -59,6 +60,8 @@ vi.mock('./customer-context', () => ({ loadCustomerContext: h.loadCustomerContex
 // No ai_agents rows: the legacy single agent answers (auto-reply-agent.test.ts covers agent selection).
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
 vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
+// v1.1-c: the switch is read for real (vi.stubEnv); only the per-chat pause read is a mock.
+vi.mock('./phone-app', async (importOriginal) => ({ ...(await importOriginal<typeof import('./phone-app')>()), phoneAppReplyPaused: h.phoneAppReplyPaused }))
 vi.mock('./budget', async () => {
   const { PlanLimitError } = await import('@/lib/billing/entitlements')
   class AiWorkspaceCapError extends PlanLimitError { constructor() { super('cap reached') } }
@@ -214,11 +217,19 @@ beforeEach(() => {
   h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'm1' })
   h.conversationNumberDisconnected.mockResolvedValue(false)
   h.conversationNumberOnPhoneApp.mockReset().mockResolvedValue(false)
+  h.phoneAppReplyPaused.mockReset().mockResolvedValue(false)
   h.loadAccountMetaCredentials.mockResolvedValue({
     phoneNumberId: 'pn-1',
     accessToken: 'tok',
   })
   h.sendTypingIndicator.mockResolvedValue(undefined)
+})
+
+// v1.1-c: with AI_ON_PHONE_APP_NUMBERS_ENABLED unset (every test but the switch-on ones) the per-chat
+// phone-app pause is never read, so the AI path is exactly as before.
+afterEach(() => {
+  if (process.env.AI_ON_PHONE_APP_NUMBERS_ENABLED !== 'true') expect(h.phoneAppReplyPaused).not.toHaveBeenCalled()
+  vi.unstubAllEnvs()
 })
 
 describe('dispatchInboundToAiReply — eligibility gates', () => {
@@ -1139,5 +1150,60 @@ describe('burst wait', () => {
   it('rejects a malformed payload', async () => {
     await expect(handleAutoReplyBurstJob('acct-1', { ...job, messageId: 'row-1' })).rejects.toThrow('Invalid AI auto-reply burst payload')
     expect(h.generateReply).not.toHaveBeenCalled()
+  })
+})
+
+describe('dispatchInboundToAiReply — AI on phone-app numbers (v1.1-c, switch on)', () => {
+  beforeEach(async () => {
+    (await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    vi.stubEnv('AI_ON_PHONE_APP_NUMBERS_ENABLED', 'true')
+  })
+  const recorded = () => {
+    expect(h.recordReplyEvent).toHaveBeenCalledTimes(1)
+    return h.recordReplyEvent.mock.calls[0][0] as Record<string, unknown>
+  }
+
+  it('answers on a phone-app number: the blanket rule no longer blocks', async () => {
+    h.conversationNumberOnPhoneApp.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalled()
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'conv-1', text: 'Hello!' }))
+    expect(h.conversationNumberOnPhoneApp).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'phone_app_number' }))
+  })
+
+  it('stands down at the gate in a chat the owner answered from the phone app', async () => {
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'phone_app_reply' })
+  })
+
+  it('records nothing at the gate for a pause that is not the phone-app one', async () => {
+    h.state.conv!.bot_paused = true
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [true, 'phone_app_reply'],
+    [false, 'stale'],
+  ])('an echo landing between generation and send stops the send (phone-app pause %s -> %s)', async (paused, reason) => {
+    h.phoneAppReplyPaused.mockResolvedValue(paused)
+    h.engineSendText.mockImplementationOnce(async (args: { beforeSend: () => Promise<void> }) => {
+      // The echo pauses the chat after the post-generation check; the sender's last check sees it.
+      h.state.conv!.bot_paused = true
+      await args.beforeSend()
+      return { whatsapp_message_id: 'never' }
+    })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    // Only the reply attempt reached the sender: no holding message, no hand-over.
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.state.updatePayload).toBeNull()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason })
   })
 })

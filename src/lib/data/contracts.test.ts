@@ -268,6 +268,20 @@ describe('fixed CRM resource authorization', () => {
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
     expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at']));
   });
+  it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['phone_app_reply_at', 'phone_app_paused_until']));
+    expect(getResource('messages', true).read).toContain('coexistence_origin');
+    for (const [table, field] of [['conversations', 'phone_app_reply_at'], ['conversations', 'phone_app_paused_until'], ['messages', 'coexistence_origin']] as const) {
+      for (const browser of [true, false]) {
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update')).toThrow();
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update', true)).toThrow();
+      }
+    }
+    expect(getResource('ai_configs', true).read).toContain('phone_app_pause_minutes');
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, true, 'update')).toThrow();
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, false, 'update')).not.toThrow();
+  });
   it('lets no browser claim or move who resolved a conversation, but shows it', () => {
     for (const operation of ['insert', 'update'] as const)
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);

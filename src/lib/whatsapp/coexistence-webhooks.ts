@@ -27,10 +27,16 @@
  * the customer writes, like campaign sends). The thread preview moves only to a
  * newer message, so chunks arriving out of order cannot move it back.
  *
+ * v1.1-c: a newly stored echo (a reply the owner sent from the phone app) still
+ * queues nothing and notifies nobody, but when it is at most 24 h old it pauses
+ * automated replies in that chat for the AI setting phone_app_pause_minutes
+ * (phoneAppReply). History, older echoes and redeliveries never pause.
+ *
  * Customer content is never logged; only field names and counts are.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { conversationFor } from '@/lib/broadcasts/thread-message';
 import { isNumberDisconnected } from './numbers';
 import { normalizePhone } from './phone-utils';
@@ -233,6 +239,7 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
     if (!conversationId) throw new Error('Coexistence conversation unavailable');
     let inserted = 0;
     let newest: StoredMessage | null = null;
+    let newestAgent: StoredMessage | null = null;
     for (const m of sorted) {
       // A history media chunk fills in the placeholder stored from the thread chunk.
       const rows = await tx.$queryRaw<{ inserted: boolean }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
@@ -246,6 +253,7 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
       if (rows[0]?.inserted) {
         inserted++;
         newest = m;
+        if (m.sender === 'agent') newestAgent = m;
       }
     }
     if (newest) {
@@ -255,8 +263,43 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid
           AND (last_message_at IS NULL OR last_message_at < ${newest.createdAt})`;
     }
+    if (origin === 'echo' && newestAgent) await phoneAppReply(tx, accountId, ctx.number.id, conversationId, newestAgent.createdAt);
     return inserted;
   }, getWorkerPrisma());
+}
+
+/** How old an echo may be and still pause automated replies (v1.1-c). */
+const PHONE_APP_FRESH_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * v1.1-c: a newly stored phone-app echo, inside storeThread's transaction (both
+ * or neither). Stamps the number's newest echo time; an echo at most 24 h old
+ * also stamps the chat and pauses automated replies until the echo's own time
+ * plus ai_configs.phone_app_pause_minutes (240 without a row). Based on the
+ * echo's time, so a late echo cannot extend a pause; a pause until resumed is
+ * left alone, a longer running pause is never shortened and keeps its author,
+ * and the phone-app end time never moves backwards. Nothing is logged.
+ */
+async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId: string, conversationId: string,
+  createdAt: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE whatsapp_config
+      SET phone_app_last_seen_at=GREATEST(COALESCE(phone_app_last_seen_at,'-infinity'::timestamptz), LEAST(${createdAt}::timestamptz, now()))
+    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid`;
+  if (createdAt.getTime() < Date.now() - PHONE_APP_FRESH_MS) return;
+  await tx.$executeRaw`UPDATE conversations
+      SET phone_app_reply_at=GREATEST(COALESCE(phone_app_reply_at,'-infinity'::timestamptz), LEAST(${createdAt}::timestamptz, now()))
+    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+  await markExplicitPause(tx);
+  await tx.$executeRaw`UPDATE conversations c SET bot_paused=true,
+      bot_paused_until=GREATEST(u.until, CASE WHEN c.bot_paused THEN c.bot_paused_until END),
+      bot_paused_by=CASE WHEN c.bot_paused AND c.bot_paused_until > u.until THEN c.bot_paused_by ELSE NULL END,
+      phone_app_paused_until=u.until, updated_at=now()
+    FROM (SELECT LEAST(${createdAt}::timestamptz, now()) + make_interval(mins => COALESCE(
+      (SELECT phone_app_pause_minutes FROM ai_configs WHERE account_id=${accountId}::uuid LIMIT 1), 240)) AS until) u
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid
+      AND u.until > now()
+      AND NOT (c.bot_paused AND c.bot_paused_until IS NULL)
+      AND (c.phone_app_paused_until IS NULL OR c.phone_app_paused_until < u.until)`;
 }
 
 /**

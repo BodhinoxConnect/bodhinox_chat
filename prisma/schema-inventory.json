@@ -946,6 +946,22 @@
         "definition": "bot_paused_by uuid"
       },
       {
+        "name": "phone_app_reply_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "phone_app_reply_at timestamptz"
+      },
+      {
+        "name": "phone_app_paused_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "phone_app_paused_until timestamptz"
+      },
+      {
         "name": "resolved_by",
         "type": "uuid",
         "nullable": true,
@@ -1182,6 +1198,14 @@
         "default": null,
         "reference": null,
         "definition": "pricing_billable boolean"
+      },
+      {
+        "name": "coexistence_origin",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "coexistence_origin text"
       }
     ],
     "whatsapp_config": [
@@ -4220,6 +4244,14 @@
         "default": "'own'",
         "reference": null,
         "definition": "key_mode text NOT NULL DEFAULT 'own'"
+      },
+      {
+        "name": "phone_app_pause_minutes",
+        "type": "integer",
+        "nullable": false,
+        "default": "240",
+        "reference": null,
+        "definition": "phone_app_pause_minutes integer NOT NULL DEFAULT 240 CHECK (phone_app_pause_minutes BETWEEN 15 AND 1440)"
       }
     ],
     "ai_knowledge_documents": [

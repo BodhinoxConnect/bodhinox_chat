@@ -6,6 +6,22 @@
 export interface PauseRow {
   bot_paused?: boolean | null;
   bot_paused_until?: string | Date | null;
+  /** v1.1-c: the end time a phone-app echo pause wrote (equals bot_paused_until while that pause runs). */
+  phone_app_paused_until?: string | Date | null;
+}
+
+/**
+ * v1.1-c: whether the running pause is the one a reply from the WhatsApp
+ * Business phone app started: the pause is active and its end time is the one
+ * the echo wrote. A manual pause, Resume, a hand-over or a longer existing
+ * pause all make the two times differ.
+ */
+export function phoneAppPause(row: PauseRow | null | undefined, now: Date = new Date()): boolean {
+  if (!row || !pauseActive(row, now)) return false;
+  if (!row.bot_paused_until || !row.phone_app_paused_until) return false;
+  const until = new Date(row.bot_paused_until).getTime();
+  const phone = new Date(row.phone_app_paused_until).getTime();
+  return !Number.isNaN(until) && until === phone;
 }
 
 /**
