@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEnvelopeSink, envelopeTarget, errorTrackingConfig, flushErrorReports, initErrorReporting, reportError, resetErrorReportingForTests } from './error-report';
-import { allowlistEvent } from './error-scrub';
+import { createEnvelopeSink, envelopeTarget, retryAfterMs, errorTrackingConfig, flushErrorReports, initErrorReporting, reportClientReport, reportError, resetErrorReportingForTests } from './error-report';
+import { allowlistEvent, type ErrorReport } from './error-scrub';
 
 const ON = { ERROR_TRACKING_ENABLED: 'true', ERROR_TRACKING_DSN: 'https://publickey@errors.example.com/42' };
 const EVENTS = ['uncaughtException', 'uncaughtExceptionMonitor', 'unhandledRejection'] as const;
@@ -72,14 +72,32 @@ describe('[v1.1-b] error reporting on (fake sink)', () => {
     expect(process.listenerCount('unhandledRejection')).toBe(before.unhandledRejection.length + (before.unhandledRejection.length > 0 ? 1 : 0));
   });
 
-  it('worker installs one uncaughtException handler that reports fatal, flushes and exits 1', async () => {
+  it('under Next (NEXT_RUNTIME=nodejs) web always adds a rejection listener that reports', async () => {
     const sdk = fakeSink();
-    await initErrorReporting('worker', { env: ON, createSink: async () => sdk as never });
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    try {
+      await initErrorReporting('web', { env: ON, createSink: async () => sdk as never });
+    } finally { vi.unstubAllEnvs(); }
+    const added = process.listeners('unhandledRejection').filter((l) => !before.unhandledRejection.includes(l));
+    expect(added).toHaveLength(1);
+    (added[0] as (reason: unknown) => void)(new Error('late rejection'));
+    expect(sdk.captureEvent.mock.calls[0][0]).toMatchObject({ tags: { source: 'web', origin: 'unhandledRejection' } });
+  });
+
+  it('worker installs one uncaughtException handler that stops new work, logs class and frames, reports fatal, flushes and exits 1', async () => {
+    const sdk = fakeSink();
+    const onFatal = vi.fn();
+    await initErrorReporting('worker', { env: ON, createSink: async () => sdk as never, onFatal });
     const added = process.listeners('uncaughtException').filter((l) => !before.uncaughtException.includes(l));
     expect(added).toHaveLength(1);
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    (added[0] as (error: Error, origin: string) => void)(new Error('crash'), 'uncaughtException');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    (added[0] as (error: Error, origin: string) => void)(new TypeError('crash for priya@example.com'), 'uncaughtException');
+    expect(onFatal).toHaveBeenCalledTimes(1);
+    expect(onFatal.mock.invocationCallOrder[0]).toBeLessThan(sdk.captureEvent.mock.invocationCallOrder[0]);
+    const logged = String(errors.mock.calls[0][0]);
+    expect(logged).toMatch(/^\[worker\] uncaught exception TypeError\n {4}at /);
+    expect(logged).not.toContain('priya');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
     expect(sdk.captureEvent.mock.calls[0][0]).toMatchObject({ level: 'fatal', tags: { source: 'worker', origin: 'uncaughtException' } });
     expect(sdk.flush).toHaveBeenCalledWith(2000);
@@ -90,6 +108,17 @@ describe('[v1.1-b] error reporting on (fake sink)', () => {
     await initErrorReporting('web', { env: ON, createSink: async () => sdk as never });
     for (let i = 0; i < 61; i += 1) reportError(new Error(`e${i}`), { source: 'web' });
     expect(sdk.captureEvent).toHaveBeenCalledTimes(60);
+  });
+
+  it('browser reports have their own budget: 300 client posts never block server reports', async () => {
+    const sdk = fakeSink();
+    await initErrorReporting('web', { env: ON, createSink: async () => sdk as never });
+    const client: ErrorReport = { name: 'TypeError', message: '[redacted]', frames: [], level: 'error', tags: { source: 'client' } };
+    for (let i = 0; i < 300; i += 1) reportClientReport(client);
+    expect(sdk.captureEvent).toHaveBeenCalledTimes(20);
+    reportError(new Error('server'), { source: 'web' });
+    expect(sdk.captureEvent).toHaveBeenCalledTimes(21);
+    expect(sdk.captureEvent.mock.calls[20][0]).toMatchObject({ tags: { source: 'web' } });
   });
 
   it('a sink that cannot start leaves reporting off and logs one line without the DSN', async () => {
@@ -148,6 +177,26 @@ describe('[v1.1-b] envelope sink (fetch, no SDK)', () => {
     failing.init({ dsn, environment: 'production', beforeSend: allowlistEvent });
     expect(() => failing.captureEvent({ platform: 'node', level: 'error', environment: 'production', exception: { values: [] }, tags: {} })).not.toThrow();
     expect(await failing.flush(1000)).toBe(true);
+  });
+
+  it('a 429 pauses sending for Retry-After (dropped, not queued), then sends again', async () => {
+    let clock = 1_000_000;
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }));
+    const sink = createEnvelopeSink(fetchImpl, () => clock);
+    sink.init({ dsn, environment: 'production', beforeSend: allowlistEvent });
+    const event = { platform: 'node' as const, level: 'error' as const, environment: 'production', exception: { values: [] }, tags: {} };
+    sink.captureEvent(event);
+    await sink.flush(1000);
+    sink.captureEvent(event);
+    clock += 119_000;
+    sink.captureEvent(event);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    clock += 2_000;
+    sink.captureEvent(event);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(retryAfterMs(null)).toBe(60_000);
+    expect(retryAfterMs('99999')).toBe(3_600_000);
+    expect(retryAfterMs(new Date(1_030_000).toUTCString(), 1_000_000)).toBe(30_000);
   });
 
   it('switched on with the default sink, a bad DSN leaves reporting off with one log line', async () => {

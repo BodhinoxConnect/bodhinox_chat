@@ -1,4 +1,4 @@
-import { workerRelease } from '@/lib/jobs/heartbeat';
+import { workerRelease } from './release';
 import { randomUUID } from 'node:crypto';
 import { allowlistEvent, buildErrorReport, toSentryEvent, type ErrorContext, type ErrorReport, type SentryEventShape } from './error-scrub';
 
@@ -15,7 +15,8 @@ import { allowlistEvent, buildErrorReport, toSentryEvent, type ErrorContext, typ
  * standalone build cannot trace; any Sentry-compatible service accepts the envelope). No
  * integrations, breadcrumbs, request data or global handlers beyond the ones below. A sink that
  * cannot start (unparsable DSN) turns reporting off with one log line (no DSN, no error text).
- * At most 60 reports per minute per process.
+ * At most 60 server/worker reports and, on a separate budget, 20 browser reports per minute per
+ * process, so unauthenticated browser posts can never use up the budget for server errors.
  */
 export interface SinkOptions {
   dsn: string;
@@ -30,18 +31,22 @@ export interface ErrorSink {
   flush(ms: number): Promise<boolean>;
 }
 export interface ErrorTrackingConfig { dsn: string; environment: string; release: string | null }
+interface Budget { windowStart: number; count: number }
 interface ReportState {
   sink: ErrorSink | null;
   config: ErrorTrackingConfig | null;
-  windowStart: number;
-  count: number;
+  server: Budget;
+  client: Budget;
   initializing: Promise<void> | null;
 }
 
 const BUDGET_PER_MINUTE = 60;
+const CLIENT_BUDGET_PER_MINUTE = 20;
 const SEND_TIMEOUT_MS = 5000;
 const store = globalThis as typeof globalThis & { bodhinoxErrorReport?: ReportState };
-const state = (): ReportState => (store.bodhinoxErrorReport ??= { sink: null, config: null, windowStart: 0, count: 0, initializing: null });
+const state = (): ReportState => (store.bodhinoxErrorReport ??= {
+  sink: null, config: null, server: { windowStart: 0, count: 0 }, client: { windowStart: 0, count: 0 }, initializing: null,
+});
 
 export function errorTrackingConfig(env: Record<string, string | undefined> = process.env): ErrorTrackingConfig | null {
   if (env.ERROR_TRACKING_ENABLED !== 'true') return null;
@@ -68,15 +73,29 @@ export function envelopeTarget(dsn: string): { url: string; auth: string } {
   };
 }
 
-/** The default sink: one fetch POST per event, never awaited by the caller, errors swallowed. */
-export function createEnvelopeSink(fetchImpl: typeof fetch = (input, init) => fetch(input, init)): ErrorSink {
+/** Seconds the tracker asked us to wait (Retry-After, seconds or an HTTP date), 60 when absent, at most an hour. */
+export function retryAfterMs(header: string | null, now = Date.now()): number {
+  const value = header?.trim() ?? '';
+  let seconds = 60;
+  if (/^\d{1,10}$/.test(value)) seconds = Number(value);
+  else if (value) { const at = Date.parse(value); if (Number.isFinite(at)) seconds = Math.max(0, (at - now) / 1000); }
+  return Math.min(seconds, 3600) * 1000;
+}
+
+/**
+ * The default sink: one fetch POST per event, never awaited by the caller, errors swallowed. A 429
+ * from the tracker pauses sending for its Retry-After (60 s when absent, at most an hour); events in
+ * the pause are dropped, never queued.
+ */
+export function createEnvelopeSink(fetchImpl: typeof fetch = (input, init) => fetch(input, init), now: () => number = Date.now): ErrorSink {
   let target: { url: string; auth: string } | null = null;
   let options: SinkOptions | null = null;
+  let pausedUntil = 0;
   const pending = new Set<Promise<unknown>>();
   return {
     init(next) { target = envelopeTarget(next.dsn); options = next; },
     captureEvent(raw) {
-      if (!target || !options) return;
+      if (!target || !options || now() < pausedUntil) return;
       const eventId = randomUUID().replace(/-/g, '');
       const event = options.beforeSend({
         ...raw, event_id: eventId, timestamp: Date.now() / 1000,
@@ -89,7 +108,10 @@ export function createEnvelopeSink(fetchImpl: typeof fetch = (input, init) => fe
       const sent = fetchImpl(target.url, {
         method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: { 'Content-Type': 'application/x-sentry-envelope', 'X-Sentry-Auth': target.auth },
-      }).then((response) => response.body?.cancel().catch(() => undefined), () => undefined);
+      }).then((response) => {
+        if (response.status === 429) pausedUntil = now() + retryAfterMs(response.headers.get('retry-after'), now());
+        return response.body?.cancel().catch(() => undefined);
+      }, () => undefined);
       pending.add(sent);
       void sent.finally(() => pending.delete(sent));
     },
@@ -103,7 +125,12 @@ export function createEnvelopeSink(fetchImpl: typeof fetch = (input, init) => fe
   };
 }
 
-export interface InitDeps { env?: Record<string, string | undefined>; createSink?: () => Promise<ErrorSink> }
+export interface InitDeps {
+  env?: Record<string, string | undefined>;
+  createSink?: () => Promise<ErrorSink>;
+  /** Worker only: called first on an uncaught exception, to stop claiming new jobs. */
+  onFatal?: () => void;
+}
 
 export async function initErrorReporting(source: 'web' | 'worker', deps: InitDeps = {}): Promise<void> {
   const current = state();
@@ -126,17 +153,25 @@ export async function initErrorReporting(source: 'web' | 'worker', deps: InitDep
       console.error('[ops] error tracking unavailable');
       return;
     }
-    installProcessHooks(source);
+    installProcessHooks(source, deps.onFatal);
   })().finally(() => { current.initializing = null; });
   return current.initializing;
 }
 
-function installProcessHooks(source: 'web' | 'worker'): void {
+function installProcessHooks(source: 'web' | 'worker', onFatal?: () => void): void {
   if (source === 'worker') {
-    // Replaces Node's default crash: report, wait up to 2 s for delivery, exit 1 as before.
+    // Replaces Node's default crash: stop new work, log the scrubbed class and frames (never the
+    // message) to stderr, report, wait up to 2 s for delivery, exit 1 as before.
     // Unhandled rejections reach this through Node's default 'throw' mode.
     process.on('uncaughtException', (error, origin) => {
-      console.error('[worker] uncaught exception');
+      try { onFatal?.(); } catch { /* exit regardless */ }
+      try {
+        const report = buildErrorReport(error, { source: 'worker', origin, level: 'fatal' });
+        const frames = report.frames.slice(0, 15).map((f) => `\n    at ${f.fn ? `${f.fn} ` : ''}${f.file}:${f.line ?? 0}:${f.col ?? 0}`).join('');
+        console.error(`[worker] uncaught exception ${report.name}${frames}`);
+      } catch {
+        console.error('[worker] uncaught exception');
+      }
       reportError(error, { source: 'worker', origin, level: 'fatal' });
       void flushErrorReports(2000).finally(() => process.exit(1));
     });
@@ -144,36 +179,39 @@ function installProcessHooks(source: 'web' | 'worker'): void {
   }
   // The monitor never changes crash behaviour.
   process.on('uncaughtExceptionMonitor', (error, origin) => { reportError(error, { source: 'web', origin, level: 'fatal' }); });
-  // Adding the first unhandledRejection listener would suppress Node's crash; Next already has one.
-  if (process.listenerCount('unhandledRejection') > 0) {
+  // Adding the first unhandledRejection listener would suppress Node's crash. Next's server always
+  // installs its own logging listener and a filter that forwards to listeners added later
+  // (next/dist/server/node-environment-extensions), so under NEXT_RUNTIME=nodejs ours only adds a report.
+  if (process.env.NEXT_RUNTIME === 'nodejs' || process.listenerCount('unhandledRejection') > 0) {
     process.on('unhandledRejection', (reason) => { reportError(reason, { source: 'web', origin: 'unhandledRejection' }); });
   }
 }
 
-function withinBudget(current: ReportState): boolean {
+function withinBudget(budget: Budget, limit: number): boolean {
   const now = Date.now();
-  if (now - current.windowStart >= 60_000) { current.windowStart = now; current.count = 0; }
-  if (current.count >= BUDGET_PER_MINUTE) return false;
-  current.count += 1;
+  if (now - budget.windowStart >= 60_000) { budget.windowStart = now; budget.count = 0; }
+  if (budget.count >= limit) return false;
+  budget.count += 1;
   return true;
 }
 
-function send(report: ErrorReport): void {
+function send(report: ErrorReport, from: 'server' | 'client'): void {
   const current = state();
-  if (!current.sink || !current.config || !withinBudget(current)) return;
+  if (!current.sink || !current.config) return;
+  if (!withinBudget(current[from], from === 'client' ? CLIENT_BUDGET_PER_MINUTE : BUDGET_PER_MINUTE)) return;
   current.sink.captureEvent(toSentryEvent(report, current.config));
 }
 
 /** Sync, never throws; returns at once when reporting is off. */
 export function reportError(error: unknown, context: ErrorContext): void {
   if (!store.bodhinoxErrorReport?.sink) return;
-  try { send(buildErrorReport(error, context)); } catch { /* reporting must never break the caller */ }
+  try { send(buildErrorReport(error, context), 'server'); } catch { /* reporting must never break the caller */ }
 }
 
-/** The same sink for a browser report that POST /api/ops/client-error already validated. */
+/** The same sink for a browser report that POST /api/ops/client-error already validated (own budget). */
 export function reportClientReport(report: ErrorReport): void {
   if (!store.bodhinoxErrorReport?.sink) return;
-  try { send(report); } catch { /* never throws */ }
+  try { send(report, 'client'); } catch { /* never throws */ }
 }
 
 export function errorReportingEnabled(): boolean {

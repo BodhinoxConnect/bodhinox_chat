@@ -69,7 +69,7 @@ describe.skipIf(!ownerUrl || !appUrl || !authUrl || !workerUrl || !platformUrl)(
     expect(JSON.stringify(all)).not.toContain(account);
   });
 
-  it('the write function skips malformed rows, clamps numbers, prunes stale rows and caps the table at 300', async () => {
+  it('the write function skips malformed rows, clamps numbers, prunes stale rows and caps the table at 300 by replacing the least recently seen row', async () => {
     await owner.query('DELETE FROM ops_slow_queries');
     const ok = { fingerprint: hex(1), db_role: 'app', shape: 'SELECT ?', hits: 1, total_ms: 10, max_ms: 10 };
     expect(await record({ rows: [ok] })).toBe(0);
@@ -85,13 +85,29 @@ describe.skipIf(!ownerUrl || !appUrl || !authUrl || !workerUrl || !platformUrl)(
     expect(await record([{ ...ok, fingerprint: hex(2) }])).toBe(1);
     expect((await rows()).map((r) => r.fingerprint)).toEqual([hex(2)]);
 
-    // Cap: at 300 rows no new key is stored, existing keys still count.
+    // Cap: at 300 rows a new key replaces the row seen least recently; existing keys still count.
     await owner.query(`INSERT INTO ops_slow_queries(fingerprint,db_role,shape,hits,total_ms,max_ms)
       SELECT lpad(to_hex(1000 + g), 16, '0'), 'worker', 'SELECT ?', 1, g, g FROM generate_series(1, 299) g`);
-    expect(await record([{ ...ok, fingerprint: hex(9999) }])).toBe(0);
+    await owner.query(`UPDATE ops_slow_queries SET last_seen_at = NOW() - INTERVAL '1 day' WHERE fingerprint = $1`, [hex(1001)]);
+    expect(await record([{ ...ok, fingerprint: hex(9999) }])).toBe(1);
+    const fingerprints = (await rows()).map((r) => r.fingerprint);
+    expect(fingerprints).toHaveLength(300);
+    expect(fingerprints).toContain(hex(9999));
+    expect(fingerprints).not.toContain(hex(1001));
     expect(await record([{ ...ok, fingerprint: hex(2), hits: 3 }])).toBe(1);
     expect((await rows()).length).toBe(300);
     expect((await owner.query('SELECT hits FROM ops_slow_queries WHERE fingerprint = $1', [hex(2)])).rows[0].hits).toBe('4');
+  });
+
+  it('two processes flushing the same keys in opposite orders do not deadlock', async () => {
+    const batch = Array.from({ length: 50 }, (_, i) => ({ fingerprint: hex(5000 + i), db_role: 'app', shape: 'SELECT ?', hits: 1, total_ms: 1, max_ms: 1 }));
+    const reversed = [...batch].reverse();
+    for (let round = 0; round < 10; round += 1) {
+      const results = await Promise.all([record(batch), record(reversed), record(batch), record(reversed)]);
+      for (const stored of results) expect(stored).toBe(50);
+    }
+    const counted = await owner.query(`SELECT min(hits)::int AS low, max(hits)::int AS high FROM ops_slow_queries WHERE fingerprint LIKE '00000000000013%'`);
+    expect(counted.rows[0]).toEqual({ low: 40, high: 40 });
   });
 
   it('the console reads at most 50 rows, most total time first; roles cannot reach the table directly', async () => {

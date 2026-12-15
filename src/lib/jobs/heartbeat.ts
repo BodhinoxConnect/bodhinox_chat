@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { memorySnapshot } from '@/lib/ops/memory';
+import { workerRelease } from '@/lib/ops/release';
+
+export { workerRelease };
 
 /**
  * Worker liveness (Phase 15). One worker_heartbeats row per worker process, written at start and
@@ -20,10 +23,6 @@ export type HeartbeatWriter = (row: HeartbeatRow) => Promise<void>;
 const MAX_TEXT = 200;
 const clip = (value: string | null | undefined) => (value ? value.slice(0, MAX_TEXT) : null);
 
-/** The deployed release Railway exposes (commit first), or null outside Railway. */
-export function workerRelease(env: Record<string, string | undefined> = process.env): string | null {
-  return clip(env.RAILWAY_GIT_COMMIT_SHA?.trim() || env.RAILWAY_DEPLOYMENT_ID?.trim() || null);
-}
 
 /** A stable id per Railway replica (so restarts reuse one row), else a random id per process. */
 export function defaultWorkerId(env: Record<string, string | undefined> = process.env): string {

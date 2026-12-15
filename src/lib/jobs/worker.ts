@@ -13,7 +13,8 @@ process.on('SIGINT', () => controller.abort())
 
 async function main() {
   // Off unless ERROR_TRACKING_ENABLED=true with an https ERROR_TRACKING_DSN (no sink, no handlers).
-  await initErrorReporting('worker')
+  // On, an uncaught exception first stops claiming new jobs (onFatal), then reports and exits 1.
+  await initErrorReporting('worker', { onFatal: () => controller.abort() })
   await getWorkerPrisma().$queryRaw`SELECT 1`
   console.info('[worker] ready')
   // Optional OPS_ALERT_WEBHOOK_URL; unset = no-op (no database read either).

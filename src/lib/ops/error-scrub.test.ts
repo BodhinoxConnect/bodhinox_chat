@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { allowedTags, allowlistEvent, buildErrorReport, errorCode, hashAccountId, parseV8Stack, safeName, scrubText, toSentryEvent } from './error-scrub';
 
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
@@ -26,9 +27,18 @@ describe('[v1.1-b] buildErrorReport', () => {
     expect(report.message).toBe('[redacted]');
     expect(JSON.stringify(report)).not.toContain('Priya');
   });
-  it('an AuthError keeps its scrubbed message', () => {
-    const error = Object.assign(new Error('Invalid request origin for priya@example.com'), { name: 'AuthError' });
-    expect(buildErrorReport(error, { source: 'web' }).message).toBe('Invalid request origin for [redacted]');
+  it('an AuthError drops its message (callers pass product names, CSV headers) and keeps only its code', () => {
+    const error = new AuthError('"Priya Silk Saree" has no image to send', 400, 'missing_image');
+    const report = buildErrorReport(error, { source: 'web' });
+    expect(report).toMatchObject({ name: 'AuthError', message: '[redacted]', tags: { auth_code: 'missing_image' } });
+    expect(JSON.stringify(report)).not.toContain('Priya');
+    expect(buildErrorReport(new ForbiddenError('The CSV has no "Customer Name" column'), { source: 'web' }))
+      .toMatchObject({ name: 'AuthError', message: '[redacted]', tags: { auth_code: 'forbidden' } });
+    expect(buildErrorReport(new AuthError('x', 400, 'Not A Code!'), { source: 'web' }).tags.auth_code).toBeUndefined();
+  });
+  it('a class built from constants keeps its scrubbed message', () => {
+    const error = Object.assign(new Error('lane busy for priya@example.com'), { name: 'LaneBusyError' });
+    expect(buildErrorReport(error, { source: 'worker' }).message).toBe('lane busy for [redacted]');
   });
   it('a Prisma-style error yields only its name and error code', () => {
     const error = Object.assign(new Error('Unique constraint failed: INSERT INTO contacts (phone) VALUES (\'+919876543210\')'),
@@ -78,6 +88,15 @@ describe('[v1.1-b] parseV8Stack', () => {
     expect(JSON.stringify(frames)).not.toContain('priya');
     expect(JSON.stringify(frames)).not.toContain('secret.js');
   });
+  it('never reads frame-shaped lines inside the message, and drops frames whose file is not a path', () => {
+    const error = new Error('outer failed\n    at +91 98765 43210:1:2\n    at Priya (Lane 12 Bangalore:3:4)');
+    const frames = buildErrorReport(error, { source: 'worker' }).frames;
+    expect(frames.length).toBeGreaterThan(0);
+    expect(JSON.stringify(frames)).not.toMatch(/98765|Priya|Lane 12/);
+    // Without the message to cut, a non-path file is still dropped.
+    expect(parseV8Stack('Error: x\n    at +91 98765 43210:1:2\n    at f (C:\\app\\x.js:1:2)\n    at node:internal/process/task_queues:95:5'))
+      .toEqual([{ file: 'C:\\app\\x.js', fn: 'f', line: 1, col: 2, inApp: true }, { file: 'node:internal/process/task_queues', line: 95, col: 5, inApp: true }]);
+  });
   it('keeps at most 40 frames', () => {
     const stack = ['Error: x', ...Array.from({ length: 60 }, (_, i) => `    at f${i} (/a.js:${i + 1}:1)`)].join('\n');
     expect(parseV8Stack(stack)).toHaveLength(40);
@@ -123,5 +142,12 @@ describe('[v1.1-b] tags and events', () => {
     expect((out as unknown as { exception: { values: { stacktrace: { frames: object[] } }[] } }).exception.values[0].stacktrace.frames[0])
       .toEqual({ filename: '/a.js', function: 'f', lineno: 1, colno: 2, in_app: true });
     expect((out as unknown as { sdk: object }).sdk).toEqual({ name: 'sentry.javascript.node', version: '11.27.0' });
+  });
+  it('allowlistEvent drops frames whose filename is not a path', () => {
+    const out = allowlistEvent({ exception: { values: [{ type: 'Error', value: '[redacted]', stacktrace: { frames: [
+      { filename: '+91 98765 43210', lineno: 1 }, { filename: 'Priya wrote this', lineno: 2 }, { lineno: 3 }, { filename: '/_next/static/chunks/a.js', lineno: 4, in_app: true },
+    ] } }] } });
+    const frames = (out as unknown as { exception: { values: { stacktrace: { frames: object[] } }[] } }).exception.values[0].stacktrace.frames;
+    expect(frames).toEqual([{ filename: '/_next/static/chunks/a.js', lineno: 4, in_app: true }]);
   });
 });

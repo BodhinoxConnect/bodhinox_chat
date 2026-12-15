@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
  */
 export type AllowedTag =
   | 'source' | 'route' | 'route_type' | 'method' | 'job_type' | 'final' | 'account'
-  | 'error_code' | 'boundary' | 'build' | 'digest' | 'origin';
+  | 'error_code' | 'auth_code' | 'boundary' | 'build' | 'digest' | 'origin';
 
 export interface ErrorFrame { file: string; fn?: string; line?: number; col?: number; inApp: boolean }
 export interface ErrorReport {
@@ -44,8 +44,11 @@ const MAX_TEXT = 200;
 const MAX_FRAMES = 40;
 const MAX_TAG = 100;
 
-/** Error classes whose messages are built from constants or step names only. */
-export const SAFE_MESSAGE_ERRORS: readonly string[] = ['AuthError', 'UncertainDispatchError', 'LaneBusyError', 'RetentionStepsFailedError'];
+/**
+ * Error classes whose messages are built from constants or step names only. AuthError is not one:
+ * callers pass free text (product names, CSV headers); only its code is kept (the auth_code tag).
+ */
+export const SAFE_MESSAGE_ERRORS: readonly string[] = ['UncertainDispatchError', 'LaneBusyError', 'RetentionStepsFailedError'];
 
 export const ALLOWED_TAGS: Readonly<Record<AllowedTag, RegExp>> = {
   source: /^(web|worker|client)$/,
@@ -56,6 +59,7 @@ export const ALLOWED_TAGS: Readonly<Record<AllowedTag, RegExp>> = {
   final: /^(true|false)$/,
   account: /^[0-9a-f]{16}$/,
   error_code: /^[A-Z0-9_]{1,16}$/,
+  auth_code: /^[a-z0-9_]{1,40}$/,
   boundary: /^(page|global)$/,
   build: /^[0-9a-f]{7,40}$/,
   digest: /^[A-Za-z0-9]{1,64}$/,
@@ -96,12 +100,21 @@ export function errorCode(error: unknown): string | null {
 }
 
 const FRAME = /^at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/;
+/** A frame file must look like a path or module URL; anything else (free text) drops the frame. */
+export const FRAME_FILE = /^(?:node:|file:\/\/|webpack-internal:\/\/\/|[A-Za-z]:[\\/]|\/|\.)[A-Za-z0-9_\-./\\:@()[\]+~%]{1,300}$/;
 const FUNCTION_NAME = /^[\w$.<> [\]]{1,120}$/;
 
-/** V8 stack frames, newest first. Lines before the first "    at " line (the message) are never read. */
-export function parseV8Stack(stack: unknown): ErrorFrame[] {
+/**
+ * V8 stack frames, newest first. Everything up to the end of the error's message (when the stack
+ * holds it; the stack's header may carry the class name from before a rename) is cut off first,
+ * then lines before the first "    at " line are never read. A frame whose file is not a
+ * path is dropped, so free text shaped like a frame never leaves as a filename.
+ */
+export function parseV8Stack(stack: unknown, message?: string): ErrorFrame[] {
   if (typeof stack !== 'string') return [];
-  const lines = stack.split('\n');
+  const at = message ? stack.indexOf(message) : -1;
+  const body = at >= 0 ? stack.slice(at + (message as string).length) : stack;
+  const lines = body.split('\n');
   const start = lines.findIndex((line) => line.startsWith('    at '));
   if (start < 0) return [];
   const frames: ErrorFrame[] = [];
@@ -109,7 +122,8 @@ export function parseV8Stack(stack: unknown): ErrorFrame[] {
     if (frames.length >= MAX_FRAMES) break;
     const match = FRAME.exec(line.trim());
     if (!match) continue;
-    const file = match[2].replace(/^file:\/\//, '').slice(0, 300);
+    if (!FRAME_FILE.test(match[2])) continue;
+    const file = match[2].replace(/^file:\/\//, '');
     const frame: ErrorFrame = { file, line: Number(match[3]), col: Number(match[4]), inApp: !file.includes('node_modules') };
     if (match[1] && FUNCTION_NAME.test(match[1])) frame.fn = match[1];
     frames.push(frame);
@@ -138,6 +152,7 @@ export function buildErrorReport(error: unknown, context: ErrorContext): ErrorRe
   const isError = error instanceof Error;
   const name = isError ? safeName(error.name) : 'NonError';
   const message = isError && SAFE_MESSAGE_ERRORS.includes(name) ? scrubText(error.message) : REDACTED;
+  const authCode = isError && error.name === 'AuthError' ? (error as Error & { code?: unknown }).code : undefined;
   const tags = allowedTags({
     source: context.source,
     route: context.route ?? undefined,
@@ -147,12 +162,13 @@ export function buildErrorReport(error: unknown, context: ErrorContext): ErrorRe
     final: context.final === undefined ? undefined : String(context.final),
     account: context.accountId ? hashAccountId(context.accountId) : undefined,
     error_code: errorCode(error) ?? undefined,
+    auth_code: typeof authCode === 'string' ? authCode : undefined,
     boundary: context.boundary ?? undefined,
     build: context.build ?? undefined,
     digest: context.digest ?? undefined,
     origin: context.origin ?? undefined,
   });
-  return { name, message, frames: isError ? parseV8Stack(error.stack) : [], level: context.level ?? 'error', tags };
+  return { name, message, frames: isError ? parseV8Stack(error.stack, error.message) : [], level: context.level ?? 'error', tags };
 }
 
 export interface SentryEventShape {
@@ -191,9 +207,10 @@ const int = (value: unknown): number | undefined => (typeof value === 'number' &
 
 function allowFrame(frame: unknown) {
   const f = (frame ?? {}) as Record<string, unknown>;
+  if (typeof f.filename !== 'string' || !FRAME_FILE.test(f.filename)) return null;
   const fn = typeof f.function === 'string' && FUNCTION_NAME.test(f.function) ? f.function : undefined;
   return {
-    filename: str(f.filename, 300) ?? '?',
+    filename: f.filename,
     ...(fn ? { function: fn } : {}),
     ...(int(f.lineno) !== undefined ? { lineno: int(f.lineno) } : {}),
     ...(int(f.colno) !== undefined ? { colno: int(f.colno) } : {}),
@@ -229,7 +246,7 @@ export function allowlistEvent<T extends object>(event: T): T {
         return {
           type: safeName(v.type),
           value: typeof v.value === 'string' ? scrubText(v.value) : REDACTED,
-          ...(Array.isArray(frames) ? { stacktrace: { frames: frames.slice(-MAX_FRAMES).map(allowFrame) } } : {}),
+          ...(Array.isArray(frames) ? { stacktrace: { frames: frames.slice(-MAX_FRAMES).map(allowFrame).filter((frame) => frame !== null) } } : {}),
           mechanism: { type: 'generic', handled: mechanism.handled !== false },
         };
       }),

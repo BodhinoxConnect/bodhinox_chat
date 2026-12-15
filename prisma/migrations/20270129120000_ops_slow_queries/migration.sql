@@ -5,8 +5,8 @@
 -- at most 240 characters: never a parameter, value, customer content or account id. The app, auth
 -- and worker processes count statements slower than SLOW_QUERY_MS in memory and send them here once
 -- a minute (at most 50 rows per call). Retention lives in the write function: rows unseen for 14
--- days are removed when a new key arrives, and past 300 rows new keys are dropped (existing rows
--- keep counting), so no retention job is needed. Platform-only: FORCE RLS with an owner policy and
+-- days are removed when a new key arrives, and at 300 rows a new key replaces the row seen least
+-- recently (ties: the least total time), so no retention job is needed. Platform-only: FORCE RLS with an owner policy and
 -- no table grants (same as whatsapp_unroutable_webhooks).
 --   crm_ops_record_slow_queries(jsonb)  the write; bodhinox_app, bodhinox_auth, bodhinox_worker.
 --   crm_platform_slow_queries()         the console's read (Platform Health); bodhinox_platform only.
@@ -34,7 +34,9 @@ END $$;
 
 -- Adds one batch of counts. p_rows: a JSON array of {fingerprint, db_role, shape, hits, total_ms,
 -- max_ms}; only the first 50 elements are read, anything malformed is skipped, numbers are
--- clamped. Returns the number of rows stored.
+-- clamped. Rows are written in fingerprint order, so two processes flushing overlapping batches
+-- lock rows in the same order and cannot deadlock on them; an eviction skips a row another call
+-- holds (SKIP LOCKED) instead of waiting for it. Returns the number of rows stored.
 CREATE FUNCTION crm_ops_record_slow_queries(p_rows jsonb) RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE
@@ -49,7 +51,9 @@ DECLARE
   v_stored integer := 0;
 BEGIN
   IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' THEN RETURN 0; END IF;
-  FOR v_item IN SELECT e.value FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS e(value, n) WHERE e.n <= 50 ORDER BY e.n LOOP
+  FOR v_item IN SELECT f.value FROM (
+      SELECT e.value FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS e(value, n) WHERE e.n <= 50
+    ) f ORDER BY CASE WHEN jsonb_typeof(f.value) = 'object' THEN f.value->>'fingerprint' END NULLS LAST LOOP
     CONTINUE WHEN jsonb_typeof(v_item) <> 'object';
     v_fingerprint := v_item->>'fingerprint';
     v_role := v_item->>'db_role';
@@ -73,7 +77,11 @@ BEGIN
         DELETE FROM ops_slow_queries WHERE last_seen_at < now() - interval '14 days';
         v_pruned := true;
       END IF;
-      CONTINUE WHEN (SELECT count(*) FROM ops_slow_queries) >= 300;
+      IF (SELECT count(*) FROM ops_slow_queries) >= 300 THEN
+        DELETE FROM ops_slow_queries WHERE fingerprint = (
+          SELECT o.fingerprint FROM ops_slow_queries o ORDER BY o.last_seen_at, o.total_ms, o.fingerprint
+          LIMIT 1 FOR UPDATE SKIP LOCKED);
+      END IF;
       INSERT INTO ops_slow_queries AS q (fingerprint, db_role, shape, hits, total_ms, max_ms)
       VALUES (v_fingerprint, v_role, v_shape, v_hits, v_total, v_max)
       ON CONFLICT (fingerprint) DO UPDATE SET hits = LEAST(q.hits, 9000000000000000000 - EXCLUDED.hits) + EXCLUDED.hits,
