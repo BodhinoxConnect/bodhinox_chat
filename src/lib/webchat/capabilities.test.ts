@@ -54,6 +54,11 @@ describe('website chat capabilities (v1.2-w3)', () => {
     expect(cleanUploadName('', 'image/gif')).toBe('file.gif');
     expect(cleanUploadName(42, 'image/webp')).toBe('file.webp');
     expect(cleanUploadName('...', 'application/pdf')).toBe('file.pdf');
+    expect(cleanUploadName(' .. my file . .pdf', 'application/pdf')).toBe('my file.pdf');
+    // A long inner run of spaces is not quadratic (it finished in seconds with the old regex).
+    const started = Date.now();
+    expect(cleanUploadName(`a${' '.repeat(200_000)}b.pdf`, 'application/pdf')).toBe('a.pdf');
+    expect(Date.now() - started).toBeLessThan(1000);
     const long = cleanUploadName(`${'a'.repeat(300)}.pdf`, 'application/pdf');
     expect(long.length).toBe(120);
     expect(long.endsWith('.pdf')).toBe(true);

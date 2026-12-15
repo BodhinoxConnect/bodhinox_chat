@@ -81,6 +81,15 @@ export function webchatFileExt(mime: WebchatFileMime): string {
 
 const NAME_MAX = 120;
 
+/** Without leading and trailing dots and whitespace. A scan, not a regex: an end-anchored one is quadratic on a long run. */
+function trimDotsAndSpaces(value: string): string {
+  const edge = (char: string) => char === '.' || char.trim() === '';
+  let start = 0, end = value.length;
+  while (start < end && edge(value[start])) start++;
+  while (end > start && edge(value[end - 1])) end--;
+  return value.slice(start, end);
+}
+
 /**
  * A safe display name for a file: path parts dropped, only letters and digits (any script), space and ._()- kept,
  * at most 120 characters, and the extension always the one of its (sniffed) type.
@@ -88,7 +97,8 @@ const NAME_MAX = 120;
 export function cleanUploadName(raw: unknown, mime: WebchatFileMime): string {
   const ext = EXT[mime];
   const base = typeof raw === 'string' ? raw.split(/[\\/]/).pop() ?? '' : '';
-  let stem = base.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, '').replace(/\.[A-Za-z0-9]{1,8}$/, '').replace(/^[.\s]+|[.\s]+$/g, '');
+  let stem = base.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, '').replace(/\.[A-Za-z0-9]{1,8}$/, '');
+  stem = trimDotsAndSpaces(stem);
   const room = NAME_MAX - ext.length - 1;
   if (stem.length > room) stem = stem.slice(0, room).replace(/[\ud800-\udbff]$/, '').trim();
   return `${stem || 'file'}.${ext}`;
