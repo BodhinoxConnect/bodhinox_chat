@@ -214,6 +214,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call reports on PostgreSQL'
     expect((await withTenant({ accountId: A, role: 'owner' }, (tx) => callSummaryRows(tx, A, OCTOBER, 2), getWorkerPrisma()))).toHaveLength(2);
   });
 
+  it('(g2) leaves out only the teammate breakdown when asked to', async () => {
+    const asOwner = { accountId: A, userId: owner, role: 'owner' as const };
+    const full = await withTenant(asOwner, (tx) => callReport(tx, A, OCTOBER, previousRange(OCTOBER)));
+    const locked = await withTenant(asOwner, (tx) => callReport(tx, A, OCTOBER, previousRange(OCTOBER), {}, { agents: false }));
+    expect(full.agents.length).toBeGreaterThan(0);
+    expect(locked).toEqual({ ...full, agents: [] });
+  });
+
   it('(i) still cannot read a session description as the app role', async () => {
     await expect(withTenant({ accountId: A, userId: owner, role: 'owner' },
       (tx) => tx.$queryRaw`SELECT sdp_offer FROM whatsapp_calls LIMIT 1`)).rejects.toThrow(/permission denied/);
