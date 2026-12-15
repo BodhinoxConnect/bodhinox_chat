@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { instagramEnabled } from '@/lib/instagram/config';
+import { webchatEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
 
@@ -42,6 +43,11 @@ export interface WorkspaceChannels {
   enabled: Channel[];
   /** Any workspace_channels row exists (the onboarding picker shows only while false and nothing is connected). */
   chosen: boolean;
+  /**
+   * V1.2 website chat: present only while WEBCHAT_ENABLED is on (so the body is unchanged while it is off).
+   * Not a Channel: it has no section, rows or connection of its own yet; the Settings tab reads it.
+   */
+  webchat?: { available: boolean; unavailableReason: 'plan' | null };
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -53,6 +59,8 @@ export interface ChannelFacts {
   instagramPlatform: boolean;
   /** The plan includes the 'instagram' feature. */
   instagramPlan: boolean;
+  /** The plan includes the 'web_chat' feature (V1.2 website chat). */
+  webchatPlan?: boolean;
 }
 
 function unavailableReason(channel: Channel, facts: ChannelFacts): ChannelUnavailableReason | null {
@@ -116,7 +124,9 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND status <> 'disconnected'`);
   const instagramPlatform = instagramEnabled(env);
-  const instagramPlan = (await getEntitlements(tx, accountId)).features.instagram === true;
+  const entitlements = await getEntitlements(tx, accountId);
+  const instagramPlan = entitlements.features.instagram === true;
+  const webchatPlan = entitlements.features.web_chat === true;
   const explicit: Partial<Record<Channel, boolean>> = {};
   for (const row of rows) if (isChannel(row.channel)) explicit[row.channel] = row.enabled;
   return {
@@ -127,12 +137,18 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     },
     instagramPlatform,
     instagramPlan,
+    webchatPlan,
   };
 }
 
 /** The workspace's effective channel state. Any member may read it. */
-export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string): Promise<WorkspaceChannels> {
-  return effectiveChannels(await readChannelFacts(tx, accountId));
+export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string,
+  env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
+  const facts = await readChannelFacts(tx, accountId, env);
+  const state = effectiveChannels(facts);
+  if (!webchatEnabled(env)) return state;
+  const available = facts.webchatPlan === true;
+  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan' } };
 }
 
 export type ChannelSettingsErrorCode = 'invalid_request' | 'channel_connected' | 'last_channel' | 'plan_required' | 'platform_off';

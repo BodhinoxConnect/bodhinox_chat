@@ -18,6 +18,7 @@ describe('audit log search, categories and export', () => {
   it('files actions under the prototype categories', () => {
     expect(categoryOf('team.created')).toBe('team');
     expect(categoryOf('whatsapp_number.disconnected')).toBe('channels');
+    expect(categoryOf('webchat.widget_created')).toBe('channels');
     expect(categoryOf('settings.billing')).toBe('billing');
     expect(categoryOf('auth.google_linked')).toBe('security');
     expect(categoryOf('integrations.zoom_connect')).toBe('integrations');

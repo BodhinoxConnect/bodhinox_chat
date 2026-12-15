@@ -1,7 +1,9 @@
 /** Plan switches and caps (no imports, so the browser can use it too). */
 export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting', 'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram',
   // 20261229000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
-  'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log'] as const;
+  'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log',
+  // 20270204200000_web_chat_tables (2026-12-15): website chat (V1.2). Shown to customers only while WEBCHAT_ENABLED.
+  'web_chat'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -18,14 +20,17 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'knowledge_base_bytes',
   // 20270110000000_ai_knowledge_limits: knowledge sources a workspace adds (learned answers do not count), the
   // largest single uploaded file, and the tokens of knowledge plus conversation one AI reply may read.
-  'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens'] as const;
+  'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens',
+  // 20270204200000_web_chat_tables (2026-12-15): live (not deleted) website chat widgets. Shown to customers only while
+  // WEBCHAT_ENABLED.
+  'web_widgets'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
 /** Features in the order the plan panel, the pricing page and the console show them; every feature is in exactly one group. */
 export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
-  { id: 'channels', features: ['instagram'] },
+  { id: 'channels', features: ['instagram', 'web_chat'] },
   { id: 'ai', features: ['ai_assistant'] },
   { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
@@ -42,6 +47,15 @@ export interface PlanTermsView {
   features: Record<Feature, boolean>;
   limits: Record<LimitKey, number | null>;
 }
+
+/**
+ * Plan keys of features still behind a deploy switch (WEBCHAT_ENABLED). While the switch is off they are
+ * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
+ * skip keys absent from the payload; the platform console always shows them so the owner can set them.
+ */
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat'], limits: ['web_widgets'] } as const satisfies {
+  features: readonly Feature[]; limits: readonly LimitKey[];
+};
 
 /** Subscription lifecycle (account_subscriptions.status). */
 export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'grace', 'suspended', 'cancelled', 'incomplete'] as const;
@@ -97,6 +111,7 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   knowledge_sources: 'hard',
   knowledge_file_bytes: 'hard_per_file',
   ai_context_tokens: 'per_reply',
+  web_widgets: 'hard',
 };
 /** Limits on one use (a campaign, a file, a reply), not a running total: no usage meter or usage notice. */
 export const PER_USE_LIMITS = ['campaign_recipients', 'knowledge_file_bytes', 'ai_context_tokens'] as const satisfies readonly LimitKey[];

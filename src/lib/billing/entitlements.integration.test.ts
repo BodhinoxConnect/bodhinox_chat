@@ -11,6 +11,7 @@ import { createApiCampaign } from '@/lib/broadcasts/api-campaign';
 import { createCampaign } from '@/lib/broadcasts/create-campaign';
 import { saveAttribute } from '@/lib/workspace/attributes';
 import { getEntitlements, PlanLimitError } from './entitlements';
+import { SWITCHED_PLAN_KEYS } from './entitlements-catalogue';
 import { currentUsage } from './usage';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -57,7 +58,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('plan entitlements on Postgr
   it('leaves a workspace without a subscription unrestricted', async () => {
     const e = await withTenant(a, (tx) => getEntitlements(tx, account));
     expect(e.planId).toBe('enterprise');
-    expect(Object.values(e.features).every(Boolean)).toBe(true);
+    // Every feature, except the switched V1.2 keys no plan has yet (web_chat waits for the owner's plan decision).
+    const switched: readonly string[] = SWITCHED_PLAN_KEYS.features;
+    expect(Object.entries(e.features).filter(([key]) => !switched.includes(key)).every(([, on]) => on)).toBe(true);
     expect(Object.values(e.limits).every((v) => v === null)).toBe(true);
     const { id } = await createCampaign(a, { name: 'Free to schedule', templateId, audience: { type: 'all' }, variables: {}, scheduledAt: inMinutes(30) });
     expect(id).toBeTruthy();

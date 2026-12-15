@@ -9,6 +9,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { quartersToCredits } from '@/lib/ai/credits';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { aiCreditLimitQuarters, aiCreditState, currentUsage } from '@/lib/billing/usage';
+import { withoutSwitchedPlanKeys } from '@/lib/webchat/plan-keys';
 
 export async function GET() {
   try {
@@ -18,7 +19,8 @@ export async function GET() {
       const credits = entitlements.limits.ai_messages;
       const limits = credits === null ? entitlements.limits
         : { ...entitlements.limits, ai_messages: quartersToCredits(aiCreditLimitQuarters(credits, await aiCreditState(tx, ctx.accountId))) };
-      return { ...entitlements, limits, usage: await currentUsage(tx, ctx.accountId) };
+      // Website chat keys are left out while WEBCHAT_ENABLED is off (body unchanged from before V1.2).
+      return withoutSwitchedPlanKeys({ ...entitlements, limits, usage: await currentUsage(tx, ctx.accountId) });
     });
     return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {

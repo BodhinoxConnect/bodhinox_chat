@@ -159,7 +159,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
-import type { ConversationChannel } from '@/types';
+import type { Channel, ConversationChannel } from '@/types';
 import {
   ConversationNumberBadge,
   inboxFilterNumbers,
@@ -306,7 +306,7 @@ export function ConversationList({
   const attentionChannels = channelKinds.filter(
     (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
   );
-  const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  const [channelFilter, setChannelFilter] = useState<Channel | null>(null);
   const activeChannelFilter = allChannels ? channelFilter : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
@@ -1365,7 +1365,7 @@ export function ConversationList({
   // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
   // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
   // shows that channel and that number or account (the same filters the Filter picker sets).
-  const pickChannel = (value: ConversationChannel | null) => {
+  const pickChannel = (value: Channel | null) => {
     setChannelFilter(value);
     setNumberFilter(null);
     setAccountFilter(null);
