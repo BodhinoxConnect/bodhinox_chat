@@ -142,6 +142,24 @@ it("says which numbers a member limited to some channels may work on", async () 
     .toEqual([[ID, false], [OTHER, true]]);
 });
 
+it("sends a number's own phone only for numbers the member may access", async () => {
+  const OTHER = "55555555-5555-4555-8555-555555555555";
+  h.listNumbers.mockResolvedValue([
+    row({ is_default: true, display_phone_number: "919800000001", access_token: "enc-secret" }),
+    row({ id: OTHER, display_phone_number: "919800000002" }),
+  ]);
+  const everyone = await (await list()).json();
+  expect(everyone.numbers.map((n: { display_phone_number: string | null }) => n.display_phone_number)).toEqual(["919800000001", "919800000002"]);
+
+  h.allowed = [OTHER];
+  const res = await list();
+  const text = await res.clone().text();
+  expect(text).not.toContain("919800000001");
+  expect(text).not.toMatch(/access_token|verify_token|enc-secret|forms_private|_key/);
+  expect((await res.json()).numbers.map((n: { id: string; accessible: boolean; display_phone_number: string | null }) => [n.id, n.accessible, n.display_phone_number]))
+    .toEqual([[ID, false, null], [OTHER, true, "919800000002"]]);
+});
+
 it("refuses the list without a session", async () => {
   h.getCurrentAccount.mockRejectedValueOnce(new UnauthorizedError());
   expect((await list()).status).toBe(401);

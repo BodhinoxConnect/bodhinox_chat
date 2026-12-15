@@ -703,7 +703,8 @@
       "useTemplate": "템플릿 사용",
       "windowOpen": "24시간 창 {time} 남음",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "빠른 답장 (또는 / 입력)"
+      "quickRepliesHint": "빠른 답장 (또는 / 입력)",
+      "quickReplyVariablesError": "이 연락처의 사용자 지정 필드를 불러오지 못했습니다. 보내기 전에 텍스트를 확인하세요."
     },
     "bubble": {
       "photo": "사진",
@@ -3236,6 +3237,8 @@
       "help": "선택 사항: 필터를 '모두'로 두면 모든 이벤트에서 실행됩니다.",
       "source": "주문 경로",
       "anySource": "모든 경로",
+      "sourceNeverFires": "실행되지 않음: {source} 주문은 아직 Bodhinox에 주문으로 저장되지 않습니다. 다른 경로 또는 모든 경로를 선택하세요.",
+      "sourceNeverFiresOption": "{source} (실행되지 않음)",
       "form": "양식",
       "anyForm": "모든 양식",
       "pipeline": "파이프라인",
@@ -6140,7 +6143,10 @@
       "textPlaceholder": "삽입할 메시지 텍스트",
       "cancel": "취소",
       "save": "저장",
-      "delete": "빠른 답장 삭제"
+      "delete": "빠른 답장 삭제",
+      "variablesTitle": "고객 정보",
+      "variablesHint": "눌러서 추가하세요. 답장을 넣을 때 고객 정보로 채워지며, 보내기 전에 텍스트를 수정할 수 있습니다. 정보가 없을 때 쓸 대체 단어를 {example}처럼 추가하세요.",
+      "variablesCustomHint": "사용자 지정 필드는 {example}처럼 쓰세요."
     },
     "rail": {
       "sections": {
@@ -8939,6 +8945,7 @@
       "triggerBadFrequency": "한 사람에게 얼마나 자주 시작할 수 있는지 선택하세요.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
       "triggerEventFilterInvalid": "올바른 필터를 선택하거나 '모두'로 두세요",
+      "triggerEventSourceNeverFires": "이 트리거는 실행되지 않습니다. Shopify 및 WooCommerce 주문은 아직 주문으로 저장되지 않습니다. 다른 주문 경로를 선택하세요.",
       "invalidDateQuick": "빠른 버튼은 오늘과 내일만 쓸 수 있습니다.",
       "invalidDateMaxDays": "앞으로의 일수는 1에서 {max} 사이의 정수여야 합니다.",
       "invalidDateOptions": "일부 날짜 옵션이 올바르지 않습니다. 다시 선택하세요.",
@@ -10870,6 +10877,28 @@
       "contactsProblem": "앱의 연락처를 요청하지 못했습니다. 다시 시도하려면 번호를 다시 연결하세요.",
       "keepOpen": "최소 14일마다 휴대폰에서 WhatsApp Business 앱을 여세요. 그렇지 않으면 Meta가 번호 연결을 해제합니다.",
       "disconnectHint": "WhatsApp Business 앱에서도 사용하는 번호는 앱을 14일 동안 열지 않으면 연결이 해제됩니다. 최소 14일마다 휴대폰에서 WhatsApp Business 앱을 열고 번호를 다시 연결하세요."
+    },
+    "link": {
+      "title": "채팅 링크와 QR 코드",
+      "description": "내 번호로 WhatsApp 채팅을 여는 링크, QR 코드 또는 웹사이트 버튼을 공유하세요.",
+      "number": "번호",
+      "phoneMissing": "아직 이 번호의 전화번호를 알 수 없습니다. 국가 코드를 포함해 숫자만 입력하세요.",
+      "phonePlaceholder": "919876543210",
+      "message": "미리 채워진 메시지 (선택)",
+      "messagePlaceholder": "안녕하세요, 더 알고 싶어요.",
+      "linkLabel": "채팅 링크",
+      "copyLink": "링크 복사",
+      "openLink": "링크 열기",
+      "copied": "복사됨",
+      "copyFailed": "복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.",
+      "qrLabel": "채팅 링크 QR 코드",
+      "downloadPng": "PNG 다운로드",
+      "downloadSvg": "SVG 다운로드",
+      "qrTooLong": "메시지가 너무 길어 QR 코드로 만들 수 없습니다. 줄여 주세요. 링크는 그대로 작동합니다.",
+      "buttonTitle": "웹사이트 버튼",
+      "buttonLabel": "WhatsApp으로 채팅",
+      "copySnippet": "버튼 코드 복사",
+      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
     }
   },
   "Commerce": {
@@ -11219,6 +11248,7 @@
           "shipment_correction_accepted": "배송 추적 정정 승인됨",
           "cod_confirmed": "착불 결제 선택",
           "payment_link_failed": "결제 링크를 만들 수 없음",
+          "free_order": "무료 주문: 결제할 금액 없음",
           "shipment_pickup_requested": "택배 픽업 다시 요청함",
           "return_refunded_outside": "Bodhinox 외부에서 반품 환불함",
           "manual_created": "팀원이 만든 주문",
@@ -12368,6 +12398,7 @@
         "coupon_min_subtotal": "장바구니 금액이 쿠폰 최소 금액보다 적습니다.",
         "amount_out_of_range": "금액이 너무 큽니다.",
         "too_many_open_orders": "이 고객은 이미 열린 주문이 최대입니다. 먼저 미결제 주문이 결제되거나 만료되어야 하며, 착불 주문은 발송되거나 취소되어야 합니다.",
+        "free_order_limit": "이 고객은 오늘의 무료 주문 한도에 도달했습니다. 내일 다시 주문할 수 있습니다.",
         "cod_unavailable": "이 장바구니는 착불(현장 결제)을 사용할 수 없습니다.",
         "online_unavailable": "지금은 온라인 결제를 사용할 수 없습니다. 착불을 선택하거나 나중에 다시 시도하세요.",
         "handle_taken": "이미 사용 중인 스토어 주소입니다. 다른 주소를 입력하세요.",
@@ -17389,6 +17420,7 @@
       "order_not_open": "이 주문은 더 이상 여기서 결제할 수 없습니다.",
       "amount_out_of_range": "금액이 너무 큽니다.",
       "too_many_open_orders": "열린 주문이 이미 최대입니다. 미결제 주문을 결제하거나 만료를 기다리거나, 착불 주문이 배송될 때까지 기다린 뒤 다시 시도하세요.",
+      "free_order_limit": "오늘의 무료 주문 한도에 도달했습니다. 내일 다시 시도하거나 매장에 문의하세요.",
       "cod_unavailable": "이 장바구니는 착불을 사용할 수 없습니다. 온라인 결제를 선택하세요.",
       "online_unavailable": "이 스토어에서는 온라인 결제를 사용할 수 없습니다. 착불을 선택하거나 스토어에 문의하세요.",
       "delivery_unavailable": "이 배송 방법은 입력한 주소에서 이용할 수 없습니다. 다른 방법을 선택하세요.",

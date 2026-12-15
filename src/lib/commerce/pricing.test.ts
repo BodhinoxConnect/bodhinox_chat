@@ -293,3 +293,30 @@ describe('priceCart cash on delivery', () => {
     expect(online.ok && online.quote).toMatchObject({ codAvailable: false, lines: [{ codAvailable: false }] });
   });
 });
+
+describe('priceCart zero total (free orders)', () => {
+  const free = rate({ feeMinor: 0 });
+
+  it('a 100 % coupon with free shipping leaves nothing to pay', () => {
+    const result = priceCart({
+      lines: [{ variantId: 'a', qty: 2 }], variants: [variant('a', 20000)], settings: inr(), shippingRates: [free],
+      coupon: coupon({ kind: 'percent', value: 10000 }), address,
+    });
+    expect(result.ok && result.quote).toMatchObject({
+      discountMinor: 40000, totalMinor: 0, payableMinor: 0, storeCreditMinor: 0, pointsRedeemed: 0, pointsValueMinor: 0,
+    });
+  });
+
+  it('a zero-price product alone totals zero', () => {
+    const result = priceCart({ lines: [{ variantId: 'z', qty: 1 }], variants: [variant('z', 0)], settings: inr(), shippingRates: [free], coupon: null, address });
+    expect(result.ok && result.quote).toMatchObject({ subtotalMinor: 0, taxMinor: 0, totalMinor: 0, payableMinor: 0 });
+  });
+
+  it('spends no store credit or points on a zero total', () => {
+    const result = priceCart({
+      lines: [{ variantId: 'z', qty: 1 }], variants: [variant('z', 0)], settings: inr(), shippingRates: [free], coupon: null, address,
+      tender: { storeCreditMinor: 5000, points: { balance: 100, valueMinor: 100, maxBps: 10000 } },
+    });
+    expect(result.ok && result.quote).toMatchObject({ totalMinor: 0, payableMinor: 0, storeCreditMinor: 0, pointsRedeemed: 0, pointsValueMinor: 0 });
+  });
+});
