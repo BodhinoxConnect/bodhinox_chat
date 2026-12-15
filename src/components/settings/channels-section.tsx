@@ -18,9 +18,10 @@ import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
 import { SectionTabsBar } from './section-tabs-bar';
 import { WhatsAppConfig } from './whatsapp-config';
+import { WebchatSection } from './webchat/webchat-section';
 import type { SettingsSection } from './settings-sections';
 
-type ChannelTab = 'channels' | 'whatsapp' | 'instagram';
+type ChannelTab = 'channels' | 'whatsapp' | 'instagram' | 'webchat';
 
 export function ChannelsSection({ active, hidden, onSelect }: {
   active: ChannelTab;
@@ -33,14 +34,17 @@ export function ChannelsSection({ active, hidden, onSelect }: {
     { id: 'channels', label: t('overview') },
     { id: 'whatsapp', label: t('whatsapp') },
     { id: 'instagram', label: t('instagram') },
+    // V1.2 website chat: hidden unless WEBCHAT_ENABLED and the channel state carries it.
+    { id: 'webchat', label: t('webchat') },
   ] as { id: ChannelTab; label: string }[]).filter((tab) => tab.id === 'channels' || !hidden.has(tab.id));
   return (
     <div data-support-area="settings.channels">
       {tabs.length > 1 && <SectionTabsBar label={t('tabs')} tabs={tabs} active={active} onSelect={onSelect} idPrefix="channels-tab" />}
       <div role="tabpanel" aria-labelledby={`channels-tab-${active}`}>
-        {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} /> : <ChannelsCard key={accountId} />}
-        {active !== 'channels' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
-        {active !== 'channels' && <ChannelShortcuts channel={active} />}
+        {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} />
+          : active === 'webchat' ? <WebchatSection key={accountId} /> : <ChannelsCard key={accountId} />}
+        {(active === 'whatsapp' || active === 'instagram') && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+        {(active === 'whatsapp' || active === 'instagram') && <ChannelShortcuts channel={active} />}
       </div>
     </div>
   );

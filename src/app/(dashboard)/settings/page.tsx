@@ -56,6 +56,7 @@ import {
   resolveSection,
   SECTION_META,
   visibleSection,
+  webchatHidden,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
 
@@ -121,11 +122,15 @@ function SettingsPageInner() {
   // where it is turned on. Until the channel state loads nothing is hidden.
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
+  const webchatState = channels?.webchat;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
+    // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
+    // hidden while the switch is off and while the state is unknown (fail closed).
+    if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, canManageMembers]);
+  }, [channels?.enabled, webchatState, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
@@ -208,6 +213,7 @@ function SettingsPageInner() {
     channels: <ChannelsSection active="channels" hidden={hidden} onSelect={select} />,
     whatsapp: <ChannelsSection active="whatsapp" hidden={hidden} onSelect={select} />,
     instagram: <ChannelsSection active="instagram" hidden={hidden} onSelect={select} />,
+    webchat: <ChannelsSection active="webchat" hidden={hidden} onSelect={select} />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,

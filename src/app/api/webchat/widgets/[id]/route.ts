@@ -1,0 +1,60 @@
+// /api/webchat/widgets/[id] — one website chat widget (V1.2, wave 1). Admins and owners only.
+//   GET     200 { widget } (with settings, appearance, display_rules, prechat_form)
+//   PATCH   { name?, enabled?, allowed_domains? } (at least one) -> 200 { widget }. Needs Origin + CSRF.
+//           400 invalid_request | invalid_domain; 402 plan_limit (anything but switching it off needs
+//           the web_chat feature); 409 duplicate_name.
+//   DELETE  soft delete -> 200 { ok: true }. Needs Origin + CSRF.
+// A malformed id, a deleted widget or another workspace's widget is 404 not_found.
+// 404 { error: 'Not found' } on every method while WEBCHAT_ENABLED is off.
+import { withTenant } from '@/lib/db/tenant';
+import { webchatEnabled } from '@/lib/webchat/config';
+import { deleteWidget, getWidget, parseWidgetPatch, updateWidget, WebchatError } from '@/lib/webchat/widgets';
+import { admin, isUuid, json, off, readJson, routeError, tenantOf } from '../../_lib/route';
+
+export const runtime = 'nodejs';
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function GET(request: Request, { params }: Params) {
+  try {
+    if (!webchatEnabled()) return off();
+    const session = await admin(request, false, 'read');
+    if (session instanceof Response) return session;
+    const { id } = await params;
+    if (!isUuid(id)) throw new WebchatError('not_found');
+    const widget = await withTenant(tenantOf(session), (tx) => getWidget(tx, session.accountId, id));
+    return json({ widget });
+  } catch (error) {
+    return routeError(error);
+  }
+}
+
+export async function PATCH(request: Request, { params }: Params) {
+  try {
+    if (!webchatEnabled()) return off();
+    const session = await admin(request, true, 'update');
+    if (session instanceof Response) return session;
+    const { id } = await params;
+    if (!isUuid(id)) throw new WebchatError('not_found');
+    const patch = parseWidgetPatch(await readJson(request));
+    const widget = await withTenant(tenantOf(session), (tx) =>
+      updateWidget(tx, { accountId: session.accountId, userId: session.userId }, id, patch));
+    return json({ widget });
+  } catch (error) {
+    return routeError(error);
+  }
+}
+
+export async function DELETE(request: Request, { params }: Params) {
+  try {
+    if (!webchatEnabled()) return off();
+    const session = await admin(request, true, 'delete');
+    if (session instanceof Response) return session;
+    const { id } = await params;
+    if (!isUuid(id)) throw new WebchatError('not_found');
+    await withTenant(tenantOf(session), (tx) => deleteWidget(tx, { accountId: session.accountId, userId: session.userId }, id));
+    return json({ ok: true });
+  } catch (error) {
+    return routeError(error);
+  }
+}
