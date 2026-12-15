@@ -4,6 +4,7 @@ import { AUTO_RESOLVE_JOB, runAutoResolve } from './lifecycle';
 import { REASSIGN_JOB, runReassign } from './routing';
 import { runSlaCheck, SLA_CHECK_JOB } from './sla';
 import { REMINDERS_JOB, SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
+import { HANDOFF_REMINDER_JOB } from './handoff-reminder';
 
 /**
  * Inbox worker jobs.
@@ -13,11 +14,13 @@ import { REMINDERS_JOB, SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
  *  - inbox.reminders_due and inbox.scheduled_replies_due (Stage 4): one per workspace with a due reminder or scheduled reply, offered by scheduleFollowUpSweeps (follow-up-jobs.ts).
  *  - inbox.reassign, queued per conversation by routing with a delay (see
  *    src/lib/inbox/routing.ts); not scheduled here.
+ *  - inbox.handoff_reminder (v1.1-d), queued per AI handoff nobody took with a
+ *    delay (see src/lib/inbox/handoff-reminder.ts); not scheduled here.
  * Every job runs inside the workspace's tenant scope; nothing here logs
  * customer content.
  */
 
-export const INBOX_JOB_TYPES = [SLA_CHECK_JOB, AUTO_RESOLVE_JOB, REASSIGN_JOB, REMINDERS_JOB, SCHEDULED_REPLIES_JOB] as const;
+export const INBOX_JOB_TYPES = [SLA_CHECK_JOB, AUTO_RESOLVE_JOB, REASSIGN_JOB, REMINDERS_JOB, SCHEDULED_REPLIES_JOB, HANDOFF_REMINDER_JOB] as const;
 export const SLA_CHECK_INTERVAL_MS = 60_000;
 export const AUTO_RESOLVE_INTERVAL_MS = 5 * 60_000;
 
@@ -52,5 +55,6 @@ export async function handleInboxJob(accountId: string, type: string, payload: R
   // Loaded on demand: the sender and Graph clients stay out of the scheduler's module graph.
   else if (type === REMINDERS_JOB) await (await import('./reminders')).runDueReminders(accountId);
   else if (type === SCHEDULED_REPLIES_JOB) await (await import('./scheduled-replies')).runScheduledReplies(accountId);
+  else if (type === HANDOFF_REMINDER_JOB) await (await import('./handoff-reminder')).runHandoffReminder(accountId, payload);
   else throw new Error('Unsupported inbox job type');
 }

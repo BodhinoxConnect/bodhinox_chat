@@ -22,6 +22,7 @@ import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-setti
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
+import { HandoffReminderCard } from '@/components/settings/inbox/handoff-reminder-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
 import { VisibilityCard } from '@/components/settings/inbox/visibility-card';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
@@ -228,6 +229,7 @@ function SettingsPageInner() {
         <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
+        <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       </div>

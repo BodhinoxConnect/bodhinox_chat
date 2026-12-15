@@ -10,18 +10,22 @@ describe('mergePreferences', () => {
     expect(merged.find((p) => p.event === 'sla_breach')).toEqual({ event: 'sla_breach', in_app: true, email: false, push: false });
   });
 
-  it('keeps a stored push switch and defaults push to off except number quality and automation failures', () => {
+  it('keeps a stored push switch and defaults push to off except number quality, automation failures and unassigned handoffs', () => {
     const merged = mergePreferences([{ event: 'mention', in_app: true, email: false, push: true }]);
     expect(merged.find((p) => p.event === 'mention')?.push).toBe(true);
     const defaultsOn = merged.filter((p) => p.push && p.event !== 'mention').map((p) => p.event);
-    expect(defaultsOn).toEqual(['number_quality', 'flow_failed']);
+    expect(defaultsOn).toEqual(['number_quality', 'flow_failed', 'handoff_unassigned']);
     expect(merged.map((p) => p.event)).toEqual([...NOTIFICATION_EVENTS]);
   });
 
   it('a stored push=false always wins over a default-on event', () => {
     const merged = mergePreferences([{ event: 'flow_failed', in_app: true, email: false, push: false },
-      { event: 'number_quality', in_app: false, email: false, push: null }]);
+      { event: 'number_quality', in_app: false, email: false, push: null },
+      { event: 'handoff_unassigned', in_app: true, email: false, push: false }]);
     expect(merged.find((p) => p.event === 'flow_failed')?.push).toBe(false);
+    expect(merged.find((p) => p.event === 'handoff_unassigned')?.push).toBe(false);
+    expect(mergePreferences([]).find((p) => p.event === 'handoff_unassigned')).toEqual(
+      { event: 'handoff_unassigned', in_app: true, email: false, push: true });
     // A stored row with no push value (older rows) still uses the event's default.
     expect(merged.find((p) => p.event === 'number_quality')).toMatchObject({ in_app: false, push: true });
   });
