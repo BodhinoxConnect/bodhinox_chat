@@ -42,7 +42,8 @@ async function openChat(page: Page): Promise<Frame> {
   await launcher(page).click();
   await expect(frameEl(page)).toBeVisible();
   const frame = await chatFrame(page);
-  await expect(frame.locator('#webchat-composer')).toBeVisible();
+  // Focus moves to the composer once the frame has hydrated and the loader said it is open.
+  await expect(frame.locator('#webchat-composer')).toBeFocused({ timeout: 30_000 });
   return frame;
 }
 
@@ -52,6 +53,20 @@ async function conversationId(accountId: string): Promise<string> {
 }
 
 test.describe('website chat widget (v1.2-w4)', () => {
+  // next dev compiles a route on its first request and then reloads open pages, which would drop a chat
+  // message mid-send: compile every route the widget uses first (the refused answers are fine).
+  test.beforeAll(async ({ request }) => {
+    test.setTimeout(240_000);
+    const { key } = fixtures().webchat;
+    const api = `${APP}/api/public/webchat/${key}`;
+    const timeout = 60_000;
+    await request.get(`${APP}/widget/v1.js`, { timeout });
+    await request.get(`${APP}/widget/frame/${key}`, { timeout });
+    await request.get(`${api}/config`, { timeout });
+    await request.get(`${api}/messages`, { timeout });
+    for (const route of ['session', 'messages', 'read']) await request.post(`${api}/${route}`, { data: {}, timeout });
+  });
+
   test('embeds, chats, gets the agent reply, shows unread and marks it read', async ({ page }) => {
     const { webchat, accountA } = fixtures();
     await serve(page, webchat.host);

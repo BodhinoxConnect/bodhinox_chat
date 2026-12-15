@@ -7,7 +7,7 @@ import type { ServerMessage } from './api-client';
 
 export type SendState = 'sending' | 'sent' | 'failed';
 export interface ChatItem { id: string | null; clientId: string | null; from: 'visitor' | 'team'; text: string; at: string; state: SendState }
-export interface ChatState { items: ChatItem[]; held: ServerMessage[]; open: boolean; readAt: string | null }
+export interface ChatState { items: ChatItem[]; held: ServerMessage[]; open: boolean; readAt: string | null; cursor: string | null }
 
 export type ChatAction =
   | { type: 'queued'; clientId: string; text: string; at: string }
@@ -15,10 +15,11 @@ export type ChatAction =
   | { type: 'sendFailed'; clientId: string }
   | { type: 'retry'; clientId: string }
   | { type: 'polled'; rows: ServerMessage[] }
+  | { type: 'cursorLost' }
   | { type: 'opened' }
   | { type: 'closed' };
 
-export const initialChat = (readAt: string | null = null): ChatState => ({ items: [], held: [], open: false, readAt });
+export const initialChat = (readAt: string | null = null): ChatState => ({ items: [], held: [], open: false, readAt, cursor: null });
 
 const inFlight = (items: ChatItem[]) => items.some((item) => item.state === 'sending');
 const hasId = (items: ChatItem[], id: string) => items.some((item) => item.id === id);
@@ -72,9 +73,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         if (row.from === 'visitor' && busy) { if (!held.some((r) => r.id === row.id)) held.push(row); continue; }
         fresh.push(row);
       }
-      const next = release({ ...state, held, items: insertServer(state.items, fresh) });
+      const cursor = action.rows[action.rows.length - 1]?.id ?? state.cursor;
+      const next = release({ ...state, cursor, held, items: insertServer(state.items, fresh) });
       return next.open ? markRead(next) : next;
     }
+    case 'cursorLost':
+      return { ...state, cursor: null };
     case 'opened':
       return markRead({ ...state, open: true });
     case 'closed':
@@ -91,9 +95,10 @@ export function unreadCount(state: ChatState): number {
   return Math.min(count, 99);
 }
 
-/** The newest server id the frame holds (the `after` cursor for GET messages), or null. */
-export function cursorOf(state: ChatState): string | null {
-  let best: ChatItem | null = null;
-  for (const item of state.items) if (item.id && (!best || item.at >= best.at)) best = item;
-  return best?.id ?? null;
-}
+/**
+ * The `after` cursor for GET messages: the last row of the last poll. A message this frame sent never
+ * moves it, so a team reply stored before that message but not polled yet is not skipped. The server
+ * refuses a cursor of another conversation (a new visitor after a lost token): cursorLost starts again
+ * from the newest page, de-duplicated by id.
+ */
+export const cursorOf = (state: ChatState): string | null => state.cursor;

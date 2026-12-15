@@ -31,11 +31,13 @@ const OPEN_HASH = '#bodhinox-chat=open';
     let isOpen = false;
     let unread = 0;
     let gone = false;
+    // Until the frame says ready its window is still about:blank on the host's origin; init then carries the state.
+    let frameReady = false;
     const flagKey = `bodhinox-chat:${key}`;
 
     const post = (message: object) => {
       const target = dom?.frame()?.contentWindow;
-      if (target) target.postMessage(message, appOrigin);
+      if (target && frameReady) target.postMessage(message, appOrigin);
     };
 
     const label = () => {
@@ -95,6 +97,7 @@ const OPEN_HASH = '#bodhinox-chat=open';
         const message = parseFrameMessage(event.data);
         if (!message || !dom || !config) return;
         if (message.type === 'ready') {
+          frameReady = true;
           post(protocolMessage({ type: 'init', path: (location.pathname || '/').slice(0, PATH_MAX), utm: utm(),
             referrer: referrerOrigin(), mobile: dom.isMobile() }));
           post(protocolMessage({ type: 'visibility', open: isOpen }));

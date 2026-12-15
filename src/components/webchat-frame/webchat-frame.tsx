@@ -77,7 +77,8 @@ export function WebchatFrame(props: WebchatFrameProps) {
 }
 
 function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initialAway, allowedDomains }: WebchatFrameProps) {
-  const [chat, dispatch] = useReducer(chatReducer, undefined, () => initialChat());
+  const tokens = useMemo(() => createTokenStore(widgetKey), [widgetKey]);
+  const [chat, dispatch] = useReducer(chatReducer, undefined, () => initialChat(tokens.readAt()));
   const [unavailable, setUnavailable] = useState(false);
   const [away, setAway] = useState(initialAway);
   const [hasToken, setHasToken] = useState(false);
@@ -91,7 +92,6 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
   const sessionBusy = useRef<Promise<void> | null>(null);
   const sentOnce = useRef(false);
 
-  const tokens = useMemo(() => createTokenStore(widgetKey), [widgetKey]);
   const api = useMemo(() => createApi(widgetKey, () => tokens.get()), [widgetKey, tokens]);
 
   const goUnavailable = useCallback(() => {
@@ -176,7 +176,8 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {
-      const result = await api.messages(cursorOf(chatRef.current));
+      const cursor = cursorOf(chatRef.current);
+      const result = await api.messages(cursor);
       if (stopped) return;
       let wait = chatRef.current.open ? pollOpenMs : pollClosedMs;
       if (result.ok) {
@@ -192,6 +193,8 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
       } else if (result.status === 404) {
         goUnavailable();
         return;
+      } else if (result.status === 400 && cursor) {
+        dispatch({ type: 'cursorLost' });
       } else if (result.retryAfterMs) {
         wait = Math.max(wait, result.retryAfterMs);
       }
@@ -206,6 +209,8 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
   useEffect(() => {
     if (!chat.open) bridgeRef.current?.post({ type: 'unread', count: unread });
   }, [unread, chat.open]);
+
+  useEffect(() => { if (chat.readAt) tokens.setReadAt(chat.readAt); }, [chat.readAt, tokens]);
 
   const deliver = useCallback(async (clientId: string, text: string, website: string) => {
     if (!tokens.get()) await openSession();

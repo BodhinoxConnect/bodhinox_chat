@@ -4,7 +4,7 @@
  * The message box: Enter sends, Shift+Enter adds a line, text over the limit cannot be sent. The
  * hidden `website` field is a honeypot for bots; people never see or fill it.
  */
-import { forwardRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { SendHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,13 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const t = useTranslations('WebchatWidget');
   const [text, setText] = useState('');
   const [website, setWebsite] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  // Text typed on a slow connection before React took over the server-rendered box is kept.
+  useEffect(() => {
+    const typed = form.current?.querySelector('textarea')?.value;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (typed) setText(typed);
+  }, []);
   const length = text.length;
   const tooLong = length > maxLength;
   const canSend = !disabled && text.trim().length > 0 && !tooLong;
@@ -27,7 +34,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   };
 
   return (
-    <form className="border-t border-border px-3 pt-2 pb-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <form ref={form} className="border-t border-border px-3 pt-2 pb-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="webchat-composer" className="sr-only">{t('composerLabel')}</label>
       <div className="flex items-end gap-2">
         <Textarea id="webchat-composer" ref={ref} rows={1} value={text} placeholder={t('placeholder')}

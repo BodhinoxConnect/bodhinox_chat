@@ -60,9 +60,21 @@ describe('chatReducer', () => {
     expect(unreadCount(s)).toBe(0);
   });
 
-  it('uses the newest server id as the cursor', () => {
+  it('counts only replies newer than a stored read marker', () => {
+    const s = chatReducer(initialChat('t1'), { type: 'polled', rows: [row(A, 'team', 't1'), row(B, 'team', 't2')] });
+    expect(unreadCount(s)).toBe(1);
+  });
+
+  it('uses the last polled id as the cursor, never a message it sent itself', () => {
     expect(cursorOf(initialChat())).toBeNull();
     const s = run(initialChat(), { type: 'polled', rows: [row(A, 'team', 't1'), row(B, 'team', 't2')] }, { type: 'queued', clientId: 'c', text: 'x', at: 't9' });
     expect(cursorOf(s)).toBe(B);
+    // A reply stored before this send but not polled yet must still come with the next poll.
+    const sent = chatReducer(s, { type: 'sendOk', clientId: 'c', id: C, at: 't9' });
+    expect(cursorOf(sent)).toBe(B);
+    expect(cursorOf(chatReducer(sent, { type: 'polled', rows: [] }))).toBe(B);
+    const lost = chatReducer(sent, { type: 'cursorLost' });
+    expect(cursorOf(lost)).toBeNull();
+    expect(lost.items).toEqual(sent.items);
   });
 });
