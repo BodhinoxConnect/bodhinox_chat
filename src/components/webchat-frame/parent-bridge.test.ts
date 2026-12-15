@@ -14,6 +14,7 @@ describe('parentOriginFromHash', () => {
   it.each([
     ['the apex of a wildcard', hash('https://example.org'), ['*.example.org']],
     ['another domain', hash('https://evil.test'), ['shop.example.com']],
+    ['a non-default port', hash('https://shop.example.com:8443'), ['shop.example.com']],
     ['a path', hash('https://shop.example.com/x'), ['shop.example.com']],
     ['javascript:', hash('javascript:alert(1)'), ['shop.example.com']],
     ['null', hash('null'), ['shop.example.com']],

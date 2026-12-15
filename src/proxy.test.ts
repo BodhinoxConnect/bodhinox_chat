@@ -246,6 +246,18 @@ describe('website chat widget and frame (v1.2-w4)', () => {
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
 
+  it.each([['off', ''], ['on', 'true']])('keeps DENY on other spellings of the frame path with the switch %s', async (_label, value) => {
+    vi.stubEnv('WEBCHAT_ENABLED', value);
+    mocks.gate.mockResolvedValue({ accountId: 'a', widgetId: 'w', allowedDomains: ['shop.example.com'], away: false });
+    for (const path of [`/WIDGET/FRAME/${KEY}`, `/Widget/frame/${KEY}`, '/widget/frame/', `/widget/frame/${KEY}/x`]) {
+      const response = await frame({ 'x-webchat-frame': '1' }, path);
+      expect(response.headers.get('x-frame-options'), path).toBe('DENY');
+      expect(response.headers.get('content-security-policy'), path).toBe("frame-ancestors 'none'");
+      expect(response.headers.get('x-middleware-request-x-webchat-frame'), path).toBeNull();
+    }
+    expect(mocks.gate).not.toHaveBeenCalled();
+  });
+
   it('does not treat a look-alike path as the frame', async () => {
     vi.stubEnv('WEBCHAT_ENABLED', 'true');
     const response = await proxy(new NextRequest(`https://crm.test/widget/framex/${KEY}`));

@@ -65,10 +65,12 @@ export async function proxy(request: NextRequest) {
   }
   // Website chat (v1.2-w4). The loader does not exist while WEBCHAT_ENABLED is off. The chat frame may be
   // framed only by its widget's allowed domains (enforced frame-ancestors); anything else under
-  // /widget/frame keeps DENY and the page answers its normal 404. No session lookup here.
+  // /widget/frame keeps DENY and the page answers its normal 404. No session lookup here. The check
+  // ignores case because next.config.ts header rules do: /WIDGET/FRAME/<key> has no X-Frame-Options
+  // from there, and frameGuard denies every path that is not exactly /widget/frame/<key>.
   if (pathname === '/widget/v1.js' && !webchatEnabled())
     return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  if (pathname.startsWith('/widget/frame/')) {
+  if (pathname.toLowerCase().startsWith('/widget/frame/')) {
     const guard = await frameGuard(request, pathname);
     if (guard.kind === 'limited') {
       const retryAfter = Math.max(1, Math.ceil((guard.result.reset - Date.now()) / 1000));

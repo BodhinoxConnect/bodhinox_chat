@@ -44,6 +44,8 @@ describe('frameGuard', () => {
   it('denies a malformed key without a gate call', async () => {
     expect(await frameGuard(request(), '/widget/frame/wk_bad')).toEqual({ kind: 'deny' });
     expect(await frameGuard(request(), '/widget/frame/')).toEqual({ kind: 'deny' });
+    expect(await frameGuard(request(), `/widget/frame/${KEY}/x`)).toEqual({ kind: 'deny' });
+    expect(await frameGuard(request(), `/WIDGET/frame/${KEY}`)).toEqual({ kind: 'deny' });
     expect(h.gate).not.toHaveBeenCalled();
   });
 

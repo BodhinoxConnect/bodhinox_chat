@@ -25,8 +25,24 @@ const inFlight = (items: ChatItem[]) => items.some((item) => item.state === 'sen
 const hasId = (items: ChatItem[], id: string) => items.some((item) => item.id === id);
 const fromServer = (row: ServerMessage): ChatItem => ({ id: row.id, clientId: null, from: row.from, text: row.text, at: row.at, state: 'sent' });
 
-/** Server rows go before local messages that have no id yet, in arrival order. */
-function insertServer(items: ChatItem[], rows: ServerMessage[]): ChatItem[] {
+// How much older than the local copy a stored row may look (clock difference) and still be that send.
+const ADOPT_SKEW_MS = 5000;
+
+/**
+ * Server rows go before local messages that have no id yet, in arrival order. A visitor row with the
+ * text of a failed send, stored no earlier than it was written, is that send (only its answer was
+ * lost): the local copy takes the row's id instead of showing the message twice. An older row with the
+ * same text is history and never hides a failed send.
+ */
+function insertServer(current: ChatItem[], incoming: ServerMessage[]): ChatItem[] {
+  let items = current;
+  const rows: ServerMessage[] = [];
+  for (const row of incoming) {
+    const match = row.from !== 'visitor' ? undefined : items.find((item) => item.state === 'failed' && item.id === null
+      && item.text === row.text && Date.parse(row.at) >= Date.parse(item.at) - ADOPT_SKEW_MS);
+    if (match) items = items.map((item) => item === match ? { ...item, id: row.id, at: row.at, state: 'sent' as const } : item);
+    else rows.push(row);
+  }
   if (!rows.length) return items;
   const firstLocal = items.findIndex((item) => item.id === null);
   const at = firstLocal === -1 ? items.length : firstLocal;

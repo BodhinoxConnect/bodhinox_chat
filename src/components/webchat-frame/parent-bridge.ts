@@ -1,5 +1,5 @@
 // v1.2-w4 chat frame: the parent page's origin, from the '#o=' fragment the loader puts on the frame
-// URL. Accepted only as a bare http(s) origin whose host is on the widget's allowed domains; every
+// URL. Accepted only as a bare http(s) origin on the default port whose host is on the widget's allowed domains; every
 // message to the parent uses it as targetOrigin, and only messages from window.parent with exactly
 // that origin are read.
 import { hostAllowed } from '@/lib/webchat/page-url';
@@ -16,7 +16,7 @@ export function parentOriginFromHash(hash: string, allowedDomains: readonly stri
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    if (url.origin !== value) return null;
+    if (url.port || url.origin !== value) return null;
     return hostAllowed(url.hostname, allowedDomains) ? url.origin : null;
   } catch {
     return null;

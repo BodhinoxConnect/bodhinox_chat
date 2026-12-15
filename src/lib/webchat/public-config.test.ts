@@ -78,6 +78,8 @@ describe('website chat public config', () => {
     const req = (origin?: string) => new Request('https://app.test/x', { headers: origin ? { origin } : {} });
     expect(corsOrigin(req('https://shop.example.com'), ['shop.example.com'])).toBe('https://shop.example.com');
     expect(corsOrigin(req('https://evil.test'), ['shop.example.com'])).toBeNull();
+    // frame-ancestors covers default ports only, so another port gets no launcher either.
+    expect(corsOrigin(req('https://shop.example.com:8443'), ['shop.example.com'])).toBeNull();
     expect(corsOrigin(req('https://shop.example.com'), [])).toBeNull();
     expect(corsOrigin(req('null'), ['shop.example.com'])).toBeNull();
     expect(corsOrigin(req(), ['shop.example.com'])).toBeNull();

@@ -1,6 +1,7 @@
 // v1.2-w4 website chat widget, end to end: the real loader on a made-up customer site (served with
 // page.route, so nothing leaves the machine) talks to the real app. Embed, chat, an agent reply, a
 // disallowed site, mobile, keyboard, axe, the JS API and the install check.
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
@@ -172,15 +173,23 @@ test.describe('website chat widget (v1.2-w4)', () => {
     await expect(frameEl(page)).toBeVisible();
   });
 
-  test('#bodhinox-chat=open opens the chat, and Check now then shows the site', async ({ page }) => {
-    const { webchat, users } = fixtures();
+  test('#bodhinox-chat=open opens the chat and records the visit', async ({ page }) => {
+    const { webchat } = fixtures();
     await serve(page, webchat.host);
     await page.goto(`http://${webchat.host}/#bodhinox-chat=open`);
     await expect(frameEl(page)).toBeVisible();
     await chatFrame(page);
     // The frame opens a visit once the loader sends init.
     await eventually(() => withDb(async (db) => (await db.query('SELECT 1 FROM web_chat_sessions WHERE web_widget_id=$1', [webchat.widgetId])).rowCount));
+  });
 
+  test('Check now in Settings shows the site that opened the chat', async ({ page }) => {
+    const { webchat, accountA, users } = fixtures();
+    // One visit, stored as POST session does (no browser part, so a slow first compile costs one page only).
+    await withDb((db) => db.query(`WITH visitor AS (
+        INSERT INTO web_visitors(account_id,web_widget_id,token_hash) VALUES($1,$2,$3) RETURNING id)
+      INSERT INTO web_chat_sessions(account_id,web_widget_id,web_visitor_id,page_url) SELECT $1,$2,id,$4 FROM visitor`,
+    [accountA, webchat.widgetId, createHash('sha256').update(randomUUID()).digest('hex'), `http://${webchat.host}/`]));
     await login(page, users.admin);
     await page.goto('/settings?tab=webchat');
     await page.locator('[data-testid="webchat-widget-row"]').first().click();

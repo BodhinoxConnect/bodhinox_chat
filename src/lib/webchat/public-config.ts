@@ -93,13 +93,17 @@ export function publicConfig(key: string, gate: Pick<WidgetGate, 'away'>) {
   };
 }
 
-/** The request's Origin when its host is on the widget's allowed domains (for CORS), else null. */
+/**
+ * The request's Origin when its host is on the widget's allowed domains (for CORS), else null. A
+ * non-default port is refused: frame-ancestors names default ports only, so the launcher would open
+ * a frame the browser blocks.
+ */
 export function corsOrigin(request: Request, allowedDomains: readonly string[]): string | null {
   const origin = request.headers.get('origin');
   if (!origin || origin.length > 512) return null;
   try {
     const url = new URL(origin);
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.origin !== origin) return null;
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.port || url.origin !== origin) return null;
     return hostAllowed(url.hostname, allowedDomains) ? origin : null;
   } catch {
     return null;

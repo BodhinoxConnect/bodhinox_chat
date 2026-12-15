@@ -108,7 +108,11 @@ const OPEN_HASH = '#bodhinox-chat=open';
         } else if (message.type === 'close') {
           setOpen(false);
         } else if (message.type === 'has_chat') {
-          if (message.value) { try { localStorage.setItem(flagKey, '1'); } catch { /* storage may be blocked */ } }
+          // false: the visitor lost their token or never wrote, so later pages load no frame until they chat.
+          try {
+            if (message.value) localStorage.setItem(flagKey, '1');
+            else localStorage.removeItem(flagKey);
+          } catch { /* storage may be blocked */ }
         } else if (message.type === 'unavailable') {
           gone = true;
           win.removeEventListener('message', onMessage);

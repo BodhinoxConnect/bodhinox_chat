@@ -13,7 +13,7 @@ export const DENY = { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "fra
 
 /**
  * The enforced frame-ancestors directive for a widget: 'self' plus https:// and http:// for each
- * allowed domain (corsOrigin accepts both schemes). Each domain is parsed again, so nothing but a
+ * allowed domain, default ports only (corsOrigin accepts the same origins). Each domain is parsed again, so nothing but a
  * plain host name or a leading `*.` wildcard can reach the header. An empty list: 'self' only.
  */
 export function frameAncestors(allowedDomains: readonly string[]): string {
@@ -31,10 +31,12 @@ export function frameAncestors(allowedDomains: readonly string[]): string {
 
 export type FrameGuard = { kind: 'deny' } | { kind: 'limited'; result: RateLimitResult } | { kind: 'allow'; csp: string };
 
-/** The framing decision for /widget/frame/<key>[/...]; the key is the third path segment. */
+const FRAME_PREFIX = '/widget/frame/';
+
+/** The framing decision: only a path that is exactly /widget/frame/<key>, in lower case, can be allowed. */
 export async function frameGuard(request: Request, pathname: string): Promise<FrameGuard> {
   if (!webchatEnabled()) return { kind: 'deny' };
-  const key = pathname.split('/')[3];
+  const key = pathname.startsWith(FRAME_PREFIX) ? pathname.slice(FRAME_PREFIX.length) : null;
   if (!isWidgetKey(key)) return { kind: 'deny' };
   const limited = limitBurst(request);
   if (limited) return { kind: 'limited', result: limited };

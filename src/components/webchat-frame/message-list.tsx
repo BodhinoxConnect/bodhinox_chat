@@ -46,7 +46,7 @@ export function MessageList({ items, onRetry }: { items: ChatItem[]; onRetry?: (
         {count === 0
           ? <p className="mt-6 text-center text-sm text-muted-foreground">{t('empty')}</p>
           : <ul className="flex flex-col gap-3">{items.map((item) => (
-            <MessageItem key={item.id ?? item.clientId} item={item} onRetry={onRetry} />))}</ul>}
+            <MessageItem key={item.clientId ?? item.id} item={item} onRetry={onRetry} />))}</ul>}
       </div>
       {behind && (
         <button type="button" onClick={jump}

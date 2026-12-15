@@ -110,11 +110,15 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
         if (result.status === 201 && typeof result.body?.visitor_token === 'string') {
           tokens.set(result.body.visitor_token);
           setHasToken(true);
+          // A new visitor has no chat yet: the loader forgets its returning-visitor flag until the first send.
+          sentOnce.current = false;
+          bridgeRef.current?.post({ type: 'has_chat', value: false });
           return;
         }
         if (result.status === 200) {
           setHasToken(Boolean(tokens.get()));
-          if (result.body?.has_chat) bridgeRef.current?.post({ type: 'has_chat', value: true });
+          if (typeof result.body?.has_chat === 'boolean' && (result.body.has_chat || !sentOnce.current))
+            bridgeRef.current?.post({ type: 'has_chat', value: result.body.has_chat });
           return;
         }
         if (result.status === 404 || (result.status === 403 && result.code === 'domain_not_allowed')) { goUnavailable(); return; }

@@ -46,7 +46,8 @@ const FRAME_KEY = "wk_abcdefghijklmnopqrstuvwx";
 
 describe("next.config security headers (v1.2-w4 website chat frame)", () => {
   it.each(["/", "/login", "/dashboard", "/inbox/123", "/api/whatsapp/templates", "/_next/static/chunks/app.js",
-    "/widget", "/widget/frame", "/widget/framex/x", "/s/shop"])("keeps %s on DENY and the unchanged Report-Only CSP", async (pathname) => {
+    "/widget", "/widget/frame", "/widget/frame/", "/widget/framex/x", "/widget/frame/x", "/widget/frame/x.png",
+    `/widget/frame/${FRAME_KEY}.png`, `/widget/frame/${FRAME_KEY}/x`, `/WIDGET/frame/${FRAME_KEY}.svg`, "/s/shop"])("keeps %s on DENY and the unchanged Report-Only CSP", async (pathname) => {
     const headers = await headersFor(pathname);
     expect(headers.get("x-frame-options")).toBe("DENY");
     const csp = headers.get("content-security-policy-report-only") ?? "";
@@ -76,6 +77,13 @@ describe("next.config security headers (v1.2-w4 website chat frame)", () => {
     expect(csp).not.toContain("frame-ancestors");
     expect(headers.get("x-content-type-options")).toBe("nosniff");
     expect(headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  // Next ignores case here, so these lose X-Frame-Options too: src/proxy.ts must add DENY (src/proxy.test.ts).
+  it.each([`/WIDGET/FRAME/${FRAME_KEY}`, `/Widget/frame/${FRAME_KEY}`])("matches %s as the frame, whatever the case", async (pathname) => {
+    const headers = await headersFor(pathname);
+    expect(headers.has("x-frame-options")).toBe(false);
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
   });
 
   it("serves the loader with a short public cache and cross-origin CORP", async () => {

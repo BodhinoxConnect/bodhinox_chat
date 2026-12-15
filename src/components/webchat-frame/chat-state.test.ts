@@ -35,6 +35,24 @@ describe('chatReducer', () => {
     expect(s.items.some((item) => item.id === C)).toBe(true);
   });
 
+  it('shows one sent message when the server stored a send whose answer was lost', () => {
+    const queued = { type: 'queued', clientId: 'c1', text: 'hi', at: '2026-12-15T10:00:00.000Z' } as const;
+    const stored = { type: 'polled', rows: [row(A, 'visitor', '2026-12-15T10:00:01.000Z', 'hi')] } as const;
+    const failed = { type: 'sendFailed', clientId: 'c1' } as const;
+    const one = [{ id: A, clientId: 'c1', from: 'visitor', text: 'hi', at: '2026-12-15T10:00:01.000Z', state: 'sent' }];
+    // The poll arrives while the send is in flight, or after it failed.
+    const during = run(initialChat(), queued, { type: 'polled', rows: [...stored.rows] }, failed);
+    expect(during.items).toEqual(one);
+    expect(during.held).toEqual([]);
+    expect(run(initialChat(), queued, failed, { type: 'polled', rows: [...stored.rows] }).items).toEqual(one);
+  });
+
+  it('never takes an older message with the same text for a failed send', () => {
+    const s = run(initialChat(), { type: 'queued', clientId: 'c1', text: 'hi', at: '2026-12-15T10:00:00.000Z' },
+      { type: 'polled', rows: [row(A, 'visitor', '2026-12-14T10:00:00.000Z', 'hi')] }, { type: 'sendFailed', clientId: 'c1' });
+    expect(s.items.map((item) => [item.id, item.state])).toEqual([[A, 'sent'], [null, 'failed']]);
+  });
+
   it('keeps the same clientId through failed and retry', () => {
     const s = run(initialChat(), { type: 'queued', clientId: 'c1', text: 'hi', at: 't0' }, { type: 'sendFailed', clientId: 'c1' });
     expect(s.items[0]).toMatchObject({ clientId: 'c1', state: 'failed' });

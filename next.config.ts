@@ -214,13 +214,16 @@ const nextConfig: NextConfig = {
       {
         // Security headers on every response, including /_next/static
         // assets (nosniff matters there) and /api/* (HSTS + referrer-
-        // policy don't hurt). Every path but the website chat frame.
-        source: "/:path((?!widget/frame/).*)",
+        // policy don't hurt). Every path but the website chat frame:
+        // only a path that is exactly /widget/frame/<well-formed key> is left out, so anything
+        // src/proxy.ts does not run on (its matcher skips *.png and the like) keeps DENY.
+        // Next matches these sources case-insensitively; src/proxy.ts denies the other spellings.
+        source: "/:path((?!widget/frame/wk_[A-Za-z0-9_-]{24}$).*)",
         headers: [...SECURITY_HEADERS],
       },
       {
         // The website chat frame (v1.2-w4): framing is decided per widget in src/proxy.ts.
-        source: "/widget/frame/:path+",
+        source: "/widget/frame/:key(wk_[A-Za-z0-9_-]{24})",
         headers: [...FRAME_HEADERS],
       },
       {
