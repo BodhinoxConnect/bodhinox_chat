@@ -7517,6 +7517,7 @@
       "webhook_disabled": "Webhook switched off",
       "appointment_no_show": "No-show",
       "support_update": "Khaga Support",
+      "flow_failed": "Automation failed",
       "incoming_call": "Incoming call",
       "missed_call": "Missed call"
     },
@@ -14276,6 +14277,10 @@
     "support_update": {
       "label": "Khaga Support",
       "description": "The Bodhinox support team updates or answers one of your support tickets."
+    },
+    "flow_failed": {
+      "label": "Automation failures",
+      "description": "A flow or automation fails. The chat is handed to your team."
     },
     "incoming_call": {
       "label": "Incoming WhatsApp calls",
@@ -21793,7 +21798,21 @@
       "toastOff": "The AI is paused.",
       "failed": "Could not change the AI switch. Try again."
     },
-    "setupHelpers": "Helpers"
+    "setupHelpers": "Helpers",
+    "holding": {
+      "title": "Holding message",
+      "hint": "Sent once when the AI or an automation cannot continue and the chat goes to your team.",
+      "label": "Message",
+      "emptyHint": "Leave empty to use the standard message.",
+      "counter": "{count}/{max}",
+      "save": "Save",
+      "reset": "Use standard message",
+      "saved": "Holding message saved",
+      "errors": {
+        "too_long": "Use {max} characters or fewer.",
+        "content": "Remove placeholders like '{{'name'}}' and unusual characters."
+      }
+    }
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -22919,6 +22938,9 @@
       "pending": "{key} needs your reply",
       "resolved": "{key} resolved"
     }
+  },
+  "AiHolding": {
+    "default": "Sorry, I couldn't answer that just now. I've passed your message to our team and they'll reply here shortly."
   },
   "CallNotices": {
     "incomingTitle": "Incoming WhatsApp call",

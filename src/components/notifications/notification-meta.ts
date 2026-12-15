@@ -10,6 +10,7 @@ import {
   CalendarClock,
   CalendarX,
   CalendarOff,
+  CircleAlert,
   CreditCard,
   FileX,
   LifeBuoy,
@@ -45,12 +46,13 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   automation_notice: Zap,
   webhook_disabled: Webhook,
   support_update: LifeBuoy,
+  flow_failed: CircleAlert,
   incoming_call: PhoneIncoming,
   missed_call: PhoneMissed,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
-// overdue red, campaigns pink, bookings sky, automations orange.
+// overdue and failed automations red, campaigns pink, bookings sky, automations orange.
 export const TYPE_TONE: Partial<Record<Type, string>> = {
   conversation_assigned: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
   assigned_message: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
@@ -69,6 +71,7 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   appointment_no_show: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
   automation_notice: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
   support_update: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+  flow_failed: "bg-red-500/10 text-red-600 dark:text-red-400",
   incoming_call: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
   missed_call: "bg-red-500/10 text-red-600 dark:text-red-400",
 };

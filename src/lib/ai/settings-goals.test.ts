@@ -26,6 +26,7 @@ vi.mock('./settings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./settings')>()),
   writeAiSettings: h.writeAiSettings, aiConfigured: vi.fn(async () => true),
 }));
+vi.mock('./holding-message', () => ({ holdingMessageDefaultFor: vi.fn(async () => 'Standard holding text') }));
 
 import { PUT } from '@/app/api/ai/settings/route';
 import { DEFAULT_AI_SETTINGS, parseSettingsPatch } from './settings';

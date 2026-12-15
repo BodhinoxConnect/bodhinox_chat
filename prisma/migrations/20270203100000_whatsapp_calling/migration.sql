@@ -14,7 +14,7 @@
 -- crm_accounts_for_call_sweep(): workspaces with a call ringing for more than 90 seconds or accepted for
 -- more than 4 hours (its end never arrived), for the worker's one-minute sweep.
 -- Notification checks gain 'incoming_call' and 'missed_call' (supersets of
--- 20270122000000_khaga_support, NOT VALID; validated in 20270129200100).
+-- 20270202100000_nothing_fails_silently, NOT VALID; validated in 20270203100100).
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE whatsapp_call_settings (
@@ -118,29 +118,29 @@ REVOKE ALL ON FUNCTION crm_accounts_for_call_sweep() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_accounts_for_call_sweep() TO bodhinox_worker;
 
 -- ------------------------------------------------------------------ notification events 'incoming_call', 'missed_call'
--- Supersets of 20270122000000_khaga_support plus the two calling events.
+-- Supersets of 20270202100000_nothing_fails_silently (all four checks) plus the two calling events.
 ALTER TABLE notifications DROP CONSTRAINT notifications_type_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
   CHECK (type IN ('conversation_assigned', 'whatsapp_number_health', 'payment_received',
     'assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'billing',
     'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled',
     'low_stock', 'payment_exception', 'instagram_account_health', 'automation_notice',
-    'webhook_disabled', 'appointment_no_show', 'support_update', 'incoming_call', 'missed_call')) NOT VALID;
+    'webhook_disabled', 'appointment_no_show', 'support_update', 'flow_failed', 'incoming_call', 'missed_call')) NOT VALID;
 
 ALTER TABLE notification_preferences DROP CONSTRAINT notification_preferences_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notification_preferences ADD CONSTRAINT notification_preferences_event_check
   CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',
     'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'automation_notice',
-    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'incoming_call', 'missed_call')) NOT VALID;
+    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'flow_failed', 'incoming_call', 'missed_call')) NOT VALID;
 
 ALTER TABLE notification_email_queue DROP CONSTRAINT notification_email_queue_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notification_email_queue ADD CONSTRAINT notification_email_queue_event_check
   CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',
     'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'automation_notice',
-    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'incoming_call', 'missed_call')) NOT VALID;
+    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'flow_failed', 'incoming_call', 'missed_call')) NOT VALID;
 
 ALTER TABLE notification_push_queue DROP CONSTRAINT notification_push_queue_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notification_push_queue ADD CONSTRAINT notification_push_queue_event_check
   CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',
     'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'automation_notice',
-    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'incoming_call', 'missed_call')) NOT VALID;
+    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'flow_failed', 'incoming_call', 'missed_call')) NOT VALID;

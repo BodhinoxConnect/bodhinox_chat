@@ -413,6 +413,7 @@ export const NOTIFICATION_TYPES = [
   'automation_notice',
   'webhook_disabled',
   'support_update',
+  'flow_failed',
   'incoming_call',
   'missed_call',
 ] as const;
