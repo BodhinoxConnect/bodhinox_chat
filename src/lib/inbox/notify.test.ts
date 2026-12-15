@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { createNotification, isNotificationLink, NOTIFICATION_TYPE_BY_EVENT } from './notify';
+import { createNotification, defaultPreference, isNotificationLink, NOTIFICATION_EVENTS, NOTIFICATION_TYPE_BY_EVENT, PUSH_DEFAULT_ON_EVENTS } from './notify';
 
 const account = '11111111-1111-4111-8111-111111111111';
 const alice = '22222222-2222-4222-8222-222222222222';
@@ -72,6 +72,22 @@ describe('createNotification', () => {
     expect(pushes[0].values).toContain(bob);
     expect(pushes[0].values).not.toContain(base.title);
     expect(pushes[0].values).toContain('note:2');
+  });
+
+  it('defaults push on only for number quality and automation failures (a stored value wins in SQL)', async () => {
+    expect(PUSH_DEFAULT_ON_EVENTS).toEqual(['number_quality', 'flow_failed']);
+    for (const event of NOTIFICATION_EVENTS)
+      expect(defaultPreference(event)).toEqual({ in_app: true, email: false, push: event === 'number_quality' || event === 'flow_failed' });
+    for (const [event, push] of [['flow_failed', true], ['number_quality', true], ['mention', false]] as const) {
+      const { tx, queries } = fakeTx([]);
+      await createNotification(tx, { ...base, event, userIds: [bob] });
+      // COALESCE(p.push, <default>): the default is the third bound value, after in_app and email.
+      expect(queries[0].slice(0, 3)).toEqual([true, false, push]);
+    }
+  });
+
+  it('maps flow_failed onto its own notification type', () => {
+    expect(NOTIFICATION_TYPE_BY_EVENT.flow_failed).toBe('flow_failed');
   });
 
   it('does nothing without recipients', async () => {

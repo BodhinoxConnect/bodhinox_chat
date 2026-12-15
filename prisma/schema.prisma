@@ -3214,6 +3214,8 @@ model ai_workspace_settings {
   translation_language String @default("en")
   route_to_staff_enabled Boolean @default(false)
   pause_at_cap Boolean @default(true)
+  /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
+  holding_message String?
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.
@@ -4829,6 +4831,18 @@ model whatsapp_message_costs {
   currency String?
   synced_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, waba_id, day, category, pricing_type, country])
+}
+
+/// 20270202100000_nothing_fails_silently: failures per flow/automation and clock hour (worker-only), the alert rate limiter.
+model automation_failure_alerts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'flow' | 'automation'
+  source_kind String
+  source_id String @db.Uuid
+  hour_start DateTime @db.Timestamptz(6)
+  failures Int @default(1)
+  last_failed_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, source_kind, source_id, hour_start])
 }
 
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
