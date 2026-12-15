@@ -647,7 +647,11 @@ export async function queuePurchase(tx: TenantTransaction, accountId: string, ro
  * channel (per-channel team access); with neither, the owners and admins. One per
  * recipient per link (dedupe key). The amount only, never customer content.
  */
-export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<void> {
+export async function notifyPaid(
+  tx: TenantTransaction,
+  row: Pick<LinkRow, 'account_id' | 'id' | 'created_by' | 'conversation_id' | 'contact_id' | 'amount_minor' | 'currency'>,
+  opts: { dedupeKey?: string; bodyKey?: 'paidBody' | 'paidInChatBody' } = {},
+): Promise<void> {
   const t = getT('Payments.notifications');
   const recipients = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT DISTINCT m.user_id FROM account_memberships m
@@ -661,8 +665,8 @@ export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<v
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');
-  const body = t('paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
-  const dedupeKey = `payment:${row.id}:paid`;
+  const body = t(opts.bodyKey ?? 'paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
+  const dedupeKey = opts.dedupeKey ?? `payment:${row.id}:paid`;
   for (const { user_id } of targets) {
     await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,conversation_id,contact_id,title,body,dedupe_key)
       VALUES(${row.account_id}::uuid,${user_id}::uuid,'payment_received',${row.conversation_id}::uuid,${row.contact_id}::uuid,${title},${body},${dedupeKey})

@@ -8,12 +8,19 @@
  * webhook; links with no expiry included), with a back-off, and unknown or
  * stale sending refunds. Never re-sends a refund and never creates a link that
  * Razorpay may already hold (reconcile looks it up by reference first).
+ *
+ * WhatsApp Pay requests (v2.1-b): 'sent' requests older than 10 minutes, stale
+ * 'claimed' / 'unknown' ones, and requests cancelled or expired in the last day
+ * (a payment can race a cancel) are verified with Meta's lookup and Razorpay
+ * (verifyAndSettleWaPay), with the same back-off as live links. Not gated by
+ * WHATSAPP_PAY_ENABLED: already-sent requests still settle after switch-off.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { loadRazorpaySecrets, PaymentProviderError } from './providers';
 import { reconcilePaymentLink, STALE_CREATING_MS } from './links';
 import { reconcileRefund, RefundError, STALE_SENDING_MS } from './refunds';
+import { verifyAndSettleWaPay } from './whatsapp-pay/verify';
 
 export const RECONCILE_SWEEP_JOB = 'payments.reconcile_sweep';
 export const SWEEP_INTERVAL_MS = 10 * 60_000;
@@ -63,12 +70,14 @@ export async function scheduleReconcileSweeps(now: number = Date.now(), force = 
 export interface SweepSummary {
   links: number;
   refunds: number;
+  /** WhatsApp Pay requests verified. */
+  requests: number;
   failures: number;
 }
 
 /** One workspace's sweep. A single row's failure is counted and left for the next sweep. */
 export async function runReconcileSweep(accountId: string): Promise<SweepSummary> {
-  const summary: SweepSummary = { links: 0, refunds: 0, failures: 0 };
+  const summary: SweepSummary = { links: 0, refunds: 0, requests: 0, failures: 0 };
   try {
     await loadRazorpaySecrets(accountId);
   } catch (error) {
@@ -78,7 +87,7 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
   // Each class has its own limit, and rows are taken in random order within it: a row that keeps reconciling to
   // 'unchanged' (a refund still pending at Razorpay, a paid link skipped as merchant_changed) is never updated, so
   // ordering by updated_at would put the same rows first on every sweep and starve the rest.
-  const { links, refunds } = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+  const { links, refunds, requests } = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const unclearLinks = await tx.$queryRaw<{ id: string }[]>`
       SELECT l.id::text AS id FROM payment_links l
       WHERE l.account_id=${accountId}::uuid AND (
@@ -122,7 +131,22 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
       SELECT id::text AS id FROM customer_refunds
       WHERE account_id=${accountId}::uuid AND status='pending' AND updated_at < now() - interval '1 hour'
       ORDER BY random() LIMIT ${PENDING_BATCH}`;
-    return { links: [...unclearLinks, ...liveLinks, ...paidLinks], refunds: [...unclearRefunds, ...pendingRefunds] };
+    // WhatsApp Pay requests that may be paid without their webhook, stamped as they are taken (same back-off as live links).
+    const requests = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE whatsapp_pay_requests SET reconcile_checked_at=now()
+      WHERE account_id=${accountId}::uuid AND id IN (
+        SELECT w.id FROM whatsapp_pay_requests w
+        WHERE w.account_id=${accountId}::uuid AND (
+          (w.status='sent' AND w.sent_at < now() - interval '10 minutes' AND w.created_at > now() - interval '30 days')
+          OR (w.status IN ('unknown','claimed') AND w.updated_at < now() - interval '10 minutes' AND w.created_at > now() - interval '7 days')
+          OR (w.status IN ('cancelled','expired') AND w.updated_at > now() - interval '1 day')
+        )
+          AND (w.reconcile_checked_at IS NULL OR w.reconcile_checked_at < now()
+            - LEAST((now() - w.created_at) / 4, ${LIVE_LINK_MAX_BACKOFF_MS}::int * interval '1 millisecond'))
+        ORDER BY random() LIMIT ${BATCH}
+        FOR UPDATE SKIP LOCKED)
+      RETURNING id::text AS id`;
+    return { links: [...unclearLinks, ...liveLinks, ...paidLinks], refunds: [...unclearRefunds, ...pendingRefunds], requests };
   }, getWorkerPrisma());
 
   for (const { id } of links) {
@@ -140,6 +164,14 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
     } catch (error) {
       // Settled meanwhile (an earlier row's reconcile applied the same payment's refund list).
       if (error instanceof RefundError && error.code === 'not_reconcilable') continue;
+      summary.failures += 1;
+    }
+  }
+  for (const { id } of requests) {
+    try {
+      await verifyAndSettleWaPay(accountId, id);
+      summary.requests += 1;
+    } catch {
       summary.failures += 1;
     }
   }

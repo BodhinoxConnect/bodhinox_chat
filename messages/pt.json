@@ -9354,7 +9354,17 @@
       "wp_reference_conflict": "Esta solicitação já está em uso. Tente novamente.",
       "wp_config_not_found": "O WhatsApp Manager não tem uma configuração de pagamento Razorpay com esse nome para este número.",
       "wp_default_item": "Pagamento",
-      "wp_expiry_description": "Esta solicitação de pagamento expirou."
+      "wp_expiry_description": "Esta solicitação de pagamento expirou.",
+      "wp_not_found": "Esta solicitação do WhatsApp Pay não foi encontrada.",
+      "wp_not_cancellable": "Esta solicitação de pagamento não pode mais ser cancelada.",
+      "wp_payment_in_progress": "O cliente está pagando agora. Tente novamente em alguns minutos.",
+      "wp_cancel_rejected": "O WhatsApp recusou o cancelamento desta solicitação de pagamento.",
+      "wp_cancel_uncertain": "Não conseguimos confirmar o cancelamento. Ele não será enviado de novo; confira a conversa antes de fazer outra coisa.",
+      "wp_provider_unavailable": "Não foi possível falar com o WhatsApp ou o Razorpay. Tente novamente em alguns minutos.",
+      "wp_status_processing": "Recebemos seu pagamento. Obrigado.",
+      "wp_status_shipped": "Seu pedido está a caminho.",
+      "wp_status_completed": "Seu pedido foi concluído. Obrigado.",
+      "wp_status_canceled": "Esta solicitação de pagamento foi cancelada."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -13865,6 +13875,7 @@
     "notifications": {
       "paidTitle": "Pagamento recebido",
       "paidBody": "{amount} foi pago por um link de pagamento.",
+      "paidInChatBody": "{amount} foi pago na conversa com o WhatsApp Pay.",
       "exceptionTitle": "Um pagamento precisa de revisão",
       "exceptionBody": "{kind}. Abra Pagamentos → Exceções para resolver."
     },

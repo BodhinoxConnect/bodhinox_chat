@@ -16,6 +16,7 @@ import { callRoute } from '@/test/tenancy/request-scope';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 // The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
+const { wpCalls } = vi.hoisted(() => ({ wpCalls: [] as unknown[][] }));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
   createFlow: async () => ({ id: `p15-flow-${randomUUID()}` }),
@@ -26,6 +27,9 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   // An admin's number disconnect tells Meta (best effort): never the network here.
   unsubscribeWabaFromApp: async () => undefined,
   deregisterPhoneNumber: async () => undefined,
+  // WhatsApp Pay re-check and cancel (v2.1-b): counted, never the network.
+  getPaymentStatus: async (...args: unknown[]) => { wpCalls.push(['lookup', args]); return null; },
+  sendOrderStatusMessage: async (...args: unknown[]) => { wpCalls.push(['status', args]); return { messageId: `wamid.p15.${randomUUID()}` }; },
 }));
 
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
@@ -35,7 +39,8 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
+  | 'whatsappPayRequest', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -150,6 +155,12 @@ export const CASES: Case[] = [
       importer_name: 'p15', importer_address: { address_line1: '1 Road', city: 'Pune', zone_code: 'MH', postal_code: '411001', country_code: 'IN' } }) },
   { route: 'payments/whatsapp-pay/eligibility', method: 'GET', params: () => ({}), env: WHATSAPP_PAY_ON, as: 'agent',
     query: (b) => `conversation_id=${b.conversationId}` },
+  // WhatsApp Pay (v2.1-b): another workspace's request id is not found; nothing is written and Meta and Razorpay are not called.
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'GET', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent' },
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'POST', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: () => ({ action: 'cancel' }) },
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'POST', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: () => ({ action: 'recheck' }) },
   // Catalogue: another workspace's product cannot be duplicated.
   { route: 'commerce/shop/products/[id]/duplicate', method: 'POST', params: extra('shopProduct'), body: () => ({}) },
   // Automatic discounts: another workspace's rule cannot be changed or removed.
@@ -587,6 +598,10 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       [a, u, `p15 note ${tag}`]),
     webWidget: await one("INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)",
       [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
+    whatsappPayRequest: await one(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,
+        amount_minor,subtotal_minor,items,body_text,status,contact_id,conversation_id,sent_at)
+      VALUES($1,$2,$3,'p15-pay','digital-goods','INR',100,100,'[{"name":"x","amount_minor":100,"quantity":1}]','p15 pay','sent',$4,$5,now())`,
+    [a, `wp_${randomUUID().replace(/-/g, '')}`, t.whatsappConfigId, t.contactId, t.conversationId]),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
@@ -676,6 +691,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
     expect(wrong).toEqual([]);
     expect(await snapshot(b.accountId, tables)).toEqual(before);
+    // No WhatsApp Pay provider call was made for another workspace's request.
+    expect(wpCalls).toEqual([]);
   }, 300000);
 
   it('positive control: the GET cases answer 200 for the caller\'s own ids, so the refusals are not a harness fault', async () => {

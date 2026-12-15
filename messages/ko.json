@@ -9354,7 +9354,17 @@
       "wp_reference_conflict": "이 요청은 이미 사용 중입니다. 다시 시도하세요.",
       "wp_config_not_found": "WhatsApp Manager에 이 번호에 대한 해당 이름의 Razorpay 결제 구성이 없습니다.",
       "wp_default_item": "결제",
-      "wp_expiry_description": "이 결제 요청은 만료되었습니다."
+      "wp_expiry_description": "이 결제 요청은 만료되었습니다.",
+      "wp_not_found": "이 WhatsApp Pay 요청을 찾을 수 없습니다.",
+      "wp_not_cancellable": "이 결제 요청은 더 이상 취소할 수 없습니다.",
+      "wp_payment_in_progress": "고객이 지금 결제하는 중입니다. 몇 분 후에 다시 시도하세요.",
+      "wp_cancel_rejected": "WhatsApp이 이 결제 요청의 취소를 거부했습니다.",
+      "wp_cancel_uncertain": "취소를 확인하지 못했습니다. 다시 보내지 않으니, 다른 조치를 하기 전에 채팅을 확인하세요.",
+      "wp_provider_unavailable": "WhatsApp 또는 Razorpay에 연결할 수 없습니다. 몇 분 후에 다시 시도하세요.",
+      "wp_status_processing": "결제가 확인되었습니다. 감사합니다.",
+      "wp_status_shipped": "주문하신 상품이 배송 중입니다.",
+      "wp_status_completed": "주문이 완료되었습니다. 감사합니다.",
+      "wp_status_canceled": "이 결제 요청은 취소되었습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -13865,6 +13875,7 @@
     "notifications": {
       "paidTitle": "결제 완료",
       "paidBody": "결제 링크로 {amount}이(가) 결제되었습니다.",
+      "paidInChatBody": "WhatsApp Pay로 채팅에서 {amount}이(가) 결제되었습니다.",
       "exceptionTitle": "검토가 필요한 결제가 있습니다",
       "exceptionBody": "{kind}. 결제 → 예외에서 해결하세요."
     },

@@ -29,6 +29,12 @@ const STATUS = {
   needs_shipping_address: 409,
   reference_conflict: 409,
   config_not_found: 422,
+  not_found: 404,
+  not_cancellable: 409,
+  payment_in_progress: 409,
+  cancel_rejected: 409,
+  cancel_uncertain: 409,
+  provider_unavailable: 502,
 } as const;
 
 export type WhatsAppPayErrorCode = keyof typeof STATUS;

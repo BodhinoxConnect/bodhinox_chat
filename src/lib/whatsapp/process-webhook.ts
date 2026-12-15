@@ -34,6 +34,7 @@ import { inboundAddress, inboundLocation, type InboundStructuredPayload } from '
 import { parseFormReply, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import { parseInboundOrder, type InboundOrder } from '@/lib/commerce/order-format';
 import { parseReferral, type WhatsAppReferral } from '@/lib/meta-ads/referrals';
+import { isWaPayStatus, queueWaPayEvent } from '@/lib/payments/whatsapp-pay/events';
 export { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 export type { InboundActionsPayload } from '@/lib/whatsapp/ingest';
 function databaseAdmin() { return createAdminClient(currentJobScope()); }
@@ -150,6 +151,8 @@ interface WhatsAppWebhookEntry {
         pricing?: ProviderStatus['pricing']
         /** 'payment' on WhatsApp Pay status entries: never a delivery status (applyProviderStatus ignores them). */
         type?: string
+        /** WhatsApp Pay status entries only: ours (wp_ reference) are queued for verified settlement. */
+        payment?: { reference_id?: string; transaction?: { id?: string; pg_transaction_id?: string } }
       }>
     }
     field: string
@@ -238,7 +241,10 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
           return;
         }
         const value = change.value;
-        if (value.statuses) for (const status of value.statuses) await handleStatusUpdate(status);
+        if (value.statuses) for (const status of value.statuses) {
+          if (isWaPayStatus(status)) { await queueWaPayEvent(accountId, status); continue; }
+          await handleStatusUpdate(status);
+        }
         if (!value.messages) return;
         const { data: config, error } = await databaseAdmin().from('whatsapp_config').select('*').eq('account_id', accountId).eq('phone_number_id', value.metadata.phone_number_id).single();
         if (error || !config) throw new Error('WhatsApp account configuration unavailable');
