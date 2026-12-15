@@ -23,6 +23,7 @@ import { WA_PAY_ORDER_STATUS_JOB } from '../settle';
 import { loadPayInChatFacts } from './eligibility';
 import { WhatsAppPayError } from './errors';
 import { selectPayMoneyRow, sendToVariants, setPayBubbleStatusTx, toView, type WaPayRequestView } from './requests';
+import { resumePayRequestFlow } from './system';
 import { verifyAndSettleWaPay } from './verify';
 
 export { WA_PAY_ORDER_STATUS_JOB };
@@ -89,12 +90,13 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
     throw error;
   }
 
-  await worker(accountId, async (tx) => {
+  const cancelled = await worker(accountId, async (tx) => {
+    let moved = 0;
     if (status === 'canceled') {
       // Only a request still waiting: one settled meanwhile keeps its order status open for 'processing' and later ones.
-      const cancelled = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='cancelled', order_status='canceled', failure_code=NULL, last_event_at=now()
+      moved = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='cancelled', order_status='canceled', failure_code=NULL, last_event_at=now()
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='sent'`;
-      if (cancelled) {
+      if (moved) {
         await setPayBubbleStatusTx(tx, accountId, row.id, 'cancelled');
         await auditTx(tx, accountId, opts.actorUserId ?? null, 'whatsapp_pay.cancelled', row.id);
       }
@@ -109,7 +111,10 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
       ON CONFLICT(conversation_id,message_id) DO NOTHING`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${bodyText},last_message_at=NOW(),updated_at=NOW()
       WHERE account_id=${accountId}::uuid AND id=${row.conversation_id}::uuid`;
+    return moved > 0;
   });
+  // A flow waiting on it continues at its expired port.
+  if (cancelled) await resumePayRequestFlow(accountId, row.id);
   return 'sent';
 }
 
@@ -160,8 +165,9 @@ export async function recheckPayRequest(accountId: string, requestId: string): P
  * settles instead, cancelled false), refuses while a payment attempt is in
  * progress, then sends order_status 'canceled' once. Meta's refusal leaves the
  * row unchanged; an unclear send marks it cancel_unknown and is never re-sent.
+ * `userId` is null when the system cancels it (its order or booking closed).
  */
-export async function cancelPayRequest(accountId: string, userId: string, requestId: string): Promise<{ request: WaPayRequestView; cancelled: boolean }> {
+export async function cancelPayRequest(accountId: string, userId: string | null, requestId: string): Promise<{ request: WaPayRequestView; cancelled: boolean }> {
   const before = await loadView(accountId, requestId);
   if (!before) throw new WhatsAppPayError('not_found');
   if (before.status !== 'sent') throw new WhatsAppPayError('not_cancellable');

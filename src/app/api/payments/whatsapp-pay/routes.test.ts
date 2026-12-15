@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   view: vi.fn(),
   recheck: vi.fn(),
   cancel: vi.fn(),
+  listRequests: vi.fn(),
   rate: vi.fn(async () => ({ success: true })),
 }));
 
@@ -22,7 +23,10 @@ vi.mock('@/lib/auth/account', () => ({
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: h.rate, rateLimitResponse: () => Response.json({}, { status: 429 }) }));
-vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({ createWhatsAppPayRequest: h.create, getPayRequestView: h.view }));
+vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({
+  createWhatsAppPayRequest: h.create, getPayRequestView: h.view, listPayRequests: h.listRequests,
+  WA_PAY_REQUEST_STATUSES: ['claimed', 'sent', 'paid', 'failed', 'cancelled', 'expired', 'rejected', 'unknown'],
+}));
 vi.mock('@/lib/payments/whatsapp-pay/order-status', () => ({ recheckPayRequest: h.recheck, cancelPayRequest: h.cancel }));
 vi.mock('@/lib/payments/whatsapp-pay/eligibility', async (orig) => ({
   ...(await orig<typeof import('@/lib/payments/whatsapp-pay/eligibility')>()), loadPayInChatFacts: h.load,
@@ -244,5 +248,37 @@ describe('requests/[id]', () => {
     }
     h.recheck.mockRejectedValueOnce(new WhatsAppPayError('provider_unavailable'));
     expect((await act({ action: 'recheck' })).status).toBe(502);
+  });
+});
+
+describe('GET /requests', () => {
+  const list = (query = '') => requests.GET(new Request(`http://localhost/api/payments/whatsapp-pay/requests${query}`));
+  beforeEach(() => h.listRequests.mockResolvedValue({ requests: [{ id: REQ, status: 'sent' }], nextBefore: '2026-12-01T00:00:00.000Z' }));
+
+  it('answers 404 whatsapp_pay_disabled with the switch off before any lookup', async () => {
+    vi.stubEnv('WHATSAPP_PAY_ENABLED', '');
+    const res = await list('?status=nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: 'whatsapp_pay_disabled' });
+    expect(h.listRequests).not.toHaveBeenCalled();
+  });
+
+  it('requires an agent', async () => {
+    h.requireRole.mockRejectedValue(Object.assign(new Error('role'), { status: 403 }));
+    expect((await list()).status).toBe(403);
+    expect(h.requireRole).toHaveBeenCalledWith('agent');
+  });
+
+  it('refuses an unknown status and a bad date', async () => {
+    expect((await list('?status=settled')).status).toBe(400);
+    expect((await list('?before=yesterday')).status).toBe(400);
+    expect(h.listRequests).not.toHaveBeenCalled();
+  });
+
+  it('pages newest first in the caller\'s workspace, never cached', async () => {
+    const res = await list('?status=sent&before=2026-12-02T00:00:00.000Z');
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(await res.json()).toEqual({ requests: [{ id: REQ, status: 'sent' }], next_before: '2026-12-01T00:00:00.000Z' });
+    expect(h.listRequests).toHaveBeenCalledWith(expect.anything(), ctx.accountId, { status: 'sent', before: new Date('2026-12-02T00:00:00.000Z'), limit: 50 });
   });
 });

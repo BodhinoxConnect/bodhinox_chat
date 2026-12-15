@@ -33,6 +33,9 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { createPaymentLinkRecord, PaymentLinkError } from '@/lib/payments/links';
+import { orderBeneficiary, orderBill, type BillLine } from '@/lib/payments/whatsapp-pay/order-bill';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
+import { checkoutPayInChatReference, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
@@ -83,6 +86,8 @@ export const CHECKOUT_JOB_TYPES = {
 
 /** Razorpay refuses expire_by under 15 minutes; the link may outlive the hold (E6). */
 const MIN_LINK_MINUTES = 16;
+/** Meta refuses a payment request that expires in under 5 minutes. */
+const MIN_PAY_IN_CHAT_MINUTES = 6;
 
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
@@ -424,12 +429,13 @@ export async function expireReservation(accountId: string, payload: ReservationE
   });
 }
 
-/** Queue the existing payments.cancel_link job for the order's unpaid links. */
+/** Queue the existing payments.cancel_link job for the order's unpaid links, and the same for its open WhatsApp Pay request. */
 async function cancelLiveLinksTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId });
 }
 
 /**
@@ -452,6 +458,12 @@ async function orderReturnUrl(tx: TenantTransaction, accountId: string, orderId:
  * the hold to run out, and the admins are told why. An ambiguous create throws
  * so the job retries, and the retry reconciles the same reference instead of
  * creating a second link.
+ *
+ * The first attempt of an order placed from a WhatsApp cart asks for the
+ * payment inside that chat instead when WhatsApp Pay can be used (v2.1-c); every
+ * later attempt uses the link, the way out for a customer who could not pay in
+ * the chat. An unclear send leaves the order to its hold: no link is made beside
+ * a bubble the customer may have.
  */
 export async function createCheckoutLinkJob(accountId: string, payload: CheckoutLinkJobPayload): Promise<void> {
   if (!isUuid(payload.orderId) || !Number.isInteger(payload.attempt)) throw new Error('Invalid checkout link job contract');
@@ -462,17 +474,35 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
     if (due <= 0) return null;
     const callbackUrl = await orderReturnUrl(tx, accountId, order.id);
     const holdEnd = order.reservation_expires_at?.getTime() ?? 0;
+    // Order lines and address are read only for an order that may be paid in its chat.
+    const inChat = payload.attempt === 1 && order.source === 'whatsapp' && order.conversation_id ? {
+      conversationId: order.conversation_id, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_PAY_IN_CHAT_MINUTES * 60_000)),
+      lines: await tx.$queryRaw<BillLine[]>`SELECT name,unit_price_minor,quantity FROM order_items
+        WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid ORDER BY id LIMIT 51`,
+      address: (await tx.$queryRaw<{ shipping_address: unknown }[]>`SELECT shipping_address FROM orders
+        WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`)[0]?.shipping_address ?? null,
+    } : null;
     return {
       order, due, expireBy: new Date(Math.max(holdEnd, Date.now() + MIN_LINK_MINUTES * 60_000)),
-      callbackUrl,
+      callbackUrl, inChat,
     };
   });
   if (!plan) return;
+  const linkDescription = getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) });
+  if (plan.inChat) {
+    const asked = await requestPayInChat({
+      accountId, conversationId: plan.inChat.conversationId, referenceId: checkoutPayInChatReference(plan.order.id, payload.attempt),
+      orderId: plan.order.id, currency: plan.order.currency, bill: orderBill(plan.order, plan.inChat.lines, plan.due, linkDescription),
+      message: getT('Storefront.payment')('payInChatMessage', { reference: orderReference(plan.order.id) }),
+      expireBy: plan.inChat.expireBy, beneficiary: orderBeneficiary(plan.inChat.address, null),
+    });
+    if (asked.kind !== 'use_link') return cancelIfClosed(accountId, plan.order.id);
+  }
   const reference = checkoutPaymentReference(plan.order.id, payload.attempt);
   try {
     const { outcome } = await createPaymentLinkRecord({
       accountId, actor: { kind: 'bot' }, amountMinor: plan.due, currency: plan.order.currency,
-      description: getT('Storefront.payment')('linkDescription', { reference: orderReference(plan.order.id) }),
+      description: linkDescription,
       contactId: plan.order.contact_id, conversationId: plan.order.conversation_id, orderId: plan.order.id,
       expireBy: plan.expireBy, referenceId: reference, callbackUrl: plan.callbackUrl,
     });
@@ -487,9 +517,13 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
     }
     throw error;
   }
-  // The hold may have ended while the link was being created: cancel it rather than leave it payable.
+  await cancelIfClosed(accountId, plan.order.id);
+}
+
+/** The hold may have ended while the link or request was being created: cancel it rather than leave it payable. */
+async function cancelIfClosed(accountId: string, orderId: string): Promise<void> {
   await worker(accountId, async (tx) => {
-    const order = await loadOrder(tx, accountId, plan.order.id);
+    const order = await loadOrder(tx, accountId, orderId);
     if (order && order.status !== 'awaiting_payment') await cancelLiveLinksTx(tx, accountId, order.id);
   });
 }

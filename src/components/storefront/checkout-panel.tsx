@@ -86,8 +86,9 @@ export function useCheckoutSession(token: string, onView?: (view: StorefrontView
       .catch(() => { /* keep the browser list for next time */ });
   }, [loadState, view, token]);
 
-  // While the payment link is being prepared, poll the order (database only) and open the link once it exists.
-  const pending = view?.order?.status === 'awaiting_payment' && view.order.paymentPending;
+  // While the payment link is being prepared (or the payment waits in the customer's chat), poll the order (database only)
+  // and open the link once it exists.
+  const pending = view?.order?.status === 'awaiting_payment' && (view.order.paymentPending || view.order.paymentInChat);
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(async () => {

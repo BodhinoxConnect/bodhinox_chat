@@ -23,6 +23,13 @@ describe('paymentLinkIssues', () => {
     expect(fields({ ...good, currency: 'rs' })).toContain('currency');
     expect(fields({ ...good, paid_next: '' })).toContain('paid_next');
   });
+  it('takes a payment link (the default) or pay in chat, and warns that pay in chat is INR only', () => {
+    for (const method of [undefined, 'link', 'pay_in_chat']) expect(paymentLinkIssues(node({ ...good, method }), keys)).toEqual([]);
+    expect(fields({ ...good, method: 'card' })).toContain('method');
+    const usd = paymentLinkIssues(node({ ...good, currency: 'USD', method: 'pay_in_chat' }), keys);
+    expect(usd).toEqual([expect.objectContaining({ field: 'method', severity: 'warning' })]);
+    expect(paymentLinkIssues(node({ ...good, currency: 'USD' }), keys)).toEqual([]);
+  });
   it('charges the run order without an amount or currency when link_order is on', () => {
     expect(fields({ ...good, amount: '', currency: '', link_order: true })).toEqual([]);
     expect(fields({ ...good, link_order: 'yes' })).toContain('link_order');

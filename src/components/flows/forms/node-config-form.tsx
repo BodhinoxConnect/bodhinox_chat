@@ -218,7 +218,7 @@ function StepFields({
       return <SendFormStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "payment_link":
-      return <PaymentLinkForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
+      return <PaymentLinkForm key={node.node_key} node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "book_appointment":
       return <BookAppointmentForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;

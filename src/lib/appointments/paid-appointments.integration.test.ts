@@ -8,6 +8,8 @@ import { loadPublicPage } from '@/app/api/public/booking/_lib/views';
 import { bookAppointment, cancelAppointment, confirmHold, expireHold } from './booking';
 import { setHours, setOfferings } from './config';
 import { sourceRefs } from './keys';
+import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { appointmentPayInChatReference, type PayInChatInput, type PayInChatResult } from '@/lib/payments/whatsapp-pay/system';
 import { appointmentPaymentReference, confirmPaidHoldTx, handleAppointmentPaymentLinkJob, paidBookingReady } from './paid';
 import { isAppointmentError } from './types';
 
@@ -20,6 +22,9 @@ import { isAppointmentError } from './types';
 
 const h = vi.hoisted(() => ({
   owner: '',
+  /** Answers the pay-in-chat ask (v2.1-c); null runs the real one (the switch is off here). */
+  payInChat: null as null | ((input: PayInChatInput) => PayInChatResult),
+  asked: [] as PayInChatInput[],
   sends: [] as { linkId: string; intentKey: string; message: string }[],
   creates: [] as { referenceId: string; amountMinor: number; currency: string; expireBy: Date; conversationId: string | null; appointmentId: string | null }[],
 }));
@@ -54,6 +59,13 @@ vi.mock('@/lib/payments/links', async () => {
   };
 });
 
+vi.mock('@/lib/payments/whatsapp-pay/system', async (orig) => {
+  const real = await orig<typeof import('@/lib/payments/whatsapp-pay/system')>();
+  return { ...real, requestPayInChat: async (input: PayInChatInput) => {
+    h.asked.push(input);
+    return h.payInChat ? h.payInChat(input) : real.requestPayInChat(input);
+  } };
+});
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -137,6 +149,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('paid appointments on Postgr
   beforeEach(() => {
     h.sends.length = 0;
     h.creates.length = 0;
+    h.asked.length = 0;
+    h.payInChat = null;
   });
 
   afterAll(async () => {
@@ -161,6 +175,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('paid appointments on Postgr
       await db.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc) VALUES($1,'razorpay','test','rzp_test_PAID','enc')`, [account]);
     }
     expect(await worker((tx) => paidBookingReady(tx, account))).toBe(true);
+  });
+
+  it('asks for the payment in the chat when it can, makes a link only when nothing was sent there (v2.1-c)', async () => {
+    const pay = async (startAt: Date, contactId: string, answer: PayInChatResult) => {
+      const { appointment } = await hold(startAt);
+      await book(appointment.hold_code as string, contactId);
+      h.payInChat = () => answer;
+      const job = () => handleAppointmentPaymentLinkJob(account, { appointmentId: appointment.id, version: 2 }, meta);
+      const status = async () => (await db.query(`SELECT status FROM appointment_messages WHERE appointment_id=$1 AND kind='payment_link'`, [appointment.id])).rows[0]?.status;
+      return { appointment, job, status };
+    };
+    const request = { id: randomUUID() } as Extract<PayInChatResult, { kind: 'sent' }>['request'];
+
+    const sent = await pay(at('2026-12-20T05:30:00Z'), contacts[5], { kind: 'sent', request });
+    expect(await sent.job()).toEqual({ status: 'sent', reason: null });
+    expect(h.asked[0]).toMatchObject({ appointmentId: sent.appointment.id, referenceId: appointmentPayInChatReference(sent.appointment.id, 2), currency: 'INR',
+      bill: { amountMinor: PRICE, description: 'Ayurveda consult' }, message: expect.stringContaining('here in the chat') });
+    expect(await sent.status()).toBe('sent');
+    expect(h.creates).toHaveLength(0);
+
+    const unclear = await pay(at('2026-12-20T06:30:00Z'), contacts[6], { kind: 'uncertain', request });
+    await expect(unclear.job()).rejects.toBeInstanceOf(UncertainDispatchError);
+    expect(await unclear.status()).toBe('outcome_unknown');
+    expect(h.creates).toHaveLength(0);
+
+    const link = await pay(at('2026-12-20T07:30:00Z'), contacts[7], { kind: 'use_link', reason: 'not_eligible' });
+    expect(await link.job()).toEqual({ status: 'sent', reason: null });
+    expect(h.creates).toHaveLength(1);
+    expect(h.sends).toHaveLength(1);
   });
 
   it('hold -> BOOK -> one link -> verified capture -> confirmed, once', async () => {
@@ -188,6 +231,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('paid appointments on Postgr
 
     // The link job creates one link for this hold version and sends it once.
     expect(await handleAppointmentPaymentLinkJob(account, { appointmentId: appointment.id, version: 2 }, meta)).toEqual({ status: 'sent', reason: null });
+    // WhatsApp Pay is off: nothing is asked in the chat and no request is stored.
+    expect((await db.query('SELECT count(*)::int AS n FROM whatsapp_pay_requests WHERE account_id=$1', [account])).rows[0].n).toBe(0);
     expect(h.creates).toHaveLength(1);
     expect(h.creates[0]).toMatchObject({ referenceId: appointmentPaymentReference(appointment.id, 2), amountMinor: PRICE, currency: 'INR', appointmentId: appointment.id });
     expect(h.creates[0].referenceId).toMatch(/^ap_[A-Za-z0-9_-]{32}$/);

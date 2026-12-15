@@ -17,7 +17,6 @@ import { CommerceSendError, commerceMessageFromNode, isCommerceNodeType, sendCom
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { runStorefrontLinkNode, type StorefrontNodeResult } from "./storefront-node";
-import { findLinkByReference, flowOutcomeFor, flowPaymentReference } from "@/lib/payments/links";
 import { versionNodeMap, type EffectiveFlow } from "./versions";
 import { writeContactValue } from "./nodes/actions";
 import { chooseRandomizerPath, pickVar } from "./nodes/randomizer";
@@ -33,7 +32,7 @@ import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loa
 import { findEntryFlow } from "./engine/entry";
 import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
-import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, resumePaymentLinkRun, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
+import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
@@ -406,13 +405,7 @@ export async function advanceFromNodeKey(
         return { outcome: "advanced" };
       }
       await scheduleReplyTimeout(db, run, node);
-      // A payment that settled before the run started waiting found no waiting run: catch up now.
-      const reference = flowPaymentReference(run.id, node.node_key, run.transition_seq ?? 0);
-      const latest = await findLinkByReference(run.account_id, reference).catch(() => null);
-      const outcome = latest ? flowOutcomeFor(latest.status) : null;
-      if (latest && outcome) {
-        await resumePaymentLinkRun({ accountId: run.account_id, runId: run.id, nodeKey: node.node_key, referenceId: reference, outcome, status: latest.status });
-      }
+      await catchUpPaymentStep(run, node);
       return { outcome: "advanced" };
     }
     if (node.node_type === "book_appointment") {

@@ -426,6 +426,7 @@ interface WaPaySettleRow {
   conversation_id: string | null;
   contact_id: string | null;
   created_by: string | null;
+  reference_id: string;
 }
 
 /**
@@ -433,8 +434,9 @@ interface WaPaySettleRow {
  * provider payment id; the request is checked under its row lock (amount,
  * currency 'INR', the connected merchant), then marked paid with its chip, the
  * paid alert and the 'processing' order status queued once, and finally the
- * order or appointment it carries is credited as a link's would be. No
- * payment_link.paid and no new webhook event here.
+ * order or appointment it carries is credited as a link's would be. The
+ * whatsapp_pay.paid deliveries (ids and amounts only) are queued in this
+ * transaction, once per request and endpoint; no payment_link.paid here.
  */
 async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPayment, requestId: string): Promise<SettleOutcome> {
   const accountId = verified.accountId;
@@ -464,7 +466,7 @@ async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPay
   // 2. The request, under its row lock.
   const requests = await tx.$queryRaw<WaPaySettleRow[]>`SELECT id::text AS id,account_id::text AS account_id,status,amount_minor,currency,
       provider_key_id,provider_payment_id,order_id::text AS order_id,appointment_id::text AS appointment_id,
-      conversation_id::text AS conversation_id,contact_id::text AS contact_id,created_by::text AS created_by
+      conversation_id::text AS conversation_id,contact_id::text AS contact_id,created_by::text AS created_by,reference_id
     FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND id=${requestId}::uuid FOR UPDATE`;
   const request = requests[0];
   if (!request) return { kind: 'skipped', reason: 'request_not_found' };
@@ -485,11 +487,16 @@ async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPay
   }
 
   // 3. Paid: the money was received, whatever the subject below makes of it.
-  await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='paid', paid_at=COALESCE(paid_at, now()),
+  const [paid] = await tx.$queryRaw<{ paid_at: Date }[]>`UPDATE whatsapp_pay_requests SET status='paid', paid_at=COALESCE(paid_at, now()),
       provider_payment_id=${verified.providerPaymentId}, provider_order_id=${verified.providerOrderId ?? null}, failure_code=NULL, last_event_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${request.id}::uuid`;
+    WHERE account_id=${accountId}::uuid AND id=${request.id}::uuid RETURNING paid_at`;
   await setPayBubbleStatusTx(tx, accountId, request.id, 'paid');
   await notifyPaid(tx, request, { dedupeKey: `wapay:${request.id}:paid`, bodyKey: 'paidInChatBody' });
+  await queueWebhookTx(tx, accountId, 'whatsapp_pay.paid', request.id, {
+    whatsapp_pay_request_id: request.id, reference_id: request.reference_id, amount_minor: verified.amountMinor, currency: verified.currency,
+    order_id: request.order_id, appointment_id: request.appointment_id, contact_id: request.contact_id, conversation_id: request.conversation_id,
+    paid_at: new Date(paid.paid_at).toISOString(),
+  });
   await enqueueJobTx(tx, accountId, WA_PAY_ORDER_STATUS_JOB, { requestId: request.id, status: 'processing' }, `wapay-status:${request.id}:processing`);
 
   // 4. The subject, under its row lock.

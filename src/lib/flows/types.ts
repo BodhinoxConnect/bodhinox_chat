@@ -277,7 +277,8 @@ export interface SendFormNodeConfig {
  * fetch resumes the run on `paid_next`; an expired or cancelled link on
  * `expired_next`; a link that could not be created or sent on `failed_next`.
  * An unwired expired/failed port ends the run. Stores `payment_link_url`,
- * `payment_status` and `payment_link_id` in vars. May carry a reply timeout
+ * `payment_status` and `payment_link_id` in vars (pay in chat stores
+ * `payment_request_id` and `payment_method` instead of the link's). May carry a reply timeout
  * (`after_timeout` port) like the other waiting steps.
  */
 export interface PaymentLinkNodeConfig {
@@ -299,6 +300,13 @@ export interface PaymentLinkNodeConfig {
    * enabled, so a Meta catalogue price is never charged.
    */
   link_order?: boolean;
+  /**
+   * How the customer pays. Unset is 'link'. 'pay_in_chat' sends a WhatsApp
+   * "Review and pay" message (v2.1-c) and falls back to the link whenever that
+   * is not possible: another channel or currency, a closed window, WhatsApp
+   * Pay not set up or switched off.
+   */
+  method?: "link" | "pay_in_chat";
   paid_next: string;
   expired_next?: string;
   failed_next?: string;
