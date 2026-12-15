@@ -3629,6 +3629,18 @@ model conversation_pins {
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
 }
 
+/// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;
+/// INBOX_COLLISION_ENABLED). Short-lived: ignored after 20 s, swept after 10 minutes.
+model conversation_presence {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  user_id String @db.Uuid
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  typing_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, conversation_id, user_id])
+  @@index([account_id, last_seen_at], map: "conversation_presence_seen_idx")
+}
+
 /// Stage 5 (20261118000700): admin-named internal conversion events; archived, never deleted.
 model conversion_event_types {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

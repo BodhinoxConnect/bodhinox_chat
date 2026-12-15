@@ -135,6 +135,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     outboxEvents += await step('outbox_events', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       // The shop's live-view counters (aggregate page hits per minute, no visitor data) are kept for two hours.
       await tx.$executeRaw`DELETE FROM shop_live_hits WHERE account_id=${accountId}::uuid AND minute < now() - interval '2 hours'`;
+      // v1.1-f: who-is-in-this-chat beats are ignored after 20 s and removed after 10 minutes.
+      await tx.$executeRaw`DELETE FROM conversation_presence WHERE account_id=${accountId}::uuid AND last_seen_at < now() - interval '10 minutes'`;
       return tx.$executeRaw`DELETE FROM outbox_events WHERE id IN (
         SELECT id FROM outbox_events WHERE account_id=${accountId}::uuid
           AND created_at < now() - make_interval(days => ${DATA_RETENTION.outboxEventDays}::int) LIMIT ${batchSize})`;

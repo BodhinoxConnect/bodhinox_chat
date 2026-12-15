@@ -111,6 +111,7 @@ import {
   Hourglass,
   TriangleAlert,
   Zap,
+  Eye,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -180,6 +181,8 @@ import { useInstagramAccounts, type InstagramAccountOption } from '@/components/
 import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): chats another member has open now. Absent while the switch is off. */
+  busyIds?: ReadonlySet<string>;
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
   /** The loaded rows, in list order: the server filtered and paged them (GET /api/inbox/conversations). */
@@ -258,6 +261,7 @@ const TAG_COLOURS = [
 ];
 
 export function ConversationList({
+  busyIds,
   activeConversationId,
   onSelect,
   conversations,
@@ -1954,6 +1958,8 @@ export function ConversationList({
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
                 pinnedLabel={t('pinned')}
+                viewing={busyIds?.has(conv.id) ?? false}
+                viewingLabel={t('viewingDot')}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
                 optedOutLabel={tConsent('optedOut')}
@@ -2240,6 +2246,9 @@ interface ConversationItemProps {
   /** Pinned to the front of the avatar strip (stored for this member). */
   pinned?: boolean;
   pinnedLabel?: string;
+  /** v1.1-f: another member has this chat open now (eye dot). */
+  viewing?: boolean;
+  viewingLabel?: string;
   /** Stage 5: its labels, in name order. */
   labels?: ConversationLabel[];
   favouriteLabel?: string;
@@ -2283,6 +2292,8 @@ function ConversationItem({
   favourite = false,
   pinned = false,
   pinnedLabel,
+  viewing = false,
+  viewingLabel,
   labels = NO_LABELS,
   favouriteLabel,
   optedOutLabel,
@@ -2374,6 +2385,9 @@ function ConversationItem({
             <span className="truncate">{displayName}</span>
             {pinned && (
               <Pin className="text-muted-foreground h-3 w-3 shrink-0 rotate-45" aria-label={pinnedLabel} data-row-pinned />
+            )}
+            {viewing && (
+              <Eye className="text-muted-foreground h-3 w-3 shrink-0" aria-label={viewingLabel} data-row-viewing />
             )}
             {favourite && (
               <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-label={favouriteLabel} />
