@@ -81,7 +81,8 @@ export function PlanComparison({ plans }: { plans: readonly PlanTermsView[] }) {
                 {t(`groups.${group.id}`)}
               </th>
             </tr>,
-            ...group.features.map((feature) => (
+            // A key no plan carries (a switched-off feature, plan-keys.ts) has no row.
+            ...group.features.filter((feature) => plans.some((p) => feature in p.features)).map((feature) => (
               <tr key={feature} className="border-b border-border/60">
                 <th scope="row" className="px-3 py-2 text-left font-normal">{names(feature)}</th>
                 {plans.map((plan) => (

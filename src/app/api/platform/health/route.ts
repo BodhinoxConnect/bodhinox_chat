@@ -1,6 +1,7 @@
-// GET /api/platform/health?dismissed=1 (platform admins only) - 200 { integrations, backlog, failedJobs, unroutableWebhooks, sharedKeyCheck }:
+// GET /api/platform/health?dismissed=1 (platform admins only) - 200 { integrations, backlog, failedJobs, unroutableWebhooks, slowQueries, sharedKeyCheck }:
 //   per-workspace attention counts from stored status columns, failed/overdue jobs and unprocessed
-//   webhook receipts, WhatsApp webhook entries no workspace took. Counts and ids only; no provider calls. A workspace whose commerce Razorpay key
+//   webhook receipts, WhatsApp webhook entries no workspace took, the slowest database statement
+//   shapes of the last 7 days (literals replaced by ?, never values). Counts and ids only; no provider calls. A workspace whose commerce Razorpay key
 //   equals the platform billing key is flagged (and a reconciliation item opened) only while
 //   BILLING_RAZORPAY_* is configured. failedJobs leaves out dismissed failures unless dismissed=1.
 

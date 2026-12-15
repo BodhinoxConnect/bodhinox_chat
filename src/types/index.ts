@@ -179,8 +179,11 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
  */
 export type Channel = 'whatsapp' | 'instagram';
 
-/** The channel a conversation is on (Phase 11). Read-only for the browser. */
-export type ConversationChannel = Channel;
+/**
+ * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
+ * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ */
+export type ConversationChannel = Channel | 'webchat';
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -346,10 +349,18 @@ export interface ScheduledReply {
 
 export interface Conversation {
   bot_paused?: boolean;
+  /** Stage 5: NULL with bot_paused pauses until resumed; a time ends the pause then. */
+  bot_paused_until?: string | null;
+  /** v1.1-c: newest reply sent from the WhatsApp Business phone app (server-managed). */
+  phone_app_reply_at?: string | null;
+  /** v1.1-c: the end time the phone-app pause wrote; equals bot_paused_until while that pause runs. */
+  phone_app_paused_until?: string | null;
   /** Fixed by the inbound pipeline; send routes derive the channel from the row, never from a client. */
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */
   instagram_account_id?: string | null;
+  /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
+  web_widget_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;
@@ -516,6 +527,8 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
+  coexistence_origin?: 'history' | 'echo' | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

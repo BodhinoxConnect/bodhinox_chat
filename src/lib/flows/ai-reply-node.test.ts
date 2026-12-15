@@ -163,6 +163,31 @@ describe("ai_reply step in the engine", () => {
     expect(h.jobs.filter((j) => j.payload.kind === "timeout")).toHaveLength(0);
   });
 
+  it("v1.1-c: keeps waiting on the step when the owner answered from the phone app, then answers the next message", async () => {
+    setup({ max_turns: 3, timeout_minutes: 30, after_timeout: "done" });
+    h.ai.mockResolvedValueOnce({ kind: "unavailable", reason: "phone_app_reply" }).mockResolvedValueOnce(answered("two"));
+    await send("help", "wamid.in.1");
+    expect(events("ai_handoff").map((e) => e.payload)).toEqual([{ reason: "phone_app_reply", turn: 1, waiting: true }]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+    expect(h.jobs.filter((j) => j.payload.kind === "timeout")).toHaveLength(1);
+
+    const next = await send("still there?", "wamid.in.2");
+    expect(next).toMatchObject({ consumed: true, outcome: "waiting" });
+    expect(events("ai_replied").map((e) => e.payload.turn)).toEqual([2]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+  });
+
+  it("v1.1-c: a follow-up paused by the phone app waits and schedules a fresh reply timeout", async () => {
+    setup({ max_turns: 3, timeout_minutes: 30, after_timeout: "done" });
+    h.ai.mockResolvedValueOnce(answered()).mockResolvedValueOnce({ kind: "unavailable", reason: "phone_app_reply" });
+    await send("help", "wamid.in.1");
+    const result = await send("and Sunday?", "wamid.in.2");
+    expect(result).toMatchObject({ consumed: true, outcome: "waiting" });
+    expect(events("ai_handoff").map((e) => e.payload)).toEqual([{ reason: "phone_app_reply", turn: 2, waiting: true }]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+    expect(h.jobs.filter((j) => j.payload.kind === "timeout").map((j) => j.payload.seq)).toEqual([0, 1]);
+  });
+
   it("ends the run on an uncertain follow-up send without counting on to the next node", async () => {
     setup({ max_turns: 3 });
     h.ai.mockResolvedValueOnce(answered()).mockResolvedValueOnce({ kind: "unavailable", reason: "send_uncertain" });

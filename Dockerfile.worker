@@ -17,4 +17,6 @@ COPY --chown=node:node messages ./messages
 COPY --chown=node:node prisma/schema-inventory.json ./prisma/schema-inventory.json
 COPY --chown=node:node deploy ./deploy
 USER node
-CMD ["npm", "run", "worker"]
+# NODE_MAX_OLD_SPACE_MB (digits only) adds --max-old-space-size to NODE_OPTIONS; unset or not a
+# number: Node's default heap, as before. exec keeps npm as PID 1, so SIGTERM handling is unchanged.
+CMD ["sh", "-c", "case \"${NODE_MAX_OLD_SPACE_MB:-}\" in ''|*[!0-9]*) ;; *) export NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=$NODE_MAX_OLD_SPACE_MB\" ;; esac; exec npm run worker"]

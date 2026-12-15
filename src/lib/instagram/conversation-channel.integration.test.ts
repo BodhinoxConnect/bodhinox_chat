@@ -146,7 +146,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Conversation channel on Pos
         [accountA, ownerA, numbered, configA]))).toBe('23505');
       const indexes = (await owner.query("SELECT indexname FROM pg_indexes WHERE tablename='conversations' AND indexname LIKE 'idx_conversations_%contact%'")).rows
         .map((r) => r.indexname).sort();
-      expect(indexes).toEqual(['idx_conversations_ig_contact_account', 'idx_conversations_wa_contact_number']);
+      // V1.2 website chat adds the per-(contact, widget) key (src/lib/webchat/widgets.integration.test.ts).
+      expect(indexes).toEqual(['idx_conversations_ig_contact_account', 'idx_conversations_wa_contact_number',
+        'idx_conversations_web_contact_widget']);
     });
 
     it('refuses cross-tenant references through the composite keys', async () => {

@@ -223,6 +223,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     }
   });
 
+  it("(i2) keeps v1.1-d's 'handoff_unassigned' (20270205100000 runs before this migration) in all four checks", async () => {
+    const defs = await all(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = ANY($1)`,
+      [['notifications_type_check', 'notification_preferences_event_check', 'notification_email_queue_event_check', 'notification_push_queue_event_check']]);
+    expect(defs).toHaveLength(4);
+    for (const { conname, def } of defs) expect(def, conname).toContain("'handoff_unassigned'");
+    await owner.query('BEGIN');
+    try {
+      await owner.query("INSERT INTO notifications(account_id,user_id,type,title) VALUES($1,$2,'handoff_unassigned','Handed over')", [A, agentA]);
+      await owner.query("INSERT INTO notification_preferences(account_id,user_id,event) VALUES($1,$2,'handoff_unassigned')", [A, agentA]);
+    } finally {
+      await owner.query('ROLLBACK');
+    }
+  });
+
   it('(k) a late or replayed connect is recorded as missed: no SDP, no incoming alert', async () => {
     await processWebhook(connect('wacid.k', phone.main, T - 600));
     const row = await callRow('wacid.k');

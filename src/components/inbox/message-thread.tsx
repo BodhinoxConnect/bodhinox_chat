@@ -36,7 +36,7 @@ import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
-import { pauseActive } from '@/lib/inbox/pause-state';
+import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -121,7 +121,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MessageBubble } from './message-bubble';
+import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
@@ -429,6 +429,32 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
+  // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
+  const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
+  useEffect(() => {
+    if (!handlingFor) return;
+    let cancelled = false;
+    authFetch(`/api/inbox/send-retries?conversation_id=${encodeURIComponent(handlingFor)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { retries?: { message_id: string | null; provider_message_id: string | null; attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }[] } | null;
+        if (cancelled || !res.ok || !Array.isArray(json?.retries)) return;
+        const map = new Map<string, MessageRetry>();
+        // Newest first: the first row for a message is its latest outcome.
+        for (const row of json.retries) {
+          const retry = messageRetryFromLog(row);
+          if (!retry) continue;
+          if (row.message_id && !map.has(row.message_id)) map.set(row.message_id, retry);
+          if (row.provider_message_id && !map.has(row.provider_message_id)) map.set(row.provider_message_id, retry);
+        }
+        setSendRetries({ conversationId: handlingFor, map });
+      })
+      // An extra: a failed read shows no retry line.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, resyncToken]);
+  const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -1394,8 +1420,10 @@ export function MessageThread({
   }, [conversation, busyAction, t]);
 
   // More menu and banner: pause automated replies until resumed, or resume them.
-  const automationPaused = pauseActive(conversation as (Conversation & { bot_paused_until?: string | null }) | null);
-  const automationResumesAt = automationPaused ? (conversation as Conversation & { bot_paused_until?: string | null }).bot_paused_until ?? null : null;
+  const automationPaused = pauseActive(conversation);
+  const automationResumesAt = automationPaused ? conversation?.bot_paused_until ?? null : null;
+  // v1.1-c: the running pause is the one a reply from the WhatsApp Business phone app started.
+  const phoneAppPaused = automationPaused && phoneAppPause(conversation);
   const format = useFormatter();
   // A timed pause ends by itself: re-render then, so the banner goes without a reload.
   const [, setPauseTick] = useState(0);
@@ -1518,6 +1546,7 @@ export function MessageThread({
       return t('senderAutomation');
     }
     if (m.sender_type !== 'agent') return null;
+    if (m.coexistence_origin === 'echo') return t('senderPhoneApp');
     if (!m.sender_id) return t('senderTeam');
     return memberNames.get(m.sender_id) || t('senderFormerMember');
   };
@@ -1934,10 +1963,12 @@ export function MessageThread({
         )}
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
         {automationPaused && (
-          <div role="status" data-automation-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
+          <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold" title={t('automationPausedHint')}>{t('automationPausedBanner')}</strong>
+              <strong className="text-foreground font-semibold" title={phoneAppPaused ? t('phoneAppPausedHint') : t('automationPausedHint')}>
+                {phoneAppPaused ? t('phoneAppPausedBanner') : t('automationPausedBanner')}
+              </strong>
               {automationResumesAt && (
                 <span className="text-muted-foreground">
                   {' '}
@@ -2153,12 +2184,14 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             receipt={msg.id === lastOutgoingId}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             wrapped
                           />
                         ) : (
                           <MessageBubble
                             message={msg}
                             template={matchMessageTemplate(msg, templates)}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             reply={reply}
                             reactions={msgReactions}
                             currentUserId={user?.id}

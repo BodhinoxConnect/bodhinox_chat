@@ -16,6 +16,8 @@ export const REPLY_EVENT_REASONS = {
     'automation_active', 'number_disconnected', 'reply_cap', 'no_messages', 'rate_limited',
     'plan_ai_limit', 'slot_lost', 'claim_failed', 'stale', 'rate_limited_retry', 'media_only', 'no_agent',
     'workspace_ai_cap', 'plan_feature', 'ai_off', 'channel_off', 'not_configured', 'phone_app_number',
+    // v1.1-c: the owner answered this chat from the WhatsApp Business phone app (AI_ON_PHONE_APP_NUMBERS_ENABLED).
+    'phone_app_reply',
   ],
   error: ['dispatch_failed'],
 } as const satisfies Record<ReplyEventOutcome, readonly string[]>
