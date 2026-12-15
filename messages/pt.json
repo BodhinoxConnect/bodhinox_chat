@@ -18693,7 +18693,19 @@
         "attentionHint": "Espaços de trabalho com problemas de conexão e tarefas com falha que ninguém dispensou ainda."
       },
       "showDetails": "Mostrar detalhes técnicos",
-      "jobArea": "Tarefa de {area}"
+      "jobArea": "Tarefa de {area}",
+      "slow": {
+        "title": "Consultas de banco de dados mais lentas (últimos 7 dias)",
+        "hint": "Instruções que demoraram mais que o limite de consulta lenta. Apenas a forma: valores nunca são registrados. Linhas não vistas por 14 dias são removidas.",
+        "columns": {
+          "query": "Consulta",
+          "role": "Função",
+          "hits": "Vezes",
+          "average": "Média ms",
+          "slowest": "Máximo ms",
+          "lastSeen": "Visto por último"
+        }
+      }
     },
     "audit": {
       "title": "Auditoria da plataforma",

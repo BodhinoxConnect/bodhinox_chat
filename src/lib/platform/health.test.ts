@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ platformIntegrationHealth: vi.fn(async () => []), platformJobBacklog: vi.fn(async () => []),
-  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn(), platformUnroutableWebhooks: vi.fn(async () => []) }));
+  platformFailedJobs: vi.fn(async () => []), platformRequeueJob: vi.fn(), platformUnroutableWebhooks: vi.fn(async () => []),
+  platformSlowQueries: vi.fn(async (): Promise<unknown[]> => []) }));
 vi.mock('./db', () => db);
 
 import { loadIntegrationHealth, loadPlatformHealth } from './health';
@@ -94,5 +95,17 @@ describe('platform health', () => {
       hits: 3, firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-02T00:00:00.000Z' };
     db.platformUnroutableWebhooks.mockResolvedValueOnce([row] as never);
     expect((await loadPlatformHealth({})).unroutableWebhooks).toEqual([row]);
+  });
+
+  it('lists the slowest statement shapes, and [] without failing the page when they cannot be read', async () => {
+    const row = { fingerprint: '0123456789abcdef', dbRole: 'worker' as const, shape: 'SELECT ? FROM jobs WHERE id = ?', hits: 2,
+      totalMs: 1400, maxMs: 900, firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-02T00:00:00.000Z' };
+    db.platformSlowQueries.mockResolvedValueOnce([row]);
+    expect((await loadPlatformHealth({})).slowQueries).toEqual([row]);
+    // Before the migration: the function does not exist yet.
+    db.platformSlowQueries.mockRejectedValueOnce(new Error('function crm_platform_slow_queries() does not exist'));
+    const health = await loadPlatformHealth({});
+    expect(health.slowQueries).toEqual([]);
+    expect(health.integrations).toEqual([]);
   });
 });

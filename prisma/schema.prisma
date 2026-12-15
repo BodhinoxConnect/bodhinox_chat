@@ -1009,6 +1009,7 @@ model worker_heartbeats {
   release String?
   current_job_type String?
   schedule_failures Int @default(0)
+  memory_pct Int? @db.SmallInt
 }
 
 model outbox_events {

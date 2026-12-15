@@ -18693,7 +18693,19 @@
         "attentionHint": "Espacios de trabajo con problemas de conexión y trabajos fallidos que nadie ha descartado todavía."
       },
       "showDetails": "Mostrar detalles técnicos",
-      "jobArea": "Tarea de {area}"
+      "jobArea": "Tarea de {area}",
+      "slow": {
+        "title": "Consultas de base de datos más lentas (últimos 7 días)",
+        "hint": "Sentencias que tardaron más que el límite de consulta lenta. Solo la forma: nunca se guardan valores. Las filas sin actividad durante 14 días se eliminan.",
+        "columns": {
+          "query": "Consulta",
+          "role": "Rol",
+          "hits": "Veces",
+          "average": "Media ms",
+          "slowest": "Máximo ms",
+          "lastSeen": "Visto por última vez"
+        }
+      }
     },
     "audit": {
       "title": "Auditoría de la plataforma",
