@@ -28,6 +28,8 @@ describe('[OPS-01] worker heartbeat timer', () => {
     expect(rows).toHaveLength(2);
     expect(rows[1]).toMatchObject({ workerId: 'w1', release: 'rel', currentJobType: 'broadcast.dispatch', scheduleFailures: 2 });
     expect(rows[1].startedAt).toEqual(rows[0].startedAt);
+    // The process's memory use rides along for the deep health check (v1.1-b).
+    expect(rows[1].memoryPct).toEqual(expect.any(Number));
     await beat.stop();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(rows).toHaveLength(2);
