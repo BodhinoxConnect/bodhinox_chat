@@ -1505,7 +1505,7 @@ model workspace_inbox_settings {
   auto_assign_mode String @default("rules")
   /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'.
   agent_visibility String @default("all")
-  /// v1.1-d (20270203100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
+  /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
   handoff_reminder_minutes Int @default(15)
 }
 

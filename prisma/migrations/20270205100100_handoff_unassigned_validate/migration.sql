@@ -1,6 +1,6 @@
 SET LOCAL lock_timeout = '5s';
 
--- Validate the checks 20270203100000_handoff_unassigned added NOT VALID (every existing row satisfies
+-- Validate the checks 20270205100000_handoff_unassigned added NOT VALID (every existing row satisfies
 -- them: 'handoff_unassigned' is only added, and the new column defaults to 15). VALIDATE takes a SHARE
 -- UPDATE EXCLUSIVE lock and does not block reads or writes.
 ALTER TABLE notifications VALIDATE CONSTRAINT notifications_type_check;

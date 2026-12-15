@@ -6,10 +6,10 @@
 --
 -- workspace_inbox_settings.handoff_reminder_minutes: minutes before that one reminder; 0 = off. NOT NULL
 -- DEFAULT 15 (a constant default: no table rewrite). Inherits the table's policies (members read, admins
--- write; the worker already has SELECT). Check added NOT VALID, validated in 20270203100100.
+-- write; the worker already has SELECT). Check added NOT VALID, validated in 20270205100100.
 --
 -- notification event/type 'handoff_unassigned': supersets of 20270202100000_nothing_fails_silently's
--- checks, NOT VALID, validated in 20270203100100_handoff_unassigned_validate.
+-- checks, NOT VALID, validated in 20270205100100_handoff_unassigned_validate.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE workspace_inbox_settings ADD COLUMN handoff_reminder_minutes integer NOT NULL DEFAULT 15;
