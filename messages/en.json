@@ -7541,7 +7541,8 @@
       "webhook_disabled": "Webhook switched off",
       "appointment_no_show": "No-show",
       "support_update": "Khaga Support",
-      "flow_failed": "Automation failed"
+      "flow_failed": "Automation failed",
+      "handoff_unassigned": "Waiting for a person"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -9316,7 +9317,8 @@
       "invalid_sla": "The first reply target must be a whole number of minutes between 1 and 10080.",
       "invalid_pause": "The pause after an agent reply must be a whole number of minutes between 1 and 10080, or until resumed.",
       "invalid_assignment": "Choose how new conversations are assigned: off, evenly or by your rules.",
-      "invalid_visibility": "Choose which conversations agents can see."
+      "invalid_visibility": "Choose which conversations agents can see.",
+      "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -9954,6 +9956,15 @@
       "label": "Resume automations",
       "never": "Only when someone resumes them",
       "after": "After {duration}",
+      "save": "Save",
+      "saved": "Saved"
+    },
+    "handoffReminder": {
+      "title": "Reminder for chats waiting for a person",
+      "description": "When the AI hands a chat to your team and nobody is assigned, your team is told at once. If nobody takes it, they are reminded once. Off stops only the reminder; each member can turn the alert off in their notification settings.",
+      "label": "Remind after",
+      "off": "Off",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
       "save": "Save",
       "saved": "Saved"
     },
@@ -14284,6 +14295,10 @@
     "flow_failed": {
       "label": "Automation failures",
       "description": "A flow or automation fails. The chat is handed to your team."
+    },
+    "handoff_unassigned": {
+      "label": "Chats waiting for a person",
+      "description": "The AI hands a chat to your team and nobody is assigned yet."
     }
   },
   "TimeZonePicker": {
@@ -22481,6 +22496,7 @@
       "reply-target": "Reply-time target",
       "routing": "Routing rules",
       "automation-pause": "Pause automations",
+      "handoff-reminder": "Reminder for chats waiting for a person",
       "assignment": "Assignment mode",
       "visibility": "Agent visibility",
       "media": "Media library",

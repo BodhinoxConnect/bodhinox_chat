@@ -36,7 +36,7 @@ export const MAX_MASKED_SEARCH_DIGITS = 4;
  */
 export const PHONE_MASK_MARKER = '$bodhinox_masked_phone';
 
-const PHONE_LIKE = /^\+?[\d\s().-]+$/;
+export const PHONE_LIKE = /^\+?[\d\s().-]+$/;
 
 /**
  * A contact number or WhatsApp user id as a masked member sees it. Numbers use
