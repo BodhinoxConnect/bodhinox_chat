@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // The images run `prisma generate` before the full source is copied, so every local file that
-// prisma.config.ts imports must be copied first. CI does not build the images; this is the guard.
+// prisma.config.ts imports must be copied first. CI builds both images on pull requests; this fails faster.
 const imports = (file: string) =>
   [...readFileSync(file, 'utf8').matchAll(/(?:from|import)\s+["'](\.{1,2}\/[^"']+|@\/[^"']+)["']/g)].map((m) => m[1]);
 
