@@ -18,6 +18,7 @@ async function removeWebchat() {
     const { rows } = await db.query<{ contact_id: string }>(
       "SELECT contact_id FROM conversations WHERE account_id=$1 AND web_widget_id=$2", [accountA, widgetId]);
     await db.query('DELETE FROM conversations WHERE account_id=$1 AND web_widget_id=$2', [accountA, widgetId]);
+    await db.query('DELETE FROM web_visitors WHERE account_id=$1 AND web_widget_id=$2', [accountA, widgetId]);
     await db.query('DELETE FROM web_widgets WHERE account_id=$1 AND id=$2', [accountA, widgetId]);
     await db.query('DELETE FROM contacts WHERE account_id=$1 AND id = ANY($2::uuid[])', [accountA, rows.map((row) => row.contact_id)]);
     await db.query("DELETE FROM account_entitlement_overrides WHERE account_id=$1 AND reason='e2e web chat'", [accountA]);
@@ -82,7 +83,10 @@ test('an agent answers a website visitor from the inbox and the ticks follow', a
     await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'More', exact: true }).last().click();
-  await expect(page.getByRole('menuitem', { name: 'Quick replies' })).toBeVisible();
+  // Nothing of WhatsApp's is left, and no heading without items.
+  await expect(page.getByText('Create', { exact: true })).toBeVisible();
+  for (const heading of ['Send', 'Compose', 'Follow-up'])
+    await expect(page.getByRole('menu').getByText(heading, { exact: true })).toBeHidden();
   await expect(page.locator('[data-composer-templates], [data-follow-up-schedule]')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
@@ -96,6 +100,7 @@ test('an agent answers a website visitor from the inbox and the ticks follow', a
   expect(await statusOf('Yes, in two days')).toBe('delivered');
   expect((await request.post(`${api}/read`, { headers: auth, data: {} })).status()).toBe(200);
   expect(await statusOf('Yes, in two days')).toBe('read');
-  // The panel says where the visitor was.
+  // The contact panel (closed at this width) says where the visitor was.
+  await page.getByRole('button', { name: /^Website visitor: / }).first().click();
   await expect(page.locator('[data-visit-fact="page"]')).toContainText('shop.example.com/pricing');
 });

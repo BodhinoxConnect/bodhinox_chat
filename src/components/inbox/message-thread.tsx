@@ -362,6 +362,7 @@ export function MessageThread({
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
+  const tList = useTranslations('Inbox.conversationList');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
@@ -1247,7 +1248,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    contact?.name || (contact ? contactHandle(contact) : '') || t('customer');
+    contact?.name || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1533,7 +1534,7 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const displayName = contact.name || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
   const contactBlocked = !!contact.blocked_at;
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
   const systemEvents = hideSystem ? [] : handlingEvents;

@@ -208,6 +208,8 @@ export function ContactSidebar({
   if (!contact) return null;
   const current = data?.contact ?? contact;
   const handle = contactHandle(current);
+  // A website visitor (v1.2-w3) has neither a name nor a number until someone adds one.
+  const visitorName = channel === 'webchat' ? tList('websiteVisitor') : '';
   // Masked members get "+91 98•••••210" from the server; copying that is
   // useless, so it is shown as plain text.
   const handleMasked = handle.includes(MASK_CHAR);
@@ -297,7 +299,7 @@ export function ContactSidebar({
               <div
                 className={cn(
                   'relative flex size-16 shrink-0 items-center justify-center rounded-full text-[20px] font-semibold shadow-sm',
-                  avatarTone(current.name || handle)
+                  avatarTone(current.name || handle || visitorName)
                 )}
               >
                 {current.avatar_url ? (
@@ -305,12 +307,12 @@ export function ContactSidebar({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
                 ) : (
-                  initials(current.name || handle)
+                  initials(current.name || handle || visitorName)
                 )}
                 <ChannelGlyph channel={channel} className="ring-card absolute -right-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>
               <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
-                {current.name || handle}
+                {current.name || handle || visitorName}
               </h3>
               {/* An Instagram-only contact has no phone or WhatsApp handle. */}
               {!handle ? null : handleMasked ? (

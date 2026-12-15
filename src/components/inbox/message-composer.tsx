@@ -1201,8 +1201,11 @@ export function MessageComposer({
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             {/* Grouped by what the agent wants to do; each action has its own coloured tile. */}
-            <DropdownMenuContent align="start" className="w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1">
-              <DropdownMenuGroup>
+            <DropdownMenuContent align="start" className={cn("w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1",
+              // Website chat: from 768px only the Create tiles are left, so no divider above them.
+              wc && !translate.available && "md:[&_[role=separator]]:hidden")}>
+              {/* Website chat: quick replies is the only Send item, and it shows on phones only. */}
+              <DropdownMenuGroup className={wc ? "md:hidden" : undefined}>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
               {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => openInteractiveBuilder()}>
@@ -1240,8 +1243,8 @@ export function MessageComposer({
                 </DropdownMenuItem>
               )}
               </DropdownMenuGroup>
-              {!readOnly && <DropdownMenuSeparator />}
-              {!readOnly && (
+              {!readOnly && (!wc || translate.available) && <DropdownMenuSeparator />}
+              {!readOnly && (!wc || translate.available) && (
               <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
@@ -1284,11 +1287,16 @@ export function MessageComposer({
               )}
               </DropdownMenuGroup>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
-                {followUps.menuItems}
-              </DropdownMenuGroup>
+              {/* Website chat has no scheduled replies, and the thread's own banner keeps the reminders. */}
+              {!(wc && remindersInBanner) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
+                    {followUps.menuItems}
+                  </DropdownMenuGroup>
+                </>
+              )}
               {canSend && contact && <ComposerRecordItems onOpen={setRecordOpen} />}
             </DropdownMenuContent>
           </DropdownMenu>
