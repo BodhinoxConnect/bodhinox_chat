@@ -7545,7 +7545,8 @@
       "webhook_disabled": "Webhook desactivado",
       "appointment_no_show": "No-show",
       "support_update": "Soporte Khaga",
-      "flow_failed": "Automatización fallida"
+      "flow_failed": "Automatización fallida",
+      "handoff_unassigned": "Esperando a una persona"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -9347,7 +9348,8 @@
       "invalid_sla": "El objetivo de primera respuesta debe ser un número entero de minutos entre 1 y 10080.",
       "invalid_pause": "La pausa tras la respuesta de un agente debe ser un número entero de minutos entre 1 y 10080, o hasta reanudarla.",
       "invalid_assignment": "Elige cómo se asignan las conversaciones nuevas: desactivado, de forma equitativa o según tus reglas.",
-      "invalid_visibility": "Elige qué conversaciones pueden ver los agentes."
+      "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
+      "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -9985,6 +9987,15 @@
       "label": "Reanudar automatizaciones",
       "never": "Solo cuando alguien las reanude",
       "after": "Después de {duration}",
+      "save": "Guardar",
+      "saved": "Guardado"
+    },
+    "handoffReminder": {
+      "title": "Recordatorio de chats que esperan a una persona",
+      "description": "Cuando la IA pasa un chat a tu equipo y no hay nadie asignado, tu equipo recibe un aviso al momento. Si nadie lo toma, se le recuerda una vez. Desactivado detiene solo el recordatorio; cada miembro puede desactivar el aviso en su configuración de notificaciones.",
+      "label": "Recordar después de",
+      "off": "Desactivado",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
       "save": "Guardar",
       "saved": "Guardado"
     },
@@ -14342,6 +14353,10 @@
     "flow_failed": {
       "label": "Fallos de automatización",
       "description": "Un flujo o una automatización falla. El chat pasa a tu equipo."
+    },
+    "handoff_unassigned": {
+      "label": "Chats que esperan a una persona",
+      "description": "La IA pasa un chat a tu equipo y todavía no hay nadie asignado."
     }
   },
   "TimeZonePicker": {
@@ -22539,6 +22554,7 @@
       "reply-target": "Objetivo de tiempo de respuesta",
       "routing": "Reglas de asignación",
       "automation-pause": "Pausar automatizaciones",
+      "handoff-reminder": "Recordatorio de chats que esperan a una persona",
       "assignment": "Modo de asignación",
       "visibility": "Visibilidad de agentes",
       "media": "Biblioteca de medios",
@@ -23070,5 +23086,9 @@
   },
   "AiHolding": {
     "default": "Lo sentimos, no pude responder a eso en este momento. He pasado tu mensaje a nuestro equipo y te responderán aquí en breve."
+  },
+  "Staging": {
+    "ribbon": "PRUEBAS",
+    "hint": "Entorno de pruebas. Los mensajes solo se envían a destinatarios de prueba aprobados."
   }
 }

@@ -16,6 +16,7 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
@@ -494,6 +495,7 @@ export async function requestSmbAppDataSync(
  * and a BSUID always carries a two-letter prefix and a dot.
  */
 function recipientFields(to: string): Record<string, unknown> {
+  assertStagingRecipient('whatsapp', to)
   return isBusinessScopedUserId(to)
     ? { recipient: to.trim() }
     : { recipient_type: 'individual', to }

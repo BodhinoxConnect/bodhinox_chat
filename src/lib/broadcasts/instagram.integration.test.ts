@@ -12,8 +12,9 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import type { TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
-const send = vi.hoisted(() => ({ calls: [] as { igsid: string; text: string }[], mode: 'ok' as 'ok' | 'timeout' }));
+const send = vi.hoisted(() => ({ calls: [] as { igsid: string; text: string }[], mode: 'ok' as 'ok' | 'timeout', refuse: '' }));
 vi.mock('@/lib/instagram/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/instagram/config')>()),
   instagramConfig: () => ({ humanAgentEnabled: false, ctdWindowEnabled: false }),
@@ -21,6 +22,8 @@ vi.mock('@/lib/instagram/config', async (importOriginal) => ({
 vi.mock('@/lib/channels/sender', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/channels/sender')>()),
   sendInstagramText: async (target: { igsid: string }, text: string) => {
+    // As the staging guard does for a recipient missing from STAGING_ALLOWED_RECIPIENTS (before any request).
+    if (target.igsid === send.refuse) throw new StagingSendRefusedError('instagram');
     send.calls.push({ igsid: target.igsid, text });
     if (send.mode === 'timeout') throw new Error('socket hang up');
     return { messageId: `mid.${randomUUID()}` };
@@ -84,7 +87,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pa
     await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [optedOut]);
     await igContact(B, outsider, igB, 'Other Workspace', `96${seed}`, '1 hour');
   });
-  beforeEach(() => { send.calls = []; send.mode = 'ok'; });
+  beforeEach(() => { send.calls = []; send.mode = 'ok'; send.refuse = ''; });
   afterAll(async () => {
     if (owner) {
       await q('DELETE FROM outbound_intents WHERE account_id = ANY($1::uuid[])', [[A, B]]);
@@ -134,6 +137,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pa
     // A second pass sends nothing: nobody is pending.
     expect(await deliverInstagramBroadcast(A, id, 'pending', { assertLease: noop, paceMs: 0 })).toMatchObject({ sent: 0, failed: 0 });
     expect(send.calls).toHaveLength(1);
+  });
+
+  it('staging: a recipient off the allow-list fails as rejected and the pass carries on to the next one', async () => {
+    const { id } = await createInstagramBroadcast(ctxA, { name: 'Staging', text: 'Hi {first name}', audience: { type: 'all' } });
+    send.refuse = `91${seed}`;
+    const pass = await deliverInstagramBroadcast(A, id, 'pending', { assertLease: noop, paceMs: 0 });
+    expect(pass).toMatchObject({ sent: 1, failed: 1, remaining: 0 });
+    expect(send.calls).toEqual([{ igsid: `92${seed}`, text: 'Hi Rohan' }]);
+    const failed = (await q("SELECT id, error_message FROM broadcast_recipients WHERE broadcast_id=$1 AND status='failed'", [id])).rows;
+    expect(failed.map((r) => r.error_message)).toEqual([IG_FAILURE.rejected]);
+    expect((await q('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${broadcastIntentKey(id, failed[0].id, 'ig')}`])).rows[0].status).toBe('failed');
   });
 
   it('fails a recipient whose window closed after creation, before any intent exists', async () => {

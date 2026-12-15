@@ -24,6 +24,7 @@ vi.mock('@/lib/db/tenant', () => ({
 import {
   ASSIGNED_MESSAGE_DEBOUNCE_MINUTES,
   describeFinishedCampaign,
+  handoffBodyName,
   notifyAssignedMessage,
   notifyCampaignFinished,
   notifyTemplateRejected,
@@ -134,5 +135,18 @@ describe('notifyTemplateRejected', () => {
     h.failTenant = true;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(notifyTemplateRejected(row)).resolves.toEqual({ inApp: [], emailQueued: [] });
+  });
+});
+
+describe('handoffBodyName', () => {
+  const base = { phone: '+91 98765 43210', wa_username: 'shopper_1', wa_user_id: 'IN.12345' };
+  it('keeps a real name, trimmed and capped', () => {
+    expect(handoffBodyName({ ...base, name: '  Asha Rao ' })).toBe('Asha Rao');
+    expect(handoffBodyName({ ...base, name: 'x'.repeat(200) })).toHaveLength(120);
+  });
+  it('never returns the phone, username or WhatsApp id stored as the name', () => {
+    for (const name of [null, '', '  ', '+91 98765 43210', '919876543210', '(987) 654-3210', 'SHOPPER_1', '@shopper_1', 'in.12345']) {
+      expect(handoffBodyName({ ...base, name })).toBeNull();
+    }
   });
 });
