@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { getPlatformPrisma, getPrisma, platformDatabaseConfigured } from '@/lib/db/prisma';
+import { memoryDegradedPct, memorySnapshot } from './memory';
 
 /**
  * Operations health (Phase 15). One row of scalars from crm_ops_health() (SECURITY DEFINER, executable
@@ -43,8 +44,13 @@ export interface DeepHealth {
     intents: { unknown: number; stuckDispatching10m: number } | null;
     webhooks: { unprocessed15m: number } | null;
     migrations: { latest: string | null } | null;
+    /** Memory use in percent (web process, newest worker beats); null when not measured. */
+    memory: { web: MemoryCheck | null; worker: MemoryCheck | null } | null;
   };
 }
+export interface MemoryCheck { pct: number; ok: boolean }
+/** The 4th argument of evaluateOpsHealth: a pct at or above degradedPct = degraded (never down). */
+export interface MemoryInput { webPct: number | null; workerPct: number | null; degradedPct: number }
 
 const DEFAULTS: HealthThresholds = { workerDownS: 90, oldestDueDegradedS: 300, unknownIntentsDegraded: 0, stuckDispatchingDegraded: 0, failedJobsDegraded: 0 };
 const STATEMENT_TIMEOUT_MS = 2000;
@@ -99,11 +105,20 @@ export async function readOpsHealth(db: PrismaClient): Promise<OpsHealthRow> {
   };
 }
 
+function memoryChecks(memory: MemoryInput | undefined): DeepHealth['checks']['memory'] {
+  if (!memory) return null;
+  const check = (pct: number | null): MemoryCheck | null =>
+    pct === null || !Number.isFinite(pct) ? null : { pct, ok: pct < memory.degradedPct };
+  return { web: check(memory.webPct), worker: check(memory.workerPct) };
+}
+
 export function evaluateOpsHealth(appDb: boolean, ops: OpsHealthRow | 'unconfigured' | 'unavailable',
-  thresholds: HealthThresholds = healthThresholds()): DeepHealth {
+  thresholds: HealthThresholds = healthThresholds(), memory?: MemoryInput): DeepHealth {
+  const mem = memoryChecks(memory);
+  const memoryHigh = !!mem && (mem.web?.ok === false || mem.worker?.ok === false);
   if (typeof ops === 'string') {
     return { status: appDb ? 'degraded' : 'down',
-      checks: { appDb, ops, worker: null, queue: null, intents: null, webhooks: null, migrations: null } };
+      checks: { appDb, ops, worker: null, queue: null, intents: null, webhooks: null, migrations: null, memory: mem } };
   }
   const workerOk = ops.lastBeatAgeS !== null && ops.lastBeatAgeS <= thresholds.workerDownS;
   const backlog = ops.oldestDueAgeS !== null && ops.oldestDueAgeS > thresholds.oldestDueDegradedS;
@@ -115,7 +130,7 @@ export function evaluateOpsHealth(appDb: boolean, ops: OpsHealthRow | 'unconfigu
   const webhooks = ops.unprocessedWebhooks15m > 0;
   // A job that exhausted its retries (a send, a sync) is otherwise seen by nobody.
   const failed = ops.failedJobs1h > thresholds.failedJobsDegraded;
-  const status: HealthStatus = !appDb || !workerOk ? 'down' : backlog || unknown || stuck || webhooks || failed ? 'degraded' : 'ok';
+  const status: HealthStatus = !appDb || !workerOk ? 'down' : backlog || unknown || stuck || webhooks || failed || memoryHigh ? 'degraded' : 'ok';
   return {
     status,
     checks: {
@@ -126,6 +141,7 @@ export function evaluateOpsHealth(appDb: boolean, ops: OpsHealthRow | 'unconfigu
       intents: { unknown: ops.unknownIntents, stuckDispatching10m: ops.stuckDispatching10m },
       webhooks: { unprocessed15m: ops.unprocessedWebhooks15m },
       migrations: { latest: ops.latestMigration },
+      memory: mem,
     },
   };
 }
@@ -135,12 +151,27 @@ export async function appDatabaseReachable(db: PrismaClient = getPrisma()): Prom
   try { await db.$queryRaw`SELECT bot_paused FROM conversations LIMIT 0`; return true; } catch { return false; }
 }
 
+/** The newest worker beats' memory use (crm_ops_worker_memory_pct()); any error (not migrated yet) = null. */
+export async function readWorkerMemoryPct(db: PrismaClient): Promise<number | null> {
+  try {
+    const rows = await db.$queryRaw<{ pct: unknown }[]>`SELECT crm_ops_worker_memory_pct() AS pct`;
+    const pct = rows[0]?.pct;
+    return pct === null || pct === undefined ? null : Number(pct);
+  } catch { return null; }
+}
+
+function webMemoryPct(): number | null {
+  try { return memorySnapshot().pct; } catch { return null; }
+}
+
 export async function deepHealth(): Promise<DeepHealth> {
-  const [appDb, ops] = await Promise.all([
+  const platform = platformDatabaseConfigured();
+  const [appDb, ops, workerPct] = await Promise.all([
     appDatabaseReachable(),
-    platformDatabaseConfigured()
+    platform
       ? readOpsHealth(getPlatformPrisma()).catch(() => 'unavailable' as const)
       : Promise.resolve('unconfigured' as const),
+    platform ? readWorkerMemoryPct(getPlatformPrisma()) : Promise.resolve(null),
   ]);
-  return evaluateOpsHealth(appDb, ops);
+  return evaluateOpsHealth(appDb, ops, healthThresholds(), { webPct: webMemoryPct(), workerPct, degradedPct: memoryDegradedPct() });
 }
