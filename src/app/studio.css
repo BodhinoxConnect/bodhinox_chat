@@ -81,8 +81,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
-  .studio-shell > div:last-child { margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--studio-shadow); }
-  .studio-shell > div:last-child > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--card); }
+  .studio-shell > div:has(> .studio-header) { margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--studio-shadow); }
+  .studio-shell > div:has(> .studio-header) > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--card); }
 }
 [data-slot="card"] { border: 1px solid var(--border); box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
 [data-slot="card-header"] { padding-top: .3rem; }
