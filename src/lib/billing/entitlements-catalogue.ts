@@ -2,7 +2,7 @@
 export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting', 'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram',
   // 20261229000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
   'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log',
-  // 20270129090000_web_chat_tables (2026-12-15): website chat (V1.2). Shown to customers only while WEBCHAT_ENABLED.
+  // 20270204200000_web_chat_tables (2026-12-15): website chat (V1.2). Shown to customers only while WEBCHAT_ENABLED.
   'web_chat'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
@@ -21,7 +21,7 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   // 20270110000000_ai_knowledge_limits: knowledge sources a workspace adds (learned answers do not count), the
   // largest single uploaded file, and the tokens of knowledge plus conversation one AI reply may read.
   'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens',
-  // 20270129090000_web_chat_tables (2026-12-15): live (not deleted) website chat widgets. Shown to customers only while
+  // 20270204200000_web_chat_tables (2026-12-15): live (not deleted) website chat widgets. Shown to customers only while
   // WEBCHAT_ENABLED.
   'web_widgets'] as const;
 export type Feature = (typeof FEATURES)[number];

@@ -50,7 +50,7 @@ these versions and queued the downgrade archive for each moved workspace):
 | `advanced_reports` | off | off | on | on | on | `/api/analytics` team, agents, campaigns and campaign comparison; saved reports, report files, schedules and share links (`/api/analytics/reports*`, `/api/reports/shared/*`). The analytics overview and conversations stay. A due scheduled report is paused instead of sent (`pause_reason` `plan`, shown on the schedule; resume after upgrading); pausing and deleting schedules and saved reports stay allowed |
 | `member_channel_access` | off | off | on | on | on | restricting a member to some channels (`setMemberChannels`, mode `selected`). Stored restrictions stay enforced; opening a member up to every channel stays allowed |
 | `audit_log` | off | off | off | on | on | reading `/api/audit-log` and its export; rows are always written |
-| `web_chat` | off | off | off | off | off | V1.2 website chat (`20270129090000_web_chat_tables`, behind `WEBCHAT_ENABLED`): creating a website chat widget and changing one (`createWidget`, `updateWidget` in `src/lib/webchat/widgets.ts`). Switching a widget off and deleting it stay allowed. No plan version sets it yet (a missing key reads as off, enterprise included) until the owner publishes versions in Platform > Plans or sets a per-workspace override. While `WEBCHAT_ENABLED` is off the key is left out of `GET /api/account/plan` and the pricing catalogue |
+| `web_chat` | off | off | off | off | off | V1.2 website chat (`20270204200000_web_chat_tables`, behind `WEBCHAT_ENABLED`): creating a website chat widget and changing one (`createWidget`, `updateWidget` in `src/lib/webchat/widgets.ts`). Switching a widget off and deleting it stay allowed. No plan version sets it yet (a missing key reads as off, enterprise included) until the owner publishes versions in Platform > Plans or sets a per-workspace override. While `WEBCHAT_ENABLED` is off the key is left out of `GET /api/account/plan` and the pricing catalogue |
 
 `FEATURE_GROUPS` in the catalogue orders the features for the plan panel, the pricing page
 comparison and the console. The pricing page and the plan picker read the features and the
@@ -100,7 +100,7 @@ headline counts (`HEADLINE_LIMITS`) from the live plan rows.
 | `knowledge_sources` | hard | Knowledge sources a workspace added (website, sitemap, file, text and Q&A); its one learned-answers source never counts. Free 0, Starter (`basic`) 20, Growth (`pro`) 100, Scale 500. |
 | `knowledge_file_bytes` | hard_per_file | The largest single uploaded knowledge file. Free 0, Starter 5 MB, Growth 20 MB, Scale 50 MB. |
 | `ai_context_tokens` | per_reply | Tokens of knowledge plus conversation one AI reply may read (see below). Free 0, Starter 4,000, Growth 8,000, Scale 16,000. |
-| `web_widgets` | hard | Website chat widgets that are not deleted (V1.2, `20270129090000_web_chat_tables`). No plan sets it yet, so it is unlimited until the owner decides. Not a headline count and no add-on raises it. Left out of the customer plan payloads while `WEBCHAT_ENABLED` is off. |
+| `web_widgets` | hard | Website chat widgets that are not deleted (V1.2, `20270204200000_web_chat_tables`). No plan sets it yet, so it is unlimited until the owner decides. Not a headline count and no add-on raises it. Left out of the customer plan payloads while `WEBCHAT_ENABLED` is off. |
 
 Monthly keys reset on the 1st of each month, India time (Asia/Kolkata).
 

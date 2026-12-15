@@ -3,7 +3,7 @@ SET LOCAL lock_timeout = '5s';
 -- website chat widget and never a WhatsApp number or an Instagram account. Nothing creates a webchat
 -- conversation yet (v1.2-w2 does). Additive: the new column is nullable with no default (no table
 -- rewrite); the foreign key and the wider check are added NOT VALID and validated by
--- 20270129090300_conversations_web_widget_validate under SHARE UPDATE EXCLUSIVE.
+-- 20270204200300_conversations_web_widget_validate under SHARE UPDATE EXCLUSIVE.
 -- conversations_default_number() fills a number only for channel = 'whatsapp', so a webchat insert
 -- passes the check.
 ALTER TABLE conversations ADD COLUMN web_widget_id uuid;

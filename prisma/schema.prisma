@@ -158,9 +158,9 @@ model conversations {
   bot_paused_by String? @db.Uuid
   /// The member who resolved it (20261119000000); set by the database, NULL when it resolved automatically.
   resolved_by String? @db.Uuid
-  /// V1.2 website chat (20270129090100): the widget of a 'webchat' conversation; NULL on WhatsApp and Instagram rows.
+  /// V1.2 website chat (20270204200100): the widget of a 'webchat' conversation; NULL on WhatsApp and Instagram rows.
   /// Server-managed. The wider conversations_channel_sender_check and the composite foreign key are owned by the SQL;
-  /// 20270129090200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
+  /// 20270204200200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
   /// WHERE channel = 'webchat', built CONCURRENTLY by the SQL.
   web_widget_id String? @db.Uuid
   @@unique([account_id, id])
@@ -3219,6 +3219,8 @@ model ai_workspace_settings {
   translation_language String @default("en")
   route_to_staff_enabled Boolean @default(false)
   pause_at_cap Boolean @default(true)
+  /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
+  holding_message String?
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.
@@ -4836,6 +4838,18 @@ model whatsapp_message_costs {
   @@id([account_id, waba_id, day, category, pricing_type, country])
 }
 
+/// 20270202100000_nothing_fails_silently: failures per flow/automation and clock hour (worker-only), the alert rate limiter.
+model automation_failure_alerts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'flow' | 'automation'
+  source_kind String
+  source_id String @db.Uuid
+  hour_start DateTime @db.Timestamptz(6)
+  failures Int @default(1)
+  last_failed_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, source_kind, source_id, hour_start])
+}
+
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -4959,7 +4973,7 @@ model support_link_receipts {
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
-/// V1.2 website chat (20270129090000). A website chat widget. public_key is an identifier, not a secret, and the
+/// V1.2 website chat (20270204200000). A website chat widget. public_key is an identifier, not a secret, and the
 /// app role cannot UPDATE it or account_id; rows are soft-deleted (deleted_at), never deleted. Admin-only writes (RLS).
 /// SQL-owned: the CHECKs (name 1-80, public_key ^wk_[A-Za-z0-9_-]{24}$, at most 20 lower-case allowed_domains, jsonb
 /// objects of at most 16 KB) and the partial unique index web_widgets_account_name (account_id, lower(name))
@@ -4986,7 +5000,7 @@ model web_widgets {
   @@unique([account_id, id])
 }
 
-/// V1.2 website chat (20270129090000). One browser of one widget, written by the worker only. The app role cannot
+/// V1.2 website chat (20270204200000). One browser of one widget, written by the worker only. The app role cannot
 /// SELECT token_hash (SHA-256 of the visitor token; the token itself is never stored): always pass an explicit
 /// `select` from the app client. SQL-owned: partial index web_visitors_contact_idx (account_id, contact_id)
 /// WHERE contact_id IS NOT NULL; the composite foreign keys (contact: ON DELETE SET NULL (contact_id)).
@@ -5003,7 +5017,7 @@ model web_visitors {
   @@index([account_id, web_widget_id], map: "web_visitors_widget_idx")
 }
 
-/// V1.2 website chat (20270129090000). One visit, written by the worker only. No IP column, ever; page_url has no
+/// V1.2 website chat (20270204200000). One visit, written by the worker only. No IP column, ever; page_url has no
 /// query string or fragment. SQL-owned: the CHECKs, the composite foreign keys and the partial index
 /// web_chat_sessions_conversation_idx (account_id, conversation_id) WHERE conversation_id IS NOT NULL.
 model web_chat_sessions {
@@ -5036,4 +5050,22 @@ model web_chat_sessions {
   @@unique([account_id, id])
   @@index([account_id, started_at], map: "web_chat_sessions_started_idx")
   @@index([account_id, web_visitor_id], map: "web_chat_sessions_visitor_idx")
+}
+
+/// Batch D (20270202400000_send_retry_log): automatic-retry events for WhatsApp sends Meta refused with a
+/// throughput limit (campaign passes, flow sends, scheduled replies). Ids, attempt, outcome and reason code
+/// only; worker writes (best-effort), members read.
+model send_retry_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  source String
+  broadcast_id String? @db.Uuid
+  recipient_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  provider_message_id String?
+  attempt Int @db.SmallInt
+  outcome String
+  reason_code String
+  created_at DateTime @db.Timestamptz(6) @default(now())
 }

@@ -418,6 +418,7 @@ export const NOTIFICATION_TYPES = [
   'automation_notice',
   'webhook_disabled',
   'support_update',
+  'flow_failed',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

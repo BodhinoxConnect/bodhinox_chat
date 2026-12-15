@@ -21282,6 +21282,120 @@
         "definition": "synced_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
+    "send_retry_log": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "source text NOT NULL CHECK (source IN ('campaign','flow','scheduled_reply'))"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "broadcasts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "broadcast_id uuid REFERENCES broadcasts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "recipient_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "broadcast_recipients",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "recipient_id uuid REFERENCES broadcast_recipients(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "conversation_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "conversations",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "conversation_id uuid REFERENCES conversations(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "message_id uuid"
+      },
+      {
+        "name": "provider_message_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_message_id text CHECK (provider_message_id IS NULL OR length(provider_message_id) <= 512)"
+      },
+      {
+        "name": "attempt",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "attempt smallint NOT NULL CHECK (attempt BETWEEN 1 AND 100)"
+      },
+      {
+        "name": "outcome",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "outcome text NOT NULL CHECK (outcome IN ('retrying','sent','gave_up','stopped'))"
+      },
+      {
+        "name": "reason_code",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "reason_code text NOT NULL CHECK (reason_code ~ '^[a-z0-9_]{1,40}$')"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
     "web_widgets": [
       {
         "name": "id",

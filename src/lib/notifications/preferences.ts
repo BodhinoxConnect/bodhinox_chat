@@ -2,11 +2,11 @@
  * A member's own notification preferences (notification_preferences), one row
  * per event with in-app, email-digest and browser push switches. Reads and writes run as the
  * signed-in member through the app role; RLS limits writes to their own rows.
- * An event with no stored row uses DEFAULT_NOTIFICATION_PREFERENCE.
+ * An event with no stored row uses defaultPreference(event) (push on only for PUSH_DEFAULT_ON_EVENTS).
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import {
-  DEFAULT_NOTIFICATION_PREFERENCE,
+  defaultPreference,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
 } from '@/lib/inbox/notify';
@@ -37,11 +37,12 @@ export function mergePreferences(stored: StoredPreference[]): NotificationPrefer
   const byEvent = new Map(stored.map((row) => [row.event, row]));
   return NOTIFICATION_EVENTS.map((event) => {
     const row = byEvent.get(event);
+    const fallback = defaultPreference(event);
     return {
       event,
-      in_app: row ? row.in_app : DEFAULT_NOTIFICATION_PREFERENCE.in_app,
-      email: row ? row.email : DEFAULT_NOTIFICATION_PREFERENCE.email,
-      push: row?.push ?? DEFAULT_NOTIFICATION_PREFERENCE.push,
+      in_app: row ? row.in_app : fallback.in_app,
+      email: row ? row.email : fallback.email,
+      push: row?.push ?? fallback.push,
     };
   });
 }
@@ -99,7 +100,8 @@ export async function saveNotificationPreferences(
     for (const { event, in_app, email, push } of updates)
       await tx.$executeRaw`
         INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push)
-        VALUES(${member.accountId}::uuid,${member.userId}::uuid,${event},${in_app},${email},COALESCE(${push ?? null}::boolean,false))
+        VALUES(${member.accountId}::uuid,${member.userId}::uuid,${event},${in_app},${email},
+          COALESCE(${push ?? null}::boolean,${defaultPreference(event).push}))
         ON CONFLICT (account_id,user_id,event) DO UPDATE SET in_app=EXCLUDED.in_app, email=EXCLUDED.email,
           push=COALESCE(${push ?? null}::boolean, notification_preferences.push)`;
     // Saved in the same transaction (quiet hours), so the section saves all or nothing.

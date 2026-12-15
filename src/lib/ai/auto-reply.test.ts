@@ -142,7 +142,12 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
+// The workspace's own holding message (resolveHoldingMessage) is what goes to the customer.
+const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will reply here soon.' }))
+vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
+const AI_HOLDING_MESSAGE = holding.text
+
+import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
 
 const RESERVATION = { reservation: true }
 const ROW_ID = '44444444-4444-4444-8444-444444444444'
