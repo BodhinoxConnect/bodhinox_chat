@@ -4,6 +4,7 @@ import {
   cancelPaymentLink,
   createPaymentLink,
   createRefund,
+  fetchOrder,
   fetchPayment,
   isAllowedCallbackUrl,
   isCaptured,
@@ -157,12 +158,37 @@ describe('payments and refunds', () => {
     const link = await fetchPaymentLink({ ...creds, id: 'plink_Abc123' });
     expect(link.payments).toEqual([{ paymentId: 'pay_P1', amountMinor: 50000, status: 'captured' }]);
     const payment = await fetchPayment({ ...creds, id: 'pay_P1' });
-    expect(payment).toEqual({ id: 'pay_P1', amountMinor: 50000, currency: 'INR', status: 'captured', captured: true, method: 'upi', amountRefundedMinor: 0, createdAt: 1_800_000_000 });
+    expect(payment).toEqual({ id: 'pay_P1', amountMinor: 50000, currency: 'INR', status: 'captured', captured: true, method: 'upi', amountRefundedMinor: 0, createdAt: 1_800_000_000, orderId: null, notesReference: null });
     expect(JSON.stringify(payment)).not.toMatch(/9800000000|example|asha/);
     await expect(fetchPayment({ ...creds, id: '../payment_links' })).rejects.toMatchObject({ reason: 'invalid_request' });
     expect(isCaptured({ status: 'captured', captured: true })).toBe(true);
     expect(isCaptured({ status: 'refunded', captured: true })).toBe(true);
     expect(isCaptured({ status: 'authorized', captured: false })).toBe(false);
+  });
+
+  it('reads the order id and our notes reference of a payment only when well-formed (WhatsApp Pay)', async () => {
+    const ref = 'wp_' + 'a'.repeat(32);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ id: 'pay_P1', amount: 100, currency: 'INR', status: 'captured', captured: true,
+      order_id: 'order_O1', notes: { bodhinox_reference: ref, other: 'x' } })));
+    expect(await fetchPayment({ ...creds, id: 'pay_P1' })).toMatchObject({ orderId: 'order_O1', notesReference: ref });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ id: 'pay_P1', amount: 100, status: 'captured', order_id: 'ord 1', notes: { bodhinox_reference: 'bad ref!' } })));
+    expect(await fetchPayment({ ...creds, id: 'pay_P1' })).toMatchObject({ orderId: null, notesReference: null });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ id: 'pay_P1', amount: 100, status: 'captured', notes: [] })));
+    expect(await fetchPayment({ ...creds, id: 'pay_P1' })).toMatchObject({ orderId: null, notesReference: null });
+  });
+
+  it('reads an order with its receipt and notes reference, and refuses a bad or mismatched id', async () => {
+    const ref = 'wp_' + 'b'.repeat(32);
+    const fetch = vi.fn<(url: string) => Promise<unknown>>(async () => json({ id: 'order_O1', amount: 5000, currency: 'INR', status: 'paid', receipt: ref,
+      notes: { bodhinox_reference: ref }, customer_details: { contact: '+919800000000' } }));
+    vi.stubGlobal('fetch', fetch);
+    const order = await fetchOrder({ ...creds, id: 'order_O1' });
+    expect(order).toEqual({ id: 'order_O1', amountMinor: 5000, currency: 'INR', status: 'paid', receipt: ref, notesReference: ref });
+    expect(String(fetch.mock.calls[0][0])).toMatch(/\/orders\/order_O1$/);
+    expect(JSON.stringify(order)).not.toMatch(/9800000000/);
+    await expect(fetchOrder({ ...creds, id: '../payments' })).rejects.toMatchObject({ reason: 'invalid_request' });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ id: 'order_Other', amount: 1, status: 'paid' })));
+    await expect(fetchOrder({ ...creds, id: 'order_O1' })).rejects.toMatchObject({ reason: 'unknown' });
   });
 
   it('refuses a payment whose id differs from the one asked for', async () => {

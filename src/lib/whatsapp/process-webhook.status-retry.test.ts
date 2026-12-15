@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ applyProviderStatus: vi.fn(), enqueueJob: vi.fn() }));
+const h = vi.hoisted(() => ({ applyProviderStatus: vi.fn(), enqueueJob: vi.fn(), queueWaPayEvent: vi.fn() }));
 class StatusAwaitingPersistenceError extends Error {
   constructor() { super('Provider status awaits local outbound persistence'); this.name = 'StatusAwaitingPersistenceError'; }
 }
@@ -11,6 +11,9 @@ vi.mock('@/lib/repositories/routing', () => ({
 }));
 vi.mock('@/lib/whatsapp/ingest', () => ({ applyProviderStatus: h.applyProviderStatus, ingestInboundMessage: vi.fn() }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueueJob }));
+vi.mock('@/lib/payments/whatsapp-pay/events', async (orig) => ({
+  ...(await orig<typeof import('@/lib/payments/whatsapp-pay/events')>()), queueWaPayEvent: h.queueWaPayEvent,
+}));
 
 import { processWebhook, retryProviderStatus } from './process-webhook';
 
@@ -25,6 +28,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.applyProviderStatus.mockResolvedValue(undefined);
   h.enqueueJob.mockResolvedValue('job-1');
+  h.queueWaPayEvent.mockResolvedValue(true);
 });
 
 describe('provider statuses awaiting outbound persistence', () => {
@@ -69,6 +73,37 @@ describe('provider statuses awaiting outbound persistence', () => {
     h.applyProviderStatus.mockRejectedValueOnce(new StatusAwaitingPersistenceError());
     h.enqueueJob.mockRejectedValueOnce(new Error('queue down'));
     await expect(processWebhook(delivery([status('wamid.A')]))).rejects.toThrow('queue down');
+  });
+});
+
+describe('WhatsApp Pay payment statuses (v2.1-b)', () => {
+  const ours = 'wp_' + 'A'.repeat(32);
+  const pay = (id: string, reference: unknown, extra: Record<string, unknown> = {}) =>
+    status(id, { status: 'captured', type: 'payment', payment: { reference_id: reference, transaction: { id: 'order_X', pg_transaction_id: 'pay_X' } }, ...extra });
+
+  it('only queues a payment status for one of our references, never applying it as a delivery status', async () => {
+    await processWebhook(delivery([pay('wamid.WP', ours)]));
+    expect(h.queueWaPayEvent).toHaveBeenCalledTimes(1);
+    expect(h.queueWaPayEvent.mock.calls[0][0]).toBe(ACCOUNT);
+    expect(h.queueWaPayEvent.mock.calls[0][1]).toMatchObject({ type: 'payment', payment: { reference_id: ours } });
+    expect(h.applyProviderStatus).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old path for a foreign payment reference and for ordinary statuses (switch-off equivalence)', async () => {
+    await processWebhook(delivery([pay('wamid.FOREIGN', 'order-123'), status('wamid.D')]));
+    expect(h.queueWaPayEvent).not.toHaveBeenCalled();
+    expect(h.applyProviderStatus.mock.calls.map((c) => c[1].id)).toEqual(['wamid.FOREIGN', 'wamid.D']);
+  });
+
+  it('does not throw on a malformed payment object and does not fail sibling statuses', async () => {
+    await expect(processWebhook(delivery([
+      status('wamid.M1', { type: 'payment', payment: null }),
+      status('wamid.M2', { type: 'payment', payment: { reference_id: 42 } }),
+      status('wamid.M3', { type: 'payment', payment: 'x' }),
+      status('wamid.OK'),
+    ]))).resolves.toBeUndefined();
+    expect(h.queueWaPayEvent).not.toHaveBeenCalled();
+    expect(h.applyProviderStatus.mock.calls.map((c) => c[1].id)).toEqual(['wamid.M1', 'wamid.M2', 'wamid.M3', 'wamid.OK']);
   });
 });
 

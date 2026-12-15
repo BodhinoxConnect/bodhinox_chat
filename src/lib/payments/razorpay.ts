@@ -317,6 +317,19 @@ export interface RazorpayPayment {
   amountRefundedMinor: number;
   /** Unix seconds. */
   createdAt: number | null;
+  /** The Razorpay order it was paid against (WhatsApp Pay), when well-formed. */
+  orderId: string | null;
+  /** notes.bodhinox_reference, when a well-formed string. */
+  notesReference: string | null;
+}
+
+export const ORDER_ID = /^order_[A-Za-z0-9]{1,40}$/;
+const NOTES_REFERENCE = /^[A-Za-z0-9_-]{1,40}$/;
+
+function notesReferenceOf(notes: unknown): string | null {
+  if (!notes || typeof notes !== 'object' || Array.isArray(notes)) return null;
+  const value = (notes as Record<string, unknown>).bodhinox_reference;
+  return typeof value === 'string' && NOTES_REFERENCE.test(value) ? value : null;
 }
 
 /** Reads one payment by id with the tenant's keys. Throws RazorpayError. */
@@ -334,6 +347,33 @@ export async function fetchPayment(args: RazorpayCredentials & { id: string }): 
     method: typeof raw.method === 'string' && /^[a-z_]{1,32}$/.test(raw.method) ? raw.method : null,
     amountRefundedMinor: int(raw.amount_refunded),
     createdAt: typeof raw.created_at === 'number' && raw.created_at > 0 ? raw.created_at : null,
+    orderId: typeof raw.order_id === 'string' && ORDER_ID.test(raw.order_id) ? raw.order_id : null,
+    notesReference: notesReferenceOf(raw.notes),
+  };
+}
+
+export interface RazorpayOrder {
+  id: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  /** The order's receipt, when it is a well-formed reference. */
+  receipt: string | null;
+  notesReference: string | null;
+}
+
+/** Reads one order by id with the tenant's keys (WhatsApp Pay reference binding). Ids, amounts and statuses only. Throws RazorpayError. */
+export async function fetchOrder(args: RazorpayCredentials & { id: string }): Promise<RazorpayOrder> {
+  if (!ORDER_ID.test(args.id)) throw new RazorpayError('invalid_request', null);
+  const raw = await call(args, `/orders/${args.id}`);
+  if (raw.id !== args.id) throw new RazorpayError('unknown', null);
+  return {
+    id: args.id,
+    amountMinor: typeof raw.amount === 'number' && Number.isSafeInteger(raw.amount) && raw.amount >= 0 ? raw.amount : 0,
+    currency: typeof raw.currency === 'string' ? raw.currency.slice(0, 8) : '',
+    status: typeof raw.status === 'string' ? raw.status.slice(0, 32) : 'unknown',
+    receipt: typeof raw.receipt === 'string' && NOTES_REFERENCE.test(raw.receipt) ? raw.receipt : null,
+    notesReference: notesReferenceOf(raw.notes),
   };
 }
 

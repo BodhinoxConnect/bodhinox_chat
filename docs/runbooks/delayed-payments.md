@@ -24,4 +24,23 @@ Requirement ids: PAY-01, PAY-02, PAY-03, BIL-02. Env var names only; no secrets,
   - Since Phase 15 the same `charge_unapplied` item is also opened when a charge arrives on a stray (superseded) checkout that the worker cancels at Razorpay; the event's error reads "Superseded checkout: cancelled at the provider, but a paid charge was taken…".
   - `invoice_unissued`: fix the billing configuration (seller state, GSTIN), then issue the invoice.
   - The workspace's `past_due` → `grace` → `suspended` lifecycle runs by itself; recovery happens on the next successful charge.
+- **WhatsApp Pay request paid but not shown as paid:**
+  - A payment status webhook only queues a job; the request is marked paid only after Meta's payment lookup and the Razorpay payment (with the workspace's keys) agree. The reconcile sweep re-checks `sent` requests older than 10 minutes, stale `claimed` / `unknown` ones and ones cancelled or expired in the last day (counted from the cancel or expiry), with a back-off of a quarter of the request's age (at most 6 hours). A `sent` request is swept for 30 days after it was made, or until a day after its expiry when that is later; a request older than 30 days with no expiry is checked only by a webhook or by hand.
+  - A request with `failure_code = payment_review` has an exception open or resolved and is **not** swept, so a resolved exception does not come back by itself. After fixing the cause, re-check it by hand (below); a new payment webhook also verifies it again.
+  - When Meta knows no payment for a reference, an exception (`reference_mismatch`) is opened only if a webhook said it was captured; otherwise the request just keeps waiting.
+  - Cancel answers `409 payment_in_progress` while Meta shows an attempt in progress, shows it captured before Razorpay does, or returns a status we do not know: wait and try again. It answers `409 not_cancellable` when the request is under review or no longer waiting for payment: settle the exception first.
+  - A member who cannot see the conversation (channel team access or agent visibility) gets 404 for the request, re-check and cancel. A blocked contact gets no order status messages, except the cancelled status when an agent cancels.
+  - To check now: `POST /api/payments/whatsapp-pay/requests/{id}` with `{ "action": "recheck" }` (agent and above). `502 provider_unavailable` means Meta or Razorpay could not be reached; try again later. Never mark a request paid by hand.
+  - Exception details (open under Payments → Exceptions, subject `wapay:<request id or reference>`):
+    - `no_request_row`: a captured status for one of our references that has no request in this workspace. Check the reference in Razorpay; refund it there if it is not ours to keep.
+    - `reference_mismatch`: Meta's lookup does not know the reference of a captured status. Re-check later; if it stays, compare in WhatsApp Manager.
+    - `no_payment_id`: Meta's successful transaction carries no Razorpay `pay_` id. Find the payment in Razorpay by order id and record the case; settle it by re-check once Meta reports it.
+    - `meta_amount` / `meta_currency`: Meta reports another amount or currency than the request. Do not credit; refund in Razorpay if taken.
+    - `request_amount` / `request_currency`: Razorpay's payment differs from the request (the payment row is kept as an exception). Refund or accept.
+    - `payment_not_found`: the payment is not under the workspace's current Razorpay keys. Check whether the keys were changed.
+    - `order_mismatch`: Razorpay's payment belongs to another order than Meta reported. Investigate in Razorpay before any action.
+    - `reference_unproven`: neither the payment notes nor its order's receipt or notes carry our reference. Check the order in Razorpay; once proven, dismiss and re-check.
+    - `number_removed`: the WhatsApp number the request was sent from was removed or disconnected, so Meta cannot be asked. Reconnect it and re-check, or check the payment in Razorpay.
+    - `key_changed` / `not_connected` (`merchant_changed`): the request was made under other Razorpay keys, or Razorpay is disconnected. Reconnect the original account, or check the payment in the old account.
+  - `failure_code = cancel_unknown` on a request: a cancel was sent but its outcome is unknown. It is never sent again; check the chat (the customer sees "cancelled" if it went out) and leave the request as is. A cancelled request that is later paid still settles.
 - **Never** clear `outbound_intents` or reconciliation items without the provider-side check.

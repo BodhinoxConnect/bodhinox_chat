@@ -9372,7 +9372,17 @@
       "wp_reference_conflict": "This request is already in use. Try again.",
       "wp_config_not_found": "WhatsApp Manager has no Razorpay payment configuration with that name for this number.",
       "wp_default_item": "Payment",
-      "wp_expiry_description": "This payment request has expired."
+      "wp_expiry_description": "This payment request has expired.",
+      "wp_not_found": "This WhatsApp Pay request was not found.",
+      "wp_not_cancellable": "This payment request can no longer be cancelled.",
+      "wp_payment_in_progress": "The customer is paying right now. Try again in a few minutes.",
+      "wp_cancel_rejected": "WhatsApp refused to cancel this payment request.",
+      "wp_cancel_uncertain": "We could not confirm the cancellation. It will not be sent again; check the chat before trying anything else.",
+      "wp_provider_unavailable": "WhatsApp or Razorpay could not be reached. Try again in a few minutes.",
+      "wp_status_processing": "We have received your payment. Thank you.",
+      "wp_status_shipped": "Your order is on its way.",
+      "wp_status_completed": "Your order is complete. Thank you.",
+      "wp_status_canceled": "This payment request was cancelled."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -13889,6 +13899,7 @@
     "notifications": {
       "paidTitle": "Payment received",
       "paidBody": "{amount} was paid through a payment link.",
+      "paidInChatBody": "{amount} was paid in the chat with WhatsApp Pay.",
       "exceptionTitle": "A payment needs review",
       "exceptionBody": "{kind}. Open Payments → Exceptions to resolve it."
     },

@@ -16,6 +16,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import type { SendResult } from '@/lib/payments/http';
 import { manualReplyBlockIn } from '@/lib/platform/lifecycle';
@@ -128,16 +129,52 @@ const ROW_COLUMNS = `id,account_id,reference_id,whatsapp_config_id,configuration
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
 
-async function selectByReference(tx: TenantTransaction, accountId: string, referenceId: string): Promise<WaPayRequestRow | null> {
+export async function selectPayRequestByReference(tx: TenantTransaction, accountId: string, referenceId: string): Promise<WaPayRequestRow | null> {
   const rows = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
     `SELECT ${ROW_COLUMNS} FROM whatsapp_pay_requests WHERE account_id=$1::uuid AND reference_id=$2`, accountId, referenceId);
   return rows[0] ?? null;
 }
 
-async function selectById(tx: TenantTransaction, accountId: string, id: string): Promise<WaPayRequestRow | null> {
+export async function selectPayRequestById(tx: TenantTransaction, accountId: string, id: string): Promise<WaPayRequestRow | null> {
   const rows = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
     `SELECT ${ROW_COLUMNS} FROM whatsapp_pay_requests WHERE account_id=$1::uuid AND id=$2::uuid`, accountId, id);
   return rows[0] ?? null;
+}
+
+/** The settlement columns, read only by the worker (never part of WaPayRequestView). */
+export interface WaPayMoneyRow extends WaPayRequestRow {
+  provider_key_id: string | null;
+  provider_payment_id: string | null;
+  provider_order_id: string | null;
+  order_status: string | null;
+  last_event_at: Date | null;
+  reconcile_checked_at: Date | null;
+}
+
+const MONEY_COLUMNS = `${ROW_COLUMNS},provider_key_id,provider_payment_id,provider_order_id,order_status,last_event_at,reconcile_checked_at`;
+
+/** A request with its settlement columns (worker transaction); `lock` takes it FOR UPDATE. */
+export async function selectPayMoneyRow(tx: TenantTransaction, accountId: string, where: { id?: string; referenceId?: string }, lock = false): Promise<WaPayMoneyRow | null> {
+  if (!where.id && !where.referenceId) return null;
+  const rows = await tx.$queryRawUnsafe<WaPayMoneyRow[]>(
+    `SELECT ${MONEY_COLUMNS} FROM whatsapp_pay_requests WHERE account_id=$1::uuid AND ${where.id ? 'id=$2::uuid' : 'reference_id=$2'}${lock ? ' FOR UPDATE' : ''}`,
+    accountId, where.id ?? where.referenceId);
+  return rows[0] ?? null;
+}
+
+/**
+ * One request as the caller's own role may see it, or null: RLS tenant_read for
+ * the workspace, plus the conversation's agent visibility and per-channel team
+ * access (the same predicate as creating one), so a member limited away from
+ * the conversation can neither read nor act on its request.
+ */
+export async function getPayRequestView(tx: TenantTransaction, accountId: string, id: string): Promise<WaPayRequestView | null> {
+  const rows = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
+    `SELECT ${ROW_COLUMNS.split(',').map((c) => `w.${c.trim()}`).join(',')} FROM whatsapp_pay_requests w
+     WHERE w.account_id=$1::uuid AND w.id=$2::uuid
+       AND (w.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversations c
+         WHERE c.account_id=w.account_id AND c.id=w.conversation_id AND ${conversationVisibleSql('c')}))`, accountId, id);
+  return rows[0] ? toView(rows[0]) : null;
 }
 
 export interface CreatePayRequestInput {
@@ -195,7 +232,7 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     if (block) throw new WhatsAppPayError(block === 'demo' ? 'demo_workspace' : 'workspace_manual_blocked');
     const loaded = await loadPayInChatFacts(tx, input.accountId, input.conversationId);
     if (!loaded) throw new WhatsAppPayError('conversation_not_found');
-    const existing = await selectByReference(tx, input.accountId, referenceId);
+    const existing = await selectPayRequestByReference(tx, input.accountId, referenceId);
     if (existing) return { row: existing, created: false, redrive: redriveOf(existing, input.conversationId, loaded) };
     const decision = decidePayInChat({ ...loaded.facts, currency: 'INR', amountMinor: totals.amountMinor, hasBeneficiary: Boolean(input.beneficiary) });
     if (decision.mode === 'link') throw new WhatsAppPayError(decision.reason);
@@ -210,7 +247,7 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
       totals.subtotalMinor, totals.taxMinor, totals.shippingMinor, totals.discountMinor, JSON.stringify(toStoredItems(items)), body,
       send.contactId, input.conversationId, input.expireBy ?? null, input.userId, input.beneficiary ? JSON.stringify(input.beneficiary) : null);
     if (inserted[0]) return { row: inserted[0], created: true, redrive: { kind: 'go' as const, send, config } };
-    const raced = await selectByReference(tx, input.accountId, referenceId);
+    const raced = await selectPayRequestByReference(tx, input.accountId, referenceId);
     if (!raced) throw new WhatsAppPayError('reference_conflict');
     // Another attempt claimed it a moment ago and is sending it now.
     return { row: raced, created: false, redrive: { kind: 'stored' as const } };
@@ -245,7 +282,8 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
 
   let sent: MetaSendResult;
   try {
-    sent = await dispatchOnce(input.accountId, `whatsapp-pay:${row.id}:send`, () => sendToVariants(send, interactive));
+    sent = await dispatchOnce(input.accountId, `whatsapp-pay:${row.id}:send`, () => sendToVariants(send, (to, accessToken) =>
+      sendOrderDetailsMessage({ phoneNumberId: send.phoneNumberId, accessToken, to, interactive })));
   } catch (error) {
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = `meta_${error.code ?? error.httpStatus}`;
@@ -314,13 +352,15 @@ async function finalizeOrUncertain(accountId: string, userId: string, row: WaPay
   }
 }
 
-async function sendToVariants(send: PaySendTarget, interactive: Record<string, unknown>): Promise<MetaSendResult> {
+/** One send to the conversation's address, trying each phone variant Meta may hold the contact under. */
+export async function sendToVariants(send: Pick<PaySendTarget, 'target' | 'accessTokenEnc'>,
+  sendTo: (to: string, accessToken: string) => Promise<MetaSendResult>): Promise<MetaSendResult> {
   const accessToken = decrypt(send.accessTokenEnc);
   const variants = send.target.isPhone ? phoneVariants(send.target.target) : [send.target.target];
   let lastError: unknown = null;
   for (const to of variants) {
     try {
-      return await sendOrderDetailsMessage({ phoneNumberId: send.phoneNumberId, accessToken, to, interactive });
+      return await sendTo(to, accessToken);
     } catch (error) {
       if (!isRecipientNotAllowedError(error instanceof Error ? error.message : String(error))) throw error;
       lastError = error;
@@ -335,7 +375,7 @@ async function markFailedSend(accountId: string, id: string, status: 'rejected' 
   return worker(accountId, async (tx) => {
     await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status=${status},failure_code=${code}
       WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status=ANY(${from}::text[])`;
-    return selectById(tx, accountId, id);
+    return selectPayRequestById(tx, accountId, id);
   });
 }
 
@@ -356,7 +396,7 @@ async function finalizeSent(accountId: string, userId: string, row: WaPayRequest
       await tx.$executeRaw`UPDATE conversations SET last_message_text=${row.body_text},last_message_at=NOW(),updated_at=NOW(),bot_paused=true
         WHERE account_id=${accountId}::uuid AND id=${row.conversation_id}::uuid`;
     }
-    return { row: (await selectById(tx, accountId, row.id)) ?? row, messageId };
+    return { row: (await selectPayRequestById(tx, accountId, row.id)) ?? row, messageId };
   });
 }
 
@@ -375,6 +415,6 @@ export async function setPayBubbleStatusTx(tx: TenantTransaction, accountId: str
 
 /** A request by id (worker role), for v2.1-b and tests. */
 export async function findPayRequest(accountId: string, id: string): Promise<WaPayRequestView | null> {
-  const row = await worker(accountId, (tx) => selectById(tx, accountId, id));
+  const row = await worker(accountId, (tx) => selectPayRequestById(tx, accountId, id));
   return row ? toView(row) : null;
 }
