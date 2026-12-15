@@ -112,6 +112,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling switch on 
     expect(Number((await one("SELECT count(*) AS n FROM audit_logs WHERE account_id=$1 AND action='whatsapp.calling.rechecked'", [A])).n)).toBe(audits);
   });
 
+  it('treats another workspace\'s number as not found, before any Meta call', async () => {
+    const other = { accountId: randomUUID(), userId: adminA, role: 'admin' as const };
+    await expect(setCalling(other, cfg, true, client)).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(recheckCalling(other, cfg, client)).rejects.toMatchObject({ reason: 'not_found' });
+    expect(client.updateCallSettings).not.toHaveBeenCalled();
+    expect(client.getCallSettings).not.toHaveBeenCalled();
+  });
+
   it('refuses a WhatsApp Business app number found live, before any settings call', async () => {
     await reset();
     client.getPhoneNumberCoexistence.mockResolvedValueOnce({ isOnBizApp: true, platformType: null });

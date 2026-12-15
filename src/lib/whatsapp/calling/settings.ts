@@ -87,7 +87,7 @@ async function claim(tx: TenantTransaction, ctx: Member, configId: string, desir
     ON CONFLICT (account_id, whatsapp_config_id) DO UPDATE
       SET desired_enabled = EXCLUDED.desired_enabled, sync_state = 'dispatching', sync_started_at = now(),
         updated_by = EXCLUDED.updated_by, updated_at = now()
-      WHERE NOT (s.sync_state = 'dispatching' AND s.sync_started_at > now() - interval '60 seconds')) -- DISPATCH_WINDOW_SECONDS
+      WHERE NOT (s.sync_state = 'dispatching' AND s.sync_started_at > now() - interval '60 seconds') -- DISPATCH_WINDOW_SECONDS
     RETURNING 1 AS ok`;
   return rows.length === 1;
 }
