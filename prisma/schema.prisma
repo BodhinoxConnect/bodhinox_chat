@@ -4967,3 +4967,21 @@ model support_link_receipts {
   event_id String @id @db.Uuid
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
+
+/// Batch D (20270202400000_send_retry_log): automatic-retry events for WhatsApp sends Meta refused with a
+/// throughput limit (campaign passes, flow sends, scheduled replies). Ids, attempt, outcome and reason code
+/// only; worker writes (best-effort), members read.
+model send_retry_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  source String
+  broadcast_id String? @db.Uuid
+  recipient_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  provider_message_id String?
+  attempt Int @db.SmallInt
+  outcome String
+  reason_code String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+}

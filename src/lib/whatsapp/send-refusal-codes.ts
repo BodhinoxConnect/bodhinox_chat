@@ -8,6 +8,13 @@ export const SPAM_LIMIT_CODE = 131048;
 export const PAYMENT_ISSUE_CODE = 131042;
 export const MARKETING_LIMIT_CODE = 131049;
 export const CANNOT_RECEIVE_CODE = 131026;
+/**
+ * Meta's documented throughput limits (application, account, Cloud API and per-recipient pair rate),
+ * refused synchronously before anything is delivered. The only codes retried automatically: campaigns
+ * by their pass-level backoff (broadcast-core THROTTLE_CODES), flow sends and scheduled replies by the
+ * bounded in-process retry (lib/whatsapp/send-retry-policy, only on a 4xx response).
+ */
+export const TRANSIENT_REFUSAL_CODES: ReadonlySet<number> = new Set([4, 80007, 130429, 131056]);
 /** Meta's "template is paused" and "template is disabled" send errors. */
 export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 132016]);
 /** Failed for good in this campaign: never picked up by "Retry failed". */

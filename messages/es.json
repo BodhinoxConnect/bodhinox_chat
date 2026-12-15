@@ -732,7 +732,10 @@
         "delivered": "Entregado",
         "read": "Leído",
         "failed": "No entregado",
-        "unknown": "Entrega no confirmada"
+        "unknown": "Entrega no confirmada",
+        "retrySent": "Enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryFailed": "No enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryStopped": "Reintento automático detenido: el envío ya no estaba permitido"
       },
       "igReceipt": {
         "sending": "Enviando…",
@@ -2539,6 +2542,7 @@
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
+      "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
