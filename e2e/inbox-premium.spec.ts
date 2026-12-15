@@ -162,6 +162,8 @@ test.describe('inbox premium', () => {
     await card.locator('#inbox-timezone').fill('Asia/Kolkata');
     const monday = card.getByRole('switch', { name: label('Open on Monday', 'Settings.workingHours.openOn') }).first();
     if ((await monday.getAttribute('aria-checked')) !== 'true') await monday.click();
+    // A day's time inputs open under its row from its Edit button.
+    await card.getByRole('button', { name: label('Edit hours for Monday', 'Settings.workingHours.editDay') }).click();
     await card.getByLabel(label('Opens on Monday', 'Settings.workingHours.opensAt')).first().fill('08:00');
     await card.getByLabel(label('Closes on Monday', 'Settings.workingHours.closesAt')).first().fill('18:00');
     await card.getByRole('button', { name: label('Save', 'Settings.workingHours.save') }).click();

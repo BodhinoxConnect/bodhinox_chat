@@ -15,41 +15,42 @@ import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
-
-/** The Inbox page's jump links, in page order (ids are the settings search's anchors). */
-export const INBOX_JUMPS = [
-  { id: 'working-hours', key: 'hours' },
-  { id: 'away-message', key: 'away' },
-  { id: 'reply-target', key: 'replyTime' },
-  { id: 'routing', key: 'routing' },
-  { id: 'automation-pause', key: 'automations' },
-  { id: 'assignment', key: 'assignment' },
-  { id: 'visibility', key: 'visibility' },
-] as const;
+import { WorkingHoursCard } from './inbox/working-hours-card';
+import { AssignmentModeCard } from './inbox/assignment-mode-card';
+import { RoutingRulesCard } from './inbox/routing-rules-card';
+import { VisibilityCard } from './inbox/visibility-card';
+import { AutomationPauseCard } from './inbox/automation-pause-card';
 
 /**
- * Settings › Inbox heading: the title, then one row of links to the page's
- * parts (hours, away reply, reply time, routing, automations, assignment, visibility).
+ * Settings › Working hours: the hours and time zone with the away reply (one save), then the
+ * reply-time alert. Ids are the settings search's anchors (settings-index.ts).
  */
-export function InboxPanelHead() {
+export function InboxHoursPanel() {
   const t = useTranslations('inboxSettings');
+  const { canEditSettings } = useAuth();
   return (
-    <div>
-      <SettingsPanelHead title={t('title')} description={t('pageDescription')} className="mb-3" />
-      <nav aria-label={t('jump.label')} className="flex flex-wrap gap-1.5">
-        {INBOX_JUMPS.map(({ id, key }) => (
-          <a key={id} href={`#${id}`}
-            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:min-h-8"
-            onClick={(e) => {
-              const target = document.getElementById(id);
-              if (!target) return;
-              e.preventDefault();
-              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}>
-            {t(`jump.${key}`)}
-          </a>
-        ))}
-      </nav>
+    <div className="space-y-10">
+      <SettingsPanelHead title={t('hoursTitle')} description={t('hoursDescription')} />
+      <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
+      <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
+    </div>
+  );
+}
+
+/**
+ * Settings › Chat assignment: automatic assignment, routing rules, what agents can see and the
+ * automation pause after an agent replies. Ids are the settings search's anchors.
+ */
+export function InboxAssignmentPanel() {
+  const t = useTranslations('inboxSettings');
+  const { canEditSettings } = useAuth();
+  return (
+    <div className="space-y-10">
+      <SettingsPanelHead title={t('assignmentTitle')} description={t('assignmentDescription')} />
+      <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
+      <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
+      <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
     </div>
   );
 }

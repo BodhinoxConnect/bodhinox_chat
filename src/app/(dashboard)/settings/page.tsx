@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
-import { useTheme } from '@/hooks/use-theme';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PageHeader } from '@/components/ui/page-header';
@@ -14,16 +13,10 @@ import { SettingsRail, type RailExtraItem } from '@/components/settings/settings
 import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
 import { SecurityPanel } from '@/components/settings/security-panel';
-import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
-import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
-import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
-import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
-import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
-import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
-import { VisibilityCard } from '@/components/settings/inbox/visibility-card';
+import { InboxAssignmentPanel, InboxHoursPanel } from '@/components/settings/inbox-settings';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
 import { MediaLibraryCard } from '@/components/settings/media-library-card';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
@@ -63,6 +56,8 @@ const AI_SECTION = 'ai';
 /** Admins' and owners' list of sends whose outcome is uncertain (`?tab=needs-review`). */
 const REVIEW_SECTION = 'needs-review';
 type ExtraSection = typeof AI_SECTION | typeof REVIEW_SECTION;
+/** Cards that moved from the old Inbox page to Chat assignment (their element ids). */
+const ASSIGNMENT_ANCHORS = ['assignment', 'routing', 'visibility', 'automation-pause'];
 
 // `useSearchParams` opts this page out of static prerendering unless it
 // sits under a Suspense boundary. Without one, the production build hits
@@ -90,7 +85,6 @@ function SettingsPageInner() {
   const unsaved = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
-  const { mode } = useTheme();
   const t = useTranslations('Settings');
   const tAi = useTranslations('AiAssistantSettings');
   const tReview = useTranslations('NeedsReview');
@@ -116,9 +110,9 @@ function SettingsPageInner() {
       .catch(() => {});
     return () => { live = false; };
   }, [canManageMembers, accountId]);
-  // A channel the workspace does not use has no tabs here (its connection,
-  // and WhatsApp's templates); an old link to one opens Settings › Channels,
-  // where it is turned on. Until the channel state loads nothing is hidden.
+  // A channel the workspace does not use hides its extra tabs (WhatsApp's
+  // templates); its own page stays, with the switch that turns it back on.
+  // Until the channel state loads nothing is hidden.
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
   const hidden = useMemo(() => {
@@ -127,6 +121,17 @@ function SettingsPageInner() {
     return set as ReadonlySet<SettingsSection>;
   }, [channels?.enabled, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
+  // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
+  // which holds those cards now; the hash is kept so the card scrolls into view.
+  useEffect(() => {
+    if (section !== 'inbox') return;
+    const anchor = window.location.hash.slice(1);
+    if (!ASSIGNMENT_ANCHORS.includes(anchor)) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', 'assignment');
+    router.replace(`/settings?${params.toString()}#${anchor}`, { scroll: false });
+    window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+  }, [section, searchParams, router]);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
@@ -187,25 +192,19 @@ function SettingsPageInner() {
   };
 
   // Cheap, fetch-free rail hints. The Overview landing carries the
-  // full live status/counts; the rail just surfaces the two that are
-  // already in context.
+  // full live status/counts; the rail just surfaces what is already in context.
   const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
-    () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
-      deals: defaultCurrency,
-    }),
-    [mode, defaultCurrency]
+    () => ({ deals: defaultCurrency }),
+    [defaultCurrency]
   );
 
   const panel: Record<SettingsSection, ReactNode> = {
     overview: <SettingsOverview onSelect={select} hidden={hidden} />,
     profile: <ProfileForm />,
     security: <SecurityPanel />,
-    appearance: <AppearancePanel />,
     notifications: <NotificationPreferences key={accountId} />,
     privacy: <PrivacySection key={accountId} />,
     workspace: <WorkspaceSection key={accountId} />,
-    channels: <ChannelsSection active="channels" />,
     whatsapp: <ChannelsSection active="whatsapp" />,
     instagram: <ChannelsSection active="instagram" />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
@@ -213,20 +212,10 @@ function SettingsPageInner() {
     'quick-replies': <QuickRepliesManager />,
     fields: <FieldsAndTagsPanel />,
     deals: <DealsSettings />,
-    inbox: (
-      <div key={accountId} className="space-y-10">
-        {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
-        <InboxPanelHead />
-        {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
-        <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
-        <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
-        <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
-        {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
-        <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
-        <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
-        <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
-      </div>
-    ),
+    // Inbox › Working hours: hours, the away reply and the reply-time target.
+    inbox: <InboxHoursPanel key={accountId} />,
+    // Inbox › Chat assignment: assignment mode, routing, agent visibility and the automation pause.
+    assignment: <InboxAssignmentPanel key={accountId} />,
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
     members: <TeamSection key={accountId} />,

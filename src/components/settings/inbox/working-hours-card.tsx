@@ -65,6 +65,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The day whose hours editor is open under its row (one at a time).
+  const [openDay, setOpenDay] = useState<Weekday | null>(null);
   const { setTimeZone: followTimeZone } = useWorkspaceTime();
   const editable = canEdit && !loadFailed && !saving;
 
@@ -140,10 +142,14 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         </SettingsRow>
         {WEEKDAYS.map((day) => {
           const ranges = settings.working_hours[day] ?? [];
+          const isOpen = canEdit && openDay === day;
+          const editorId = `working-hours-${day}`;
+          // One line per day: "09:30–13:00, 14:00–18:30", or Closed.
+          const summary = ranges.length === 0 ? t("closed") : ranges.map((r) => `${r.start}–${r.end}`).join(", ");
           return (
             <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
-            <div className="flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start @2xl:gap-6 @2xl:px-6 @2xl:py-5">
-              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm text-foreground @2xl:w-[calc(30%-0.9rem)] @2xl:text-base @2xl:font-medium">
+            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 @2xl:grid @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:gap-x-6 @2xl:px-6 @2xl:py-5">
+              <label className="flex min-h-9 w-36 shrink-0 items-center gap-2 text-sm font-medium text-foreground @2xl:w-auto @2xl:text-base">
                 <Switch
                   checked={ranges.length > 0}
                   disabled={!editable}
@@ -152,8 +158,21 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                 />
                 {tDay(day)}
               </label>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                {ranges.length === 0 && <p className="py-1 text-xs text-muted-foreground">{t("closed")}</p>}
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground tabular-nums">{summary}</p>
+              {canEdit && (
+                <div className="ml-auto @2xl:ml-0">
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8"
+                    aria-expanded={isOpen} aria-controls={editorId} disabled={!editable}
+                    aria-label={isOpen ? undefined : t("editDay", { day: tDay(day) })}
+                    onClick={() => setOpenDay(isOpen ? null : day)}>
+                    {isOpen ? t("done") : t("edit")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {isOpen && (
+            <div id={editorId} className="px-4 pb-3 @2xl:grid @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:gap-x-6 @2xl:px-6 @2xl:pb-5">
+              <div className="min-w-0 space-y-1.5 @2xl:col-span-2 @2xl:col-start-2">
                 {ranges.map((range, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
                     <Input
@@ -181,14 +200,15 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
                     )}
                   </div>
                 ))}
-                {editable && ranges.length > 0 && ranges.length < MAX_RANGES_PER_DAY && ranges[ranges.length - 1].end < "23:59" && (
+                {editable && ranges.length < MAX_RANGES_PER_DAY && (ranges.length === 0 || ranges[ranges.length - 1].end < "23:59") && (
                   <Button type="button" variant="ghost" size="sm" className="min-h-11 text-primary sm:min-h-8"
-                    onClick={() => setDay(day, [...ranges, { start: ranges[ranges.length - 1].end, end: "24:00" }])}>
+                    onClick={() => setDay(day, ranges.length === 0 ? [DEFAULT_RANGE] : [...ranges, { start: ranges[ranges.length - 1].end, end: "24:00" }])}>
                     <Plus className="size-3.5" /> {t("addRange")}
                   </Button>
                 )}
               </div>
             </div>
+            )}
             </div>
           );
         })}
@@ -235,12 +255,12 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         )}
       </SettingsGroup>
 
-      {/* One Save for this card and the hours and away message above it (one PUT). */}
+      {/* One Save for this card and the hours and away message above it (one PUT): the page's filled button. */}
       <SettingsGroup
         footer={canEdit ? undefined : t("adminsOnly")}
         actionAt="row"
         action={canEdit ? (
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
+          <Button type="button" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
             {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
           </Button>
         ) : undefined}

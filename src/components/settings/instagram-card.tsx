@@ -50,6 +50,7 @@ import { useLimitUsage } from '@/lib/billing/client';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSwitchRow } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured'; accounts: [] }
@@ -112,6 +113,24 @@ export function showsExpiry(
 const call = instagramCall;
 
 export function InstagramCard() {
+  const t = useTranslations('Settings.instagram');
+  const enabled = useChannelEnabled('instagram');
+  return (
+    <div className="space-y-6">
+      <SettingsPanelHead
+        title={t('title')}
+        icon={<ChannelGlyph channel="instagram" className="size-8" />}
+        description={t('description')}
+        className="mb-0"
+      />
+      <ChannelEnableRow channel="instagram" />
+      {/* Instagram off for this workspace: only the switch above, nothing is loaded. */}
+      {enabled === null ? <PageLoading rows={2} /> : enabled ? <InstagramCardBody /> : null}
+    </div>
+  );
+}
+
+function InstagramCardBody() {
   const t = useTranslations('Settings.instagram');
   const tAccounts = useTranslations('Instagram.accountPicker');
   const confirm = useConfirm();
@@ -223,12 +242,6 @@ export function InstagramCard() {
 
   return (
     <div className="space-y-6">
-      <SettingsPanelHead
-        title={t('title')}
-        icon={<ChannelGlyph channel="instagram" className="size-8" />}
-        description={t('description')}
-        className="mb-0"
-      />
       <SettingsGroup
         title={t('accountsTitle')}
         footer={memberReadOnly || usageLine ? <>{memberReadOnly}{usageLine}</> : undefined}

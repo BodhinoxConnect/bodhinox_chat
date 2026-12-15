@@ -50,6 +50,16 @@ describe('Header', () => {
     expect(render('/dashboard')).not.toContain('section-tabs');
   });
 
+  it('leaves out a lone crumb that repeats the page title, but keeps Inbox\'s and deeper pages\'', () => {
+    for (const path of ['/dashboard', '/settings', '/agents', '/notifications', '/workspaces']) {
+      expect(render(path), path).not.toContain('Sidebar.breadcrumb');
+    }
+    expect(render('/whatsapp/inbox')).toContain('<nav aria-label="Sidebar.breadcrumb"');
+    expect(render('/inbox')).toContain('<nav aria-label="Sidebar.breadcrumb"');
+    // A page below a single-crumb one keeps the crumb as a link back.
+    expect(render('/agents/abc')).toMatch(/<a[^>]*href="\/agents"[^>]*>Sidebar.ai<\/a>/);
+  });
+
   it('gives inbox routes, and only them, the desktop slot for the open-windows strip', () => {
     for (const path of ['/inbox', '/whatsapp/inbox', '/instagram/inbox', '/inbox/abc']) expect(hasHeaderSlot(path)).toBe(true);
     for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox']) expect(hasHeaderSlot(path)).toBe(false);

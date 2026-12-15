@@ -54,8 +54,23 @@ describe('settings index', () => {
   });
 
   it('scrolls only to anchors the settings page renders', () => {
-    const page = readFileSync(join(process.cwd(), 'src', 'app', '(dashboard)', 'settings', 'page.tsx'), 'utf8');
-    for (const entry of SETTINGS_INDEX) if (entry.anchor) expect(page, entry.anchor).toContain(`id="${entry.anchor}"`);
+    // The page, and the panels that hold anchored cards (Inbox's two pages, the away message, the keywords).
+    const files = [
+      ['src', 'app', '(dashboard)', 'settings', 'page.tsx'],
+      ['src', 'components', 'settings', 'inbox-settings.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'working-hours-card.tsx'],
+      ['src', 'components', 'settings', 'consent-keywords-card.tsx'],
+    ];
+    const source = files.map((parts) => readFileSync(join(process.cwd(), ...parts), 'utf8')).join('\n');
+    for (const entry of SETTINGS_INDEX) if (entry.anchor) expect(source, entry.anchor).toContain(`id="${entry.anchor}"`);
+  });
+
+  it('opens the chat-assignment cards on Chat assignment, and hours on Working hours', () => {
+    const byId = new Map(SETTINGS_INDEX.map((e) => [e.id, e]));
+    for (const id of ['routing', 'automation-pause', 'assignment-mode', 'visibility']) expect(byId.get(id)?.section, id).toBe('assignment');
+    for (const id of ['away-message', 'reply-target']) expect(byId.get(id)?.section, id).toBe('inbox');
+    expect(byId.has('appearance')).toBe(false);
+    expect(byId.has('channels')).toBe(false);
   });
 
   it('gives every settings screen shown on the page its Related links', () => {
@@ -79,7 +94,8 @@ describe('settings index', () => {
   it('points every related link at a real entry', () => {
     const all = new Set(SETTINGS_INDEX.map((e) => e.id));
     for (const list of Object.values(RELATED_SETTINGS)) for (const id of list ?? []) expect(all).toContain(id);
-    expect(ids(relatedSettings('inbox')).slice(0, 3)).toEqual(['working-hours', 'away-message', 'routing']);
+    expect(ids(relatedSettings('inbox')).slice(0, 3)).toEqual(['away-message', 'reply-target', 'assignment']);
+    expect(ids(relatedSettings('assignment'))).toEqual(['routing', 'assignment-mode', 'visibility', 'automation-pause']);
     expect(ids(relatedSettings('whatsapp'))).toEqual(expect.arrayContaining(['templates', 'whatsapp-numbers']));
     expect(ids(relatedSettings('ai'))).toEqual(expect.arrayContaining(['ai-knowledge', 'ai-usage']));
     expect(ids(relatedSettings('needs-review'))).toEqual(['audit-log', 'inbox']);
@@ -99,8 +115,9 @@ describe('searchSettings', () => {
   it('finds individual settings by keyword', () => {
     expect(ids(searchSettings('out of office'))).toContain('away-message');
     expect(ids(searchSettings('2fa'))).toContain('two-factor');
-    expect(ids(searchSettings('dark mode'))).toEqual(['appearance']);
-    expect(searchSettings('working hours')[0]).toMatchObject({ id: 'working-hours', href: '/settings?tab=inbox#working-hours' });
+    expect(ids(searchSettings('accent color'))).toEqual(['accent-color']);
+    expect(searchSettings('working hours')[0]).toMatchObject({ id: 'inbox', href: '/settings?tab=inbox' });
+    expect(searchSettings('chat assignment')[0]).toMatchObject({ id: 'assignment', href: '/settings?tab=assignment' });
   });
 
   it('needs every word to match, ignores case and accents, and is empty for blank or unknown text', () => {

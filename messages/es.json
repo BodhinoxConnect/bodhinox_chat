@@ -5127,7 +5127,6 @@
       "tagsAndFields": "Etiquetas y campos personalizados",
       "tagsCount": "{count} {count, plural, =1 {etiqueta} other {etiquetas}}",
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
-      "appearance": "modo {mode} · acento {theme}",
       "yourAccount": "Tu cuenta",
       "loading": "Cargando…",
       "integrationsConnected": "{count, plural, =1 {# conectada} other {# conectadas}}",
@@ -5549,11 +5548,9 @@
       "lastAttemptFailedNote": "El último intento de registro falló."
     },
     "sections": {
-      "channels": "Todos los canales",
       "overview": "Resumen",
       "profile": "Tu perfil",
       "security": "Acceso y seguridad",
-      "appearance": "Apariencia",
       "whatsapp": "WhatsApp",
       "templates": "Plantillas",
       "quick-replies": "Respuestas rápidas",
@@ -5561,7 +5558,7 @@
       "deals": "Leads y moneda",
       "members": "Miembros del equipo",
       "api": "API y webhooks",
-      "inbox": "Reglas de la bandeja de entrada",
+      "inbox": "Horario de atención",
       "plan": "Plan y uso",
       "payments": "Pagos",
       "notifications": "Notificaciones",
@@ -5573,7 +5570,8 @@
       "conversion-events": "Eventos de conversión",
       "workspace": "General",
       "integrations": "Integraciones",
-      "audit-log": "Registro de auditoría"
+      "audit-log": "Registro de auditoría",
+      "assignment": "Asignación de chats"
     },
     "groups": {
       "account": "Cuenta",
@@ -5650,7 +5648,8 @@
       "active": "Activo",
       "accentColor": "Color de acento",
       "useTheme": "Usar el tema {name}",
-      "themeId": "ID del tema: {id}"
+      "themeId": "ID del tema: {id}",
+      "accentColorHint": "Se guarda en este dispositivo y se aplica al instante."
     },
     "security": {
       "title": "Acceso y seguridad",
@@ -6315,7 +6314,7 @@
       "slaLabel": "Avisar si no hay primera respuesta después de (minutos)",
       "slaHint": "Se avisa a los propietarios, administradores y a la persona asignada cuando una conversación espera más.",
       "autoResolveLabel": "Resolver automáticamente tras (horas)",
-      "autoResolveHint": "Se resuelven las conversaciones inactivas en las que tu equipo habló por última vez. Nunca se resuelve si un cliente espera respuesta.",
+      "autoResolveHint": "Se resuelven los chats inactivos en los que tu equipo habló por último, nunca uno en el que un cliente espera respuesta.",
       "off": "Desactivado",
       "save": "Guardar",
       "saved": "Configuración de la bandeja guardada",
@@ -6323,9 +6322,12 @@
       "adminsOnly": "Solo los administradores y propietarios pueden cambiar esta configuración.",
       "instagramAway": {
         "label": "Enviar el mensaje de ausencia en Instagram",
-        "help": "Usa el mismo mensaje de ausencia. Solo se envía dentro de las 24 horas posteriores al mensaje del cliente.",
+        "help": "Usa el mismo mensaje de ausencia y solo se envía dentro de las 24 horas posteriores al mensaje del cliente.",
         "needsMessage": "Escribe primero un mensaje de ausencia."
-      }
+      },
+      "edit": "Editar",
+      "editDay": "Editar el horario del {day}",
+      "done": "Listo"
     },
     "routingRules": {
       "title": "Reglas de asignación",
@@ -6347,38 +6349,55 @@
       "unknownMember": "Antiguo miembro",
       "roundRobinSummary": "Por turnos: {names}",
       "reassignSummary": "pasa al siguiente tras {minutes, plural, one {# minuto} other {# minutos}} sin respuesta",
-      "editTitle": "Editar regla de asignación",
-      "addTitle": "Nueva regla de asignación",
-      "dialogDescription": "Deben cumplirse todas las condiciones que rellenes. Déjalas vacías para que coincida con todas las conversaciones.",
-      "name": "Nombre",
-      "conditions": "Condiciones",
-      "conditionsHint": "Se comprueban cuando un cliente escribe en una conversación sin asignar y sin un bot que la atienda.",
-      "keywords": "El mensaje contiene alguna de",
+      "editTitle": "Editar regla",
+      "addTitle": "Añadir regla",
+      "dialogDescription": "Los chats nuevos que nadie ha tomado van a las personas que elijas.",
       "keywordsPlaceholder": "reembolso, factura, precio",
-      "tags": "El contacto tiene alguna de estas etiquetas",
-      "number": "Número de WhatsApp",
       "anyNumber": "Cualquier número",
-      "hours": "Momento",
-      "hoursAny": "En cualquier momento",
       "hoursWithin": "Dentro del horario de atención",
       "hoursOutside": "Fuera del horario de atención",
-      "assignTo": "Asignar a",
       "assignMode": "Cómo asignar",
-      "modeMember": "Un miembro",
-      "modeRoundRobin": "Por turnos entre miembros",
-      "reassign": "Pasar al siguiente miembro tras (minutos)",
-      "reassignHint": "Si nadie ha respondido para entonces, la conversación pasa al siguiente miembro de la lista. Déjalo vacío para mantenerla donde está.",
+      "modeMember": "Una persona",
+      "modeRoundRobin": "Por turnos",
+      "reassign": "Pasar a la siguiente persona si no hay respuesta tras (minutos)",
+      "reassignHint": "Déjalo vacío para que el chat siga con la misma persona.",
       "off": "Desactivado",
       "cancel": "Cancelar",
       "save": "Guardar",
-      "modeTeam": "Un equipo (por turnos)",
+      "modeTeam": "Un equipo",
       "team": "Equipo",
       "teamSummary": "Equipo: {team}",
       "unknownTeam": "equipo eliminado",
-      "channel": "Canal",
-      "channelAny": "Cualquier canal",
       "channelWhatsapp": "WhatsApp",
-      "channelInstagram": "Instagram"
+      "channelInstagram": "Instagram",
+      "whichTitle": "¿Qué chats?",
+      "whoAll": "Todos los chats nuevos",
+      "sumNewChats": "Chats nuevos",
+      "addCondition": "Solo chats que…",
+      "removeCondition": "Quitar {name}",
+      "cond": {
+        "keywords": "Mencionan una palabra",
+        "tags": "Tienen una etiqueta de contacto",
+        "channel": "Vienen de un canal",
+        "number": "Llegan a un número",
+        "hours": "Llegan a cierta hora"
+      },
+      "whoTitle": "¿Quién los recibe?",
+      "modeHint": {
+        "member": "Cada chat que coincida va a esta persona.",
+        "round_robin": "Los chats se reparten uno a uno entre las personas que marques.",
+        "team": "Los chats se reparten entre los miembros del equipo."
+      },
+      "nobodyYet": "elige quién los recibe",
+      "moreOptions": "Más opciones",
+      "nameOptional": "Nombre de la regla (opcional)",
+      "sumMention": "mencionan {words}",
+      "sumTagged": "con etiqueta {tags}",
+      "sumOn": "en {channel}",
+      "sumNumber": "a {number}",
+      "sumWithin": "en horario laboral",
+      "sumOutside": "fuera del horario laboral",
+      "unnamedNumber": "Número {phoneNumberId}"
     },
     "teams": {
       "title": "Equipos",
@@ -9641,7 +9660,6 @@
     }
   },
   "inboxSettings": {
-    "title": "Reglas de la bandeja",
     "description": "Los chats que esperan más que esto se muestran como atrasados.",
     "loading": "Cargando ajustes…",
     "error": "No se pudieron cargar o guardar los ajustes. Inténtalo de nuevo.",
@@ -9687,18 +9705,11 @@
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar la configuración de visibilidad."
     },
-    "pageDescription": "Horario, respuesta de ausencia, tiempo de respuesta y quién recibe cada chat.",
     "targetTitle": "Tiempo de respuesta",
-    "jump": {
-      "label": "Ajustes de la bandeja",
-      "hours": "Horario",
-      "away": "Respuesta de ausencia",
-      "replyTime": "Tiempo de respuesta",
-      "routing": "Enrutamiento",
-      "assignment": "Asignación",
-      "automations": "Automatizaciones",
-      "visibility": "Visibilidad"
-    }
+    "hoursTitle": "Horario de atención",
+    "hoursDescription": "Cuándo está disponible tu equipo, qué reciben los clientes cuando estás cerrado y cuándo una respuesta tardía genera una alerta.",
+    "assignmentTitle": "Asignación de chats",
+    "assignmentDescription": "Quién recibe cada chat nuevo, qué pueden ver los agentes y cuándo se pausan las automatizaciones para una persona."
   },
   "Plan": {
     "lockedTitle": "{feature} no está incluido en tu plan",
@@ -19059,19 +19070,16 @@
       "saving": "Guardando…"
     },
     "settings": {
-      "title": "Canales",
-      "description": "Activa los canales que usa tu espacio de trabajo. Cada canal tiene su propia bandeja de entrada, flujos y automatizaciones.",
       "turnOn": "Activar {channel}",
       "turnOff": "Desactivar {channel}",
-      "connect": "Conectar",
       "manage": "Administrar",
-      "disconnectFirst": "Desconecta {channel} antes de desactivarlo para no perder mensajes.",
       "lastChannel": "Mantén al menos un canal activado.",
       "adminOnly": "Solo los administradores pueden cambiar los canales.",
       "notIncluded": "Instagram no está incluido en tu plan.",
       "notAvailableYet": "Instagram aún no está disponible.",
       "saved": "Canales actualizados",
-      "pageTitle": "Todos los canales"
+      "useChannel": "Usar {channel}",
+      "useChannelHint": "Su propia bandeja de entrada, flujos y automatizaciones."
     },
     "errors": {
       "invalid_request": "Elige qué canales activar o desactivar.",
@@ -21957,23 +21965,20 @@
       "two-factor": "Verificación en dos pasos",
       "notifications": "Notificaciones",
       "quiet-hours": "Horas de silencio",
-      "appearance": "Apariencia",
       "privacy": "Privacidad y acceso",
       "workspace": "Espacio de trabajo",
       "workspace-language": "Idioma predeterminado",
       "time-zone": "Zona horaria",
-      "channels": "Canales",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Números de teléfono",
       "instagram": "Instagram",
       "members": "Miembros del equipo",
       "invite": "Invitar a un compañero",
-      "inbox": "Bandeja de entrada",
-      "working-hours": "Horario de atención",
+      "inbox": "Horario de atención",
       "away-message": "Mensaje de ausencia",
       "routing": "Reglas de asignación",
       "automation-pause": "Pausar automatizaciones",
-      "assignment": "Modo de asignación",
+      "assignment": "Asignación de chats",
       "visibility": "Visibilidad de agentes",
       "media": "Biblioteca de medios",
       "templates": "Plantillas",
@@ -22000,7 +22005,9 @@
       "reply-target": "Objetivo de tiempo de respuesta",
       "consent-keywords": "Palabras de baja",
       "ai-channels": "Dónde responde la IA",
-      "ai-activity": "Actividad de la IA"
+      "ai-activity": "Actividad de la IA",
+      "assignment-mode": "Modo de asignación",
+      "accent-color": "Color de acento"
     }
   },
   "Workspaces": {

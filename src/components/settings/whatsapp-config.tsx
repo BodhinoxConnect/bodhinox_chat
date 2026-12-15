@@ -23,6 +23,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
@@ -63,6 +64,25 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 }
 
 export function WhatsAppConfig() {
+  const t = useTranslations('Settings.whatsapp');
+  const enabled = useChannelEnabled('whatsapp');
+  return (
+    <section className="animate-in fade-in-50 duration-200">
+      <SettingsPanelHead
+        title={t('title')}
+        icon={<ChannelGlyph channel="whatsapp" className="size-8" />}
+        description={t('description')}
+      />
+      <div className="space-y-6">
+        <ChannelEnableRow channel="whatsapp" />
+        {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
+        {enabled === null ? <PageLoading rows={4} /> : enabled ? <WhatsAppConfigBody /> : null}
+      </div>
+    </section>
+  );
+}
+
+function WhatsAppConfigBody() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
   const confirm = useConfirm();
@@ -337,14 +357,7 @@ export function WhatsAppConfig() {
     }
   }
 
-  if (loading) {
-    return (
-      <section className="animate-in fade-in-50 duration-200">
-        <SettingsPanelHead title={t('title')} icon={<ChannelGlyph channel="whatsapp" className="size-8" />} description={t('description')} />
-        <PageLoading rows={4} />
-      </section>
-    );
-  }
+  if (loading) return <PageLoading rows={4} />;
 
   const showResetBanner = resetReason === 'token_corrupted';
   // An admin disconnected this number: a reconnect hint, not an error.
@@ -440,12 +453,6 @@ export function WhatsAppConfig() {
   );
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        icon={<ChannelGlyph channel="whatsapp" className="size-8" />}
-        description={t('description')}
-      />
       <div className="space-y-6">
         {/* Every connected number; picks which one the page shows below. */}
         <NumbersList
@@ -600,6 +607,5 @@ export function WhatsAppConfig() {
         {/* Green tick guidance; the display-name step follows the shown number's name status. */}
         {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
       </div>
-    </section>
   );
 }

@@ -39,6 +39,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   // Every Automation tab keeps the tabs in the same place, so they don't jump between tabs.
   // (the lists, and a rule's or sequence's own pages, which sit in the Automation section too).
   const tabsLeft = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
+  // A lone current-page crumb (Home, Settings, AI, Notifications, Workspaces) only repeats the page's own
+  // large title, so it is left out. Inbox and Automation keep theirs (ui-pattern.md: not changed).
+  const showCrumbs = crumbs.length > 0
+    && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && !tabsLeft);
 
   return (
     <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
@@ -53,7 +57,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
         >
           <Menu className="h-5 w-5" />
         </button>
-        {crumbs.length > 0 && (
+        {showCrumbs && (
           // Once the flow editor's bar fills the slot beside this (lg+), it names the flow and links back;
           // until then (loading, a load error) the breadcrumb stays.
           <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>

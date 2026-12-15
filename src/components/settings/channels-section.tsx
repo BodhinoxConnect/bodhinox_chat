@@ -1,30 +1,32 @@
 'use client';
 
 /**
- * Settings › Channels, ManyChat's way: "All channels", where each channel is turned on or off, and one
- * rail entry per channel the workspace uses with its full connection page (WhatsApp numbers,
- * embedded signup, green-tick checklist and business profile; the Instagram account). Each keeps
- * its URL (?tab=whatsapp, ?tab=instagram). A channel's page ends
- * with its STOP/START keywords, then shortcuts to its automations, templates
- * and contact fields.
+ * Settings › Channels, ManyChat's way: one rail entry per channel with its full page (WhatsApp
+ * numbers, embedded signup, green-tick checklist and business profile; the Instagram account).
+ * Each page starts with its own "Use WhatsApp" / "Use Instagram" switch (ChannelEnableRow), so a
+ * switched-off channel is switched back on from its page. Each keeps its URL (?tab=whatsapp,
+ * ?tab=instagram; the old ?tab=channels opens WhatsApp). While the channel is on, the page ends
+ * with its STOP/START keywords, then shortcuts to its automations, templates and contact fields.
  */
 import { useAuth } from '@/hooks/use-auth';
 import { ChannelShortcuts } from './channel-shortcuts';
-import { ChannelsCard } from './channels-card';
+import { useChannelEnabled } from './channel-enable-row';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
 import { WhatsAppConfig } from './whatsapp-config';
 
-type ChannelTab = 'channels' | 'whatsapp' | 'instagram';
+type ChannelTab = 'whatsapp' | 'instagram';
 
 export function ChannelsSection({ active }: { active: ChannelTab }) {
   const { accountId } = useAuth();
+  // A switched-off channel's page is only its switch: no keywords or shortcuts for a channel not in use.
+  const enabled = useChannelEnabled(active) === true;
   return (
     <div>
-      {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} /> : <ChannelsCard key={accountId} />}
+      {active === 'whatsapp' ? <WhatsAppConfig /> : <InstagramCard key={accountId} />}
       {/* WhatsApp shows its keywords among its own settings rows. */}
-      {active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
-      {active !== 'channels' && <ChannelShortcuts channel={active} />}
+      {enabled && active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+      {enabled && <ChannelShortcuts channel={active} />}
     </div>
   );
 }

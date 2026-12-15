@@ -1969,7 +1969,7 @@ export function MessageThread({
                       ))}
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator className="my-1.5" />
-                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
+                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=assignment#automation-pause')}>
                       <Settings2 aria-hidden />
                       {t('resumeDefaultSetting')}
                     </DropdownMenuItem>

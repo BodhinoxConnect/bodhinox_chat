@@ -7,7 +7,7 @@ import {
   KeyRound,
   LayoutGrid,
   Inbox,
-  Palette,
+  Route,
   PlugZap,
   Shield,
   Tags,
@@ -20,7 +20,6 @@ import {
   Truck,
   AtSign,
   LockKeyhole,
-  Layers,
   Target,
   Building2,
   Plug,
@@ -41,15 +40,15 @@ export const SETTINGS_SECTIONS = [
   'profile',
   'security',
   'notifications',
-  'appearance',
   'privacy',
   // Settings redesign: name, time zone, default language and working hours.
   'workspace',
-  'channels',
   'whatsapp',
   'instagram',
   'members',
   'inbox',
+  // Inbox › Chat assignment: who gets each chat, what agents see, when automations pause.
+  'assignment',
   'media',
   'templates',
   'quick-replies',
@@ -74,8 +73,8 @@ export const DEFAULT_SECTION: SettingsSection = 'workspace';
 
 /**
  * Rail grouping, ManyChat's way: `you` is the signed-in member's own settings, `workspace` the
- * shared setup (General, Notifications, Team members, Audit log, Appearance), then Billing, Inbox,
- * Channels, Automation and Extensions. `top` is the Overview, which the rail no longer lists.
+ * shared setup (General, Notifications, Team members, Audit log), then Billing, Inbox (Working hours,
+ * Chat assignment, Quick replies), Channels (one entry per channel), Automation and Extensions. `top` is the Overview, which the rail no longer lists.
  */
 export interface SectionMeta {
   id: SettingsSection;
@@ -114,12 +113,6 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: Shield,
     group: 'you',
   },
-  appearance: {
-    id: 'appearance',
-    label: 'Appearance',
-    icon: Palette,
-    group: 'workspace',
-  },
   notifications: {
     id: 'notifications',
     label: 'Notifications',
@@ -128,7 +121,6 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   },
   privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'you' },
   workspace: { id: 'workspace', label: 'Workspace', icon: Building2, group: 'workspace' },
-  channels: { id: 'channels', label: 'Channels', icon: Layers, group: 'channels' },
   whatsapp: {
     id: 'whatsapp',
     label: 'WhatsApp',
@@ -136,7 +128,8 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     group: 'channels',
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
-  inbox: { id: 'inbox', label: 'Inbox rules', icon: Inbox, group: 'inbox' },
+  inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
+  assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'automation' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {
@@ -186,10 +179,10 @@ export const RAIL_GROUPS: {
   sections: readonly SettingsSection[];
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'privacy'] },
-  { group: 'workspace', sections: ['workspace', 'notifications', 'members', 'audit-log', 'appearance'] },
+  { group: 'workspace', sections: ['workspace', 'notifications', 'members', 'audit-log'] },
   { group: 'billing', sections: ['plan'] },
-  { group: 'inbox', sections: ['inbox', 'quick-replies'] },
-  { group: 'channels', sections: ['channels', 'whatsapp', 'instagram'] },
+  { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram'] },
   { group: 'automation', sections: ['fields', 'conversion-events', 'deals', 'media'] },
   { group: 'extensions', sections: ['integrations', 'ads', 'api'] },
 ];
@@ -209,26 +202,29 @@ function isSection(value: string | null): value is SettingsSection {
 }
 
 /**
- * Resolve a raw `?tab=` value to a section. Legacy tabs from the old
- * flat layout collapse onto their new home (Tags + Custom fields → the
- * merged "Fields & tags" section). Anything unknown falls back to the
- * Overview landing.
+ * Resolve a raw `?tab=` value to a section. Legacy tabs collapse onto their
+ * new home: Tags + Custom fields → the merged "Fields & tags" section, the old
+ * Appearance page → Your profile (its accent colour lives there now), and the
+ * old "All channels" page → WhatsApp (each channel page has its own on/off
+ * switch). Anything unknown falls back to General.
  */
 export function resolveSection(raw: string | null): SettingsSection {
   if (raw === 'tags' || raw === 'custom-fields') return 'fields';
+  if (raw === 'appearance') return 'profile';
+  if (raw === 'channels') return 'whatsapp';
   if (isSection(raw)) return raw;
   return DEFAULT_SECTION;
 }
 
 /**
- * Settings tabs that belong to one channel (Stage 1 channel separation): a
- * channel's connection tab, and WhatsApp's message templates. They are hidden
- * while that channel is not enabled for the workspace; Settings › Channels is
- * where it is turned on.
+ * Settings tabs hidden while their channel is not enabled for the workspace:
+ * WhatsApp's message templates. A channel's own page (?tab=whatsapp,
+ * ?tab=instagram) always stays in the rail, because its on/off switch is at
+ * the top of that page: a switched-off channel is switched back on there.
  */
 export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
-  whatsapp: ['whatsapp', 'templates'],
-  instagram: ['instagram'],
+  whatsapp: ['templates'],
+  instagram: [],
 };
 
 /**
@@ -247,12 +243,12 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
 
 /**
  * The section to render for a `?tab=`: a hidden channel tab (an old link to
- * `?tab=instagram` while Instagram is off) opens Settings › Channels, where the
- * channel can be turned on, instead of a page for a channel the workspace
+ * `?tab=templates` while WhatsApp is off) opens the WhatsApp page, whose
+ * switch turns the channel on, instead of a page for a channel the workspace
  * does not use.
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
   // The audit log is hidden from members who may not read it; they land on General.
-  return section === 'audit-log' ? DEFAULT_SECTION : 'channels';
+  return section === 'audit-log' ? DEFAULT_SECTION : 'whatsapp';
 }

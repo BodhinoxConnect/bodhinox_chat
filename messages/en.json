@@ -5127,7 +5127,6 @@
       "tagsAndFields": "Tags and custom fields",
       "tagsCount": "{count} {count, plural, =1 {tag} other {tags}}",
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
-      "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
       "loading": "Loading…",
       "integrationsConnected": "{count} connected",
@@ -5549,11 +5548,9 @@
       "lastAttemptFailedNote": "The last registration attempt failed."
     },
     "sections": {
-      "channels": "All channels",
       "overview": "Overview",
       "profile": "Your profile",
       "security": "Login & security",
-      "appearance": "Appearance",
       "whatsapp": "WhatsApp",
       "templates": "Templates",
       "quick-replies": "Quick replies",
@@ -5561,7 +5558,7 @@
       "deals": "Leads & currency",
       "members": "Team members",
       "api": "API & webhooks",
-      "inbox": "Inbox rules",
+      "inbox": "Working hours",
       "plan": "Plan & usage",
       "payments": "Payments",
       "notifications": "Notifications",
@@ -5573,7 +5570,8 @@
       "conversion-events": "Conversion events",
       "workspace": "General",
       "integrations": "Integrations",
-      "audit-log": "Audit log"
+      "audit-log": "Audit log",
+      "assignment": "Chat assignment"
     },
     "groups": {
       "account": "Account",
@@ -5650,7 +5648,8 @@
       "active": "Active",
       "accentColor": "Accent color",
       "useTheme": "Use {name} theme",
-      "themeId": "Theme id: {id}"
+      "themeId": "Theme id: {id}",
+      "accentColorHint": "Saved to this device and applied right away."
     },
     "security": {
       "title": "Login & security",
@@ -6315,7 +6314,7 @@
       "slaLabel": "Alert if no first reply after (minutes)",
       "slaHint": "Owners, admins and the assignee are alerted when a conversation waits longer.",
       "autoResolveLabel": "Auto-resolve after (hours)",
-      "autoResolveHint": "Idle conversations where your team spoke last are resolved. A customer waiting for a reply is never resolved.",
+      "autoResolveHint": "Idle chats where your team spoke last are resolved, never one where a customer waits for a reply.",
       "off": "Off",
       "save": "Save",
       "saved": "Inbox settings saved",
@@ -6323,9 +6322,12 @@
       "adminsOnly": "Only admins and owners can change these settings.",
       "instagramAway": {
         "label": "Send the away message on Instagram",
-        "help": "Uses the same away message. Sent only within 24 hours of the customer’s message.",
+        "help": "Uses the same away message, sent only within 24 hours of the customer’s message.",
         "needsMessage": "Write an away message first."
-      }
+      },
+      "edit": "Edit",
+      "editDay": "Edit hours for {day}",
+      "done": "Done"
     },
     "routingRules": {
       "title": "Routing rules",
@@ -6347,38 +6349,55 @@
       "unknownMember": "Former member",
       "roundRobinSummary": "Round robin: {names}",
       "reassignSummary": "moves on after {minutes, plural, one {# minute} other {# minutes}} without a reply",
-      "editTitle": "Edit routing rule",
-      "addTitle": "Add routing rule",
-      "dialogDescription": "Every condition you fill in must match. Leave them all empty to match every conversation.",
-      "name": "Name",
-      "conditions": "Conditions",
-      "conditionsHint": "Checked when a customer writes in a conversation that has no assignee and no bot handling it.",
-      "keywords": "Message contains any of",
+      "editTitle": "Edit rule",
+      "addTitle": "Add rule",
+      "dialogDescription": "New chats that nobody has picked up yet go to the people you choose.",
       "keywordsPlaceholder": "refund, invoice, price",
-      "tags": "Contact has any of these tags",
-      "number": "WhatsApp number",
       "anyNumber": "Any number",
-      "hours": "Time",
-      "hoursAny": "Any time",
       "hoursWithin": "During working hours",
       "hoursOutside": "Outside working hours",
-      "assignTo": "Assign to",
       "assignMode": "How to assign",
-      "modeMember": "One member",
-      "modeRoundRobin": "Round robin across members",
-      "reassign": "Move to the next member after (minutes)",
-      "reassignHint": "If nobody has replied by then, the conversation goes to the next member on the list. Leave empty to keep it where it is.",
+      "modeMember": "One person",
+      "modeRoundRobin": "Take turns",
+      "reassign": "Pass to the next person if no reply after (minutes)",
+      "reassignHint": "Leave empty to keep the chat with the same person.",
       "off": "Off",
       "cancel": "Cancel",
       "save": "Save",
-      "modeTeam": "A team (round robin)",
+      "modeTeam": "A team",
       "team": "Team",
       "teamSummary": "Team: {team}",
       "unknownTeam": "deleted team",
-      "channel": "Channel",
-      "channelAny": "Any channel",
       "channelWhatsapp": "WhatsApp",
-      "channelInstagram": "Instagram"
+      "channelInstagram": "Instagram",
+      "whichTitle": "Which chats?",
+      "whoAll": "All new chats",
+      "sumNewChats": "New chats",
+      "addCondition": "Only chats that…",
+      "removeCondition": "Remove {name}",
+      "cond": {
+        "keywords": "Mention a word",
+        "tags": "Have a contact tag",
+        "channel": "Come from a channel",
+        "number": "Come to a number",
+        "hours": "Arrive at a time"
+      },
+      "whoTitle": "Who gets them?",
+      "modeHint": {
+        "member": "Every matching chat goes to this person.",
+        "round_robin": "Chats are shared out one by one between the people you tick.",
+        "team": "Chats are shared out between the team's members."
+      },
+      "nobodyYet": "pick who gets them",
+      "moreOptions": "More options",
+      "nameOptional": "Rule name (optional)",
+      "sumMention": "mention {words}",
+      "sumTagged": "tagged {tags}",
+      "sumOn": "on {channel}",
+      "sumNumber": "to {number}",
+      "sumWithin": "in working hours",
+      "sumOutside": "outside working hours",
+      "unnamedNumber": "Number {phoneNumberId}"
     },
     "teams": {
       "title": "Teams",
@@ -9641,7 +9660,6 @@
     }
   },
   "inboxSettings": {
-    "title": "Inbox rules",
     "description": "Chats waiting longer than this show as late.",
     "loading": "Loading inbox settings…",
     "error": "Could not load or save inbox settings. Please try again.",
@@ -9687,18 +9705,11 @@
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the visibility setting."
     },
-    "pageDescription": "Hours, away reply, reply time and who gets each chat.",
     "targetTitle": "Reply time",
-    "jump": {
-      "label": "Inbox settings",
-      "hours": "Hours",
-      "away": "Away reply",
-      "replyTime": "Reply time",
-      "routing": "Routing",
-      "assignment": "Assignment",
-      "automations": "Automations",
-      "visibility": "Visibility"
-    }
+    "hoursTitle": "Working hours",
+    "hoursDescription": "When your team is available, what customers hear when you are closed, and when a late reply raises an alert.",
+    "assignmentTitle": "Chat assignment",
+    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person."
   },
   "Plan": {
     "lockedTitle": "{feature} is not in your plan",
@@ -19059,19 +19070,16 @@
       "saving": "Saving…"
     },
     "settings": {
-      "title": "Channels",
-      "description": "Turn on the channels your workspace uses. Each channel gets its own inbox, flows and automations.",
       "turnOn": "Turn on {channel}",
       "turnOff": "Turn off {channel}",
-      "connect": "Connect",
       "manage": "Manage",
-      "disconnectFirst": "Disconnect {channel} before turning it off, so no messages are missed.",
       "lastChannel": "Keep at least one channel on.",
       "adminOnly": "Only admins can change channels.",
       "notIncluded": "Instagram isn't included in your plan.",
       "notAvailableYet": "Instagram isn't available yet.",
       "saved": "Channels updated",
-      "pageTitle": "All channels"
+      "useChannel": "Use {channel}",
+      "useChannelHint": "Its own inbox, flows and automations."
     },
     "errors": {
       "invalid_request": "Choose which channels to turn on or off.",
@@ -21957,23 +21965,20 @@
       "two-factor": "Two-factor authentication",
       "notifications": "Notifications",
       "quiet-hours": "Quiet hours",
-      "appearance": "Appearance",
       "privacy": "Privacy & access",
       "workspace": "Workspace",
       "workspace-language": "Default language",
       "time-zone": "Time zone",
-      "channels": "Channels",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Phone numbers",
       "instagram": "Instagram",
       "members": "Team members",
       "invite": "Invite a teammate",
-      "inbox": "Inbox",
-      "working-hours": "Working hours",
+      "inbox": "Working hours",
       "away-message": "Away message",
       "routing": "Routing rules",
       "automation-pause": "Pause automations",
-      "assignment": "Assignment mode",
+      "assignment": "Chat assignment",
       "visibility": "Agent visibility",
       "media": "Media library",
       "templates": "Templates",
@@ -22000,7 +22005,9 @@
       "reply-target": "Reply-time target",
       "consent-keywords": "Opt-out keywords",
       "ai-channels": "Where the AI answers",
-      "ai-activity": "AI activity"
+      "ai-activity": "AI activity",
+      "assignment-mode": "Assignment mode",
+      "accent-color": "Accent color"
     }
   },
   "Workspaces": {

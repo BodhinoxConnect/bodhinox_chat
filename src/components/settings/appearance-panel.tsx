@@ -22,7 +22,7 @@ import { SettingsGroup, SettingsRow } from "./settings-row";
  * loads.
  */
 export function AppearancePanel() {
-  const { theme, setTheme, mode, setMode } = useTheme();
+  const { mode, setMode } = useTheme();
   const t = useTranslations("Settings.appearance");
 
   return (
@@ -49,22 +49,36 @@ export function AppearancePanel() {
             ))}
           </div>
         </SettingsRow>
-        <SettingsRow label={t("accentColor")} stacked>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {THEMES.map((tObj) => (
-              <ThemeCard
-                key={tObj.id}
-                id={tObj.id}
-                name={tObj.name}
-                swatch={tObj.swatch}
-                isActive={tObj.id === theme}
-                onPick={() => setTheme(tObj.id)}
-              />
-            ))}
-          </div>
-        </SettingsRow>
+        <AccentColorRow />
       </SettingsGroup>
     </section>
+  );
+}
+
+/**
+ * The accent-colour row on its own, for any settings card (Your profile shows it).
+ * Applies and persists immediately through useTheme (localStorage, device-scoped);
+ * it is not part of any form draft, so it never raises the Unsaved changes bar.
+ */
+export function AccentColorRow() {
+  const { theme, setTheme } = useTheme();
+  const t = useTranslations("Settings.appearance");
+
+  return (
+    <SettingsRow label={t("accentColor")} hint={t("accentColorHint")} stacked>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {THEMES.map((tObj) => (
+          <ThemeCard
+            key={tObj.id}
+            id={tObj.id}
+            name={tObj.name}
+            swatch={tObj.swatch}
+            isActive={tObj.id === theme}
+            onPick={() => setTheme(tObj.id)}
+          />
+        ))}
+      </div>
+    </SettingsRow>
   );
 }
 

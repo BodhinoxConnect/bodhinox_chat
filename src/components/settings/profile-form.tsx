@@ -17,6 +17,7 @@ import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './s
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
+import { AccentColorRow } from './appearance-panel';
 import { useSettingsDraft } from './settings-draft';
 import { useMfaState } from './privacy/step-up';
 import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
@@ -397,6 +398,8 @@ export function ProfileForm() {
               </SelectContent>
             </Select>
           </SettingsRow>
+          {/* Applies at once and is saved to this device; not part of the Unsaved changes bar. */}
+          <AccentColorRow />
           <SettingsRow label={t('userId')}><span className="font-mono text-sm break-all text-foreground">{user?.id ?? '—'}</span></SettingsRow>
         </SettingsGroup>
 
