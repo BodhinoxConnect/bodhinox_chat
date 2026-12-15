@@ -6725,7 +6725,6 @@
       "statusTokenInvalid": "액세스가 만료되었습니다. 계속 답장하려면 다시 연결하세요.",
       "statusPermissionMissing": "권한 없음: {feature}에 {scopes} 권한이 필요합니다",
       "statusDisconnected": "연결 해제됨",
-      "lastWebhook": "마지막 메시지 수신: {date}",
       "neverReceived": "아직 받은 메시지가 없습니다",
       "tokenExpires": "액세스는 자동으로 갱신됩니다. 만료: {date}",
       "commentsAvailable": "댓글 답장: 사용 가능",
@@ -6840,7 +6839,24 @@
         }
       },
       "accountsTitle": "계정",
-      "accessExpires": "액세스 만료: {date}"
+      "accessExpires": "액세스 만료: {date}",
+      "summary": {
+        "title": "{handle} 한눈에 보기",
+        "account": "계정",
+        "accountId": "Instagram 계정 ID",
+        "connectedWith": "연결 방식",
+        "kinds": {
+          "unified": "Meta 비즈니스 로그인",
+          "instagram_login": "Instagram 로그인",
+          "facebook_page": "Facebook 페이지"
+        },
+        "pageId": "Facebook 페이지 ID",
+        "noPage": "연결된 페이지 없음",
+        "lastMessage": "마지막으로 받은 메시지",
+        "commentsOn": "사용 가능",
+        "commentsOff": "사용 안 함",
+        "connection": "연결"
+      }
     },
     "integrationHealth": {
       "title": "연동 상태",

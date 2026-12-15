@@ -6725,7 +6725,6 @@
       "statusTokenInvalid": "Access expired. Reconnect to keep replying.",
       "statusPermissionMissing": "Permission missing: {feature} needs {scopes}",
       "statusDisconnected": "Disconnected",
-      "lastWebhook": "Last message received {date}",
       "neverReceived": "No messages received yet",
       "tokenExpires": "Access renews automatically; expires {date}",
       "commentsAvailable": "Comment replies: available",
@@ -6840,7 +6839,24 @@
         }
       },
       "accountsTitle": "Accounts",
-      "accessExpires": "Access expires {date}"
+      "accessExpires": "Access expires {date}",
+      "summary": {
+        "title": "{handle} at a glance",
+        "account": "Account",
+        "accountId": "Instagram account ID",
+        "connectedWith": "Connected with",
+        "kinds": {
+          "unified": "Meta business login",
+          "instagram_login": "Instagram login",
+          "facebook_page": "Facebook Page"
+        },
+        "pageId": "Facebook Page ID",
+        "noPage": "No Page linked",
+        "lastMessage": "Last message received",
+        "commentsOn": "Available",
+        "commentsOff": "Not enabled",
+        "connection": "Connection"
+      }
     },
     "integrationHealth": {
       "title": "Integration health",

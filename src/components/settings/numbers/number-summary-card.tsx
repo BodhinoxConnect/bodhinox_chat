@@ -16,12 +16,13 @@ import { Button } from '@/components/ui/button';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
 import { QUALITY_CLASSES, qualityKey, tierText } from './numbers-list';
 
-const PILL = 'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium';
-const GOOD = 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
-const BAD = 'border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400';
-const WAIT = 'border-amber-500/20 bg-amber-500/10 text-amber-800 dark:text-amber-400';
+// The card's parts are shared with Settings → Instagram (instagram-summary-card.tsx).
+export const PILL = 'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium';
+export const GOOD = 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+export const BAD = 'border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400';
+export const WAIT = 'border-amber-500/20 bg-amber-500/10 text-amber-800 dark:text-amber-400';
 
-function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className={cn('min-w-0 space-y-1 px-4 py-3 sm:border-l sm:border-separator sm:first:border-l-0', className)}>
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -30,7 +31,7 @@ function Cell({ label, children, className }: { label: string; children: ReactNo
   );
 }
 
-function CopyValue({ value, label }: { value: string; label: string }) {
+export function CopyValue({ value, label }: { value: string; label: string }) {
   const t = useTranslations('whatsappNumbers.summary');
   const copy = async () => {
     try {
@@ -50,6 +51,33 @@ function CopyValue({ value, label }: { value: string; label: string }) {
       <span className="min-w-0 break-all tabular-nums">{value}</span>
       <Copy className="size-3.5 shrink-0" aria-hidden />
     </button>
+  );
+}
+
+export function SummaryCard({ label, testId, children }: { label: string; testId?: string; children: ReactNode }) {
+  return (
+    <section aria-label={label} data-testid={testId} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      {children}
+    </section>
+  );
+}
+
+export function SummaryRow({ children }: { children: ReactNode }) {
+  return <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">{children}</div>;
+}
+
+/** The name takes two columns, so it and the ids show in full. */
+export function SummaryName({ label, name, initial }: { label: string; name: string; initial: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3 @md:col-span-2">
+      <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-lg font-semibold text-white">
+        {initial}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xs text-muted-foreground">{label}</span>
+        <span className="block text-base font-semibold break-words">{name}</span>
+      </span>
+    </div>
   );
 }
 
@@ -77,23 +105,14 @@ export function NumberSummaryCard({
   const nameStatus = number.name_status?.toUpperCase() ?? null;
 
   return (
-    <section aria-label={t('title', { name })} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
-      <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">
-        {/* The name takes two columns, so it and the ids show in full. */}
-        <div className="flex min-w-0 items-center gap-3 px-4 py-3 @md:col-span-2">
-          <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-lg font-semibold text-white">
-            {name.trim().charAt(0).toUpperCase() || '#'}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-xs text-muted-foreground">{t('displayName')}</span>
-            <span className="block text-base font-semibold break-words">{name}</span>
-          </span>
-        </div>
+    <SummaryCard label={t('title', { name })}>
+      <SummaryRow>
+        <SummaryName label={t('displayName')} name={name} initial={name.trim().charAt(0).toUpperCase() || '#'} />
         <Cell label={t('phoneNumberId')}><CopyValue value={number.phone_number_id} label={t('phoneNumberId')} /></Cell>
         <Cell label={t('limit')}>{tierText(number.messaging_limit_tier, tn)}</Cell>
-      </div>
+      </SummaryRow>
       <div className="mx-4 border-t border-separator" />
-      <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">
+      <SummaryRow>
         <Cell label={t('wabaId')}>{number.waba_id ? <CopyValue value={number.waba_id} label={t('wabaId')} /> : '—'}</Cell>
         <Cell label={t('quality')}>
           <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>
@@ -115,13 +134,13 @@ export function NumberSummaryCard({
           </div>
           {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
         </Cell>
-      </div>
+      </SummaryRow>
       {registrationDetails && (
         <details className="mx-4 border-t border-separator py-3 text-sm">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('details')}</summary>
           <div className="mt-2">{registrationDetails}</div>
         </details>
       )}
-    </section>
+    </SummaryCard>
   );
 }

@@ -6725,7 +6725,6 @@
       "statusTokenInvalid": "El acceso caducó. Vuelve a conectar para seguir respondiendo.",
       "statusPermissionMissing": "Falta un permiso: {feature} necesita {scopes}",
       "statusDisconnected": "Desconectada",
-      "lastWebhook": "Último mensaje recibido {date}",
       "neverReceived": "Aún no se han recibido mensajes",
       "tokenExpires": "El acceso se renueva automáticamente; caduca {date}",
       "commentsAvailable": "Respuestas a comentarios: disponibles",
@@ -6840,7 +6839,24 @@
         }
       },
       "accountsTitle": "Cuentas",
-      "accessExpires": "El acceso caduca {date}"
+      "accessExpires": "El acceso caduca {date}",
+      "summary": {
+        "title": "{handle} de un vistazo",
+        "account": "Cuenta",
+        "accountId": "ID de la cuenta de Instagram",
+        "connectedWith": "Conectada con",
+        "kinds": {
+          "unified": "Inicio de sesión de Meta para empresas",
+          "instagram_login": "Inicio de sesión de Instagram",
+          "facebook_page": "Página de Facebook"
+        },
+        "pageId": "ID de la página de Facebook",
+        "noPage": "Sin página vinculada",
+        "lastMessage": "Último mensaje recibido",
+        "commentsOn": "Disponible",
+        "commentsOff": "No activado",
+        "connection": "Conexión"
+      }
     },
     "integrationHealth": {
       "title": "Estado de las integraciones",

@@ -6725,7 +6725,6 @@
       "statusTokenInvalid": "O acesso expirou. Reconecte para continuar respondendo.",
       "statusPermissionMissing": "Permissão ausente: {feature} precisa de {scopes}",
       "statusDisconnected": "Desconectada",
-      "lastWebhook": "Última mensagem recebida {date}",
       "neverReceived": "Nenhuma mensagem recebida ainda",
       "tokenExpires": "O acesso é renovado automaticamente; expira {date}",
       "commentsAvailable": "Respostas a comentários: disponíveis",
@@ -6840,7 +6839,24 @@
         }
       },
       "accountsTitle": "Contas",
-      "accessExpires": "O acesso expira {date}"
+      "accessExpires": "O acesso expira {date}",
+      "summary": {
+        "title": "{handle} em resumo",
+        "account": "Conta",
+        "accountId": "ID da conta do Instagram",
+        "connectedWith": "Conectada com",
+        "kinds": {
+          "unified": "Login comercial da Meta",
+          "instagram_login": "Login do Instagram",
+          "facebook_page": "Página do Facebook"
+        },
+        "pageId": "ID da Página do Facebook",
+        "noPage": "Nenhuma Página vinculada",
+        "lastMessage": "Última mensagem recebida",
+        "commentsOn": "Disponível",
+        "commentsOff": "Não ativado",
+        "connection": "Conexão"
+      }
     },
     "integrationHealth": {
       "title": "Saúde das integrações",

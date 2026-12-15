@@ -12,6 +12,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
 
 import { AccountRow, START, defaultMethod, needsPageCheck, reconnectMethod, showsExpiry, type ConnectMethod } from './instagram-card';
+import { InstagramSummaryCard } from './instagram-summary-card';
 import { chooserOptions } from './instagram-connect-chooser';
 
 type Enabled = Parameters<typeof defaultMethod>[0];
@@ -27,8 +28,9 @@ const account = (over: Partial<InstagramAccountView> = {}): InstagramAccountView
 const renderRow = (a: InstagramAccountView, opts: { canEdit?: boolean; page?: boolean } = {}) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-      <AccountRow account={a} canEdit={opts.canEdit ?? true} busy={null} onReconnect={vi.fn()} onDisconnect={vi.fn()} onCheck={vi.fn()}
+      <AccountRow account={a} selected onSelect={vi.fn()} canEdit={opts.canEdit ?? true} busy={null} onReconnect={vi.fn()} onDisconnect={vi.fn()} onCheck={vi.fn()}
         onConnectPage={opts.page === false ? undefined : vi.fn()} />
+      <InstagramSummaryCard account={a} canEdit={opts.canEdit ?? true} busy={null} onCheck={vi.fn()} />
     </NextIntlClientProvider>,
   );
 
@@ -103,7 +105,7 @@ describe('the no-Page check', () => {
     for (const a of [account({ lastWebhookAt: '2026-12-05T10:00:00Z' }), account({ facebookPageId: 'p1' }), account({ status: 'token_invalid' })]) {
       expect(renderRow(a)).not.toContain('instagram-page-check');
     }
-    expect(renderRow(account({ lastWebhookAt: '2026-12-05T10:00:00Z' }))).toContain('Settings.instagram.lastWebhook');
+    expect(renderRow(account({ lastWebhookAt: '2026-12-05T10:00:00Z' }))).toContain('2026-12-05T10:00:00Z');
     expect(renderRow(account({ status: 'token_invalid' }))).toContain('Settings.instagram.neverReceived');
   });
 });

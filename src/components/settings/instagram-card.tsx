@@ -4,13 +4,11 @@
  * Settings > Instagram (Phase 11, design section 4). Owner: T2.
  *
  * While Instagram is off on this deployment the card only says so, with the
- * reason, and nothing here contacts Instagram. When it is on, each connected
- * account shows its status with the matching action (connected, access
- * expired -> Reconnect, permission missing -> names the feature and scopes,
- * disconnected -> Connect), when a message last arrived, when access expires,
- * whether comment replies are available, how many unsupported events arrived,
- * and (admins, comments granted) a link to the account's comment-reply rules,
- * which live at Instagram › Comments since Stage 1. Members see everything
+ * reason, and nothing here contacts Instagram. When it is on, the page is laid
+ * out like Settings > WhatsApp: a list of accounts with their status and the
+ * matching action (access expired -> Reconnect, permission missing -> names the
+ * feature and scopes, disconnected -> Connect), and a summary card for the
+ * account being viewed (instagram-summary-card.tsx). Members see everything
  * read-only. No token ever reaches the browser.
  *
  * Connect starts Instagram API with Unified Login when it is configured (the
@@ -23,9 +21,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Loader2, RefreshCw, Unplug } from 'lucide-react';
+import { Check, Loader2, RefreshCw, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -33,15 +30,14 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
 import { InstagramConnectChooser, chooserOptions } from '@/components/settings/instagram-connect-chooser';
 import { InstagramPageLogin } from '@/components/settings/instagram-page-login';
+import { InstagramSummaryCard, accountHandle } from '@/components/settings/instagram-summary-card';
 import { InstagramUnifiedPicker } from '@/components/settings/instagram-unified-picker';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
-import { channelPath } from '@/lib/channels/routes';
 import type { InstagramAccountView } from '@/lib/instagram/connection';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -116,17 +112,18 @@ export function InstagramCard() {
   const t = useTranslations('Settings.instagram');
   const enabled = useChannelEnabled('instagram');
   return (
-    <div className="space-y-6">
+    <section>
       <SettingsPanelHead
         title={t('title')}
         icon={<ChannelGlyph channel="instagram" className="size-8" />}
         description={t('description')}
-        className="mb-0"
       />
-      <ChannelEnableRow channel="instagram" />
-      {/* Instagram off for this workspace: only the switch above, nothing is loaded. */}
-      {enabled === null ? <PageLoading rows={2} /> : enabled ? <InstagramCardBody /> : null}
-    </div>
+      <div className="space-y-6">
+        <ChannelEnableRow channel="instagram" />
+        {/* Instagram off for this workspace: only the switch above, nothing is loaded. */}
+        {enabled === null ? <PageLoading rows={2} /> : enabled ? <InstagramCardBody /> : null}
+      </div>
+    </section>
   );
 }
 
@@ -142,6 +139,7 @@ function InstagramCardBody() {
   const [busy, setBusy] = useState<string | null>(null);
   const [withComments, setWithComments] = useState(true);
   const [choosing, setChoosing] = useState(false);
+  const [shownId, setShownId] = useState<string | null>(null);
 
   const failure = useCallback((json: Record<string, unknown>): void => {
     toast.error(typeof json.message === 'string' ? json.message : t('errors.generic'));
@@ -225,6 +223,8 @@ function InstagramCardBody() {
 
   const accounts = status?.enabled ? status.accounts : [];
   const live = accounts.filter((a) => a.status !== 'disconnected');
+  // The summary card's account: the one picked with View, else the first connected one.
+  const shown = accounts.find((a) => a.id === shownId) ?? live[0] ?? accounts[0] ?? null;
   // "2 of 5 accounts used" against the plan, with two or more accounts (one account looks as before);
   // no line when the plan is unlimited (or Instagram is off).
   const usage = useLimitUsage('instagram_accounts', live.length);
@@ -267,7 +267,7 @@ function InstagramCardBody() {
           <>
             {accounts.length === 0 && <GroupedListRow title={<span className="text-muted-foreground">{t('noAccounts')}</span>} />}
             {accounts.map((account) => (
-              <AccountRow key={account.id} account={account} canEdit={canEdit} busy={busy}
+              <AccountRow key={account.id} account={account} selected={account.id === shown?.id} onSelect={() => setShownId(account.id)} canEdit={canEdit} busy={busy}
                 onReconnect={() => connect(reconnectMethod(enabled!, account))} onDisconnect={disconnect} onCheck={checkNow}
                 onConnectPage={enabled!.unifiedAvailable && enabled!.unifiedPageAvailable ? () => connect('unified_page') : undefined} />
             ))}
@@ -281,6 +281,7 @@ function InstagramCardBody() {
           </>
         )}
       </SettingsGroup>
+      {shown && <InstagramSummaryCard account={shown} canEdit={canEdit} busy={busy} onCheck={checkNow} />}
       {enabled && canEdit && options.length > 1 && (
         <InstagramConnectChooser
           open={choosing}
@@ -304,8 +305,11 @@ function InstagramCardBody() {
   );
 }
 
-export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, onCheck, onConnectPage }: {
+export function AccountRow({ account, selected, onSelect, canEdit, busy, onReconnect, onDisconnect, onCheck, onConnectPage }: {
   account: InstagramAccountView;
+  /** The page's summary card shows this account. */
+  selected: boolean;
+  onSelect: () => void;
   canEdit: boolean;
   busy: string | null;
   onReconnect: () => Promise<void>;
@@ -315,58 +319,40 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
   onConnectPage?: () => Promise<void>;
 }) {
   const t = useTranslations('Settings.instagram');
-  const tChannels = useTranslations('Channels.settings');
+  const tNumbers = useTranslations('whatsappNumbers.settings');
   const { formatWith } = useWorkspaceTime();
-  const handle = account.username ? `@${account.username}` : account.name ?? account.igUserId;
+  const handle = accountHandle(account);
   const disconnected = account.status === 'disconnected';
-  const commentsReady = !disconnected && account.missingScopes.comments.length === 0;
   const featureGap = account.missingScopes.dm.length
     ? { feature: t('features.dm'), scopes: account.missingScopes.dm.join(', ') }
     : null;
-  const date = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
 
-  const badge = account.status === 'active' ? <Badge variant="secondary">{t('statusActive')}</Badge>
-    : account.status === 'disconnected' ? <Badge variant="outline">{t('statusDisconnected')}</Badge>
-    : <Badge variant="destructive">{account.status === 'token_invalid' ? t('badgeReconnect') : t('badgePermission')}</Badge>;
+  const statusText = account.status === 'active' ? t('statusActive')
+    : disconnected ? t('statusDisconnected')
+    : account.status === 'token_invalid' ? t('badgeReconnect') : t('badgePermission');
 
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-    <div className="grid gap-x-6 gap-y-2 px-4 py-3 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-5">
-      {/* Handle and badge on one line; a very long handle is cut, with the full one on hover. */}
-      <div className="flex min-w-0 items-center gap-2 text-sm">
-        <span className="text-foreground min-w-0 truncate font-medium @2xl:text-base" title={handle}>{handle}</span>
-        <span className="shrink-0">{badge}</span>
-      </div>
-        {canEdit && (
-          // Right-aligned: Reconnect when needed, then the more menu (Check now, Disconnect).
-          <div className="flex flex-wrap items-center gap-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:justify-end">
-            {busy === `health:${account.id}` && <Loader2 className="text-muted-foreground size-3.5 animate-spin" />}
-            {(account.status === 'token_invalid' || account.status === 'permission_missing' || disconnected) && (
-              <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void onReconnect()} disabled={!!busy}>
-                {disconnected ? t('connect') : t('reconnect')}
-              </Button>
-            )}
-            <SettingsMoreMenu actions={[
-              { label: t('checkNow'), icon: RefreshCw, hidden: disconnected, disabled: !!busy, onSelect: () => void onCheck(account) },
-              { label: t('disconnect'), icon: Unplug, destructive: true, hidden: disconnected, disabled: !!busy, onSelect: () => void onDisconnect(account) },
-            ]} />
-          </div>
-        )}
-
-      <ul className="text-muted-foreground space-y-1 text-sm @2xl:col-start-2 @2xl:row-start-1">
-        {account.status === 'token_invalid' && <li className="text-destructive">{t('statusTokenInvalid')}</li>}
+    <div
+      data-testid="instagram-account-row"
+      className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3', selected && 'bg-primary/5')}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-foreground min-w-0 truncate text-sm font-medium" title={handle}>{handle}</span>
+          <span className={cn('rounded-full border px-2 py-0.5 text-xs', account.status === 'active'
+            ? 'border-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+            : 'border-red-500/20 text-red-700 dark:text-red-400')}>
+            {statusText}
+          </span>
+        </div>
+        {/* Only what needs attention; the account's facts are in its summary card. */}
+        {account.status === 'token_invalid' && <p className="text-destructive text-xs">{t('statusTokenInvalid')}</p>}
         {account.status === 'permission_missing' && featureGap && (
-          <li className="text-destructive">{t('statusPermissionMissing', featureGap)}</li>
+          <p className="text-destructive text-xs">{t('statusPermissionMissing', featureGap)}</p>
         )}
-        {disconnected && <li>{t('disconnectedHelp')}</li>}
-        {!disconnected && (
-          <li>
-            {account.lastWebhookAt ? t('lastWebhook', { date: date(account.lastWebhookAt) })
-              : account.status === 'active' ? t('testDm', { handle }) : t('neverReceived')}
-          </li>
-        )}
+        {disconnected && <p className="text-muted-foreground text-xs">{t('disconnectedHelp')}</p>}
         {needsPageCheck(account) && (
-          <li data-testid="instagram-page-check" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div data-testid="instagram-page-check" className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
             <span>{onConnectPage ? t('pageCheck') : t('pageCheckMessages')}</span>
             {canEdit && onConnectPage && (
               <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void onConnectPage()} disabled={!!busy}>
@@ -374,26 +360,32 @@ export function AccountRow({ account, canEdit, busy, onReconnect, onDisconnect, 
                 {t('reconnectWithPage')}
               </Button>
             )}
-          </li>
+          </div>
         )}
         {/* Access renews by itself; its expiry shows only once it is close. */}
-        {showsExpiry(account) && account.accessExpiresAt && <li className="text-destructive">{t('accessExpires', { date: date(account.accessExpiresAt) })}</li>}
-        {!disconnected && (
-          <li>
-            {commentsReady ? t('commentsAvailable') : t('commentsNotEnabled')}
-            {canEdit && commentsReady && (
-              <>
-                {' · '}
-                <Link href={channelPath('instagram', 'comments')} className="text-primary -my-1 inline-flex min-h-6 items-center font-medium underline-offset-2 hover:underline">
-                  {tChannels('manage')}
-                </Link>
-              </>
-            )}
-          </li>
+        {showsExpiry(account) && account.accessExpiresAt && (
+          <p className="text-destructive text-xs">{t('accessExpires', { date: formatWith(account.accessExpiresAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
         )}
-        {account.unsupportedEventCount > 0 && <li>{t('unsupportedEvents', { count: account.unsupportedEventCount })}</li>}
-      </ul>
-    </div>
+      </div>
+      {/* View is the row's one action, like a WhatsApp number; Reconnect joins it only when needed. */}
+      <div className="flex flex-wrap items-center gap-1">
+        {busy?.endsWith(`:${account.id}`) && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+        {canEdit && account.status !== 'active' && (
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void onReconnect()} disabled={!!busy}>
+            {disconnected ? t('connect') : t('reconnect')}
+          </Button>
+        )}
+        <Button type="button" variant={selected ? 'secondary' : 'ghost'} size="sm" onClick={onSelect} aria-pressed={selected}>
+          {selected && <Check className="size-4" aria-hidden />}
+          {selected ? tNumbers('selected') : tNumbers('select')}
+        </Button>
+        {canEdit && (
+          <SettingsMoreMenu actions={[
+            { label: t('checkNow'), icon: RefreshCw, hidden: disconnected, disabled: !!busy, onSelect: () => void onCheck(account) },
+            { label: t('disconnect'), icon: Unplug, destructive: true, hidden: disconnected, disabled: !!busy, onSelect: () => void onDisconnect(account) },
+          ]} />
+        )}
+      </div>
     </div>
   );
 }
