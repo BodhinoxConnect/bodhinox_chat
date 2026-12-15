@@ -345,6 +345,17 @@ export function MessageThread({
   onStartNew,
   folders,
 }: MessageThreadProps) {
+  // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
+  const collisionOthers = collision?.others;
+  const collisionOnTyping = collision?.onTyping;
+  const collisionOnStopTyping = collision?.onStopTyping;
+  const composerCollision = useMemo(
+    () =>
+      collisionOthers && collisionOnTyping && collisionOnStopTyping
+        ? { typing: collisionOthers.filter((o) => o.typing), onTyping: collisionOnTyping, onStopTyping: collisionOnStopTyping }
+        : undefined,
+    [collisionOthers, collisionOnTyping, collisionOnStopTyping]
+  );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
@@ -2225,7 +2236,7 @@ export function MessageThread({
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
-        collision={collision ? { typing: collision.others.filter((o) => o.typing), onTyping: collision.onTyping, onStopTyping: collision.onStopTyping } : undefined}
+        collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
         aiControl={(tools) => <AiThreadBanner
             variant="chip"

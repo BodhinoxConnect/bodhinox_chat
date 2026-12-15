@@ -64,9 +64,11 @@ export async function beatConversationPresence(ctx: TenantContext, input: Presen
     const busy = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT DISTINCT cp.conversation_id::text AS id FROM conversation_presence cp
       JOIN conversations c ON c.account_id = cp.account_id AND c.id = cp.conversation_id
+      JOIN account_memberships m ON m.account_id = cp.account_id AND m.user_id = cp.user_id
       WHERE cp.account_id=${me.accountId}::uuid AND cp.user_id <> ${me.userId}::uuid
         AND cp.last_seen_at > now() - make_interval(secs => ${Prisma.raw(String(VIEWING_FRESH_SECONDS))})
         AND ${Prisma.raw(conversationVisibleSql('c'))}
+      ORDER BY 1
       LIMIT ${BUSY_LIMIT}`);
     return {
       others: others.map((o) => ({ name: o.name, typing: o.typing === true })),

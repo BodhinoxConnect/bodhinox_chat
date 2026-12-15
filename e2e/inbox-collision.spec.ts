@@ -65,14 +65,15 @@ test('two members on one chat see each other, typing shows, and Send warns once'
     await expect(banner).toContainText(`${AGENT} is also here`, { timeout: 15_000 });
     await expect(ownerPage.locator('[data-row-viewing]').first()).toBeVisible({ timeout: 15_000 });
 
-    // The agent types: the owner sees it within one beat.
+    // The agent types slowly over about one beat (a typing ping every 3 s): the owner sees it on
+    // their next beat.
     const agentBox = agentPage.getByPlaceholder('Type a message');
     await agentBox.click();
-    await agentBox.pressSequentially('Let me check that');
-    await expect(banner).toContainText(`${AGENT} is typing`, { timeout: 10_000 });
+    await agentBox.pressSequentially('Let me check that', { delay: 400 });
+    await expect(banner).toContainText(`${AGENT} is typing`, { timeout: 15_000 });
 
     // The owner tries to send while the agent is still typing: a one-time warning, text kept.
-    await agentBox.pressSequentially(' for you');
+    await agentBox.pressSequentially(' for you', { delay: 300 });
     const ownerBox = ownerPage.getByPlaceholder('Type a message');
     await ownerBox.click();
     await ownerBox.fill('I will take this one');

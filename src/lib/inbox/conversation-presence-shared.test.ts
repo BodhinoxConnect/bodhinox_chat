@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BEAT_MS,
+  collisionOnSend,
+  collisionOnTypingCount,
+  GATE_OPEN,
   inboxCollisionEnabled,
   needsCollisionConfirm,
   parsePresenceBody,
   presenceLine,
   shouldPingTyping,
+  TYPING_FRESH_SECONDS,
   TYPING_PING_MS,
 } from './conversation-presence-shared';
 
@@ -85,6 +90,44 @@ describe('needsCollisionConfirm', () => {
     expect(needsCollisionConfirm(1, false)).toBe(true);
     expect(needsCollisionConfirm(3, false)).toBe(true);
     expect(needsCollisionConfirm(1, true)).toBe(false);
+  });
+});
+
+describe('collision Send gate', () => {
+  const on = (typingCount: number, gate = GATE_OPEN, noteMode = false) =>
+    collisionOnSend({ enabled: true, noteMode, typingCount, gate });
+
+  it('warns on the first Send while a teammate types, and sends on the second', () => {
+    const first = on(1);
+    expect(first).toEqual({ send: false, gate: { warn: true } });
+    const second = on(1, first.gate);
+    expect(second).toEqual({ send: true, gate: GATE_OPEN });
+    // After that send the gate is closed again, so the next message warns again.
+    expect(on(1, second.gate).send).toBe(false);
+  });
+
+  it('"Send anyway" (Send while the warning shows) sends exactly once', () => {
+    const shown = on(2).gate;
+    const anyway = on(2, shown);
+    expect(anyway.send).toBe(true);
+    expect(anyway.gate.warn).toBe(false);
+  });
+
+  it('never gates internal notes, nobody typing, or the switch off', () => {
+    expect(on(3, GATE_OPEN, true)).toEqual({ send: true, gate: GATE_OPEN });
+    expect(on(0)).toEqual({ send: true, gate: GATE_OPEN });
+    expect(collisionOnSend({ enabled: false, noteMode: false, typingCount: 5, gate: GATE_OPEN }).send).toBe(true);
+  });
+
+  it('hides the warning when nobody is typing any more', () => {
+    expect(collisionOnTypingCount({ warn: true }, 0)).toEqual(GATE_OPEN);
+    expect(collisionOnTypingCount({ warn: true }, 1)).toEqual({ warn: true });
+  });
+});
+
+describe('timing constants', () => {
+  it('keeps a typing mark alive past one beat plus one ping gap', () => {
+    expect(TYPING_FRESH_SECONDS * 1000).toBeGreaterThanOrEqual(BEAT_MS + TYPING_PING_MS);
   });
 });
 

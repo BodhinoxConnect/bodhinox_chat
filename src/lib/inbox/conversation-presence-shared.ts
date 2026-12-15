@@ -13,8 +13,12 @@ export function inboxCollisionEnabled(env: Env = process.env): boolean {
 
 /** A member is "here" while their last beat is younger than this (database clock). */
 export const VIEWING_FRESH_SECONDS = 20;
-/** A member is "typing" while their last typing ping is younger than this (database clock). */
-export const TYPING_FRESH_SECONDS = 6;
+/**
+ * A member is "typing" while their last typing ping is younger than this (database clock). It must
+ * outlive one beat plus one typing-ping gap (8 s + 3 s), so an idle viewer's next beat still sees a
+ * single short burst of typing.
+ */
+export const TYPING_FRESH_SECONDS = 12;
 /** The browser beats this often while a tab is visible. */
 export const BEAT_MS = 8000;
 /** At most one 'typing' ping this often. */
@@ -75,6 +79,34 @@ export function presenceLine(others: readonly PresenceOther[]): PresenceLine | n
 /** The Send warning shows while a teammate is typing and the member has not said "Send anyway". */
 export function needsCollisionConfirm(typingCount: number, acknowledged: boolean): boolean {
   return typingCount > 0 && !acknowledged;
+}
+
+/** The composer's Send gate: whether the "a teammate is typing" warning is showing. */
+export interface CollisionGate {
+  warn: boolean;
+}
+export const GATE_OPEN: CollisionGate = { warn: false };
+
+/**
+ * What a Send press does. Without the collision prop (switch off) and for internal notes it always
+ * sends and leaves the gate alone. With a teammate typing, the first press shows the warning and does
+ * not send; a second press (or "Send anyway") while it shows sends. A send resets the gate.
+ */
+export function collisionOnSend(input: {
+  enabled: boolean;
+  noteMode: boolean;
+  typingCount: number;
+  gate: CollisionGate;
+}): { send: boolean; gate: CollisionGate } {
+  const { enabled, noteMode, typingCount, gate } = input;
+  if (!enabled || noteMode) return { send: true, gate };
+  if (needsCollisionConfirm(typingCount, gate.warn)) return { send: false, gate: { warn: true } };
+  return { send: true, gate: GATE_OPEN };
+}
+
+/** The gate after the typing count changes: nobody typing any more hides the warning. */
+export function collisionOnTypingCount(gate: CollisionGate, typingCount: number): CollisionGate {
+  return typingCount === 0 ? GATE_OPEN : gate;
 }
 
 /** True when a new 'typing' ping may be sent (at most one per TYPING_PING_MS). */

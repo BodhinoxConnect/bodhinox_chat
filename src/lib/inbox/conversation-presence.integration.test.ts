@@ -68,8 +68,8 @@ describe.skipIf(!ownerUrl || !appUrl)('conversation presence on PostgreSQL', { t
       ($1,$2,'admin'),($1,$3,'agent'),($1,$4,'agent'),($1,$5,'viewer'),($6,$7,'owner')`,
       [accountA, adminA, agentA, agent2A, viewerA, accountB, ownerB]);
     for (const [user, name] of Object.entries(NAMES)) {
-      await q(`INSERT INTO profiles(user_id,full_name,email,account_id,account_role) VALUES($1,$2,$1::text || '@example.invalid',$3,'agent')
-        ON CONFLICT (user_id) DO UPDATE SET full_name=EXCLUDED.full_name, account_id=EXCLUDED.account_id`, [user, name, accountA]);
+      await q(`INSERT INTO profiles(user_id,full_name,email,account_id,account_role) VALUES($1::uuid,$2,$4,$3,'agent')
+        ON CONFLICT (user_id) DO UPDATE SET full_name=EXCLUDED.full_name, account_id=EXCLUDED.account_id`, [user, name, accountA, `${user}@example.invalid`]);
     }
   });
 
@@ -115,7 +115,10 @@ describe.skipIf(!ownerUrl || !appUrl)('conversation presence on PostgreSQL', { t
   it('drops stale beats and stale typing marks by the database clock', async () => {
     const id = await chat(accountA, adminA);
     await beat(asAgent, id, 'typing');
-    await q("UPDATE conversation_presence SET typing_at = now() - interval '7 seconds' WHERE user_id=$1", [agentA]);
+    // Still typing 9 s later (outlives one 8 s beat), no longer after 13 s.
+    await q("UPDATE conversation_presence SET typing_at = now() - interval '9 seconds' WHERE user_id=$1", [agentA]);
+    expect((await beat(asAdmin, id)).others).toEqual([{ name: NAMES[agentA], typing: true }]);
+    await q("UPDATE conversation_presence SET typing_at = now() - interval '13 seconds' WHERE user_id=$1", [agentA]);
     const fresh = await beat(asAdmin, id);
     expect(fresh.others).toEqual([{ name: NAMES[agentA], typing: false }]);
     expect(fresh.busy).toContain(id);
@@ -153,8 +156,12 @@ describe.skipIf(!ownerUrl || !appUrl)('conversation presence on PostgreSQL', { t
     expect(busy).not.toContain(hidden);
     expect(busy).not.toContain(mine);
     expect(await rows('user_id=$2', [agentA])).toBe(1);
+    // Owners and admins are never limited by agent visibility: the agent's chat shows (their own rows do not).
+    expect((await beat(asAdmin, null)).busy).toEqual(expect.arrayContaining([mine]));
+    // A viewer is limited like an agent: none of these chats is assigned to them, so none shows.
     // The null beat ignores the state and writes nothing.
-    expect((await beat(asViewer, null, 'typing')).busy).toEqual(expect.arrayContaining([hidden, shared, mine]));
+    const viewerBusy = (await beat(asViewer, null, 'typing')).busy;
+    for (const id of [hidden, shared, mine]) expect(viewerBusy).not.toContain(id);
     expect(await rows('user_id=$2', [viewerA])).toBe(0);
     await setVisibility('all');
     await clear();
@@ -185,12 +192,16 @@ describe.skipIf(!ownerUrl || !appUrl)('conversation presence on PostgreSQL', { t
     await clear();
   });
 
-  it('drops a removed member from others', async () => {
+  it('drops a removed member from others and from the busy list', async () => {
     const id = await chat(accountA, adminA);
     await beat(asAgent2, id);
-    expect((await beat(asAdmin, id)).others).toEqual([{ name: NAMES[agent2A], typing: false }]);
+    const before = await beat(asAdmin, id);
+    expect(before.others).toEqual([{ name: NAMES[agent2A], typing: false }]);
+    expect(before.busy).toContain(id);
     await q('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [accountA, agent2A]);
-    expect((await beat(asAdmin, id)).others).toEqual([]);
+    const after = await beat(asAdmin, id);
+    expect(after.others).toEqual([]);
+    expect(after.busy).not.toContain(id);
     await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'agent')", [accountA, agent2A]);
     await clear();
   });

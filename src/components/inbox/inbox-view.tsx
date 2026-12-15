@@ -156,6 +156,13 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const activeConversationId = activeConversation?.id ?? null;
   // v1.1-f (INBOX_COLLISION_ENABLED): teammates on the same chat. Without the prop the hook does nothing.
   const presence = useConversationPresence({ enabled: !!collision, conversationId: activeConversationId, canType: canSendMessages });
+  const presenceOthers = presence.others;
+  const presenceTyping = presence.notifyTyping;
+  const presenceStop = presence.stopTyping;
+  const threadCollision = useMemo(
+    () => (collision ? { others: presenceOthers, onTyping: presenceTyping, onStopTyping: presenceStop } : undefined),
+    [collision, presenceOthers, presenceTyping, presenceStop]
+  );
   const panelShown = widePanel ? contactPanelOpen : overlayFor !== null && overlayFor === activeConversationId;
 
   const handleToggleContactPanel = useCallback(() => {
@@ -1077,7 +1084,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           data-support-area="inbox.thread"
         >
           <MessageThread
-            collision={collision ? { others: presence.others, onTyping: presence.notifyTyping, onStopTyping: presence.stopTyping } : undefined}
+            collision={threadCollision}
             conversation={activeConversation}
             contact={activeContact}
             messages={messages}

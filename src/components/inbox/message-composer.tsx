@@ -95,7 +95,13 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuickReplyList } from "./composer-extras";
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
 import { CollisionSendWarning } from "./collision-notice";
-import { needsCollisionConfirm, type PresenceOther } from "@/lib/inbox/conversation-presence-shared";
+import {
+  GATE_OPEN,
+  collisionOnSend,
+  collisionOnTypingCount,
+  type CollisionGate,
+  type PresenceOther,
+} from "@/lib/inbox/conversation-presence-shared";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -338,18 +344,14 @@ export function MessageComposer({
 
   // v1.1-f: the one-time "a teammate is typing" warning on Send. Shown once; a second Send (or
   // "Send anyway") goes through. Cleared when the chat changes or nobody is typing any more.
-  const [collisionWarn, setCollisionWarn] = useState(false);
-  const [collisionAck, setCollisionAck] = useState(false);
+  const [collisionGate, setCollisionGate] = useState<CollisionGate>(GATE_OPEN);
+  const collisionWarn = collisionGate.warn;
   const collisionTypingCount = collision?.typing.length ?? 0;
   useEffect(() => {
-    setCollisionWarn(false);
-    setCollisionAck(false);
+    setCollisionGate(GATE_OPEN);
   }, [conversationId]);
   useEffect(() => {
-    if (collisionTypingCount === 0) {
-      setCollisionWarn(false);
-      setCollisionAck(false);
-    }
+    setCollisionGate((gate) => collisionOnTypingCount(gate, collisionTypingCount));
   }, [collisionTypingCount]);
   const tInteractive = useTranslations("Interactive");
   const [interactivePayload, setInteractivePayload] =
@@ -450,8 +452,14 @@ export function MessageComposer({
     if (!trimmed || sending || windowClosed) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
     if (!isInstagram && trimmed.length > WHATSAPP_TEXT_MAX) return;
-    if (collision && needsCollisionConfirm(collision.typing.length, collisionAck || collisionWarn)) {
-      setCollisionWarn(true);
+    const gateDecision = collisionOnSend({
+      enabled: !!collision,
+      noteMode,
+      typingCount: collision?.typing.length ?? 0,
+      gate: collisionGate,
+    });
+    if (!gateDecision.send) {
+      setCollisionGate(gateDecision.gate);
       return;
     }
 
@@ -465,13 +473,12 @@ export function MessageComposer({
       }
       if (collision) {
         collision.onStopTyping();
-        setCollisionWarn(false);
-        setCollisionAck(false);
+        setCollisionGate(gateDecision.gate);
       }
     } finally {
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionAck, collisionWarn]);
+  }, [text, sending, windowClosed, isInstagram, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});
   const handleKeyDown = useCallback(
@@ -954,8 +961,8 @@ export function MessageComposer({
         <CollisionSendWarning
           names={collision.typing.map((o) => o.name)}
           count={collision.typing.length}
-          onSendAnyway={() => { setCollisionAck(true); void handleSend(); }}
-          onCancel={() => setCollisionWarn(false)}
+          onSendAnyway={() => void handleSend()}
+          onCancel={() => setCollisionGate(GATE_OPEN)}
         />
       )}
 
