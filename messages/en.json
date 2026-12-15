@@ -18690,7 +18690,19 @@
         "attentionHint": "Workspaces with connection problems, and failed jobs nobody has dismissed yet."
       },
       "showDetails": "Show technical details",
-      "jobArea": "{area} task"
+      "jobArea": "{area} task",
+      "slow": {
+        "title": "Slowest database queries (last 7 days)",
+        "hint": "Statements that took longer than the slow-query limit. Shapes only: values are never recorded. Rows unseen for 14 days are removed.",
+        "columns": {
+          "query": "Query",
+          "role": "Role",
+          "hits": "Times",
+          "average": "Average ms",
+          "slowest": "Slowest ms",
+          "lastSeen": "Last seen"
+        }
+      }
     },
     "audit": {
       "title": "Platform audit",

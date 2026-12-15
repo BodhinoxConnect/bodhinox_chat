@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { memorySnapshot } from '@/lib/ops/memory';
+import { workerRelease } from '@/lib/ops/release';
+
+export { workerRelease };
 
 /**
  * Worker liveness (Phase 15). One worker_heartbeats row per worker process, written at start and
@@ -9,16 +13,16 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
  * The row holds no tenant data: a process id, the deployed release and the running job's type.
  */
 export interface HeartbeatState { currentJobType: string | null; scheduleFailures: number }
-export interface HeartbeatRow extends HeartbeatState { workerId: string; startedAt: Date; release: string | null }
+export interface HeartbeatRow extends HeartbeatState {
+  workerId: string; startedAt: Date; release: string | null;
+  /** The worker's memory use in percent (src/lib/ops/memory.ts), for the deep health check. */
+  memoryPct?: number | null;
+}
 export type HeartbeatWriter = (row: HeartbeatRow) => Promise<void>;
 
 const MAX_TEXT = 200;
 const clip = (value: string | null | undefined) => (value ? value.slice(0, MAX_TEXT) : null);
 
-/** The deployed release Railway exposes (commit first), or null outside Railway. */
-export function workerRelease(env: Record<string, string | undefined> = process.env): string | null {
-  return clip(env.RAILWAY_GIT_COMMIT_SHA?.trim() || env.RAILWAY_DEPLOYMENT_ID?.trim() || null);
-}
 
 /** A stable id per Railway replica (so restarts reuse one row), else a random id per process. */
 export function defaultWorkerId(env: Record<string, string | undefined> = process.env): string {
@@ -33,6 +37,11 @@ export function writeWorkerHeartbeat(db: PrismaClient = getWorkerPrisma()): Hear
       VALUES(${row.workerId},${row.startedAt},NOW(),${clip(row.release)},${clip(row.currentJobType)},${Math.max(0, Math.trunc(row.scheduleFailures))})
       ON CONFLICT(worker_id) DO UPDATE SET started_at=EXCLUDED.started_at,beat_at=NOW(),release=EXCLUDED.release,
         current_job_type=EXCLUDED.current_job_type,schedule_failures=EXCLUDED.schedule_failures`;
+    // Its own statement, failing silently: a worker running before the memory_pct migration still beats.
+    if (typeof row.memoryPct === 'number' && Number.isFinite(row.memoryPct)) {
+      const pct = Math.min(999, Math.max(0, Math.round(row.memoryPct)));
+      try { await db.$executeRaw`UPDATE worker_heartbeats SET memory_pct=${pct} WHERE worker_id=${row.workerId}`; } catch { /* optional */ }
+    }
   };
 }
 
@@ -67,7 +76,9 @@ export function startWorkerHeartbeat(options: HeartbeatOptions): HeartbeatHandle
   const beat = (): Promise<boolean> => {
     if (inFlight) return inFlight; // never stack writes behind a slow database
     const state = options.state();
-    inFlight = write({ workerId, startedAt, release, currentJobType: state.currentJobType, scheduleFailures: state.scheduleFailures })
+    let memoryPct: number | null = null;
+    try { memoryPct = memorySnapshot().pct; } catch { /* unknown */ }
+    inFlight = write({ workerId, startedAt, release, currentJobType: state.currentJobType, scheduleFailures: state.scheduleFailures, memoryPct })
       .then(() => true, () => {
         if (now() - lastFailureLog >= FAILURE_LOG_EVERY_MS) {
           lastFailureLog = now();

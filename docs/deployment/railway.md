@@ -746,6 +746,46 @@ Inbox prototype parity (conversation tools): no migration and no new environment
 
 Inbox AiSensy-style layout, contacts filters and logo: no migration, no new route and no new environment variable. The inbox tools and the open-window avatars move into the page's top bar from 768px, the list gets Active / Requesting / Intervened tabs, the contact panel becomes a 280px column from 1366px (was 1440px), the Contacts filters fold into one **Filters** menu (owner, consent, channel, subscribed, tags) with removable chips, and the sidebar shows the Bodhinox Connect logo (`public/brand/bodhinox-connect-{light,dark}@{1,2,3}x.webp`, the sunflower mark when collapsed). **Rollback:** redeploy the previous release; nothing is stored differently (the open-window strip and tab counts are worked out in the browser from data already loaded).
 
+### Error tracking, slow queries and memory (v1.1-b)
+
+Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):
+
+- `20270204100000_ops_slow_queries`: a new, empty table `ops_slow_queries` (statement shape, role and counts only: no parameters, values or account ids; FORCE RLS with an owner policy, no table grants), `crm_ops_record_slow_queries(jsonb)` (EXECUTE for `bodhinox_app`, `bodhinox_auth`, `bodhinox_worker`; reads at most 50 rows per call in fingerprint order, prunes rows unseen for 14 days, caps the table at 300 rows by replacing the least recently seen row) and `crm_platform_slow_queries()` (EXECUTE for `bodhinox_platform`; Platform → Health).
+- `20270204100100_worker_heartbeat_memory`: nullable `worker_heartbeats.memory_pct` and `crm_ops_worker_memory_pct()` (EXECUTE for `bodhinox_platform`, `bodhinox_worker`). `crm_ops_health()` is unchanged.
+
+Variables (all optional; unset = production behaves as before, except slow-query logging, which ships on at 500 ms):
+
+| Variable | Web | Worker | Notes |
+| --- | --- | --- | --- |
+| `ERROR_TRACKING_ENABLED` | yes | yes | exactly `true` turns reporting on; needs `ERROR_TRACKING_DSN` |
+| `ERROR_TRACKING_DSN` | yes | yes | https DSN of the error-tracking project; a secret, never logged |
+| `ERROR_TRACKING_ENVIRONMENT` | optional | optional | defaults to `APP_ENV` or `production` |
+| `NEXT_PUBLIC_ERROR_TRACKING_ENABLED` | build variable | - | `true` lets the browser post render errors; needs a rebuild of the web service |
+| `SLOW_QUERY_MS` | yes | yes | default 500; `0` = off |
+| `NODE_MAX_OLD_SPACE_MB` | yes | yes | heap cap, about 75% of the service's Railway memory limit |
+| `MEMORY_LIMIT_MB`, `MEMORY_DEGRADED_PCT` | optional | optional | memory check in `GET /api/health?deep=1` (default limit: the container's, degraded at 85%) |
+
+Turning error tracking on:
+
+1. Create the error-tracking project (Sentry or a Sentry-compatible service) in the chosen data region and sign its data processing agreement.
+2. Set `ERROR_TRACKING_DSN` on web and worker, then `ERROR_TRACKING_ENABLED=true`, and redeploy both. A worker or web start with a bad DSN logs `[ops] error tracking unavailable` once and stays off.
+3. Optional: set the build variable `NEXT_PUBLIC_ERROR_TRACKING_ENABLED=true` on the web service and rebuild it for browser render errors.
+
+What is sent: the error class name; a scrubbed message only for `UncertainDispatchError`, `LaneBusyError` and `RetentionStepsFailedError` (all others, `AuthError` included, are `[redacted]`); stack frames (file path, function, line, column; frames whose file is not a path are dropped); and the tags `source`, `route` (Next route template, never the browser path), `route_type`, `method`, `job_type`, `final`, `account` (hashed), `error_code`, `auth_code` (an `AuthError`'s code, such as `forbidden`), `boundary`, `build`, `digest`, `origin`. What is never sent: messages, request URLs, query strings, headers, cookies, bodies, user data, breadcrumbs, server name, SQL or parameters, job payloads, phone numbers, tokens. No SDK is used: each report is sent with `fetch` as one Sentry-protocol envelope to the DSN's project (5 s timeout, no redirects, failures dropped silently), and every event passes an allowlist as a second layer. At most 60 server/worker reports per minute per process, plus a separate 20 a minute for browser reports; a 429 from the tracker pauses sending for its Retry-After (60 s default, at most an hour). With error tracking on, a worker crash stops claiming jobs, logs `[worker] uncaught exception <class>` with its frames (no message) to stderr, reports and exits 1. Worker jobs are reported once, when they end failed (retries are not). The browser route `POST /api/ops/client-error` stores nothing; its limits (10 a minute per IP, 300 a minute in all) are in memory per instance.
+
+Finding the workspace behind an `account` tag (owner database session):
+
+```sql
+SELECT id, name FROM accounts
+WHERE left(encode(sha256(convert_to('error-report:' || id::text, 'UTF8')), 'hex'), 16) = '<account tag>';
+```
+
+Slow queries: Platform → Health → "Slowest database queries (last 7 days)" lists the 50 shapes with the most total time; the logs carry `[db] slow query` lines with role, ms, fingerprint and shape.
+
+Memory: set each service's memory limit in Railway, then `NODE_MAX_OLD_SPACE_MB` to about 75% of it. Both Dockerfiles add `--max-old-space-size` to `NODE_OPTIONS` only when it is digits; a custom Railway start command bypasses the Dockerfile `CMD`, so set `NODE_OPTIONS=--max-old-space-size=<MB>` there instead. The deep health check reports `checks.memory` (`web`, and `worker` from the newest heartbeats) and turns `degraded` at `MEMORY_DEGRADED_PCT` (never `down`). Worker memory is not yet part of the worker's alert webhook (follow-up after v1.1-a).
+
+Rollback: unset `ERROR_TRACKING_ENABLED` (reporting off at the next start); `SLOW_QUERY_MS=0` (no query events); unset `NODE_MAX_OLD_SPACE_MB` (Node's default heap). The migrations can stay.
+
 ### Turning on automatic billing
 
 Today no billing keys are set, so nothing is charged automatically and plans are changed in the platform console (workspace → Subscription). Once the keys below are set, a workspace that picks a plan in Settings → Plan & usage pays through Razorpay Checkout and its plan, features and limits unlock as soon as the verified webhook is processed; a failed renewal goes past due → 7-day grace → suspended (free plan), and a downgrade archives what no longer fits (never deletes).
@@ -787,6 +827,7 @@ Not live (built, but not evidenced or not allowed in production):
 | SaaS subscription billing (BIL-02) | provider-gated | `BILLING_RAZORPAY_*` (platform Razorpay account) |
 | AI assistance and knowledge (AI-01, AI-02) | provider-gated | AI provider keys, per-workspace enablement |
 | Tenant commerce payments (PAY-01..03, COM-05) | simulated | first tenant transactions reconciled in the pilot |
+| Error tracking, memory limits (v1.1-b) | owner-pending; `ERROR_TRACKING_ENABLED` off, `NODE_MAX_OLD_SPACE_MB` unset | error-tracking account, data region and DPA, `ERROR_TRACKING_DSN`; Railway memory limits; `NEXT_PUBLIC_ERROR_TRACKING_ENABLED` web build variable |
 | Deep health monitors, alert hook, restore drill | owner-pending | `HEALTH_TOKEN`, uptime monitor, Railway restore into staging |
 
 Batch 1 (standardisation, quick fixes) adds four migrations, all additive and applied by the CI `migrate` job before Railway deploys: `20261201100000_campaign_client_request_id` (nullable `broadcasts.client_request_id`), `20261201100100_campaign_client_request_id_idx` (unique index on `(account_id, client_request_id)`, built CONCURRENTLY; campaign create relies on it, so it must exist before the code), `20261201130000_outbound_intents_dispatching_idx` (partial index, CONCURRENTLY) and `20261201130100_ops_stuck_dispatching_fn` (`crm_ops_stuck_dispatching()`, platform and worker roles only). Sign-up, login and reset now also have per-IP limits (login 30/15 min, sign-up 10/h, reset and verify emails 10/h) keyed on the rightmost `x-forwarded-for` hop; if Railway's edge ever appends its own address there, every client shares one bucket, so check a login from two networks after deploy.

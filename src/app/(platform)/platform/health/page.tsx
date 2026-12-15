@@ -256,6 +256,50 @@ function PlatformHealthPageContent() {
               </>
             )}
           </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="health-slow" data-testid="health-slow">
+            <h2 id="health-slow" className="text-title-3 text-foreground flex items-center gap-2">{t('slow.title')}</h2>
+            {(data.slowQueries ?? []).length === 0 ? <ConsoleSection><AllClear /></ConsoleSection> : (
+              <>
+                <p className="text-footnote text-muted-foreground -mt-1">{t('slow.hint')}</p>
+                <ConsoleTable label={t('slow.title')}>
+                  <thead>
+                    <tr>
+                      <Th>{t('slow.columns.query')}</Th>
+                      <Th hide="md">{t('slow.columns.role')}</Th>
+                      <Th align="right">{t('slow.columns.hits')}</Th>
+                      <Th align="right" hide="md">{t('slow.columns.average')}</Th>
+                      <Th align="right">{t('slow.columns.slowest')}</Th>
+                      <Th hide="lg">{t('slow.columns.lastSeen')}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.slowQueries.map((row) => {
+                      const average = Math.round(row.totalMs / Math.max(1, row.hits));
+                      const items: DetailItem[] = [
+                        [t('slow.columns.role'), row.dbRole, 'md'],
+                        [t('slow.columns.average'), String(average), 'md'],
+                        [t('slow.columns.lastSeen'), <ConsoleDate key="l" value={row.lastSeenAt} relative />, 'lg'],
+                      ];
+                      return (
+                      <Fragment key={row.fingerprint}>
+                      <Tr joined={widestHide(items)}>
+                        <Td className="text-foreground font-mono text-xs break-all">{row.shape}</Td>
+                        <Td hide="md" className="font-mono text-xs">{row.dbRole}</Td>
+                        <Td align="right" className="text-foreground font-semibold">{row.hits}</Td>
+                        <Td align="right" hide="md">{average}</Td>
+                        <Td align="right" className="text-foreground">{row.maxMs}</Td>
+                        <Td hide="lg" className="text-muted-foreground"><ConsoleDate value={row.lastSeenAt} relative /></Td>
+                      </Tr>
+                      <DetailsRow colSpan={6} items={items} />
+                      </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </ConsoleTable>
+              </>
+            )}
+          </section>
         </>
       )}
     </div>

@@ -217,6 +217,21 @@ export interface PlatformUnroutableWebhookRow {
 }
 
 /**
+ * One slow database statement shape (crm_platform_slow_queries, v1.1-b): literals replaced by ?,
+ * never parameters or values. Times in milliseconds.
+ */
+export interface PlatformSlowQueryRow {
+  fingerprint: string;
+  dbRole: 'app' | 'auth' | 'worker' | 'platform';
+  shape: string;
+  hits: number;
+  totalMs: number;
+  maxMs: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/**
  * A WhatsApp number in the console's WhatsApp accounts list (crm_platform_whatsapp_numbers). Ids, Meta's
  * stored status values and categories only: never a token, verify token, forms key, account detail or message.
  */
