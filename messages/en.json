@@ -22913,5 +22913,9 @@
   },
   "AiHolding": {
     "default": "Sorry, I couldn't answer that just now. I've passed your message to our team and they'll reply here shortly."
+  },
+  "Staging": {
+    "ribbon": "STAGING",
+    "hint": "Test environment. Messages go only to approved test recipients."
   }
 }

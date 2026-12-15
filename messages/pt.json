@@ -22913,5 +22913,9 @@
   },
   "AiHolding": {
     "default": "Desculpe, não consegui responder a isso agora. Passei sua mensagem para a nossa equipe, que responderá aqui em breve."
+  },
+  "Staging": {
+    "ribbon": "HOMOLOGAÇÃO",
+    "hint": "Ambiente de teste. As mensagens vão apenas para destinatários de teste aprovados."
   }
 }

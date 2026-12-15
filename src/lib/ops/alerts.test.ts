@@ -5,7 +5,7 @@ vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => { throw new Error('no database in unit tests'); },
 }));
 
-import { alertWebhookUrl, createOpsAlerter } from './alerts';
+import { alertWebhookUrl, createOpsAlerter, memoryAlertState, type AlertStateStore } from './alerts';
 import type { OpsHealthRow } from './health';
 
 const healthy: OpsHealthRow = { lastBeatAgeS: 5, pendingDue: 0, oldestDueAgeS: null, expiredRunningLeases: 0, failedJobs1h: 0,
@@ -18,7 +18,8 @@ function harness(rows: Array<OpsHealthRow | Error>, response = { ok: true }) {
   const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return response as Response; });
   const read = vi.fn(async () => { const next = rows.length > 1 ? rows.shift()! : rows[0]; if (next instanceof Error) throw next; return next; });
   const logs: string[] = [];
-  const alerter = createOpsAlerter({ url: URL_, read, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: (m) => logs.push(m) });
+  const alerter = createOpsAlerter({ url: URL_, read, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: (m) => logs.push(m),
+    state: memoryAlertState(() => clock) });
   return { alerter, sent, read, fetchImpl, logs, advance: (ms: number) => { clock += ms; } };
 }
 
@@ -123,5 +124,66 @@ describe('[OPS-01] ops alert hook', () => {
     h.advance(60_000);
     expect(await h.alerter.tick()).toBe('sent');
     expect(h.sent[0]).toMatchObject({ status: 'degraded', failing: ['webhooks'] });
+  });
+
+  describe('shared state (v1.1-a)', () => {
+    const down = { ...healthy, lastBeatAgeS: 500 };
+    function shared(clock: () => number) {
+      const inner = memoryAlertState(clock);
+      const ctl = { broken: false, failSent: false };
+      const store: AlertStateStore = {
+        claim: async (ms) => { if (ctl.broken) throw new Error('connect ECONNREFUSED postgresql://u:p@db'); return inner.claim(ms); },
+        setPending: async (p) => { if (ctl.broken) throw new Error('down'); return inner.setPending(p); },
+        markSent: async (st) => { if (ctl.broken || ctl.failSent) throw new Error('down'); return inner.markSent(st); },
+      };
+      return { store, ctl };
+    }
+
+    it('two alerters sharing one store, ticked in the same minute, send exactly one alert', async () => {
+      let clock = 0;
+      const { store } = shared(() => clock);
+      const fetchImpl = vi.fn(async () => ({ ok: true }) as Response);
+      const make = () => createOpsAlerter({ url: URL_, read: async () => down, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: () => {}, state: store });
+      const [a, b] = [make(), make()];
+      const results = await Promise.all([a.tick(), b.tick()]);
+      expect(results.sort()).toEqual(['sent', 'skipped']);
+      clock += 60_000;
+      expect((await Promise.all([a.tick(), b.tick()])).sort()).toEqual(['skipped', 'unchanged']);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to local state when the store is unreachable, and sends one recovery once it is back', async () => {
+      let clock = 0;
+      const { store, ctl } = shared(() => clock);
+      const rows: OpsHealthRow[] = [down, healthy, healthy, healthy];
+      const sent: Record<string, unknown>[] = [];
+      const fetchImpl = vi.fn(async (_u: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return { ok: true } as Response; });
+      const logs: string[] = [];
+      const alerter = createOpsAlerter({ url: URL_, read: async () => rows.length > 1 ? rows.shift()! : rows[0], fetchImpl: fetchImpl as unknown as typeof fetch,
+        now: () => clock, log: (m) => logs.push(m), state: store });
+      ctl.broken = true;
+      expect(await alerter.tick()).toBe('sent');
+      ctl.broken = false;
+      clock += 60_000;
+      expect(await alerter.tick()).toBe('held');
+      clock += 60_000;
+      expect(await alerter.tick()).toBe('sent');
+      clock += 60_000;
+      expect(await alerter.tick()).toBe('unchanged');
+      expect(sent.map((p) => [p.previous, p.status])).toEqual([['ok', 'down'], ['down', 'ok']]);
+      expect(logs.join(' ')).not.toMatch(/postgres|https?:/);
+    });
+
+    it('a failed state write never throws and logs no URL', async () => {
+      const clock = 0;
+      const { store, ctl } = shared(() => clock);
+      ctl.failSent = true;
+      const logs: string[] = [];
+      const fetchImpl = vi.fn(async () => ({ ok: true }) as Response);
+      const alerter = createOpsAlerter({ url: URL_, read: async () => down, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: (m) => logs.push(m), state: store });
+      expect(await alerter.tick()).toBe('sent');
+      expect(logs).toEqual(['[ops] alert state not saved']);
+      expect(logs.join(' ')).not.toMatch(/https?:/);
+    });
   });
 });

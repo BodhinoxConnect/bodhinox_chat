@@ -3,6 +3,7 @@ config({ path: process.env.DATABASE_ENV_FILE || '.env.local', quiet: true })
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { runWorkerLoop } from './worker-loop'
 import { createOpsAlerter } from '@/lib/ops/alerts'
+import { assertEnvironmentAtBoot } from '@/lib/runtime/boot-guard'
 
 // SIGTERM/SIGINT: stop claiming, let the in-flight job finish within WORKER_DRAIN_MS (default 25 s),
 // otherwise exit and let its lease expire so another worker reclaims it.
@@ -12,6 +13,8 @@ process.on('SIGINT', () => controller.abort())
 
 async function main() {
   await getWorkerPrisma().$queryRaw`SELECT 1`
+  // Staging refuses to start unless its database is marked staging; production only stamps the marker.
+  try { await assertEnvironmentAtBoot() } catch (error) { console.error('[boot] refused'); throw error }
   console.info('[worker] ready')
   // Optional OPS_ALERT_WEBHOOK_URL; unset = no-op (no database read either).
   const alerts = createOpsAlerter()

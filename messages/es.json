@@ -22913,5 +22913,9 @@
   },
   "AiHolding": {
     "default": "Lo sentimos, no pude responder a eso en este momento. He pasado tu mensaje a nuestro equipo y te responderán aquí en breve."
+  },
+  "Staging": {
+    "ribbon": "PRUEBAS",
+    "hint": "Entorno de pruebas. Los mensajes solo se envían a destinatarios de prueba aprobados."
   }
 }

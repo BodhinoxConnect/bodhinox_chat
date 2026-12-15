@@ -8,6 +8,7 @@
 
 import { leaseFetch } from '@/lib/jobs/lease';
 import { verifyWebhookSignature } from '@/lib/payments/razorpay';
+import { appEnv } from '@/lib/runtime/app-env';
 import {
   toSubscriptionStatus,
   type BillingAddon,
@@ -48,6 +49,8 @@ export function billingConfig(env: Env = process.env): RazorpayBillingConfig | n
   const keyId = env.BILLING_RAZORPAY_KEY_ID?.trim();
   const keySecret = env.BILLING_RAZORPAY_KEY_SECRET?.trim();
   const webhookSecret = env.BILLING_RAZORPAY_WEBHOOK_SECRET?.trim();
+  // Staging (APP_ENV) bills only with Razorpay test keys; a live key leaves billing off.
+  if (appEnv(env) === 'staging' && !keyId?.startsWith('rzp_test_')) return null;
   return keyId && keySecret && webhookSecret ? { keyId, keySecret, webhookSecret } : null;
 }
 

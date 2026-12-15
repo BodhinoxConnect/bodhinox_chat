@@ -43,6 +43,8 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   workspace_purges: { reason: "purge audit record of a deleted workspace (ids, dates, counts), outlives it; worker reads it and sets storage_cleared_at only", appAccess: "none" },
   worker_heartbeats: { reason: "worker liveness (Phase 15), no tenant data, worker policy only", appAccess: "none" },
   worker_schedule_state: { reason: "last cron minute the scheduler queued, no tenant data, worker policy only", appAccess: "none" },
+  ops_alert_state: { reason: "shared alert state, no tenant data, worker policy only", appAccess: "none" },
+  ops_environment: { reason: "environment marker, no tenant data, definer function only", appAccess: "none" },
 };
 
 /**

@@ -146,3 +146,14 @@ describe('public booking exemption', () => {
     expect(response.status).toBe(401);
   });
 });
+
+describe('staging noindex header (v1.1-a)', () => {
+  it('sets X-Robots-Tag only when APP_ENV is staging', async () => {
+    vi.stubEnv('APP_ENV', '');
+    expect((await proxy(new NextRequest('https://crm.test/s/shop'))).headers.get('X-Robots-Tag')).toBeNull();
+    vi.stubEnv('APP_ENV', 'staging');
+    try {
+      expect((await proxy(new NextRequest('https://crm.test/s/shop'))).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
