@@ -15938,6 +15938,7 @@
       },
       "hourTitle": "시간대별",
       "hourSub": "하루 중 시간대별 수신 통화",
+      "hourSubMissed": "하루 중 시간대별 부재중 통화",
       "hourCell": "{hour}: {count, plural, other {통화 #건}}",
       "weekdayTitle": "요일별",
       "toggle": {

@@ -15938,6 +15938,7 @@
       },
       "hourTitle": "By hour",
       "hourSub": "Incoming calls by hour of the day",
+      "hourSubMissed": "Missed calls by hour of the day",
       "hourCell": "{hour}: {count, plural, one {# call} other {# calls}}",
       "weekdayTitle": "By weekday",
       "toggle": {

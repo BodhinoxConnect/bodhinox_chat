@@ -233,9 +233,13 @@ function slots(n: number, rows: { slot: number; incoming: number; missed: number
   return { incoming, missed };
 }
 
-/** The Calls page: totals for the range and the previous one, the series, hour and weekday, teammates and numbers. */
+/**
+ * The Calls page: totals for the range and the previous one, the series, hour and weekday, teammates and
+ * numbers. `agents: false` skips the per-teammate breakdown (returned empty): it is an advanced_reports
+ * figure, like the Team tab.
+ */
 export async function callReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange, previous: AnalyticsRange,
-  filters: CallFilters = {}): Promise<CallReport> {
+  filters: CallFilters = {}, options: { agents?: boolean } = {}): Promise<CallReport> {
   assertFilters(filters);
   if (range.bucket !== 'day' && range.bucket !== 'week') throw new AnalyticsInputError('Invalid bucket');
   const totals = await callTotals(tx, accountId, range, filters);
@@ -258,12 +262,12 @@ export async function callReport(tx: TenantTransaction, accountId: string, range
         SELECT (EXTRACT(ISODOW FROM local)::int - 1) AS slot, count(*)::int AS incoming,
           count(*) FILTER (WHERE status='missed')::int AS missed
         FROM scope WHERE direction='inbound' GROUP BY 1) x),
-      'agents', (SELECT json_agg(x ORDER BY x.answered DESC, x.name NULLS LAST, x."userId" NULLS LAST) FROM (
+      'agents', ${options.agents === false ? Prisma.sql`NULL::json` : Prisma.sql`(SELECT json_agg(x ORDER BY x.answered DESC, x.name NULLS LAST, x."userId" NULLS LAST) FROM (
         SELECT a.answered_by::text AS "userId",
           (SELECT p.full_name FROM profiles p WHERE p.user_id=a.answered_by LIMIT 1) AS name,
           count(*)::int AS answered, COALESCE(sum(a.talk), 0)::bigint AS "talkSeconds", round(avg(a.talk))::int AS "avgTalkSeconds"
         FROM scope a WHERE a.answered GROUP BY a.answered_by
-        ORDER BY count(*) DESC, a.answered_by NULLS LAST LIMIT ${CALL_AGENT_LIMIT}) x),
+        ORDER BY count(*) DESC, a.answered_by NULLS LAST LIMIT ${CALL_AGENT_LIMIT}) x)`},
       'numbers', (SELECT json_agg(x ORDER BY x.incoming + x.outgoing DESC, x.label NULLS LAST, x.id) FROM (
         SELECT n.whatsapp_config_id::text AS id, w.display_name AS label,
           count(*) FILTER (WHERE n.direction='inbound')::int AS incoming,

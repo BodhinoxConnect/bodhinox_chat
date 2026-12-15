@@ -637,7 +637,8 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
       SELECT kind, format, status, params, object_key, row_count, expires_at > now() AS live FROM report_runs
       WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const row = rows[0];
-    if (!row) throw new ReportError('not_found', 404);
+    // A call summary built while calling was on is not served once the switch is off.
+    if (!row || !kindAvailable(row.kind, callingEnabled())) throw new ReportError('not_found', 404);
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ReportError('not_ready', 409);
     const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
     await audit(tx, actor, 'analytics.report_downloaded', reportId, { kind: row.kind, format, rows: row.row_count ?? 0 });

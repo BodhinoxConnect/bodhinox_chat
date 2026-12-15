@@ -15938,6 +15938,7 @@
       },
       "hourTitle": "Por hora",
       "hourSub": "Llamadas entrantes por hora del día",
+      "hourSubMissed": "Llamadas perdidas por hora del día",
       "hourCell": "{hour}: {count, plural, one {# llamada} other {# llamadas}}",
       "weekdayTitle": "Por día de la semana",
       "toggle": {

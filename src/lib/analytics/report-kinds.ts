@@ -54,8 +54,10 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   commerce_daily: 'agent',
   // Attributed revenue comes from orders and payment links (agent+).
   ads_summary: 'agent',
-  // Call counts and durations, which viewers see live on the Calls page.
-  call_summary: 'viewer',
+  // Call counts for every number (the worker builds it unlimited). Live, an agent or viewer limited to
+  // some numbers sees only those, and a share has no per-number rule, so only roles that always see
+  // every number (admin, owner) may open a shared call summary.
+  call_summary: 'admin',
   saved_report: 'viewer',
 };
 

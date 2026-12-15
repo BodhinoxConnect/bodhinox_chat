@@ -19,32 +19,45 @@ import { Empty, Grid, InsightCard, Loadable, MiniToggle, SortableTable, StatRow,
 
 type RangeShown = { preset?: string; startDay: string; endDay: string; days: number; timezone: string; bucket?: 'day' | 'week' };
 
+type NumberOption = { id: string; label: string | null; isDefault: boolean };
+
 interface CallsResponse {
   range: RangeShown;
   previousRange: RangeShown;
   calls: CallReport;
+  /** True on a plan without advanced_reports: the teammate breakdown is left out. */
+  agentsLocked: boolean;
+  /** The workspace's numbers, for the header's number filter. */
+  numbers: NumberOption[];
 }
 
 type Which = 'incoming' | 'missed';
 
+/** What a loaded report publishes to the shared filters: the ranges shown, and the number list (so the filter works when the page is opened directly). */
+export function publishCallsResponse(data: CallsResponse | null | undefined,
+  setShown: (shown: { range: RangeShown; previousRange: RangeShown }) => void, setNumbers: (numbers: NumberOption[]) => void) {
+  if (!data) return;
+  setShown({ range: data.range, previousRange: data.previousRange });
+  if (data.numbers?.length) setNumbers(data.numbers);
+}
+
 export function CallsTab() {
-  const { rangeQuery, number, setShown } = useAnalyticsFilters();
+  const { rangeQuery, number, numbers, setShown, setNumbers } = useAnalyticsFilters();
   // Calls are WhatsApp only: the range and the number, whatever channel another tab picked.
   const query = number ? `${rangeQuery}${rangeQuery ? '&' : ''}number=${encodeURIComponent(number)}` : rangeQuery;
   const report = useReport<CallsResponse>('calls', query);
-  const range = report.data?.range;
-  const previousRange = report.data?.previousRange;
+  const data = report.data;
   useEffect(() => {
-    if (range && previousRange) setShown({ range, previousRange });
-  }, [range, previousRange, setShown]);
+    publishCallsResponse(data, setShown, setNumbers);
+  }, [data, setShown, setNumbers]);
   return (
-    <CallsView report={report.data?.calls ?? null} bucket={range?.bucket ?? 'day'} loading={report.loading}
-      error={report.error} onRetry={report.retry} />
+    <CallsView report={data?.calls ?? null} bucket={data?.range?.bucket ?? 'day'} loading={report.loading}
+      error={report.error} onRetry={report.retry} agentsLocked={data?.agentsLocked ?? false} numberList={numbers} />
   );
 }
 
 /** The page body for a loaded (or loading) report. */
-export function CallsView({ report: c, bucket, loading, error, onRetry, initialShow = 'incoming' }: {
+export function CallsView({ report: c, bucket, loading, error, onRetry, initialShow = 'incoming', agentsLocked = false, numberList = [] }: {
   report: CallReport | null;
   bucket: 'day' | 'week';
   loading: boolean;
@@ -52,6 +65,10 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
   onRetry: () => void;
   /** The hour and weekday cards' starting choice (Incoming or Missed). */
   initialShow?: Which;
+  /** Hide the 'By teammate' card (a plan without advanced_reports). */
+  agentsLocked?: boolean;
+  /** The workspace's numbers in the header filter's order, so unnamed numbers get the same fallback name. */
+  numberList?: NumberOption[];
 }) {
   const t = useTranslations('Analytics.calls');
   const format = useFormatter();
@@ -114,7 +131,7 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
             ))}
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('hourTitle')} sub={t('hourSub')} tools={toggle}>
+        <InsightCard span={6} title={t('hourTitle')} sub={which === 'missed' ? t('hourSubMissed') : t('hourSub')} tools={toggle}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
             {c && (hours.some((v) => v > 0) ? (
               <Heatmap values={hours} hourLabel={hourLabel}
@@ -131,14 +148,16 @@ export function CallsView({ report: c, bucket, loading, error, onRetry, initialS
             ) : <Empty title={t('empty')} />)}
           </Loadable>
         </InsightCard>
-        <InsightCard span={6} title={t('agentsTitle')}>
+        {!agentsLocked && (
+          <InsightCard span={6} title={t('agentsTitle')}>
+            <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
+              {c && (c.agents.length ? <AgentsTable rows={c.agents} /> : <Empty title={t('agentsEmpty')} />)}
+            </Loadable>
+          </InsightCard>
+        )}
+        <InsightCard span={agentsLocked ? 12 : 6} title={t('numbersTitle')}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
-            {c && (c.agents.length ? <AgentsTable rows={c.agents} /> : <Empty title={t('agentsEmpty')} />)}
-          </Loadable>
-        </InsightCard>
-        <InsightCard span={6} title={t('numbersTitle')}>
-          <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
-            {c && (c.numbers.length ? <NumbersTable rows={c.numbers} /> : <Empty title={t('numbersEmpty')} />)}
+            {c && (c.numbers.length ? <NumbersTable rows={c.numbers} numberList={numberList} /> : <Empty title={t('numbersEmpty')} />)}
           </Loadable>
         </InsightCard>
       </Grid>
@@ -161,12 +180,16 @@ function AgentsTable({ rows }: { rows: CallAgentRow[] }) {
   return <SortableTable caption={t('agentsTitle')} columns={columns} rows={rows} rowKey={(r) => r.userId ?? 'none'} initial={{ key: 'answered', dir: -1 }} />;
 }
 
-function NumbersTable({ rows }: { rows: CallNumberRow[] }) {
+function NumbersTable({ rows, numberList }: { rows: CallNumberRow[]; numberList: NumberOption[] }) {
   const t = useTranslations('Analytics.calls');
   const tn = useTranslations('Analytics.numbers');
   const format = useFormatter();
   const duration = useDuration();
-  const labelled = rows.map((r, i) => ({ ...r, name: r.label || tn('fallback', { n: i + 1 }) }));
+  // Same fallback as the header's number filter: the position in the workspace's number list.
+  const labelled = rows.map((r, i) => {
+    const at = numberList.findIndex((x) => x.id === r.id);
+    return { ...r, name: r.label || tn('fallback', { n: (at >= 0 ? at : i) + 1 }) };
+  });
   type Row = (typeof labelled)[number];
   const n = (v: number) => format.number(v);
   const columns: Column<Row>[] = [

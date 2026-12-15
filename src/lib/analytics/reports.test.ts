@@ -43,10 +43,10 @@ vi.mock('@/lib/auth/email', () => ({
 import { parseRange } from './range';
 import { PDF_MAX_ROWS } from './report-pdf';
 import {
-  buildReport, handleReportJob, isReportKind, KIND_MIN_ROLE, listReports, MAX_REPORT_ROWS, rate, REPORT_KINDS, ReportError, RUN_KINDS,
+  buildReport, handleReportJob, isReportKind, KIND_MIN_ROLE, listReports, openReportDownload, MAX_REPORT_ROWS, rate, REPORT_KINDS, ReportError, RUN_KINDS,
   renderReport, reportFilename, reportTable, requestReport, runReportSweep, toCsv,
 } from './reports';
-import { kindAvailable, requestableKinds } from './report-kinds';
+import { kindAvailable, requestableKinds, shareRolesFor } from './report-kinds';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const U = '22222222-2222-4222-8222-222222222222';
@@ -415,7 +415,9 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect(kindAvailable('campaign_daily', false)).toBe(true);
     expect(requestableKinds(false)).toEqual(REPORT_KINDS.filter((k) => k !== 'call_summary'));
     expect(requestableKinds(true)).toEqual([...REPORT_KINDS]);
-    expect(KIND_MIN_ROLE.call_summary).toBe('viewer');
+    // The file holds every number, so it is never shared below admin (number-limited members are agents or viewers).
+    expect(KIND_MIN_ROLE.call_summary).toBe('admin');
+    expect(shareRolesFor('call_summary')).toEqual(['admin']);
   });
 
   it('refuses a request as invalid_kind while off, before touching the database, and queues it while on', async () => {
@@ -428,6 +430,17 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect(await requestReport(admin, { kind: 'call_summary', range: { preset: '7d' } })).toMatchObject({ id: R, status: 'queued' });
     expect(h.calls.find((c) => c.sql.includes('INSERT INTO report_runs'))!.values).toContain('call_summary');
     expect(h.calls.find((c) => c.sql.includes('INSERT INTO jobs'))!.values).toContain('analytics.report');
+  });
+
+  it('serves a built call summary only while calling is on', async () => {
+    h.respond = (sql) => (sql.includes('FROM report_runs') ? [{ kind: 'call_summary', format: 'csv', status: 'ready',
+      params: { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' }, object_key: `${A}/reports/${R}.csv`, row_count: 3, live: true }] : []);
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    expect(await openReportDownload(admin, R)).toMatchObject({ objectKey: `${A}/reports/${R}.csv`, format: 'csv' });
+    h.calls = [];
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    await expect(openReportDownload(admin, R)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    expect(h.calls.some((c) => c.sql.includes('audit_logs'))).toBe(false);
   });
 
   it('fails a queued call_summary run as invalid_request while off instead of building it', async () => {
