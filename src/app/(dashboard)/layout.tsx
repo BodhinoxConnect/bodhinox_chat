@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { getLocale } from "next-intl/server";
 import { PwaClient } from "@/components/pwa/pwa-client";
 import { pwaInstallEnabled, pwaMetadata, pwaViewport } from "@/lib/pwa/config";
 import { DashboardShell } from "./dashboard-shell";
@@ -23,8 +24,9 @@ const metadata: Metadata = {
 
 // The installable app (v1.1-j) is offered only inside the signed-in app; both add nothing while
 // PWA_INSTALL_ENABLED is off.
-export function generateMetadata(): Metadata {
-  return { ...metadata, ...pwaMetadata(pwaInstallEnabled()) };
+export async function generateMetadata(): Promise<Metadata> {
+  if (!pwaInstallEnabled()) return metadata;
+  return { ...metadata, ...pwaMetadata(true, await getLocale()) };
 }
 
 export function generateViewport(): Viewport {

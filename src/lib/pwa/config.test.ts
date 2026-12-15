@@ -14,14 +14,14 @@ describe('PWA_INSTALL_ENABLED', () => {
   });
 
   it('adds nothing to the signed-in pages while off', () => {
-    expect(pwaMetadata(false)).toEqual({});
+    expect(pwaMetadata(false, 'es')).toEqual({});
     expect(pwaViewport(false)).toEqual({});
   });
 
   it('adds the manifest link, the Apple tags and the safe-area viewport while on', async () => {
-    const metadata = pwaMetadata(true);
+    const metadata = pwaMetadata(true, 'es');
     expect(metadata).toMatchObject({
-      manifest: '/manifest.webmanifest',
+      manifest: '/manifest.webmanifest?lang=es',
       appleWebApp: { capable: true, title: 'Bodhinox', statusBarStyle: 'default' },
       other: { 'apple-mobile-web-app-capable': 'yes' },
     });

@@ -3,15 +3,16 @@
 import './pwa.css';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { syncPwaWorker } from '@/lib/notifications/push-client';
-import { dismissBanner, promptInstall, useBannerDismissed, useInstallState, watchInstall, type InstallState } from './install-state';
+import { dismissBanner, PROMPT_CAPTURE_SCRIPT, promptInstall, useBannerDismissed, useInstallState, watchInstall, type InstallState } from './install-state';
 import { IosInstallSheet } from './ios-install-sheet';
 
-/** The slim install offer on phones; desktop has the Settings row and the browser's own icon. */
+/** The slim install offer on phones, over the inbox list; desktop has the Settings row and the browser's own icon. */
 export function InstallBanner({ state, dismissed, onInstall, onDismiss }: {
   state: InstallState;
   dismissed: boolean;
@@ -47,6 +48,8 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
   const lang = useLocale();
   const state = useInstallState();
   const dismissed = useBannerDismissed();
+  // Only over the chat list: on other phone screens it would cover the last row or a save button.
+  const onInbox = usePathname()?.endsWith('/inbox') ?? false;
   const [stepsOpen, setStepsOpen] = useState(false);
 
   const pushTitle = tr('pushTitle');
@@ -68,13 +71,20 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   return (
     <>
+      {/* Runs from the server's HTML only; text/plain in the browser is the Next.js way to render it without
+          React's script warning (docs: preventing-flash-before-hydration). */}
+      <script
+        type={typeof window === 'undefined' ? 'text/javascript' : 'text/plain'}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: PROMPT_CAPTURE_SCRIPT }}
+      />
       <div data-pwa hidden />
-      <InstallBanner
+      {onInbox && <InstallBanner
         state={state}
         dismissed={dismissed}
         onInstall={() => (state === 'ios' ? setStepsOpen(true) : void promptInstall())}
         onDismiss={dismissBanner}
-      />
+      />}
       {state === 'ios' && <IosInstallSheet open={stepsOpen} onOpenChange={setStepsOpen} />}
     </>
   );

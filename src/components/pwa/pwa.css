@@ -1,12 +1,19 @@
-/* Only while the installable app is on (PwaClient renders [data-pwa]) and the page was opened from the
-   home screen or as an installed app; a browser tab is unchanged. */
+/* Only while the installable app is on (PwaClient renders [data-pwa]). The switch also sets
+   viewport-fit=cover, which lets the page run under an iPhone's notch and home bar in an ordinary Safari
+   tab too, so the safe-area rules are for every display mode; the insets are 0 on other screens. */
+body:has([data-pwa]) .studio-shell { box-sizing: border-box; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* The open chat's composer sits at this element's bottom edge. Other bottom bars and sheets already
+   pad themselves with env(safe-area-inset-bottom), so the shell itself gets none. */
+body:has([data-pwa]) .studio-shell [data-mobile-thread] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
+/* These are fixed to the screen edge, outside the shell's padding. */
+body:has([data-pwa]) [data-slot="sheet-content"][data-side="left"] { left: env(safe-area-inset-left); }
+body:has([data-pwa]) [data-slot="sheet-content"][data-side="right"] { right: env(safe-area-inset-right); }
+@media (width < 64rem) {
+  body:has([data-pwa]) .studio-sidebar { box-sizing: border-box; width: calc(16rem + env(safe-area-inset-left)); padding-left: env(safe-area-inset-left); }
+}
+/* Opened from the home screen or as an installed app: no pull-to-refresh in the middle of a chat. */
 @media (display-mode: standalone) {
-  /* No pull-to-refresh in the middle of a chat. */
   html:has([data-pwa]), body:has([data-pwa]) { overscroll-behavior-y: none; }
-  body:has([data-pwa]) .studio-shell { box-sizing: border-box; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-  /* The open chat's composer sits at this element's bottom edge. Other bottom bars and sheets already
-     pad themselves with env(safe-area-inset-bottom), so the shell itself gets none. */
-  body:has([data-pwa]) .studio-shell [data-mobile-thread] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
 }
 /* The install offer never covers an open chat's composer or the inbox's bulk action bar. */
 body:has([data-mobile-thread], [data-bulk-bar]) [data-pwa-banner] { display: none; }

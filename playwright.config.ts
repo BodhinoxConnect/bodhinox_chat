@@ -27,6 +27,9 @@ export default defineConfig({
   globalTeardown: './e2e/global-teardown.ts',
   use: {
     baseURL,
+    // Requests of a page under a service worker can slip past page.route, so the installable app's worker
+    // (scripts/e2e-server.cjs turns it on) runs only in e2e/pwa.spec.ts.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

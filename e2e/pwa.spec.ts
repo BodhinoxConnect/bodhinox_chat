@@ -5,6 +5,9 @@ import { testDatabase } from './global-setup';
 // v1.1-j installable web app (PWA_INSTALL_ENABLED=true comes from scripts/e2e-server.cjs). The chat is
 // seeded straight into the test database; WhatsApp is never contacted.
 
+// Blocked for every other spec, see playwright.config.ts.
+test.use({ serviceWorkers: 'allow' });
+
 let conversationId = '';
 
 test.beforeAll(async () => {
@@ -53,7 +56,7 @@ test('signed in: installable, with an offline page and nothing else answered by 
   await page.goto('/inbox');
   await settled(page);
 
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest?lang=en');
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/brand/pwa/apple-touch-icon-180.png');
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes');
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
@@ -65,6 +68,9 @@ test('signed in: installable, with an offline page and nothing else answered by 
 
   const scriptUrl = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL ?? '');
   expect(new URL(scriptUrl).searchParams.get('pwa')).toBe('1');
+  // A page already loading while the worker took over is not claimed by it; the next load is.
+  await page.reload();
+  await settled(page);
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
 
   const cdp = await context.newCDPSession(page);
@@ -80,6 +86,52 @@ test('signed in: installable, with an offline page and nothing else answered by 
   await page.getByRole('link', { name: 'Try again' }).click();
   await expect(page.locator('.studio-shell')).toBeVisible();
   await expect(page).toHaveURL(/\/contacts/);
+});
+
+test('on a phone the install offer shows on the inbox, also when the browser offers before the page is ready', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, fixtures().users.owner);
+  const banner = page.locator('[data-pwa-banner]');
+  // Sent while the HTML is still being parsed, long before React runs; the browser sends it once.
+  await page.addInitScript(() => {
+    // Chromium's own event would hide a missed early one.
+    window.addEventListener('beforeinstallprompt', (event) => { if (event.isTrusted) event.stopImmediatePropagation(); });
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('[data-pwa]')) return;
+      observer.disconnect();
+      window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+        prompt: async () => { document.documentElement.dataset.prompted = 'yes'; },
+        userChoice: Promise.resolve({ outcome: 'dismissed' }),
+      }));
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/contacts');
+  await settled(page);
+  await expect(banner).toHaveCount(0);
+
+  await page.goto('/inbox');
+  await expect(banner).toBeVisible();
+  await banner.getByRole('button', { name: 'Install' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-prompted', 'yes');
+  await expect(banner).toHaveCount(0);
+
+  await page.reload();
+  await banner.getByRole('button', { name: 'Not now' }).click();
+  await expect(banner).toHaveCount(0);
+  await page.reload();
+  await settled(page);
+  await expect(banner).toHaveCount(0);
+});
+
+test.describe('iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  test('the offer opens the Add to Home Screen steps', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, fixtures().users.owner);
+    await page.goto('/inbox');
+    await page.locator('[data-pwa-banner]').getByRole('button', { name: 'Install' }).click();
+    await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(3);
+  });
 });
 
 test('on a phone the back gesture leaves an open chat for the list', async ({ page }) => {

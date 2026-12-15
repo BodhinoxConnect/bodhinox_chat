@@ -1,33 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ getTranslations: vi.fn(), getLocale: vi.fn() }));
-vi.mock('next-intl/server', () => h);
-
-import { buildManifest } from '@/lib/pwa/config';
 import { GET } from './route';
+import en from '../../../messages/en.json';
+import es from '../../../messages/es.json';
+import ko from '../../../messages/ko.json';
+
+const get = (query = '') => GET(new Request(`https://app.example.test/manifest.webmanifest${query}`));
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe('GET /manifest.webmanifest', () => {
-  it.each([undefined, 'TRUE', '1'])('is a bare 404 while the switch is %s, before anything is read', async (value) => {
+  it.each([undefined, 'TRUE', '1'])('is a bare 404 while the switch is %s', async (value) => {
     vi.stubEnv('PWA_INSTALL_ENABLED', value);
-    const response = await GET();
+    const response = await get('?lang=es');
     expect(response.status).toBe(404);
     expect(await response.text()).toBe('');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(h.getTranslations).not.toHaveBeenCalled();
-    expect(h.getLocale).not.toHaveBeenCalled();
   });
 
-  it('serves the translated manifest while on', async () => {
+  // Browsers fetch the manifest without cookies: the language comes from the link alone.
+  it.each([
+    ['?lang=es', undefined, 'es', es],
+    ['', undefined, 'en', en],
+    ['?lang=xx', 'ko', 'ko', ko],
+    ['?lang=../en', undefined, 'en', en],
+  ])('serves the translated manifest for "%s" (deployment language %s)', async (query, deployment, lang, catalogue) => {
     vi.stubEnv('PWA_INSTALL_ENABLED', 'true');
-    h.getTranslations.mockResolvedValue((key: string) => `t:${key}`);
-    h.getLocale.mockResolvedValue('ko');
-    const response = await GET();
+    vi.stubEnv('NEXT_PUBLIC_APP_LOCALE', deployment);
+    const response = await get(query);
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^application\/manifest\+json/);
     expect(response.headers.get('set-cookie')).toBeNull();
-    expect(await response.json()).toEqual(JSON.parse(JSON.stringify(buildManifest(
-      { description: 't:description', inbox: 't:shortcutInbox', contacts: 't:shortcutContacts', notifications: 't:shortcutNotifications' }, 'ko'))));
+    const manifest = await response.json();
+    expect(manifest).toMatchObject({ id: '/', lang, description: catalogue.Pwa.description });
+    expect(manifest.shortcuts.map((s: { name: string }) => s.name))
+      .toEqual([catalogue.Pwa.shortcutInbox, catalogue.Pwa.shortcutContacts, catalogue.Pwa.shortcutNotifications]);
   });
 });

@@ -1,5 +1,5 @@
 // public/sw.js run with a fake worker scope: what it listens to, and what it must never answer.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -42,12 +42,22 @@ describe('service worker', () => {
     ['an API call made by a page', '/contacts', { mode: 'cors', destination: '' }],
     ['a frame', '/contacts', { destination: 'iframe' }],
     ['another site', 'https://other.example.test/contacts', {}],
-    ...['/api/x', '/api', '/widget/frame/k', '/_next/x', '/s/shop', '/book/x', '/shop/x', '/r/x', '/join/x', '/my-booking/x', '/unsubscribe/x']
+    ...['/api/x', '/api', '/widget/frame/k', '/_next/x', '/s/shop', '/book/x', '/shop/x', '/r/x', '/w/x', '/join/x', '/my-booking/x', '/unsubscribe/x']
       .map((path) => [path, path, {}] as const),
   ] as [string, string, Record<string, unknown>][])('never answers %s', (_name, path, over) => {
     const worker = load(PWA);
     expect(navigate(worker, path, over)).not.toHaveBeenCalled();
     expect(worker.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves every public top-level page folder to the browser', () => {
+    // A new folder in src/app lands here: add it to SKIP in public/sw.js, or below if it belongs to the staff app.
+    const staff = ['auth', 'fonts', 'manifest.webmanifest'];
+    const folders = readdirSync(join(process.cwd(), 'src', 'app'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !/^[(_]/.test(entry.name)).map((entry) => entry.name);
+    expect(folders).toContain('w');
+    const answered = folders.filter((name) => navigate(load(PWA, async () => new Response('')), `/${name}/x`).mock.calls.length > 0);
+    expect(answered.filter((name) => !staff.includes(name))).toEqual([]);
   });
 
   it('passes a page that loads through untouched, whatever its status', async () => {

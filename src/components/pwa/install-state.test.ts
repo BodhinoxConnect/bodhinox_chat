@@ -31,8 +31,10 @@ describe('installState', () => {
     expect(mod.installState({ ...base, standalone: true, hasPrompt: true, userAgent: IPHONE })).toBe('installed');
     expect(mod.installState({ ...base, hasPrompt: true })).toBe('promptable');
     expect(mod.installState({ ...base, userAgent: IPHONE, maxTouchPoints: 5, platform: 'iPhone' })).toBe('ios');
-    expect(mod.installState({ ...base, userAgent: 'Macintosh', maxTouchPoints: 5, platform: 'MacIntel' })).toBe('ios');
-    expect(mod.installState({ ...base, userAgent: 'Macintosh', platform: 'MacIntel' })).toBe('unavailable');
+    expect(mod.installState({ ...base, userAgent: 'Macintosh Safari/605.1.15', maxTouchPoints: 5, platform: 'MacIntel' })).toBe('ios');
+    // Inside the Instagram app there is no Add to Home Screen.
+    expect(mod.installState({ ...base, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Instagram 350.0', maxTouchPoints: 5, platform: 'iPhone' })).toBe('unavailable');
+    expect(mod.installState({ ...base, userAgent: 'Macintosh Safari/605.1.15', platform: 'MacIntel' })).toBe('unavailable');
     expect(mod.installState(base)).toBe('unavailable');
   });
 });
@@ -81,6 +83,26 @@ describe('the install offer', () => {
     const late = promptEvent('accepted');
     target.dispatchEvent(late);
     expect(late.defaultPrevented).toBe(false);
+  });
+
+  it('picks up a prompt that came before React was ready, once', async () => {
+    const target = Object.assign(new EventTarget(), { __pwaPrompt: null as ReturnType<typeof promptEvent> | null });
+    new Function('addEventListener', 'window', mod.PROMPT_CAPTURE_SCRIPT)(target.addEventListener.bind(target), target);
+    const early = promptEvent('dismissed');
+    target.dispatchEvent(early);
+    expect(early.defaultPrevented).toBe(true);
+
+    const stop = mod.watchInstall(target as unknown as Window, vi.fn());
+    expect(mod.currentInstallState()).toBe('promptable');
+    expect(await mod.promptInstall()).toBe('dismissed');
+    expect(early.prompt).toHaveBeenCalledOnce();
+
+    // A later one reaches both listeners; once used it must not come back after leaving and returning.
+    target.dispatchEvent(promptEvent('dismissed'));
+    expect(await mod.promptInstall()).toBe('dismissed');
+    stop();
+    mod.watchInstall(target as unknown as Window, vi.fn());
+    expect(mod.currentInstallState()).toBe('unavailable');
   });
 
   it('knows an installed app from the display mode or the iPhone flag', () => {

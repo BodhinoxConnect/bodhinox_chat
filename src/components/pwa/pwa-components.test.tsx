@@ -5,9 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ state: 'off' as string }));
+const h = vi.hoisted(() => ({ state: 'off' as string, path: '/inbox' }));
+vi.mock('next/navigation', () => ({ usePathname: () => h.path }));
 vi.mock('./install-state', () => ({
   useInstallState: () => h.state,
+  PROMPT_CAPTURE_SCRIPT: '/*capture*/',
   useBannerDismissed: () => false,
   dismissBanner: vi.fn(), promptInstall: vi.fn(), watchInstall: vi.fn(),
 }));
@@ -24,7 +26,7 @@ const render = (node: React.ReactNode) =>
 const STATES: InstallState[] = ['off', 'installed', 'promptable', 'ios', 'unavailable'];
 const noop = () => undefined;
 
-beforeEach(() => { h.state = 'off'; });
+beforeEach(() => { h.state = 'off'; h.path = '/inbox'; });
 
 describe('PwaClient', () => {
   it('renders nothing while the switch is off, whatever the browser can do', () => {
@@ -36,7 +38,16 @@ describe('PwaClient', () => {
     h.state = 'promptable';
     const html = render(<PwaClient enabled />);
     expect(html).toContain('data-pwa=');
+    expect(html).toContain('/*capture*/</script>');
     expect(html).toContain(en.Pwa.installTitle);
+  });
+});
+
+describe('where the banner shows', () => {
+  it.each([['/inbox', true], ['/whatsapp/inbox', true], ['/contacts', false], ['/settings', false]])('%s: %s', (path, shown) => {
+    h.state = 'ios';
+    h.path = path;
+    expect(render(<PwaClient enabled />).includes('data-pwa-banner')).toBe(shown);
   });
 });
 

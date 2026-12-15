@@ -28,8 +28,9 @@ export function installState(input: {
   if (input.standalone) return 'installed';
   if (input.hasPrompt) return 'promptable';
   // An iPad asking for desktop pages says it is a Mac; no Mac has a touch screen.
-  if (/iPad|iPhone|iPod/.test(input.userAgent) || (input.platform === 'MacIntel' && input.maxTouchPoints > 1)) return 'ios';
-  return 'unavailable';
+  const ios = /iPad|iPhone|iPod/.test(input.userAgent) || (input.platform === 'MacIntel' && input.maxTouchPoints > 1);
+  // A page opened inside another app (Instagram, Facebook) has no Add to Home Screen; only real browsers say Safari/.
+  return ios && /Safari\//.test(input.userAgent) ? 'ios' : 'unavailable';
 }
 
 /** Hidden for 30 days after "Not now"; an unreadable or future value counts as never dismissed. */
@@ -44,6 +45,14 @@ export function isStandalone(): boolean {
   return window.matchMedia?.('(display-mode: standalone)').matches === true
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
+
+/**
+ * Runs while the page is still being parsed: the browser may hand over its prompt before React is ready,
+ * and it does so only once. watchInstall picks the kept event up.
+ */
+export const PROMPT_CAPTURE_SCRIPT =
+  "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaPrompt=e})";
+type InstallWindow = Pick<Window, 'addEventListener' | 'removeEventListener'> & { __pwaPrompt?: InstallPromptEvent | null };
 
 let enabled = false;
 let deferred: InstallPromptEvent | null = null;
@@ -112,10 +121,11 @@ export function bannerDismissed(): boolean {
  * Turns the install offer on and listens for the browser's install events; returns the cleanup. The
  * browser's own mini banner is held back because the app shows its own.
  */
-export function watchInstall(target: Pick<Window, 'addEventListener' | 'removeEventListener'>, onInstalled: () => void): () => void {
+export function watchInstall(target: InstallWindow, onInstalled: () => void): () => void {
   const onPrompt = (event: Event) => {
     event.preventDefault();
     deferred = event as InstallPromptEvent;
+    target.__pwaPrompt = null;
     changed();
   };
   const onDone = () => {
@@ -124,6 +134,9 @@ export function watchInstall(target: Pick<Window, 'addEventListener' | 'removeEv
     changed();
     onInstalled();
   };
+  if (target.__pwaPrompt) deferred = target.__pwaPrompt;
+  // Taken once: a used prompt must not come back when the signed-in layout mounts again.
+  target.__pwaPrompt = null;
   setInstallEnabled(true);
   target.addEventListener('beforeinstallprompt', onPrompt);
   target.addEventListener('appinstalled', onDone);

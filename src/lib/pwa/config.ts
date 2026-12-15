@@ -13,11 +13,14 @@ export function pwaInstallEnabled(env: Record<string, string | undefined> = proc
   return env.PWA_INSTALL_ENABLED === 'true';
 }
 
-/** Extra metadata for the signed-in app's layout; nothing while off. */
-export function pwaMetadata(enabled: boolean): Metadata {
+/**
+ * Extra metadata for the signed-in app's layout; nothing while off. The language is in the link because
+ * browsers fetch a manifest without cookies.
+ */
+export function pwaMetadata(enabled: boolean, locale: string): Metadata {
   if (!enabled) return {};
   return {
-    manifest: '/manifest.webmanifest',
+    manifest: `/manifest.webmanifest?lang=${locale}`,
     appleWebApp: { capable: true, title: 'Bodhinox', statusBarStyle: 'default' },
     icons: {
       // Naming any icon here drops the automatic link to src/app/icon.png, so the favicon is named too.
