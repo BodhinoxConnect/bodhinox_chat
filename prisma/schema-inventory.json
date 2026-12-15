@@ -21538,6 +21538,14 @@
         "definition": "body_text text NOT NULL CHECK (char_length(body_text) BETWEEN 1 AND 1024)"
       },
       {
+        "name": "beneficiary",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "beneficiary jsonb CHECK (beneficiary IS NULL OR (jsonb_typeof(beneficiary) = 'object' AND pg_column_size(beneficiary) <= 4096))"
+      },
+      {
         "name": "contact_id",
         "type": "uuid",
         "nullable": true,

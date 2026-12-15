@@ -23,7 +23,7 @@ import { agentSenderId } from '@/lib/whatsapp/agent-attribution';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError, sendOrderDetailsMessage, type MetaSendResult } from '@/lib/whatsapp/meta-api';
 import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-utils';
-import { decidePayInChat, loadPayInChatFacts, type PaySendTarget } from './eligibility';
+import { decidePayInChat, loadPayInChatFacts, type PayConfigRow, type PaySendTarget } from './eligibility';
 import { whatsappPayEnabled } from './enabled';
 import { WhatsAppPayError } from './errors';
 import {
@@ -52,6 +52,7 @@ export interface WaPayRequestRow {
   discount_minor: bigint | number;
   items: unknown;
   body_text: string;
+  beneficiary: WaPayBeneficiary | null;
   contact_id: string | null;
   conversation_id: string | null;
   order_id: string | null;
@@ -121,7 +122,7 @@ export function toView(row: WaPayRequestRow): WaPayRequestView {
 }
 
 const ROW_COLUMNS = `id,account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,subtotal_minor,
-  tax_minor,shipping_minor,discount_minor,items,body_text,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,
+  tax_minor,shipping_minor,discount_minor,items,body_text,beneficiary,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,
   status,failure_code,wa_message_id,sent_at,paid_at,expires_at,created_by,created_at,updated_at`;
 
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
@@ -195,38 +196,36 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     const loaded = await loadPayInChatFacts(tx, input.accountId, input.conversationId);
     if (!loaded) throw new WhatsAppPayError('conversation_not_found');
     const existing = await selectByReference(tx, input.accountId, referenceId);
-    if (existing) return { row: existing, created: false, send: loaded.send, config: loaded.config };
+    if (existing) return { row: existing, created: false, redrive: redriveOf(existing, input.conversationId, loaded) };
     const decision = decidePayInChat({ ...loaded.facts, currency: 'INR', amountMinor: totals.amountMinor, hasBeneficiary: Boolean(input.beneficiary) });
     if (decision.mode === 'link') throw new WhatsAppPayError(decision.reason);
     const send = loaded.send!;
     const config = loaded.config!;
     const inserted = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
       `INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,
-        subtotal_minor,tax_minor,shipping_minor,discount_minor,items,body_text,contact_id,conversation_id,status,expires_at,created_by)
-       VALUES($1::uuid,$2,$3::uuid,$4,$5,'INR',$6,$7,$8,$9,$10,$11::jsonb,$12,$13::uuid,$14::uuid,'claimed',$15::timestamptz,$16::uuid)
+        subtotal_minor,tax_minor,shipping_minor,discount_minor,items,body_text,beneficiary,contact_id,conversation_id,status,expires_at,created_by)
+       VALUES($1::uuid,$2,$3::uuid,$4,$5,'INR',$6,$7,$8,$9,$10,$11::jsonb,$12,$17::jsonb,$13::uuid,$14::uuid,'claimed',$15::timestamptz,$16::uuid)
        ON CONFLICT (reference_id) DO NOTHING RETURNING ${ROW_COLUMNS}`,
       input.accountId, referenceId, send.configId, config.configuration_name, config.goods_type, totals.amountMinor,
       totals.subtotalMinor, totals.taxMinor, totals.shippingMinor, totals.discountMinor, JSON.stringify(toStoredItems(items)), body,
-      send.contactId, input.conversationId, input.expireBy ?? null, input.userId);
-    if (inserted[0]) return { row: inserted[0], created: true, send, config };
+      send.contactId, input.conversationId, input.expireBy ?? null, input.userId, input.beneficiary ? JSON.stringify(input.beneficiary) : null);
+    if (inserted[0]) return { row: inserted[0], created: true, redrive: { kind: 'go' as const, send, config } };
     const raced = await selectByReference(tx, input.accountId, referenceId);
     if (!raced) throw new WhatsAppPayError('reference_conflict');
-    return { row: raced, created: false, send, config };
+    // Another attempt claimed it a moment ago and is sending it now.
+    return { row: raced, created: false, redrive: { kind: 'stored' as const } };
   });
 
   const outcome = claimed.created ? 'created' as const : 'existing' as const;
   let row = claimed.row;
-  if (!claimed.created) {
-    const fresh = Date.now() - new Date(row.updated_at).getTime() <= STALE_CLAIMED_MS;
-    // Not claimed: the stored outcome. Claimed and fresh: another attempt is sending it right now.
-    if (row.status !== 'claimed' || fresh || !claimed.send || !claimed.config) {
-      return { request: toView(row), outcome, send: sendResultOf(row.status) };
-    }
-    // Claimed and stale: an attempt was interrupted. dispatchOnce returns its stored accepted
-    // result, or refuses (uncertain) when the earlier call's outcome is unknown: Meta is never called twice.
-  }
-  const send = claimed.send!;
-  const config = claimed.config!;
+  const redrive: Redrive = claimed.redrive;
+  // Not claimed, claimed and fresh (another attempt is sending it right now), or replayed for another conversation: the stored outcome.
+  if (redrive.kind === 'stored') return { request: toView(row), outcome, send: sendResultOf(row.status) };
+  // Claimed, stale and no longer sendable as claimed: never call Meta. Settle from the earlier attempt's intent.
+  if (redrive.kind === 'blocked') return settleWithoutSending(input.accountId, input.userId, row, outcome);
+  // Claimed and stale but still eligible: an attempt was interrupted. dispatchOnce returns its stored accepted
+  // result, or refuses (uncertain) when the earlier call's outcome is unknown: Meta is never called twice.
+  const { send, config } = redrive;
 
   const interactive = buildOrderDetailsInteractive({
     referenceId: row.reference_id,
@@ -241,7 +240,7 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     expiresAt: row.expires_at ? new Date(row.expires_at) : null,
     expiryDescription: tv('wp_expiry_description'),
     importer: { name: config.importer_name, address: config.importer_address, countryOfOrigin: config.country_of_origin },
-    beneficiary: input.beneficiary ?? null,
+    beneficiary: row.beneficiary ?? null,
   });
 
   let sent: MetaSendResult;
@@ -259,8 +258,60 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     return { request: toView(row), outcome, send: sendResultOf('unknown') };
   }
 
-  const finalized = await finalizeSent(input.accountId, input.userId, row, sent.messageId);
-  return { request: toView(finalized.row), outcome, send: { status: 'sent', message_id: finalized.messageId } };
+  return finalizeOrUncertain(input.accountId, input.userId, row, sent.messageId, outcome);
+}
+
+type Redrive =
+  | { kind: 'stored' }
+  | { kind: 'blocked' }
+  | { kind: 'go'; send: PaySendTarget; config: PayConfigRow };
+
+/**
+ * What a replay of an existing request may do. Only a stale claim is re-driven, and only when it can
+ * still be sent exactly as claimed: same conversation, same number and configuration, and pay in
+ * chat still allowed (contact not blocked, window open, configuration active, Razorpay connected).
+ */
+function redriveOf(row: WaPayRequestRow, conversationId: string, loaded: NonNullable<Awaited<ReturnType<typeof loadPayInChatFacts>>>): Redrive {
+  const stale = row.status === 'claimed' && Date.now() - new Date(row.updated_at).getTime() > STALE_CLAIMED_MS;
+  // A replayed id with another conversation never sends: the bubble belongs to the claimed thread.
+  if (!stale || row.conversation_id !== conversationId) return { kind: 'stored' };
+  const decision = decidePayInChat({ ...loaded.facts, currency: 'INR', amountMinor: Number(row.amount_minor), hasBeneficiary: row.beneficiary != null });
+  const { send, config } = loaded;
+  if (decision.mode === 'link' || !send || !config || send.configId !== row.whatsapp_config_id
+    || config.configuration_name !== row.configuration_name || config.goods_type !== row.goods_type) return { kind: 'blocked' };
+  return { kind: 'go', send, config };
+}
+
+/** The earlier attempt's accepted Meta result for this request, if Meta accepted it. */
+async function acceptedSend(accountId: string, id: string): Promise<MetaSendResult | null> {
+  const key = `${accountId}:whatsapp-pay:${id}:send`;
+  const rows = await worker(accountId, (tx) => tx.$queryRaw<{ status: string; result: MetaSendResult | null }[]>`
+    SELECT status,result FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${key}`);
+  return rows[0]?.status === 'accepted' && rows[0].result?.messageId ? rows[0].result : null;
+}
+
+/** A stale claim that may not be sent now: finalize it if Meta already accepted it, otherwise leave it for review. */
+async function settleWithoutSending(accountId: string, userId: string, row: WaPayRequestRow, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
+  const accepted = await acceptedSend(accountId, row.id);
+  if (accepted) return finalizeOrUncertain(accountId, userId, row, accepted.messageId, outcome);
+  const updated = (await markFailedSend(accountId, row.id, 'unknown', null)) ?? row;
+  console.warn('[whatsapp-pay] stale claim not re-sent', { request: row.id, code: 'not_eligible' });
+  return { request: toView(updated), outcome, send: sendResultOf(updated.status) };
+}
+
+/**
+ * Meta accepted the bubble: store it. If that fails the row stays claimed and the answer is
+ * uncertain (never "failed"), so nobody sends a second bubble; a later replay of the same id
+ * finalizes it from the accepted intent without calling Meta.
+ */
+async function finalizeOrUncertain(accountId: string, userId: string, row: WaPayRequestRow, wamid: string, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
+  try {
+    const finalized = await finalizeSent(accountId, userId, row, wamid);
+    return { request: toView(finalized.row), outcome, send: { status: 'sent', message_id: finalized.messageId } };
+  } catch {
+    console.warn('[whatsapp-pay] finalize failed', { request: row.id, code: 'finalize_failed' });
+    return { request: toView(row), outcome, send: sendResultOf('claimed') };
+  }
 }
 
 async function sendToVariants(send: PaySendTarget, interactive: Record<string, unknown>): Promise<MetaSendResult> {
@@ -279,9 +330,11 @@ async function sendToVariants(send: PaySendTarget, interactive: Record<string, u
 }
 
 async function markFailedSend(accountId: string, id: string, status: 'rejected' | 'unknown', code: string | null): Promise<WaPayRequestRow | null> {
+  // A definite refusal also corrects a row a racing replay already marked unknown; unknown only replaces claimed.
+  const from = status === 'rejected' ? ['claimed', 'unknown'] : ['claimed'];
   return worker(accountId, async (tx) => {
     await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status=${status},failure_code=${code}
-      WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='claimed'`;
+      WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status=ANY(${from}::text[])`;
     return selectById(tx, accountId, id);
   });
 }

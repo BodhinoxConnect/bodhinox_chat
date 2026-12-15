@@ -76,6 +76,8 @@ CREATE TABLE whatsapp_pay_requests (
   items jsonb NOT NULL CHECK (jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 50
     AND pg_column_size(items) <= 16384),
   body_text text NOT NULL CHECK (char_length(body_text) BETWEEN 1 AND 1024),
+  -- Physical goods: the shipping beneficiary as sent, so an interrupted send is rebuilt from the row (v2.1-c).
+  beneficiary jsonb CHECK (beneficiary IS NULL OR (jsonb_typeof(beneficiary) = 'object' AND pg_column_size(beneficiary) <= 4096)),
   contact_id uuid,
   conversation_id uuid,
   order_id uuid,

@@ -13850,6 +13850,7 @@
         "goodsType": "Tipo de bienes",
         "goods_digital": "Bienes o servicios digitales",
         "goods_physical": "Bienes físicos",
+        "goods_physical_hint": "Los bienes físicos necesitan la dirección de envío del cliente, que la bandeja de entrada aún no puede enviar: por ahora los cobros de este número usan un enlace de pago.",
         "businessName": "Nombre de la empresa",
         "addressLine1": "Dirección, línea 1",
         "addressLine2": "Dirección, línea 2",

@@ -2334,14 +2334,14 @@ function findPaymentConfiguration(value: unknown, name: string, depth = 0): Reco
 /**
  * Looks up one WhatsApp payment configuration on a WABA. The envelope is
  * parsed defensively (flat object or data[].payment_configurations[]): null
- * when no configuration with this name is in the body, or when its status is
- * not one we know. A non-OK response throws MetaApiError.
+ * when no configuration with this name is in the body; status null when it is
+ * found but its status is not one we know. A non-OK response throws MetaApiError.
  */
 export async function getPaymentConfiguration(args: {
   wabaId: string
   accessToken: string
   name: string
-}): Promise<{ status: PaymentConfigurationStatus; provider: string | null } | null> {
+}): Promise<{ status: PaymentConfigurationStatus | null; provider: string | null } | null> {
   const response = await fetch(`${META_API_BASE}/${args.wabaId}/payment_configuration/${encodeURIComponent(args.name)}`, {
     signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `Bearer ${args.accessToken}` },
@@ -2351,6 +2351,5 @@ export async function getPaymentConfiguration(args: {
   const found = findPaymentConfiguration(body, args.name)
   if (!found) return null
   const status = typeof found.status === 'string' ? PAYMENT_CONFIGURATION_STATUS[found.status.trim().toLowerCase()] : undefined
-  if (!status) return null
-  return { status, provider: typeof found.provider_name === 'string' ? found.provider_name : null }
+  return { status: status ?? null, provider: typeof found.provider_name === 'string' ? found.provider_name : null }
 }

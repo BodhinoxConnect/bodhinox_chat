@@ -4991,6 +4991,7 @@ model whatsapp_pay_requests {
   discount_minor BigInt @default(0)
   items Json @db.JsonB
   body_text String
+  beneficiary Json? @db.JsonB
   contact_id String? @db.Uuid
   conversation_id String? @db.Uuid
   order_id String? @db.Uuid

@@ -148,6 +148,15 @@ export function validateConfigInput(body: Record<string, unknown>): PayConfigInp
   };
 }
 
+const NOT_A_LOOKUP_ANSWER_CODES = new Set([190, 10, 200, 4, 80008]);
+
+/** Meta said this configuration does not exist (404 or invalid parameter), not "you may not ask right now". */
+function isConfigNotFound(error: MetaApiError): boolean {
+  if ([401, 403, 429].includes(error.httpStatus)) return false;
+  if (error.code !== null && NOT_A_LOOKUP_ANSWER_CODES.has(error.code)) return false;
+  return error.httpStatus === 404 || error.code === 100;
+}
+
 /** Meta's answer for a configuration name, as the stored verified_status. */
 async function checkWithMeta(wabaId: string, accessTokenEnc: string, name: string): Promise<VerifiedStatus> {
   try {
@@ -155,11 +164,14 @@ async function checkWithMeta(wabaId: string, accessTokenEnc: string, name: strin
     if (!found) throw new WhatsAppPayError('config_not_found');
     // A configuration for another gateway cannot take Razorpay payments; a missing provider name is not proof either way.
     if (found.provider !== null && found.provider.trim().toLowerCase() !== 'razorpay') throw new WhatsAppPayError('config_not_found');
-    if (found.provider === null) return 'unchecked';
+    // A missing provider or a status we do not know is unreadable, not wrong: saved, checked again later.
+    if (found.provider === null || found.status === null) return 'unchecked';
     return found.status;
   } catch (error) {
     if (error instanceof WhatsAppPayError) throw error;
-    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) throw new WhatsAppPayError('config_not_found');
+    // Only Meta saying the object does not exist means the name is wrong. An expired token, a missing
+    // permission or a rate limit (401/403/429, codes 190/10/200/4/80008) is saved as 'unchecked'.
+    if (error instanceof MetaApiError && isConfigNotFound(error)) throw new WhatsAppPayError('config_not_found');
     // Unreachable, 5xx or an unreadable answer: saved, not eligible until checked again.
     console.warn('[whatsapp-pay] payment configuration check unavailable', { code: error instanceof MetaApiError ? error.code ?? error.httpStatus : 'network' });
     return 'unchecked';

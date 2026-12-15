@@ -13850,6 +13850,7 @@
         "goodsType": "상품 유형",
         "goods_digital": "디지털 상품 또는 서비스",
         "goods_physical": "실물 상품",
+        "goods_physical_hint": "실물 상품에는 고객의 배송 주소가 필요하지만 받은편지함에서는 아직 보낼 수 없습니다. 당분간 이 번호의 결제는 결제 링크를 사용합니다.",
         "businessName": "사업자 이름",
         "addressLine1": "주소 1",
         "addressLine2": "주소 2",

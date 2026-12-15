@@ -112,7 +112,7 @@ function NumberPaySettings({ number, canEdit, onSaved }: { number: PayNumber; ca
         <Input id={id("name")} value={form.configuration_name} maxLength={60} readOnly={readOnly} spellCheck={false}
           onChange={(e) => setForm((f) => ({ ...f, configuration_name: e.target.value }))} />
       </SettingsRow>
-      <SettingsRow label={t("goodsType")}>
+      <SettingsRow label={t("goodsType")} hint={form.goods_type === "physical-goods" ? t("goods_physical_hint") : undefined}>
         <OptionSelect value={form.goods_type} disabled={readOnly} aria-label={t("goodsType")}
           onValueChange={(v) => setForm((f) => ({ ...f, goods_type: v as PayConfig["goods_type"] }))}
           options={[{ value: "digital-goods", label: t("goods_digital") }, { value: "physical-goods", label: t("goods_physical") }]} />

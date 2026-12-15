@@ -50,9 +50,10 @@ describe('getPaymentConfiguration', () => {
     await expect(call(body).result).resolves.toEqual({ status: 'active', provider: 'RazorPay' });
   });
 
-  it('returns null when the name is not in the body or the status is unknown', async () => {
+  it('returns null when the name is not in the body, and status null when the status is unknown', async () => {
     await expect(call({ data: [{ configuration_name: 'other', status: 'Active' }] }).result).resolves.toBeNull();
-    await expect(call({ configuration_name: 'acme-razorpay', status: 'Weird' }).result).resolves.toBeNull();
+    await expect(call({ configuration_name: 'acme-razorpay', provider_name: 'RazorPay', status: 'Weird' }).result)
+      .resolves.toEqual({ status: null, provider: 'RazorPay' });
   });
 
   it('throws MetaApiError when Meta refuses', async () => {

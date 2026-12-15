@@ -257,6 +257,74 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay foundation on 
       expect((await owner.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [conv])).rows[0].n).toBe(1);
     });
 
+    const agentBubbles = async (conv: string) =>
+      (await owner.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [conv])).rows[0].n as number;
+    const intentRows = async (id: string) =>
+      (await owner.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:whatsapp-pay:${id}:send`])).rows;
+    /** Sends once, then puts the row back to an interrupted claim (bubble removed; the intent too unless kept). */
+    const interruptedClaim = async (conv: string, keepIntent: boolean) => {
+      const input = request({ conversationId: conv });
+      const first = await createWhatsAppPayRequest(input);
+      await owner.query("UPDATE whatsapp_pay_requests SET status='claimed',wa_message_id=NULL,sent_at=NULL WHERE id=$1", [first.request.id]);
+      await owner.query("DELETE FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [conv]);
+      if (!keepIntent) await owner.query('DELETE FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:whatsapp-pay:${first.request.id}:send`]);
+      h.sendOrder.mockClear();
+      return { input, id: first.request.id };
+    };
+    const later = async <T>(fn: () => Promise<T>) => {
+      const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3 * 60_000);
+      try { return await fn(); } finally { spy.mockRestore(); }
+    };
+
+    it('a stale claim replayed for another conversation, or after the contact was blocked, never calls Meta', async () => {
+      const conv = await conversation();
+      const { input, id } = await interruptedClaim(conv, false);
+      const other = await conversation();
+      const elsewhere = await later(() => createWhatsAppPayRequest({ ...input, conversationId: other }));
+      expect(elsewhere).toMatchObject({ outcome: 'existing', send: { status: 'uncertain' }, request: { id, status: 'claimed', conversation_id: conv } });
+      expect(await agentBubbles(other)).toBe(0);
+      await owner.query('UPDATE contacts SET blocked_at=now() WHERE id=(SELECT contact_id FROM conversations WHERE id=$1)', [conv]);
+      const blocked = await later(() => createWhatsAppPayRequest(input));
+      expect(blocked).toMatchObject({ send: { status: 'uncertain' }, request: { id, status: 'unknown' } });
+      expect(h.sendOrder).not.toHaveBeenCalled();
+      expect(await intentRows(id)).toEqual([]);
+      expect(await agentBubbles(conv)).toBe(0);
+    });
+
+    it('a stale claim that Meta already accepted is finalized even when it could not be sent now', async () => {
+      const conv = await conversation();
+      const { input, id } = await interruptedClaim(conv, true);
+      await owner.query('UPDATE contacts SET blocked_at=now() WHERE id=(SELECT contact_id FROM conversations WHERE id=$1)', [conv]);
+      const replay = await later(() => createWhatsAppPayRequest(input));
+      expect(replay).toMatchObject({ send: { status: 'sent' }, request: { id, status: 'sent' } });
+      expect(h.sendOrder).not.toHaveBeenCalled();
+      expect(await agentBubbles(conv)).toBe(1);
+    });
+
+    it('a failed finalize after Meta accepted is uncertain, and a later replay finalizes without a second Meta call', async () => {
+      const conv = await conversation();
+      const fn = `wapay_fail_finalize_${seed}`;
+      await owner.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'test finalize failure'; END$$`);
+      await owner.query(`CREATE TRIGGER ${fn} BEFORE INSERT ON messages FOR EACH ROW
+        WHEN (NEW.conversation_id = '${conv}'::uuid AND NEW.sender_type = 'agent') EXECUTE FUNCTION ${fn}()`);
+      const input = request({ conversationId: conv });
+      let first: Awaited<ReturnType<typeof createWhatsAppPayRequest>>;
+      try {
+        first = await createWhatsAppPayRequest(input);
+      } finally {
+        await owner.query(`DROP TRIGGER ${fn} ON messages`);
+        await owner.query(`DROP FUNCTION ${fn}()`);
+      }
+      expect(first).toMatchObject({ outcome: 'created', send: { status: 'uncertain' }, request: { status: 'claimed' } });
+      expect(h.sendOrder).toHaveBeenCalledTimes(1);
+      expect(await intentRows(first.request.id)).toEqual([{ status: 'accepted' }]);
+      expect(await agentBubbles(conv)).toBe(0);
+      const replay = await later(() => createWhatsAppPayRequest(input));
+      expect(replay).toMatchObject({ send: { status: 'sent' }, request: { id: first.request.id, status: 'sent' } });
+      expect(h.sendOrder).toHaveBeenCalledTimes(1);
+      expect(await agentBubbles(conv)).toBe(1);
+    });
+
     it('Meta refusing the send marks the row rejected, stores nothing and fails the intent', async () => {
       const conv = await conversation();
       h.sendOrder.mockRejectedValueOnce(new MetaApiError('Recipient not allowed', { httpStatus: 400, code: 131009 }));
@@ -376,6 +444,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay foundation on 
       expect((await owner.query('SELECT 1 FROM whatsapp_pay_configs WHERE whatsapp_config_id=$1', [config2A])).rows).toEqual([]);
       h.getConfig.mockRejectedValueOnce(new TypeError('fetch failed'));
       expect(await savePayConfig(asAdminA, configInput({ whatsappConfigId: config2A }))).toMatchObject({ verified_status: 'unchecked', enabled: true });
+    });
+
+    it('an expired token, a missing permission, a rate limit or an unknown status saves it unchecked, not "not found"', async () => {
+      for (const answer of [
+        () => h.getConfig.mockRejectedValueOnce(new MetaApiError('Expired', { httpStatus: 401, code: 190 })),
+        () => h.getConfig.mockRejectedValueOnce(new MetaApiError('Permission', { httpStatus: 403, code: 200 })),
+        () => h.getConfig.mockRejectedValueOnce(new MetaApiError('Rate limit', { httpStatus: 429, code: 80008 })),
+        () => h.getConfig.mockRejectedValueOnce(new MetaApiError('Too many calls', { httpStatus: 400, code: 4 })),
+        () => h.getConfig.mockResolvedValueOnce({ status: null, provider: 'RazorPay' }),
+      ]) {
+        answer();
+        expect(await savePayConfig(asAdminA, configInput({ whatsappConfigId: config2A }))).toMatchObject({ verified_status: 'unchecked', enabled: true });
+      }
+      h.getConfig.mockRejectedValueOnce(new MetaApiError('Invalid parameter', { httpStatus: 400, code: 100 }));
+      expect(await codeOf(savePayConfig(asAdminA, configInput({ whatsappConfigId: config2A })))).toBe('config_not_found');
     });
 
     it('turning it off never calls Meta; agents and other workspaces cannot save', async () => {

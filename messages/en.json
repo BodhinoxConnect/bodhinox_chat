@@ -13850,6 +13850,7 @@
         "goodsType": "Goods type",
         "goods_digital": "Digital goods or services",
         "goods_physical": "Physical goods",
+        "goods_physical_hint": "Physical goods need the customer's shipping address, which the inbox cannot send yet: payments from this number use a payment link for now.",
         "businessName": "Business name",
         "addressLine1": "Address line 1",
         "addressLine2": "Address line 2",
