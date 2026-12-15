@@ -66,8 +66,8 @@ export function SectionWriter({ section, onBuilt }: { section: ShopSection | nul
           <p className="text-xs text-muted-foreground">{t("sectionHint")}</p>
           {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
-            <Button type="button" size="sm" disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
               {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy ? t("writing") : t("sectionWrite")}
             </Button>
           </div>

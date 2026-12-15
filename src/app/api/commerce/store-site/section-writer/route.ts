@@ -15,11 +15,12 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { readBoundedBody } from '@/lib/api/bounded-body';
+import { SHOP_CONTENT_LIMITS } from '@/lib/commerce/shop-sections';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 const t = getT('Api');
-/** A section is at most a few thousand words; more is refused before it is read. */
-const MAX_BODY = 64_000;
+/** A section is never larger than a whole draft may be; more is refused before it is read. */
+const MAX_BODY = SHOP_CONTENT_LIMITS.draftBytes;
 
 export async function POST(request: Request) {
   try {

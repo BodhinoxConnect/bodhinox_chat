@@ -23574,7 +23574,7 @@
       "no": "No",
       "refused": "Sorry, this shop is only for people aged {age} or older."
     },
-    "emptyColumn": "Click here to add a block."
+    "emptyColumn": "Add a block here."
   },
   "ShopMarketing": {
     "email": {
