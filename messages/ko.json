@@ -703,7 +703,8 @@
       "useTemplate": "템플릿 사용",
       "windowOpen": "24시간 창 {time} 남음",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "빠른 답장 (또는 / 입력)"
+      "quickRepliesHint": "빠른 답장 (또는 / 입력)",
+      "quickReplyVariablesError": "이 연락처의 사용자 지정 필드를 불러오지 못했습니다. 보내기 전에 텍스트를 확인하세요."
     },
     "bubble": {
       "photo": "사진",
@@ -6138,7 +6139,10 @@
       "textPlaceholder": "삽입할 메시지 텍스트",
       "cancel": "취소",
       "save": "저장",
-      "delete": "빠른 답장 삭제"
+      "delete": "빠른 답장 삭제",
+      "variablesTitle": "고객 정보",
+      "variablesHint": "눌러서 추가하세요. 답장을 넣을 때 고객 정보로 채워지며, 보내기 전에 텍스트를 수정할 수 있습니다. 정보가 없을 때 쓸 대체 단어를 {example}처럼 추가하세요.",
+      "variablesCustomHint": "사용자 지정 필드는 {example}처럼 쓰세요."
     },
     "rail": {
       "sections": {
@@ -10869,6 +10873,28 @@
       "contactsProblem": "앱의 연락처를 요청하지 못했습니다. 다시 시도하려면 번호를 다시 연결하세요.",
       "keepOpen": "최소 14일마다 휴대폰에서 WhatsApp Business 앱을 여세요. 그렇지 않으면 Meta가 번호 연결을 해제합니다.",
       "disconnectHint": "WhatsApp Business 앱에서도 사용하는 번호는 앱을 14일 동안 열지 않으면 연결이 해제됩니다. 최소 14일마다 휴대폰에서 WhatsApp Business 앱을 열고 번호를 다시 연결하세요."
+    },
+    "link": {
+      "title": "채팅 링크와 QR 코드",
+      "description": "내 번호로 WhatsApp 채팅을 여는 링크, QR 코드 또는 웹사이트 버튼을 공유하세요.",
+      "number": "번호",
+      "phoneMissing": "아직 이 번호의 전화번호를 알 수 없습니다. 국가 코드를 포함해 숫자만 입력하세요.",
+      "phonePlaceholder": "919876543210",
+      "message": "미리 채워진 메시지 (선택)",
+      "messagePlaceholder": "안녕하세요, 더 알고 싶어요.",
+      "linkLabel": "채팅 링크",
+      "copyLink": "링크 복사",
+      "openLink": "링크 열기",
+      "copied": "복사됨",
+      "copyFailed": "복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.",
+      "qrLabel": "채팅 링크 QR 코드",
+      "downloadPng": "PNG 다운로드",
+      "downloadSvg": "SVG 다운로드",
+      "qrTooLong": "메시지가 너무 길어 QR 코드로 만들 수 없습니다. 줄여 주세요. 링크는 그대로 작동합니다.",
+      "buttonTitle": "웹사이트 버튼",
+      "buttonLabel": "WhatsApp으로 채팅",
+      "copySnippet": "버튼 코드 복사",
+      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
     }
   },
   "Commerce": {

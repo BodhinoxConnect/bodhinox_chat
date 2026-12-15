@@ -7,6 +7,8 @@
 // listNumbers' fixed select and toNumberDto's allow-list. Each entry also says
 // whether the caller may work on it (`accessible`, per-channel team access): the
 // new-message "Send from" picker lists only those; the send route enforces it.
+// `display_phone_number` (the number itself, digits only, for the chat link and
+// QR card) is sent only for numbers the caller may access; null otherwise.
 // A number connected through Embedded Signup whose finish-setup checklist is
 // still showing carries `setup` (approved template, test message sent).
 // `manualConnect`: the caller may connect a number by pasting an access token
@@ -40,7 +42,16 @@ export async function GET(request: Request) {
       const access = await loadChannelAccess(tx, tenant);
       const rows = await listNumbers(tx, ctx.accountId);
       const progress = await loadSetupProgress(tx, ctx.accountId, rows.filter(needsSetupChecklist));
-      return rows.map((n) => ({ ...toNumberDto(n), accessible: allowsNumber(access, n.id), setup: progress.get(n.id) ?? null }));
+      return rows.map((n) => {
+        const accessible = allowsNumber(access, n.id);
+        // The number's own phone only for numbers this member may work on.
+        return {
+          ...toNumberDto(n),
+          display_phone_number: accessible ? (n.display_phone_number ?? null) : null,
+          accessible,
+          setup: progress.get(n.id) ?? null,
+        };
+      });
     });
     return NextResponse.json(
       { numbers: connectedOnly ? numbers.filter((n) => !n.removed) : numbers, manualConnect: await canConnectManually(ctx, request) },

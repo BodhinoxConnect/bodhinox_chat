@@ -98,6 +98,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number admin on Po
     expect(Object.keys(dto).some((k) => /token|key|secret/.test(k))).toBe(false);
     expect(await withTenant(asAdminA, (tx) => renameNumber(tx, accountA, first, '   '))).toBe(true);
     expect((await owner.query('SELECT display_name FROM whatsapp_config WHERE id=$1', [first])).rows[0].display_name).toBeNull();
+
+    // The number's own phone (chat link card) reaches its workspace's listing only.
+    const phoneA = `9198${seed}`, phoneB = `9197${seed}`;
+    await owner.query('UPDATE whatsapp_config SET display_phone_number=$2 WHERE id=$1', [first, phoneA]);
+    await owner.query('UPDATE whatsapp_config SET display_phone_number=$2 WHERE id=$1', [b, phoneB]);
+    const withPhone = toNumberDto((await withTenant(asAgentA, (tx) => listNumbers(tx, accountA)))[0]);
+    expect(withPhone).toMatchObject({ id: first, display_phone_number: phoneA });
+    expect(Object.keys(withPhone).some((k) => /token|key|secret/.test(k))).toBe(false);
+    // Account B, even asking for account A's numbers, never sees A's number or phone.
+    for (const asked of [accountA, accountB]) {
+      const seen = JSON.stringify((await withTenant(asB, (tx) => listNumbers(tx, asked))).map(toNumberDto));
+      expect(seen).not.toContain(first);
+      expect(seen).not.toContain(phoneA);
+    }
+    expect((await withTenant(asB, (tx) => listNumbers(tx, accountB))).map((n) => n.display_phone_number)).toEqual([phoneB]);
   });
 
   it('disconnects one number in place: default moves, live flows drafted, campaigns held not cancelled', async () => {
