@@ -1,4 +1,7 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { TRANSIENT_REFUSAL_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
+import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
 // ============================================================
 // Public-API broadcast core.
@@ -549,7 +552,13 @@ export async function deliverBroadcast(
     }
 
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
-    if (throttled) return done({ throttled: true, sent });
+    if (throttled) {
+      // One best-effort log row per throttled recipient pass (the campaign page's automatic-retry line).
+      if (options && errorCode !== null) await recordSendRetry({ accountId: options.accountId, source: 'campaign',
+        broadcastId: plan.broadcastId, recipientId: recipient.recipientRowId, attempt: 'next', outcome: 'retrying',
+        reasonCode: retryReasonCode(errorCode) });
+      return done({ throttled: true, sent });
+    }
     // Likewise pending: the caller pauses the campaign and Resume sends to it.
     if (halted) return done({ throttled: false, sent, halted });
 
@@ -621,7 +630,7 @@ export async function deliverBroadcast(
  * and per-recipient pair rate). Only these are retried automatically;
  * any other rejection is final and an uncertain outcome is never resent.
  */
-export const THROTTLE_CODES: ReadonlySet<number> = new Set([4, 80007, 130429, 131056]);
+export const THROTTLE_CODES: ReadonlySet<number> = TRANSIENT_REFUSAL_CODES;
 export const MAX_THROTTLE_RETRIES = 6;
 
 export function isThrottled(error: unknown): boolean {

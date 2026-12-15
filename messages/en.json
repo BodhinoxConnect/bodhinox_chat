@@ -735,7 +735,10 @@
         "delivered": "Delivered",
         "read": "Read",
         "failed": "Not delivered",
-        "unknown": "Delivery not confirmed"
+        "unknown": "Delivery not confirmed",
+        "retrySent": "Sent after {count, plural, one {# automatic retry} other {# automatic retries}}",
+        "retryFailed": "Not sent after {count, plural, one {# automatic retry} other {# automatic retries}}",
+        "retryStopped": "Automatic retry stopped: sending was no longer allowed"
       },
       "igReceipt": {
         "sending": "Sending…",
@@ -2542,6 +2545,7 @@
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
+      "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
       "toastResumeStarted": "Sending {count} recipients in the background.",
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",

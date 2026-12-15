@@ -121,7 +121,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MessageBubble } from './message-bubble';
+import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
@@ -429,6 +429,32 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
+  // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
+  const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
+  useEffect(() => {
+    if (!handlingFor) return;
+    let cancelled = false;
+    authFetch(`/api/inbox/send-retries?conversation_id=${encodeURIComponent(handlingFor)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { retries?: { message_id: string | null; provider_message_id: string | null; attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }[] } | null;
+        if (cancelled || !res.ok || !Array.isArray(json?.retries)) return;
+        const map = new Map<string, MessageRetry>();
+        // Newest first: the first row for a message is its latest outcome.
+        for (const row of json.retries) {
+          const retry = messageRetryFromLog(row);
+          if (!retry) continue;
+          if (row.message_id && !map.has(row.message_id)) map.set(row.message_id, retry);
+          if (row.provider_message_id && !map.has(row.provider_message_id)) map.set(row.provider_message_id, retry);
+        }
+        setSendRetries({ conversationId: handlingFor, map });
+      })
+      // An extra: a failed read shows no retry line.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, resyncToken]);
+  const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -2158,12 +2184,14 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             receipt={msg.id === lastOutgoingId}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             wrapped
                           />
                         ) : (
                           <MessageBubble
                             message={msg}
                             template={matchMessageTemplate(msg, templates)}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             reply={reply}
                             reactions={msgReactions}
                             currentUserId={user?.id}

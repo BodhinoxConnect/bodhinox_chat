@@ -735,7 +735,10 @@
         "delivered": "Entregue",
         "read": "Lida",
         "failed": "Não entregue",
-        "unknown": "Entrega não confirmada"
+        "unknown": "Entrega não confirmada",
+        "retrySent": "Enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
+        "retryFailed": "Não enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
+        "retryStopped": "Nova tentativa automática interrompida: o envio deixou de ser permitido"
       },
       "igReceipt": {
         "sending": "Enviando…",
@@ -2542,6 +2545,7 @@
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
+      "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",

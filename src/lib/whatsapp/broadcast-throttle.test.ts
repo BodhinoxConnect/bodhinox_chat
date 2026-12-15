@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), record: vi.fn<(event: unknown) => Promise<void>>(async () => {}) }));
+vi.mock('./send-retry-log', () => ({ recordSendRetry: mocks.record }));
 vi.mock('./meta-api', async (original) => ({ ...(await original<typeof import('./meta-api')>()), sendTemplateMessage: mocks.send }));
 vi.mock('@/lib/storage/server', () => ({ providerMediaUrl: async (_a: string, url: string) => url }));
 vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: async (_account: string, _key: string, send: () => unknown) => send(), UncertainDispatchError: class extends Error {} }));
 import { MetaApiError } from './meta-api';
-import { deliverBroadcast, isThrottled, throttleDelayMs } from './broadcast-core';
+import { deliverBroadcast, isThrottled, THROTTLE_CODES, throttleDelayMs } from './broadcast-core';
 import { appOrigin } from '@/lib/broadcasts/tracking';
 import type { MessageTemplate } from '@/types';
 
@@ -120,5 +121,29 @@ describe('Meta refusals in a campaign pass (batch 5)', () => {
     const { db } = recordingDb();
     await deliverBroadcast(db, plan(['r1', 'r2']), { ...options, pace: async () => { order.push('pace'); } });
     expect(order).toEqual(['pace', 'send', 'pace', 'send']);
+  });
+});
+
+describe('broadcast throttling retry log (Batch D)', () => {
+  it('keeps the same throttle codes', () => {
+    expect([...THROTTLE_CODES].sort((x, y) => x - y)).toEqual([4, 80007, 130429, 131056]);
+  });
+
+  it('records one campaign retry row for the throttled recipient', async () => {
+    mocks.record.mockReset().mockResolvedValue(undefined);
+    mocks.send.mockReset().mockResolvedValueOnce({ messageId: 'm1' }).mockRejectedValueOnce(throttle());
+    const { db } = recordingDb();
+    expect(await deliverBroadcast(db, plan(['r1', 'r2', 'r3']), options)).toEqual({ throttled: true, sent: 1 });
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+    expect(mocks.record).toHaveBeenCalledWith({ accountId: 'acct', source: 'campaign', broadcastId: 'b', recipientId: 'r2',
+      attempt: 'next', outcome: 'retrying', reasonCode: 'meta_130429' });
+  });
+
+  it('writes no row for a final refusal', async () => {
+    mocks.record.mockReset();
+    mocks.send.mockReset().mockRejectedValueOnce(new MetaApiError('cannot receive', { code: 131026, httpStatus: 400 }));
+    const { db } = recordingDb();
+    await deliverBroadcast(db, plan(['r1']), options);
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 });

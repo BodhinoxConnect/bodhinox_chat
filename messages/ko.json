@@ -735,7 +735,10 @@
         "delivered": "전달됨",
         "read": "읽음",
         "failed": "전달되지 않음",
-        "unknown": "전달 확인 안 됨"
+        "unknown": "전달 확인 안 됨",
+        "retrySent": "자동 재시도 {count}회 후 보냄",
+        "retryFailed": "자동 재시도 {count}회 후에도 보내지 못함",
+        "retryStopped": "자동 재시도 중단됨: 더 이상 보낼 수 없는 상태였습니다"
       },
       "igReceipt": {
         "sending": "보내는 중…",
@@ -2542,6 +2545,7 @@
       "resumeStalledHint": "{count}명에게 아직 발송되지 않았습니다. 캠페인을 실행하던 브라우저 탭이 완료 전에 닫혔습니다. 이어서 발송하면 서버에서 나머지를 처리합니다.",
       "resumePending": "이어서 발송 ({count})",
       "retryFailed": "실패 재시도 ({count})",
+      "autoRetrySummary": "전송 한도에 걸린 {retried}건 중 {recovered}건이 자동 재시도로 전송됨",
       "toastResumeStarted": "{count}명에게 백그라운드로 발송 중입니다.",
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
