@@ -40,7 +40,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'whatsappPayRequest' | 'call', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -328,6 +328,9 @@ export const CASES: Case[] = [
   { route: 'webchat/widgets/[id]', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]', method: 'PATCH', params: extra('webWidget'), body: () => ({ enabled: false }), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]', method: 'DELETE', params: extra('webWidget'), env: WEBCHAT_ON },
+  // V1.2 wave 3: the install check of a widget (w4) and the Website visit facts of a web chat (w3).
+  { route: 'webchat/widgets/[id]/install-check', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
+  { route: 'webchat/conversations/[id]/visit', method: 'GET', params: extra('webConversation'), env: WEBCHAT_ON, as: 'viewer' },
   // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
   { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
   { route: 'calls/[id]/claim', method: 'DELETE', params: extra('call'), env: CALLING_ON, as: 'agent' },
@@ -549,6 +552,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
   const groupId = await one('INSERT INTO shop_customer_groups(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 group ${tag}`, u]);
   const poId = await one("INSERT INTO purchase_orders(account_id,supplier_name,currency,created_by) VALUES($1,$2,'INR',$3)", [a, `p15 supplier ${tag}`, u]);
+  const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
+    [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
   return {
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
@@ -606,8 +611,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     supportConversation: await supportThread(a, u, tag),
     supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
       [a, u, `p15 note ${tag}`]),
-    webWidget: await one("INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)",
-      [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
+    webWidget,
+    webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",
+      [a, u, t.contactId, webWidget]),
     whatsappPayRequest: await one(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,
         amount_minor,subtotal_minor,items,body_text,status,contact_id,conversation_id,sent_at)
       VALUES($1,$2,$3,'p15-pay','digital-goods','INR',100,100,'[{"name":"x","amount_minor":100,"quantity":1}]','p15 pay','sent',$4,$5,now())`,
