@@ -7527,7 +7527,8 @@
       "webhook_disabled": "웹훅 꺼짐",
       "appointment_no_show": "No-show",
       "support_update": "Khaga 지원",
-      "flow_failed": "자동화 실패"
+      "flow_failed": "자동화 실패",
+      "handoff_unassigned": "담당자 대기 중"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -9302,7 +9303,8 @@
       "invalid_sla": "첫 답장 목표는 1~10080 사이의 정수(분)여야 합니다.",
       "invalid_pause": "상담원 답장 후 일시 중지 시간은 1~10080분 사이의 정수이거나 다시 시작할 때까지여야 합니다.",
       "invalid_assignment": "새 대화를 배정하는 방식을 선택하세요: 끄기, 균등 배분 또는 규칙 사용.",
-      "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요."
+      "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요.",
+      "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -9940,6 +9942,15 @@
       "label": "자동화 다시 시작",
       "never": "누군가 다시 시작할 때만",
       "after": "{duration} 후",
+      "save": "저장",
+      "saved": "저장됨"
+    },
+    "handoffReminder": {
+      "title": "담당자를 기다리는 채팅 알림",
+      "description": "AI가 채팅을 팀에 넘겼는데 배정된 사람이 없으면 팀에 바로 알려 드립니다. 아무도 맡지 않으면 한 번 더 알려 드립니다. 끄기는 다시 알림만 멈춥니다. 첫 알림은 각 멤버가 알림 설정에서 끌 수 있습니다.",
+      "label": "다시 알림",
+      "off": "끄기",
+      "minutes": "{count, plural, other {#분}}",
       "save": "저장",
       "saved": "저장됨"
     },
@@ -14270,6 +14281,10 @@
     "flow_failed": {
       "label": "자동화 실패",
       "description": "플로우 또는 자동화가 실패하면 알려 드립니다. 채팅은 팀으로 넘어갑니다."
+    },
+    "handoff_unassigned": {
+      "label": "담당자를 기다리는 채팅",
+      "description": "AI가 채팅을 팀에 넘겼지만 아직 배정된 사람이 없습니다."
     }
   },
   "TimeZonePicker": {
@@ -22467,6 +22482,7 @@
       "reply-target": "응답 시간 목표",
       "routing": "라우팅 규칙",
       "automation-pause": "자동화 일시 중지",
+      "handoff-reminder": "담당자를 기다리는 채팅 알림",
       "assignment": "배정 방식",
       "visibility": "상담원 공개 범위",
       "media": "미디어 라이브러리",

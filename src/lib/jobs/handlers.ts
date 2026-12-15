@@ -514,7 +514,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);
     else if (isInboxJob(job.type))
-      // SLA breach alerts, auto-resolve and unanswered-conversation reassignment.
+      // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')
