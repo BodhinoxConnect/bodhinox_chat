@@ -46,6 +46,7 @@ export function toNumberDto(n: WhatsAppNumber): WhatsAppNumberDto {
     phone_number_id: n.phone_number_id,
     waba_id: n.waba_id,
     display_name: n.display_name,
+    display_phone_number: n.display_phone_number ?? null,
     status: n.status,
     is_default: n.is_default,
     quality_rating: n.quality_rating,

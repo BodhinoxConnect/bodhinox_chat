@@ -703,7 +703,8 @@
       "useTemplate": "Usar modelo",
       "windowOpen": "{time} restantes na janela de 24 horas",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "Respostas rápidas (ou digite /)"
+      "quickRepliesHint": "Respostas rápidas (ou digite /)",
+      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar."
     },
     "bubble": {
       "photo": "Foto",
@@ -3232,6 +3233,8 @@
       "help": "Opcional: deixe um filtro em Qualquer para executar em todo evento.",
       "source": "Origem do pedido",
       "anySource": "Qualquer origem",
+      "sourceNeverFires": "Nunca é acionado: os pedidos de {source} ainda não são salvos como pedidos no Bodhinox. Escolha outra origem ou Qualquer origem.",
+      "sourceNeverFiresOption": "{source} (nunca é acionado)",
       "form": "Formulário",
       "anyForm": "Qualquer formulário",
       "pipeline": "Funil",
@@ -6136,7 +6139,10 @@
       "textPlaceholder": "O texto da mensagem a inserir",
       "cancel": "Cancelar",
       "save": "Salvar",
-      "delete": "Excluir resposta rápida"
+      "delete": "Excluir resposta rápida",
+      "variablesTitle": "Dados do cliente",
+      "variablesHint": "Toque em um para adicioná-lo. Ele é preenchido com os dados do cliente quando a resposta é inserida, e você ainda pode editar o texto antes de enviar. Adicione uma palavra reserva para um dado que falte, como {example}.",
+      "variablesCustomHint": "Para um campo personalizado, escreva {example}."
     },
     "rail": {
       "sections": {
@@ -8935,6 +8941,7 @@
       "triggerBadFrequency": "Escolha com que frequência isso pode começar para a mesma pessoa.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
       "triggerEventFilterInvalid": "Escolha um filtro válido ou deixe em Qualquer",
+      "triggerEventSourceNeverFires": "Este gatilho nunca é acionado: os pedidos do Shopify e do WooCommerce ainda não são salvos como pedidos. Escolha outra origem do pedido.",
       "invalidDateQuick": "Os botões rápidos só podem ser Hoje e Amanhã.",
       "invalidDateMaxDays": "Os dias à frente devem ser um número inteiro de 1 a {max}.",
       "invalidDateOptions": "Algumas opções de data não são válidas. Escolha de novo.",
@@ -10866,6 +10873,28 @@
       "contactsProblem": "Não foi possível solicitar os contatos do app. Conecte o número novamente para tentar de novo.",
       "keepOpen": "Abra o app WhatsApp Business no celular pelo menos a cada 14 dias, ou a Meta desconecta o número.",
       "disconnectHint": "Números também usados no app WhatsApp Business são desconectados quando o app não é aberto por 14 dias: abra o app WhatsApp Business no celular pelo menos a cada 14 dias e conecte o número novamente."
+    },
+    "link": {
+      "title": "Link de chat e código QR",
+      "description": "Compartilhe um link, um código QR ou um botão para o site que abre uma conversa no WhatsApp com o seu número.",
+      "number": "Número",
+      "phoneMissing": "Ainda não sabemos o telefone deste número. Digite-o com o código do país, só números.",
+      "phonePlaceholder": "919876543210",
+      "message": "Mensagem pré-preenchida (opcional)",
+      "messagePlaceholder": "Olá, gostaria de saber mais.",
+      "linkLabel": "Link de chat",
+      "copyLink": "Copiar link",
+      "openLink": "Abrir link",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar. Selecione o texto e copie você mesmo.",
+      "qrLabel": "Código QR do link de chat",
+      "downloadPng": "Baixar PNG",
+      "downloadSvg": "Baixar SVG",
+      "qrTooLong": "Esta mensagem é longa demais para um código QR. Encurte-a; o link continua funcionando.",
+      "buttonTitle": "Botão para o site",
+      "buttonLabel": "Conversar no WhatsApp",
+      "copySnippet": "Copiar código do botão",
+      "snippetHint": "Cole este código onde o botão deve aparecer no seu site."
     }
   },
   "Commerce": {
@@ -11215,6 +11244,7 @@
           "shipment_correction_accepted": "Correção de rastreamento aceita",
           "cod_confirmed": "Pagamento na entrega escolhido",
           "payment_link_failed": "Não foi possível criar o link de pagamento",
+          "free_order": "Pedido gratuito: nada a pagar",
           "shipment_pickup_requested": "Coleta da transportadora solicitada novamente",
           "return_refunded_outside": "Devolução reembolsada fora do Bodhinox",
           "manual_created": "Criado por um membro da equipe",
@@ -12364,6 +12394,7 @@
         "coupon_min_subtotal": "O carrinho está abaixo do mínimo deste cupom.",
         "amount_out_of_range": "O valor é grande demais.",
         "too_many_open_orders": "Este cliente já tem o máximo de pedidos abertos. Antes, um pedido não pago precisa ser pago ou expirar, ou um pedido com pagamento na entrega precisa ser enviado ou cancelado.",
+        "free_order_limit": "Este cliente atingiu o limite de pedidos gratuitos de hoje. Ele poderá pedir de novo amanhã.",
         "cod_unavailable": "O pagamento na entrega não está disponível para este carrinho.",
         "online_unavailable": "O pagamento online não está disponível agora. Escolha pagamento na entrega ou tente mais tarde.",
         "handle_taken": "Esse endereço de loja já está em uso. Tente outro.",
@@ -17385,6 +17416,7 @@
       "order_not_open": "Este pedido não pode mais ser pago aqui.",
       "amount_out_of_range": "O valor é grande demais.",
       "too_many_open_orders": "Você já tem o máximo de pedidos abertos. Pague um pedido pendente, espere ele expirar ou um pedido com pagamento na entrega ser entregue, e tente de novo.",
+      "free_order_limit": "Você atingiu o limite de pedidos gratuitos de hoje. Tente de novo amanhã ou fale com a loja.",
       "cod_unavailable": "O pagamento na entrega não está disponível para este carrinho. Escolha pagar online.",
       "online_unavailable": "O pagamento online não está disponível nesta loja. Escolha pagamento na entrega ou fale com a loja.",
       "delivery_unavailable": "Esta opção de entrega não está disponível para o seu endereço. Escolha outra.",

@@ -27,7 +27,7 @@ export const SHOP_ERROR_CODES = [
   'not_found', 'too_many', 'forbidden', 'invalid', 'conflict', 'cart_locked', 'session_expired', 'address_required', 'quote_changed',
   'out_of_stock', 'checkout_disabled', 'store_not_configured', 'cart_empty', 'invalid_cart', 'variant_unavailable', 'price_not_configured',
   'tax_not_configured', 'shipping_unavailable', 'coupon_not_found', 'coupon_inactive', 'coupon_not_started', 'coupon_expired',
-  'coupon_min_subtotal', 'coupon_exhausted', 'coupon_limit_reached', 'order_not_open', 'amount_out_of_range', 'too_many_open_orders',
+  'coupon_min_subtotal', 'coupon_exhausted', 'coupon_limit_reached', 'order_not_open', 'amount_out_of_range', 'too_many_open_orders', 'free_order_limit',
   'cod_unavailable', 'online_unavailable', 'delivery_unavailable', 'extras_invalid', 'returns_unavailable', 'return_window_closed',
   'return_line_open', 'return_quantity', 'exchange_unavailable', 'wishlist_full', 'repeat_unavailable', 'error',
 ] as const;

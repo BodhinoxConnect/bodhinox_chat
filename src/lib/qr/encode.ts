@@ -1,18 +1,18 @@
 /**
  * A small QR Code encoder (ISO/IEC 18004), byte mode only, for printing a
- * shop's public link. Versions 1-10 at error correction level M, with the
+ * shop's public link or a WhatsApp chat link. Versions 1-20 at error correction level M, with the
  * standard mask choice by penalty score. Follows the structure of Project
  * Nayuki's reference encoder (MIT). Client-safe, no dependencies.
  *
  * encodeQr(text) returns the module grid (true = dark), without the quiet
- * zone; qrSvgPath draws it as one SVG path.
+ * zone; qrSvgPath draws it as one SVG path and qrSvgMarkup as a whole SVG file.
  */
 
 const ECC_M = 0; // format bits for level M are 00
-/** Error correction codewords per block and number of blocks, level M, versions 1-10. */
-const EC_PER_BLOCK = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
-const BLOCKS = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
-export const QR_MAX_VERSION = 10;
+/** Error correction codewords per block and number of blocks, level M, versions 1-20 (ISO 18004). */
+const EC_PER_BLOCK = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26];
+const BLOCKS = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
+export const QR_MAX_VERSION = 20;
 
 /** Raw data modules (data + ECC bits) of a version. */
 function rawModules(version: number): number {
@@ -128,10 +128,10 @@ function codewordsFor(bytes: number[], version: number): number[] {
 }
 
 export class QrTooLongError extends Error {
-  constructor() { super('Text too long for a QR code of version 10'); this.name = 'QrTooLongError'; }
+  constructor() { super('Text too long for a QR code of version 20'); this.name = 'QrTooLongError'; }
 }
 
-/** Encode UTF-8 text. Throws QrTooLongError past version 10 at level M (about 213 bytes). */
+/** Encode UTF-8 text. Throws QrTooLongError past version 20 at level M (about 666 bytes). */
 export function encodeQr(text: string): boolean[][] {
   const bytes = [...new TextEncoder().encode(text)];
   let version = 1;
@@ -275,4 +275,10 @@ export function qrSvgPath(modules: boolean[][], border = 4): string {
   const parts: string[] = [];
   modules.forEach((row, y) => row.forEach((dark, x) => { if (dark) parts.push(`M${x + border} ${y + border}h1v1h-1z`); }));
   return parts.join('');
+}
+
+/** A complete SVG document for the code: white background, quiet zone included. */
+export function qrSvgMarkup(modules: boolean[][], border = 4): string {
+  const size = modules.length + border * 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${qrSvgPath(modules, border)}" fill="#000"/></svg>`;
 }

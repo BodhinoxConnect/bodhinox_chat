@@ -158,6 +158,21 @@ describe("validateFlowForActivation — trigger", () => {
     ).toBe(true);
   });
 
+  it("warns, never blocks, on an order source no order event carries yet", () => {
+    const run = (trigger_type: string, trigger_config: Record<string, unknown>) =>
+      validateFlowForActivation({ ...validFlow, trigger_type: trigger_type as never, trigger_config }, validNodes);
+    const shopify = run("order_created", { source: "shopify" });
+    const sourceIssues = shopify.filter((i) => i.field === "trigger_config.source");
+    expect(sourceIssues).toHaveLength(1);
+    expect(sourceIssues[0]).toMatchObject({ severity: "warning", scope: "trigger" });
+    expect(shopify.filter((i) => i.severity === "error")).toEqual([]);
+    expect(run("order_paid", { source: "woocommerce" }).filter((i) => i.field === "trigger_config.source"))
+      .toEqual([expect.objectContaining({ severity: "warning" })]);
+    expect(run("order_created", { source: "storefront" })).toEqual([]);
+    expect(run("order_created", {})).toEqual([]);
+    expect(run("appointment_booked", {})).toEqual([]);
+  });
+
   it("first_inbound_message trigger needs no config", () => {
     const issues = validateFlowForActivation(
       {

@@ -447,7 +447,7 @@ async function quietly(fn: () => Promise<unknown>): Promise<void> {
 
 /**
  * Issue (or return the existing) receipt for an order that was paid in full with store credit and loyalty
- * points: the same document as a payment's receipt, with no payment attached. The order row lock serialises
+ * points, or a free order (zero total, nothing to pay): the same document as a payment's receipt, with no payment attached. The order row lock serialises
  * two issuers. Throws DocumentError('not_applicable') unless the order is paid, priced and has no settled payment
  * (an order with one gets its receipt from that payment).
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeQr, formatBits, QrTooLongError, qrSvgPath, rsDivisor, rsRemainder, versionBits } from './encode';
+import { encodeQr, formatBits, QrTooLongError, qrSvgMarkup, qrSvgPath, rsDivisor, rsRemainder, versionBits } from './encode';
 
 describe('QR encoder', () => {
   it('computes Reed-Solomon error correction like the standard (HELLO WORLD, 1-M)', () => {
@@ -43,10 +43,53 @@ describe('QR encoder', () => {
     expect(first).toEqual(second);
   });
 
-  it('grows the version with the text and refuses text that does not fit version 10', () => {
+  it('grows the version with the text up to version 20 and refuses longer text', () => {
     expect(encodeQr('a').length).toBe(21);
     expect(encodeQr('x'.repeat(200)).length).toBe(57);
-    expect(() => encodeQr('x'.repeat(400))).toThrow(QrTooLongError);
+    // Level M byte capacities (ISO 18004): v10 213, v11 251, v20 666.
+    expect(encodeQr('x'.repeat(213)).length).toBe(57);
+    expect(encodeQr('x'.repeat(214)).length).toBe(61);
+    expect(encodeQr('x'.repeat(251)).length).toBe(61);
+    expect(encodeQr('x'.repeat(252)).length).toBe(65);
+    expect(encodeQr('x'.repeat(666)).length).toBe(97);
+    expect(() => encodeQr('x'.repeat(667))).toThrow(QrTooLongError);
+  });
+
+  it('matches the level M byte capacity of every version from 11 to 20', () => {
+    // ISO 18004 level M byte-mode capacities and module sizes.
+    const table = [[251, 61], [287, 65], [331, 69], [362, 73], [412, 77], [450, 81], [504, 85], [560, 89], [624, 93], [666, 97]] as const;
+    for (const [bytes, size] of table) {
+      expect(encodeQr('x'.repeat(bytes)).length).toBe(size);
+      if (size < 97) expect(encodeQr('x'.repeat(bytes + 1)).length).toBe(size + 4);
+      else expect(() => encodeQr('x'.repeat(bytes + 1))).toThrow(QrTooLongError);
+    }
+  });
+
+  it('keeps the finder patterns and timing rows on larger versions', () => {
+    for (const [bytes, size] of [[214, 61], [340, 73], [666, 97]] as const) {
+      const m = encodeQr('y'.repeat(bytes));
+      expect(m.length).toBe(size);
+      expect(m.every((row) => row.length === size)).toBe(true);
+      for (const [x, y] of [[0, 0], [size - 7, 0], [0, size - 7]]) {
+        for (let dy = 0; dy < 7; dy++) for (let dx = 0; dx < 7; dx++) {
+          expect(m[y + dy][x + dx]).toBe(Math.max(Math.abs(dx - 3), Math.abs(dy - 3)) !== 2);
+        }
+      }
+      for (let i = 8; i < size - 8; i++) {
+        expect(m[6][i]).toBe(i % 2 === 0);
+        expect(m[i][6]).toBe(i % 2 === 0);
+      }
+      expect(m[size - 8][8]).toBe(true);
+    }
+  });
+
+  it('writes a whole SVG file with a white background and the quiet zone', () => {
+    const m = encodeQr('https://wa.me/919876543210');
+    const svg = qrSvgMarkup(m);
+    expect(svg.match(/<svg/g)).toHaveLength(1);
+    expect(svg).toContain(`viewBox="0 0 ${m.length + 8} ${m.length + 8}"`);
+    expect(svg).toContain('<rect width="100%" height="100%" fill="#fff"/>');
+    expect(svg).toContain(`<path d="${qrSvgPath(m)}" fill="#000"/>`);
   });
 
   it('draws one path with a quiet zone', () => {
